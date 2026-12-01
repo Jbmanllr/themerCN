@@ -33,7 +33,7 @@ The look the repo's components are installed with (Nova, Luma, …), fixed in th
 _Avoid_: shadcn preset, Preset
 
 **Themer UI**:
-The Themer's own interface in any Themer layout: its sidebar or toolbar, header, controls and the popups they open. It always shows the Theme being edited.
+The Themer's own interface in any Themer layout: its sidebar or toolbar, header, controls and the popups they open. By default it keeps its own neutral light/dark theme, and can be switched to follow the Theme being edited.
 _Avoid_: chrome, editor UI, panel
 
 **Preview**:

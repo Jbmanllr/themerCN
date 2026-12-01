@@ -1,6 +1,8 @@
 // The Themer's precompiled CSS (scripts/build-css.mjs → src/generated/), as
-// <Themer> injects it. It must style the Themer UI only and follow the
-// page's Theme variables without declaring any of its own.
+// <Themer> injects it. It must style the Themer UI only, keep `:scope` free
+// of hardcoded Theme values so Preview surfaces and active mode inherit
+// directly from <html>, and confine neutral defaults to the gated
+// `[data-themer-theme="default"] [data-themer-surface]` rules.
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -12,6 +14,19 @@ import { THEMER_CSS } from "../generated/themer-css"
 import { THEMER_VARIANT_SHADOWS } from "../utils/apply-theme"
 
 const SCOPE = "([data-themer]) to ([data-themer-host])"
+const DEFAULT_SURFACE_LIGHT_SOURCE =
+  ':where([data-themer][data-themer-theme="default"] [data-themer-surface])'
+const DEFAULT_SURFACE_DARK_SOURCE =
+  ':where(.dark [data-themer][data-themer-theme="default"] [data-themer-surface])'
+// LightningCSS minifies valid identifier attribute values (`"default"` -> `default`).
+const DEFAULT_SURFACE_LIGHT =
+  ":where([data-themer][data-themer-theme=default] [data-themer-surface])"
+const DEFAULT_SURFACE_DARK =
+  ":where(.dark [data-themer][data-themer-theme=default] [data-themer-surface])"
+const DEFAULT_SURFACE_SELECTORS = new Set([
+  DEFAULT_SURFACE_LIGHT,
+  DEFAULT_SURFACE_DARK,
+])
 const root = postcss.parse(THEMER_CSS)
 
 /** Rules reached without crossing an `@scope` (the unscoped part). */
@@ -53,19 +68,24 @@ describe("the Themer's CSS", () => {
   })
 
   // Tailwind keeps a theme key as a variable only where a class names it
-  // (`[--radius:var(--radius-xl)]`): it may hold the page's variables, never
-  // a value of the Themer's own, and never lands on the Host page's root.
-  it("declares Theme keys only on its scope root, as the page's variables", () => {
+  // (`[--radius:var(--radius-xl)]`): on `:scope` it may hold only the page's
+  // variables (never a hardcoded value, so Workspace previews and active mode
+  // inherit directly from <html>). Hardcoded neutral defaults may live ONLY on
+  // the gated `[data-themer-theme="default"] [data-themer-surface]` rules inside
+  // `@scope`, and never land on the Host page's root.
+  it("declares Theme keys only on its scope root (as page vars) or the gated default-surface rules", () => {
     const themeKey = /^--(color-|radius-|spacing$|font-|tracking-|shadow)/
     const declared: string[] = []
     root.walkDecls((decl) => {
       if (!themeKey.test(decl.prop)) return
       const rule = decl.parent as Rule
+      const inScope = (rule.parent as AtRule | undefined)?.name === "scope"
       const onScopeRoot =
-        rule.selector === ":scope" &&
-        (rule.parent as AtRule | undefined)?.name === "scope"
-      if (!onScopeRoot || !/var\(--/.test(decl.value))
-        declared.push(`${decl.prop}: ${decl.value}`)
+        inScope && rule.selector === ":scope" && /var\(--/.test(decl.value)
+      const onDefaultSurface =
+        inScope && DEFAULT_SURFACE_SELECTORS.has(rule.selector)
+      if (!onScopeRoot && !onDefaultSurface)
+        declared.push(`${rule.selector} -> ${decl.prop}: ${decl.value}`)
     })
     const pageRoots: string[] = []
     root.walkRules((rule) => {
@@ -75,6 +95,99 @@ describe("the Themer's CSS", () => {
 
     expect(declared).toEqual([])
     expect(pageRoots).toEqual([])
+  })
+
+  it("keeps the default Themer UI surface tokens in sync with packages/ui globals.css and resets all inherited & :scope-derived properties", () => {
+    const globalsCss = postcss.parse(
+      readFileSync(join(uiSrc, "styles/globals.css"), "utf8")
+    )
+    const sourceCss = postcss.parse(
+      readFileSync(join(here, "themer.css"), "utf8")
+    )
+    const normalizeSelector = (selector: string) =>
+      selector
+        .replace(/\s+/g, " ")
+        .replace(/\(\s+/g, "(")
+        .replace(/\s+\)/g, ")")
+        .trim()
+    const declsOf = (tree: Container, selector: string) => {
+      const target = normalizeSelector(selector)
+      const decls: Record<string, string> = {}
+      tree.walkRules((rule) => {
+        if (normalizeSelector(rule.selector) !== target) return
+        rule.each((node) => {
+          if (node.type === "decl") decls[node.prop] = node.value
+        })
+      })
+      return decls
+    }
+
+    const uiLight = declsOf(globalsCss, ":root")
+    const uiDark = declsOf(globalsCss, ".dark")
+    const sourceLight = declsOf(sourceCss, DEFAULT_SURFACE_LIGHT_SOURCE)
+    const sourceDark = declsOf(sourceCss, DEFAULT_SURFACE_DARK_SOURCE)
+    const compiledLight = utility(DEFAULT_SURFACE_LIGHT)
+    const compiledDark = utility(DEFAULT_SURFACE_DARK)
+
+    // Stock neutral light values for --muted-foreground (4.34:1 on --muted) and
+    // --destructive (4.05:1 on bg-destructive/10) are darkened slightly so Kbd,
+    // pressed ToggleGroupItem, and destructive buttons pass WCAG AA (>= 4.5:1).
+    const lightContrastOverrides: Record<string, string> = {
+      "--muted-foreground": "oklch(0.53 0 0)",
+      "--destructive": "oklch(0.53 0.22 27.325)",
+    }
+
+    for (const [prop, value] of Object.entries(uiLight)) {
+      const expected = lightContrastOverrides[prop] ?? value
+      expect(sourceLight[prop], `source light ${prop}`).toBe(expected)
+      expect(compiledLight[prop], `compiled light ${prop}`).toBeTruthy()
+    }
+    for (const [prop, value] of Object.entries(uiDark)) {
+      expect(sourceDark[prop], `source dark ${prop}`).toBe(value)
+      expect(compiledDark[prop], `compiled dark ${prop}`).toBeTruthy()
+    }
+
+    // Every derived custom property emitted on `:scope` (e.g. `--radius-xl`,
+    // `--color-popover`, `--color-border`) MUST be redeclared on the default
+    // Themer UI surface so `:scope`'s active-Theme computed value never leaks.
+    const scopeDerivedProps = Object.entries(utility(":scope"))
+      .filter(
+        ([prop, value]) => prop.startsWith("--") && value.includes("var(")
+      )
+      .map(([prop]) => prop)
+    expect(scopeDerivedProps.length).toBeGreaterThan(0)
+    for (const prop of scopeDerivedProps) {
+      expect(compiledLight[prop], `redeclared :scope var ${prop}`).toBeTruthy()
+    }
+
+    // Non-colour Theme tokens & inherited root properties are also reset on Themer UI surfaces.
+    for (const prop of [
+      "--spacing",
+      "--font-sans",
+      "--font-heading",
+      "--font-serif",
+      "--font-mono",
+      "--letter-spacing",
+      "--tracking-tighter",
+      "--tracking-tight",
+      "--tracking-normal",
+      "--tracking-wide",
+      "--tracking-wider",
+      "--tracking-widest",
+      "--shadow-2xs",
+      "--shadow-xs",
+      "--shadow-sm",
+      "--shadow",
+      "--shadow-md",
+      "--shadow-lg",
+      "--shadow-xl",
+      "--shadow-2xl",
+    ]) {
+      expect(compiledLight[prop], `default surface ${prop}`).toBeTruthy()
+    }
+    expect(compiledLight["color"]).toBe("var(--foreground)")
+    expect(compiledLight["font-family"]).toBe("var(--font-sans)")
+    expect(compiledLight["letter-spacing"]).toBe("var(--letter-spacing)")
   })
 
   it("ships unlayered, with Preflight and utilities inside the Themer's scope", () => {

@@ -1199,3 +1199,218 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
     expect(localStorage.getItem(`${namespace}:color-mode`)).toBe("sentinel")
   })
 })
+
+describe("Themer UI theme option", () => {
+  it("defaults to default neutral theme, follows Host prop precedence, switches live in Settings, and resets back to Host default", async () => {
+    await mount({ layout: "overlay" })
+    expect(query("[data-themer]")?.getAttribute("data-themer-theme")).toBe(
+      "default"
+    )
+    expect(usePreferencesStore.getState().themerTheme).toBeNull()
+
+    await open()
+    await click(query('[data-testid="themer-settings-trigger"]'))
+    await click(query('[data-testid="themer-settings-themer-theme-active"]'))
+
+    expect(usePreferencesStore.getState().themerTheme).toBe("active")
+    expect(query("[data-themer]")?.getAttribute("data-themer-theme")).toBe(
+      "active"
+    )
+
+    // Switch back to default.
+    await click(query('[data-testid="themer-settings-themer-theme-default"]'))
+    expect(usePreferencesStore.getState().themerTheme).toBe("default")
+    expect(query("[data-themer]")?.getAttribute("data-themer-theme")).toBe(
+      "default"
+    )
+
+    // Unmount and mount with Host prop themerTheme="active" on a fresh namespace.
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ""
+    namespace = `settings-${++namespaceCount}`
+    usePreferencesStore.setState(usePreferencesStore.getInitialState(), true)
+    useThemerUIStore.setState(useThemerUIStore.getInitialState(), true)
+
+    await mount({ layout: "overlay", themerTheme: "active" })
+    expect(query("[data-themer]")?.getAttribute("data-themer-theme")).toBe(
+      "active"
+    )
+
+    // User override wins over Host prop.
+    await open()
+    await click(query('[data-testid="themer-settings-trigger"]'))
+    await click(query('[data-testid="themer-settings-themer-theme-default"]'))
+    expect(query("[data-themer]")?.getAttribute("data-themer-theme")).toBe(
+      "default"
+    )
+
+    // Resetting preferences restores Host prop.
+    await click(findTab("Shortcuts & Reset"))
+    await click(query('[data-testid="themer-settings-reset-preferences"]'))
+    expect(usePreferencesStore.getState().themerTheme).toBeNull()
+    expect(query("[data-themer]")?.getAttribute("data-themer-theme")).toBe(
+      "active"
+    )
+  })
+
+  it("safely defaults missing or invalid stored themerTheme preferences to default", async () => {
+    // Existing stored preferences without themerTheme field keep other settings and default to "default".
+    localStorage.setItem(
+      `${namespace}:preferences`,
+      JSON.stringify({
+        state: { sidebarSide: "right" },
+        version: PREFERENCES_VERSION,
+      })
+    )
+    await mount({ layout: "overlay" })
+    expect(usePreferencesStore.getState().sidebarSide).toBe("right")
+    expect(usePreferencesStore.getState().themerTheme).toBeNull()
+    expect(query("[data-themer]")?.getAttribute("data-themer-theme")).toBe(
+      "default"
+    )
+
+    // Invalid stored value falls back to null ("default").
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ""
+    namespace = `settings-${++namespaceCount}`
+    localStorage.setItem(
+      `${namespace}:preferences`,
+      JSON.stringify({
+        state: { themerTheme: "bogus" },
+        version: PREFERENCES_VERSION,
+      })
+    )
+    await mount({
+      layout: "overlay",
+      themerTheme: "invalid" as unknown as ThemerProps["themerTheme"],
+    })
+    expect(usePreferencesStore.getState().themerTheme).toBeNull()
+    expect(query("[data-themer]")?.getAttribute("data-themer-theme")).toBe(
+      "default"
+    )
+  })
+
+  it("marks only Themer UI surfaces with data-themer-surface and keeps Workspace Preview and Host preview tabs outside it", async () => {
+    function HostTab() {
+      return <div data-testid="host-preview-tab-body">Host preview</div>
+    }
+
+    await mount({
+      layout: "workspace",
+      previewTabs: [{ id: "host-tab", label: "Host Tab", component: HostTab }],
+    })
+
+    // Closed: floating trigger and Themer portal container are Themer UI surfaces; preview portals are not.
+    expect(
+      query('[data-testid="themer-trigger"]')?.closest("[data-themer-surface]")
+    ).not.toBeNull()
+    expect(
+      query("[data-themer-portals]")?.hasAttribute("data-themer-surface")
+    ).toBe(true)
+    expect(
+      query("[data-themer-preview-portals]")?.closest("[data-themer-surface]")
+    ).toBeNull()
+
+    // Open Workspace: sidebar, top bar, ActionBar, and Preview tab strip are Themer UI surfaces.
+    await open()
+    expect(
+      query('[data-slot="sidebar-container"]')?.closest("[data-themer-surface]")
+    ).not.toBeNull()
+    expect(
+      query('[data-testid="themer-settings-trigger"]')?.closest(
+        "[data-themer-surface]"
+      )
+    ).not.toBeNull()
+    expect(
+      query('[data-testid="themer-preview-tabs"]')?.closest(
+        "[data-themer-surface]"
+      )
+    ).not.toBeNull()
+
+    // Live Preview's URL bar is a Themer UI surface and its tooltips portal into [data-themer-portals], not [data-themer-preview-portals].
+    await act(async () => usePreferencesStore.getState().setPreviewTab("live"))
+    const refreshButton = query<HTMLButtonElement>(
+      'button[aria-label="Refresh"]'
+    )
+    expect(refreshButton?.closest("[data-themer-surface]")).not.toBeNull()
+    const refreshTooltip = await openTooltipFor(refreshButton, "Refresh")
+    expect(refreshTooltip.closest("[data-themer-portals]")).not.toBeNull()
+    expect(refreshTooltip.closest("[data-themer-preview-portals]")).toBeNull()
+
+    // Built-in preview canvas stays outside data-themer-surface so it inherits from <html>.
+    await act(async () =>
+      usePreferencesStore.getState().setPreviewTab("colors")
+    )
+    const previewBody = query('[data-testid="themer-preview"] section > div')
+    expect(previewBody).not.toBeNull()
+    expect(previewBody?.closest("[data-themer-surface]")).toBeNull()
+
+    // Host preview tab stays outside data-themer-surface too.
+    await act(async () =>
+      usePreferencesStore.getState().setPreviewTab("host-tab")
+    )
+    const hostTabBody = query('[data-testid="host-preview-tab-body"]')
+    expect(hostTabBody).not.toBeNull()
+    expect(hostTabBody?.closest("[data-themer-surface]")).toBeNull()
+    expect(hostTabBody?.closest("[data-themer-host]")).not.toBeNull()
+
+    // Toolbar layout: bar itself is a Themer UI surface.
+    await act(async () => usePreferencesStore.getState().setLayout("toolbar"))
+    expect(
+      query('[role="region"][aria-label="Themer toolbar"]')?.closest(
+        "[data-themer-surface]"
+      )
+    ).not.toBeNull()
+  })
+
+  it("renders Inspector swatches from the active Theme (and Host <html> when override is off) rather than frozen default surfaces", async () => {
+    const hostSheet = document.createElement("style")
+    hostSheet.textContent = ":root { --primary: #abcdef; }"
+    document.head.append(hostSheet)
+
+    try {
+      const inspected = document.createElement("button")
+      inspected.className = "bg-primary text-primary-foreground"
+      document.body.append(inspected)
+
+      await mount({ layout: "overlay" })
+      await open()
+      await act(async () => {
+        useEditorStore.getState().updateModeStyle("primary", "#123456")
+        useThemerUIStore.getState().toggleInspector("overlay")
+      })
+
+      // Hover the Host element so PageInspector opens its card.
+      await act(async () => {
+        inspected.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }))
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+      })
+
+      const overlay = query('[data-testid="themer-inspector-overlay"]')
+      expect(overlay).not.toBeNull()
+      expect(overlay?.closest("[data-themer-surface]")).not.toBeNull()
+
+      const primaryButton = query<HTMLButtonElement>(
+        'button[aria-label="Edit primary (bg-primary)"]'
+      )
+      const swatch = primaryButton?.querySelector<HTMLElement>(
+        'span[aria-hidden="true"]'
+      )
+      expect(swatch?.style.getPropertyValue("--swatch")).toBe("#123456")
+
+      // With Theme override OFF, ThemerProvider strips inline overrides from <html>
+      // in useLayoutEffect; the swatch reacts via the shared <html> observer and
+      // reads the Host stylesheet's --primary rather than frozen default surfaces.
+      await act(async () => {
+        usePreferencesStore.getState().setThemeOverrideEnabled(false)
+      })
+      await vi.waitFor(() =>
+        expect(swatch?.style.getPropertyValue("--swatch")).toBe("#abcdef")
+      )
+    } finally {
+      hostSheet.remove()
+    }
+  })
+})

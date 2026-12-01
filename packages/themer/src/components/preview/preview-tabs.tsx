@@ -34,6 +34,7 @@ import { ScrollArea, ScrollBar } from "@workspace/ui/components/scroll-area"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { Tabs, TabsContent, TabsList } from "@workspace/ui/components/tabs"
+import { PortalContainerContext } from "@workspace/ui/lib/portal-container"
 import { cn } from "@workspace/ui/lib/utils"
 import { focusColor } from "../../hooks/use-color-focus"
 import { useHostDirection } from "../../hooks/use-host-direction"
@@ -41,6 +42,7 @@ import { useThemerContext } from "../../hooks/use-themer-context"
 import { usePreferencesStore } from "../../stores/preferences-store"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
 import type { ThemerConfig } from "../../types"
+import { usePreviewPortalContainer } from "../themer-scope"
 import { ActionButton } from "../ui/action-button"
 import { ModeToggle } from "../ui/mode-toggle"
 import { BUILTIN_TABS } from "./builtin-tabs"
@@ -112,7 +114,10 @@ export function PreviewTabs() {
             isFullscreen && "fixed inset-0 z-50 h-auto min-h-0 bg-background"
           )}
         >
-          <div className="mt-2 mb-1 flex w-full items-center justify-between gap-2 overflow-x-auto px-4">
+          <div
+            data-themer-surface=""
+            className="mt-2 mb-1 flex w-full items-center justify-between gap-2 overflow-x-auto rounded-lg bg-background px-4 py-1"
+          >
             <PreviewTabList
               tabs={tabs}
               activeTabId={activeTabId}
@@ -228,6 +233,7 @@ const PreviewTabBody = React.memo(function PreviewTabBody({
   tab: PreviewTabDefinition
   wrapper: ThemerConfig["previewWrapper"]
 }) {
+  const previewPortalContainer = usePreviewPortalContainer()
   const Component = tab.component
   const content =
     tab.source === "host" ? (
@@ -236,7 +242,7 @@ const PreviewTabBody = React.memo(function PreviewTabBody({
       <Component />
     )
 
-  return (
+  const body = (
     <div className="@container size-full">
       <React.Suspense fallback={<PreviewLoadingSkeleton />}>
         {tab.scroll === "none" ? (
@@ -249,6 +255,16 @@ const PreviewTabBody = React.memo(function PreviewTabBody({
         )}
       </React.Suspense>
     </div>
+  )
+
+  // Frame tabs (LivePreview) render their preview in an iframe while their URL
+  // bar is a Themer UI surface whose tooltips belong in [data-themer-portals].
+  return !tab.frame && previewPortalContainer ? (
+    <PortalContainerContext value={previewPortalContainer}>
+      {body}
+    </PortalContainerContext>
+  ) : (
+    body
   )
 })
 

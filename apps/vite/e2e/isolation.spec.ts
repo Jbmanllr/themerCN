@@ -114,21 +114,42 @@ test("mounting the Themer leaves the Host's computed styles and animations uncha
   expect(await hostStyles(page)).toEqual(before)
 })
 
-test("a Themer control and a portalled popup restyle after a token edit", async ({
+test("a Themer control and a portalled popup keep default neutral styling until switched to Active theme", async ({
   page,
 }) => {
   await page.goto("/")
   await page.getByRole("button", { name: "Open Themer" }).click()
   const control = page.getByRole("button", { name: "Switch to dark mode" })
   await expect(control).toBeVisible()
-  expect(
-    await control.evaluate((element) => getComputedStyle(element).color)
-  ).not.toBe("rgb(255, 0, 0)")
+  const defaultControlColor = await control.evaluate(
+    (element) => getComputedStyle(element).color
+  )
+  expect(defaultControlColor).not.toBe("rgb(255, 0, 0)")
 
   await page.getByRole("button", { name: "Colors", exact: true }).click()
   await page.getByRole("button", { name: /^Base/ }).click()
   await page.getByLabel("Foreground", { exact: true }).fill("#ff0000")
   await page.getByLabel("Popover", { exact: true }).fill("#00ff00")
+
+  // Host root receives the edited variables, while default Themer UI surfaces stay neutral.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        getComputedStyle(document.documentElement)
+          .getPropertyValue("--foreground")
+          .trim()
+      )
+    )
+    .toBe("#ff0000")
+  expect(
+    await control.evaluate((element) => getComputedStyle(element).color)
+  ).toBe(defaultControlColor)
+
+  // Switch Themer UI theme to Active theme in Settings -> Toolbar & portalled popups follow edits.
+  await page.getByRole("button", { name: "More actions" }).click()
+  await page.getByRole("menuitem", { name: "Settings" }).click()
+  await page.getByTestId("themer-settings-themer-theme-active").click()
+  await page.getByRole("button", { name: "Close" }).click()
 
   // The Toolbar control, in the Themer's scope, reads the edited
   // `--foreground`.

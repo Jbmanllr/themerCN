@@ -74,6 +74,7 @@ import {
   describeFontValue,
   extractFontFamily,
   isLocalFontFamily,
+  quoteFontFamily,
   toFontCategory,
   type FontValueDescription,
   type ThemeFontRole,
@@ -303,11 +304,19 @@ function FontValueLabel({
       name = description.family
   }
 
+  // Prepend the family resolved against <html> so a slot referencing a
+  // surface-overridden variable (e.g. `var(--font-sans)`) still previews the
+  // active Theme's font inside a neutral `[data-themer-surface]`.
+  const previewFont =
+    description.kind === "variable" && description.family
+      ? `${quoteFontFamily(description.family)}, ${value}`
+      : value
+
   return (
     <span className="flex min-w-0 items-center gap-1.5 font-normal">
       <span
         className="truncate font-(family-name:--preview-font)"
-        style={{ "--preview-font": value } as React.CSSProperties}
+        style={{ "--preview-font": previewFont } as React.CSSProperties}
       >
         {name}
       </span>

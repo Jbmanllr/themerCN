@@ -5,12 +5,62 @@
 //
 // One token class in the inspector card: swatch, segmented class name, and a
 // click that focuses that colour's control. Changes from tweakcn: a real
-// button (keyboard reachable), and the swatch reads the live CSS variable
-// instead of subscribing to the editor store.
+// button (keyboard reachable), and the swatch reads the edited Theme (or the
+// Host's `<html>` variable through the shared `<html>` observer when Theme
+// override is off or the token is an unset Host extra) so `[data-themer-surface]`
+// neutral defaults never shadow the inspected token's colour.
 
-import { memo, useMemo, type CSSProperties } from "react"
+import { memo, useMemo, useSyncExternalStore, type CSSProperties } from "react"
 import { SquarePen } from "lucide-react"
+import { subscribeToHtmlAttribute } from "../../../hooks/html-attribute-observer"
+import { useEditorStore } from "../../../stores/editor-store"
+import { usePreferencesStore } from "../../../stores/preferences-store"
 import { segmentClassName } from "./segment-classname"
+
+const NOOP_SUBSCRIBE = () => () => {}
+const EMPTY_SNAPSHOT = () => ""
+
+function subscribeToRootStyle(onChange: () => void) {
+  const unsubscribeClass = subscribeToHtmlAttribute("class", onChange)
+  const unsubscribeStyle = subscribeToHtmlAttribute("style", onChange)
+  return () => {
+    unsubscribeClass()
+    unsubscribeStyle()
+  }
+}
+
+function createHostColorSnapshot(token: string) {
+  let classValue: string | null | undefined
+  let styleValue: string | null | undefined
+  let cached = ""
+  return () => {
+    const html = document.documentElement
+    const nextClass = html.getAttribute("class")
+    const nextStyle = html.getAttribute("style")
+    if (nextClass === classValue && nextStyle === styleValue) return cached
+    classValue = nextClass
+    styleValue = nextStyle
+    cached = getComputedStyle(html).getPropertyValue(`--${token}`).trim()
+    return cached
+  }
+}
+
+/**
+ * Reads `--<token>` from `<html>` only when needed (`enabled`), updating
+ * automatically through the shared `<html>` observer after `ThemerProvider`
+ * removes inline overrides or toggles `.dark`.
+ */
+function useHostRootColor(token: string | null, enabled: boolean): string {
+  const getSnapshot = useMemo(
+    () => (token && enabled ? createHostColorSnapshot(token) : EMPTY_SNAPSHOT),
+    [token, enabled]
+  )
+  return useSyncExternalStore(
+    token && enabled ? subscribeToRootStyle : NOOP_SUBSCRIBE,
+    getSnapshot,
+    EMPTY_SNAPSHOT
+  )
+}
 
 export const InspectorClassItem = memo(function InspectorClassItem({
   className,
@@ -21,6 +71,22 @@ export const InspectorClassItem = memo(function InspectorClassItem({
 }) {
   const segments = useMemo(() => segmentClassName(className), [className])
   const { value } = segments
+  const themeOverrideEnabled = usePreferencesStore(
+    (state) => state.themeOverrideEnabled
+  )
+  const activeThemeColor = useEditorStore((state) =>
+    value
+      ? state.themeState.styles[state.themeState.currentMode][value]
+      : undefined
+  )
+  const needsHostRead =
+    Boolean(value) && (!themeOverrideEnabled || !activeThemeColor)
+  const hostColor = useHostRootColor(value, needsHostRead)
+  const swatchColor = !value
+    ? undefined
+    : themeOverrideEnabled && activeThemeColor
+      ? activeThemeColor
+      : hostColor || `var(--${value})`
 
   return (
     <button
@@ -35,8 +101,8 @@ export const InspectorClassItem = memo(function InspectorClassItem({
         <span
           aria-hidden
           style={
-            value
-              ? ({ "--swatch": `var(--${value})` } as CSSProperties)
+            swatchColor
+              ? ({ "--swatch": swatchColor } as CSSProperties)
               : undefined
           }
           className="block size-4 shrink-0 rounded-md border border-foreground bg-(--swatch) ring-1 ring-border"

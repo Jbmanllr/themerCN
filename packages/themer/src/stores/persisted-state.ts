@@ -30,6 +30,7 @@ import {
   isThemerBreakpointList,
   isThemerMobileBreakpoint,
   isThemerSidebarSide,
+  isThemerTheme,
   isThemerToolbarPosition,
   isThemerTriggerCorner,
   normalizeTriggerBreakpoints,
@@ -135,6 +136,7 @@ const isMobileBreakpointPreference = nullable(isThemerMobileBreakpoint)
 const isTriggerCornerPreference = nullable(isThemerTriggerCorner)
 const isSidebarSidePreference = nullable(isThemerSidebarSide)
 const isToolbarPositionPreference = nullable(isThemerToolbarPosition)
+const isThemerThemePreference = nullable(isThemerTheme)
 const isToggleShortcutPreference = nullable(isValidToggleShortcut)
 
 function restoreTriggerBreakpoints(
@@ -221,6 +223,11 @@ export function restorePreferences(
       entry.toolbarPosition,
       isToolbarPositionPreference,
       defaults.toolbarPosition
+    ),
+    themerTheme: restored(
+      entry.themerTheme,
+      isThemerThemePreference,
+      defaults.themerTheme
     ),
     mobileDrawerModal: restored(
       entry.mobileDrawerModal,

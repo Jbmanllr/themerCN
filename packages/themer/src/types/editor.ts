@@ -105,6 +105,17 @@ export const THEMER_TOOLBAR_POSITIONS = ["top", "bottom"] as const
 /** Viewport edge where the Toolbar layout anchors (`ThemerProps.toolbarPosition`). */
 export type ThemerToolbarPosition = (typeof THEMER_TOOLBAR_POSITIONS)[number]
 
+/**
+ * Appearance modes for the Themer UI itself (`ThemerProps.themerTheme`):
+ * - `"default"`: keeps the Themer UI in its default neutral light/dark theme,
+ *   isolated from the active Theme being edited.
+ * - `"active"`: styles the Themer UI with the active Theme being edited.
+ */
+export const THEMER_THEMES = ["default", "active"] as const
+
+/** Appearance of the Themer UI itself (`ThemerProps.themerTheme`). */
+export type ThemerTheme = (typeof THEMER_THEMES)[number]
+
 /** Allowed maximum undo history entry counts. */
 export const HISTORY_LIMITS = [10, 30, 50, 100, 200] as const
 
@@ -341,6 +352,12 @@ export interface PreferencesState {
    */
   toolbarPosition: ThemerToolbarPosition | null
   /**
+   * Whether the Themer UI uses its own neutral theme (`"default"`) or follows
+   * the active Theme being edited (`"active"`); null follows the Host's
+   * `themerTheme` prop (else `"default"`).
+   */
+  themerTheme: ThemerTheme | null
+  /**
    * Whether the mobile drawer is modal (backdrop + scroll lock + Lenis pause).
    * Off by default so touch users can scroll and interact with the Host page.
    */
@@ -406,6 +423,7 @@ interface PreferencesActions {
   setTriggerCorner: (corner: ThemerTriggerCorner) => void
   setSidebarSide: (side: ThemerSidebarSide) => void
   setToolbarPosition: (position: ThemerToolbarPosition) => void
+  setThemerTheme: (theme: ThemerTheme) => void
   setMobileDrawerModal: (modal: boolean) => void
   setThemeTransitions: (enabled: boolean) => void
   setHistoryDebounceMs: (ms: HistoryDebounceMs) => void

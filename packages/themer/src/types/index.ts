@@ -40,6 +40,7 @@ export type {
   ThemerTriggerCorner,
   ThemerSidebarSide,
   ThemerToolbarPosition,
+  ThemerTheme,
   HistoryLimit,
   HistoryDebounceMs,
 } from "./editor"
@@ -50,6 +51,7 @@ import type {
   ThemerLayout,
   ThemerMobileBreakpoint,
   ThemerSidebarSide,
+  ThemerTheme,
   ThemerToolbarPosition,
   ThemerTriggerCorner,
 } from "./editor"
@@ -205,6 +207,16 @@ export interface ThemerProps {
    * this default.
    */
   toolbarPosition?: ThemerToolbarPosition
+  /**
+   * Appearance of the Themer UI itself (default `"default"`):
+   * - `"default"`: keeps the Themer UI in its own default neutral light/dark
+   *   theme, isolated from the Theme being edited (while Preview surfaces and
+   *   the Host page always show the active Theme).
+   * - `"active"`: styles the Themer UI with the active Theme being edited.
+   *
+   * The user's choice in Settings wins over this default.
+   */
+  themerTheme?: ThemerTheme
   /** Z-index of the Themer UI and the trigger (default: the Themer's own layers). */
   zIndex?: number
   /**

@@ -61,6 +61,9 @@ export default [
   ...shadcnLint({
     // Vendored shadcn example pages stay as upstream wrote them.
     ignores: ["src/components/preview/examples/**"],
+    settings: {
+      css: "src/styles/themer.css",
+    },
     restyleContracts: [
       // Compact/code editor inputs (CSS import, shortcut recorder, sliders, URL bar)
       // need monospace or compact text sizing on stock @workspace/ui Input/Textarea.
@@ -101,6 +104,21 @@ export default [
     // Host-configurable zIndex layer (config.zIndex) is asserted on .style.zIndex.
     allowInlineStyles: ["z-index"],
   }),
+  {
+    // Compact uppercase 11px label on the pixel-baselined Sidebar Sync Toggle.
+    files: ["src/components/editor/color-controls.tsx"],
+    rules: {
+      "shadcn/no-restyle": [
+        "error",
+        {
+          allow: ["layout"],
+          contracts: [
+            { pattern: "^Toggle$", allow: ["layout", "spacing", "typography"] },
+          ],
+        },
+      ],
+    },
+  },
   {
     // ColorPicker's unit test asserts swatch.style.backgroundColor directly, and
     // its compact square-cornered Input matches the pixel-baselined colour row.

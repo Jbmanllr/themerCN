@@ -173,9 +173,9 @@ the Themer's portal beside the Host tree and never wrap it.
   dismissal applies: clicking outside, Escape, the trigger or another group
   closes it, while nested popups (colour, font pickers and selects) portal
   into the same layer and keep the parent popup open. Undo/redo, the inspector
-  toggle, mode and Close are a `ButtonGroup`; the rest of the actions, the
-  override switch and the layouts (`LayoutRadioGroup` in a submenu) are
-  `ThemerActionsMenu`. No page pause.
+  toggle, mode, Close and `ThemerActionsMenu` (holding the rest of the
+  actions, the override switch and the Themer layouts via `LayoutRadioGroup` in
+  a submenu) share a `ButtonGroup`. No page pause.
 - **Inspector on the Host page** ([page-inspector.tsx](src/components/themer-ui/page-inspector.tsx)):
   every in-place layout (`coversPage: false`: Overlay, Push, Toolbar) mounts
   `<PageInspector />` in its root (beside the Toolbar's bar) and `<PageInspectorToggle />` in its

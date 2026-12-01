@@ -99,16 +99,13 @@ export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
           <ActionButton label="Close Themer" onClick={onClose}>
             <X />
           </ActionButton>
-        </ButtonGroup>
-
-        {/* The rest of the actions, the Theme override and the layouts. */}
-        <div className="shrink-0">
+          {/* The rest of the actions, the Theme override and the layouts. */}
           <ThemerActionsMenu side={popupSide}>
             <ThemerMenuActions />
             <DropdownMenuSeparator />
             <LayoutSubmenu />
           </ThemerActionsMenu>
-        </div>
+        </ButtonGroup>
       </div>
     </div>
   )

@@ -214,14 +214,20 @@ describe("Themer layout", () => {
       expect(
         query(`${TOOLBAR} [data-testid="themer-preset-trigger"]`)
       ).not.toBeNull()
-      for (const label of [
+      const actionGroup = query(
+        `${TOOLBAR} [role="group"][aria-label="Themer actions"]`
+      )
+      const groupedSlotLabels = [
+        ...(actionGroup?.querySelectorAll(":scope > [data-slot]") ?? []),
+      ].map((el) => el.getAttribute("aria-label"))
+      expect(groupedSlotLabels).toEqual([
         "Undo",
         "Redo",
+        "Inspector",
         "Switch to dark mode",
         "Close Themer",
-      ]) {
-        expect(inBar(label), label).not.toBeNull()
-      }
+        "More actions",
+      ])
 
       await click(inBar("Close Themer"))
       expect(toolbar()).toBeNull()

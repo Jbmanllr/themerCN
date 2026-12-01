@@ -100,6 +100,7 @@ function MobileDrawerHeader() {
         <ThemerActionButton action={actions.undo} />
         <ThemerActionButton action={actions.redo} />
         <ModeToggle data-testid="themer-mode-toggle" />
+        <ThemerActionButton action={actions.settings} />
         <ThemerActionsMenu>
           <ThemerMenuActions />
         </ThemerActionsMenu>

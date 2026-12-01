@@ -28,6 +28,7 @@ import {
   Eye,
   Redo2,
   RotateCcw,
+  Settings,
   Undo2,
   Upload,
   type LucideIcon,
@@ -63,7 +64,13 @@ export interface ThemerAction {
 }
 
 export type ThemerActionId =
-  "undo" | "redo" | "reset" | "code" | "importCss" | "contrast"
+  | "undo"
+  | "redo"
+  | "reset"
+  | "code"
+  | "importCss"
+  | "contrast"
+  | "settings"
 
 export function useThemerActions() {
   const undo = useEditorStore((state) => state.undo)
@@ -114,6 +121,12 @@ export function useThemerActions() {
       icon: Eye,
       onSelect: () => openDialog("contrast"),
     },
+    settings: {
+      label: "Settings",
+      icon: Settings,
+      testId: "themer-settings-trigger",
+      onSelect: () => openDialog("settings"),
+    },
   }
 
   const override = {
@@ -146,7 +159,13 @@ export function ThemerActionButton({ action }: { action: ThemerAction }) {
 }
 
 /** The actions every menu lists, in order; the override follows them. */
-const MENU_ITEMS: ThemerActionId[] = ["code", "importCss", "contrast", "reset"]
+const MENU_ITEMS: ThemerActionId[] = [
+  "code",
+  "importCss",
+  "contrast",
+  "reset",
+  "settings",
+]
 
 /**
  * A "More actions" menu: its trigger and popup, holding `children` (the

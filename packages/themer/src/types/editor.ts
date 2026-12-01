@@ -305,7 +305,7 @@ export interface ColorFocusActions {
 export type ColorFocusStore = ColorFocusState & ColorFocusActions
 
 /** The dialogs the Themer's actions open (one at a time). */
-export type ThemerDialog = "code" | "importCss" | "contrast"
+export type ThemerDialog = "code" | "importCss" | "contrast" | "settings"
 
 /**
  * Themer UI state

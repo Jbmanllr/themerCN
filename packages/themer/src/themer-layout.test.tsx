@@ -238,6 +238,7 @@ describe("Themer layout", () => {
         "Import CSS",
         "Contrast checker",
         "Reset to preset",
+        "Settings",
         "Theme override",
         "Themer layout: Toolbar",
       ])
@@ -282,6 +283,7 @@ describe("Themer layout", () => {
           "Import CSS",
           "Contrast checker",
           "Reset to preset",
+          "Settings",
           "Theme override",
         ])
 
@@ -707,6 +709,7 @@ describe("Themer layout", () => {
         "Undo",
         "Redo",
         "Switch to dark mode",
+        "Settings",
         "More actions",
         "Close Themer",
       ]) {
@@ -728,6 +731,7 @@ describe("Themer layout", () => {
         "Import CSS",
         "Contrast checker",
         "Reset to preset",
+        "Settings",
         "Theme override",
       ])
     })

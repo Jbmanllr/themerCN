@@ -1,0 +1,376 @@
+"use client"
+
+// Themer Settings dialog: four categorized tabs (Layout & Display, Floating
+// Button, Editor & Export, Shortcuts & Reset) with sidebar navigation on
+// desktop and compact horizontal tabs on mobile. Every change applies
+// immediately with no Save step. Mounted only while open via ThemerDialogs.
+
+import * as React from "react"
+import {
+  Code2,
+  Keyboard,
+  LayoutPanelLeft,
+  MousePointerClick,
+  type LucideIcon,
+} from "lucide-react"
+import { Button } from "@workspace/ui/components/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/ui/components/dialog"
+import { Label } from "@workspace/ui/components/label"
+import { Switch } from "@workspace/ui/components/switch"
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@workspace/ui/components/tabs"
+import { cn } from "@workspace/ui/lib/utils"
+import { useShallow } from "zustand/react/shallow"
+import {
+  SETTINGS_TABS,
+  isSettingsTabId,
+  type SettingsTabId,
+} from "../../config/settings"
+import { THEMER_LAYOUTS } from "../../config/themer-layouts"
+import {
+  useSetThemerLayout,
+  useThemerLayout,
+} from "../../hooks/use-themer-layout"
+import { useEditorStore } from "../../stores/editor-store"
+import { usePreferencesStore } from "../../stores/preferences-store"
+import type { ThemerLayout } from "../../types"
+import { PACKAGE_MANAGERS } from "../../types/editor"
+import { TAILWIND_VERSIONS } from "../../types/theme"
+
+interface SettingsDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+const TAB_ICONS: Record<SettingsTabId, LucideIcon> = {
+  layout: LayoutPanelLeft,
+  trigger: MousePointerClick,
+  editor: Code2,
+  shortcuts: Keyboard,
+}
+
+const THEMER_LAYOUT_IDS = Object.keys(THEMER_LAYOUTS) as ThemerLayout[]
+
+export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
+  const [activeTab, setActiveTab] = React.useState<SettingsTabId>("layout")
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="flex h-[min(85dvh,42rem)] max-h-[85dvh] w-[min(calc(100vw-2rem),48rem)] max-w-3xl flex-col gap-0 overflow-hidden rounded-2xl bg-background p-0 text-foreground sm:max-w-3xl"
+        data-testid="themer-settings-dialog"
+      >
+        <DialogHeader className="shrink-0 border-b px-6 py-4">
+          <DialogTitle>Settings</DialogTitle>
+          <DialogDescription>
+            Customize Themer layout, floating button, editor defaults, and
+            shortcuts. Changes apply immediately.
+          </DialogDescription>
+        </DialogHeader>
+
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => {
+            if (isSettingsTabId(value)) setActiveTab(value)
+          }}
+          className="flex min-h-0 flex-1 flex-col gap-0 md:flex-row"
+        >
+          <div className="shrink-0 overflow-x-auto border-b px-4 py-2 md:w-52 md:overflow-visible md:border-e md:border-b-0 md:p-3">
+            <TabsList
+              aria-label="Settings categories"
+              className="flex h-auto w-max gap-1 bg-transparent p-0 md:w-full md:flex-col md:items-stretch"
+            >
+              {SETTINGS_TABS.map((tab) => {
+                const Icon = TAB_ICONS[tab.id]
+                return (
+                  <TabsTrigger
+                    key={tab.id}
+                    value={tab.id}
+                    data-testid={`themer-settings-tab-${tab.id}`}
+                    className="flex-none justify-start rounded-lg px-3 py-2 text-sm data-active:bg-accent data-active:text-accent-foreground md:w-full"
+                  >
+                    <Icon className="size-4 shrink-0" />
+                    <span>{tab.label}</span>
+                  </TabsTrigger>
+                )
+              })}
+            </TabsList>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 md:p-6">
+            <TabsContent value="layout" className="mt-0 space-y-6">
+              <LayoutDisplayTab />
+            </TabsContent>
+            <TabsContent value="trigger" className="mt-0 space-y-6">
+              <FloatingButtonTab />
+            </TabsContent>
+            <TabsContent value="editor" className="mt-0 space-y-6">
+              <EditorExportTab />
+            </TabsContent>
+            <TabsContent value="shortcuts" className="mt-0 space-y-6">
+              <ShortcutsResetTab />
+            </TabsContent>
+          </div>
+        </Tabs>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function SettingsRow({
+  title,
+  description,
+  htmlFor,
+  children,
+}: {
+  title: string
+  description: string
+  htmlFor?: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="space-y-0.5">
+        {htmlFor ? (
+          <Label htmlFor={htmlFor} className="text-sm font-medium">
+            {title}
+          </Label>
+        ) : (
+          <div className="text-sm font-medium">{title}</div>
+        )}
+        <p className="text-xs text-muted-foreground">{description}</p>
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  )
+}
+
+function LayoutDisplayTab() {
+  const layout = useThemerLayout()
+  const setLayout = useSetThemerLayout()
+  const themeOverrideEnabled = usePreferencesStore(
+    (state) => state.themeOverrideEnabled
+  )
+  const setThemeOverrideEnabled = usePreferencesStore(
+    (state) => state.setThemeOverrideEnabled
+  )
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2.5">
+        <div className="space-y-0.5">
+          <div className="text-sm font-medium">Themer layout</div>
+          <p className="text-xs text-muted-foreground">
+            Choose how the Themer UI sits alongside the Host page.
+          </p>
+        </div>
+        <div
+          role="radiogroup"
+          aria-label="Themer layout"
+          className="grid grid-cols-2 gap-2"
+        >
+          {THEMER_LAYOUT_IDS.map((id) => {
+            const { label, icon: Icon } = THEMER_LAYOUTS[id]
+            const selected = layout === id
+            return (
+              <Button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                variant={selected ? "secondary" : "outline"}
+                size="sm"
+                data-testid={`themer-settings-layout-option-${id}`}
+                className={cn(
+                  "h-10 justify-start gap-2 rounded-lg px-3",
+                  selected && "border-primary/40 ring-1 ring-primary/30"
+                )}
+                onClick={() => setLayout(id)}
+              >
+                <Icon className="size-4 shrink-0" />
+                <span>{label}</span>
+              </Button>
+            )
+          })}
+        </div>
+      </div>
+
+      <SettingsRow
+        title="Theme override"
+        description="Apply the edited Theme live to the Host page."
+        htmlFor="themer-settings-override"
+      >
+        <Switch
+          id="themer-settings-override"
+          checked={themeOverrideEnabled}
+          onCheckedChange={setThemeOverrideEnabled}
+          data-testid="themer-settings-override-switch"
+        />
+      </SettingsRow>
+    </div>
+  )
+}
+
+function FloatingButtonTab() {
+  return (
+    <div className="space-y-2">
+      <div className="text-sm font-medium">Floating trigger button</div>
+      <p className="text-xs text-muted-foreground">
+        Configure where and when the floating open button appears on screen.
+      </p>
+    </div>
+  )
+}
+
+function EditorExportTab() {
+  const {
+    tailwindVersion,
+    colorFormat,
+    packageManager,
+    sidebarColorSync,
+    setTailwindVersion,
+    setColorFormat,
+    setPackageManager,
+    getAvailableColorFormats,
+  } = usePreferencesStore(
+    useShallow((state) => ({
+      tailwindVersion: state.tailwindVersion,
+      colorFormat: state.colorFormat,
+      packageManager: state.packageManager,
+      sidebarColorSync: state.sidebarColorSync,
+      setTailwindVersion: state.setTailwindVersion,
+      setColorFormat: state.setColorFormat,
+      setPackageManager: state.setPackageManager,
+      getAvailableColorFormats: state.getAvailableColorFormats,
+    }))
+  )
+  const setSidebarColorSync = useEditorStore(
+    (state) => state.setSidebarColorSync
+  )
+  const availableFormats = getAvailableColorFormats()
+
+  return (
+    <div className="space-y-6">
+      <SettingsRow
+        title="Tailwind version"
+        description="Target syntax used in the Code export dialog."
+      >
+        <div
+          role="radiogroup"
+          aria-label="Tailwind version"
+          className="inline-flex gap-1"
+        >
+          {TAILWIND_VERSIONS.map((version) => {
+            const selected = tailwindVersion === version
+            return (
+              <Button
+                key={version}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                variant={selected ? "secondary" : "outline"}
+                size="sm"
+                data-testid={`themer-settings-tailwind-${version}`}
+                onClick={() => setTailwindVersion(version)}
+              >
+                v{version}
+              </Button>
+            )
+          })}
+        </div>
+      </SettingsRow>
+
+      <SettingsRow
+        title="Color format"
+        description="Preferred color syntax for display and Code export."
+      >
+        <div
+          role="radiogroup"
+          aria-label="Color format"
+          className="inline-flex flex-wrap gap-1"
+        >
+          {availableFormats.map((format) => {
+            const selected = colorFormat === format
+            return (
+              <Button
+                key={format}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                variant={selected ? "secondary" : "outline"}
+                size="sm"
+                data-testid={`themer-settings-color-format-${format}`}
+                onClick={() => setColorFormat(format)}
+              >
+                {format}
+              </Button>
+            )
+          })}
+        </div>
+      </SettingsRow>
+
+      <SettingsRow
+        title="Package manager"
+        description="CLI tool used for registry install commands."
+      >
+        <div
+          role="radiogroup"
+          aria-label="Package manager"
+          className="inline-flex flex-wrap gap-1"
+        >
+          {PACKAGE_MANAGERS.map((manager) => {
+            const selected = packageManager === manager
+            return (
+              <Button
+                key={manager}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                variant={selected ? "secondary" : "outline"}
+                size="sm"
+                data-testid={`themer-settings-package-manager-${manager}`}
+                onClick={() => setPackageManager(manager)}
+              >
+                {manager}
+              </Button>
+            )
+          })}
+        </div>
+      </SettingsRow>
+
+      <SettingsRow
+        title="Sidebar color sync"
+        description="Keep sidebar tokens synchronized with base surface and accent colors."
+        htmlFor="themer-settings-sidebar-sync"
+      >
+        <Switch
+          id="themer-settings-sidebar-sync"
+          checked={sidebarColorSync}
+          onCheckedChange={setSidebarColorSync}
+          data-testid="themer-settings-sidebar-sync-switch"
+        />
+      </SettingsRow>
+    </div>
+  )
+}
+
+function ShortcutsResetTab() {
+  return (
+    <div className="space-y-2">
+      <div className="text-sm font-medium">Shortcuts & Reset</div>
+      <p className="text-xs text-muted-foreground">
+        Manage keyboard shortcuts and stored Themer data.
+      </p>
+    </div>
+  )
+}

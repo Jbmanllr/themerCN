@@ -9,6 +9,7 @@ import { useThemerUIStore } from "../../stores/themer-ui-store"
 import { ContrastCheckerDialog } from "../editor/contrast-checker-dialog"
 import { CodePanelDialog } from "./code-panel-dialog"
 import { CssImportDialog } from "./css-import-dialog"
+import { SettingsDialog } from "./settings-dialog"
 
 export function ThemerDialogs() {
   const dialog = useThemerUIStore((state) => state.dialog)
@@ -30,6 +31,10 @@ export function ThemerDialogs() {
       {/* Mounted only while open: it builds three exports of the theme. */}
       {dialog === "code" ? (
         <CodePanelDialog open onOpenChange={onOpenChange} />
+      ) : null}
+      {/* Mounted only while open: subscribes to preferences and viewport slice. */}
+      {dialog === "settings" ? (
+        <SettingsDialog open onOpenChange={onOpenChange} />
       ) : null}
     </>
   )

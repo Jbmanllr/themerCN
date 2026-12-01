@@ -103,7 +103,7 @@ export const colorModeRecordHost = (): ColorModeRecordHost =>
  * reach no store code (scripts/check-entries.mjs).
  */
 export const EDITOR_STATE_VERSION = 0
-export const PREFERENCES_VERSION = 1
+export const PREFERENCES_VERSION = 2
 
 /**
  * Id of the <style> the pre-hydration script writes the saved Theme into.

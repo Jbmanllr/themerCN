@@ -163,11 +163,17 @@ describe("FontPicker trigger", () => {
       )
       const label = () =>
         container.querySelector('[role="combobox"]')?.textContent
+      const previewFont = () =>
+        container
+          .querySelector<HTMLElement>('[role="combobox"] [style]')
+          ?.style.getPropertyValue("--preview-font")
       expect(label()).toContain("Inter")
+      expect(previewFont()).toBe("Inter, var(--font-host), sans-serif")
 
       await act(async () => document.documentElement.classList.add("alt"))
 
       expect(label()).toContain("Lora")
+      expect(previewFont()).toBe("Lora, var(--font-host), sans-serif")
     } finally {
       document.documentElement.classList.remove("alt")
       hostSheet.remove()

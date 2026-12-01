@@ -17,23 +17,31 @@ export async function hydrated(page: Page) {
 }
 
 /**
- * Resolves a colour on the page to sRGB `rgb(r, g, b)`, through a probe
- * element and a canvas pixel, so values compare whatever syntax the Themer
- * or the CSS build wrote them in (the build may lower oklch() to lab()).
+ * Resolves a colour on the page (or inside `selector`, defaulting to
+ * `document.body`) to sRGB `rgb(r, g, b)`, through a probe element and a canvas
+ * pixel, so values compare whatever syntax the Themer or the CSS build wrote
+ * them in (the build may lower oklch() to lab()).
  */
-export function resolveColor(page: Page, color: string) {
-  return page.evaluate((value) => {
-    const probe = document.createElement("div")
-    probe.style.color = value
-    document.body.append(probe)
-    const computed = getComputedStyle(probe).color
-    probe.remove()
-    const canvas = document.createElement("canvas")
-    canvas.width = canvas.height = 1
-    const context = canvas.getContext("2d")!
-    context.fillStyle = computed
-    context.fillRect(0, 0, 1, 1)
-    const [r, g, b] = context.getImageData(0, 0, 1, 1).data
-    return `rgb(${r}, ${g}, ${b})`
-  }, color)
+export function resolveColor(page: Page, color: string, selector?: string) {
+  return page.evaluate(
+    ([value, targetSelector]) => {
+      const container = targetSelector
+        ? document.querySelector<HTMLElement>(targetSelector)
+        : document.body
+      if (!container) throw new Error(`missing element: ${targetSelector}`)
+      const probe = document.createElement("span")
+      probe.style.color = value!
+      container.append(probe)
+      const computed = getComputedStyle(probe).color
+      probe.remove()
+      const canvas = document.createElement("canvas")
+      canvas.width = canvas.height = 1
+      const context = canvas.getContext("2d")!
+      context.fillStyle = computed
+      context.fillRect(0, 0, 1, 1)
+      const [r, g, b] = context.getImageData(0, 0, 1, 1).data
+      return `rgb(${r}, ${g}, ${b})`
+    },
+    [color, selector ?? null] as const
+  )
 }

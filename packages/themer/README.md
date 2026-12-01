@@ -324,7 +324,7 @@ sits inside `@scope ([data-themer]) to ([data-themer-host])`: it styles the
 Themer UI and nothing else, and your preview tabs render inside
 `[data-themer-host]` with your own styles. Its popups render in its own
 container, not in `<body>`. By default (`themerTheme: "default"`), the Themer UI
-chrome stays in its own neutral light/dark theme while your page and Preview
+stays in its own neutral light/dark theme while your page and Preview
 tabs show the active Theme; switch **Settings → Layout & Display → Themer UI
 theme** (or pass `themerTheme="active"`) to have the Themer UI follow the Theme
 being edited.

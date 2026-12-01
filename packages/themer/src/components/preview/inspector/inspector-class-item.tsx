@@ -6,29 +6,60 @@
 // One token class in the inspector card: swatch, segmented class name, and a
 // click that focuses that colour's control. Changes from tweakcn: a real
 // button (keyboard reachable), and the swatch reads the edited Theme (or the
-// Host's `<html>` variable when Theme override is off) so `[data-themer-chrome]`
+// Host's `<html>` variable through the shared `<html>` observer when Theme
+// override is off or the token is an unset Host extra) so `[data-themer-surface]`
 // neutral defaults never shadow the inspected token's colour.
 
-import { memo, useMemo, type CSSProperties } from "react"
+import { memo, useMemo, useSyncExternalStore, type CSSProperties } from "react"
 import { SquarePen } from "lucide-react"
+import { subscribeToHtmlAttribute } from "../../../hooks/html-attribute-observer"
 import { useEditorStore } from "../../../stores/editor-store"
 import { usePreferencesStore } from "../../../stores/preferences-store"
 import { segmentClassName } from "./segment-classname"
 
-function resolveSwatchColor(
-  value: string | null,
-  themeOverrideEnabled: boolean,
-  activeThemeColor: string | undefined
-): string | undefined {
-  if (!value) return undefined
-  if (themeOverrideEnabled && activeThemeColor) return activeThemeColor
-  if (typeof document !== "undefined") {
-    const hostColor = getComputedStyle(document.documentElement)
-      .getPropertyValue(`--${value}`)
-      .trim()
-    if (hostColor) return hostColor
+const NOOP_SUBSCRIBE = () => () => {}
+const EMPTY_SNAPSHOT = () => ""
+
+function subscribeToRootStyle(onChange: () => void) {
+  const unsubscribeClass = subscribeToHtmlAttribute("class", onChange)
+  const unsubscribeStyle = subscribeToHtmlAttribute("style", onChange)
+  return () => {
+    unsubscribeClass()
+    unsubscribeStyle()
   }
-  return `var(--${value})`
+}
+
+function createHostColorSnapshot(token: string) {
+  let classValue: string | null | undefined
+  let styleValue: string | null | undefined
+  let cached = ""
+  return () => {
+    const html = document.documentElement
+    const nextClass = html.getAttribute("class")
+    const nextStyle = html.getAttribute("style")
+    if (nextClass === classValue && nextStyle === styleValue) return cached
+    classValue = nextClass
+    styleValue = nextStyle
+    cached = getComputedStyle(html).getPropertyValue(`--${token}`).trim()
+    return cached
+  }
+}
+
+/**
+ * Reads `--<token>` from `<html>` only when needed (`enabled`), updating
+ * automatically through the shared `<html>` observer after `ThemerProvider`
+ * removes inline overrides or toggles `.dark`.
+ */
+function useHostRootColor(token: string | null, enabled: boolean): string {
+  const getSnapshot = useMemo(
+    () => (token && enabled ? createHostColorSnapshot(token) : EMPTY_SNAPSHOT),
+    [token, enabled]
+  )
+  return useSyncExternalStore(
+    token && enabled ? subscribeToRootStyle : NOOP_SUBSCRIBE,
+    getSnapshot,
+    EMPTY_SNAPSHOT
+  )
 }
 
 export const InspectorClassItem = memo(function InspectorClassItem({
@@ -43,17 +74,19 @@ export const InspectorClassItem = memo(function InspectorClassItem({
   const themeOverrideEnabled = usePreferencesStore(
     (state) => state.themeOverrideEnabled
   )
-  // Subscribe to currentMode too so a light/dark flip while override is off
-  // re-reads the Host's computed variable from <html>.
-  const currentMode = useEditorStore((state) => state.themeState.currentMode)
   const activeThemeColor = useEditorStore((state) =>
-    value ? state.themeState.styles[currentMode][value] : undefined
+    value
+      ? state.themeState.styles[state.themeState.currentMode][value]
+      : undefined
   )
-  const swatchColor = resolveSwatchColor(
-    value,
-    themeOverrideEnabled,
-    activeThemeColor
-  )
+  const needsHostRead =
+    Boolean(value) && (!themeOverrideEnabled || !activeThemeColor)
+  const hostColor = useHostRootColor(value, needsHostRead)
+  const swatchColor = !value
+    ? undefined
+    : themeOverrideEnabled && activeThemeColor
+      ? activeThemeColor
+      : hostColor || `var(--${value})`
 
   return (
     <button

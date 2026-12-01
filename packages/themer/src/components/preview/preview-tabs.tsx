@@ -115,7 +115,7 @@ export function PreviewTabs() {
           )}
         >
           <div
-            data-themer-chrome=""
+            data-themer-surface=""
             className="mt-2 mb-1 flex w-full items-center justify-between gap-2 overflow-x-auto rounded-lg bg-background px-4 py-1"
           >
             <PreviewTabList
@@ -257,7 +257,9 @@ const PreviewTabBody = React.memo(function PreviewTabBody({
     </div>
   )
 
-  return previewPortalContainer ? (
+  // Frame tabs (LivePreview) render their preview in an iframe while their URL
+  // bar is a Themer UI surface whose tooltips belong in [data-themer-portals].
+  return !tab.frame && previewPortalContainer ? (
     <PortalContainerContext value={previewPortalContainer}>
       {body}
     </PortalContainerContext>

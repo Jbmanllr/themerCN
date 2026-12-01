@@ -238,11 +238,11 @@ The Themer UI is styled by its own Tailwind v4 build, not by the Host's:
    (`var(--primary)`), so Workspace Preview surfaces (and the Themer UI when
    `themerTheme` is `"active"`) inherit directly from `<html>`. When
    `themerTheme` is `"default"` (the default), zero-specificity `:where(...)`
-   rules on `[data-themer][data-themer-theme="default"] [data-themer-chrome]`
+   rules on `[data-themer][data-themer-theme="default"] [data-themer-surface]`
    (and `.dark ...`) declare canonical neutral light/dark defaults (synced with
-   `packages/ui/src/styles/globals.css`) on Themer UI chrome only — never on
-   `[data-themer]` itself, so Workspace previews and `[data-themer-host]` always
-   inherit `<html>`.
+   `packages/ui/src/styles/globals.css`, plus redeclared `:scope`-derived
+   variables) on Themer UI surfaces only — never on `[data-themer]` itself, so
+   Workspace previews and `[data-themer-host]` always inherit `<html>`.
 2. [scripts/build-css.mjs](scripts/build-css.mjs) (`build:css`, a turbo
    dependency of `typecheck`, `test` and `build`) compiles it, strips
    self-referencing custom properties (`--spacing: var(--spacing, …)` would
@@ -282,9 +282,9 @@ happy-dom's `getComputedStyle` overflows on the real sheet.
 ### Popup layering
 
 Base UI popups would portal to `<body>`, outside the scope. Instead Themer UI
-popups portal into `[data-themer-portals]` (marked `data-themer-chrome`), while
-popups opened inside Workspace Preview tabs portal into a sibling
-`[data-themer-preview-portals]` (outside `data-themer-chrome`, so they render
+popups portal into `[data-themer-portals]` (marked `data-themer-surface`), while
+popups opened inside non-frame Workspace Preview tabs portal into a sibling
+`[data-themer-preview-portals]` (outside `data-themer-surface`, so they render
 in the active Theme), both inside `ThemerScope` through `@workspace/ui`'s
 `PortalContainerContext`
 ([packages/ui/src/lib/portal-container.ts](../ui/src/lib/portal-container.ts)):

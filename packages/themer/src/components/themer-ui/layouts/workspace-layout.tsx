@@ -47,7 +47,7 @@ export function WorkspaceLayout({ onClose, zIndex }: ThemerLayoutProps) {
         <SidebarInset className="flex flex-col">
           {!isFullscreen && (
             <div
-              data-themer-chrome=""
+              data-themer-surface=""
               className="flex h-12 shrink-0 items-center justify-between border-b bg-background/95 px-4 backdrop-blur-sm"
             >
               <div className="flex items-center gap-2">

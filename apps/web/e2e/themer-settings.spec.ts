@@ -357,25 +357,19 @@ test.describe("Themer Settings", () => {
     await hydrated(page)
 
     const resolveOn = (selector: string, prop: string) =>
-      page.evaluate(
-        ([sel, p]) => {
-          const el = document.querySelector<HTMLElement>(sel!)
-          if (!el) throw new Error(`missing element: ${sel}`)
-          const probe = document.createElement("span")
-          probe.style.color = `var(${p})`
-          el.append(probe)
-          const computed = getComputedStyle(probe).color
-          probe.remove()
-          const canvas = document.createElement("canvas")
-          canvas.width = canvas.height = 1
-          const context = canvas.getContext("2d")!
-          context.fillStyle = computed
-          context.fillRect(0, 0, 1, 1)
-          const [r, g, b] = context.getImageData(0, 0, 1, 1).data
-          return `rgb(${r}, ${g}, ${b})`
-        },
-        [selector, prop]
-      )
+      resolveColor(page, `var(${prop})`, selector)
+
+    const radiusOn = (selector: string) =>
+      page.evaluate((sel) => {
+        const el = document.querySelector<HTMLElement>(sel)
+        if (!el) throw new Error(`missing element: ${sel}`)
+        const probe = document.createElement("div")
+        probe.style.borderRadius = "var(--radius)"
+        el.append(probe)
+        const radius = getComputedStyle(probe).borderRadius
+        probe.remove()
+        return radius
+      }, selector)
 
     const fontOn = (selector: string) =>
       page.evaluate((sel) => {
@@ -418,6 +412,12 @@ test.describe("Themer Settings", () => {
     expect(await resolveOn(sidebarSel, "--background")).toBe(defaultLightBg)
     expect(await resolveOn(previewSel, "--primary")).toBe(nightjarLightPrimary)
     expect(await resolveOn(previewSel, "--background")).toBe(nightjarLightBg)
+    // Derived `--radius-xl` on SidebarHeader/SidebarContent stays neutral (0.625rem * 1.4 = 14px)
+    // even though Nightjar's active Theme sets `--radius: 0.75rem` (12px, xl = 16.8px).
+    expect(await radiusOn(`${sidebarSel} [data-slot="sidebar-content"]`)).toBe(
+      "14px"
+    )
+    expect(await radiusOn(previewSel)).toBe("12px")
 
     // Toggle dark mode: sidebar switches to neutral dark, preview switches to Nightjar dark.
     await page.getByTestId("themer-mode-toggle").click()

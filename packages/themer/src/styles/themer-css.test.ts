@@ -1,6 +1,8 @@
 // The Themer's precompiled CSS (scripts/build-css.mjs → src/generated/), as
-// <Themer> injects it. It must style the Themer UI only and follow the
-// page's Theme variables without declaring any of its own.
+// <Themer> injects it. It must style the Themer UI only, keep `:scope` free
+// of hardcoded Theme values so Preview surfaces and active mode inherit
+// directly from <html>, and confine neutral defaults to the gated
+// `[data-themer-theme="default"] [data-themer-surface]` rules.
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -12,18 +14,18 @@ import { THEMER_CSS } from "../generated/themer-css"
 import { THEMER_VARIANT_SHADOWS } from "../utils/apply-theme"
 
 const SCOPE = "([data-themer]) to ([data-themer-host])"
-const DEFAULT_CHROME_LIGHT_SOURCE =
-  ':where([data-themer][data-themer-theme="default"] [data-themer-chrome])'
-const DEFAULT_CHROME_DARK_SOURCE =
-  ':where(.dark [data-themer][data-themer-theme="default"] [data-themer-chrome])'
+const DEFAULT_SURFACE_LIGHT_SOURCE =
+  ':where([data-themer][data-themer-theme="default"] [data-themer-surface])'
+const DEFAULT_SURFACE_DARK_SOURCE =
+  ':where(.dark [data-themer][data-themer-theme="default"] [data-themer-surface])'
 // LightningCSS minifies valid identifier attribute values (`"default"` -> `default`).
-const DEFAULT_CHROME_LIGHT =
-  ":where([data-themer][data-themer-theme=default] [data-themer-chrome])"
-const DEFAULT_CHROME_DARK =
-  ":where(.dark [data-themer][data-themer-theme=default] [data-themer-chrome])"
-const DEFAULT_CHROME_SELECTORS = new Set([
-  DEFAULT_CHROME_LIGHT,
-  DEFAULT_CHROME_DARK,
+const DEFAULT_SURFACE_LIGHT =
+  ":where([data-themer][data-themer-theme=default] [data-themer-surface])"
+const DEFAULT_SURFACE_DARK =
+  ":where(.dark [data-themer][data-themer-theme=default] [data-themer-surface])"
+const DEFAULT_SURFACE_SELECTORS = new Set([
+  DEFAULT_SURFACE_LIGHT,
+  DEFAULT_SURFACE_DARK,
 ])
 const root = postcss.parse(THEMER_CSS)
 
@@ -69,9 +71,9 @@ describe("the Themer's CSS", () => {
   // (`[--radius:var(--radius-xl)]`): on `:scope` it may hold only the page's
   // variables (never a hardcoded value, so Workspace previews and active mode
   // inherit directly from <html>). Hardcoded neutral defaults may live ONLY on
-  // the gated `[data-themer-theme="default"] [data-themer-chrome]` rules inside
+  // the gated `[data-themer-theme="default"] [data-themer-surface]` rules inside
   // `@scope`, and never land on the Host page's root.
-  it("declares Theme keys only on its scope root (as page vars) or the gated default-chrome rules", () => {
+  it("declares Theme keys only on its scope root (as page vars) or the gated default-surface rules", () => {
     const themeKey = /^--(color-|radius-|spacing$|font-|tracking-|shadow)/
     const declared: string[] = []
     root.walkDecls((decl) => {
@@ -80,9 +82,9 @@ describe("the Themer's CSS", () => {
       const inScope = (rule.parent as AtRule | undefined)?.name === "scope"
       const onScopeRoot =
         inScope && rule.selector === ":scope" && /var\(--/.test(decl.value)
-      const onDefaultChrome =
-        inScope && DEFAULT_CHROME_SELECTORS.has(rule.selector)
-      if (!onScopeRoot && !onDefaultChrome)
+      const onDefaultSurface =
+        inScope && DEFAULT_SURFACE_SELECTORS.has(rule.selector)
+      if (!onScopeRoot && !onDefaultSurface)
         declared.push(`${rule.selector} -> ${decl.prop}: ${decl.value}`)
     })
     const pageRoots: string[] = []
@@ -95,7 +97,7 @@ describe("the Themer's CSS", () => {
     expect(pageRoots).toEqual([])
   })
 
-  it("keeps the default Themer UI chrome tokens in sync with packages/ui globals.css and resets inherited theme properties", () => {
+  it("keeps the default Themer UI surface tokens in sync with packages/ui globals.css and resets all inherited & :scope-derived properties", () => {
     const globalsCss = postcss.parse(
       readFileSync(join(uiSrc, "styles/globals.css"), "utf8")
     )
@@ -122,10 +124,10 @@ describe("the Themer's CSS", () => {
 
     const uiLight = declsOf(globalsCss, ":root")
     const uiDark = declsOf(globalsCss, ".dark")
-    const sourceLight = declsOf(sourceCss, DEFAULT_CHROME_LIGHT_SOURCE)
-    const sourceDark = declsOf(sourceCss, DEFAULT_CHROME_DARK_SOURCE)
-    const compiledLight = utility(DEFAULT_CHROME_LIGHT)
-    const compiledDark = utility(DEFAULT_CHROME_DARK)
+    const sourceLight = declsOf(sourceCss, DEFAULT_SURFACE_LIGHT_SOURCE)
+    const sourceDark = declsOf(sourceCss, DEFAULT_SURFACE_DARK_SOURCE)
+    const compiledLight = utility(DEFAULT_SURFACE_LIGHT)
+    const compiledDark = utility(DEFAULT_SURFACE_DARK)
 
     // Stock neutral light values for --muted-foreground (4.34:1 on --muted) and
     // --destructive (4.05:1 on bg-destructive/10) are darkened slightly so Kbd,
@@ -145,7 +147,20 @@ describe("the Themer's CSS", () => {
       expect(compiledDark[prop], `compiled dark ${prop}`).toBeTruthy()
     }
 
-    // Non-colour Theme tokens & inherited root properties are also reset on chrome.
+    // Every derived custom property emitted on `:scope` (e.g. `--radius-xl`,
+    // `--color-popover`, `--color-border`) MUST be redeclared on the default
+    // Themer UI surface so `:scope`'s active-Theme computed value never leaks.
+    const scopeDerivedProps = Object.entries(utility(":scope"))
+      .filter(
+        ([prop, value]) => prop.startsWith("--") && value.includes("var(")
+      )
+      .map(([prop]) => prop)
+    expect(scopeDerivedProps.length).toBeGreaterThan(0)
+    for (const prop of scopeDerivedProps) {
+      expect(compiledLight[prop], `redeclared :scope var ${prop}`).toBeTruthy()
+    }
+
+    // Non-colour Theme tokens & inherited root properties are also reset on Themer UI surfaces.
     for (const prop of [
       "--spacing",
       "--font-sans",
@@ -168,7 +183,7 @@ describe("the Themer's CSS", () => {
       "--shadow-xl",
       "--shadow-2xl",
     ]) {
-      expect(compiledLight[prop], `default chrome ${prop}`).toBeTruthy()
+      expect(compiledLight[prop], `default surface ${prop}`).toBeTruthy()
     }
     expect(compiledLight["color"]).toBe("var(--foreground)")
     expect(compiledLight["font-family"]).toBe("var(--font-sans)")

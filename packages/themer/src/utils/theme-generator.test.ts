@@ -37,7 +37,10 @@ const radiusScale = (css: string) =>
     ([, step = "", value = ""]) => [step, value] as const
   )
 
-function block(css: string, selector: ":root" | ".dark"): string {
+function block(
+  css: string,
+  selector: ":root" | ".dark" | "@theme inline"
+): string {
   const start = css.indexOf(`${selector} {`)
   return css.slice(start, css.indexOf("}", start))
 }
@@ -116,7 +119,11 @@ describe("generateThemeCode", () => {
       sm: "calc(var(--radius) * 0.6)",
       lg: "var(--radius)",
     })
-    expect(radiusScale(stylesheet("../styles/themer.css"))).toEqual(exported)
+    const themerCss = stylesheet("../styles/themer.css")
+    expect(radiusScale(block(themerCss, "@theme inline"))).toEqual(exported)
+    expect(
+      radiusScale(themerCss.slice(themerCss.indexOf("@layer base")))
+    ).toEqual(exported)
     expect(
       radiusScale(stylesheet("../../../ui/src/styles/globals.css"))
     ).toEqual(exported)

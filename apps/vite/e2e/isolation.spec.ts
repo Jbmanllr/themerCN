@@ -131,7 +131,7 @@ test("a Themer control and a portalled popup keep default neutral styling until 
   await page.getByLabel("Foreground", { exact: true }).fill("#ff0000")
   await page.getByLabel("Popover", { exact: true }).fill("#00ff00")
 
-  // Host root receives the edited variables, while default Themer UI chrome stays neutral.
+  // Host root receives the edited variables, while default Themer UI surfaces stay neutral.
   await expect
     .poll(() =>
       page.evaluate(() =>

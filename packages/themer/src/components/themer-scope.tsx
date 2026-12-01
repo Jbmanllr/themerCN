@@ -7,13 +7,19 @@
 // Contract:
 // - `[data-themer]` is a bare wrapper with no class or style: `@scope` rules
 //   match the root's descendants, so anything styled goes inside it.
-// - The root sets `dir="ltr"`: the Themer UI, popups included, is laid out
-//   left-to-right in every Host direction.
-// - Base UI popups portal into the `[data-themer-portals]` container (through
-//   @workspace/ui's PortalContainerContext), never to <body>, where the
-//   scoped CSS would not reach them. The container is fixed at the viewport
-//   origin with no size and no overflow clipping, one layer above the
-//   Themer UI, so popups position against the viewport and show above it.
+// - The root sets `dir="ltr"` (the Themer UI, popups included, is laid out
+//   left-to-right in every Host direction) and `data-themer-theme` (`"default"`
+//   or `"active"`), which gates neutral default tokens on `[data-themer-surface]`
+//   descendants without affecting Workspace Preview canvases.
+// - Base UI popups for Themer UI controls portal into `[data-themer-portals]`
+//   (marked `data-themer-surface`) through @workspace/ui's
+//   PortalContainerContext, never to <body>, where the scoped CSS would not
+//   reach them. Popups opened inside non-frame Workspace Preview tabs portal
+//   into the sibling `[data-themer-preview-portals]` (outside
+//   `data-themer-surface`, so they render in the active Theme). Both containers
+//   are fixed at the viewport origin with no size and no overflow clipping, one
+//   layer above the Themer UI, so popups position against the viewport and show
+//   above it.
 // - The <style> is injected while a Themer is mounted and removed after.
 
 import * as React from "react"
@@ -44,7 +50,7 @@ interface ThemerScopeProps {
 
 /**
  * Portal container for popups opened inside Workspace Preview tabs so they
- * stay outside `[data-themer-chrome]` and render in the active Theme.
+ * stay outside `[data-themer-surface]` and render in the active Theme.
  */
 const PreviewPortalContainerContext = React.createContext<HTMLElement | null>(
   null
@@ -55,7 +61,7 @@ export function usePreviewPortalContainer() {
   return React.useContext(PreviewPortalContainerContext)
 }
 
-/** The `[data-themer]` root, with the container its popups portal into. */
+/** The `[data-themer]` root, with the containers its popups portal into. */
 export function ThemerScope({
   children,
   popupLayer,
@@ -81,7 +87,7 @@ export function ThemerScope({
       <div
         ref={setContainer}
         data-themer-portals=""
-        data-themer-chrome=""
+        data-themer-surface=""
         className="fixed top-0 left-0"
         style={{ zIndex: popupLayer }}
       />

@@ -46,6 +46,7 @@ export const InspectorOverlay = memo(function InspectorOverlay({
   return (
     <div
       data-testid="themer-inspector-overlay"
+      data-themer-chrome=""
       className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
     >
       <div

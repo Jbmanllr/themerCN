@@ -5,12 +5,31 @@
 //
 // One token class in the inspector card: swatch, segmented class name, and a
 // click that focuses that colour's control. Changes from tweakcn: a real
-// button (keyboard reachable), and the swatch reads the live CSS variable
-// instead of subscribing to the editor store.
+// button (keyboard reachable), and the swatch reads the edited Theme (or the
+// Host's `<html>` variable when Theme override is off) so `[data-themer-chrome]`
+// neutral defaults never shadow the inspected token's colour.
 
 import { memo, useMemo, type CSSProperties } from "react"
 import { SquarePen } from "lucide-react"
+import { useEditorStore } from "../../../stores/editor-store"
+import { usePreferencesStore } from "../../../stores/preferences-store"
 import { segmentClassName } from "./segment-classname"
+
+function resolveSwatchColor(
+  value: string | null,
+  themeOverrideEnabled: boolean,
+  activeThemeColor: string | undefined
+): string | undefined {
+  if (!value) return undefined
+  if (themeOverrideEnabled && activeThemeColor) return activeThemeColor
+  if (typeof document !== "undefined") {
+    const hostColor = getComputedStyle(document.documentElement)
+      .getPropertyValue(`--${value}`)
+      .trim()
+    if (hostColor) return hostColor
+  }
+  return `var(--${value})`
+}
 
 export const InspectorClassItem = memo(function InspectorClassItem({
   className,
@@ -21,6 +40,20 @@ export const InspectorClassItem = memo(function InspectorClassItem({
 }) {
   const segments = useMemo(() => segmentClassName(className), [className])
   const { value } = segments
+  const themeOverrideEnabled = usePreferencesStore(
+    (state) => state.themeOverrideEnabled
+  )
+  // Subscribe to currentMode too so a light/dark flip while override is off
+  // re-reads the Host's computed variable from <html>.
+  const currentMode = useEditorStore((state) => state.themeState.currentMode)
+  const activeThemeColor = useEditorStore((state) =>
+    value ? state.themeState.styles[currentMode][value] : undefined
+  )
+  const swatchColor = resolveSwatchColor(
+    value,
+    themeOverrideEnabled,
+    activeThemeColor
+  )
 
   return (
     <button
@@ -35,8 +68,8 @@ export const InspectorClassItem = memo(function InspectorClassItem({
         <span
           aria-hidden
           style={
-            value
-              ? ({ "--swatch": `var(--${value})` } as CSSProperties)
+            swatchColor
+              ? ({ "--swatch": swatchColor } as CSSProperties)
               : undefined
           }
           className="block size-4 shrink-0 rounded-md border border-foreground bg-(--swatch) ring-1 ring-border"

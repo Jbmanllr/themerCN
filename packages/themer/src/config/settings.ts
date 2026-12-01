@@ -11,6 +11,7 @@ import type {
   ThemerBreakpoint,
   ThemerMobileBreakpoint,
   ThemerSidebarSide,
+  ThemerTheme,
   ThemerToolbarPosition,
   ThemerTriggerCorner,
 } from "../types"
@@ -22,6 +23,7 @@ import {
   THEMER_BREAKPOINTS,
   THEMER_MOBILE_BREAKPOINTS,
   THEMER_SIDEBAR_SIDES,
+  THEMER_THEMES,
   THEMER_TOOLBAR_POSITIONS,
   THEMER_TRIGGER_CORNERS,
   type ColorSelectorTab,
@@ -257,6 +259,7 @@ export function getTriggerVisibilityTransitions(
 
 const DEFAULT_SIDEBAR_SIDE: ThemerSidebarSide = "left"
 const DEFAULT_TOOLBAR_POSITION: ThemerToolbarPosition = "top"
+const DEFAULT_THEMER_THEME: ThemerTheme = "default"
 
 /** Physical edge opposite to the docked sidebar (where popups/tooltips open). */
 export function getOppositeSidebarSide(
@@ -290,6 +293,20 @@ export function resolveToolbarPosition(
     hostDefault,
     DEFAULT_TOOLBAR_POSITION,
     isThemerToolbarPosition
+  )
+}
+
+export const isThemerTheme = isOneOf(THEMER_THEMES)
+
+export function resolveThemerTheme(
+  userChoice: unknown,
+  hostDefault: unknown
+): ThemerTheme {
+  return resolvePreference(
+    userChoice,
+    hostDefault,
+    DEFAULT_THEMER_THEME,
+    isThemerTheme
   )
 }
 

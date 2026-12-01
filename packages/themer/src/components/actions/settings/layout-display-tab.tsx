@@ -24,6 +24,7 @@ import {
   isOneOf,
   isThemerMobileBreakpoint,
   isThemerSidebarSide,
+  isThemerTheme,
   isThemerToolbarPosition,
 } from "../../../config/settings"
 import {
@@ -38,15 +39,33 @@ import {
   useThemerLayout,
   useToolbarPosition,
 } from "../../../hooks/use-themer-layout"
+import { useThemerTheme } from "../../../hooks/use-themer-settings"
 import { usePreferencesStore } from "../../../stores/preferences-store"
 import { useThemerUIStore } from "../../../stores/themer-ui-store"
-import type { ThemerSidebarSide, ThemerToolbarPosition } from "../../../types"
+import type {
+  ThemerSidebarSide,
+  ThemerTheme,
+  ThemerToolbarPosition,
+} from "../../../types"
 import { THEMER_LAYOUT_IDS } from "../../../types/editor"
 import {
   SegmentedControl,
   SettingsRow,
   type SegmentedOption,
 } from "./settings-controls"
+
+const THEMER_THEME_OPTIONS: readonly SegmentedOption<ThemerTheme>[] = [
+  {
+    value: "default",
+    label: "Default",
+    testId: "themer-settings-themer-theme-default",
+  },
+  {
+    value: "active",
+    label: "Active theme",
+    testId: "themer-settings-themer-theme-active",
+  },
+]
 
 const SIDEBAR_SIDE_OPTIONS: readonly SegmentedOption<ThemerSidebarSide>[] = [
   { value: "left", label: "Left", testId: "themer-settings-sidebar-side-left" },
@@ -94,6 +113,7 @@ export function LayoutDisplayTab() {
   const mobileBreakpoint = useMobileBreakpoint()
   const sidebarSide = useSidebarSide()
   const toolbarPosition = useToolbarPosition()
+  const themerTheme = useThemerTheme()
   const setReopenOnLoad = useThemerUIStore((state) => state.setReopenOnLoad)
   const {
     mobileDrawerModal,
@@ -102,6 +122,7 @@ export function LayoutDisplayTab() {
     setMobileBreakpoint,
     setSidebarSide,
     setToolbarPosition,
+    setThemerTheme,
     setMobileDrawerModal,
     setThemeOverrideEnabled,
   } = usePreferencesStore(
@@ -112,6 +133,7 @@ export function LayoutDisplayTab() {
       setMobileBreakpoint: state.setMobileBreakpoint,
       setSidebarSide: state.setSidebarSide,
       setToolbarPosition: state.setToolbarPosition,
+      setThemerTheme: state.setThemerTheme,
       setMobileDrawerModal: state.setMobileDrawerModal,
       setThemeOverrideEnabled: state.setThemeOverrideEnabled,
     }))
@@ -154,6 +176,19 @@ export function LayoutDisplayTab() {
           })}
         </ToggleGroup>
       </div>
+
+      <SettingsRow
+        title="Themer UI theme"
+        description="Keep the Themer UI in its default neutral theme or follow the active Theme being edited."
+      >
+        <SegmentedControl
+          ariaLabel="Themer UI theme"
+          value={themerTheme}
+          options={THEMER_THEME_OPTIONS}
+          guard={isThemerTheme}
+          onChange={setThemerTheme}
+        />
+      </SettingsRow>
 
       <div className="flex flex-col gap-2.5">
         <SettingsRow

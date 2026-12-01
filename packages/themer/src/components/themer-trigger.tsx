@@ -49,6 +49,7 @@ export function ThemerTrigger() {
       variant="outline"
       size="icon-lg"
       data-themer-trigger
+      data-themer-chrome=""
       data-corner={triggerCorner}
       data-testid="themer-trigger"
       onClick={toggle}

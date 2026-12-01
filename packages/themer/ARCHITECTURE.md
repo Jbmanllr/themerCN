@@ -234,9 +234,15 @@ The Themer UI is styled by its own Tailwind v4 build, not by the Host's:
 1. [src/styles/themer.css](src/styles/themer.css) is the entry: Tailwind's
    theme (inlined, `theme(inline)`), Preflight, utilities with
    `source(none)` + `@source` for this package and `packages/ui`, plus
-   `tw-animate-css` and `shadcn/tailwind.css`. Utilities read the page's own
-   variables (`var(--primary)`), so the Themer UI shows the Theme being
-   edited and declares no theme values of its own.
+   `tw-animate-css` and `shadcn/tailwind.css`. Utilities read CSS variables
+   (`var(--primary)`), so Workspace Preview surfaces (and the Themer UI when
+   `themerTheme` is `"active"`) inherit directly from `<html>`. When
+   `themerTheme` is `"default"` (the default), zero-specificity `:where(...)`
+   rules on `[data-themer][data-themer-theme="default"] [data-themer-chrome]`
+   (and `.dark ...`) declare canonical neutral light/dark defaults (synced with
+   `packages/ui/src/styles/globals.css`) on Themer UI chrome only — never on
+   `[data-themer]` itself, so Workspace previews and `[data-themer-host]` always
+   inherit `<html>`.
 2. [scripts/build-css.mjs](scripts/build-css.mjs) (`build:css`, a turbo
    dependency of `typecheck`, `test` and `build`) compiles it, strips
    self-referencing custom properties (`--spacing: var(--spacing, …)` would
@@ -257,8 +263,9 @@ Why: unlayered rules beat the Host's layered Tailwind inside the Themer root
 and reach nothing outside it; the Host compiles nothing of the Themer's. A
 Tailwind `prefix()` and a shadow root were the rejected alternatives (CSS
 isolation prototype, Jbmanllr/themerCN#11). `[data-themer]` is a bare wrapper because `@scope` matches the
-root's descendants; its only attribute is `dir="ltr"`, which keeps the Themer
-UI and its popups left-to-right in a right-to-left Host. Host preview tabs
+root's descendants; it sets `dir="ltr"` (keeping the Themer UI and its popups
+left-to-right in a right-to-left Host) and `data-themer-theme` (`"default"` or
+`"active"`). Host preview tabs
 render inside `<div data-themer-host style="display:contents">`, the lower
 boundary, so they keep the Host's styles, and take `<html>`'s `dir` back,
 following it as it changes ([use-host-direction.ts](src/hooks/use-host-direction.ts)). Accepted leak: Host unlayered element rules on
@@ -274,9 +281,12 @@ happy-dom's `getComputedStyle` overflows on the real sheet.
 
 ### Popup layering
 
-Base UI popups would portal to `<body>`, outside the scope. Instead they
-portal into `[data-themer-portals]`, a container inside `ThemerScope`, through
-`@workspace/ui`'s `PortalContainerContext`
+Base UI popups would portal to `<body>`, outside the scope. Instead Themer UI
+popups portal into `[data-themer-portals]` (marked `data-themer-chrome`), while
+popups opened inside Workspace Preview tabs portal into a sibling
+`[data-themer-preview-portals]` (outside `data-themer-chrome`, so they render
+in the active Theme), both inside `ThemerScope` through `@workspace/ui`'s
+`PortalContainerContext`
 ([packages/ui/src/lib/portal-container.ts](../ui/src/lib/portal-container.ts)):
 every portalling component (Popover, Select, DropdownMenu, Tooltip, Dialog,
 Sheet, Drawer, Combobox, …) passes `container={usePortalContainer()}`, and
@@ -528,7 +538,7 @@ migrations, another version is dropped):
 `packageManager`, `showContrastWarnings`, `previewTab`, `sidebarCollapsed`
 (shared by every sidebar layout), `layout` (the user's Themer layout, `null`
 follows the Host's), `mobileBreakpoint`, `triggerBreakpoints`, `triggerCorner`,
-`sidebarSide`, `toolbarPosition`, `mobileDrawerModal`, `reopenOnLoad`,
+`sidebarSide`, `toolbarPosition`, `themerTheme`, `mobileDrawerModal`, `reopenOnLoad`,
 `lastOpen`, `themeTransitions`, `historyLimit`, `historyDebounceMs`,
 `shortcutsEnabled`, `toggleShortcut`,
 `themeOverrideEnabled` (read by the head script), `sidebarColorSync`,

@@ -282,7 +282,10 @@ export function LivePreview() {
 
   return (
     <div className="@container isolate flex size-full min-w-0 flex-col overflow-clip rounded-lg border bg-background">
-      <div className="h-12 w-full border-b p-2">
+      <div
+        data-themer-chrome=""
+        className="h-12 w-full border-b bg-background p-2"
+      >
         <div className="flex size-full items-center justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <div aria-hidden className="hidden shrink-0 gap-1.5 sm:flex">

@@ -17,6 +17,7 @@ export type {
   ThemerPreviewTab,
   ThemerProps,
   ThemerSidebarSide,
+  ThemerTheme,
   ThemerToolbarPosition,
   ThemerTriggerCorner,
 } from "./types"

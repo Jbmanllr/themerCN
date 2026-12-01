@@ -5,6 +5,7 @@
 
 import { useMemo } from "react"
 import {
+  resolveThemerTheme,
   resolveTriggerBreakpoints,
   resolveTriggerCorner,
 } from "../config/settings"
@@ -13,6 +14,7 @@ import type {
   PreferencesState,
   ThemerBreakpoint,
   ThemerConfig,
+  ThemerTheme,
   ThemerTriggerCorner,
 } from "../types"
 import { resolveToggleShortcut } from "../utils/shortcuts"
@@ -58,4 +60,8 @@ export function useTriggerCorner(): ThemerTriggerCorner {
 
 export function useToggleShortcut(): string {
   return useResolvedSetting("toggleShortcut", "shortcut", resolveToggleShortcut)
+}
+
+export function useThemerTheme(): ThemerTheme {
+  return useResolvedSetting("themerTheme", "themerTheme", resolveThemerTheme)
 }

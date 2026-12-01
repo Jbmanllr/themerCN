@@ -349,4 +349,119 @@ test.describe("Themer Settings", () => {
     await hydrated(page)
     expect(await resolveColor(page, "var(--primary)")).toBe(initialPrimary)
   })
+
+  test("keeps Themer UI in neutral default light/dark theme while Host page and Workspace Preview show the active Theme, and switches live to Active theme", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await hydrated(page)
+
+    const resolveOn = (selector: string, prop: string) =>
+      page.evaluate(
+        ([sel, p]) => {
+          const el = document.querySelector<HTMLElement>(sel!)
+          if (!el) throw new Error(`missing element: ${sel}`)
+          const probe = document.createElement("span")
+          probe.style.color = `var(${p})`
+          el.append(probe)
+          const computed = getComputedStyle(probe).color
+          probe.remove()
+          const canvas = document.createElement("canvas")
+          canvas.width = canvas.height = 1
+          const context = canvas.getContext("2d")!
+          context.fillStyle = computed
+          context.fillRect(0, 0, 1, 1)
+          const [r, g, b] = context.getImageData(0, 0, 1, 1).data
+          return `rgb(${r}, ${g}, ${b})`
+        },
+        [selector, prop]
+      )
+
+    const fontOn = (selector: string) =>
+      page.evaluate((sel) => {
+        const el = document.querySelector<HTMLElement>(sel)
+        if (!el) throw new Error(`missing element: ${sel}`)
+        return getComputedStyle(el).fontFamily
+      }, selector)
+
+    const defaultLightPrimary = await resolveColor(page, "oklch(0.205 0 0)")
+    const defaultLightBg = await resolveColor(page, "oklch(1 0 0)")
+    const defaultDarkPrimary = await resolveColor(page, "oklch(0.922 0 0)")
+    const defaultDarkBg = await resolveColor(page, "oklch(0.145 0 0)")
+
+    const nightjarLightPrimary = await resolveColor(page, "var(--primary)")
+    const nightjarLightBg = await resolveColor(page, "var(--background)")
+    expect(nightjarLightPrimary).not.toBe(defaultLightPrimary)
+    expect(nightjarLightBg).not.toBe(defaultLightBg)
+
+    // Default mode in Toolbar: bar uses neutral default theme, while <html> stays Nightjar.
+    await themerTrigger(page).click()
+    await expect(themerToolbar(page)).toBeVisible()
+    const toolbarSel = '[role="region"][aria-label="Themer toolbar"]'
+    expect(await resolveOn(toolbarSel, "--primary")).toBe(defaultLightPrimary)
+    expect(await resolveOn(toolbarSel, "--background")).toBe(defaultLightBg)
+    expect(await fontOn(toolbarSel)).not.toContain("Hanken")
+    expect(await fontOn("body")).toContain("Hanken")
+
+    // Switch to Workspace: sidebar keeps neutral default, Workspace Preview inherits Nightjar!
+    const dialog = await openSettings(page)
+    await dialog.getByTestId("themer-settings-layout-option-workspace").click()
+    await dialog.getByRole("button", { name: "Close" }).click()
+
+    const sidebarSel =
+      '[data-testid="themer-ui"] [data-slot="sidebar-container"]'
+    const previewSel = '[data-testid="themer-preview"] section > div'
+    await expect(page.locator(sidebarSel)).toBeVisible()
+    await expect(page.locator(previewSel)).toBeVisible()
+
+    expect(await resolveOn(sidebarSel, "--primary")).toBe(defaultLightPrimary)
+    expect(await resolveOn(sidebarSel, "--background")).toBe(defaultLightBg)
+    expect(await resolveOn(previewSel, "--primary")).toBe(nightjarLightPrimary)
+    expect(await resolveOn(previewSel, "--background")).toBe(nightjarLightBg)
+
+    // Toggle dark mode: sidebar switches to neutral dark, preview switches to Nightjar dark.
+    await page.getByTestId("themer-mode-toggle").click()
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/)
+    const nightjarDarkPrimary = await resolveColor(page, "var(--primary)")
+    const nightjarDarkBg = await resolveColor(page, "var(--background)")
+    expect(nightjarDarkPrimary).not.toBe(defaultDarkPrimary)
+
+    await expect
+      .poll(() => resolveOn(sidebarSel, "--primary"))
+      .toBe(defaultDarkPrimary)
+    expect(await resolveOn(sidebarSel, "--background")).toBe(defaultDarkBg)
+    expect(await resolveOn(previewSel, "--primary")).toBe(nightjarDarkPrimary)
+    expect(await resolveOn(previewSel, "--background")).toBe(nightjarDarkBg)
+
+    // Switch Themer UI theme to "Active theme": sidebar immediately adopts Nightjar dark & font.
+    const settingsForActive = await openSettings(page)
+    await settingsForActive
+      .getByTestId("themer-settings-themer-theme-active")
+      .click()
+    await settingsForActive.getByRole("button", { name: "Close" }).click()
+
+    await expect
+      .poll(() => resolveOn(sidebarSel, "--primary"))
+      .toBe(nightjarDarkPrimary)
+    expect(await resolveOn(sidebarSel, "--background")).toBe(nightjarDarkBg)
+    expect(await fontOn(sidebarSel)).toContain("Hanken")
+
+    // Preference persists across reload.
+    await page.reload()
+    await hydrated(page)
+    await themerTrigger(page).click()
+    await expect(page.locator(sidebarSel)).toBeVisible()
+    expect(await resolveOn(sidebarSel, "--primary")).toBe(nightjarDarkPrimary)
+
+    // Switching back to "Default" immediately restores neutral dark.
+    const settingsForDefault = await openSettings(page)
+    await settingsForDefault
+      .getByTestId("themer-settings-themer-theme-default")
+      .click()
+    await settingsForDefault.getByRole("button", { name: "Close" }).click()
+    await expect
+      .poll(() => resolveOn(sidebarSel, "--primary"))
+      .toBe(defaultDarkPrimary)
+    expect(await resolveOn(sidebarSel, "--background")).toBe(defaultDarkBg)
+  })
 })

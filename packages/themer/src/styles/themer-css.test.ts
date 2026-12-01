@@ -12,6 +12,19 @@ import { THEMER_CSS } from "../generated/themer-css"
 import { THEMER_VARIANT_SHADOWS } from "../utils/apply-theme"
 
 const SCOPE = "([data-themer]) to ([data-themer-host])"
+const DEFAULT_CHROME_LIGHT_SOURCE =
+  ':where([data-themer][data-themer-theme="default"] [data-themer-chrome])'
+const DEFAULT_CHROME_DARK_SOURCE =
+  ':where(.dark [data-themer][data-themer-theme="default"] [data-themer-chrome])'
+// LightningCSS minifies valid identifier attribute values (`"default"` -> `default`).
+const DEFAULT_CHROME_LIGHT =
+  ":where([data-themer][data-themer-theme=default] [data-themer-chrome])"
+const DEFAULT_CHROME_DARK =
+  ":where(.dark [data-themer][data-themer-theme=default] [data-themer-chrome])"
+const DEFAULT_CHROME_SELECTORS = new Set([
+  DEFAULT_CHROME_LIGHT,
+  DEFAULT_CHROME_DARK,
+])
 const root = postcss.parse(THEMER_CSS)
 
 /** Rules reached without crossing an `@scope` (the unscoped part). */
@@ -53,19 +66,24 @@ describe("the Themer's CSS", () => {
   })
 
   // Tailwind keeps a theme key as a variable only where a class names it
-  // (`[--radius:var(--radius-xl)]`): it may hold the page's variables, never
-  // a value of the Themer's own, and never lands on the Host page's root.
-  it("declares Theme keys only on its scope root, as the page's variables", () => {
+  // (`[--radius:var(--radius-xl)]`): on `:scope` it may hold only the page's
+  // variables (never a hardcoded value, so Workspace previews and active mode
+  // inherit directly from <html>). Hardcoded neutral defaults may live ONLY on
+  // the gated `[data-themer-theme="default"] [data-themer-chrome]` rules inside
+  // `@scope`, and never land on the Host page's root.
+  it("declares Theme keys only on its scope root (as page vars) or the gated default-chrome rules", () => {
     const themeKey = /^--(color-|radius-|spacing$|font-|tracking-|shadow)/
     const declared: string[] = []
     root.walkDecls((decl) => {
       if (!themeKey.test(decl.prop)) return
       const rule = decl.parent as Rule
+      const inScope = (rule.parent as AtRule | undefined)?.name === "scope"
       const onScopeRoot =
-        rule.selector === ":scope" &&
-        (rule.parent as AtRule | undefined)?.name === "scope"
-      if (!onScopeRoot || !/var\(--/.test(decl.value))
-        declared.push(`${decl.prop}: ${decl.value}`)
+        inScope && rule.selector === ":scope" && /var\(--/.test(decl.value)
+      const onDefaultChrome =
+        inScope && DEFAULT_CHROME_SELECTORS.has(rule.selector)
+      if (!onScopeRoot && !onDefaultChrome)
+        declared.push(`${rule.selector} -> ${decl.prop}: ${decl.value}`)
     })
     const pageRoots: string[] = []
     root.walkRules((rule) => {
@@ -75,6 +93,86 @@ describe("the Themer's CSS", () => {
 
     expect(declared).toEqual([])
     expect(pageRoots).toEqual([])
+  })
+
+  it("keeps the default Themer UI chrome tokens in sync with packages/ui globals.css and resets inherited theme properties", () => {
+    const globalsCss = postcss.parse(
+      readFileSync(join(uiSrc, "styles/globals.css"), "utf8")
+    )
+    const sourceCss = postcss.parse(
+      readFileSync(join(here, "themer.css"), "utf8")
+    )
+    const normalizeSelector = (selector: string) =>
+      selector
+        .replace(/\s+/g, " ")
+        .replace(/\(\s+/g, "(")
+        .replace(/\s+\)/g, ")")
+        .trim()
+    const declsOf = (tree: Container, selector: string) => {
+      const target = normalizeSelector(selector)
+      const decls: Record<string, string> = {}
+      tree.walkRules((rule) => {
+        if (normalizeSelector(rule.selector) !== target) return
+        rule.each((node) => {
+          if (node.type === "decl") decls[node.prop] = node.value
+        })
+      })
+      return decls
+    }
+
+    const uiLight = declsOf(globalsCss, ":root")
+    const uiDark = declsOf(globalsCss, ".dark")
+    const sourceLight = declsOf(sourceCss, DEFAULT_CHROME_LIGHT_SOURCE)
+    const sourceDark = declsOf(sourceCss, DEFAULT_CHROME_DARK_SOURCE)
+    const compiledLight = utility(DEFAULT_CHROME_LIGHT)
+    const compiledDark = utility(DEFAULT_CHROME_DARK)
+
+    // Stock neutral light values for --muted-foreground (4.34:1 on --muted) and
+    // --destructive (4.05:1 on bg-destructive/10) are darkened slightly so Kbd,
+    // pressed ToggleGroupItem, and destructive buttons pass WCAG AA (>= 4.5:1).
+    const lightContrastOverrides: Record<string, string> = {
+      "--muted-foreground": "oklch(0.53 0 0)",
+      "--destructive": "oklch(0.53 0.22 27.325)",
+    }
+
+    for (const [prop, value] of Object.entries(uiLight)) {
+      const expected = lightContrastOverrides[prop] ?? value
+      expect(sourceLight[prop], `source light ${prop}`).toBe(expected)
+      expect(compiledLight[prop], `compiled light ${prop}`).toBeTruthy()
+    }
+    for (const [prop, value] of Object.entries(uiDark)) {
+      expect(sourceDark[prop], `source dark ${prop}`).toBe(value)
+      expect(compiledDark[prop], `compiled dark ${prop}`).toBeTruthy()
+    }
+
+    // Non-colour Theme tokens & inherited root properties are also reset on chrome.
+    for (const prop of [
+      "--spacing",
+      "--font-sans",
+      "--font-heading",
+      "--font-serif",
+      "--font-mono",
+      "--letter-spacing",
+      "--tracking-tighter",
+      "--tracking-tight",
+      "--tracking-normal",
+      "--tracking-wide",
+      "--tracking-wider",
+      "--tracking-widest",
+      "--shadow-2xs",
+      "--shadow-xs",
+      "--shadow-sm",
+      "--shadow",
+      "--shadow-md",
+      "--shadow-lg",
+      "--shadow-xl",
+      "--shadow-2xl",
+    ]) {
+      expect(compiledLight[prop], `default chrome ${prop}`).toBeTruthy()
+    }
+    expect(compiledLight["color"]).toBe("var(--foreground)")
+    expect(compiledLight["font-family"]).toBe("var(--font-sans)")
+    expect(compiledLight["letter-spacing"]).toBe("var(--letter-spacing)")
   })
 
   it("ships unlayered, with Preflight and utilities inside the Themer's scope", () => {

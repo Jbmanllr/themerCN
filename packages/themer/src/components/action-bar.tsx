@@ -34,6 +34,7 @@ export function ActionBar({
 }) {
   return (
     <div
+      data-themer-chrome=""
       className={cn(
         variant === "bar" &&
           "h-12 shrink-0 border-b bg-background/95 backdrop-blur-sm"

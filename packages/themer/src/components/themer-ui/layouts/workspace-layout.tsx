@@ -46,7 +46,10 @@ export function WorkspaceLayout({ onClose, zIndex }: ThemerLayoutProps) {
         {sidebarSide === "left" ? sidebar : null}
         <SidebarInset className="flex flex-col">
           {!isFullscreen && (
-            <div className="flex h-12 shrink-0 items-center justify-between border-b bg-background/95 px-4 backdrop-blur-sm">
+            <div
+              data-themer-chrome=""
+              className="flex h-12 shrink-0 items-center justify-between border-b bg-background/95 px-4 backdrop-blur-sm"
+            >
               <div className="flex items-center gap-2">
                 <SidebarTrigger />
                 <span className="text-sm font-medium">Preview</span>

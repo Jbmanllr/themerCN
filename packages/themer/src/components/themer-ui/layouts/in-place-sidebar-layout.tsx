@@ -41,6 +41,10 @@ import { PageInspector, PageInspectorToggle } from "../page-inspector"
 import { ThemerSidebarProvider } from "../themer-sidebar-provider"
 import type { ThemerLayoutProps } from "./types"
 
+export function OverlayLayout(props: ThemerLayoutProps) {
+  return <InPlaceSidebarLayout layout="overlay" {...props} />
+}
+
 export function InPlaceSidebarLayout({
   layout,
   onClose,

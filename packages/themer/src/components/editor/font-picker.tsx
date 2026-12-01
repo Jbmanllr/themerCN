@@ -53,6 +53,7 @@ import {
 } from "@workspace/ui/components/select"
 import { Separator } from "@workspace/ui/components/separator"
 import { Spinner } from "@workspace/ui/components/spinner"
+import { isOneOf } from "../../config/settings"
 import { useCatalogLacksFamily } from "../../hooks/use-catalog-lacks-family"
 import { useFontSearch } from "../../hooks/use-font-search"
 import { subscribeToHtmlAttribute } from "../../hooks/html-attribute-observer"
@@ -407,6 +408,7 @@ function FontResults({
         <CommandEmpty>No fonts found.</CommandEmpty>
       ) : (
         <CommandList
+          data-lenis-prevent
           className="h-full max-h-full overscroll-contain p-1"
           ref={scrollRef}
         >
@@ -438,6 +440,17 @@ function FontResults({
   )
 }
 
+const FILTER_FONT_CATEGORIES: readonly FilterFontCategory[] = [
+  "all",
+  "sans-serif",
+  "serif",
+  "monospace",
+  "display",
+  "handwriting",
+]
+
+const isFilterFontCategory = isOneOf(FILTER_FONT_CATEGORIES)
+
 /**
  * One Google Fonts picker: search (debounced 300 ms), category filter, lazy
  * row previews and paging (15 fonts per page). `onChange` receives a full CSS
@@ -459,94 +472,17 @@ export function FontPicker({
 
   const [open, setOpen] = React.useState(false)
   const labelId = React.useId()
-  const [inputValue, setInputValue] = React.useState("")
   const [selectedCategory, setSelectedCategory] =
     React.useState<FilterFontCategory>(defaultCategory)
   const [loadingFont, setLoadingFont] = React.useState<string | null>(null)
   // Only the latest pick may commit: an earlier, slower load must not
   // overwrite it or clear its spinner.
   const selectionRef = React.useRef(0)
-  const searchQuery = useDebouncedValue(inputValue, 300)
-
-  const scrollRef = React.useRef<HTMLDivElement>(null)
-  const selectedFontRef = React.useRef<HTMLDivElement>(null)
-  const hasScrolledToSelectedFont = React.useRef(false)
 
   const currentFontFamily = React.useMemo(
     () => extractFontFamily(value) ?? "",
     [value]
   )
-
-  const fontQuery = useFontSearch({
-    endpoint,
-    query: searchQuery,
-    category: selectedCategory,
-    limit: 15,
-    enabled: open,
-  })
-
-  React.useEffect(() => {
-    if (!open) return
-    scrollRef.current?.scrollTo({ top: 0 })
-  }, [selectedCategory, searchQuery, open])
-
-  const allFonts = React.useMemo(() => {
-    if (!fontQuery.data) return []
-    return fontQuery.data.pages.flatMap((page) => page.fonts)
-  }, [fontQuery.data])
-
-  useScrollBoundary(scrollRef, { enabled: open, rebindKey: allFonts.length })
-
-  React.useEffect(() => {
-    if (open && fontQuery.data && !hasScrolledToSelectedFont.current) {
-      requestAnimationFrame(() => {
-        selectedFontRef.current?.scrollIntoView?.({
-          block: "center",
-          inline: "nearest",
-        })
-      })
-      hasScrolledToSelectedFont.current = true
-    } else if (!open) {
-      hasScrolledToSelectedFont.current = false
-    }
-  }, [fontQuery.data, open])
-
-  const popularFonts = React.useMemo(() => {
-    if (searchQuery) return []
-    return getPopularFonts(selectedCategory)
-  }, [searchQuery, selectedCategory])
-
-  const remainingFonts = React.useMemo(() => {
-    if (popularFonts.length === 0) return allFonts
-    const popularFamilies = new Set(popularFonts.map((font) => font.family))
-    return allFonts.filter((font) => !popularFamilies.has(font.family))
-  }, [allFonts, popularFonts])
-
-  // Infinite scroll: one observer on the sentinel, rebuilt only when paging
-  // state changes (the query object itself is new on every render) and
-  // disconnected on cleanup. A page that leaves the sentinel in view fetches
-  // the next one when allFonts grows.
-  const loadMoreRef = React.useRef<HTMLDivElement>(null)
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = fontQuery
-  React.useEffect(() => {
-    const node = loadMoreRef.current
-    if (!open || !node || !hasNextPage || isFetchingNextPage) return undefined
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          void fetchNextPage()
-        }
-      },
-      {
-        root: scrollRef.current,
-        rootMargin: "100px",
-        threshold: 0,
-      }
-    )
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [allFonts.length, fetchNextPage, hasNextPage, isFetchingNextPage, open])
 
   const handleFontSelect = React.useCallback(
     async (font: FontInfo) => {
@@ -611,82 +547,183 @@ export function FontPicker({
           align="start"
           side="bottom"
         >
-          <Command shouldFilter={false} className="h-96 w-full overflow-hidden">
-            <div className="flex flex-col">
-              <div className="relative">
-                <CommandInput
-                  className="p-0 pe-10"
-                  placeholder="Search Google fonts..."
-                  value={inputValue}
-                  onValueChange={setInputValue}
-                />
-
-                {inputValue && (
-                  <Button
-                    aria-label="Clear search"
-                    variant="ghost"
-                    size="icon-xs"
-                    className="absolute end-2 top-2"
-                    onClick={() => setInputValue("")}
-                  >
-                    <FunnelX className="opacity-70" />
-                  </Button>
-                )}
-              </div>
-
-              <div className="px-2 py-1">
-                <Select
-                  value={selectedCategory}
-                  onValueChange={(nextCategory) =>
-                    setSelectedCategory(nextCategory as FilterFontCategory)
-                  }
-                >
-                  <SelectTrigger
-                    size="sm"
-                    className="w-full bg-input/25 px-2 text-xs"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent alignItemWithTrigger={false} side="bottom">
-                    <SelectGroup>
-                      <SelectItem value="all">All Fonts</SelectItem>
-                      <SelectItem value="sans-serif">
-                        Sans Serif Fonts
-                      </SelectItem>
-                      <SelectItem value="serif">Serif Fonts</SelectItem>
-                      <SelectItem value="monospace">Monospace Fonts</SelectItem>
-                      <SelectItem value="display">Display Fonts</SelectItem>
-                      <SelectItem value="handwriting">
-                        Handwriting Fonts
-                      </SelectItem>
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            <Separator />
-
-            <FontResults
-              isLoading={fontQuery.isLoading}
-              isError={fontQuery.isError}
-              isEmpty={allFonts.length === 0}
-              popularFonts={popularFonts}
-              remainingFonts={remainingFonts}
-              currentFontFamily={currentFontFamily}
-              loadingFont={loadingFont}
-              onSelect={handleFontSelect}
-              onRetry={() => void fontQuery.refetch()}
-              hasNextPage={fontQuery.hasNextPage}
-              isFetchingNextPage={fontQuery.isFetchingNextPage}
-              scrollRef={scrollRef}
-              selectedFontRef={selectedFontRef}
-              loadMoreRef={loadMoreRef}
-            />
-          </Command>
+          <FontPickerContent
+            endpoint={endpoint}
+            selectedCategory={selectedCategory}
+            onCategoryChange={setSelectedCategory}
+            currentFontFamily={currentFontFamily}
+            loadingFont={loadingFont}
+            onSelect={handleFontSelect}
+          />
         </PopoverContent>
       </Popover>
     </div>
+  )
+}
+
+/** Mounted only inside PopoverContent so closed pickers run zero search/scroll effects. */
+function FontPickerContent({
+  endpoint,
+  selectedCategory,
+  onCategoryChange,
+  currentFontFamily,
+  loadingFont,
+  onSelect,
+}: {
+  endpoint: string | undefined
+  selectedCategory: FilterFontCategory
+  onCategoryChange: (category: FilterFontCategory) => void
+  currentFontFamily: string
+  loadingFont: string | null
+  onSelect: (font: FontInfo) => void
+}) {
+  const [inputValue, setInputValue] = React.useState("")
+  const searchQuery = useDebouncedValue(inputValue, 300)
+
+  const scrollRef = React.useRef<HTMLDivElement>(null)
+  const selectedFontRef = React.useRef<HTMLDivElement>(null)
+  const hasScrolledToSelectedFont = React.useRef(false)
+
+  const fontQuery = useFontSearch({
+    endpoint,
+    query: searchQuery,
+    category: selectedCategory,
+    limit: 15,
+    enabled: true,
+  })
+
+  React.useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 })
+  }, [selectedCategory, searchQuery])
+
+  const allFonts = React.useMemo(() => {
+    if (!fontQuery.data) return []
+    return fontQuery.data.pages.flatMap((page) => page.fonts)
+  }, [fontQuery.data])
+
+  useScrollBoundary(scrollRef, { enabled: true, rebindKey: allFonts.length })
+
+  React.useEffect(() => {
+    if (!fontQuery.data || hasScrolledToSelectedFont.current) return undefined
+    hasScrolledToSelectedFont.current = true
+    const frameId = requestAnimationFrame(() => {
+      selectedFontRef.current?.scrollIntoView?.({
+        block: "center",
+        inline: "nearest",
+      })
+    })
+    return () => cancelAnimationFrame(frameId)
+  }, [fontQuery.data])
+
+  const popularFonts = React.useMemo(() => {
+    if (searchQuery) return []
+    return getPopularFonts(selectedCategory)
+  }, [searchQuery, selectedCategory])
+
+  const remainingFonts = React.useMemo(() => {
+    if (popularFonts.length === 0) return allFonts
+    const popularFamilies = new Set(popularFonts.map((font) => font.family))
+    return allFonts.filter((font) => !popularFamilies.has(font.family))
+  }, [allFonts, popularFonts])
+
+  // Infinite scroll: one observer on the sentinel, rebuilt only when paging
+  // state changes (the query object itself is new on every render) and
+  // disconnected on cleanup. A page that leaves the sentinel in view fetches
+  // the next one when allFonts grows.
+  const loadMoreRef = React.useRef<HTMLDivElement>(null)
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = fontQuery
+  React.useEffect(() => {
+    const node = loadMoreRef.current
+    if (!node || !hasNextPage || isFetchingNextPage) return undefined
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          void fetchNextPage()
+        }
+      },
+      {
+        root: scrollRef.current,
+        rootMargin: "100px",
+        threshold: 0,
+      }
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [allFonts.length, fetchNextPage, hasNextPage, isFetchingNextPage])
+
+  return (
+    <Command shouldFilter={false} className="h-96 w-full overflow-hidden">
+      <div className="flex flex-col">
+        <div className="relative">
+          <CommandInput
+            className="p-0 pe-10"
+            placeholder="Search Google fonts..."
+            value={inputValue}
+            onValueChange={setInputValue}
+          />
+
+          {inputValue && (
+            <Button
+              aria-label="Clear search"
+              variant="ghost"
+              size="icon-xs"
+              className="absolute end-2 top-2"
+              onClick={() => setInputValue("")}
+            >
+              <FunnelX className="opacity-70" />
+            </Button>
+          )}
+        </div>
+
+        <div className="px-2 py-1">
+          <Select
+            value={selectedCategory}
+            onValueChange={(nextCategory) => {
+              if (isFilterFontCategory(nextCategory)) {
+                onCategoryChange(nextCategory)
+              }
+            }}
+          >
+            <SelectTrigger
+              size="sm"
+              className="w-full bg-input/25 px-2 text-xs"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false} side="bottom">
+              <SelectGroup>
+                <SelectItem value="all">All Fonts</SelectItem>
+                <SelectItem value="sans-serif">Sans Serif Fonts</SelectItem>
+                <SelectItem value="serif">Serif Fonts</SelectItem>
+                <SelectItem value="monospace">Monospace Fonts</SelectItem>
+                <SelectItem value="display">Display Fonts</SelectItem>
+                <SelectItem value="handwriting">Handwriting Fonts</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      <Separator />
+
+      <FontResults
+        isLoading={fontQuery.isLoading}
+        isError={fontQuery.isError}
+        isEmpty={allFonts.length === 0}
+        popularFonts={popularFonts}
+        remainingFonts={remainingFonts}
+        currentFontFamily={currentFontFamily}
+        loadingFont={loadingFont}
+        onSelect={onSelect}
+        onRetry={() => void fontQuery.refetch()}
+        hasNextPage={fontQuery.hasNextPage}
+        isFetchingNextPage={fontQuery.isFetchingNextPage}
+        scrollRef={scrollRef}
+        selectedFontRef={selectedFontRef}
+        loadMoreRef={loadMoreRef}
+      />
+    </Command>
   )
 }
 

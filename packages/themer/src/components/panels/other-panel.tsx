@@ -1,10 +1,11 @@
 "use client"
 
-import { HSLAdjustments } from "../editor/hsl-adjustments"
-import { RadiusControl } from "../editor/radius-control"
-import { SpacingControl } from "../editor/spacing-controls"
-import { ShadowControl } from "../editor/shadow-control"
+import { SPACING_PRESETS } from "../../config/constants"
 import { ControlSection } from "../editor/control-section"
+import { HSLAdjustments } from "../editor/hsl-adjustments"
+import { PresetSliderControl } from "../editor/preset-slider-control"
+import { RadiusControl } from "../editor/radius-control"
+import { ShadowControl } from "../editor/shadow-control"
 
 /**
  * Other panel - HSL Adjustments + Radius + Spacing + Shadows
@@ -33,7 +34,13 @@ export function OtherPanel() {
         title="Base Spacing"
         description="Component spacing scale"
       >
-        <SpacingControl />
+        <PresetSliderControl
+          styleKey="spacing"
+          presets={SPACING_PRESETS}
+          presetsLabel="Spacing presets"
+          sliderLabel="Custom"
+          presetClassName="capitalize"
+        />
       </ControlSection>
 
       <ControlSection

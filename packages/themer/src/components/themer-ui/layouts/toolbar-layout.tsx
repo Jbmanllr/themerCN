@@ -130,9 +130,14 @@ function LayoutSubmenu() {
   )
 }
 
-const PANEL_POPOVERS = Object.fromEntries(
-  PANELS.map((panel) => [panel.id, PopoverPrimitive.createHandle()])
-) as Record<Panel, PopoverPrimitive.Handle<unknown>>
+function createPanelPopoverHandles(): Record<
+  Panel,
+  PopoverPrimitive.Handle<unknown>
+> {
+  return Object.fromEntries(
+    PANELS.map((panel) => [panel.id, PopoverPrimitive.createHandle()])
+  ) as Record<Panel, PopoverPrimitive.Handle<unknown>>
+}
 
 /**
  * Colors, Typography, Other: popover triggers drawn as a ToggleGroup, the
@@ -141,12 +146,15 @@ const PANEL_POPOVERS = Object.fromEntries(
  * picker can mount.
  */
 function PanelGroups({ popupSide }: { popupSide: "top" | "bottom" }) {
-  const focusRequest = useColorFocusStore((state) => state.focusRequest)
+  const [panelPopovers] = React.useState(createPanelPopoverHandles)
   const { openPanel, setOpenPanel, popoverProps } = usePanelPopovers()
 
   React.useEffect(() => {
-    if (focusRequest) setOpenPanel("colors")
-  }, [focusRequest, setOpenPanel])
+    if (useColorFocusStore.getState().focusRequest) setOpenPanel("colors")
+    return useColorFocusStore.subscribe((state) => {
+      if (state.focusRequest) setOpenPanel("colors")
+    })
+  }, [setOpenPanel])
 
   return (
     <>
@@ -158,7 +166,7 @@ function PanelGroups({ popupSide }: { popupSide: "top" | "bottom" }) {
         {PANELS.map((panel) => (
           <PopoverTrigger
             key={panel.id}
-            handle={PANEL_POPOVERS[panel.id]}
+            handle={panelPopovers[panel.id]}
             render={
               <ToggleGroupItem value={panel.id} aria-label={panel.label} />
             }
@@ -176,7 +184,7 @@ function PanelGroups({ popupSide }: { popupSide: "top" | "bottom" }) {
           key={panel.id}
           panel={panel.id}
           side={popupSide}
-          handle={PANEL_POPOVERS[panel.id]}
+          handle={panelPopovers[panel.id]}
           data-testid={`themer-toolbar-panel-${panel.id}`}
           {...popoverProps(panel.id)}
         />

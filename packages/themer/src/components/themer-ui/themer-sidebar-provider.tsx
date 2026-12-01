@@ -29,6 +29,11 @@ export function useThemerSidebarWidth(): string {
   return sidebarCollapsed ? SIDEBAR_WIDTHS.collapsed : SIDEBAR_WIDTHS.expanded
 }
 
+const SIDEBAR_STYLE = {
+  "--sidebar-width": SIDEBAR_WIDTHS.expanded,
+  "--sidebar-width-icon": SIDEBAR_WIDTHS.collapsed,
+} as React.CSSProperties
+
 export function ThemerSidebarProvider({
   className,
   children,
@@ -42,28 +47,37 @@ export function ThemerSidebarProvider({
   const setSidebarCollapsed = usePreferencesStore(
     (state) => state.setSidebarCollapsed
   )
-  const focusRequest = useColorFocusStore((state) => state.focusRequest)
 
+  // Imperative subscription: a focusColor jump expands a collapsed sidebar
+  // without re-rendering the entire sidebar tree when it is already expanded.
   React.useEffect(() => {
-    if (focusRequest) setSidebarCollapsed(false)
-  }, [focusRequest, setSidebarCollapsed])
+    const expandIfNeeded = (focusRequest: string | null) => {
+      if (focusRequest && usePreferencesStore.getState().sidebarCollapsed) {
+        usePreferencesStore.getState().setSidebarCollapsed(false)
+      }
+    }
+    expandIfNeeded(useColorFocusStore.getState().focusRequest)
+    return useColorFocusStore.subscribe((state) => {
+      expandIfNeeded(state.focusRequest)
+    })
+  }, [])
+
+  const handleOpenChange = React.useCallback(
+    (open: boolean) => setSidebarCollapsed(!open),
+    [setSidebarCollapsed]
+  )
 
   return (
     <SidebarProvider
       open={!sidebarCollapsed}
-      onOpenChange={(open) => setSidebarCollapsed(!open)}
+      onOpenChange={handleOpenChange}
       persistCookie={false}
       keyboardShortcut={false}
       className={cn(
         "[&_[data-slot=sidebar-container]]:transition-none [&_[data-slot=sidebar-gap]]:transition-none",
         className
       )}
-      style={
-        {
-          "--sidebar-width": SIDEBAR_WIDTHS.expanded,
-          "--sidebar-width-icon": SIDEBAR_WIDTHS.collapsed,
-        } as React.CSSProperties
-      }
+      style={SIDEBAR_STYLE}
     >
       {children}
     </SidebarProvider>

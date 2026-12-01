@@ -16,8 +16,7 @@ import * as React from "react"
 import { Popover, PopoverContent } from "@workspace/ui/components/popover"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
-import { PanelContent } from "./panel-content"
-import type { Panel } from "./panels-config"
+import { PANEL_BY_ID, type Panel } from "./panels-config"
 
 /** Which panel popup is open, and the props that open and close each one. */
 export function usePanelPopovers() {
@@ -56,6 +55,7 @@ export function PanelPopover({
   "data-testid": testId,
   ...props
 }: PanelPopoverProps) {
+  const PanelComponent = PANEL_BY_ID[panel].Component
   return (
     <Popover {...props}>
       {trigger}
@@ -65,13 +65,13 @@ export function PanelPopover({
         align={align}
         className="w-md max-w-[calc(100vw-1rem)] p-0"
       >
-        {/* Native scrolling in a host running Lenis (see LenisPause). */}
+        {/* Native scrolling in a host running Lenis (see useLenisPause). */}
         <ScrollArea
           data-lenis-prevent
           className="*:data-[slot=scroll-area-viewport]:max-h-[calc(var(--available-height)-0.75rem)]"
         >
           <div className="p-4">
-            <PanelContent panel={panel} />
+            <PanelComponent />
           </div>
         </ScrollArea>
       </PopoverContent>

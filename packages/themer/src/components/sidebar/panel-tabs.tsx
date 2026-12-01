@@ -22,7 +22,6 @@ import {
 } from "@workspace/ui/components/tooltip"
 import { cn } from "@workspace/ui/lib/utils"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
-import { PanelContent } from "./panel-content"
 import { PANELS } from "./panels-config"
 
 interface PanelTabsProps {
@@ -56,7 +55,7 @@ export function PanelTabs({
       className={cn("flex min-h-0 flex-col gap-0", className)}
     >
       <div className={listClassName}>
-        <TabsList className="grid w-full grid-cols-3">
+        <TabsList className="grid w-full auto-cols-fr grid-flow-col">
           {PANELS.map((panel) => (
             <Tooltip key={panel.id}>
               <TooltipTrigger
@@ -78,10 +77,10 @@ export function PanelTabs({
           value={panel.id}
           className={cn("m-0 min-h-0 flex-1", contentClassName)}
           // Leaves this scroll container native in a host that runs Lenis
-          // (see LenisPause).
+          // (see useLenisPause).
           data-lenis-prevent
         >
-          <PanelContent panel={panel.id} />
+          <panel.Component />
         </TabsContent>
       ))}
     </Tabs>

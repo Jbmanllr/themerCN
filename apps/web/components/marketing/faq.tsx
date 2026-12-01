@@ -5,7 +5,7 @@ import {
   AccordionTrigger,
 } from "@workspace/ui/components/accordion"
 
-export type FaqEntry = { question: string; answer: string }
+type FaqEntry = { question: string; answer: string }
 
 /** Questions and answers as an accordion, under an `<h2>`. */
 export function Faq({

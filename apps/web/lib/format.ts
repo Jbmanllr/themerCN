@@ -24,3 +24,29 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
 export function formatDate(date: ISODate): string {
   return dateFormat.format(new Date(`${date}T00:00:00Z`))
 }
+
+const percent = new Intl.NumberFormat("en-US", {
+  style: "percent",
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  signDisplay: "exceptZero",
+})
+
+/** `0.081` → `+8.1%`, `-0.022` → `-2.2%`. */
+export function formatDelta(delta: number): string {
+  return percent.format(delta)
+}
+
+const weekFormat = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+})
+
+/** Labels for a weekly series whose last point is the week ending `end`. */
+export function weekLabels(count: number, end: ISODate): string[] {
+  const last = Date.parse(`${end}T00:00:00Z`)
+  return Array.from({ length: count }, (_, index) =>
+    weekFormat.format(new Date(last - (count - 1 - index) * 7 * 86_400_000))
+  )
+}

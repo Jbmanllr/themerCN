@@ -14,7 +14,7 @@ name: Release
 # (release.yml) against the package's trusted publisher: don't rename it.
 # Every action is pinned to a commit SHA (the comment names its release), so
 # a retagged action can't run with these tokens; update SHA and comment
-# together. packages/themer/scripts/release-workflow.test.ts asserts all this.
+# together. tests/release-workflow.test.ts asserts all this.
 
 on:
   workflow_run:

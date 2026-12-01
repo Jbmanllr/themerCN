@@ -54,11 +54,23 @@
     },
     "test": {
       "dependsOn": ["^build", "build:css"],
-      "env": ["CI"]
+      "env": ["CI"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!e2e/**",
+        "!**/*-snapshots/**",
+        "!playwright.config.*"
+      ]
     },
     "test:coverage": {
       "dependsOn": ["^build", "build:css"],
       "env": ["CI"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!e2e/**",
+        "!**/*-snapshots/**",
+        "!playwright.config.*"
+      ],
       "outputs": ["coverage/**"]
     },
     "//#test:repo": {
@@ -72,6 +84,7 @@
         ".gitignore",
         ".prettierignore",
         ".github/workflows/ci.yml",
+        ".github/workflows/release.yml",
         "package.json",
         "pnpm-workspace.yaml",
         "README.md",
@@ -79,6 +92,7 @@
         "scripts/heavy-slot.sh",
         "TESTING.md",
         "docs/adr/0002-shared-paths-and-cost-contracts.md",
+        "docs/adr/0003-import-layers.md",
         "turbo.json",
         "apps/*/package.json",
         "apps/*/turbo.json",
@@ -107,6 +121,8 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tests/counting.ts",
+        "$TURBO_ROOT$/tests/register.ts",
         "!**/*.test.{ts,tsx}",
         "!vitest.config.*",
         "!**/__snapshots__/**"
@@ -123,6 +139,8 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tests/counting.ts",
+        "$TURBO_ROOT$/tests/register.ts",
         "!**/*.test.{ts,tsx}",
         "!vitest.config.*",
         "!**/__snapshots__/**"
@@ -139,6 +157,8 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tests/counting.ts",
+        "$TURBO_ROOT$/tests/register.ts",
         "!**/*.test.{ts,tsx}",
         "!vitest.config.*",
         "!**/__snapshots__/**"

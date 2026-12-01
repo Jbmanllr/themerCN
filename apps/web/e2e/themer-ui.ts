@@ -40,15 +40,36 @@ export async function openToolbar(page: Page) {
 }
 
 /**
+ * Clicks the panel group `label` ("Colors", "Typography", "Other") on an
+ * already-open Toolbar and returns its popup once visible.
+ */
+export async function selectToolbarPanel(page: Page, label: string) {
+  await themerToolbar(page).getByRole("button", { name: label }).click()
+  const popup = toolbarPanel(page, label.toLowerCase())
+  await expect(popup).toBeVisible()
+  return popup
+}
+
+/**
  * Opens the Toolbar and the popup of its panel group `label` ("Colors",
  * "Typography", "Other"), and returns the popup once it shows.
  */
 export async function openToolbarPanel(page: Page, label: string) {
   await openToolbar(page)
-  await themerToolbar(page).getByRole("button", { name: label }).click()
-  const popup = toolbarPanel(page, label.toLowerCase())
-  await expect(popup).toBeVisible()
-  return popup
+  return selectToolbarPanel(page, label)
+}
+
+/** Waits until every finite CSS/Web animation on the page has finished. */
+export async function waitForAnimations(page: Page) {
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (animation) =>
+          animation.playState !== "running" ||
+          animation.effect?.getTiming().iterations === Infinity
+      )
+  )
 }
 
 async function switchFromToolbar(page: Page, label: string) {

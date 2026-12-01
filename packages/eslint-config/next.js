@@ -1,17 +1,18 @@
 import { globalIgnores } from "eslint/config"
 import pluginNext from "@next/eslint-plugin-next"
-import pluginReactHooks from "eslint-plugin-react-hooks"
-import globals from "globals"
 
-import { config as baseConfig, scoped } from "./base.js"
+import { scoped } from "./base.js"
+import { config as reactInternalConfig } from "./react-internal.js"
 
 /**
  * A custom ESLint configuration for libraries that use Next.js.
+ * Composes `react-internal` (browser/serviceworker globals + React Hooks)
+ * and layers Next.js ignores and rules on top.
  *
  * @type {import("eslint").Linter.Config[]}
  */
 export const nextJsConfig = [
-  ...baseConfig,
+  ...reactInternalConfig,
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
@@ -21,14 +22,6 @@ export const nextJsConfig = [
   ]),
   ...scoped([
     {
-      languageOptions: {
-        globals: {
-          ...globals.browser,
-          ...globals.serviceworker,
-        },
-      },
-    },
-    {
       plugins: {
         "@next/next": pluginNext,
       },
@@ -37,6 +30,5 @@ export const nextJsConfig = [
         ...pluginNext.configs["core-web-vitals"].rules,
       },
     },
-    pluginReactHooks.configs.flat.recommended,
   ]),
 ]

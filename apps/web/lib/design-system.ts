@@ -16,7 +16,7 @@ export const componentGroups = [
   "Chat",
 ] as const
 
-export type ComponentGroup = (typeof componentGroups)[number]
+type ComponentGroup = (typeof componentGroups)[number]
 
 type Entry = readonly [
   slug: string,
@@ -100,7 +100,7 @@ const entries = [
 /** A packages/ui component file name, e.g. `"button"`. */
 export type UiComponentSlug = (typeof entries)[number][0]
 
-export type UiComponent = {
+type UiComponent = {
   slug: UiComponentSlug
   name: string
   group: ComponentGroup

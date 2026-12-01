@@ -178,7 +178,6 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss(), themer && themerHeadScript()],
-    test: { include: ["src/**/*.test.{ts,tsx}"] },
   }
 })
 ```

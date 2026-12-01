@@ -744,7 +744,7 @@ const adapters: Adapter[] = [
   {
     name: "Workspace's Preview tabs, Cards tab",
     async mount(track) {
-      await openThemer()
+      await openThemer("workspace")
       await act(async () =>
         usePreferencesStore.getState().setPreviewTab("cards")
       )
@@ -772,7 +772,7 @@ const adapters: Adapter[] = [
   {
     name: "Workspace's Preview tabs, Live tab",
     async mount(track) {
-      await openThemer()
+      await openThemer("workspace")
       await act(async () =>
         usePreferencesStore.getState().setPreviewTab("live")
       )

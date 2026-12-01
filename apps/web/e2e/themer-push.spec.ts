@@ -5,7 +5,8 @@ import { openLayout } from "./themer-ui"
 
 // Push: the Themer sidebar beside the real page, which it shifts aside by
 // the sidebar's width (expanded 320px, collapsed 48px). The Playground sets
-// no `layout`, so the user switches to Push from the Workspace header.
+// no `layout`, so it opens the Toolbar and the user switches to Push from
+// its "More actions" menu.
 
 /** Left edge of the first element matching `selector` outside the Themer UI. */
 function hostLeft(page: Page, selector: string) {

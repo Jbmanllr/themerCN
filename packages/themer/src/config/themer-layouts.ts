@@ -8,7 +8,7 @@
 // Contract:
 // - The switcher lists THEMER_LAYOUTS in key order: only implemented layouts.
 // - The layout in force is the user's choice, else the Host's default, else
-//   Workspace. A value that names no layout here (a stale or hand-edited
+//   Toolbar. A value that names no layout here (a stale or hand-edited
 //   preference, an untyped Host) is skipped, never rendered.
 //
 // See: packages/themer/ARCHITECTURE.md ("Themer layouts").
@@ -41,13 +41,13 @@ export const THEMER_LAYOUTS: Record<ThemerLayout, ThemerLayoutDefinition> = {
   toolbar: { label: "Toolbar", icon: PanelTop, coversPage: false },
 }
 
-const DEFAULT_THEMER_LAYOUT: ThemerLayout = "workspace"
+const DEFAULT_THEMER_LAYOUT: ThemerLayout = "toolbar"
 
 export function isThemerLayout(value: unknown): value is ThemerLayout {
   return typeof value === "string" && Object.hasOwn(THEMER_LAYOUTS, value)
 }
 
-/** The layout in force: the user's choice, else the Host's, else Workspace. */
+/** The layout in force: the user's choice, else the Host's, else Toolbar. */
 export function resolveThemerLayout(
   userChoice: unknown,
   hostDefault: unknown

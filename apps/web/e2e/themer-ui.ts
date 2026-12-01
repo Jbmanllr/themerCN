@@ -10,11 +10,11 @@ export const themerTrigger = (page: Page) =>
   page.getByRole("button", { name: "Open Themer" })
 
 /**
- * Opens the Themer UI and switches it to the sidebar Themer layout named
- * `label` from the Workspace header's layout switcher.
+ * Opens the Themer UI and switches it from the default Toolbar to the sidebar
+ * Themer layout named `label` ("Workspace", "Overlay", "Push").
  */
 export async function openLayout(page: Page, label: string) {
-  await switchFromWorkspace(page, label)
+  await switchFromToolbar(page, label)
   await expect(
     page.getByRole("button", { name: `Themer layout: ${label}` })
   ).toBeVisible()
@@ -32,11 +32,10 @@ export const toolbarPanel = (page: Page, id: string) =>
   page.getByTestId(`themer-toolbar-panel-${id}`)
 
 /**
- * Opens the Themer UI and switches it to the Toolbar layout, which has no
- * sidebar: it waits for the bar instead of the switcher and a panel.
+ * Opens the Themer UI in the default Toolbar layout and waits for the bar.
  */
 export async function openToolbar(page: Page) {
-  await switchFromWorkspace(page, "Toolbar")
+  await themerTrigger(page).click()
   await expect(themerToolbar(page)).toBeVisible()
 }
 
@@ -52,9 +51,12 @@ export async function openToolbarPanel(page: Page, label: string) {
   return popup
 }
 
-async function switchFromWorkspace(page: Page, label: string) {
-  await themerTrigger(page).click()
-  await page.getByRole("button", { name: "Themer layout: Workspace" }).click()
+async function switchFromToolbar(page: Page, label: string) {
+  await openToolbar(page)
+  await themerToolbar(page)
+    .getByRole("button", { name: "More actions" })
+    .click()
+  await page.getByRole("menuitem", { name: /^Themer layout:/ }).click()
   await page.getByRole("menuitemradio", { name: label }).click()
 }
 

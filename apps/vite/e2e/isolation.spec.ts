@@ -125,6 +125,7 @@ test("a Themer control and a portalled popup restyle after a token edit", async 
     await control.evaluate((element) => getComputedStyle(element).color)
   ).not.toBe("rgb(255, 0, 0)")
 
+  await page.getByRole("button", { name: "Colors", exact: true }).click()
   await page.getByRole("button", { name: /^Base/ }).click()
   await page.getByLabel("Foreground", { exact: true }).fill("#ff0000")
   await page.getByLabel("Popover", { exact: true }).fill("#00ff00")
@@ -135,11 +136,11 @@ test("a Themer control and a portalled popup restyle after a token edit", async 
     .poll(() => control.evaluate((element) => getComputedStyle(element).color))
     .toBe("rgb(255, 0, 0)")
 
-  // The popup renders in the Themer's portal container, outside the sidebar,
+  // The popup renders in the Themer's portal container, outside the toolbar,
   // and reads the edited `--popover`.
   await page.getByRole("combobox", { name: "Theme preset" }).click()
   const popup = page.locator(
-    "[data-themer-portals] [data-slot='popover-content']"
+    "[data-themer-portals] [data-slot='popover-content'][data-open]"
   )
   await expect(popup).toBeVisible()
   expect(

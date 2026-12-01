@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 
 import { nightjarPreset } from "../lib/brand/nightjar"
 import { hydrated, resolveColor } from "./page"
-import { themerTrigger } from "./themer-ui"
+import { openToolbarPanel, themerToolbar, toolbarPanel } from "./themer-ui"
 
 const pagePrimary = (page: Page) => resolveColor(page, "var(--primary)")
 const home = (page: Page) =>
@@ -20,9 +20,9 @@ test("the page starts on Nightjar, and the Themer applying it changes nothing", 
   )
   expect(await pagePrimary(page)).toBe(nightjarPrimary)
 
-  await themerTrigger(page).click()
+  const colors = await openToolbarPanel(page, "Colors")
   await expect(
-    page.getByRole("button", { name: /^Primary & Secondary/ })
+    colors.getByRole("button", { name: /^Primary & Secondary/ })
   ).toBeVisible()
   expect(await pagePrimary(page)).toBe(nightjarPrimary)
 })
@@ -36,9 +36,9 @@ test(
     await expect(home(page)).toBeVisible()
     expect(await pagePrimary(page)).not.toBe("rgb(255, 0, 0)")
 
-    await themerTrigger(page).click()
-    await page.getByRole("button", { name: /^Primary & Secondary/ }).click()
-    await page.getByLabel("Primary", { exact: true }).fill("#ff0000")
+    const colors = await openToolbarPanel(page, "Colors")
+    await colors.getByRole("button", { name: /^Primary & Secondary/ }).click()
+    await colors.getByLabel("Primary", { exact: true }).fill("#ff0000")
 
     await expect.poll(() => pagePrimary(page)).toBe("rgb(255, 0, 0)")
 
@@ -54,18 +54,32 @@ test("a reload paints the saved Theme in the mode next-themes restores, whatever
   await page.goto("/")
   await hydrated(page)
   await expect(home(page)).toBeVisible()
-  await themerTrigger(page).click()
-  await page.getByRole("button", { name: /^Primary & Secondary/ }).click()
-  const primary = page.getByLabel("Primary", { exact: true })
 
   // Dark primary blue, then light primary red: the Theme is saved in light.
-  await page.getByRole("button", { name: "Switch to dark mode" }).click()
+  const openColors = async () => {
+    await themerToolbar(page).getByRole("button", { name: "Colors" }).click()
+    const popup = toolbarPanel(page, "colors")
+    await expect(popup).toBeVisible()
+    return popup
+  }
+
+  const colors = await openToolbarPanel(page, "Colors")
+  await colors.getByRole("button", { name: /^Primary & Secondary/ }).click()
+
+  await themerToolbar(page)
+    .getByRole("button", { name: "Switch to dark mode" })
+    .click()
   await expect(page.locator("html")).toHaveClass(/\bdark\b/)
-  await primary.fill("#0000ff")
+  const darkColors = await openColors()
+  await darkColors.getByLabel("Primary", { exact: true }).fill("#0000ff")
   await expect.poll(() => pagePrimary(page)).toBe("rgb(0, 0, 255)")
-  await page.getByRole("button", { name: "Switch to light mode" }).click()
+
+  await themerToolbar(page)
+    .getByRole("button", { name: "Switch to light mode" })
+    .click()
   await expect(page.locator("html")).not.toHaveClass(/\bdark\b/)
-  await primary.fill("#ff0000")
+  const lightColors = await openColors()
+  await lightColors.getByLabel("Primary", { exact: true }).fill("#ff0000")
   await expect.poll(() => pagePrimary(page)).toBe("rgb(255, 0, 0)")
 
   // next-themes restores dark on the next load (switched in another tab).

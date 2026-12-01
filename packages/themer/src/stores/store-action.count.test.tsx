@@ -257,6 +257,7 @@ async function mountComposition(extras: boolean) {
   await render(
     <Themer
       storageNamespace={`store-action-count-${++namespace}`}
+      layout="workspace"
       extraColors={extras ? EXTRA_COLORS : undefined}
     />
   )

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 
 import { hydrated } from "./page"
-import { openToolbar, themerToolbar, themerTrigger } from "./themer-ui"
+import { openLayout, openToolbar, themerToolbar } from "./themer-ui"
 
 // A contrast row's token button closes the Contrast checker and moves focus
 // to that token's colour control. The dialog animates out after the store
@@ -42,7 +42,7 @@ test("a contrast row in the Workspace focuses the colour control, and focus stay
 }) => {
   await page.goto("/")
   await hydrated(page)
-  await themerTrigger(page).click()
+  await openLayout(page, "Workspace")
 
   await page.getByRole("button", { name: "Contrast checker" }).click()
   await jumpToPrimary(page)

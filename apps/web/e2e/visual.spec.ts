@@ -1,12 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 
 import { hydrated } from "./page"
-import {
-  openLayout,
-  openToolbarPanel,
-  settle,
-  themerTrigger,
-} from "./themer-ui"
+import { openLayout, openToolbarPanel, settle } from "./themer-ui"
 
 // Baselines are Linux renders from the pinned mcr.microsoft.com/playwright
 // image (`pnpm e2e:update-snapshots`, which CI's e2e job also runs in).
@@ -119,16 +114,15 @@ const screens: {
     },
   },
   {
+    // Workspace: the sidebar beside the Preview tabs.
     name: "themer-open",
     fullPage: false,
     show: async (page) => {
       await page.goto("/")
       await expect(heading(page, "Good coffee, slowly.")).toBeVisible()
       await hydrated(page)
-      await themerTrigger(page).click()
-      await expect(
-        page.getByRole("button", { name: /^Primary & Secondary/ })
-      ).toBeVisible()
+      await openLayout(page, "Workspace")
+      await expect(page.getByTestId("themer-preview")).toBeVisible()
     },
   },
   {

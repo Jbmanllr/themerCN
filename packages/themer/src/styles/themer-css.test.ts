@@ -165,6 +165,29 @@ describe("the Themer's CSS", () => {
   it("carries shadcn's base border rule", () => {
     expect(utility("*")).toMatchObject({ "border-color": "var(--border)" })
   })
+
+  it("extracts all static floating trigger corner and responsive visibility utilities", () => {
+    for (const selector of [
+      ".top-4",
+      ".bottom-4",
+      ".left-4",
+      ".right-4",
+      ".inline-flex",
+      ".hidden",
+      ".sm\\:inline-flex",
+      ".sm\\:hidden",
+      ".md\\:inline-flex",
+      ".md\\:hidden",
+      ".lg\\:inline-flex",
+      ".lg\\:hidden",
+      ".xl\\:inline-flex",
+      ".xl\\:hidden",
+      ".\\32 xl\\:inline-flex",
+      ".\\32 xl\\:hidden",
+    ]) {
+      expect(utility(selector), selector).toBeTruthy()
+    }
+  })
 })
 
 // themer.css scans the UI package for class names, minus the components the

@@ -168,6 +168,8 @@ describe("stored preferences", () => {
         colorFormat: "cmyk",
         layout: "floating",
         mobileBreakpoint: "giant",
+        triggerBreakpoints: ["xs", "nope"],
+        triggerCorner: "center",
         themeOverrideEnabled: "no",
         colorSelectorTab: 3,
         removedPreference: 1,
@@ -183,6 +185,8 @@ describe("stored preferences", () => {
     expect(state.colorFormat).toBe(defaults.colorFormat)
     expect(state.layout).toBeNull()
     expect(state.mobileBreakpoint).toBeNull()
+    expect(state.triggerBreakpoints).toBeNull()
+    expect(state.triggerCorner).toBeNull()
     expect(state.themeOverrideEnabled).toBe(true)
     expect(state.colorSelectorTab).toBe(defaults.colorSelectorTab)
     expect(Object.keys(state)).toEqual(Object.keys(defaults))

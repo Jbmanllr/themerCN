@@ -26,6 +26,7 @@ import { persist } from "zustand/middleware"
 import type { ColorFormat, PreferencesStore, TailwindVersion } from "../types"
 import { COLOR_FORMATS } from "../types/theme"
 import { PREFERENCES_VERSION, getStorageKeys } from "../config/constants"
+import { normalizeTriggerBreakpoints } from "../config/settings"
 import { dropOtherVersion, guardedLocalStorage } from "./persist-options"
 import { restorePreferences } from "./persisted-state"
 
@@ -59,6 +60,8 @@ export const usePreferencesStore = create<PreferencesStore>()(
       sidebarCollapsed: false,
       layout: null,
       mobileBreakpoint: null,
+      triggerBreakpoints: null,
+      triggerCorner: null,
       themeOverrideEnabled: true,
       sidebarColorSync: false,
       colorSelectorTab: "list",
@@ -80,6 +83,11 @@ export const usePreferencesStore = create<PreferencesStore>()(
       setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
       setLayout: (layout) => set({ layout }),
       setMobileBreakpoint: (mobileBreakpoint) => set({ mobileBreakpoint }),
+      setTriggerBreakpoints: (triggerBreakpoints) =>
+        set({
+          triggerBreakpoints: normalizeTriggerBreakpoints(triggerBreakpoints),
+        }),
+      setTriggerCorner: (triggerCorner) => set({ triggerCorner }),
       setThemeOverrideEnabled: (enabled) =>
         set({ themeOverrideEnabled: enabled }),
       setColorSelectorTab: (tab) => set({ colorSelectorTab: tab }),

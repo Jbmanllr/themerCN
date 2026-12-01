@@ -36,10 +36,17 @@ export type {
   ThemerUIStore,
   ThemerLayout,
   ThemerMobileBreakpoint,
+  ThemerBreakpoint,
+  ThemerTriggerCorner,
 } from "./editor"
 
 import type { ComponentType, ReactNode } from "react"
-import type { ThemerLayout, ThemerMobileBreakpoint } from "./editor"
+import type {
+  ThemerBreakpoint,
+  ThemerLayout,
+  ThemerMobileBreakpoint,
+  ThemerTriggerCorner,
+} from "./editor"
 import type { ThemePreset } from "./theme"
 
 /**
@@ -158,8 +165,26 @@ export interface ThemerProps {
    * user's choice in Settings wins over this default.
    */
   mobileBreakpoint?: ThemerMobileBreakpoint
-  /** Show the floating trigger button (default `true`). */
+  /**
+   * Show the floating trigger button (default `true`). Setting `false` is a
+   * strict Host lock: the floating button never renders and users cannot
+   * re-enable it in Settings. To hide it by default while letting users
+   * re-enable it, pass `triggerBreakpoints={[]}` instead.
+   */
   showTrigger?: boolean
+  /**
+   * Viewport width slices on which the floating trigger button is visible by
+   * default (default: all six slices `["xs", "sm", "md", "lg", "xl", "2xl"]`).
+   * Pass `[]` to hide the button by default while letting users re-enable it
+   * in Settings. Ignored when `showTrigger={false}`.
+   */
+  triggerBreakpoints?: readonly ThemerBreakpoint[]
+  /**
+   * Physical screen corner for the floating trigger button at a 16 px inset
+   * (default `"bottom-right"`). The user's choice in Settings wins over this
+   * default.
+   */
+  triggerCorner?: ThemerTriggerCorner
   /** Z-index of the Themer UI and the trigger (default: the Themer's own layers). */
   zIndex?: number
   /**

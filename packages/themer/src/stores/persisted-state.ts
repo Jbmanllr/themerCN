@@ -20,7 +20,12 @@
 // - Hand-written checks, not a zod schema: zod loads today only with the
 //   lazy Dashboard example, and the stores load with the Themer chunk.
 
-import { isThemerMobileBreakpoint } from "../config/settings"
+import {
+  isThemerBreakpointList,
+  isThemerMobileBreakpoint,
+  isThemerTriggerCorner,
+  normalizeTriggerBreakpoints,
+} from "../config/settings"
 import { isThemerLayout } from "../config/themer-layouts"
 import type {
   EditorStoreState,
@@ -30,8 +35,10 @@ import type {
   ThemeEditorState,
   ThemeModeStyles,
   ThemeStyles,
+  ThemerBreakpoint,
   ThemerLayout,
   ThemerMobileBreakpoint,
+  ThemerTriggerCorner,
 } from "../types"
 import { COLOR_SELECTOR_TABS, PACKAGE_MANAGERS } from "../types/editor"
 import { COLOR_FORMATS, TAILWIND_VERSIONS } from "../types/theme"
@@ -127,6 +134,20 @@ const isMobileBreakpointPreference = (
 ): value is ThemerMobileBreakpoint | null =>
   value === null || isThemerMobileBreakpoint(value)
 
+const isTriggerCornerPreference = (
+  value: unknown
+): value is ThemerTriggerCorner | null =>
+  value === null || isThemerTriggerCorner(value)
+
+function restoreTriggerBreakpoints(
+  value: unknown,
+  fallback: ThemerBreakpoint[] | null
+): ThemerBreakpoint[] | null {
+  if (value === null) return null
+  if (isThemerBreakpointList(value)) return normalizeTriggerBreakpoints(value)
+  return fallback
+}
+
 const isSectionStates = (value: unknown): value is Record<string, boolean> =>
   isRecord(value) && Object.values(value).every(isBoolean)
 
@@ -184,6 +205,15 @@ export function restorePreferences(
       entry.mobileBreakpoint,
       isMobileBreakpointPreference,
       defaults.mobileBreakpoint
+    ),
+    triggerBreakpoints: restoreTriggerBreakpoints(
+      entry.triggerBreakpoints,
+      defaults.triggerBreakpoints
+    ),
+    triggerCorner: restored(
+      entry.triggerCorner,
+      isTriggerCornerPreference,
+      defaults.triggerCorner
     ),
     themeOverrideEnabled: restored(
       entry.themeOverrideEnabled,

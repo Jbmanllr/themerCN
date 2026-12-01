@@ -59,6 +59,39 @@ export const THEMER_MOBILE_BREAKPOINTS = [
 export type ThemerMobileBreakpoint = (typeof THEMER_MOBILE_BREAKPOINTS)[number]
 
 /**
+ * Tailwind-aligned viewport width slices for floating trigger visibility:
+ * `xs` (<640 px), `sm` (640–767 px), `md` (768–1023 px), `lg` (1024–1279 px),
+ * `xl` (1280–1535 px), `2xl` (≥1536 px).
+ */
+export const THEMER_BREAKPOINTS = [
+  "xs",
+  "sm",
+  "md",
+  "lg",
+  "xl",
+  "2xl",
+] as const
+
+/**
+ * One Tailwind viewport width slice used in `ThemerProps.triggerBreakpoints`.
+ */
+export type ThemerBreakpoint = (typeof THEMER_BREAKPOINTS)[number]
+
+/**
+ * Physical screen corners where the floating trigger button can sit at a
+ * 16 px inset (`ThemerProps.triggerCorner`).
+ */
+export const THEMER_TRIGGER_CORNERS = [
+  "top-left",
+  "top-right",
+  "bottom-left",
+  "bottom-right",
+] as const
+
+/** Physical corner position of the floating trigger (`ThemerProps.triggerCorner`). */
+export type ThemerTriggerCorner = (typeof THEMER_TRIGGER_CORNERS)[number]
+
+/**
  * The package managers the Code dialog writes commands for, in menu order:
  * the one list its union, the menu and the stored preference's check share.
  */
@@ -269,6 +302,17 @@ export interface PreferencesState {
    */
   mobileBreakpoint: ThemerMobileBreakpoint | null
   /**
+   * Viewport slices where the floating trigger button is shown; null follows
+   * the Host's `triggerBreakpoints` prop (else all six slices). Ignored when
+   * the Host sets `showTrigger={false}`.
+   */
+  triggerBreakpoints: ThemerBreakpoint[] | null
+  /**
+   * Physical corner where the floating trigger button sits; null follows the
+   * Host's `triggerCorner` prop (else `"bottom-right"`).
+   */
+  triggerCorner: ThemerTriggerCorner | null
+  /**
    * Whether the editor theme overrides the host application's production
    * theme. Off: nothing is applied to the page, and utils/theme-script.ts
    * skips its pre-hydration apply.
@@ -298,6 +342,8 @@ export interface PreferencesActions {
   setSidebarCollapsed: (collapsed: boolean) => void
   setLayout: (layout: ThemerLayout) => void
   setMobileBreakpoint: (breakpoint: ThemerMobileBreakpoint) => void
+  setTriggerBreakpoints: (breakpoints: ThemerBreakpoint[]) => void
+  setTriggerCorner: (corner: ThemerTriggerCorner) => void
   setThemeOverrideEnabled: (enabled: boolean) => void
   setColorSelectorTab: (tab: PreferencesState["colorSelectorTab"]) => void
   setSectionOpen: (id: string, open: boolean) => void

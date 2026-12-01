@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
+import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   Dialog,
@@ -44,20 +45,29 @@ import {
   MOBILE_BREAKPOINT_LABELS,
   MOBILE_BREAKPOINT_OPTIONS,
   SETTINGS_TABS,
+  THEMER_BREAKPOINT_META,
+  TRIGGER_BREAKPOINT_PRESETS,
+  TRIGGER_CORNER_META,
   isSettingsTabId,
   isSidebarBreakpointClamped,
   isThemerMobileBreakpoint,
   type SettingsTabId,
 } from "../../config/settings"
 import { THEMER_LAYOUTS } from "../../config/themer-layouts"
-import { useMobileBreakpoint } from "../../hooks/use-mobile-drawer"
+import {
+  useCurrentBreakpoint,
+  useMobileBreakpoint,
+  useTriggerBreakpoints,
+  useTriggerCorner,
+} from "../../hooks/use-mobile-drawer"
+import { useThemerContext } from "../../hooks/use-themer-context"
 import {
   useSetThemerLayout,
   useThemerLayout,
 } from "../../hooks/use-themer-layout"
 import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
-import type { ThemerLayout } from "../../types"
+import type { ThemerBreakpoint, ThemerLayout } from "../../types"
 import { PACKAGE_MANAGERS } from "../../types/editor"
 import { TAILWIND_VERSIONS } from "../../types/theme"
 
@@ -288,12 +298,168 @@ function LayoutDisplayTab() {
 }
 
 function FloatingButtonTab() {
+  const { config } = useThemerContext()
+  const triggerBreakpoints = useTriggerBreakpoints()
+  const triggerCorner = useTriggerCorner()
+  const currentBreakpoint = useCurrentBreakpoint()
+  const setTriggerBreakpoints = usePreferencesStore(
+    (state) => state.setTriggerBreakpoints
+  )
+  const setTriggerCorner = usePreferencesStore(
+    (state) => state.setTriggerCorner
+  )
+
+  if (!config.showTrigger) {
+    return (
+      <Alert data-testid="themer-settings-trigger-host-disabled">
+        <Info />
+        <AlertDescription>
+          Disabled by host (<code>showTrigger=&#123;false&#125;</code>). The
+          floating button is locked off by this Host app.
+        </AlertDescription>
+      </Alert>
+    )
+  }
+
+  const activeSet = new Set<ThemerBreakpoint>(triggerBreakpoints)
+  const toggleSlice = (slice: ThemerBreakpoint) => {
+    const next = activeSet.has(slice)
+      ? triggerBreakpoints.filter((bp) => bp !== slice)
+      : [...triggerBreakpoints, slice]
+    setTriggerBreakpoints(next)
+  }
+
+  const matchesPreset = (preset: readonly ThemerBreakpoint[]) =>
+    preset.length === triggerBreakpoints.length &&
+    preset.every((bp, index) => triggerBreakpoints[index] === bp)
+
   return (
-    <div className="space-y-2">
-      <div className="text-sm font-medium">Floating trigger button</div>
-      <p className="text-xs text-muted-foreground">
-        Configure where and when the floating open button appears on screen.
-      </p>
+    <div className="space-y-6">
+      <div className="space-y-3">
+        <div className="space-y-0.5">
+          <div className="text-sm font-medium">Visible breakpoints</div>
+          <p className="text-xs text-muted-foreground">
+            Choose which viewport widths show the floating button while the
+            Themer UI is closed. Your current viewport is highlighted.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {TRIGGER_BREAKPOINT_PRESETS.map((preset) => {
+            const active = matchesPreset(preset.breakpoints)
+            return (
+              <Button
+                key={preset.id}
+                type="button"
+                size="xs"
+                variant={active ? "secondary" : "outline"}
+                data-testid={`themer-settings-trigger-preset-${preset.id}`}
+                onClick={() => setTriggerBreakpoints([...preset.breakpoints])}
+              >
+                {preset.label}
+              </Button>
+            )
+          })}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {THEMER_BREAKPOINT_META.map((slice) => {
+            const enabled = activeSet.has(slice.id)
+            const isCurrent = currentBreakpoint === slice.id
+            return (
+              <Button
+                key={slice.id}
+                type="button"
+                variant={enabled ? "secondary" : "outline"}
+                aria-pressed={enabled}
+                data-current-viewport={isCurrent ? "true" : undefined}
+                data-testid={`themer-settings-trigger-bp-${slice.id}`}
+                className={cn(
+                  "h-auto flex-col items-start gap-1 rounded-lg px-3 py-2 text-left",
+                  enabled && "border-primary/40",
+                  isCurrent && "ring-2 ring-primary/50"
+                )}
+                onClick={() => toggleSlice(slice.id)}
+              >
+                <div className="flex w-full items-center justify-between gap-1">
+                  <span className="font-mono text-xs font-semibold">
+                    {slice.label}
+                  </span>
+                  {isCurrent ? (
+                    <Badge
+                      variant="default"
+                      className="h-4 px-1.5 text-[10px] leading-none"
+                    >
+                      Current
+                    </Badge>
+                  ) : null}
+                </div>
+                <span className="text-[11px] font-normal text-muted-foreground">
+                  {slice.range}
+                </span>
+              </Button>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <div className="space-y-0.5">
+          <div className="text-sm font-medium">Screen corner</div>
+          <p className="text-xs text-muted-foreground">
+            Pick which physical corner the floating button sits in (16 px
+            inset).
+          </p>
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label="Floating button corner"
+          className="grid max-w-xs grid-cols-2 gap-2 rounded-xl border bg-muted/30 p-3"
+        >
+          {TRIGGER_CORNER_META.map((corner) => {
+            const selected = triggerCorner === corner.id
+            const dotAlignment =
+              corner.id === "top-left"
+                ? "items-start justify-start"
+                : corner.id === "top-right"
+                  ? "items-start justify-end"
+                  : corner.id === "bottom-left"
+                    ? "items-end justify-start"
+                    : "items-end justify-end"
+            return (
+              <Button
+                key={corner.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                aria-label={corner.label}
+                variant={selected ? "secondary" : "outline"}
+                data-testid={`themer-settings-trigger-corner-${corner.id}`}
+                className={cn(
+                  "flex h-16 flex-col gap-1 rounded-lg p-2.5",
+                  dotAlignment,
+                  selected && "border-primary/40 ring-1 ring-primary/40"
+                )}
+                onClick={() => setTriggerCorner(corner.id)}
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    "size-3 rounded-full border",
+                    selected
+                      ? "border-primary bg-primary"
+                      : "border-muted-foreground/40 bg-background"
+                  )}
+                />
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  {corner.label}
+                </span>
+              </Button>
+            )
+          })}
+        </div>
+      </div>
     </div>
   )
 }

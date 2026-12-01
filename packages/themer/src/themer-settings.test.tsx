@@ -332,3 +332,126 @@ describe("Mobile drawer breakpoint and compact narrow Toolbar (#190)", () => {
     expect(settingsDialog()).not.toBeNull()
   })
 })
+
+describe("Floating trigger visibility and corner placement (#191)", () => {
+  it("defaults to all six breakpoint slices and bottom-right corner", async () => {
+    await mount()
+    const trigger = query<HTMLElement>('[data-testid="themer-trigger"]')
+    expect(trigger).not.toBeNull()
+    expect(trigger?.className).toContain("inline-flex")
+    expect(trigger?.className).not.toContain("hidden")
+    expect(trigger?.className).toContain("bottom-4")
+    expect(trigger?.className).toContain("right-4")
+  })
+
+  it("distinguishes showTrigger={false} hard lock from triggerBreakpoints={[]} soft default", async () => {
+    // Hard lock: trigger never renders and Settings shows Host-disabled notice.
+    await mount({ showTrigger: false })
+    expect(query('[data-testid="themer-trigger"]')).toBeNull()
+
+    await act(async () => useThemerUIStore.getState().open())
+    await act(async () => useThemerUIStore.getState().openDialog("settings"))
+    await click(findTab("Floating Button"))
+    const notice = query('[data-testid="themer-settings-trigger-host-disabled"]')
+    expect(notice).not.toBeNull()
+    expect(notice?.textContent).toContain("showTrigger={false}")
+    expect(query('[data-testid="themer-settings-trigger-bp-xs"]')).toBeNull()
+
+    // Even if user preferences had breakpoints stored, showTrigger={false} still suppresses trigger.
+    await act(async () => {
+      usePreferencesStore.getState().setTriggerBreakpoints(["xs", "md"])
+      useThemerUIStore.getState().close()
+    })
+    expect(query('[data-testid="themer-trigger"]')).toBeNull()
+
+    // Soft default: triggerBreakpoints={[]} hides trigger initially, but user can enable it in Settings.
+    await act(async () => root?.unmount())
+    namespace = `settings-${++namespaceCount}`
+    usePreferencesStore.setState(usePreferencesStore.getInitialState(), true)
+    useThemerUIStore.setState(useThemerUIStore.getInitialState(), true)
+    await mount({ triggerBreakpoints: [] })
+    expect(query('[data-testid="themer-trigger"]')).toBeNull()
+
+    await act(async () => {
+      useThemerUIStore.getState().open()
+      useThemerUIStore.getState().openDialog("settings")
+    })
+    await click(findTab("Floating Button"))
+    expect(
+      query('[data-testid="themer-settings-trigger-host-disabled"]')
+    ).toBeNull()
+    await click(query('[data-testid="themer-settings-trigger-preset-all"]'))
+    await act(async () => useThemerUIStore.getState().close())
+    expect(query('[data-testid="themer-trigger"]')).not.toBeNull()
+  })
+
+  it("toggles breakpoint slices, applies quick presets, highlights active viewport slice, and switches all four corners", async () => {
+    setViewport(800) // md slice (768-1023px)
+    await mount({
+      layout: "overlay",
+      triggerBreakpoints: ["md", "lg"],
+      triggerCorner: "top-left",
+    })
+
+    // Host defaults apply initially.
+    let trigger = query<HTMLElement>('[data-testid="themer-trigger"]')
+    expect(trigger?.className).toContain("top-4")
+    expect(trigger?.className).toContain("left-4")
+    expect(trigger?.className).toContain("hidden")
+    expect(trigger?.className).toContain("md:inline-flex")
+    expect(trigger?.className).toContain("xl:hidden")
+
+    await open()
+    await click(query('[data-testid="themer-settings-trigger"]'))
+    await click(findTab("Floating Button"))
+
+    // Active viewport slice (md at 800px) is highlighted.
+    expect(
+      query('[data-testid="themer-settings-trigger-bp-md"]')?.getAttribute(
+        "data-current-viewport"
+      )
+    ).toBe("true")
+    expect(
+      query('[data-testid="themer-settings-trigger-bp-xs"]')?.getAttribute(
+        "data-current-viewport"
+      )
+    ).toBeNull()
+
+    // Toggle individual slices: add xs, remove md -> ["xs", "lg"].
+    await click(query('[data-testid="themer-settings-trigger-bp-xs"]'))
+    await click(query('[data-testid="themer-settings-trigger-bp-md"]'))
+    expect(usePreferencesStore.getState().triggerBreakpoints).toEqual([
+      "xs",
+      "lg",
+    ])
+
+    // Quick preset: Desktop (>= lg) -> ["lg", "xl", "2xl"].
+    await click(query('[data-testid="themer-settings-trigger-preset-desktop"]'))
+    expect(usePreferencesStore.getState().triggerBreakpoints).toEqual([
+      "lg",
+      "xl",
+      "2xl",
+    ])
+
+    // Visual 2x2 corner picker: top-right, bottom-left, bottom-right, top-left.
+    for (const [corner, expectedClasses] of [
+      ["top-right", ["top-4", "right-4"]],
+      ["bottom-left", ["bottom-4", "left-4"]],
+      ["bottom-right", ["bottom-4", "right-4"]],
+      ["top-left", ["top-4", "left-4"]],
+    ] as const) {
+      await click(query(`[data-testid="themer-settings-trigger-corner-${corner}"]`))
+      expect(usePreferencesStore.getState().triggerCorner).toBe(corner)
+      await act(async () => useThemerUIStore.getState().close())
+      trigger = query<HTMLElement>('[data-testid="themer-trigger"]')
+      for (const cls of expectedClasses) {
+        expect(trigger?.className).toContain(cls)
+      }
+      await act(async () => {
+        useThemerUIStore.getState().open()
+        useThemerUIStore.getState().openDialog("settings")
+      })
+      await click(findTab("Floating Button"))
+    }
+  })
+})

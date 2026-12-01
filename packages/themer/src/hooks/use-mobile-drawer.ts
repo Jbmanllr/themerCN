@@ -4,13 +4,19 @@
 // Separate from hooks/use-is-mobile.ts, which stays fixed for the built-in
 // Dashboard Preview examples.
 
-import { useCallback, useSyncExternalStore } from "react"
+import { useCallback, useMemo, useSyncExternalStore } from "react"
 import {
   getEffectiveMobileBreakpointPx,
   resolveMobileBreakpoint,
+  resolveTriggerBreakpoints,
+  resolveTriggerCorner,
 } from "../config/settings"
 import { usePreferencesStore } from "../stores/preferences-store"
-import type { ThemerMobileBreakpoint } from "../types"
+import type {
+  ThemerBreakpoint,
+  ThemerMobileBreakpoint,
+  ThemerTriggerCorner,
+} from "../types"
 import { useThemerContext } from "./use-themer-context"
 import { useThemerLayout } from "./use-themer-layout"
 
@@ -61,4 +67,66 @@ export function useIsMobileDrawer(): boolean {
   }, [effectivePx, query])
 
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+}
+
+/** Resolved floating trigger breakpoint slices (user over Host over all 6). */
+export function useTriggerBreakpoints(): ThemerBreakpoint[] {
+  const { config } = useThemerContext()
+  const userChoice = usePreferencesStore((state) => state.triggerBreakpoints)
+  return useMemo(
+    () => resolveTriggerBreakpoints(userChoice, config.triggerBreakpoints),
+    [userChoice, config.triggerBreakpoints]
+  )
+}
+
+/** Resolved floating trigger corner (user over Host over `"bottom-right"`). */
+export function useTriggerCorner(): ThemerTriggerCorner {
+  const { config } = useThemerContext()
+  const userChoice = usePreferencesStore((state) => state.triggerCorner)
+  return resolveTriggerCorner(userChoice, config.triggerCorner)
+}
+
+const BREAKPOINT_MIN_QUERIES: readonly [ThemerBreakpoint, string][] = [
+  ["2xl", "(min-width: 1536px)"],
+  ["xl", "(min-width: 1280px)"],
+  ["lg", "(min-width: 1024px)"],
+  ["md", "(min-width: 768px)"],
+  ["sm", "(min-width: 640px)"],
+]
+
+function subscribeBreakpoint(onStoreChange: () => void) {
+  const lists = BREAKPOINT_MIN_QUERIES.map(([, query]) =>
+    window.matchMedia(query)
+  )
+  for (const media of lists) {
+    media.addEventListener("change", onStoreChange)
+  }
+  return () => {
+    for (const media of lists) {
+      media.removeEventListener("change", onStoreChange)
+    }
+  }
+}
+
+function getBreakpointSnapshot(): ThemerBreakpoint {
+  for (const [slice, query] of BREAKPOINT_MIN_QUERIES) {
+    if (window.matchMedia(query).matches) return slice
+  }
+  return "xs"
+}
+
+function getBreakpointServerSnapshot(): ThemerBreakpoint {
+  return "lg"
+}
+
+/**
+ * Current Tailwind viewport width slice (`xs`..`2xl`). Mounted only inside
+ * SettingsDialog so idle pages carry zero extra matchMedia listeners.
+ */
+export function useCurrentBreakpoint(): ThemerBreakpoint {
+  return useSyncExternalStore(
+    subscribeBreakpoint,
+    getBreakpointSnapshot,
+    getBreakpointServerSnapshot
+  )
 }

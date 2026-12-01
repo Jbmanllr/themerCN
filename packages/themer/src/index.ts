@@ -8,6 +8,7 @@ export { Themer } from "./components/themer"
 export type {
   PartialThemeStyles,
   ThemePreset,
+  ThemerBreakpoint,
   ThemerColorMode,
   ThemerExtraColor,
   ThemerExtraColorGroup,
@@ -15,4 +16,5 @@ export type {
   ThemerMobileBreakpoint,
   ThemerPreviewTab,
   ThemerProps,
+  ThemerTriggerCorner,
 } from "./types"

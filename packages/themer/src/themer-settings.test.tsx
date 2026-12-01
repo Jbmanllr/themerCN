@@ -389,14 +389,12 @@ describe("Floating trigger visibility and corner placement (#191)", () => {
     const classes = trigger?.className.split(/\s+/) ?? []
     expect(classes).toContain("size-10")
     expect(classes).toContain("rounded-full")
-    expect(classes).not.toContain("size-12")
-    expect(classes).not.toContain("size-9")
-    expect(classes).not.toContain("size-8")
+    expect(classes.some((c) => /^(?:w|h)-/.test(c))).toBe(false)
 
     const icon = trigger?.querySelector("svg")
     expect(icon).not.toBeNull()
     const iconClasses = (icon?.getAttribute("class") ?? "").split(/\s+/)
-    expect(iconClasses).not.toContain("size-5")
+    expect(iconClasses.some((c) => /^(?:size|w|h)-/.test(c))).toBe(false)
   })
 
   it("distinguishes showTrigger={false} hard lock from triggerBreakpoints={[]} soft default", async () => {

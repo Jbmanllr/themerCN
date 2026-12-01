@@ -5,7 +5,12 @@ import { uiComponents } from "../lib/design-system"
 import { postCategories, posts } from "../lib/mock/blog"
 import { categories, products } from "../lib/mock/catalog"
 import { chatThreads } from "../lib/mock/chat"
-import { openLayout, openToolbarPanel, settle } from "./themer-ui"
+import {
+  openLayout,
+  openMobileDrawer,
+  openToolbarPanel,
+  settle,
+} from "./themer-ui"
 
 // Every Playground route, read from the same data the pages are generated
 // from, so a new product, post or ui component is checked without edits here.
@@ -93,10 +98,8 @@ test("the open mobile drawer has no serious or critical axe violations", async (
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/")
   await expect(page.locator("main#main")).toBeVisible({ timeout: 15_000 })
-  await expect(page.locator("style[data-themer-style]")).toHaveCount(1)
   await page.evaluate(() => document.fonts.ready)
-  await page.keyboard.press("Control+Shift+E")
-  await expect(page.locator('[data-slot="drawer-popup"]')).toBeVisible()
+  await openMobileDrawer(page)
   expect(await blockingViolations(page)).toEqual([])
 })
 

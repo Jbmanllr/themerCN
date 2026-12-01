@@ -87,6 +87,22 @@ async function click(element: Element | null | undefined) {
   await act(async () => element.click())
 }
 
+/** Dispatches a full pointer/focus/click sequence on a Host button outside the Themer. */
+async function pressOutside() {
+  const page = document.createElement("button")
+  page.textContent = "A Host page button"
+  document.body.append(page)
+  await act(async () => {
+    for (const type of ["pointerdown", "mousedown"]) {
+      page.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0 }))
+    }
+    page.focus()
+    for (const type of ["pointerup", "mouseup", "click"]) {
+      page.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0 }))
+    }
+  })
+}
+
 const query = <E extends Element = Element>(selector: string) =>
   document.querySelector<E>(selector)
 const preview = () => query('[data-testid="themer-preview"]')
@@ -443,27 +459,12 @@ describe("Themer layout", () => {
     })
 
     it("closes the popup when clicking outside on the page", async () => {
-      const page = document.createElement("button")
-      page.textContent = "A Host page button"
-      document.body.append(page)
       await mount({ layout: "toolbar" })
       await open()
       await click(group("Colors"))
       expect(openPopups()).toHaveLength(1)
 
-      await act(async () => {
-        for (const type of ["pointerdown", "mousedown"]) {
-          page.dispatchEvent(
-            new PointerEvent(type, { bubbles: true, button: 0 })
-          )
-        }
-        page.focus()
-        for (const type of ["pointerup", "mouseup", "click"]) {
-          page.dispatchEvent(
-            new PointerEvent(type, { bubbles: true, button: 0 })
-          )
-        }
-      })
+      await pressOutside()
 
       expect(openPopups()).toEqual([])
     })
@@ -491,17 +492,19 @@ describe("Themer layout", () => {
       ]
       expect(popupsAfterPaletteOpen).toHaveLength(2)
 
-      // Click inside the nested palette popover (switch to Palette view and pick a swatch).
+      // Move focus and click inside the nested palette popover (switch view + pick swatch).
       const palettePopup = popupsAfterPaletteOpen.at(-1)
       const paletteViewTab = [
-        ...(palettePopup?.querySelectorAll('[role="tab"]') ?? []),
+        ...(palettePopup?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []),
       ].find((t) => t.textContent?.includes("Palette view"))
+      await act(async () => paletteViewTab?.focus())
       await click(paletteViewTab)
       expect(colorsPopup()).not.toBeNull()
 
       const swatch = palettePopup?.querySelector<HTMLElement>(
         'button[aria-label^="Select color"]'
       )
+      await act(async () => swatch?.focus())
       await click(swatch)
       // Nested color selector closes after selection, while parent panel popup stays open.
       expect(colorsPopup()).not.toBeNull()
@@ -522,15 +525,16 @@ describe("Themer layout", () => {
       ]
       expect(fontPopups).toHaveLength(2)
 
-      // Open the Select inside FontPicker and pick a category.
+      // Open the Select inside FontPicker, move focus into it, and pick a category.
       const fontPickerPopup = fontPopups.at(-1)
       const categoryTrigger = fontPickerPopup?.querySelector(
         '[data-slot="select-trigger"]'
       )
       await click(categoryTrigger)
       const serifOption = [
-        ...document.querySelectorAll('[role="option"]'),
+        ...document.querySelectorAll<HTMLElement>('[role="option"]'),
       ].find((o) => o.textContent?.includes("Serif Fonts"))
+      await act(async () => serifOption?.focus())
       await click(serifOption)
       // Both Typography panel popup and FontPicker popup stay open.
       expect(typoPopup()).not.toBeNull()
@@ -594,9 +598,6 @@ describe("Themer layout", () => {
     })
 
     it("closes the rail popup when clicking outside on the page", async () => {
-      const page = document.createElement("button")
-      page.textContent = "A Host page button"
-      document.body.append(page)
       saveSidebarCollapsed(true)
       await mount({ layout: "overlay" })
       await open()
@@ -604,19 +605,7 @@ describe("Themer layout", () => {
       await click(railButton("Typography"))
       expect(openPopups()).toHaveLength(1)
 
-      await act(async () => {
-        for (const type of ["pointerdown", "mousedown"]) {
-          page.dispatchEvent(
-            new PointerEvent(type, { bubbles: true, button: 0 })
-          )
-        }
-        page.focus()
-        for (const type of ["pointerup", "mouseup", "click"]) {
-          page.dispatchEvent(
-            new PointerEvent(type, { bubbles: true, button: 0 })
-          )
-        }
-      })
+      await pressOutside()
 
       expect(openPopups()).toEqual([])
     })

@@ -7,14 +7,16 @@
 // preview pane here.
 //
 // Contract:
-// - Open for as long as it is mounted: ThemerUI renders it only while the
-//   Themer UI is open, and calls `onClose` whenever the drawer asks to close
-//   (swipe down, close button, Escape, or backdrop press).
+// - Kept mounted by ThemerUI on mobile with controlled `open` so Base UI's
+//   exit transition runs on close (swipe down, close button, Escape, or
+//   backdrop press) and the snap point resets to mid once closed.
+// - Header actions live inside DrawerContent, so closed mobile page loads add
+//   no store subscriptions.
 // - Snap points shift the popup downward via `--drawer-snap-point-offset`
 //   (registered non-inheriting on DrawerPrimitive.Popup). Matching bottom
 //   padding on DrawerContent keeps the scrollable panel body inside the
 //   visible viewport at every snap point.
-// - The header and title are `select-none` so dragging does not highlight text.
+// - The header is `select-none` so dragging does not highlight the title text.
 
 import * as React from "react"
 import { X } from "lucide-react"
@@ -41,52 +43,74 @@ type DrawerSnapPoint = NonNullable<
 >[number]
 
 /** Peek, mid (default) and expanded heights as viewport fractions. */
-const MOBILE_DRAWER_SNAP_POINTS: DrawerSnapPoint[] = [0.4, 0.72, 1]
 const DEFAULT_MOBILE_DRAWER_SNAP_POINT: DrawerSnapPoint = 0.72
+const MOBILE_DRAWER_SNAP_POINTS: DrawerSnapPoint[] = [
+  0.4,
+  DEFAULT_MOBILE_DRAWER_SNAP_POINT,
+  1,
+]
 
 interface MobileDrawerProps {
+  open: boolean
   onClose: () => void
 }
 
 /**
- * Open for as long as it is mounted: ThemerUI renders it only while the
- * Themer UI is open. Calls `onClose` whenever the drawer asks to close.
+ * Controlled bottom drawer for mobile viewports. Stays mounted while closed so
+ * Base UI plays the slide-out transition before unmounting the portal content.
  */
-export function MobileDrawer({ onClose }: MobileDrawerProps) {
-  const { actions } = useThemerActions()
+export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
+  const [snapPoint, setSnapPoint] = React.useState<DrawerSnapPoint | null>(
+    DEFAULT_MOBILE_DRAWER_SNAP_POINT
+  )
 
   return (
     <Drawer
-      open
-      onOpenChange={(open) => !open && onClose()}
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose()
+      }}
+      onOpenChangeComplete={(nextOpen) => {
+        if (!nextOpen) setSnapPoint(DEFAULT_MOBILE_DRAWER_SNAP_POINT)
+      }}
       showSwipeHandle
       snapPoints={MOBILE_DRAWER_SNAP_POINTS}
-      defaultSnapPoint={DEFAULT_MOBILE_DRAWER_SNAP_POINT}
+      snapPoint={snapPoint}
+      onSnapPointChange={setSnapPoint}
     >
       <DrawerContent className="max-h-[90dvh] pb-[max(0px,calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y,0px)))] data-ending-style:pb-0 data-starting-style:pb-0">
-        <DrawerHeader className="flex-row items-center justify-between gap-2 border-b px-4 py-2.5 select-none group-data-[swipe-axis=y]/drawer-popup:text-left md:gap-2">
-          <DrawerTitle className="select-none">Themer</DrawerTitle>
-          <div className="flex items-center gap-0.5" data-base-ui-swipe-ignore>
-            <ThemerActionButton action={actions.undo} />
-            <ThemerActionButton action={actions.redo} />
-            <ModeToggle data-testid="themer-mode-toggle" />
-            <ThemerActionsMenu>
-              <ThemerMenuActions />
-            </ThemerActionsMenu>
-            <DrawerClose
-              render={
-                <Button variant="ghost" size="icon" aria-label="Close Themer" />
-              }
-            >
-              <X />
-            </DrawerClose>
-          </div>
-        </DrawerHeader>
+        <MobileDrawerHeader />
         <div className="shrink-0 border-b px-4 py-2" data-base-ui-swipe-ignore>
           <PresetSelect />
         </div>
         <MobilePanelContent />
       </DrawerContent>
     </Drawer>
+  )
+}
+
+/** Header rendered inside DrawerContent so store subscriptions mount only while open. */
+function MobileDrawerHeader() {
+  const { actions } = useThemerActions()
+
+  return (
+    <DrawerHeader className="flex-row items-center justify-between gap-2 border-b px-4 py-2.5 select-none group-data-[swipe-axis=y]/drawer-popup:text-left md:gap-2">
+      <DrawerTitle>Themer</DrawerTitle>
+      <div className="flex items-center gap-0.5" data-base-ui-swipe-ignore>
+        <ThemerActionButton action={actions.undo} />
+        <ThemerActionButton action={actions.redo} />
+        <ModeToggle data-testid="themer-mode-toggle" />
+        <ThemerActionsMenu>
+          <ThemerMenuActions />
+        </ThemerActionsMenu>
+        <DrawerClose
+          render={
+            <Button variant="ghost" size="icon" aria-label="Close Themer" />
+          }
+        >
+          <X />
+        </DrawerClose>
+      </div>
+    </DrawerHeader>
   )
 }

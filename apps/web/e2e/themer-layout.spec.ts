@@ -2,6 +2,7 @@ import { expect, test, type Locator } from "@playwright/test"
 
 import {
   openLayout,
+  openMobileDrawer,
   openToolbarPanel,
   themerToolbar,
   toolbarPanel,
@@ -259,26 +260,12 @@ test.describe("the mobile drawer", () => {
     page.on("pageerror", (error) => errors.push(error.message))
 
     await page.goto("/")
-    // The floating trigger is hidden below `sm` (640px); wait for the Themer
-    // to mount and toggle it with its keyboard shortcut.
-    await expect(page.locator("style[data-themer-style]")).toHaveCount(1)
-    const openDrawer = () => page.keyboard.press("Control+Shift+E")
-    await openDrawer()
-
-    const popup = page.locator('[data-slot="drawer-popup"]')
+    const popup = await openMobileDrawer(page)
     const handle = page.locator('[data-slot="drawer-swipe-handle"]')
     const title = page.locator('[data-slot="drawer-title"]')
-    await expect(popup).toBeVisible()
     await expect(popup).toHaveAttribute("data-snap-points", "")
     await expect(handle).toBeVisible()
     await expect(title).toHaveText("Themer")
-
-    // The header title must not select when dragging or tapping.
-    await expect(title).toHaveCSS("user-select", "none")
-    const selectedText = await page.evaluate(
-      () => window.getSelection()?.toString() ?? ""
-    )
-    expect(selectedText).toBe("")
 
     // Wait for the drawer's open transition to finish before measuring/dragging.
     const waitSettled = () =>
@@ -292,6 +279,14 @@ test.describe("the mobile drawer", () => {
           )
       )
     await waitSettled()
+
+    // The header title must not select even when double-clicked.
+    await expect(title).toHaveCSS("user-select", "none")
+    await title.dblclick()
+    const selectedText = await page.evaluate(
+      () => window.getSelection()?.toString() ?? ""
+    )
+    expect(selectedText).toBe("")
 
     // Measure the visible top edge at the default mid snap point (~0.72).
     const topEdge = () =>
@@ -321,58 +316,50 @@ test.describe("the mobile drawer", () => {
     expect(scrollMetrics.scrollTop).toBeGreaterThan(0)
     expect(scrollMetrics.bottom).toBeLessThanOrEqual(844)
 
+    const dragHandleTo = async (
+      targetY: number,
+      { steps = 10, holdMs = 0 } = {}
+    ) => {
+      const box = await handle.boundingBox()
+      if (!box) throw new Error("no swipe handle bounding box")
+      const cx = box.x + box.width / 2
+      const cy = box.y + box.height / 2
+      await page.mouse.move(cx, cy)
+      await page.mouse.down()
+      await page.mouse.move(cx, targetY, { steps })
+      if (holdMs > 0) await page.waitForTimeout(holdMs)
+      await page.mouse.up()
+    }
+
     // Drag the swipe handle up to snap to the expanded snap point (1).
-    const handleBox = await handle.boundingBox()
-    if (!handleBox) throw new Error("no swipe handle bounding box")
-    const cx = handleBox.x + handleBox.width / 2
-    const cy = handleBox.y + handleBox.height / 2
-    await page.mouse.move(cx, cy)
-    await page.mouse.down()
-    await page.mouse.move(cx, 60, { steps: 10 })
-    await page.mouse.up()
+    await dragHandleTo(60, { steps: 10 })
     await waitSettled()
     await expect.poll(topEdge).toBeLessThan(midTop - 40)
 
     // Drag the swipe handle down and hold briefly before release so velocity
     // settles and distance snaps to the peek snap point (0.4).
-    const expandedHandleBox = await handle.boundingBox()
-    if (!expandedHandleBox) throw new Error("no expanded handle box")
-    const ex = expandedHandleBox.x + expandedHandleBox.width / 2
-    const ey = expandedHandleBox.y + expandedHandleBox.height / 2
-    await page.mouse.move(ex, ey)
-    await page.mouse.down()
-    await page.mouse.move(ex, 500, { steps: 12 })
-    await page.waitForTimeout(150)
-    await page.mouse.up()
+    await dragHandleTo(500, { steps: 12, holdMs: 150 })
     await waitSettled()
     await expect.poll(topEdge).toBeGreaterThan(midTop + 60)
 
     // Swipe down from peek to dismiss the drawer.
-    const peekHandleBox = await handle.boundingBox()
-    if (!peekHandleBox) throw new Error("no peek handle box")
-    const px = peekHandleBox.x + peekHandleBox.width / 2
-    const py = peekHandleBox.y + peekHandleBox.height / 2
-    await page.mouse.move(px, py)
-    await page.mouse.down()
-    await page.mouse.move(px, 820, { steps: 8 })
-    await page.mouse.up()
+    await dragHandleTo(820, { steps: 8 })
     await expect(popup).toHaveCount(0)
 
-    // Reopen and dismiss via the explicit close button.
-    await openDrawer()
-    await expect(popup).toBeVisible()
+    // Reopen (resets to mid snap point) and dismiss via the explicit close button.
+    await openMobileDrawer(page)
+    await waitSettled()
+    expect(await topEdge()).toBeLessThan(400)
     await page.getByRole("button", { name: "Close Themer" }).click()
     await expect(popup).toHaveCount(0)
 
     // Reopen and dismiss via Escape.
-    await openDrawer()
-    await expect(popup).toBeVisible()
+    await openMobileDrawer(page)
     await page.keyboard.press("Escape")
     await expect(popup).toHaveCount(0)
 
     // Reopen and dismiss via backdrop click above the drawer.
-    await openDrawer()
-    await expect(popup).toBeVisible()
+    await openMobileDrawer(page)
     await page.mouse.click(195, 40)
     await expect(popup).toHaveCount(0)
 

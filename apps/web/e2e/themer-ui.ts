@@ -61,6 +61,19 @@ async function switchFromToolbar(page: Page, label: string) {
 }
 
 /**
+ * Opens the mobile drawer on viewports where the floating trigger is hidden
+ * (`< sm` / 640px) by waiting for the Themer to mount and toggling its
+ * keyboard shortcut. Returns the drawer popup locator once visible.
+ */
+export async function openMobileDrawer(page: Page) {
+  await expect(page.locator("style[data-themer-style]")).toHaveCount(1)
+  await page.keyboard.press("Control+Shift+E")
+  const popup = page.locator('[data-slot="drawer-popup"]')
+  await expect(popup).toBeVisible()
+  return popup
+}
+
+/**
  * Waits for hydration (and so the Themer UI) and for web fonts, then parks
  * the mouse, so nothing shifts or hovers while a page is checked.
  */

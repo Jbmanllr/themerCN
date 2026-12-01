@@ -7,9 +7,9 @@
 // Contract:
 // - One panel popup at a time; opening one makes its panel the active panel
 //   (kept across a layout switch and an expand).
-// - It stays open while the page is clicked or scrolled: the user is editing
-//   the page behind it. Escape, its trigger or another panel's trigger
-//   closes it.
+// - Standard Base UI Popover dismissal: clicking outside, Escape, its trigger
+//   or another panel's trigger closes it, while interacting with nested
+//   portalled popups (colour palette, font picker, selects) keeps it open.
 // - Its body scrolls inside the room Base UI leaves it (--available-height).
 
 import * as React from "react"
@@ -19,12 +19,6 @@ import { useThemerUIStore } from "../../stores/themer-ui-store"
 import { PanelContent } from "./panel-content"
 import type { Panel } from "./panels-config"
 
-/** Why a panel popup does not close: a press or focus outside it. */
-const STAYS_OPEN_ON: ReadonlySet<string> = new Set([
-  "outside-press",
-  "focus-out",
-])
-
 /** Which panel popup is open, and the props that open and close each one. */
 export function usePanelPopovers() {
   const setActivePanel = useThemerUIStore((state) => state.setActivePanel)
@@ -32,11 +26,11 @@ export function usePanelPopovers() {
 
   const popoverProps = (panel: Panel) => ({
     open: openPanel === panel,
-    onOpenChange: (open: boolean, { reason }: { reason: string }) => {
+    onOpenChange: (open: boolean) => {
       if (open) {
         setActivePanel(panel)
         setOpenPanel(panel)
-      } else if (!STAYS_OPEN_ON.has(reason)) {
+      } else {
         setOpenPanel((current) => (current === panel ? null : current))
       }
     },

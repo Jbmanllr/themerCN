@@ -6,7 +6,7 @@ import {
   checkSeedCaught,
 } from "../../../tests/counting"
 import { hydrated } from "./page"
-import { themerTrigger } from "./themer-ui"
+import { openLayout } from "./themer-ui"
 
 // The merge-gate frame chunk count (Quality register, Page load: frame chunk
 // imports; spec #119). One unit is one Live frame navigation: the Live tab
@@ -77,7 +77,7 @@ function recordChunks(page: Page) {
 async function navigateLiveFrame(page: Page): Promise<Frame> {
   await page.goto("/")
   await hydrated(page)
-  await themerTrigger(page).click()
+  await openLayout(page, "Workspace")
   await page.getByTestId("themer-preview-tab-live").click()
   const element = page.getByTestId("themer-live-preview-frame")
   await expect(element).toBeVisible()

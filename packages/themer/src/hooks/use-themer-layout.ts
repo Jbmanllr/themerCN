@@ -1,7 +1,7 @@
 "use client"
 
 // The Themer layout in force: the user's choice (the `layout` preference),
-// else the Host's `layout` prop, else Workspace (resolveThemerLayout).
+// else the Host's `layout` prop, else Toolbar (resolveThemerLayout).
 //
 // Each layout inspects its own surface (Preview tabs or the Host page), so
 // the inspector belongs to the layout it was turned on in:

@@ -82,6 +82,16 @@ export function ThemerUI() {
     }
   }, [isOpen, isMobile, layout])
 
+  if (isMobile) {
+    return (
+      <>
+        {/* Kept mounted on mobile so Base UI's Drawer exit transition plays on close. */}
+        <MobileDrawer open={isOpen} onClose={close} />
+        {isOpen ? <ThemerDialogs /> : null}
+      </>
+    )
+  }
+
   if (!isOpen) {
     return null
   }
@@ -89,11 +99,7 @@ export function ThemerUI() {
   const Layout = LAYOUT_COMPONENTS[layout]
   return (
     <>
-      {isMobile ? (
-        <MobileDrawer onClose={close} />
-      ) : (
-        <Layout onClose={close} zIndex={config.zIndex ?? Z_INDEX.sidebar} />
-      )}
+      <Layout onClose={close} zIndex={config.zIndex ?? Z_INDEX.sidebar} />
       <ThemerDialogs />
     </>
   )

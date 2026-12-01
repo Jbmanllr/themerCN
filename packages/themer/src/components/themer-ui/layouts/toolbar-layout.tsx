@@ -9,9 +9,9 @@
 //   the preset picker, undo/redo, mode and Close in the bar; the rest of the
 //   ActionBar, the Theme override and the layout switcher in its overflow
 //   menu.
-// - A panel popup stays open while the page is clicked or scrolled; Escape,
-//   its trigger or another group's trigger closes it. Opening one makes its
-//   panel the active panel (kept across a layout switch).
+// - Clicking outside, Escape, its trigger or another group's trigger closes a
+//   panel popup; interacting with nested popups keeps it open. Opening one
+//   makes its panel the active panel (kept across a layout switch).
 // - The bar is a region labelled "Themer toolbar", not a role="toolbar": it
 //   has no arrow-key navigation, so it must not announce any.
 // - The inspector works on the real page (PageInspector, mounted beside the

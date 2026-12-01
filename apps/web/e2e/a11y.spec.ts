@@ -7,9 +7,9 @@ import { categories, products } from "../lib/mock/catalog"
 import { chatThreads } from "../lib/mock/chat"
 import {
   openLayout,
+  openMobileDrawer,
   openToolbarPanel,
   settle,
-  themerTrigger,
 } from "./themer-ui"
 
 // Every Playground route, read from the same data the pages are generated
@@ -83,15 +83,23 @@ for (const colorScheme of ["light", "dark"] as const) {
   })
 }
 
-test("the open Themer UI has no serious or critical axe violations", async ({
+test("the open Workspace has no serious or critical axe violations", async ({
   page,
 }) => {
   await page.goto("/")
   await settlePage(page)
-  await themerTrigger(page).click()
-  await expect(
-    page.getByRole("button", { name: /^Primary & Secondary/ })
-  ).toBeVisible()
+  await openLayout(page, "Workspace")
+  expect(await blockingViolations(page)).toEqual([])
+})
+
+test("the open mobile drawer has no serious or critical axe violations", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/")
+  await expect(page.locator("main#main")).toBeVisible({ timeout: 15_000 })
+  await page.evaluate(() => document.fonts.ready)
+  await openMobileDrawer(page)
   expect(await blockingViolations(page)).toEqual([])
 })
 

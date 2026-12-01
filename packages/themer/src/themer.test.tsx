@@ -388,7 +388,7 @@ describe("Themer", () => {
         async function pickSans() {
           await openThemer()
           const typography = document.querySelector<HTMLElement>(
-            '[role="tab"][aria-label="Typography"]'
+            '[role="region"][aria-label="Themer toolbar"] button[aria-label="Typography"]'
           )
           await act(async () => typography?.click())
           const sansTrigger = [
@@ -725,7 +725,7 @@ describe("Themer", () => {
     )
     await openThemer()
     const typography = document.querySelector<HTMLElement>(
-      '[role="tab"][aria-label="Typography"]'
+      '[role="region"][aria-label="Themer toolbar"] button[aria-label="Typography"]'
     )
     await act(async () => typography?.click())
     const sansPicker = () =>
@@ -1204,7 +1204,7 @@ describe("Themer", () => {
     })
 
     it("leaves Host preview tabs outside its scope", async () => {
-      await mount({ previewTabs: HOST_TABS })
+      await mount({ layout: "workspace", previewTabs: HOST_TABS })
       await openThemer()
 
       const hostTab = [
@@ -1226,7 +1226,7 @@ describe("Themer", () => {
       })
 
       it("lays its UI out left-to-right and Host preview tabs in the Host's direction", async () => {
-        await mount({ previewTabs: HOST_TABS })
+        await mount({ layout: "workspace", previewTabs: HOST_TABS })
         await openThemer()
         const direction = (element: Element | null | undefined) =>
           element?.closest("[dir]")?.getAttribute("dir")
@@ -1246,7 +1246,7 @@ describe("Themer", () => {
       })
 
       it("follows the Host's direction when it changes", async () => {
-        await mount({ previewTabs: HOST_TABS })
+        await mount({ layout: "workspace", previewTabs: HOST_TABS })
         await openThemer()
         const hostTab = [
           ...document.querySelectorAll<HTMLElement>('[role="tab"]'),
@@ -1275,7 +1275,7 @@ describe("Themer", () => {
     }
 
     it("collapses its sidebar without writing the Host's sidebar cookie", async () => {
-      await mount()
+      await mount({ layout: "workspace" })
       await openThemer()
       const cookieBefore = document.cookie
 
@@ -1294,7 +1294,7 @@ describe("Themer", () => {
     it("leaves Ctrl/Cmd+B in a Host textarea to the Host", async () => {
       const textarea = document.createElement("textarea")
       document.body.append(textarea)
-      await mount()
+      await mount({ layout: "workspace" })
       await openThemer()
       expect(themerSidebarState()).toBe("expanded")
 
@@ -1352,6 +1352,7 @@ describe("Themer", () => {
 
     it("shows one Sync toggle, on the sidebar colours, when a Host group is titled Sidebar too", async () => {
       await mount({
+        layout: "workspace",
         storageNamespace: "sync-toggle",
         extraColors: [
           { title: "Sidebar", colors: [{ key: "rail", label: "Rail" }] },
@@ -1367,7 +1368,7 @@ describe("Themer", () => {
 
     it("puts a Preset on in sync, with no unsaved mark and Reset disabled", async () => {
       saveSidebarSync("sync-preset")
-      await mount({ storageNamespace: "sync-preset" })
+      await mount({ layout: "workspace", storageNamespace: "sync-preset" })
       await openThemer()
 
       await act(async () =>
@@ -1383,7 +1384,7 @@ describe("Themer", () => {
 
     it("starts a fresh Theme in sync when the preference was saved on", async () => {
       saveSidebarSync("sync-fresh")
-      await mount({ storageNamespace: "sync-fresh" })
+      await mount({ layout: "workspace", storageNamespace: "sync-fresh" })
       await openThemer()
 
       expect(sidebarsOnBase(useEditorStore.getState().themeState.styles)).toBe(
@@ -1441,7 +1442,7 @@ describe("Themer", () => {
     })
 
     it("keeps the checkpoint aligned with the Theme after an undo", async () => {
-      await mount({ storageNamespace: "sync-undo" })
+      await mount({ layout: "workspace", storageNamespace: "sync-undo" })
       await openThemer()
       await act(async () =>
         useEditorStore.getState().applyThemePreset(UNSYNCED_PRESET)

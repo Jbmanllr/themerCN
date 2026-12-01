@@ -613,7 +613,12 @@ async function mountComposition(shadows: Styles): Promise<Document> {
       happyDOM: { setViewport(size: { width: number; height: number }): void }
     }
   ).happyDOM.setViewport({ width: 1440, height: 900 })
-  await render(<Themer storageNamespace={`theme-apply-count-${++namespace}`} />)
+  await render(
+    <Themer
+      storageNamespace={`theme-apply-count-${++namespace}`}
+      layout="workspace"
+    />
+  )
   const trigger = document.querySelector<HTMLElement>(
     '[data-testid="themer-trigger"]'
   )

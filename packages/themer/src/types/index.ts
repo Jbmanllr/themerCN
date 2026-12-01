@@ -143,10 +143,10 @@ export interface ThemerProps {
    */
   shortcut?: string
   /**
-   * Themer layout the Themer opens in (default `"workspace"`). The user can
-   * switch from the Themer UI's header; their choice is remembered in this
-   * browser and wins over this default. Below 1280 px every layout opens as
-   * the same bottom drawer.
+   * Themer layout the Themer opens in (default `"toolbar"`). The user can
+   * switch from the Themer UI's header or overflow menu; their choice is
+   * remembered in this browser and wins over this default. Below 1280 px every
+   * layout opens as the same bottom drawer.
    */
   layout?: ThemerLayout
   /** Show the floating trigger button (default `true`). */

@@ -87,6 +87,22 @@ async function click(element: Element | null | undefined) {
   await act(async () => element.click())
 }
 
+/** Dispatches a full pointer/focus/click sequence on a Host button outside the Themer. */
+async function pressOutside() {
+  const page = document.createElement("button")
+  page.textContent = "A Host page button"
+  document.body.append(page)
+  await act(async () => {
+    for (const type of ["pointerdown", "mousedown"]) {
+      page.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0 }))
+    }
+    page.focus()
+    for (const type of ["pointerup", "mouseup", "click"]) {
+      page.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0 }))
+    }
+  })
+}
+
 const query = <E extends Element = Element>(selector: string) =>
   document.querySelector<E>(selector)
 const preview = () => query('[data-testid="themer-preview"]')
@@ -130,8 +146,17 @@ afterEach(async () => {
 })
 
 describe("Themer layout", () => {
-  it("opens the Workspace, sidebar beside the Preview, when the Host sets no layout", async () => {
+  it("opens the Toolbar, a bar without sidebar or Preview, when the Host sets no layout", async () => {
     await mount()
+    await open()
+
+    expect(toolbar()).not.toBeNull()
+    expect(sidebar()).toBeNull()
+    expect(preview()).toBeNull()
+  })
+
+  it("opens the Workspace, sidebar beside the Preview, when the Host sets it", async () => {
+    await mount({ layout: "workspace" })
     await open()
 
     expect(sidebar()).not.toBeNull()
@@ -156,7 +181,7 @@ describe("Themer layout", () => {
   })
 
   it("names itself Themer and its switcher Themer layout, as the glossary does", async () => {
-    await mount()
+    await mount({ layout: "workspace" })
     expect(
       query('[data-testid="themer-trigger"]')?.getAttribute("aria-label")
     ).toBe("Open Themer")
@@ -433,30 +458,89 @@ describe("Themer layout", () => {
       expect(errors.mock.calls.flat().join(" ")).not.toContain("<ToggleGroup>")
     })
 
-    it("keeps the popup open while the page is clicked or scrolled", async () => {
-      const page = document.createElement("button")
-      page.textContent = "A Host page button"
-      document.body.append(page)
+    it("closes the popup when clicking outside on the page", async () => {
       await mount({ layout: "toolbar" })
       await open()
       await click(group("Colors"))
-
-      await act(async () => {
-        for (const type of ["pointerdown", "mousedown"]) {
-          page.dispatchEvent(
-            new PointerEvent(type, { bubbles: true, button: 0 })
-          )
-        }
-        page.focus()
-        for (const type of ["pointerup", "mouseup", "click"]) {
-          page.dispatchEvent(
-            new PointerEvent(type, { bubbles: true, button: 0 })
-          )
-        }
-        window.dispatchEvent(new Event("scroll"))
-      })
-
       expect(openPopups()).toHaveLength(1)
+
+      await pressOutside()
+
+      expect(openPopups()).toEqual([])
+    })
+
+    it("keeps the panel popup open when interacting with nested portalled popups", async () => {
+      await mount({ layout: "toolbar" })
+      await open()
+
+      // Nested ColorSelectorPopover inside Colors panel popup.
+      await click(group("Colors"))
+      const colorsPopup = () =>
+        query('[data-testid="themer-toolbar-panel-colors"]')
+      await click(
+        colorsPopup()?.querySelector("button[aria-expanded]") ??
+          [...(colorsPopup()?.querySelectorAll("button") ?? [])].find((b) =>
+            b.textContent?.includes("Primary & Secondary")
+          )
+      )
+      const paletteTrigger = [
+        ...(colorsPopup()?.querySelectorAll("button") ?? []),
+      ].find((b) => b.textContent?.includes("Open Tailwind colors"))
+      await click(paletteTrigger)
+      const popupsAfterPaletteOpen = [
+        ...document.querySelectorAll('[data-slot="popover-content"]'),
+      ]
+      expect(popupsAfterPaletteOpen).toHaveLength(2)
+
+      // Move focus and click inside the nested palette popover (switch view + pick swatch).
+      const palettePopup = popupsAfterPaletteOpen.at(-1)
+      const paletteViewTab = [
+        ...(palettePopup?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []),
+      ].find((t) => t.textContent?.includes("Palette view"))
+      await act(async () => paletteViewTab?.focus())
+      await click(paletteViewTab)
+      expect(colorsPopup()).not.toBeNull()
+
+      const swatch = palettePopup?.querySelector<HTMLElement>(
+        'button[aria-label^="Select color"]'
+      )
+      await act(async () => swatch?.focus())
+      await click(swatch)
+      // Nested color selector closes after selection, while parent panel popup stays open.
+      expect(colorsPopup()).not.toBeNull()
+      expect(openPopups()).toHaveLength(1)
+
+      // Nested FontPicker + Select inside Typography panel popup.
+      await click(group("Typography"))
+      const typoPopup = () =>
+        query('[data-testid="themer-toolbar-panel-typography"]')
+      const fontFamiliesBtn = [
+        ...(typoPopup()?.querySelectorAll("button") ?? []),
+      ].find((b) => b.textContent?.includes("Font Families"))
+      await click(fontFamiliesBtn)
+      const sansCombo = typoPopup()?.querySelector('[role="combobox"]')
+      await click(sansCombo)
+      const fontPopups = [
+        ...document.querySelectorAll('[data-slot="popover-content"]'),
+      ]
+      expect(fontPopups).toHaveLength(2)
+
+      // Open the Select inside FontPicker, move focus into it, and pick a category.
+      const fontPickerPopup = fontPopups.at(-1)
+      const categoryTrigger = fontPickerPopup?.querySelector(
+        '[data-slot="select-trigger"]'
+      )
+      await click(categoryTrigger)
+      const serifOption = [
+        ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+      ].find((o) => o.textContent?.includes("Serif Fonts"))
+      await act(async () => serifOption?.focus())
+      await click(serifOption)
+      // Both Typography panel popup and FontPicker popup stay open.
+      expect(typoPopup()).not.toBeNull()
+      expect(
+        document.querySelectorAll('[data-slot="popover-content"]')
+      ).toHaveLength(2)
     })
 
     it("closes the popup on Escape, and on its trigger", async () => {
@@ -512,6 +596,19 @@ describe("Themer layout", () => {
       await click(railButton("Other"))
       expect(openPopups()).toEqual([])
     })
+
+    it("closes the rail popup when clicking outside on the page", async () => {
+      saveSidebarCollapsed(true)
+      await mount({ layout: "overlay" })
+      await open()
+
+      await click(railButton("Typography"))
+      expect(openPopups()).toHaveLength(1)
+
+      await pressOutside()
+
+      expect(openPopups()).toEqual([])
+    })
   })
 
   describe("the user's choice", () => {
@@ -549,12 +646,13 @@ describe("Themer layout", () => {
       await mount()
       await open()
 
-      expect(preview()).not.toBeNull()
+      expect(toolbar()).not.toBeNull()
+      expect(sidebar()).toBeNull()
     })
   })
 
   it("keeps the Theme, undo history and active panel across a switch", async () => {
-    await mount()
+    await mount({ layout: "workspace" })
     await open()
     await click(query('[role="tab"][aria-label="Typography"]'))
     await click(query('[data-testid="themer-preset-trigger"]'))
@@ -583,6 +681,90 @@ describe("Themer layout", () => {
 
     expect(query('[data-slot="drawer-content"]')).not.toBeNull()
     expect(sidebar()).toBeNull()
+  })
+
+  describe("the mobile drawer", () => {
+    beforeEach(() => {
+      setViewport(390)
+    })
+
+    it("renders a swipe handle, snap points, non-selectable title, header actions, and an explicit close button", async () => {
+      await mount()
+      await open()
+
+      const popup = query('[data-slot="drawer-popup"]')
+      expect(popup).not.toBeNull()
+      expect(popup?.hasAttribute("data-snap-points")).toBe(true)
+      expect(query('[data-slot="drawer-swipe-handle"]')).not.toBeNull()
+
+      const title = query('[data-slot="drawer-title"]')
+      expect(title?.textContent?.trim()).toBe("Themer")
+      expect(
+        title?.closest('[data-slot="drawer-header"]')?.className
+      ).toContain("select-none")
+
+      for (const label of [
+        "Undo",
+        "Redo",
+        "Switch to dark mode",
+        "More actions",
+        "Close Themer",
+      ]) {
+        expect(
+          query(`[data-slot="drawer-header"] [aria-label="${label}"]`),
+          label
+        ).not.toBeNull()
+      }
+
+      // More actions menu exposes the remaining actions and Theme override.
+      await click(
+        query('[data-slot="drawer-header"] [aria-label="More actions"]')
+      )
+      const items = [...document.querySelectorAll('[role^="menuitem"]')].map(
+        (item) => item.textContent?.trim()
+      )
+      expect(items).toEqual([
+        "Code",
+        "Import CSS",
+        "Contrast checker",
+        "Reset to preset",
+        "Theme override",
+      ])
+    })
+
+    it("closes via its close button and via Escape", async () => {
+      await mount()
+      await open()
+      expect(query('[data-slot="drawer-content"]')).not.toBeNull()
+
+      await click(query('[data-slot="drawer-close"]'))
+      expect(query('[data-slot="drawer-content"]')).toBeNull()
+      expect(useThemerUIStore.getState().isOpen).toBe(false)
+
+      await open()
+      expect(query('[data-slot="drawer-content"]')).not.toBeNull()
+
+      await act(async () => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+        )
+      })
+      expect(query('[data-slot="drawer-content"]')).toBeNull()
+      expect(useThemerUIStore.getState().isOpen).toBe(false)
+    })
+
+    it("uses a single native scroll container inside PanelTabs with overscroll containment", async () => {
+      await mount()
+      await open()
+
+      const drawerContent = query('[data-slot="drawer-content"]')
+      const scrollContainers = [
+        ...(drawerContent?.querySelectorAll(".overflow-y-auto") ?? []),
+      ]
+      expect(scrollContainers).toHaveLength(1)
+      expect(scrollContainers[0]?.hasAttribute("data-lenis-prevent")).toBe(true)
+      expect(scrollContainers[0]?.className).toContain("overscroll-contain")
+    })
   })
 
   it("keeps an open dialog showing when the window narrows into the drawer", async () => {
@@ -629,7 +811,7 @@ describe("Themer layout", () => {
 
     it("pauses under the Workspace, and resumes when the user switches to Overlay", async () => {
       const lenis = installLenis()
-      await mount()
+      await mount({ layout: "workspace" })
       await open()
       expect(lenis.stop).toHaveBeenCalledTimes(1)
 
@@ -787,7 +969,7 @@ describe("Themer layout", () => {
       toggle?.getAttribute("aria-pressed")
 
     it("turns off when the user switches layout, both ways", async () => {
-      await mount()
+      await mount({ layout: "workspace" })
       await open()
       await click(query('[data-testid="themer-preview-inspector"]'))
       expect(pressed(query('[data-testid="themer-preview-inspector"]'))).toBe(
@@ -1002,7 +1184,7 @@ describe("Themer layout", () => {
 
   describe("switcher", () => {
     it("offers the implemented layouts, the current one checked", async () => {
-      await mount()
+      await mount({ layout: "workspace" })
       await open()
 
       await click(layoutSwitcher())
@@ -1018,7 +1200,7 @@ describe("Themer layout", () => {
     })
 
     it("switches to Overlay from the Workspace header, and back from the Overlay's", async () => {
-      await mount()
+      await mount({ layout: "workspace" })
       await open()
 
       await switchLayout("Overlay")
@@ -1030,7 +1212,7 @@ describe("Themer layout", () => {
     })
 
     it("switches to the Toolbar, and back from its overflow menu, keeping the Theme, history and the panel opened there", async () => {
-      await mount()
+      await mount({ layout: "workspace" })
       await open()
       await click(query('[data-testid="themer-preset-trigger"]'))
       await click(query('[data-testid="themer-preset-random"]'))

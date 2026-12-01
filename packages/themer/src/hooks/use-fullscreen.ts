@@ -7,27 +7,28 @@
 // layouts (the Live tab's ResizablePanel) recalculate.
 
 import { useEffect, useRef } from "react"
-import { isNativeFullscreen, subscribeFullscreen } from "../utils/fullscreen"
+import { useThemerUIStore } from "../stores/themer-ui-store"
+import {
+  exitFullscreen,
+  isNativeFullscreen,
+  subscribeFullscreen,
+} from "../utils/fullscreen"
+
+const getFullscreen = () => useThemerUIStore.getState().fullscreenPreview
+const setFullscreen = (fullscreenPreview: boolean) =>
+  useThemerUIStore.setState({ fullscreenPreview })
 
 /**
- * Mount the fullscreen subscription while the editor is open. Call once, from
- * the Themer UI. `active` is the store flag, `setActive` writes it.
+ * Mount the fullscreen subscription while the desktop Themer UI is open.
+ * Call once, from ThemerUI.
  */
-export function useFullscreenSync({
-  enabled,
-  active,
-  getActive,
-  setActive,
-}: {
-  enabled: boolean
-  active: boolean
-  getActive: () => boolean
-  setActive: (active: boolean) => void
-}): void {
+export function useFullscreenSync(enabled: boolean): void {
+  const active = useThemerUIStore((state) => state.fullscreenPreview)
+
   useEffect(() => {
     if (!enabled) return undefined
-    return subscribeFullscreen(document, getActive, setActive)
-  }, [enabled, getActive, setActive])
+    return subscribeFullscreen(document, getFullscreen, setFullscreen)
+  }, [enabled])
 
   // The flag dropped (toggle, close, Esc in the fallback): leave native
   // fullscreen too, then let measured layouts pick up the new size.
@@ -38,7 +39,7 @@ export function useFullscreenSync({
     if (previous.current === active) return undefined
     previous.current = active
     if (!active && isNativeFullscreen(document)) {
-      void document.exitFullscreen().catch(() => undefined)
+      void exitFullscreen(document, setFullscreen)
     }
     const frame = window.requestAnimationFrame(() => {
       window.dispatchEvent(new Event("resize"))

@@ -44,10 +44,6 @@ const LAYOUT_COMPONENTS: Record<
   toolbar: ToolbarLayout,
 }
 
-const getFullscreen = () => useThemerUIStore.getState().fullscreenPreview
-const setFullscreen = (fullscreenPreview: boolean) =>
-  useThemerUIStore.setState({ fullscreenPreview })
-
 interface ThemerUIProps {
   isOpen: boolean
   isMobile: boolean
@@ -57,17 +53,11 @@ interface ThemerUIProps {
 
 export function ThemerUI({ isOpen, isMobile, layout, zIndex }: ThemerUIProps) {
   const close = useThemerUIStore((state) => state.close)
-  const isFullscreen = useThemerUIStore((state) => state.fullscreenPreview)
 
   // Mounted here, not in Workspace (the only layout with a fullscreen
   // preview): closing unmounts the layout, and leaving native fullscreen on
   // close must still run.
-  useFullscreenSync({
-    enabled: isOpen && !isMobile,
-    active: isFullscreen,
-    getActive: getFullscreen,
-    setActive: setFullscreen,
-  })
+  useFullscreenSync(isOpen && !isMobile)
 
   // A Host-driven switch has no event to turn the inspector off in, and the
   // derived check alone would turn it back on when the Host switches back.

@@ -93,12 +93,10 @@ export function isValidToggleShortcut(value: unknown): value is string {
 /**
  * Resolved toggle shortcut string and its parsed representation: valid user
  * override (requires a modifier) over valid Host default over `SHORTCUTS.toggle`.
- * Parses at most once per candidate so callers avoid re-parsing.
  */
 export function resolveParsedToggleShortcut(
   userChoice: unknown,
-  hostDefault?: unknown,
-  parsedHostDefault?: ParsedShortcut | null
+  hostDefault?: unknown
 ): { shortcut: string; parsed: ParsedShortcut } {
   if (typeof userChoice === "string") {
     const parsed = parseShortcut(userChoice)
@@ -111,10 +109,7 @@ export function resolveParsedToggleShortcut(
     }
   }
   if (typeof hostDefault === "string") {
-    const parsed =
-      parsedHostDefault !== undefined
-        ? parsedHostDefault
-        : parseShortcut(hostDefault)
+    const parsed = parseShortcut(hostDefault)
     if (parsed !== null) {
       return { shortcut: hostDefault, parsed }
     }

@@ -31,8 +31,7 @@ export interface FullscreenDocument {
   removeEventListener(type: string, listener: Listener): void
 }
 
-/** How fullscreen was entered: the browser API or the CSS-only layout. */
-export type FullscreenKind = "native" | "fallback"
+type FullscreenKind = "native" | "fallback"
 
 /** Whether <html> itself is natively fullscreen (another element is not ours). */
 export function isNativeFullscreen(doc: FullscreenDocument): boolean {

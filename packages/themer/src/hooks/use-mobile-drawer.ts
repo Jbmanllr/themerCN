@@ -10,10 +10,9 @@ import {
   resolveMobileBreakpoint,
 } from "../config/settings"
 import { getEffectiveMobileBreakpointPx } from "../config/themer-layouts"
-import { usePreferencesStore } from "../stores/preferences-store"
 import type { ThemerBreakpoint, ThemerMobileBreakpoint } from "../types"
-import { useThemerContext } from "./use-themer-context"
 import { useThemerLayout } from "./use-themer-layout"
+import { useResolvedSetting } from "./use-themer-settings"
 
 function subscribeNoop() {
   return () => {}
@@ -25,9 +24,11 @@ function getServerSnapshot() {
 
 /** Resolved mobile drawer breakpoint: user override over Host prop over `"md"`. */
 export function useMobileBreakpoint(): ThemerMobileBreakpoint {
-  const { config } = useThemerContext()
-  const userChoice = usePreferencesStore((state) => state.mobileBreakpoint)
-  return resolveMobileBreakpoint(userChoice, config.mobileBreakpoint)
+  return useResolvedSetting(
+    "mobileBreakpoint",
+    "mobileBreakpoint",
+    resolveMobileBreakpoint
+  )
 }
 
 /**

@@ -14,7 +14,7 @@
 // belong in reactive (or persisted) state. Pickers subscribe only to
 // `highlightTarget === name`, so a highlight re-renders two pickers at most.
 
-import { useEffect, useRef } from "react"
+import { useEffect, useEffectEvent, useRef } from "react"
 import { useColorFocusStore } from "../stores/color-focus-store"
 import { useThemerUIStore } from "../stores/themer-ui-store"
 import { usePreferencesStore } from "../stores/preferences-store"
@@ -45,16 +45,6 @@ export function registerColorElement(
   }
 }
 
-export interface FocusColorScheduler {
-  requestFrame: (callback: () => void) => number
-  cancelFrame: (id: number) => void
-}
-
-const browserScheduler: FocusColorScheduler = {
-  requestFrame: (callback) => requestAnimationFrame(callback),
-  cancelFrame: (id) => cancelAnimationFrame(id),
-}
-
 let cancelPendingFocus: (() => void) | null = null
 
 /** The control a picker's label names (its text input), for keyboard focus. */
@@ -68,22 +58,19 @@ function labelledControl(element: HTMLElement): HTMLElement | null {
  * it. Calling again cancels a jump still waiting for its picker. Returns a
  * cancel function.
  */
-export function focusColor(
-  name: string,
-  scheduler: FocusColorScheduler = browserScheduler
-): () => void {
+export function focusColor(name: string): () => void {
   cancelPendingFocus?.()
 
   // The picker lives in the sidebar, which fullscreen preview covers: leave it
   // (useFullscreenSync then leaves native fullscreen too).
   useThemerUIStore.setState({ activePanel: "colors", fullscreenPreview: false })
-  useColorFocusStore.setState({ focusRequest: name })
+  const focusStore = useColorFocusStore.getState()
+  focusStore.setFocusRequest(name)
   const preferences = usePreferencesStore.getState()
 
   const group = findColorGroup(name)
   if (group) preferences.setSectionOpen(getColorSectionId(group), true)
 
-  const focusStore = useColorFocusStore.getState()
   if (
     focusStore.colorSearch &&
     !colorMatchesSearch(name, focusStore.colorSearch)
@@ -98,11 +85,11 @@ export function focusColor(
   let seenElement = false
 
   const cancel = () => {
-    if (frameId !== null) scheduler.cancelFrame(frameId)
+    if (frameId !== null) cancelAnimationFrame(frameId)
     frameId = null
     if (cancelPendingFocus === cancel) {
       cancelPendingFocus = null
-      useColorFocusStore.setState({ focusRequest: null })
+      useColorFocusStore.getState().setFocusRequest(null)
     }
   }
 
@@ -122,12 +109,29 @@ export function focusColor(
       cancel()
       return
     }
-    frameId = scheduler.requestFrame(tick)
+    frameId = requestAnimationFrame(tick)
   }
 
-  frameId = scheduler.requestFrame(tick)
+  frameId = requestAnimationFrame(tick)
   cancelPendingFocus = cancel
   return cancel
+}
+
+/**
+ * Subscribe imperatively to `focusRequest` without re-rendering the layout
+ * component on every colour jump. Fires immediately if a request is already
+ * active on mount, and on every subsequent non-null transition.
+ */
+export function useColorFocusRequest(onFocus: () => void): void {
+  const handleFocus = useEffectEvent(onFocus)
+  useEffect(() => {
+    if (useColorFocusStore.getState().focusRequest) handleFocus()
+    return useColorFocusStore.subscribe((state, prev) => {
+      if (state.focusRequest && state.focusRequest !== prev.focusRequest) {
+        handleFocus()
+      }
+    })
+  }, [])
 }
 
 /**

@@ -460,6 +460,7 @@ interface ColorFocusState {
 interface ColorFocusActions {
   setHighlightTarget: (target: string | null) => void
   setColorSearch: (query: string) => void
+  setFocusRequest: (request: string | null) => void
 }
 
 export type ColorFocusStore = ColorFocusState & ColorFocusActions

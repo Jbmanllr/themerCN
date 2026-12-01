@@ -71,19 +71,19 @@ export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
       <div
         role="region"
         aria-label="Themer toolbar"
-        className="fixed inset-x-0 top-3 mx-auto flex w-fit items-center gap-2 rounded-4xl border bg-background p-1.5 shadow-lg"
+        className="fixed inset-x-0 top-3 mx-auto flex w-fit max-w-[calc(100vw-1rem)] items-center gap-1 overflow-x-auto rounded-4xl border bg-background p-1 shadow-lg md:gap-2 md:p-1.5"
       >
         <PanelGroups />
 
-        <Separator orientation="vertical" className="h-6.5" />
+        <Separator orientation="vertical" className="h-6.5 shrink-0" />
 
-        <div className="w-64">
+        <div className="w-44 shrink-0 sm:w-52 md:w-64">
           <PresetSelect />
         </div>
 
-        <Separator orientation="vertical" className="h-6.5" />
+        <Separator orientation="vertical" className="h-6.5 shrink-0" />
 
-        <ButtonGroup aria-label="Themer actions">
+        <ButtonGroup aria-label="Themer actions" className="shrink-0">
           <ThemerActionButton action={actions.undo} />
           <ThemerActionButton action={actions.redo} />
           <PageInspectorToggle size="default" />
@@ -94,11 +94,13 @@ export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
         </ButtonGroup>
 
         {/* The rest of the actions, the Theme override and the layouts. */}
-        <ThemerActionsMenu>
-          <ThemerMenuActions />
-          <DropdownMenuSeparator />
-          <LayoutSubmenu />
-        </ThemerActionsMenu>
+        <div className="shrink-0">
+          <ThemerActionsMenu>
+            <ThemerMenuActions />
+            <DropdownMenuSeparator />
+            <LayoutSubmenu />
+          </ThemerActionsMenu>
+        </div>
       </div>
     </div>
   )
@@ -140,7 +142,11 @@ function PanelGroups() {
 
   return (
     <>
-      <ToggleGroup value={openPanel ? [openPanel] : []} aria-label="Panels">
+      <ToggleGroup
+        value={openPanel ? [openPanel] : []}
+        aria-label="Panels"
+        className="shrink-0"
+      >
         {PANELS.map((panel) => (
           <PopoverTrigger
             key={panel.id}
@@ -150,7 +156,7 @@ function PanelGroups() {
             }
           >
             <panel.icon aria-hidden />
-            {panel.label}
+            <span className="hidden md:inline">{panel.label}</span>
           </PopoverTrigger>
         ))}
       </ToggleGroup>

@@ -12,7 +12,7 @@ import * as React from "react"
 import { createPortal } from "react-dom"
 import { useThemerUIStore } from "../stores/themer-ui-store"
 import { useThemerContext } from "../hooks/use-themer-context"
-import { useIsMobile } from "../hooks/use-is-mobile"
+import { useIsMobileDrawer } from "../hooks/use-mobile-drawer"
 import { useThemerLayout } from "../hooks/use-themer-layout"
 import { Z_INDEX } from "../config/constants"
 import { ThemerUI } from "./themer-ui/themer-ui"
@@ -30,7 +30,7 @@ import { LenisPause } from "./lenis-pause"
 export function ThemerRoot() {
   const isOpen = useThemerUIStore((state) => state.isOpen)
   const { config } = useThemerContext()
-  const isMobile = useIsMobile()
+  const isMobile = useIsMobileDrawer()
   const layout = useThemerLayout()
   const hidesPage = isMobile || THEMER_LAYOUTS[layout].coversPage
 

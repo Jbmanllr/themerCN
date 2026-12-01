@@ -8,11 +8,13 @@
 import * as React from "react"
 import {
   Code2,
+  Info,
   Keyboard,
   LayoutPanelLeft,
   MousePointerClick,
   type LucideIcon,
 } from "lucide-react"
+import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
 import {
   Dialog,
@@ -22,6 +24,13 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/dialog"
 import { Label } from "@workspace/ui/components/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select"
 import { Switch } from "@workspace/ui/components/switch"
 import {
   Tabs,
@@ -32,11 +41,16 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 import { useShallow } from "zustand/react/shallow"
 import {
+  MOBILE_BREAKPOINT_LABELS,
+  MOBILE_BREAKPOINT_OPTIONS,
   SETTINGS_TABS,
   isSettingsTabId,
+  isSidebarBreakpointClamped,
+  isThemerMobileBreakpoint,
   type SettingsTabId,
 } from "../../config/settings"
 import { THEMER_LAYOUTS } from "../../config/themer-layouts"
+import { useMobileBreakpoint } from "../../hooks/use-mobile-drawer"
 import {
   useSetThemerLayout,
   useThemerLayout,
@@ -158,12 +172,17 @@ function SettingsRow({
 function LayoutDisplayTab() {
   const layout = useThemerLayout()
   const setLayout = useSetThemerLayout()
+  const mobileBreakpoint = useMobileBreakpoint()
+  const setMobileBreakpoint = usePreferencesStore(
+    (state) => state.setMobileBreakpoint
+  )
   const themeOverrideEnabled = usePreferencesStore(
     (state) => state.themeOverrideEnabled
   )
   const setThemeOverrideEnabled = usePreferencesStore(
     (state) => state.setThemeOverrideEnabled
   )
+  const clamped = isSidebarBreakpointClamped(mobileBreakpoint, layout)
 
   return (
     <div className="space-y-6">
@@ -203,6 +222,53 @@ function LayoutDisplayTab() {
             )
           })}
         </div>
+      </div>
+
+      <div className="space-y-2.5">
+        <SettingsRow
+          title="Mobile drawer breakpoint"
+          description="Viewport width below which the Themer switches to the mobile bottom drawer."
+          htmlFor="themer-settings-mobile-breakpoint"
+        >
+          <Select
+            items={MOBILE_BREAKPOINT_LABELS}
+            value={mobileBreakpoint}
+            onValueChange={(value) => {
+              if (isThemerMobileBreakpoint(value)) setMobileBreakpoint(value)
+            }}
+          >
+            <SelectTrigger
+              id="themer-settings-mobile-breakpoint"
+              size="sm"
+              className="min-w-40"
+              data-testid="themer-settings-mobile-breakpoint-select"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {MOBILE_BREAKPOINT_OPTIONS.map((option) => (
+                <SelectItem
+                  key={option.value}
+                  value={option.value}
+                  data-testid={`themer-settings-mobile-breakpoint-${option.value}`}
+                >
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingsRow>
+
+        {clamped ? (
+          <Alert data-testid="themer-settings-sidebar-floor-notice">
+            <Info />
+            <AlertDescription>
+              Sidebar layouts ({THEMER_LAYOUTS[layout].label}) require at least
+              768 px and automatically switch to the mobile drawer below 768 px.
+              Switch to Toolbar to use narrower breakpoints.
+            </AlertDescription>
+          </Alert>
+        ) : null}
       </div>
 
       <SettingsRow

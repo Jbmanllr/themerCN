@@ -29,6 +29,36 @@ import type {
 export type ThemerLayout = "workspace" | "overlay" | "push" | "toolbar"
 
 /**
+ * Viewport threshold presets below which the Themer UI switches to the mobile
+ * drawer: the one list its union, Settings control, and stored-state guard
+ * share.
+ */
+export const THEMER_MOBILE_BREAKPOINTS = [
+  "never",
+  "sm",
+  "md",
+  "lg",
+  "xl",
+  "2xl",
+  "always",
+] as const
+
+/**
+ * Named Tailwind-aligned breakpoint below which the Themer UI switches to the
+ * mobile drawer (`ThemerProps.mobileBreakpoint`):
+ * - `"never"`: always desktop (`Toolbar` works at any width; sidebar layouts
+ *   enforce a 768 px floor).
+ * - `"sm"`: 640 px (`Toolbar` stays desktop down to 640 px; sidebar layouts
+ *   enforce a 768 px floor).
+ * - `"md"`: 768 px (default).
+ * - `"lg"`: 1024 px.
+ * - `"xl"`: 1280 px.
+ * - `"2xl"`: 1536 px.
+ * - `"always"`: always mobile drawer regardless of viewport width.
+ */
+export type ThemerMobileBreakpoint = (typeof THEMER_MOBILE_BREAKPOINTS)[number]
+
+/**
  * The package managers the Code dialog writes commands for, in menu order:
  * the one list its union, the menu and the stored preference's check share.
  */
@@ -234,6 +264,11 @@ export interface PreferencesState {
    */
   layout: ThemerLayout | null
   /**
+   * Breakpoint below which the Themer switches to the mobile drawer; null
+   * follows the Host's `mobileBreakpoint` prop (else `"md"`).
+   */
+  mobileBreakpoint: ThemerMobileBreakpoint | null
+  /**
    * Whether the editor theme overrides the host application's production
    * theme. Off: nothing is applied to the page, and utils/theme-script.ts
    * skips its pre-hydration apply.
@@ -262,6 +297,7 @@ export interface PreferencesActions {
   setPreviewTab: (tab: string) => void
   setSidebarCollapsed: (collapsed: boolean) => void
   setLayout: (layout: ThemerLayout) => void
+  setMobileBreakpoint: (breakpoint: ThemerMobileBreakpoint) => void
   setThemeOverrideEnabled: (enabled: boolean) => void
   setColorSelectorTab: (tab: PreferencesState["colorSelectorTab"]) => void
   setSectionOpen: (id: string, open: boolean) => void

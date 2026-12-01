@@ -245,3 +245,90 @@ describe("Settings dialog shell and entry points (#189)", () => {
     )
   })
 })
+
+describe("Mobile drawer breakpoint and compact narrow Toolbar (#190)", () => {
+  it("defaults to md (768px): desktop at 768px and mobile drawer at 767px", async () => {
+    setViewport(768)
+    await mount({ layout: "toolbar" })
+    await open()
+    expect(
+      query('[role="region"][aria-label="Themer toolbar"]')
+    ).not.toBeNull()
+    expect(query('[data-slot="drawer-content"]')).toBeNull()
+
+    await act(async () => setViewport(767))
+    expect(query('[data-slot="drawer-content"]')).not.toBeNull()
+    expect(query('[role="region"][aria-label="Themer toolbar"]')).toBeNull()
+  })
+
+  it("follows Host mobileBreakpoint prop until user overrides, and falls back to md on invalid values", async () => {
+    setViewport(1000)
+    await mount({ layout: "overlay", mobileBreakpoint: "lg" })
+    await open()
+    expect(query('[data-slot="drawer-content"]')).not.toBeNull()
+
+    // User override wins over Host prop.
+    await act(async () =>
+      usePreferencesStore.getState().setMobileBreakpoint("md")
+    )
+    expect(query('[data-slot="drawer-content"]')).toBeNull()
+    expect(query('[data-testid="themer-ui"] [data-slot="sidebar"]')).not.toBeNull()
+
+    // Invalid runtime Host prop falls back to md (768px).
+    await act(async () => root?.unmount())
+    usePreferencesStore.setState(usePreferencesStore.getInitialState(), true)
+    useThemerUIStore.setState(useThemerUIStore.getInitialState(), true)
+    setViewport(800)
+    await mount({
+      layout: "toolbar",
+      mobileBreakpoint: "bogus" as unknown as ThemerProps["mobileBreakpoint"],
+    })
+    await open()
+    expect(
+      query('[role="region"][aria-label="Themer toolbar"]')
+    ).not.toBeNull()
+  })
+
+  it("allows Toolbar below 768px with compact bar when set to sm or never, and clamps sidebar layouts to 768px with an inline Settings explanation", async () => {
+    setViewport(640)
+    await mount({ layout: "toolbar", mobileBreakpoint: "sm" })
+    await open()
+
+    const bar = query<HTMLElement>(
+      '[role="region"][aria-label="Themer toolbar"]'
+    )
+    expect(bar).not.toBeNull()
+    expect(bar?.className).toContain("overflow-x-auto")
+    expect(bar?.className).toContain("max-w-[calc(100vw-1rem)]")
+
+    // Open Settings and switch from Toolbar to Overlay while at 640px.
+    await click(bar?.querySelector('button[aria-label="More actions"]'))
+    await click(findMenuItem("Settings"))
+    expect(settingsDialog()).not.toBeNull()
+    expect(query('[data-testid="themer-settings-sidebar-floor-notice"]')).toBeNull()
+
+    await click(query('[data-testid="themer-settings-layout-option-overlay"]'))
+    // Contextual 768px floor kicks in: drawer opens, Settings stays open, notice explains floor.
+    expect(query('[data-slot="drawer-content"]')).not.toBeNull()
+    expect(settingsDialog()).not.toBeNull()
+    expect(
+      query('[data-testid="themer-settings-sidebar-floor-notice"]')
+    ).not.toBeNull()
+  })
+
+  it("changes mobileBreakpoint live from Settings while keeping Settings open across desktop/mobile switch", async () => {
+    setViewport(900)
+    await mount({ layout: "overlay" })
+    await open()
+    await click(query('[data-testid="themer-settings-trigger"]'))
+
+    // Switch mobileBreakpoint to lg (1024px) via Settings control -> transitions into mobile drawer.
+    await click(
+      query('[data-testid="themer-settings-mobile-breakpoint-select"]')
+    )
+    await click(query('[data-testid="themer-settings-mobile-breakpoint-lg"]'))
+    expect(usePreferencesStore.getState().mobileBreakpoint).toBe("lg")
+    expect(query('[data-slot="drawer-content"]')).not.toBeNull()
+    expect(settingsDialog()).not.toBeNull()
+  })
+})

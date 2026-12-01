@@ -167,6 +167,7 @@ describe("stored preferences", () => {
         tailwindVersion: "5",
         colorFormat: "cmyk",
         layout: "floating",
+        mobileBreakpoint: "giant",
         themeOverrideEnabled: "no",
         colorSelectorTab: 3,
         removedPreference: 1,
@@ -181,6 +182,7 @@ describe("stored preferences", () => {
     expect(state.tailwindVersion).toBe(defaults.tailwindVersion)
     expect(state.colorFormat).toBe(defaults.colorFormat)
     expect(state.layout).toBeNull()
+    expect(state.mobileBreakpoint).toBeNull()
     expect(state.themeOverrideEnabled).toBe(true)
     expect(state.colorSelectorTab).toBe(defaults.colorSelectorTab)
     expect(Object.keys(state)).toEqual(Object.keys(defaults))

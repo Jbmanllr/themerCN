@@ -35,10 +35,11 @@ export type {
   ColorFocusStore,
   ThemerUIStore,
   ThemerLayout,
+  ThemerMobileBreakpoint,
 } from "./editor"
 
 import type { ComponentType, ReactNode } from "react"
-import type { ThemerLayout } from "./editor"
+import type { ThemerLayout, ThemerMobileBreakpoint } from "./editor"
 import type { ThemePreset } from "./theme"
 
 /**
@@ -144,11 +145,19 @@ export interface ThemerProps {
   shortcut?: string
   /**
    * Themer layout the Themer opens in (default `"toolbar"`). The user can
-   * switch from the Themer UI's header or overflow menu; their choice is
-   * remembered in this browser and wins over this default. Below 1280 px every
-   * layout opens as the same bottom drawer.
+   * switch from the Themer UI's header, overflow menu, or Settings; their
+   * choice is remembered in this browser and wins over this default. Below the
+   * effective `mobileBreakpoint` every layout opens as the same bottom drawer.
    */
   layout?: ThemerLayout
+  /**
+   * Viewport breakpoint below which the Themer opens as the mobile bottom
+   * drawer (default `"md"` / 768 px). Sidebar layouts (`"workspace"`,
+   * `"overlay"`, `"push"`) enforce a 768 px minimum desktop width; `"toolbar"`
+   * honours `"sm"` (640 px) and `"never"` in a compact responsive bar. The
+   * user's choice in Settings wins over this default.
+   */
+  mobileBreakpoint?: ThemerMobileBreakpoint
   /** Show the floating trigger button (default `true`). */
   showTrigger?: boolean
   /** Z-index of the Themer UI and the trigger (default: the Themer's own layers). */

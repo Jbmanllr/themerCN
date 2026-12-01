@@ -20,6 +20,7 @@
 // - Hand-written checks, not a zod schema: zod loads today only with the
 //   lazy Dashboard example, and the stores load with the Themer chunk.
 
+import { isThemerMobileBreakpoint } from "../config/settings"
 import { isThemerLayout } from "../config/themer-layouts"
 import type {
   EditorStoreState,
@@ -30,6 +31,7 @@ import type {
   ThemeModeStyles,
   ThemeStyles,
   ThemerLayout,
+  ThemerMobileBreakpoint,
 } from "../types"
 import { COLOR_SELECTOR_TABS, PACKAGE_MANAGERS } from "../types/editor"
 import { COLOR_FORMATS, TAILWIND_VERSIONS } from "../types/theme"
@@ -120,6 +122,11 @@ function oneOf<const Options extends readonly string[]>(...options: Options) {
 const isLayoutPreference = (value: unknown): value is ThemerLayout | null =>
   value === null || isThemerLayout(value)
 
+const isMobileBreakpointPreference = (
+  value: unknown
+): value is ThemerMobileBreakpoint | null =>
+  value === null || isThemerMobileBreakpoint(value)
+
 const isSectionStates = (value: unknown): value is Record<string, boolean> =>
   isRecord(value) && Object.values(value).every(isBoolean)
 
@@ -173,6 +180,11 @@ export function restorePreferences(
       defaults.sidebarCollapsed
     ),
     layout: restored(entry.layout, isLayoutPreference, defaults.layout),
+    mobileBreakpoint: restored(
+      entry.mobileBreakpoint,
+      isMobileBreakpointPreference,
+      defaults.mobileBreakpoint
+    ),
     themeOverrideEnabled: restored(
       entry.themeOverrideEnabled,
       isBoolean,

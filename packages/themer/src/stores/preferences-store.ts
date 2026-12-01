@@ -58,6 +58,7 @@ export const usePreferencesStore = create<PreferencesStore>()(
       previewTab: "cards",
       sidebarCollapsed: false,
       layout: null,
+      mobileBreakpoint: null,
       themeOverrideEnabled: true,
       sidebarColorSync: false,
       colorSelectorTab: "list",
@@ -78,6 +79,7 @@ export const usePreferencesStore = create<PreferencesStore>()(
       setPreviewTab: (tab) => set({ previewTab: tab }),
       setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
       setLayout: (layout) => set({ layout }),
+      setMobileBreakpoint: (mobileBreakpoint) => set({ mobileBreakpoint }),
       setThemeOverrideEnabled: (enabled) =>
         set({ themeOverrideEnabled: enabled }),
       setColorSelectorTab: (tab) => set({ colorSelectorTab: tab }),

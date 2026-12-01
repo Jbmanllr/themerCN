@@ -12,6 +12,7 @@ export type {
   ThemerExtraColor,
   ThemerExtraColorGroup,
   ThemerLayout,
+  ThemerMobileBreakpoint,
   ThemerPreviewTab,
   ThemerProps,
 } from "./types"

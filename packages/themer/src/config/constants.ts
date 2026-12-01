@@ -76,8 +76,7 @@ export function getStorageKeys(namespace: string = DEFAULT_STORAGE_NAMESPACE) {
 /** `window` key of the head script's colour-mode record (color-mode.tsx). */
 export const COLOR_MODE_RECORD = "__themercnColorMode"
 
-/** `window` as the holder of the colour-mode record, typed. */
-export type ColorModeRecordHost = {
+type ColorModeRecordHost = {
   [COLOR_MODE_RECORD]?: Record<string, string | null>
 }
 
@@ -187,14 +186,14 @@ export const TRACKING_OFFSETS = [
   ["widest", "+ 0.1em"],
 ] as const
 
-/**
- * Letter spacing presets in em
- */
-export const LETTER_SPACING_PRESETS = {
-  tighter: "-0.05em",
-  tight: "-0.025em",
-  normal: "0em",
-  wide: "0.025em",
-  wider: "0.05em",
-  widest: "0.1em",
-} as const
+type TrackingName = (typeof TRACKING_OFFSETS)[number][0]
+
+export const LETTER_SPACING_PRESETS: Record<TrackingName, string> =
+  Object.fromEntries(
+    TRACKING_OFFSETS.map(([name, offset]) => [
+      name,
+      offset === null
+        ? "0em"
+        : offset.replace(/^\+\s*/, "").replace(/^-\s*/, "-"),
+    ])
+  ) as Record<TrackingName, string>

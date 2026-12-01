@@ -53,7 +53,7 @@ import type {
   ThemerToolbarPosition,
   ThemerTriggerCorner,
 } from "./editor"
-import type { ThemePreset } from "./theme"
+import type { ThemeMode, ThemePreset } from "./theme"
 
 /**
  * A preview tab a Host adds next to the built-in ones (Live, Cards,
@@ -112,7 +112,7 @@ export interface ThemerExtraColorGroup {
 }
 
 /** Light or dark: the value of `ThemerProps.colorMode`. */
-export type ThemerColorMode = "light" | "dark"
+export type ThemerColorMode = ThemeMode
 
 /**
  * Props of `<Themer>`. Every prop is optional. Props that take arrays or

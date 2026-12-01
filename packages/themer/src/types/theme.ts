@@ -131,10 +131,7 @@ export const THEME_STYLE_KEYS = /* @__PURE__ */ joinKeys(
   SHADOW_INPUT_KEYS
 )
 
-/**
- * All theme style property keys
- */
-export type ThemeStyleKey = (typeof THEME_STYLE_KEYS)[number]
+type ThemeStyleKey = (typeof THEME_STYLE_KEYS)[number]
 
 /**
  * Style properties for a single theme mode (light or dark): every built-in
@@ -151,7 +148,7 @@ export type ThemeStyleProps = {
  * property name without `--`. Optional by nature: an extra a theme does not
  * set is absent, and the host's own CSS value shows.
  */
-export type ExtraColorValues = { [extraKey: string]: string | undefined }
+type ExtraColorValues = { [extraKey: string]: string | undefined }
 
 /**
  * One mode's styles as the editor stores them: every built-in key (typed as
@@ -266,8 +263,7 @@ export const COLOR_STYLE_KEYS = /* @__PURE__ */ joinKeys(THEME_COLOR_KEYS, [
   "shadow-color",
 ] as const satisfies readonly ThemeShadowKey[])
 
-/** A style key each mode holds its own value for. */
-export type ColorStyleKey = (typeof COLOR_STYLE_KEYS)[number]
+type ColorStyleKey = (typeof COLOR_STYLE_KEYS)[number]
 
 /** A style key that `updateCommonStyle` writes to both modes. */
 export type CommonStyleKey = Exclude<ThemeStyleKey, ColorStyleKey>

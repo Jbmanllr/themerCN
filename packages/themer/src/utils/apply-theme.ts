@@ -53,21 +53,10 @@ import {
 import { defaultLightStyles } from "../config/defaults"
 import { getExtraColorKeys } from "../config/extra-colors"
 import type { ThemeEditorState, ThemeMode } from "../types"
-import {
-  SHADOW_INPUT_KEYS,
-  THEME_FONT_KEYS,
-  THEME_SPACING_KEYS,
-} from "../types/theme"
+import { SHADOW_INPUT_KEYS } from "../types/theme"
 import { clearThemeFonts, setThemeFonts } from "./font-links"
 import { getThemeFonts } from "./font-names"
 import { SHADOW_SCALE_KEYS, getShadowMap, type ShadowMap } from "./shadows"
-
-/**
- * The non-colour keys a theme writes as `--key` (fonts, radius, spacing,
- * letter spacing). Read only by the fallback cleanup list; applying writes
- * every non-shadow key the theme holds.
- */
-const VARIABLE_KEYS = [...THEME_FONT_KEYS, ...THEME_SPACING_KEYS] as const
 
 /** Tailwind shadow utilities the override sheet rewires, by variable name. */
 const SHADOW_VARIABLE_SET: ReadonlySet<string> = new Set(SHADOW_SCALE_KEYS)
@@ -408,7 +397,6 @@ function knownThemeProperties(): string[] {
   ]) {
     if (!key.startsWith("shadow-")) keys.add(`--${key}`)
   }
-  for (const key of VARIABLE_KEYS) keys.add(`--${key}`)
   for (const key of SHADOW_SCALE_KEYS) keys.add(`--${key}`)
   for (const [name] of TRACKING_OFFSETS) keys.add(`--tracking-${name}`)
   return [...keys]

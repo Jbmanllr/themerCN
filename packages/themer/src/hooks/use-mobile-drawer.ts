@@ -7,9 +7,9 @@
 import { useCallback, useSyncExternalStore } from "react"
 import {
   BREAKPOINT_MIN_QUERIES,
-  getEffectiveMobileBreakpointPx,
   resolveMobileBreakpoint,
 } from "../config/settings"
+import { getEffectiveMobileBreakpointPx } from "../config/themer-layouts"
 import { usePreferencesStore } from "../stores/preferences-store"
 import type { ThemerBreakpoint, ThemerMobileBreakpoint } from "../types"
 import { useThemerContext } from "./use-themer-context"

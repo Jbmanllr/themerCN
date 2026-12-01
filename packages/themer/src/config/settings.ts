@@ -9,7 +9,6 @@ import type {
   PackageManager,
   TailwindVersion,
   ThemerBreakpoint,
-  ThemerLayout,
   ThemerMobileBreakpoint,
   ThemerSidebarSide,
   ThemerToolbarPosition,
@@ -69,9 +68,11 @@ const BREAKPOINT_MIN_PX = {
 export const BREAKPOINT_MIN_QUERIES: readonly (readonly [
   Exclude<ThemerBreakpoint, "xs">,
   string,
-])[] = (["2xl", "xl", "lg", "md", "sm"] as const).map(
-  (bp) => [bp, `(min-width: ${BREAKPOINT_MIN_PX[bp]}px)`] as const
+])[] = THEMER_BREAKPOINTS.filter(
+  (bp): bp is Exclude<ThemerBreakpoint, "xs"> => bp !== "xs"
 )
+  .reverse()
+  .map((bp) => [bp, `(min-width: ${BREAKPOINT_MIN_PX[bp]}px)`] as const)
 
 /**
  * Default mobile drawer breakpoint: `md` (768 px), so tablets and smaller
@@ -85,7 +86,7 @@ const DEFAULT_MOBILE_BREAKPOINT: ThemerMobileBreakpoint = "md"
  */
 export const SIDEBAR_MIN_DESKTOP_PX = BREAKPOINT_MIN_PX.md
 
-const MOBILE_BREAKPOINT_PX: Record<ThemerMobileBreakpoint, number> = {
+export const MOBILE_BREAKPOINT_PX: Record<ThemerMobileBreakpoint, number> = {
   never: 0,
   ...BREAKPOINT_MIN_PX,
   always: Number.POSITIVE_INFINITY,
@@ -122,37 +123,6 @@ export function resolveMobileBreakpoint(
     DEFAULT_MOBILE_BREAKPOINT,
     isThemerMobileBreakpoint
   )
-}
-
-/**
- * Whether the chosen breakpoint is below 768 px while a sidebar layout is
- * active, so the 768 px sidebar floor clamps the effective threshold.
- */
-export function isSidebarBreakpointClamped(
-  breakpoint: ThemerMobileBreakpoint,
-  layout: ThemerLayout
-): boolean {
-  return (
-    getEffectiveMobileBreakpointPx(breakpoint, layout) !==
-    MOBILE_BREAKPOINT_PX[breakpoint]
-  )
-}
-
-/**
- * Effective pixel threshold below which the mobile drawer opens:
- * - `0`: never mobile (only reachable for Toolbar with `"never"`).
- * - `Infinity`: always mobile (`"always"`).
- * - Finite px: mobile when `viewport < px`.
- */
-export function getEffectiveMobileBreakpointPx(
-  breakpoint: ThemerMobileBreakpoint,
-  layout: ThemerLayout
-): number {
-  const px = MOBILE_BREAKPOINT_PX[breakpoint]
-  if (layout !== "toolbar" && px < SIDEBAR_MIN_DESKTOP_PX) {
-    return SIDEBAR_MIN_DESKTOP_PX
-  }
-  return px
 }
 
 /**
@@ -199,31 +169,15 @@ export const TRIGGER_BREAKPOINT_PRESETS: readonly {
   label: string
   breakpoints: readonly ThemerBreakpoint[]
 }[] = [
-  {
-    id: "all",
-    label: "All",
-    breakpoints: ["xs", "sm", "md", "lg", "xl", "2xl"],
-  },
-  {
-    id: "gte-sm",
-    label: "≥ sm",
-    breakpoints: ["sm", "md", "lg", "xl", "2xl"],
-  },
-  {
-    id: "gte-md",
-    label: "≥ md",
-    breakpoints: ["md", "lg", "xl", "2xl"],
-  },
+  { id: "all", label: "All", breakpoints: THEMER_BREAKPOINTS },
+  { id: "gte-sm", label: "≥ sm", breakpoints: THEMER_BREAKPOINTS.slice(1) },
+  { id: "gte-md", label: "≥ md", breakpoints: THEMER_BREAKPOINTS.slice(2) },
   {
     id: "desktop",
     label: "Desktop (≥ lg)",
-    breakpoints: ["lg", "xl", "2xl"],
+    breakpoints: THEMER_BREAKPOINTS.slice(3),
   },
-  {
-    id: "never",
-    label: "Never",
-    breakpoints: [],
-  },
+  { id: "never", label: "Never", breakpoints: [] },
 ]
 
 export const TRIGGER_CORNER_META: readonly {
@@ -235,41 +189,6 @@ export const TRIGGER_CORNER_META: readonly {
   { id: "bottom-left", label: "Bottom left" },
   { id: "bottom-right", label: "Bottom right" },
 ]
-
-/**
- * Static literal Tailwind classes for each physical corner (inside
- * `[data-themer dir="ltr"]`) so Tailwind v4 extracts every corner utility into
- * the compiled Themer stylesheet.
- */
-export const TRIGGER_CORNER_CLASSES: Record<ThemerTriggerCorner, string> = {
-  "top-left": "top-4 left-4",
-  "top-right": "top-4 right-4",
-  "bottom-left": "bottom-4 left-4",
-  "bottom-right": "bottom-4 right-4",
-}
-
-/**
- * Static literal Tailwind visibility classes per breakpoint slice so Tailwind
- * v4 extracts every responsive display utility into the compiled Themer
- * stylesheet.
- */
-const TRIGGER_VISIBILITY_SHOW: Record<ThemerBreakpoint, string> = {
-  xs: "inline-flex",
-  sm: "sm:inline-flex",
-  md: "md:inline-flex",
-  lg: "lg:inline-flex",
-  xl: "xl:inline-flex",
-  "2xl": "2xl:inline-flex",
-}
-
-const TRIGGER_VISIBILITY_HIDE: Record<ThemerBreakpoint, string> = {
-  xs: "hidden",
-  sm: "sm:hidden",
-  md: "md:hidden",
-  lg: "lg:hidden",
-  xl: "xl:hidden",
-  "2xl": "2xl:hidden",
-}
 
 export const isThemerBreakpoint = isOneOf(THEMER_BREAKPOINTS)
 
@@ -334,23 +253,6 @@ export function getTriggerVisibilityTransitions(
   }
 
   return transitions
-}
-
-/**
- * Computes the minimal static Tailwind responsive display class list for an
- * arbitrary subset of `xs..2xl` breakpoint slices.
- */
-export function getTriggerVisibilityClasses(
-  breakpoints: readonly ThemerBreakpoint[]
-): string {
-  const transitions = getTriggerVisibilityTransitions(breakpoints)
-  return THEMER_BREAKPOINTS.flatMap((slice) => {
-    const state = transitions[slice]
-    if (!state) return []
-    return state === "show"
-      ? [TRIGGER_VISIBILITY_SHOW[slice]]
-      : [TRIGGER_VISIBILITY_HIDE[slice]]
-  }).join(" ")
 }
 
 const DEFAULT_SIDEBAR_SIDE: ThemerSidebarSide = "left"

@@ -27,8 +27,7 @@ import {
 } from "./defaults"
 import { tweakcnThemePresets } from "./tweakcn-presets"
 
-/** Read-only preset metadata exposed outside the registry (no raw `styles`). */
-export type ThemePresetMeta = Readonly<Omit<ThemePreset, "styles">>
+type ThemePresetMeta = Readonly<Omit<ThemePreset, "styles">>
 
 /** The registry's "default" preset: tweakcn's default theme (defaults.ts). */
 const tweakcnDefaultThemePreset: ThemePreset = {
@@ -142,9 +141,7 @@ export function getPresetMeta(presetId: string): ThemePresetMeta | undefined {
  * otherwise "default").
  */
 export function getDefaultPresetId(): string {
-  return hasPreset(configuredDefaultPresetId)
-    ? configuredDefaultPresetId
-    : BUILT_IN_DEFAULT_PRESET_ID
+  return configuredDefaultPresetId
 }
 
 /**
@@ -217,9 +214,8 @@ export function getPresetIds(): readonly string[] {
   return cachedPresetIds
 }
 
-/**
- * Get preset label by ID
- */
 export function getPresetLabel(presetId: string): string {
-  return themePresets[presetId]?.label ?? presetId
+  return hasPreset(presetId)
+    ? (themePresets[presetId]?.label ?? presetId)
+    : presetId
 }

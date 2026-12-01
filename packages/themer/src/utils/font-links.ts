@@ -20,7 +20,7 @@ import { HEAD_FONT_LINK_ATTRIBUTE } from "../config/constants"
 import {
   DEFAULT_FONT_WEIGHTS,
   GOOGLE_FONTS_CSS_URL,
-  extractFontFamily,
+  getGoogleFontFamily,
   quoteFontFamily,
 } from "./font-names"
 
@@ -107,7 +107,7 @@ function buildFontPreviewUrl(family: string, text = family): string {
 export const FONT_LINK_ATTRIBUTE = "data-themer-font"
 
 /** Releases one reference; calling it again is a no-op. */
-export type FontRelease = () => void
+type FontRelease = () => void
 
 type FontLinkEntry = {
   link: HTMLLinkElement
@@ -277,7 +277,7 @@ export function acquireGoogleFont(
 ): FontRelease {
   const doc = resolveDocument(options.doc)
   const name = family.trim()
-  if (!doc || !name || extractFontFamily(name) === null) return noopRelease
+  if (!doc || !name || getGoogleFontFamily(name) === null) return noopRelease
 
   return acquireFontLink(doc, `family:${name}`, name, {
     href: buildFontCssUrl(name, options.weights),
@@ -296,7 +296,7 @@ export function acquireFontPreview(
 ): FontRelease {
   const doc = resolveDocument(options.doc)
   const name = family.trim()
-  if (!doc || !name || extractFontFamily(name) === null) return noopRelease
+  if (!doc || !name || getGoogleFontFamily(name) === null) return noopRelease
 
   // The family is already loaded in full (a theme font): share that link.
   // A subset under the same family name, added later, would win over the

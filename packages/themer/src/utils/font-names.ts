@@ -20,30 +20,12 @@ import { THEME_FONT_KEYS, type ThemeFontKey } from "../types/theme"
 /** The editor's font slots; heading takes serif faces by default. */
 export type ThemeFontRole = "sans" | "heading" | "serif" | "mono"
 
-const FONT_CATEGORIES: Record<
-  FontCategory,
-  { label: string; fallback: string }
-> = {
-  "sans-serif": {
-    label: "Sans Serif",
-    fallback: "ui-sans-serif, sans-serif, system-ui",
-  },
-  serif: {
-    label: "Serif",
-    fallback: "ui-serif, serif",
-  },
-  monospace: {
-    label: "Monospace",
-    fallback: "ui-monospace, monospace",
-  },
-  display: {
-    label: "Display",
-    fallback: "ui-serif, serif",
-  },
-  handwriting: {
-    label: "Handwriting",
-    fallback: "cursive",
-  },
+const FONT_CATEGORY_FALLBACKS: Record<FontCategory, string> = {
+  "sans-serif": "ui-sans-serif, sans-serif, system-ui",
+  serif: "ui-serif, serif",
+  monospace: "ui-monospace, monospace",
+  display: "ui-serif, serif",
+  handwriting: "cursive",
 }
 
 const SYSTEM_FONTS = [
@@ -79,7 +61,6 @@ export function toFontCategory(
 /** Generic keywords and CSS-wide values: never a family to fetch. */
 export const GENERIC_FONT_FAMILIES = new Set([
   ...SYSTEM_FONTS,
-  "system-ui",
   "math",
   "emoji",
   "fangsong",
@@ -107,7 +88,7 @@ export function buildFontFamily(
   fontFamily: string,
   category: FontCategory
 ): string {
-  return `${quoteFontFamily(fontFamily)}, ${FONT_CATEGORIES[category].fallback}`
+  return `${quoteFontFamily(fontFamily)}, ${FONT_CATEGORY_FALLBACKS[category]}`
 }
 
 /**
@@ -217,18 +198,16 @@ export const DEFAULT_FONT_WEIGHTS = ["400", "500", "600", "700"] as const
  * The Google family a font-family value names, or null for a host stack
  * (`var(...)`), a generic keyword or a family every OS ships.
  */
-function getGoogleFontFamily(
+export function getGoogleFontFamily(
   fontFamilyValue: string | undefined | null
 ): string | null {
   const family = extractFontFamily(fontFamilyValue)
   return family && !isLocalFontFamily(family) ? family : null
 }
 
-/** One mode's Google family per font slot, null where it names none. */
-export type ThemeFontSlots = Readonly<Record<ThemeFontKey, string | null>>
+type ThemeFontSlots = Readonly<Record<ThemeFontKey, string | null>>
 
-/** The Google fonts a Theme needs. */
-export type ThemeFonts = {
+type ThemeFonts = {
   readonly light: ThemeFontSlots
   readonly dark: ThemeFontSlots
   /** Both modes' families, light first, in slot order, without duplicates. */
@@ -237,8 +216,7 @@ export type ThemeFonts = {
 
 type ThemeFontModeStyles = Partial<Record<ThemeFontKey, string>> | undefined
 
-/** A Theme's styles as far as its fonts go: the store's `themeState.styles`. */
-export type ThemeFontStyles = {
+type ThemeFontStyles = {
   readonly light?: ThemeFontModeStyles
   readonly dark?: ThemeFontModeStyles
 }

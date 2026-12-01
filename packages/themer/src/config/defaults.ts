@@ -29,12 +29,34 @@ export const defaultHSLAdjustments: HSLAdjustments = {
   lightnessScale: 1,
 }
 
-/**
- * Default light theme styles (OKLch format)
- * Based on tweakcn's default theme
- */
+const defaultSharedStyles = {
+  "chart-1": "oklch(0.81 0.10 252)",
+  "chart-2": "oklch(0.62 0.19 260)",
+  "chart-3": "oklch(0.55 0.22 263)",
+  "chart-4": "oklch(0.49 0.22 264)",
+  "chart-5": "oklch(0.42 0.18 266)",
+
+  "font-sans":
+    "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'",
+  "font-heading": 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+  "font-serif": 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+  "font-mono":
+    'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+
+  "shadow-color": "oklch(0 0 0)",
+  "shadow-opacity": "0.1",
+  "shadow-blur": "3px",
+  "shadow-spread": "0px",
+  "shadow-offset-x": "0",
+  "shadow-offset-y": "1px",
+
+  radius: "0.625rem",
+  spacing: "0.25rem",
+  "letter-spacing": "0em",
+} as const
+
 export const defaultLightStyles: ThemeStyleProps = {
-  // Base colors
+  ...defaultSharedStyles,
   background: "oklch(1 0 0)",
   foreground: "oklch(0.145 0 0)",
   card: "oklch(1 0 0)",
@@ -42,7 +64,6 @@ export const defaultLightStyles: ThemeStyleProps = {
   popover: "oklch(1 0 0)",
   "popover-foreground": "oklch(0.145 0 0)",
 
-  // Semantic colors
   primary: "oklch(0.205 0 0)",
   "primary-foreground": "oklch(0.985 0 0)",
   secondary: "oklch(0.97 0 0)",
@@ -54,19 +75,10 @@ export const defaultLightStyles: ThemeStyleProps = {
   destructive: "oklch(0.577 0.245 27.325)",
   "destructive-foreground": "oklch(1 0 0)",
 
-  // UI colors
   border: "oklch(0.922 0 0)",
   input: "oklch(0.922 0 0)",
   ring: "oklch(0.708 0 0)",
 
-  // Chart colors
-  "chart-1": "oklch(0.81 0.10 252)",
-  "chart-2": "oklch(0.62 0.19 260)",
-  "chart-3": "oklch(0.55 0.22 263)",
-  "chart-4": "oklch(0.49 0.22 264)",
-  "chart-5": "oklch(0.42 0.18 266)",
-
-  // Sidebar colors
   sidebar: "oklch(0.985 0 0)",
   "sidebar-foreground": "oklch(0.145 0 0)",
   "sidebar-primary": "oklch(0.205 0 0)",
@@ -75,34 +87,10 @@ export const defaultLightStyles: ThemeStyleProps = {
   "sidebar-accent-foreground": "oklch(0.205 0 0)",
   "sidebar-border": "oklch(0.922 0 0)",
   "sidebar-ring": "oklch(0.708 0 0)",
-
-  // Typography
-  "font-sans":
-    "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'",
-  "font-heading": 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
-  "font-serif": 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
-  "font-mono":
-    'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-
-  // Shadows
-  "shadow-color": "oklch(0 0 0)",
-  "shadow-opacity": "0.1",
-  "shadow-blur": "3px",
-  "shadow-spread": "0px",
-  "shadow-offset-x": "0",
-  "shadow-offset-y": "1px",
-
-  // Spacing
-  radius: "0.625rem",
-  spacing: "0.25rem",
-  "letter-spacing": "0em",
 }
 
-/**
- * Default dark theme styles (OKLch format)
- */
 export const defaultDarkStyles: ThemeStyleProps = {
-  // Base colors
+  ...defaultSharedStyles,
   background: "oklch(0.145 0 0)",
   foreground: "oklch(0.985 0 0)",
   card: "oklch(0.205 0 0)",
@@ -110,7 +98,6 @@ export const defaultDarkStyles: ThemeStyleProps = {
   popover: "oklch(0.269 0 0)",
   "popover-foreground": "oklch(0.985 0 0)",
 
-  // Semantic colors
   primary: "oklch(0.922 0 0)",
   "primary-foreground": "oklch(0.205 0 0)",
   secondary: "oklch(0.269 0 0)",
@@ -122,19 +109,10 @@ export const defaultDarkStyles: ThemeStyleProps = {
   destructive: "oklch(0.704 0.191 22.216)",
   "destructive-foreground": "oklch(0.985 0 0)",
 
-  // UI colors
   border: "oklch(0.275 0 0)",
   input: "oklch(0.325 0 0)",
   ring: "oklch(0.556 0 0)",
 
-  // Chart colors
-  "chart-1": "oklch(0.81 0.10 252)",
-  "chart-2": "oklch(0.62 0.19 260)",
-  "chart-3": "oklch(0.55 0.22 263)",
-  "chart-4": "oklch(0.49 0.22 264)",
-  "chart-5": "oklch(0.42 0.18 266)",
-
-  // Sidebar colors
   sidebar: "oklch(0.205 0 0)",
   "sidebar-foreground": "oklch(0.985 0 0)",
   "sidebar-primary": "oklch(0.488 0.243 264.376)",
@@ -143,27 +121,6 @@ export const defaultDarkStyles: ThemeStyleProps = {
   "sidebar-accent-foreground": "oklch(0.985 0 0)",
   "sidebar-border": "oklch(0.275 0 0)",
   "sidebar-ring": "oklch(0.439 0 0)",
-
-  // Typography (same as light)
-  "font-sans":
-    "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji'",
-  "font-heading": 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
-  "font-serif": 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
-  "font-mono":
-    'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-
-  // Shadows
-  "shadow-color": "oklch(0 0 0)",
-  "shadow-opacity": "0.1",
-  "shadow-blur": "3px",
-  "shadow-spread": "0px",
-  "shadow-offset-x": "0",
-  "shadow-offset-y": "1px",
-
-  // Spacing (same as light)
-  radius: "0.625rem",
-  spacing: "0.25rem",
-  "letter-spacing": "0em",
 }
 
 /**

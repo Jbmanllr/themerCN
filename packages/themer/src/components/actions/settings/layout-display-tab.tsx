@@ -25,12 +25,15 @@ import {
   MOBILE_BREAKPOINT_OPTIONS,
   SIDEBAR_MIN_DESKTOP_PX,
   isOneOf,
-  isSidebarBreakpointClamped,
   isThemerMobileBreakpoint,
   isThemerSidebarSide,
   isThemerToolbarPosition,
 } from "../../../config/settings"
-import { isThemerLayout, THEMER_LAYOUTS } from "../../../config/themer-layouts"
+import {
+  isSidebarBreakpointClamped,
+  isThemerLayout,
+  THEMER_LAYOUTS,
+} from "../../../config/themer-layouts"
 import { useMobileBreakpoint } from "../../../hooks/use-mobile-drawer"
 import {
   useSetThemerLayout,
@@ -40,18 +43,13 @@ import {
 } from "../../../hooks/use-themer-layout"
 import { usePreferencesStore } from "../../../stores/preferences-store"
 import { useThemerUIStore } from "../../../stores/themer-ui-store"
-import type {
-  ThemerLayout,
-  ThemerSidebarSide,
-  ThemerToolbarPosition,
-} from "../../../types"
+import type { ThemerSidebarSide, ThemerToolbarPosition } from "../../../types"
+import { THEMER_LAYOUT_IDS } from "../../../types/editor"
 import {
   SegmentedControl,
   SettingsRow,
   type SegmentedOption,
 } from "./settings-controls"
-
-const THEMER_LAYOUT_IDS = Object.keys(THEMER_LAYOUTS) as ThemerLayout[]
 
 const SIDEBAR_SIDE_OPTIONS: readonly SegmentedOption<ThemerSidebarSide>[] = [
   { value: "left", label: "Left", testId: "themer-settings-sidebar-side-left" },

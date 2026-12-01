@@ -358,7 +358,7 @@ export interface TailwindPaletteEntry {
   isDefault: boolean
 }
 
-const tailwindPaletteEntries: TailwindPaletteEntry[] =
+export const tailwindPaletteEntries: readonly TailwindPaletteEntry[] =
   tailwindPaletteFamilies.flatMap((family) =>
     Object.entries(tailwindPalette[family]).map(([shade, color]) => ({
       family,
@@ -368,11 +368,6 @@ const tailwindPaletteEntries: TailwindPaletteEntry[] =
       isDefault: shade === "DEFAULT",
     }))
   )
-
-/** Every picker entry, built once (stable identity). */
-export function getTailwindPaletteEntries(): readonly TailwindPaletteEntry[] {
-  return tailwindPaletteEntries
-}
 
 /**
  * Entries where every whitespace-separated word of `query` appears,

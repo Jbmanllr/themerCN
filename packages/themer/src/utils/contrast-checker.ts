@@ -31,27 +31,12 @@ function getLuminance(color: string): number {
   }
 }
 
-/**
- * The WCAG contrast ratio between two colours, from 1 (identical luminance)
- * to 21 (black on white). An unparseable colour counts as black.
- */
 function getContrastRatio(color1: string, color2: string): number {
-  try {
-    const lum1 = getLuminance(color1)
-    const lum2 = getLuminance(color2)
-
-    // WCAG contrast ratio formula
-    const lighter = Math.max(lum1, lum2)
-    const darker = Math.min(lum1, lum2)
-
-    return (lighter + 0.05) / (darker + 0.05)
-  } catch (error) {
-    console.error(
-      `[themercn] Error calculating contrast between ${color1} and ${color2}:`,
-      error
-    )
-    return 1
-  }
+  const lum1 = getLuminance(color1)
+  const lum2 = getLuminance(color2)
+  const lighter = Math.max(lum1, lum2)
+  const darker = Math.min(lum1, lum2)
+  return (lighter + 0.05) / (darker + 0.05)
 }
 
 /** A ratio as shown in the dialog: two decimals, e.g. `4.50:1`. */
@@ -114,7 +99,7 @@ export function checkWCAGCompliance(
  * optionally tags pairs that belong to one area (the sidebar pairs), so a
  * view can label or group them.
  */
-export interface ContrastPair {
+interface ContrastPair {
   fg: string
   bg: string
   label: string

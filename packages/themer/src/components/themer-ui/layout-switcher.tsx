@@ -21,11 +21,7 @@ import {
   useThemerLayout,
 } from "../../hooks/use-themer-layout"
 import { isThemerLayout, THEMER_LAYOUTS } from "../../config/themer-layouts"
-
-const LAYOUT_ENTRIES = Object.entries(THEMER_LAYOUTS) as [
-  keyof typeof THEMER_LAYOUTS,
-  (typeof THEMER_LAYOUTS)[keyof typeof THEMER_LAYOUTS],
-][]
+import { THEMER_LAYOUT_IDS } from "../../types/editor"
 
 export function LayoutSwitcher() {
   const layout = useThemerLayout()
@@ -70,12 +66,15 @@ export function LayoutRadioGroup() {
         if (isThemerLayout(value)) setLayout(value)
       }}
     >
-      {LAYOUT_ENTRIES.map(([id, definition]) => (
-        <DropdownMenuRadioItem key={id} value={id} closeOnClick>
-          <definition.icon />
-          {definition.label}
-        </DropdownMenuRadioItem>
-      ))}
+      {THEMER_LAYOUT_IDS.map((id) => {
+        const definition = THEMER_LAYOUTS[id]
+        return (
+          <DropdownMenuRadioItem key={id} value={id} closeOnClick>
+            <definition.icon />
+            {definition.label}
+          </DropdownMenuRadioItem>
+        )
+      })}
     </DropdownMenuRadioGroup>
   )
 }

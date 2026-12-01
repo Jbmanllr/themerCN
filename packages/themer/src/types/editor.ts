@@ -15,6 +15,13 @@ import type {
   ThemeStyles,
 } from "./theme"
 
+export const THEMER_LAYOUT_IDS = [
+  "workspace",
+  "overlay",
+  "push",
+  "toolbar",
+] as const
+
 /**
  * How the Themer UI is arranged on screen while it is open: the value of
  * `ThemerProps.layout`.
@@ -28,7 +35,7 @@ import type {
  *   (`toolbarPosition`) of the Host app's real page, each group of controls in
  *   its own popup.
  */
-export type ThemerLayout = "workspace" | "overlay" | "push" | "toolbar"
+export type ThemerLayout = (typeof THEMER_LAYOUT_IDS)[number]
 
 /**
  * Viewport threshold presets below which the Themer UI switches to the mobile
@@ -198,7 +205,7 @@ export interface ImportedThemeStyles {
   dark?: PartialThemeStyleProps
 }
 
-export interface ImportThemeStylesOptions {
+interface ImportThemeStylesOptions {
   /**
    * Start from the default preset's resolved styles instead of the current
    * ones, so keys the import does not mention are reset.
@@ -206,10 +213,7 @@ export interface ImportThemeStylesOptions {
   replace?: boolean
 }
 
-/**
- * Editor store actions
- */
-export interface EditorStoreActions {
+interface EditorStoreActions {
   /**
    * Update theme state with undo tracking (supports functional updates).
    * Edits within `historyDebounceMs` (default 500 ms; 0 records every edit)
@@ -317,7 +321,7 @@ export interface PreferencesState {
    * Id of the last selected preview tab, built-in or host. An id that no
    * longer exists falls back to the first tab at render.
    */
-  previewTab?: string
+  previewTab: string
   /** Sidebar collapsed state, shared by every sidebar Themer layout */
   sidebarCollapsed: boolean
   /**
@@ -405,10 +409,7 @@ export interface PreferencesState {
   sectionStates: Record<string, boolean>
 }
 
-/**
- * Preferences store actions
- */
-export interface PreferencesActions {
+interface PreferencesActions {
   setColorFormat: (format: PreferencesState["colorFormat"]) => void
   setTailwindVersion: (version: PreferencesState["tailwindVersion"]) => void
   setPackageManager: (packageManager: PackageManager) => void
@@ -443,7 +444,7 @@ export type PreferencesStore = PreferencesState & PreferencesActions
  * search. Elements are not stored here (they live in a module-level registry
  * in hooks/use-color-focus.ts), so no DOM node ends up in reactive state.
  */
-export interface ColorFocusState {
+interface ColorFocusState {
   highlightTarget: string | null
   /** Colour list search query; kept across panel switches, reset on close. */
   colorSearch: string
@@ -456,26 +457,17 @@ export interface ColorFocusState {
   focusRequest: string | null
 }
 
-/**
- * Color focus store actions
- */
-export interface ColorFocusActions {
+interface ColorFocusActions {
   setHighlightTarget: (target: string | null) => void
   setColorSearch: (query: string) => void
 }
 
-/**
- * Complete color focus store type
- */
 export type ColorFocusStore = ColorFocusState & ColorFocusActions
 
 /** The dialogs the Themer's actions open (one at a time). */
 export type ThemerDialog = "code" | "importCss" | "contrast" | "settings"
 
-/**
- * Themer UI state
- */
-export interface ThemerUIState {
+interface ThemerUIState {
   isOpen: boolean
   activePanel: "colors" | "typography" | "other"
   /**
@@ -490,10 +482,7 @@ export interface ThemerUIState {
   dialog: ThemerDialog | null
 }
 
-/**
- * Themer UI actions
- */
-export interface ThemerUIActions {
+interface ThemerUIActions {
   open: () => void
   close: () => void
   toggle: () => void

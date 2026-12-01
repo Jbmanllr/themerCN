@@ -129,6 +129,9 @@ function main() {
   console.log(`check-pack: ${pack.filename}, ${files.size} files OK`)
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  fileURLToPath(import.meta.url) === path.resolve(process.argv[1])
+) {
   main()
 }

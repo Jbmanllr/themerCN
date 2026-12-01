@@ -12,7 +12,7 @@ import { EmptyCart } from "@/components/shop/empty-cart"
 import { OrderSummary } from "@/components/shop/order-summary"
 import { TextField } from "@/components/forms/text-field"
 import { emailAddress, focusOnMount } from "@/lib/forms"
-import type { CartLine } from "@/lib/mock/types"
+import type { CartLine } from "@/lib/mock"
 import {
   SHIPPING_IDS,
   type CartSummary,

@@ -1,11 +1,21 @@
 import type { Category, CategorySlug, Product } from "./types"
 
+export const GRINDS = [
+  "Whole bean",
+  "Espresso",
+  "Filter",
+  "French press",
+] as const
+
+export type Grind = (typeof GRINDS)[number]
+
 export const categories: Category[] = [
   {
     slug: "beans",
     name: "Beans",
     blurb:
       "Roasted on Mondays, shipped on Tuesdays. Rested by the time it reaches you.",
+    detailsHeading: "On the bag",
     image: {
       seed: "beans",
       alt: "A scoop of coffee beans",
@@ -16,12 +26,14 @@ export const categories: Category[] = [
     name: "Gear",
     blurb:
       "The few tools we actually use behind the bar, and nothing we don't.",
+    detailsHeading: "In the box",
     image: { seed: "grinder", alt: "A hand grinder" },
   },
   {
     slug: "subscriptions",
     name: "Subscriptions",
     blurb: "A bag every two or four weeks, adjusted to how you brew.",
+    detailsHeading: "How it works",
     image: {
       seed: "moon",
       alt: "A crescent moon over a cup",

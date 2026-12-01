@@ -1,9 +1,9 @@
 import { DocsShell } from "@/components/docs/docs-shell"
-import { renderModeScopeCss } from "@/components/design-system/mode-scope"
+import { renderModeScopeCss } from "@/lib/brand/mode-scope"
 import { nightjarPreset } from "@/lib/brand/nightjar"
 
 // The light/dark specimen halves re-declare Nightjar's colours for the mode
-// the page is not in (components/design-system/mode-scope.ts).
+// the page is not in (lib/brand/mode-scope.ts).
 const modeScopeCss = renderModeScopeCss(nightjarPreset.styles)
 
 export default function Layout({ children }: { children: React.ReactNode }) {

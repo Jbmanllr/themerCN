@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useState } from "react"
 
 import { QuantityStepper } from "@/components/shop/quantity-stepper"
-import type { Product } from "@/lib/mock/types"
+import type { Product } from "@/lib/mock"
 import { useCart } from "@/lib/stores/cart"
 import { Button } from "@workspace/ui/components/button"
 

@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react"
 import { PortalContainerContext } from "@workspace/ui/lib/portal-container"
 import { cn } from "@workspace/ui/lib/utils"
 
-export type Mode = "light" | "dark"
+type Mode = "light" | "dark"
 
 const MODES = {
   light: { label: "Light", Icon: SunIcon },

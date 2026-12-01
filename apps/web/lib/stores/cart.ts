@@ -10,7 +10,7 @@
 // initial state.
 import { create } from "zustand"
 
-import type { CartLine } from "@/lib/mock/types"
+import type { CartLine } from "@/lib/mock"
 import { lineKey } from "../shop"
 
 type CartState = {

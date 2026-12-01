@@ -22,7 +22,7 @@
 }
 
 /* The design-system specimens pin a mode on part of the page with
-   `data-mode="light|dark"` (components/design-system/mode-scope.ts), so
+   `data-mode="light|dark"` (lib/brand/mode-scope.ts), so
    `dark:` follows the nearest pin, else the page's `.dark`. Same specificity
    as the shared `&:is(.dark *)`; without a `data-mode` it matches the same. */
 @custom-variant dark (&:is(.dark *, [data-mode="dark"] *):not(:where([data-mode="light"] *)));

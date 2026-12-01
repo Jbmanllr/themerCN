@@ -1,6 +1,15 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 
-import { cartLink, definitionOf, hydrated } from "./page"
+import { hydrated } from "./page"
+
+const definitionOf = (scope: Page | Locator, term: RegExp) =>
+  scope
+    .getByRole("term")
+    .filter({ hasText: term })
+    .locator("xpath=following-sibling::dd[1]")
+
+const cartLink = (page: Page) =>
+  page.getByRole("banner").getByRole("link", { name: /^Cart, \d+ items?$/ })
 
 test(
   "a visitor browses to a product and adds it to the cart",

@@ -104,11 +104,7 @@ export default async function ProductPage({
                 id="product-details"
                 className="font-heading text-lg text-primary"
               >
-                {product.category === "beans"
-                  ? "On the bag"
-                  : product.category === "gear"
-                    ? "In the box"
-                    : "How it works"}
+                {category.detailsHeading}
               </h2>
               <ul className="mt-3 divide-y divide-dashed divide-border">
                 {product.details.map((detail) => (

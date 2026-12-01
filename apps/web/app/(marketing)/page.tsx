@@ -67,7 +67,7 @@ export default function HomePage() {
           {roasting.map((product) => (
             <li key={product.slug} className="relative flex flex-col gap-4">
               <div className="flex aspect-square items-center justify-center rounded-3xl bg-secondary p-10">
-                <ImageRefIllustration image={{ ...product.image, alt: "" }} />
+                <ImageRefIllustration image={product.image} decorative />
               </div>
               <div className="flex items-baseline justify-between gap-3">
                 <h3 className="font-heading text-xl">

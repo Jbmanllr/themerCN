@@ -1,6 +1,6 @@
-import { expect, type Locator, type Page } from "@playwright/test"
+import { expect, type Page } from "@playwright/test"
 
-// Shared by the Playground specs: hydration, colours and accessible queries.
+// Shared by the Playground specs: hydration and colours.
 // The Themer UI's helpers live in themer-ui.ts.
 
 /**
@@ -37,17 +37,3 @@ export function resolveColor(page: Page, color: string) {
     return `rgb(${r}, ${g}, ${b})`
   }, color)
 }
-
-/**
- * The definition a description list gives for the term whose text matches
- * `term`: the `dd` that follows that `dt`.
- */
-export const definitionOf = (scope: Page | Locator, term: RegExp) =>
-  scope
-    .getByRole("term")
-    .filter({ hasText: term })
-    .locator("xpath=following-sibling::dd[1]")
-
-/** The header's cart link, whose accessible name carries the item count. */
-export const cartLink = (page: Page) =>
-  page.getByRole("banner").getByRole("link", { name: /^Cart, \d+ items?$/ })

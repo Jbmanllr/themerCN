@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useState } from "react"
 
 import { formatPlanPrice } from "@/lib/format"
-import type { Plan } from "@/lib/mock/types"
+import type { Plan } from "@/lib/mock"
 import { Badge } from "@workspace/ui/components/badge"
 import { buttonVariants } from "@workspace/ui/components/button"
 import {
@@ -15,6 +15,10 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 
 type Billing = "monthly" | "yearly"
+
+function isBilling(value: unknown): value is Billing {
+  return value === "monthly" || value === "yearly"
+}
 
 /** The subscription plans with a monthly / yearly billing switch. */
 export function PlanGrid({ plans }: { plans: Plan[] }) {
@@ -29,8 +33,8 @@ export function PlanGrid({ plans }: { plans: Plan[] }) {
           spacing={0}
           value={[billing]}
           onValueChange={(value: string[]) => {
-            const next = value[0] as Billing | undefined
-            if (next) setBilling(next)
+            const [next] = value
+            if (isBilling(next)) setBilling(next)
           }}
         >
           <ToggleGroupItem value="monthly">Monthly</ToggleGroupItem>

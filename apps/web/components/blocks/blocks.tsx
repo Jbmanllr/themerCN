@@ -7,8 +7,7 @@ import Link from "next/link"
 
 import { ImageRefIllustration } from "@/components/illustrations/illustration"
 import { formatPrice } from "@/lib/format"
-import { getProduct } from "@/lib/mock"
-import type { Block } from "@/lib/mock/types"
+import { getProduct, type Block } from "@/lib/mock"
 import { cn } from "@workspace/ui/lib/utils"
 
 type Size = "sm" | "md"
@@ -31,7 +30,7 @@ function ProductBlock({ slug, size }: { slug: string; size: Size }) {
           size === "sm" ? "size-14" : "size-16"
         )}
       >
-        <ImageRefIllustration image={{ ...product.image, alt: "" }} />
+        <ImageRefIllustration image={product.image} decorative />
       </span>
       <span className="flex min-w-0 flex-col">
         <span className="font-semibold group-hover:underline">
@@ -131,6 +130,10 @@ function BlockView({ block, size = "md" }: { block: Block; size?: Size }) {
     }
     case "product":
       return <ProductBlock slug={block.productSlug} size={size} />
+    default: {
+      const _exhaustive: never = block
+      return _exhaustive
+    }
   }
 }
 

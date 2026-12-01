@@ -7,7 +7,7 @@
 
 import type { ComponentProps, ReactNode } from "react"
 
-import type { IllustrationSeed, ImageRef } from "@/lib/mock/types"
+import type { IllustrationSeed, ImageRef } from "@/lib/mock"
 import { cn } from "@workspace/ui/lib/utils"
 
 const ink = "stroke-foreground"
@@ -228,10 +228,20 @@ export function Illustration({
   )
 }
 
-/** The illustration an `ImageRef` names, with its alt text. */
+/** The illustration an `ImageRef` names, with its alt text (unless `decorative`). */
 export function ImageRefIllustration({
   image,
+  decorative = false,
   ...props
-}: Omit<IllustrationProps, "seed" | "alt"> & { image: ImageRef }) {
-  return <Illustration seed={image.seed} alt={image.alt} {...props} />
+}: Omit<IllustrationProps, "seed" | "alt"> & {
+  image: ImageRef
+  decorative?: boolean
+}) {
+  return (
+    <Illustration
+      seed={image.seed}
+      alt={decorative ? "" : image.alt}
+      {...props}
+    />
+  )
 }

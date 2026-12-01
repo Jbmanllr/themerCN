@@ -3,8 +3,7 @@ import type { ReactNode } from "react"
 
 import { ImageRefIllustration } from "@/components/illustrations/illustration"
 import { formatPrice } from "@/lib/format"
-import { getProduct } from "@/lib/mock"
-import type { CartLine } from "@/lib/mock/types"
+import { getProduct, type CartLine } from "@/lib/mock"
 import { unitPrice } from "@/lib/shop"
 
 /** "Filter, 1kg": the options chosen for a line. */
@@ -38,7 +37,7 @@ export function CartLineItem({
             : "size-20 shrink-0 rounded-3xl border bg-card p-2 sm:size-24"
         }
       >
-        <ImageRefIllustration image={{ ...product.image, alt: "" }} />
+        <ImageRefIllustration image={product.image} decorative />
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <Link

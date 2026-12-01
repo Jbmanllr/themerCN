@@ -1,4 +1,5 @@
 // Pricing plans, the signed-in account and the /app dashboard's data.
+import type { Grind } from "./catalog"
 import type { Metric, Order, Plan } from "./types"
 
 /**
@@ -12,7 +13,7 @@ export const account = {
   address: "14 Larkspur Lane\nPortland, OR 97214",
   /** A `plans` id. */
   planId: "night-shift",
-  grind: "Filter",
+  grind: "Filter" satisfies Grind,
   /** The coffees in the next box (product slugs). */
   coffees: ["ethiopia-guji", "night-owl-blend"],
 } as const

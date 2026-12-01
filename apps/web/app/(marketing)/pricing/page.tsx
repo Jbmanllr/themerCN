@@ -1,5 +1,5 @@
 import { Faq } from "@/components/marketing/faq"
-import { PageIntro } from "@/components/marketing/page-intro"
+import { PageIntro } from "@/components/site/page-intro"
 import { PlanGrid } from "@/components/marketing/plan-grid"
 import { plans } from "@/lib/mock"
 

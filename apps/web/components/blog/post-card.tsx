@@ -2,8 +2,7 @@ import Link from "next/link"
 
 import { PostByline } from "@/components/blog/post-byline"
 import { ImageRefIllustration } from "@/components/illustrations/illustration"
-import { getPostCategory } from "@/lib/mock"
-import type { Post } from "@/lib/mock/types"
+import { getPostCategory, type Post } from "@/lib/mock"
 import { cn } from "@workspace/ui/lib/utils"
 
 /**
@@ -35,7 +34,8 @@ export function PostCard({
         )}
       >
         <ImageRefIllustration
-          image={{ ...post.cover, alt: "" }}
+          image={post.cover}
+          decorative
           className={featured ? "max-w-72" : "max-w-44"}
         />
       </div>

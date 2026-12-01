@@ -1,5 +1,5 @@
 import { ContactForm } from "@/components/marketing/contact-form"
-import { PageIntro } from "@/components/marketing/page-intro"
+import { PageIntro } from "@/components/site/page-intro"
 
 export const metadata = { title: "Contact" }
 

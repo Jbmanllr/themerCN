@@ -31,7 +31,8 @@ export default function ShopPage() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="flex items-center gap-4">
               <ImageRefIllustration
-                image={{ ...category.image, alt: "" }}
+                image={category.image}
+                decorative
                 className="size-14 shrink-0"
               />
               <div>

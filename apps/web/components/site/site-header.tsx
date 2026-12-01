@@ -57,12 +57,12 @@ export function SiteHeader() {
             </li>
           ))}
           <li className="sm:hidden">
-            <NavLink
+            <Link
               href="/design-system"
               className={cn(navLinkClass, "inline-block")}
             >
               Design system
-            </NavLink>
+            </Link>
           </li>
         </ul>
       </nav>

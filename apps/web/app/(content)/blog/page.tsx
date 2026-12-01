@@ -1,6 +1,6 @@
 import { CategoryNav } from "@/components/blog/category-nav"
 import { PostCard } from "@/components/blog/post-card"
-import { PageIntro } from "@/components/marketing/page-intro"
+import { PageIntro } from "@/components/site/page-intro"
 import { posts } from "@/lib/mock"
 
 export const metadata = { title: "Journal" }

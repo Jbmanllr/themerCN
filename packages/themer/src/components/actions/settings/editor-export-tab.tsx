@@ -15,6 +15,7 @@ import {
 import { Switch } from "@workspace/ui/components/switch"
 import { useShallow } from "zustand/react/shallow"
 import {
+  COLOR_FORMATS_BY_TAILWIND,
   HISTORY_DEBOUNCE_LABELS,
   HISTORY_LIMIT_LABELS,
   isColorFormat,
@@ -61,7 +62,6 @@ export function EditorExportTab() {
     setShowContrastWarnings,
     setThemeTransitions,
     setHistoryDebounceMs,
-    getAvailableColorFormats,
   } = usePreferencesStore(
     useShallow((state) => ({
       tailwindVersion: state.tailwindVersion,
@@ -78,18 +78,19 @@ export function EditorExportTab() {
       setShowContrastWarnings: state.setShowContrastWarnings,
       setThemeTransitions: state.setThemeTransitions,
       setHistoryDebounceMs: state.setHistoryDebounceMs,
-      getAvailableColorFormats: state.getAvailableColorFormats,
     }))
   )
   const setSidebarColorSync = useEditorStore(
     (state) => state.setSidebarColorSync
   )
   const setHistoryLimit = useEditorStore((state) => state.setHistoryLimit)
-  const colorFormatOptions = getAvailableColorFormats().map((format) => ({
-    value: format,
-    label: format,
-    testId: `themer-settings-color-format-${format}`,
-  }))
+  const colorFormatOptions = COLOR_FORMATS_BY_TAILWIND[tailwindVersion].map(
+    (format) => ({
+      value: format,
+      label: format,
+      testId: `themer-settings-color-format-${format}`,
+    })
+  )
 
   return (
     <div className="flex flex-col gap-6">

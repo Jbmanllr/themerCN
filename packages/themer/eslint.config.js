@@ -44,6 +44,11 @@ const positionerGuardrails = [
       "JSXOpeningElement[name.name=/(?:Content|Positioner)$/] > JSXAttribute[name.name=/^(collisionBoundary|positionMethod|container)$/]",
     message: POSITIONER_INVARIANT_MESSAGE,
   },
+  {
+    selector:
+      "JSXOpeningElement[name.property.name=/(?:Content|Positioner)$/] > JSXAttribute[name.name=/^(collisionBoundary|positionMethod|container)$/]",
+    message: POSITIONER_INVARIANT_MESSAGE,
+  },
 ]
 
 const shadcnGuardrails = [

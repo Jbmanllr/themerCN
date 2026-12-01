@@ -59,10 +59,7 @@ import type { ThemerDialog } from "../../types/editor"
 import { ActionButton } from "../ui/action-button"
 import { useModeSwitch } from "../ui/mode-toggle"
 
-type ThemerActionId =
-  "undo" | "redo" | "reset" | "code" | "importCss" | "contrast" | "settings"
-
-type DialogActionId = "code" | "importCss" | "contrast" | "settings"
+type ThemerActionId = "undo" | "redo" | "reset" | ThemerDialog
 
 interface ThemerActionMeta {
   /** Accessible name, tooltip and menu text. */
@@ -95,13 +92,6 @@ const THEMER_ACTIONS: Record<ThemerActionId, ThemerActionMeta> = {
     icon: Settings,
     testId: "themer-settings-trigger",
   },
-}
-
-const DIALOG_FOR_ACTION: Record<DialogActionId, ThemerDialog> = {
-  code: "code",
-  importCss: "importCss",
-  contrast: "contrast",
-  settings: "settings",
 }
 
 const THEME_OVERRIDE_LABEL = "Theme override"
@@ -187,38 +177,48 @@ function ActionRenderer({
   )
 }
 
-function UndoAction({ variant }: { variant: ActionVariant }) {
-  const canUndo = useEditorStore(selectCanUndo)
-  const undo = useEditorStore((state) => state.undo)
+function HistoryActionButton({
+  meta,
+  onSelect,
+  disabled,
+}: {
+  meta: ThemerActionMeta
+  onSelect: () => void
+  disabled: boolean
+}) {
   const shortcutsEnabled = usePreferencesStore(
     (state) => state.shortcutsEnabled
   )
-  const meta = THEMER_ACTIONS.undo
   return (
     <ActionRenderer
       meta={meta}
-      onSelect={undo}
-      disabled={!canUndo}
+      onSelect={onSelect}
+      disabled={disabled}
       shortcut={shortcutsEnabled ? meta.shortcut : undefined}
-      variant={variant}
+      variant="button"
     />
   )
 }
 
-function RedoAction({ variant }: { variant: ActionVariant }) {
-  const canRedo = useEditorStore(selectCanRedo)
-  const redo = useEditorStore((state) => state.redo)
-  const shortcutsEnabled = usePreferencesStore(
-    (state) => state.shortcutsEnabled
-  )
-  const meta = THEMER_ACTIONS.redo
+function HistoryAction({
+  kind,
+  variant,
+}: {
+  kind: "undo" | "redo"
+  variant: ActionVariant
+}) {
+  const canRun = useEditorStore(kind === "undo" ? selectCanUndo : selectCanRedo)
+  const run = useEditorStore((state) => state[kind])
+  const meta = THEMER_ACTIONS[kind]
+  if (variant === "button") {
+    return <HistoryActionButton meta={meta} onSelect={run} disabled={!canRun} />
+  }
   return (
     <ActionRenderer
       meta={meta}
-      onSelect={redo}
-      disabled={!canRedo}
-      shortcut={shortcutsEnabled ? meta.shortcut : undefined}
-      variant={variant}
+      onSelect={run}
+      disabled={!canRun}
+      variant="menu"
     />
   )
 }
@@ -241,14 +241,13 @@ function DialogAction({
   id,
   variant,
 }: {
-  id: DialogActionId
+  id: ThemerDialog
   variant: ActionVariant
 }) {
-  const dialog = DIALOG_FOR_ACTION[id]
   return (
     <ActionRenderer
       meta={THEMER_ACTIONS[id]}
-      onSelect={() => useThemerUIStore.getState().openDialog(dialog)}
+      onSelect={() => useThemerUIStore.getState().openDialog(id)}
       variant={variant}
     />
   )
@@ -263,9 +262,8 @@ function ThemerActionControl({
 }) {
   switch (id) {
     case "undo":
-      return <UndoAction variant={variant} />
     case "redo":
-      return <RedoAction variant={variant} />
+      return <HistoryAction kind={id} variant={variant} />
     case "reset":
       return <ResetAction variant={variant} />
     case "code":

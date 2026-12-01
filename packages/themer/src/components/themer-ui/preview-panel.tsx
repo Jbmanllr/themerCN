@@ -4,7 +4,7 @@
 // (built-in tabs merged with ThemerConfig.previewTabs).
 //
 // Contract: `data-lenis-prevent` (native scrolling in a host that runs Lenis;
-// see LenisPause) sits on the preview scroller itself, not on the wrapper
+// see useLenisPause) sits on the preview scroller itself, not on the wrapper
 // around it.
 //
 // See: packages/themer/ARCHITECTURE.md (Preview System).

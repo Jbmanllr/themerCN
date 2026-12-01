@@ -15,9 +15,10 @@
 //   (stores/persist-options.ts).
 // - utils/theme-script.ts reads `state.themeOverrideEnabled` from this entry
 //   before hydration (absent means on): keep that path and the storage key.
-// - colorFormat is always one of getAvailableColorFormats(): Tailwind 3 has
-//   no oklch, so setColorFormat ignores a format the current version lacks
-//   and setTailwindVersion("3") turns oklch into hsl.
+// - colorFormat is always one of COLOR_FORMATS_BY_TAILWIND[tailwindVersion]:
+//   Tailwind 3 has no oklch, so setColorFormat ignores unsupported formats,
+//   setTailwindVersion("3") turns oklch into hsl, and switching from v3's
+//   default hsl back to v4 upgrades it to oklch atomically in one store write.
 //
 // See: packages/themer/ARCHITECTURE.md (PreferencesStore)
 
@@ -73,7 +74,7 @@ export const usePreferencesStore = create<PreferencesStore>()(
       ...INITIAL_PREFERENCES_STATE,
 
       setColorFormat: (format) => {
-        if (get().getAvailableColorFormats().includes(format)) {
+        if (COLOR_FORMATS_BY_TAILWIND[get().tailwindVersion].includes(format)) {
           set({ colorFormat: format })
         }
       },
@@ -115,8 +116,6 @@ export const usePreferencesStore = create<PreferencesStore>()(
             ? state
             : { sectionStates: { ...state.sectionStates, [id]: open } }
         ),
-      getAvailableColorFormats: () =>
-        COLOR_FORMATS_BY_TAILWIND[get().tailwindVersion],
     }),
     {
       name: getStorageKeys().preferences,

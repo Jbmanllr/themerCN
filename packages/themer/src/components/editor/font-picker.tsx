@@ -610,8 +610,8 @@ function FontPickerContent({
 
   React.useEffect(() => {
     if (!fontQuery.data || hasScrolledToSelectedFont.current) return undefined
-    hasScrolledToSelectedFont.current = true
     const frameId = requestAnimationFrame(() => {
+      hasScrolledToSelectedFont.current = true
       selectedFontRef.current?.scrollIntoView?.({
         block: "center",
         inline: "nearest",

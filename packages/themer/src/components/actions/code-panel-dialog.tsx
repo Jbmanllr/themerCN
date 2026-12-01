@@ -4,8 +4,9 @@
 // tweakcn catalogue theme, the only themes tweakcn's registry serves) and the
 // generated index.css / tailwind.config.ts / layout.tsx.
 //
-// ThemerDialogs (themer-dialogs.tsx) owns it and mounts it only while it is
-// open, so the three exports are generated for an open dialog only. Copy feedback is useCopyFeedback
+// ThemerDialogs (themer-dialogs.tsx) owns it and keeps the Dialog shell
+// mounted; CodePanelDialogBody mounts inside DialogContent only while open so
+// the three exports compute only when shown. Copy feedback is useCopyFeedback
 // (hooks/use-copy-feedback.ts), one per copy button. Code colours use theme
 // token roles (muted, chart-*) rather than a fixed palette, so the block
 // follows the host theme.
@@ -44,7 +45,9 @@ import {
 } from "../../utils/theme-generator"
 import { getExtraColorKeys } from "../../config/extra-colors"
 import {
+  COLOR_FORMATS_BY_TAILWIND,
   isColorFormat,
+  isOneOf,
   isPackageManager,
   isTailwindVersion,
 } from "../../config/settings"
@@ -57,7 +60,9 @@ interface CodePanelDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
-type CodeTab = "index.css" | "tailwind.config.ts" | "layout.tsx"
+const CODE_TABS = ["index.css", "tailwind.config.ts", "layout.tsx"] as const
+type CodeTab = (typeof CODE_TABS)[number]
+const isCodeTab = isOneOf(CODE_TABS)
 
 const CODE_TOKEN_REGEX =
   /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|--[A-Za-z0-9-]+|@[A-Za-z-]+|\b(?:children|className|colors|const|darkMode|default|description|export|extend|from|function|import|interface|module|return|subsets|theme|title|type|variable)\b|\b\d+(?:\.\d+)?(?:%|px|rem|em)?\b)/g
@@ -115,7 +120,6 @@ function CodePanelDialogBody() {
     setColorFormat,
     setTailwindVersion,
     setPackageManager,
-    getAvailableColorFormats,
   } = usePreferencesStore(
     useShallow((state) => ({
       colorFormat: state.colorFormat,
@@ -124,7 +128,6 @@ function CodePanelDialogBody() {
       setColorFormat: state.setColorFormat,
       setTailwindVersion: state.setTailwindVersion,
       setPackageManager: state.setPackageManager,
-      getAvailableColorFormats: state.getAvailableColorFormats,
     }))
   )
 
@@ -150,7 +153,7 @@ function CodePanelDialogBody() {
     () => generateLayoutCode(themeState),
     [themeState]
   )
-  const colorFormats = getAvailableColorFormats()
+  const colorFormats = COLOR_FORMATS_BY_TAILWIND[tailwindVersion]
 
   // tweakcn's registry serves its own catalogue only, and the published JSON
   // is the preset as shipped: an edited theme would install something else.
@@ -231,7 +234,9 @@ function CodePanelDialogBody() {
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
           <Tabs
             className="min-h-0 flex-1 overflow-hidden"
-            onValueChange={(value) => setActiveTab(value as CodeTab)}
+            onValueChange={(value) => {
+              if (isCodeTab(value)) setActiveTab(value)
+            }}
             value={visibleActiveTab}
           >
             <div className="flex flex-none items-center justify-between gap-3 border-b bg-muted/50 px-4 py-3">

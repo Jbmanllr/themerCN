@@ -85,7 +85,7 @@ export function resetAllThemerData(
 
   if (clearColorMode) {
     syncStoredColorMode(getStorageKeys(namespace).colorMode, null, {
-      forceRemove: true,
+      force: true,
     })
   }
 }

@@ -11,6 +11,7 @@ import {
   getStorageKeys,
 } from "../config/constants"
 import { defaultThemeState } from "../config/defaults"
+import { COLOR_FORMATS_BY_TAILWIND } from "../config/settings"
 import type { ThemeEditorState } from "../types"
 import { useEditorStore } from "./editor-store"
 import { hydrateThemerStores } from "./hydrate"
@@ -222,7 +223,9 @@ describe("stored preferences", () => {
       const state = usePreferencesStore.getState()
       expect(state.tailwindVersion).toBe("3")
       expect(state.colorFormat).toBe("hsl")
-      expect(state.getAvailableColorFormats()).toContain(state.colorFormat)
+      expect(COLOR_FORMATS_BY_TAILWIND[state.tailwindVersion]).toContain(
+        state.colorFormat
+      )
     }
   )
 

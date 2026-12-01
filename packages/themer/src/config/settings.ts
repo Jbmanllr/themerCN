@@ -57,7 +57,7 @@ export function resolvePreference<T>(
  * above `xs`. Every label, range description, drawer threshold, and media query
  * derives from this table.
  */
-export const BREAKPOINT_MIN_PX = {
+const BREAKPOINT_MIN_PX = {
   sm: 640,
   md: 768,
   lg: 1024,
@@ -83,7 +83,7 @@ const DEFAULT_MOBILE_BREAKPOINT: ThemerMobileBreakpoint = "md"
  * Stock @workspace/ui Sidebar turns into a Sheet below 768 px, so sidebar
  * Themer layouts (workspace, overlay, push) cannot run below 768 px.
  */
-const SIDEBAR_MIN_DESKTOP_PX = BREAKPOINT_MIN_PX.md
+export const SIDEBAR_MIN_DESKTOP_PX = BREAKPOINT_MIN_PX.md
 
 const MOBILE_BREAKPOINT_PX: Record<ThemerMobileBreakpoint, number> = {
   never: 0,

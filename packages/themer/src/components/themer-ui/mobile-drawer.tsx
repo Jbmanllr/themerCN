@@ -2,7 +2,7 @@
 
 // The editor on a phone-sized viewport: a resizable bottom drawer with snap
 // points, a swipe handle, header actions, the preset select, and the same
-// panel tabs as the desktop sidebar (MobilePanelContent). ThemerUI renders it
+// PanelTabs as the desktop sidebar. ThemerUI renders it
 // instead of the desktop layout when useIsMobileDrawer() is true; there is no
 // preview pane here.
 //

@@ -3,8 +3,8 @@
 // The editor sidebar's expanded body (ThemerSidebar renders it while the
 // SidebarProvider is open): the preset select, then PanelTabs with each
 // panel in its own scroll container. The mobile drawer (themer-ui/
-// mobile-drawer.tsx) has its own preset select and draws the same PanelTabs
-// through MobilePanelContent.
+// mobile-drawer.tsx) has its own preset select and renders the same PanelTabs
+// directly.
 
 import { SidebarGroup } from "@workspace/ui/components/sidebar"
 import { PresetSelect } from "../actions/preset-select"

@@ -64,13 +64,23 @@ function summarize(parsed: ParsedThemeCss): ImportOutcome {
 }
 
 export function CssImportDialog({ open, onOpenChange }: CssImportDialogProps) {
+  // Bump the body key on every false -> true transition so reopening within
+  // Base UI's 100 ms exit transition starts clean without flashing a blank
+  // form during the fade-out.
+  const [session, setSession] = React.useState(0)
+  const [prevOpen, setPrevOpen] = React.useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
+    if (open) setSession((count) => count + 1)
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="sm:max-w-2xl"
         data-testid="themer-css-import-dialog"
       >
-        <CssImportDialogBody />
+        <CssImportDialogBody key={session} />
       </DialogContent>
     </Dialog>
   )

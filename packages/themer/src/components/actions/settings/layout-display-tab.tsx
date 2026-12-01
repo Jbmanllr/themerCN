@@ -23,6 +23,7 @@ import { useShallow } from "zustand/react/shallow"
 import {
   MOBILE_BREAKPOINT_LABELS,
   MOBILE_BREAKPOINT_OPTIONS,
+  SIDEBAR_MIN_DESKTOP_PX,
   isOneOf,
   isSidebarBreakpointClamped,
   isThemerMobileBreakpoint,
@@ -200,9 +201,10 @@ export function LayoutDisplayTab() {
           <Alert data-testid="themer-settings-sidebar-floor-notice">
             <Info />
             <AlertDescription>
-              Sidebar layouts ({THEMER_LAYOUTS[layout].label}) require at least
-              768 px and automatically switch to the mobile drawer below 768 px.
-              Switch to Toolbar to use narrower breakpoints.
+              Sidebar layouts ({THEMER_LAYOUTS[layout].label}) require at least{" "}
+              {SIDEBAR_MIN_DESKTOP_PX} px and automatically switch to the mobile
+              drawer below {SIDEBAR_MIN_DESKTOP_PX} px. Switch to Toolbar to use
+              narrower breakpoints.
             </AlertDescription>
           </Alert>
         ) : null}

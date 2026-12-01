@@ -48,7 +48,7 @@ Each path section below states its plug-in rule, what is built once and at which
 - **Built once:** the head-script string once per `storageNamespace` in each JS realm; its font-name lists and declaration patterns once per script run; the Themer chunk and its stylesheet once per Host page; the Preset id order once per Preset registry; one `<html>` attribute observer per document, shared by every subscriber.
 - **Switched off:** the Themer off removes the import, the stylesheet, the hydration and the observers, and leaves the head script, which changes nothing when nothing is saved. The Theme override off removes the restore sheet, the head script's font links and the first apply. A controlled colour mode removes the colour-mode write, except to clear an existing entry.
 - **Benchmark:** the page-load count test, whose composition run mounts the Themer, switches its `storageNamespace`, then runs with the Theme override off; the merge-gate frame chunk count measures frame chunk imports in a real browser. The existing count tests stay.
-- **Debt today:** each Preset picker mount re-sorts the Preset ids.
+- **Debt today:** none (`getPresetIds()` in `packages/themer/src/config/presets.ts` now caches the sorted ids and invalidates on `configurePresets`).
 
 ### Inspector pointer move
 

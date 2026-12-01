@@ -431,7 +431,6 @@ export interface PreferencesActions {
   setThemeOverrideEnabled: (enabled: boolean) => void
   setColorSelectorTab: (tab: PreferencesState["colorSelectorTab"]) => void
   setSectionOpen: (id: string, open: boolean) => void
-  getAvailableColorFormats: () => readonly PreferencesState["colorFormat"][]
 }
 
 /**

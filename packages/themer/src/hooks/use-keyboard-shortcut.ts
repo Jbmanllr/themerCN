@@ -48,14 +48,8 @@ export function useKeyboardShortcut({
 
   useEffect(() => {
     if (!enabled || !signature) return undefined
-
-    const parts = signature.split("+")
-    const shortcutKey = parts.pop() ?? ""
-    if (!shortcutKey) return undefined
-    const shortcut: ParsedShortcut = {
-      key: shortcutKey,
-      modifiers: parts as KeyModifier[],
-    }
+    const shortcut = parseShortcut(signature)
+    if (!shortcut) return undefined
 
     const isMac = detectMac()
     const handleKeyDown = (event: KeyboardEvent) => {

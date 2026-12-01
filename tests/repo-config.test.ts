@@ -135,9 +135,15 @@ describe("linting", () => {
     const { scripts } = JSON.parse(read("../package.json"))
     expect(scripts["lint:repo"]).toMatch(/^eslint .*--max-warnings[ =]0\b/)
     const eslint = new ESLint({ cwd: ROOT })
-    const files = ["tests/repo-config.test.ts", "vitest.config.ts"].map(
-      (file) => join(ROOT, file)
-    )
+    const files = [
+      "tests/repo-config.test.ts",
+      "vitest.config.ts",
+      "eslint.config.mjs",
+      "packages/eslint-config/base.js",
+      "packages/eslint-config/next.js",
+      "packages/eslint-config/react-internal.js",
+      "packages/eslint-config/shadcn.js",
+    ].map((file) => join(ROOT, file))
     for (const file of files) {
       expect(await eslint.isPathIgnored(file), file).toBe(false)
       const config = await eslint.calculateConfigForFile(file)
@@ -307,6 +313,11 @@ describe("linting", () => {
     expect(
       await hasRestrictedSyntax(
         'export const P = () => <SelectPositioner positionMethod="fixed" />\n'
+      )
+    ).toBe(true)
+    expect(
+      await hasRestrictedSyntax(
+        "export const P = () => <PopoverPrimitive.Positioner container={el} />\n"
       )
     ).toBe(true)
     expect(

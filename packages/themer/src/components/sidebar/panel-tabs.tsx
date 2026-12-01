@@ -2,7 +2,7 @@
 
 // The Themer UI's panel tabs (Colors, Typography, Other),
 // shared by the desktop sidebar (ExpandedContent) and the mobile drawer
-// (MobilePanelContent), so both show exactly the same panels. Icon-only
+// (MobileDrawer), so both show exactly the same panels. Icon-only
 // triggers carry an aria-label and a Tooltip.
 //
 // Contract: the panel list is PANELS. The caller owns the surface's spacing

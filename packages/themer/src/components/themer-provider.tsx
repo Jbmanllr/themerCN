@@ -44,7 +44,7 @@ import {
 import { configurePresets, getDefaultPresetId } from "../config/presets"
 import { configureExtraColors } from "../config/extra-colors"
 import { isProduction } from "../utils/is-production"
-import { parseShortcut, resolveToggleShortcut } from "../utils/shortcuts"
+import { parseShortcut, resolveParsedToggleShortcut } from "../utils/shortcuts"
 
 interface ThemerProviderProps {
   children: React.ReactNode
@@ -184,12 +184,12 @@ export function ThemerProvider({
   const userToggleShortcut = usePreferencesStore(
     (state) => state.toggleShortcut
   )
-  const activeToggleShortcut = resolveToggleShortcut(
+  const { parsed: activeToggle } = resolveParsedToggleShortcut(
     userToggleShortcut,
-    config.shortcut
+    config.shortcut,
+    requestedToggle
   )
-  const { key, modifiers } =
-    parseShortcut(activeToggleShortcut) ?? themerShortcuts.toggle
+  const { key, modifiers } = activeToggle
 
   useKeyboardShortcut({
     key,

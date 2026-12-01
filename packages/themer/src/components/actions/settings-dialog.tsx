@@ -259,7 +259,7 @@ function LayoutDisplayTab() {
     (state) => state.setMobileDrawerModal
   )
   const reopenOnLoad = usePreferencesStore((state) => state.reopenOnLoad)
-  const setReopenOnLoad = usePreferencesStore((state) => state.setReopenOnLoad)
+  const setReopenOnLoad = useThemerUIStore((state) => state.setReopenOnLoad)
   const themeOverrideEnabled = usePreferencesStore(
     (state) => state.themeOverrideEnabled
   )
@@ -453,9 +453,7 @@ function LayoutDisplayTab() {
         <Switch
           id="themer-settings-reopen-on-load"
           checked={reopenOnLoad}
-          onCheckedChange={(checked) =>
-            setReopenOnLoad(checked, useThemerUIStore.getState().isOpen)
-          }
+          onCheckedChange={setReopenOnLoad}
           data-testid="themer-settings-reopen-on-load-switch"
         />
       </SettingsRow>

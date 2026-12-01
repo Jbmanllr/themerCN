@@ -23,21 +23,15 @@
 
 import * as React from "react"
 
-import { COLOR_MODE_RECORD, colorModeRecordHost } from "../config/constants"
 import {
   ColorModeContext,
   setRootClassMode,
   useRootClassMode,
 } from "../hooks/use-color-mode"
+import { syncStoredColorMode } from "../stores/persist-options"
 import type { ThemerColorMode } from "../types"
 
 const noop = () => {}
-
-/** The stored colour mode per key, as the head script read it (null when
- *  nothing is saved) and as this provider wrote it since. */
-function colourModeRecord(): Record<string, string | null> {
-  return (colorModeRecordHost()[COLOR_MODE_RECORD] ??= {})
-}
 
 export function ColorModeProvider({
   children,
@@ -66,16 +60,7 @@ export function ColorModeProvider({
 
   React.useEffect(() => {
     if (!storageKey) return
-    const record = colourModeRecord()
-    const next = controlled ? null : rootClassMode
-    if (record[storageKey] === next) return
-    try {
-      if (next === null) localStorage.removeItem(storageKey)
-      else localStorage.setItem(storageKey, next)
-      record[storageKey] = next
-    } catch {
-      // Storage unavailable: the reload paints the Host's own mode.
-    }
+    syncStoredColorMode(storageKey, controlled ? null : rootClassMode)
   }, [controlled, rootClassMode, storageKey])
 
   const value = React.useMemo(

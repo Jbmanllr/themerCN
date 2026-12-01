@@ -414,3 +414,23 @@ export const isPackageManager: (value: unknown) => value is PackageManager =
   isOneOf(PACKAGE_MANAGERS)
 export const isColorSelectorTab: (value: unknown) => value is ColorSelectorTab =
   isOneOf(COLOR_SELECTOR_TABS)
+
+/** Color export formats supported by each Tailwind CSS version. */
+export const COLOR_FORMATS_BY_TAILWIND: Record<
+  TailwindVersion,
+  readonly ColorFormat[]
+> = {
+  "3": ["hex", "rgb", "hsl"],
+  "4": COLOR_FORMATS,
+}
+
+/**
+ * `format` when Tailwind `version` supports it, else `"hsl"` (Tailwind v3
+ * wraps variables in `hsl()` and has no oklch colour tokens).
+ */
+export function resolveColorFormatForTailwind(
+  version: TailwindVersion,
+  format: ColorFormat
+): ColorFormat {
+  return COLOR_FORMATS_BY_TAILWIND[version].includes(format) ? format : "hsl"
+}

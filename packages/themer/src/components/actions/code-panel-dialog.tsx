@@ -49,7 +49,7 @@ import {
   isTailwindVersion,
 } from "../../config/settings"
 import { useCopyFeedback } from "../../hooks/use-copy-feedback"
-import type { PackageManager, TailwindVersion } from "../../types"
+import type { PackageManager } from "../../types"
 import { PACKAGE_MANAGERS } from "../../types/editor"
 
 interface CodePanelDialogProps {
@@ -61,18 +61,6 @@ type CodeTab = "index.css" | "tailwind.config.ts" | "layout.tsx"
 
 const CODE_TOKEN_REGEX =
   /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|--[A-Za-z0-9-]+|@[A-Za-z-]+|\b(?:children|className|colors|const|darkMode|default|description|export|extend|from|function|import|interface|module|return|subsets|theme|title|type|variable)\b|\b\d+(?:\.\d+)?(?:%|px|rem|em)?\b)/g
-
-const THEME_CODE_DIALOG_CONTENT_STYLE = {
-  display: "flex",
-  flexDirection: "column",
-  gap: 0,
-  width: "min(calc(100vw - 2rem), 92rem)",
-  height: "min(90dvh, 64rem)",
-  maxWidth: "92rem",
-  maxHeight: "90dvh",
-  padding: 0,
-  overflow: "hidden",
-} satisfies React.CSSProperties
 
 function getRegistryCommand(
   packageManager: PackageManager,
@@ -168,27 +156,11 @@ export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
     layoutCode
   )
 
-  const handleTailwindVersionChange = React.useCallback(
-    (value: TailwindVersion) => {
-      setTailwindVersion(value)
-
-      if (value === "4" && colorFormat === "hsl") {
-        setColorFormat("oklch")
-      }
-
-      if (value === "4" && activeTab === "tailwind.config.ts") {
-        setActiveTab("index.css")
-      }
-    },
-    [activeTab, colorFormat, setColorFormat, setTailwindVersion]
-  )
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="rounded-lg bg-background text-foreground"
+        className="flex h-[min(90dvh,64rem)] max-h-[90dvh] w-[min(calc(100vw-2rem),92rem)] flex-col gap-0 overflow-hidden rounded-lg bg-background p-0 text-foreground sm:max-w-[92rem]"
         data-testid="themer-theme-code-dialog"
-        style={THEME_CODE_DIALOG_CONTENT_STYLE}
       >
         <DialogHeader className="shrink-0 px-6 pt-6 pb-4">
           <DialogTitle className="text-2xl font-semibold tracking-normal">
@@ -207,7 +179,7 @@ export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
             <Select
               value={tailwindVersion}
               onValueChange={(value) => {
-                if (isTailwindVersion(value)) handleTailwindVersionChange(value)
+                if (isTailwindVersion(value)) setTailwindVersion(value)
               }}
             >
               <SelectTrigger

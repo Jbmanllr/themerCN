@@ -36,9 +36,9 @@ import {
 } from "@workspace/ui/components/popover"
 import { Separator } from "@workspace/ui/components/separator"
 import {
-  themePresets,
   getPresetIds,
   getPresetLabel,
+  getPresetMeta,
   resolvePresetStyles,
 } from "../../config/presets"
 import { useEditorStore } from "../../stores/editor-store"
@@ -224,7 +224,7 @@ export function PresetSelect({
               ) : (
                 <CommandGroup heading="Built-in Themes">
                   {filteredPresetIds.map((presetId) => {
-                    const preset = themePresets[presetId]
+                    const preset = getPresetMeta(presetId)
                     if (!preset) return null
                     return (
                       <CommandItem

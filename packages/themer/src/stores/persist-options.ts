@@ -3,6 +3,8 @@
 
 import type { PersistStorage, StorageValue } from "zustand/middleware"
 import { shallow } from "zustand/shallow"
+import { COLOR_MODE_RECORD, colorModeRecordHost } from "../config/constants"
+import type { ThemeMode } from "../types"
 import { isProduction } from "../utils/is-production"
 
 /**
@@ -93,5 +95,27 @@ export function guardedLocalStorage<
         warnOnce(error)
       }
     },
+  }
+}
+
+/**
+ * Sync `<ns>:color-mode` in localStorage and the head script's
+ * `window[COLOR_MODE_RECORD]` cache. Skips writes when the cached value
+ * already matches `next` (preserving ADR 0002's 0-write Page load contract)
+ * unless `forceRemove` is set (used by explicit full-data reset).
+ */
+export function syncStoredColorMode(
+  storageKey: string,
+  next: ThemeMode | null,
+  { forceRemove = false }: { forceRemove?: boolean } = {}
+): void {
+  const record = (colorModeRecordHost()[COLOR_MODE_RECORD] ??= {})
+  if (!forceRemove && record[storageKey] === next) return
+  try {
+    if (next === null) localStorage.removeItem(storageKey)
+    else localStorage.setItem(storageKey, next)
+    record[storageKey] = next
+  } catch {
+    // Storage unavailable: the reload paints the Host's own mode.
   }
 }

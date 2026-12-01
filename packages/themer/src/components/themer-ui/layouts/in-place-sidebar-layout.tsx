@@ -74,7 +74,7 @@ export function InPlaceSidebarLayout({
             <>
               <SidebarTrigger />
               <PageInspectorToggle
-                tooltipSide={sidebarSide === "right" ? "left" : undefined}
+                tooltipSide={getOppositeSidebarSide(sidebarSide)}
               />
               <LayoutSwitcher />
               <CollapsedRailActions side={sidebarSide} />

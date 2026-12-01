@@ -15,7 +15,7 @@
 //   useInspectorSession (./inspector/use-inspector-session.ts); this entry
 //   point passes the active tab as its surface and renders the toggle and
 //   overlay. A cross-origin Live frame makes it unavailable.
-// - Fullscreen: this area goes `fixed` over the editor; ThemerUI unmounts
+// - Fullscreen: this area goes `fixed` over the editor; WorkspaceLayout unmounts
 //   the sidebar and header. The light/dark toggle (ModeToggle) shows here
 //   meanwhile, since the action bar is covered.
 //
@@ -31,29 +31,40 @@ import {
   DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu"
 import { ScrollArea, ScrollBar } from "@workspace/ui/components/scroll-area"
+import { Skeleton } from "@workspace/ui/components/skeleton"
+import { Spinner } from "@workspace/ui/components/spinner"
 import { Tabs, TabsContent, TabsList } from "@workspace/ui/components/tabs"
 import { cn } from "@workspace/ui/lib/utils"
 import { focusColor } from "../../hooks/use-color-focus"
-import { useThemerUIStore } from "../../stores/themer-ui-store"
-import { usePreferencesStore } from "../../stores/preferences-store"
-import type { ThemerConfig } from "../../types"
+import { useHostDirection } from "../../hooks/use-host-direction"
 import { useThemerContext } from "../../hooks/use-themer-context"
+import { usePreferencesStore } from "../../stores/preferences-store"
+import { useThemerUIStore } from "../../stores/themer-ui-store"
+import type { ThemerConfig } from "../../types"
 import { ActionButton } from "../ui/action-button"
 import { ModeToggle } from "../ui/mode-toggle"
+import { BUILTIN_TABS } from "./builtin-tabs"
 import {
   InspectorOverlay,
   InspectorToggle,
   useInspectorSession,
 } from "./inspector"
-import type { PreviewTabDefinition } from "./preview-tab-registry"
-import { usePreviewTabs } from "./use-preview-tabs"
-import ExamplesPreviewContainer from "./theme-preview/examples-preview-container"
+import {
+  mergePreviewTabs,
+  resolveActiveTabId,
+  type PreviewTabDefinition,
+} from "./preview-tab-registry"
 import TabsTriggerPill from "./theme-preview/tabs-trigger-pill"
-import { useHostDirection } from "../../hooks/use-host-direction"
 
 export function PreviewTabs() {
-  const { previewWrapper } = useThemerContext().config
-  const { tabs, activeTabId, activeTab } = usePreviewTabs()
+  const { previewTabs, previewWrapper } = useThemerContext().config
+  const previewTab = usePreferencesStore((state) => state.previewTab)
+  const tabs = React.useMemo(
+    () => mergePreviewTabs(BUILTIN_TABS, previewTabs),
+    [previewTabs]
+  )
+  const activeTabId = resolveActiveTabId(tabs, previewTab)
+  const activeTab = tabs.find((tab) => tab.id === activeTabId)
   const setPreviewTab = usePreferencesStore((state) => state.setPreviewTab)
   const isFullscreen = useThemerUIStore((state) => state.fullscreenPreview)
   const toggleFullscreen = useThemerUIStore((state) => state.toggleFullscreen)
@@ -81,69 +92,127 @@ export function PreviewTabs() {
   )
 
   return (
-    <Tabs
-      value={activeTabId}
-      onValueChange={handleTabChange}
-      data-testid="themer-preview"
-      data-fullscreen={isFullscreen ? "" : undefined}
-      className={cn(
-        "flex h-[calc(100vh-8rem)] min-h-[680px] flex-col overflow-hidden",
-        isFullscreen && "fixed inset-0 z-50 h-auto min-h-0 bg-background"
-      )}
-    >
-      <div className="mt-2 mb-1 flex w-full items-center justify-between gap-2 overflow-x-auto px-4">
-        <PreviewTabList
-          tabs={tabs}
-          activeTabId={activeTabId}
-          onTabChange={handleTabChange}
-        />
-
-        <div className="flex shrink-0 items-center gap-1">
-          {isFullscreen && <ModeToggle size="icon-sm" />}
-          <InspectorToggle
-            pressed={inspectorMode && inspectorAvailable}
-            available={inspectorAvailable}
-            blockedReason="Pages from another origin cannot be inspected"
-            onToggle={toggleInspector}
-            data-testid="themer-preview-inspector"
-          />
-          <ActionButton
-            label={isFullscreen ? "Exit full screen" : "Full screen"}
-            shortcut={isFullscreen ? "esc" : undefined}
-            size="icon-sm"
-            onClick={toggleFullscreen}
-            data-testid="themer-preview-fullscreen"
-          >
-            {isFullscreen ? <Minimize /> : <Maximize />}
-          </ActionButton>
-        </div>
-      </div>
-
-      <section
-        ref={containerRef}
+    /* Wrapper: no data-lenis-prevent here; the scroller inside carries it. */
+    <div className="relative min-h-0 flex-1">
+      <div
+        data-testid="themer-preview-scroll"
         className={cn(
-          "relative size-full min-h-0 overflow-hidden",
-          activeTab?.bare ? "p-0" : "p-4 pt-1"
+          "absolute inset-0 overflow-y-auto",
+          activeTab?.bare ? "px-2 pt-2 pb-6" : "px-6 pt-2 pb-6"
         )}
+        data-lenis-prevent
       >
-        <div
-          ref={hostRef}
+        <Tabs
+          value={activeTabId}
+          onValueChange={handleTabChange}
+          data-testid="themer-preview"
+          data-fullscreen={isFullscreen ? "" : undefined}
           className={cn(
-            "relative isolate size-full min-h-0 overflow-hidden",
-            !activeTab?.bare && "rounded-lg"
+            "flex h-[calc(100vh-8rem)] min-h-[680px] flex-col overflow-hidden",
+            isFullscreen && "fixed inset-0 z-50 h-auto min-h-0 bg-background"
           )}
         >
-          {tabs.map((tab) => (
-            <TabsContent key={tab.id} value={tab.id} className="m-0 size-full">
-              {tab.id === activeTabId ? (
-                <PreviewTabBody tab={tab} wrapper={previewWrapper} />
-              ) : null}
-            </TabsContent>
-          ))}
-        </div>
-        <InspectorOverlay state={inspector} onFocusColor={focusColor} />
-      </section>
-    </Tabs>
+          <div className="mt-2 mb-1 flex w-full items-center justify-between gap-2 overflow-x-auto px-4">
+            <PreviewTabList
+              tabs={tabs}
+              activeTabId={activeTabId}
+              onTabChange={handleTabChange}
+            />
+
+            <div className="flex shrink-0 items-center gap-1">
+              {isFullscreen && <ModeToggle size="icon-sm" />}
+              <InspectorToggle
+                pressed={inspectorMode && inspectorAvailable}
+                available={inspectorAvailable}
+                blockedReason="Pages from another origin cannot be inspected"
+                onToggle={toggleInspector}
+                data-testid="themer-preview-inspector"
+              />
+              <ActionButton
+                label={isFullscreen ? "Exit full screen" : "Full screen"}
+                shortcut={isFullscreen ? "esc" : undefined}
+                size="icon-sm"
+                onClick={toggleFullscreen}
+                data-testid="themer-preview-fullscreen"
+              >
+                {isFullscreen ? <Minimize /> : <Maximize />}
+              </ActionButton>
+            </div>
+          </div>
+
+          <section
+            ref={containerRef}
+            className={cn(
+              "relative size-full min-h-0 overflow-hidden",
+              activeTab?.bare ? "p-0" : "p-4 pt-1"
+            )}
+          >
+            <div
+              ref={hostRef}
+              className={cn(
+                "relative isolate size-full min-h-0 overflow-hidden",
+                !activeTab?.bare && "rounded-lg"
+              )}
+            >
+              {tabs.map((tab) => (
+                <TabsContent
+                  key={tab.id}
+                  value={tab.id}
+                  className="m-0 size-full"
+                >
+                  {tab.id === activeTabId ? (
+                    <PreviewTabBody tab={tab} wrapper={previewWrapper} />
+                  ) : null}
+                </TabsContent>
+              ))}
+            </div>
+            <InspectorOverlay state={inspector} onFocusColor={focusColor} />
+          </section>
+        </Tabs>
+      </div>
+    </div>
+  )
+}
+
+function PreviewLoadingSkeleton() {
+  return (
+    <div className="absolute inset-0 flex flex-col">
+      <div className="flex flex-1 flex-col opacity-50">
+        <Skeleton className="w-full flex-1" />
+      </div>
+
+      <div className="absolute inset-0 flex items-center justify-center text-foreground/50">
+        <Spinner className="size-6" />
+      </div>
+    </div>
+  )
+}
+
+function HostPreviewTabBody({
+  component: Component,
+  wrapper: Wrapper,
+}: {
+  component: React.ComponentType
+  wrapper: ThemerConfig["previewWrapper"]
+}) {
+  const hostDirection = useHostDirection()
+  // A host tab is styled by the Host's CSS alone: `[data-themer-host]` is the
+  // lower boundary of the Themer's @scope (themer-scope.tsx). It takes the
+  // Host page's direction back from the Themer root's `dir="ltr"`.
+  return (
+    <div
+      data-themer-host=""
+      dir={hostDirection}
+      style={{ display: "contents" }}
+    >
+      {Wrapper ? (
+        <Wrapper>
+          <Component />
+        </Wrapper>
+      ) : (
+        <Component />
+      )}
+    </div>
   )
 }
 
@@ -154,46 +223,32 @@ export function PreviewTabs() {
  */
 const PreviewTabBody = React.memo(function PreviewTabBody({
   tab,
-  wrapper: Wrapper,
+  wrapper,
 }: {
   tab: PreviewTabDefinition
   wrapper: ThemerConfig["previewWrapper"]
 }) {
   const Component = tab.component
-  const hostDirection = useHostDirection()
-  // A host tab is styled by the Host's CSS alone: `[data-themer-host]` is the
-  // lower boundary of the Themer's @scope (themer-scope.tsx). It takes the
-  // Host page's direction back from the Themer root's `dir="ltr"`.
   const content =
     tab.source === "host" ? (
-      <div
-        data-themer-host=""
-        dir={hostDirection}
-        style={{ display: "contents" }}
-      >
-        {Wrapper ? (
-          <Wrapper>
-            <Component />
-          </Wrapper>
-        ) : (
-          <Component />
-        )}
-      </div>
+      <HostPreviewTabBody component={Component} wrapper={wrapper} />
     ) : (
       <Component />
     )
 
   return (
-    <ExamplesPreviewContainer>
-      {tab.scroll === "none" ? (
-        content
-      ) : (
-        <ScrollArea className="size-full">
-          {content}
-          {tab.scroll === "xy" && <ScrollBar orientation="horizontal" />}
-        </ScrollArea>
-      )}
-    </ExamplesPreviewContainer>
+    <div className="@container size-full">
+      <React.Suspense fallback={<PreviewLoadingSkeleton />}>
+        {tab.scroll === "none" ? (
+          content
+        ) : (
+          <ScrollArea className="size-full">
+            {content}
+            {tab.scroll === "xy" && <ScrollBar orientation="horizontal" />}
+          </ScrollArea>
+        )}
+      </React.Suspense>
+    </div>
   )
 })
 

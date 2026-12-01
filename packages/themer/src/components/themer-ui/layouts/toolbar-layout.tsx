@@ -41,7 +41,7 @@ import {
   useToolbarPosition,
 } from "../../../hooks/use-themer-layout"
 import { cn } from "@workspace/ui/lib/utils"
-import { useColorFocusStore } from "../../../stores/color-focus-store"
+import { useColorFocusRequest } from "../../../hooks/use-color-focus"
 import { PresetSelect } from "../../actions/preset-select"
 import {
   ThemerActionButton,
@@ -146,12 +146,7 @@ function PanelGroups({ popupSide }: { popupSide: "top" | "bottom" }) {
   const [panelPopovers] = React.useState(createPanelPopoverHandles)
   const { openPanel, setOpenPanel, popoverProps } = usePanelPopovers()
 
-  React.useEffect(() => {
-    if (useColorFocusStore.getState().focusRequest) setOpenPanel("colors")
-    return useColorFocusStore.subscribe((state) => {
-      if (state.focusRequest) setOpenPanel("colors")
-    })
-  }, [setOpenPanel])
+  useColorFocusRequest(() => setOpenPanel("colors"))
 
   return (
     <>

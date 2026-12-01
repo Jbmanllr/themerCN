@@ -14,15 +14,15 @@
 import { getExtraColorGroups } from "../config/extra-colors"
 import type { ThemeColorKey } from "../types"
 
-/** One colour row; built-in rows are typed by ThemeColorKey. */
-export interface ColorGroupEntry<K extends string = string> {
+interface ColorGroupEntry<K extends string = string> {
   key: K
   label: string
 }
 
-export interface ColorGroup<K extends string = string> {
+interface ColorGroup<K extends string = string> {
   title: string
   description?: string
+  hasSidebarSync?: boolean
   colors: readonly ColorGroupEntry<K>[]
 }
 
@@ -91,6 +91,7 @@ export const COLOR_LIST_GROUPS: readonly ColorGroup<ThemeColorKey>[] = [
   {
     title: "Sidebar",
     description: "Sidebar-specific colors",
+    hasSidebarSync: true,
     colors: [
       { key: "sidebar", label: "Sidebar" },
       { key: "sidebar-foreground", label: "Sidebar Foreground" },

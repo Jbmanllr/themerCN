@@ -445,16 +445,18 @@ function FontResults({
   )
 }
 
-const FILTER_FONT_CATEGORIES: readonly FilterFontCategory[] = [
-  "all",
-  "sans-serif",
-  "serif",
-  "monospace",
-  "display",
-  "handwriting",
-]
+const FILTER_FONT_CATEGORY_OPTIONS = [
+  { value: "all", label: "All Fonts" },
+  { value: "sans-serif", label: "Sans Serif Fonts" },
+  { value: "serif", label: "Serif Fonts" },
+  { value: "monospace", label: "Monospace Fonts" },
+  { value: "display", label: "Display Fonts" },
+  { value: "handwriting", label: "Handwriting Fonts" },
+] as const satisfies readonly { value: FilterFontCategory; label: string }[]
 
-const isFilterFontCategory = isOneOf(FILTER_FONT_CATEGORIES)
+const isFilterFontCategory = isOneOf(
+  FILTER_FONT_CATEGORY_OPTIONS.map((option) => option.value)
+)
 
 /**
  * One Google Fonts picker: search (debounced 300 ms), category filter, lazy
@@ -539,9 +541,7 @@ export function FontPicker({
         >
           <FontValueLabel value={value} endpoint={endpoint} />
           <div className="flex items-center gap-1">
-            {loadingFont === currentFontFamily && (
-              <Spinner className="size-3" />
-            )}
+            {loadingFont !== null && <Spinner className="size-3" />}
             <ChevronDown className="size-4 shrink-0 opacity-50" />
           </div>
         </PopoverTrigger>
@@ -599,7 +599,7 @@ function FontPickerContent({
 
   React.useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 })
-  }, [selectedCategory, searchQuery])
+  }, [searchQuery])
 
   const allFonts = React.useMemo(() => {
     if (!fontQuery.data) return []
@@ -686,6 +686,7 @@ function FontPickerContent({
             value={selectedCategory}
             onValueChange={(nextCategory) => {
               if (isFilterFontCategory(nextCategory)) {
+                scrollRef.current?.scrollTo({ top: 0 })
                 onCategoryChange(nextCategory)
               }
             }}
@@ -695,12 +696,11 @@ function FontPickerContent({
             </SelectTrigger>
             <SelectContent alignItemWithTrigger={false} side="bottom">
               <SelectGroup>
-                <SelectItem value="all">All Fonts</SelectItem>
-                <SelectItem value="sans-serif">Sans Serif Fonts</SelectItem>
-                <SelectItem value="serif">Serif Fonts</SelectItem>
-                <SelectItem value="monospace">Monospace Fonts</SelectItem>
-                <SelectItem value="display">Display Fonts</SelectItem>
-                <SelectItem value="handwriting">Handwriting Fonts</SelectItem>
+                {FILTER_FONT_CATEGORY_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
               </SelectGroup>
             </SelectContent>
           </Select>
@@ -729,14 +729,13 @@ function FontPickerContent({
   )
 }
 
-/** The label and category of each theme font slot; each has one picker. */
 const FONT_CONTROLS: Readonly<
-  Record<ThemeFontKey, { category: "sans" | "serif" | "mono"; label: string }>
+  Record<ThemeFontKey, { category: ThemeFontRole; label: string }>
 > = {
   "font-sans": { category: "sans", label: "Sans-serif" },
   // Headings usually take a display serif; presets without one resolve it
   // to their serif (resolvePresetStyles).
-  "font-heading": { category: "serif", label: "Heading" },
+  "font-heading": { category: "heading", label: "Heading" },
   "font-serif": { category: "serif", label: "Serif" },
   "font-mono": { category: "mono", label: "Monospace" },
 }

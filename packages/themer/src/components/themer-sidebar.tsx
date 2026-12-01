@@ -100,7 +100,11 @@ export function ThemerSidebar({
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarInnerContent side={side} />
+        {state === "collapsed" ? (
+          <CollapsedNavigation side={side} />
+        ) : (
+          <ExpandedContent />
+        )}
       </SidebarContent>
 
       {footer}
@@ -108,18 +112,4 @@ export function ThemerSidebar({
       <SidebarRail />
     </Sidebar>
   )
-}
-
-/**
- * Inner content that switches between expanded and collapsed views
- */
-function SidebarInnerContent({ side }: { side: ThemerSidebarSide }) {
-  const { state } = useSidebar()
-  const isCollapsed = state === "collapsed"
-
-  if (isCollapsed) {
-    return <CollapsedNavigation side={side} />
-  }
-
-  return <ExpandedContent />
 }

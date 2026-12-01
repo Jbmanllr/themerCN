@@ -1,6 +1,6 @@
-// Persistence helper for `<ns>:color-mode` and the head script's
-// `window[COLOR_MODE_RECORD]` cache. Shared by ColorModeProvider (uncontrolled
-// mode persistence) and stores/hydrate.ts (full data reset).
+// LocalStorage warning guard and `<ns>:color-mode` persistence shared by
+// persisted stores (stores/persist-options.ts), ColorModeProvider
+// (components/color-mode.tsx), and full data reset (stores/hydrate.ts).
 
 import { COLOR_MODE_RECORD, colorModeRecordHost } from "../config/constants"
 import type { ThemeMode } from "../types"
@@ -8,11 +8,15 @@ import { isProduction } from "./is-production"
 
 let storageWarned = false
 
-function warnColorModeStorageOnce(error: unknown): void {
+/**
+ * Warn once per page in development when localStorage throws
+ * (QuotaExceededError, SecurityError) so edits still apply without crashing.
+ */
+export function warnLocalStorageOnce(error: unknown): void {
   if (storageWarned || isProduction()) return
   storageWarned = true
   console.warn(
-    "[themercn] localStorage is unavailable, so colour mode is not saved.",
+    "[themercn] localStorage is unavailable, so Themer changes are not saved.",
     error
   )
 }
@@ -36,6 +40,6 @@ export function syncStoredColorMode(
     record[storageKey] = next
   } catch (error) {
     // Storage unavailable: the reload paints the Host's own mode.
-    warnColorModeStorageOnce(error)
+    warnLocalStorageOnce(error)
   }
 }

@@ -20,6 +20,7 @@ import {
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
 import { useShallow } from "zustand/react/shallow"
+import { singleToggleProps } from "../../../utils/single-toggle"
 import {
   MOBILE_BREAKPOINT_LABELS,
   MOBILE_BREAKPOINT_OPTIONS,
@@ -134,11 +135,11 @@ export function LayoutDisplayTab() {
           aria-label="Themer layout"
           variant="outline"
           size="lg"
-          value={[layout]}
-          onValueChange={(values) => {
-            const next = values[0]
-            if (isThemerLayout(next)) setLayout(next)
-          }}
+          {...singleToggleProps({
+            value: layout,
+            guard: isThemerLayout,
+            onValueChange: setLayout,
+          })}
           className="grid w-full grid-cols-2 gap-2"
         >
           {THEMER_LAYOUT_IDS.map((id) => {

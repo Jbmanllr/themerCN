@@ -18,6 +18,7 @@ import { useThemerContext } from "../hooks/use-themer-context"
 import { useThemerLayout } from "../hooks/use-themer-layout"
 import { usePreferencesStore } from "../stores/preferences-store"
 import { useThemerUIStore } from "../stores/themer-ui-store"
+import { overrideInlineStyles } from "../utils/inline-style"
 import { ThemerScope } from "./themer-scope"
 import { ThemerTrigger } from "./themer-trigger"
 import { ThemerUI } from "./themer-ui/themer-ui"
@@ -43,17 +44,11 @@ export function ThemerRoot() {
 
   useLenisPause(isOpen && hidesPage)
 
-  // Disable body scroll when open on mobile in modal mode.
-  // Save/restore previous overflow value to avoid conflicts.
+  // Disable body scroll when open on mobile in modal mode, preserving any Host
+  // inline overflow value and priority.
   React.useEffect(() => {
     if (!isOpen || !isMobile || !mobileDrawerModal) return
-
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
-
-    return () => {
-      document.body.style.overflow = previousOverflow
-    }
+    return overrideInlineStyles(document.body, { overflow: "hidden" })
   }, [isOpen, isMobile, mobileDrawerModal])
 
   return createPortal(

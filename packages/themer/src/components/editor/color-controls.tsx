@@ -192,9 +192,7 @@ export function ColorControls() {
           description={group.description}
           forceOpen={isSearching}
           headerAction={
-            group.colors.some((color) => isSyncedSidebarKey(color.key)) ? (
-              <SidebarSyncToggle />
-            ) : undefined
+            group.hasSidebarSync ? <SidebarSyncToggle /> : undefined
           }
         >
           {group.colors.map(({ key, label }) => (

@@ -113,10 +113,6 @@ function CycleButton({
   )
 }
 
-/**
- * Preset selector with search, random, and navigation
- * Styled like tweakcn: full-width button, arrow separators, color preview
- */
 export function PresetSelect({
   side = "bottom",
 }: {
@@ -126,9 +122,7 @@ export function PresetSelect({
   const onChange = useEditorStore(selectApplyThemePreset)
   const [open, setOpen] = React.useState(false)
   const [searchValue, setSearchValue] = React.useState("")
-  // Host presets are registered before the first render (ThemerProvider) and
-  // do not change while mounted.
-  const presetIds = React.useMemo(() => getPresetIds(), [])
+  const presetIds = getPresetIds()
   // The colour mode itself, as the mode controls read it: the store's mode
   // follows it one commit later (ThemerProvider).
   const currentMode = useColorMode().mode
@@ -153,10 +147,6 @@ export function PresetSelect({
     const presetId = pickRandomPresetId(filteredPresetIds, value)
     if (presetId) onChange(presetId)
   }
-
-  const themeCount = `${filteredPresetIds.length} ${
-    filteredPresetIds.length === 1 ? "theme" : "themes"
-  }`
 
   return (
     <div
@@ -191,76 +181,19 @@ export function PresetSelect({
           align="start"
           side={side}
         >
-          <Command
-            shouldFilter={false}
-            className="max-h-(--available-height) w-full overflow-hidden"
-          >
-            <CommandInput
-              placeholder="Search themes..."
-              value={searchValue}
-              onValueChange={setSearchValue}
-            />
-            <div className="flex items-center justify-between px-3 py-1.5">
-              <span
-                className="text-sm text-muted-foreground"
-                data-testid="themer-preset-count"
-              >
-                {themeCount}
-              </span>
-              <ActionButton
-                label="Random theme"
-                size="icon-xs"
-                data-testid="themer-preset-random"
-                disabled={filteredPresetIds.length === 0}
-                onClick={handleShuffle}
-              >
-                <Shuffle />
-              </ActionButton>
-            </div>
-            <Separator />
-            <CommandList
-              data-lenis-prevent
-              className="max-h-[min(400px,calc(var(--available-height)-6rem))]"
-            >
-              {filteredPresetIds.length === 0 ? (
-                <CommandEmpty>No theme found.</CommandEmpty>
-              ) : (
-                <CommandGroup heading="Built-in Themes">
-                  {filteredPresetIds.map((presetId) => {
-                    const preset = getPresetMeta(presetId)
-                    if (!preset) return null
-                    return (
-                      <CommandItem
-                        key={presetId}
-                        value={`${presetId} ${preset.label}`}
-                        data-checked={value === presetId}
-                        onSelect={() => {
-                          onChange(presetId)
-                          setSearchValue("")
-                          setOpen(false)
-                        }}
-                        className="flex items-center gap-3 py-2.5"
-                      >
-                        <ThemeColors
-                          colors={getPresetSwatchColors(presetId, currentMode)}
-                        />
-                        <div className="flex min-w-0 flex-1 items-center gap-2">
-                          <span className="truncate text-sm font-medium capitalize">
-                            {preset.label}
-                          </span>
-                          {isPresetNew(preset.createdAt) ? (
-                            <Badge variant="secondary" className="h-4">
-                              New
-                            </Badge>
-                          ) : null}
-                        </div>
-                      </CommandItem>
-                    )
-                  })}
-                </CommandGroup>
-              )}
-            </CommandList>
-          </Command>
+          <PresetPickerContent
+            value={value}
+            currentMode={currentMode}
+            searchValue={searchValue}
+            onSearchValueChange={setSearchValue}
+            filteredPresetIds={filteredPresetIds}
+            onShuffle={handleShuffle}
+            onSelect={(presetId) => {
+              onChange(presetId)
+              setSearchValue("")
+              setOpen(false)
+            }}
+          />
         </PopoverContent>
       </Popover>
 
@@ -269,5 +202,97 @@ export function PresetSelect({
       <Separator orientation="vertical" className="mx-1 h-6.5" />
       <CycleButton direction="next" onClick={() => handleCycle("next")} />
     </div>
+  )
+}
+
+/** Mounted only inside PopoverContent so closed pickers build zero preset rows. */
+function PresetPickerContent({
+  value,
+  currentMode,
+  searchValue,
+  onSearchValueChange,
+  filteredPresetIds,
+  onShuffle,
+  onSelect,
+}: {
+  value: string
+  currentMode: ThemeMode
+  searchValue: string
+  onSearchValueChange: (value: string) => void
+  filteredPresetIds: readonly string[]
+  onShuffle: () => void
+  onSelect: (presetId: string) => void
+}) {
+  const themeCount = `${filteredPresetIds.length} ${
+    filteredPresetIds.length === 1 ? "theme" : "themes"
+  }`
+
+  return (
+    <Command
+      shouldFilter={false}
+      className="max-h-(--available-height) w-full overflow-hidden"
+    >
+      <CommandInput
+        placeholder="Search themes..."
+        value={searchValue}
+        onValueChange={onSearchValueChange}
+      />
+      <div className="flex items-center justify-between px-3 py-1.5">
+        <span
+          className="text-sm text-muted-foreground"
+          data-testid="themer-preset-count"
+        >
+          {themeCount}
+        </span>
+        <ActionButton
+          label="Random theme"
+          size="icon-xs"
+          data-testid="themer-preset-random"
+          disabled={filteredPresetIds.length === 0}
+          onClick={onShuffle}
+        >
+          <Shuffle />
+        </ActionButton>
+      </div>
+      <Separator />
+      <CommandList
+        data-lenis-prevent
+        className="max-h-[min(400px,calc(var(--available-height)-6rem))]"
+      >
+        {filteredPresetIds.length === 0 ? (
+          <CommandEmpty>No theme found.</CommandEmpty>
+        ) : (
+          <CommandGroup heading="Built-in Themes">
+            {filteredPresetIds.map((presetId) => {
+              const preset = getPresetMeta(presetId)
+              if (!preset) return null
+              return (
+                <CommandItem
+                  key={presetId}
+                  value={`${presetId} ${preset.label}`}
+                  data-checked={value === presetId}
+                  onSelect={() => onSelect(presetId)}
+                  className="flex items-center gap-3 py-2.5"
+                >
+                  <ThemeColors
+                    colors={getPresetSwatchColors(presetId, currentMode)}
+                  />
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <span className="truncate text-sm font-medium capitalize">
+                      {preset.label}
+                    </span>
+                    {isPresetNew(preset.createdAt) ? (
+                      <Badge variant="secondary" className="h-4">
+                        New
+                      </Badge>
+                    ) : null}
+                  </div>
+                </CommandItem>
+              )
+            })}
+          </CommandGroup>
+        )}
+      </CommandList>
+    </Command>
   )
 }

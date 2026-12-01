@@ -44,13 +44,16 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
+import { isOneOf } from "../../config/settings"
 import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
 import { startThemedDocument } from "../../utils/apply-theme"
 import { ActionButton } from "../ui/action-button"
 import { readFrameDocument } from "./inspector"
 
-type PreviewViewportSize = "100" | "60" | "30"
+const PREVIEW_VIEWPORT_SIZES = ["100", "60", "30"] as const
+type PreviewViewportSize = (typeof PREVIEW_VIEWPORT_SIZES)[number]
+const isPreviewViewportSize = isOneOf(PREVIEW_VIEWPORT_SIZES)
 
 const LIVE_PREVIEW_VIEWPORTS = [
   { value: "100", label: "Desktop", icon: Monitor },
@@ -262,16 +265,11 @@ export function LivePreview() {
   )
 
   const handleViewportChange = React.useCallback(
-    (value: string[]) => {
-      // Clicking the pressed preset sends an empty value: snap the panel back
-      // to that preset, since a drag may have moved it.
-      const nextValue =
-        (value[0] as PreviewViewportSize | undefined) ?? viewportSize
-
+    (nextValue: PreviewViewportSize) => {
       resizablePanelRef.current?.resize(`${nextValue}%`)
       setViewportSize(nextValue)
     },
-    [viewportSize]
+    []
   )
 
   const handleOpenPreview = React.useCallback(() => {
@@ -283,14 +281,8 @@ export function LivePreview() {
   }, [])
 
   return (
-    <div
-      data-slot="block-viewer"
-      className="group/block-viewer @container isolate flex size-full min-w-0 flex-col overflow-clip rounded-lg border bg-background"
-    >
-      <div
-        data-slot="block-viewer-toolbar"
-        className="h-12 w-full border-b p-2"
-      >
+    <div className="@container isolate flex size-full min-w-0 flex-col overflow-clip rounded-lg border bg-background">
+      <div className="h-12 w-full border-b p-2">
         <div className="flex size-full items-center justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <div aria-hidden className="hidden shrink-0 gap-1.5 sm:flex">
@@ -325,14 +317,24 @@ export function LivePreview() {
             </ActionButton>
           </div>
 
-          <div className="hidden items-center justify-between lg:group-has-data-[slot=block-viewer-display]/block-viewer:flex">
+          <div className="hidden items-center justify-between lg:flex">
             <div className="rounded-lg border bg-background p-0.5">
               <ToggleGroup
                 aria-label="Preview width"
                 size="sm"
                 className="flex gap-0.5"
                 value={[viewportSize]}
-                onValueChange={handleViewportChange}
+                onValueChange={(values) => {
+                  const [next] = values
+                  if (next === undefined) {
+                    // Clicking the active preset snaps the panel back in case a drag moved it.
+                    resizablePanelRef.current?.resize(`${viewportSize}%`)
+                    return
+                  }
+                  if (isPreviewViewportSize(next)) {
+                    handleViewportChange(next)
+                  }
+                }}
               >
                 {LIVE_PREVIEW_VIEWPORTS.map((preview) => {
                   const Icon = preview.icon
@@ -353,10 +355,7 @@ export function LivePreview() {
         </div>
       </div>
 
-      <div
-        data-slot="block-viewer-display"
-        className="size-full min-h-0 overflow-hidden"
-      >
+      <div className="size-full min-h-0 overflow-hidden">
         <ResizablePanelGroup
           orientation="horizontal"
           className="relative isolate z-10 size-full"

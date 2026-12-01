@@ -85,17 +85,6 @@ function getRegistryCommand(
   }
 }
 
-function getActiveCode(
-  activeTab: CodeTab,
-  code: string,
-  configCode: string,
-  layoutCode: string
-) {
-  if (activeTab === "layout.tsx") return layoutCode
-  if (activeTab === "tailwind.config.ts") return configCode
-  return code
-}
-
 export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -133,26 +122,30 @@ function CodePanelDialogBody() {
 
   const [copied, copyCode] = useCopyFeedback()
   const [activeTab, setActiveTab] = React.useState<CodeTab>("index.css")
+  const visibleActiveTab =
+    tailwindVersion === "3" || activeTab !== "tailwind.config.ts"
+      ? activeTab
+      : "index.css"
 
-  const code = React.useMemo(
-    () =>
-      generateThemeCode(
-        themeState,
-        colorFormat,
-        tailwindVersion,
-        getExtraColorKeys()
-      ),
-    [themeState, colorFormat, tailwindVersion]
-  )
-  const configCode = React.useMemo(
-    () =>
-      generateTailwindConfigCode(themeState, colorFormat, getExtraColorKeys()),
-    [themeState, colorFormat]
-  )
-  const layoutCode = React.useMemo(
-    () => generateLayoutCode(themeState),
-    [themeState]
-  )
+  const activeCode = React.useMemo(() => {
+    switch (visibleActiveTab) {
+      case "tailwind.config.ts":
+        return generateTailwindConfigCode(
+          themeState,
+          colorFormat,
+          getExtraColorKeys()
+        )
+      case "layout.tsx":
+        return generateLayoutCode(themeState)
+      case "index.css":
+        return generateThemeCode(
+          themeState,
+          colorFormat,
+          tailwindVersion,
+          getExtraColorKeys()
+        )
+    }
+  }, [visibleActiveTab, themeState, colorFormat, tailwindVersion])
   const colorFormats = COLOR_FORMATS_BY_TAILWIND[tailwindVersion]
 
   // tweakcn's registry serves its own catalogue only, and the published JSON
@@ -162,16 +155,6 @@ function CodePanelDialogBody() {
     isTweakcnPreset(preset) && !hasUnsavedChanges
       ? getRegistryCommand(packageManager, preset)
       : null
-  const visibleActiveTab =
-    tailwindVersion === "3" || activeTab !== "tailwind.config.ts"
-      ? activeTab
-      : "index.css"
-  const activeCode = getActiveCode(
-    visibleActiveTab,
-    code,
-    configCode,
-    layoutCode
-  )
 
   return (
     <>
@@ -273,17 +256,27 @@ function CodePanelDialogBody() {
               </Button>
             </div>
 
-            <CodeTabPanel code={code} language="css" value="index.css" />
+            <CodeTabPanel
+              code={visibleActiveTab === "index.css" ? activeCode : ""}
+              language="css"
+              value="index.css"
+            />
 
             {tailwindVersion === "3" ? (
               <CodeTabPanel
-                code={configCode}
+                code={
+                  visibleActiveTab === "tailwind.config.ts" ? activeCode : ""
+                }
                 language="typescript"
                 value="tailwind.config.ts"
               />
             ) : null}
 
-            <CodeTabPanel code={layoutCode} language="tsx" value="layout.tsx" />
+            <CodeTabPanel
+              code={visibleActiveTab === "layout.tsx" ? activeCode : ""}
+              language="tsx"
+              value="layout.tsx"
+            />
           </Tabs>
         </div>
       </div>

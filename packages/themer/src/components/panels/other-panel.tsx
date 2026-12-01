@@ -1,15 +1,35 @@
 "use client"
 
-import { SPACING_PRESETS } from "../../config/constants"
+import type { CSSProperties } from "react"
+import { RADIUS_PRESETS, SPACING_PRESETS } from "../../config/constants"
 import { ControlSection } from "../editor/control-section"
 import { HSLAdjustments } from "../editor/hsl-adjustments"
 import { PresetSliderControl } from "../editor/preset-slider-control"
-import { RadiusControl } from "../editor/radius-control"
 import { ShadowControl } from "../editor/shadow-control"
 
-/**
- * Other panel - HSL Adjustments + Radius + Spacing + Shadows
- */
+function renderRadiusPreview(radius: string) {
+  return (
+    <div className="grid grid-cols-4 gap-2 pt-2">
+      <div
+        className="h-10 w-full rounded-(length:--preview-radius) bg-primary"
+        style={{ "--preview-radius": radius } as CSSProperties}
+      />
+      <div
+        className="h-10 w-full rounded-(length:--preview-radius) border-2 border-primary"
+        style={{ "--preview-radius": radius } as CSSProperties}
+      />
+      <div
+        className="h-10 w-full rounded-(length:--preview-radius) bg-secondary"
+        style={{ "--preview-radius": `calc(${radius} - 2px)` } as CSSProperties}
+      />
+      <div
+        className="h-10 w-full rounded-(length:--preview-radius) bg-muted"
+        style={{ "--preview-radius": `calc(${radius} + 4px)` } as CSSProperties}
+      />
+    </div>
+  )
+}
+
 export function OtherPanel() {
   return (
     <div>
@@ -26,7 +46,13 @@ export function OtherPanel() {
         title="Border Radius"
         description="Corner rounding"
       >
-        <RadiusControl />
+        <PresetSliderControl
+          styleKey="radius"
+          presets={RADIUS_PRESETS}
+          presetsLabel="Radius presets"
+          sliderLabel="Custom"
+          renderPreview={renderRadiusPreview}
+        />
       </ControlSection>
 
       <ControlSection

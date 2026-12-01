@@ -7,13 +7,12 @@ import type { CSSProperties } from "react"
 import { ActionButton } from "../../ui/action-button"
 import { CopyButton } from "../../ui/copy-button"
 import { focusColor } from "../../../hooks/use-color-focus"
-import type { ThemeMode, ThemeStyles } from "../../../types"
+import type { ThemeModeStyles } from "../../../types"
 import { getColorListGroups } from "../../../utils/color-groups"
 import { Copy, SquarePen } from "lucide-react"
 
 interface ColorPreviewProps {
-  styles: ThemeStyles
-  currentMode: ThemeMode
+  styles: ThemeModeStyles
 }
 
 function ColorPreviewItem({
@@ -63,20 +62,14 @@ function ColorPreviewItem({
   )
 }
 
-const ColorPreview = ({ styles, currentMode }: ColorPreviewProps) => {
-  if (!styles || !styles[currentMode]) {
-    return null
-  }
-
-  const modeStyles = styles[currentMode]
-
+const ColorPreview = ({ styles }: ColorPreviewProps) => {
   return (
     <div className="@container grid grid-cols-1 gap-4 md:gap-8">
       {getColorListGroups().map((group) => {
         // An unset host extra shows the host's CSS value, which this tab
         // does not read, so only colours with a theme value are listed.
         const colors = group.colors.flatMap(({ key, label }) => {
-          const value = modeStyles[key]
+          const value = styles[key]
           return value ? [{ key, label, value }] : []
         })
         if (colors.length === 0) return null

@@ -3,7 +3,7 @@
 
 import type { PersistStorage, StorageValue } from "zustand/middleware"
 import { shallow } from "zustand/shallow"
-import { isProduction } from "../utils/is-production"
+import { warnLocalStorageOnce } from "../utils/storage"
 
 /**
  * The `migrate` of a persisted store. zustand calls it only for an entry
@@ -20,23 +20,9 @@ export function dropOtherVersion<PersistedState>(): PersistedState {
   return undefined as PersistedState
 }
 
-let warned = false
-
-// A full (QuotaExceededError) or blocked (SecurityError) localStorage must
-// never reach the store action that triggered the write: the edit still
-// applies, it just isn't saved. One warning per page, in development only.
-function warnOnce(error: unknown): void {
-  if (warned || isProduction()) return
-  warned = true
-  console.warn(
-    "[themercn] localStorage is unavailable, so Themer changes are not saved.",
-    error
-  )
-}
-
 /**
  * The `storage` of a persisted store: localStorage as JSON, with every
- * access guarded (see warnOnce) and a write skipped when the persisted slice
+ * access guarded (see warnLocalStorageOnce) and a write skipped when the persisted slice
  * is shallow-equal to the last one written to that key, so a change to state
  * that doesn't persist (undo history) serialises nothing.
  *
@@ -57,7 +43,7 @@ export function guardedLocalStorage<
       try {
         raw = localStorage.getItem(name)
       } catch (error) {
-        warnOnce(error)
+        warnLocalStorageOnce(error)
         return null
       }
       if (raw === null) return null
@@ -82,7 +68,7 @@ export function guardedLocalStorage<
         lastWrites.set(name, value)
       } catch (error) {
         lastWrites.delete(name)
-        warnOnce(error)
+        warnLocalStorageOnce(error)
       }
     },
     removeItem: (name) => {
@@ -90,7 +76,7 @@ export function guardedLocalStorage<
       try {
         localStorage.removeItem(name)
       } catch (error) {
-        warnOnce(error)
+        warnLocalStorageOnce(error)
       }
     },
   }

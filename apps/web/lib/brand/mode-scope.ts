@@ -8,7 +8,7 @@
 // app/globals.css. mode-scope.test.ts pins the colour-token rule against the
 // Preset's keys.
 
-export type TokenMap = Record<string, string | undefined>
+type TokenMap = Record<string, string | undefined>
 
 const NON_COLOUR = /^(radius|spacing|letter-spacing|font-|shadow-|tracking-)/
 

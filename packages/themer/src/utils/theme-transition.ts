@@ -42,8 +42,7 @@ const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)"
 // attribute, so a quick second toggle keeps its own origin.
 let activeToken = 0
 
-/** Origin as a percentage of the viewport; the centre when unknown. */
-export function transitionOriginPercent(
+function transitionOriginPercent(
   origin: TransitionOrigin | undefined,
   viewport: { innerWidth: number; innerHeight: number }
 ): { x: string; y: string } {

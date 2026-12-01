@@ -220,8 +220,6 @@ type CssRuleLike = {
   name?: string
 }
 
-/** A Tailwind variant class on a shadow size, e.g. `hover:shadow-md`. */
-const VARIANT_SHADOW_CLASS = /:(shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl))?)$/
 /**
  * A class in a selector as the CSSOM serializes it: `\:`-style escapes, and
  * a hex escape for a leading digit (`2xl:shadow-md` is `.\32 xl\:shadow-md`).
@@ -241,8 +239,10 @@ function unescapeClass(escaped: string): string {
 function variantShadowSize(selectorText: string): string | null {
   let size: string | null = null
   for (const [, escaped = ""] of selectorText.matchAll(SELECTOR_CLASS)) {
-    const found = VARIANT_SHADOW_CLASS.exec(unescapeClass(escaped))?.[1]
-    if (!found) continue
+    const unescaped = unescapeClass(escaped)
+    const colon = unescaped.lastIndexOf(":")
+    const found = colon >= 0 ? unescaped.slice(colon + 1) : ""
+    if (!SHADOW_VARIABLE_SET.has(found)) continue
     if (size !== null && size !== found) return null
     size = found
   }

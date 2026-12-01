@@ -167,7 +167,6 @@ describe("useInspector", () => {
   it("lets the fallback fullscreen survive the Esc that closes a pinned card", async () => {
     let fullscreen = true
     const unsubscribe = subscribeFullscreen(
-      document as never,
       () => fullscreen,
       (next) => {
         fullscreen = next

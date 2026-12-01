@@ -35,10 +35,7 @@ const MAX_FOCUS_FRAMES = 20
  * function; it only removes the entry if it still points at this element
  * (a remount may already have replaced it).
  */
-export function registerColorElement(
-  name: string,
-  element: HTMLElement
-): () => void {
+function registerColorElement(name: string, element: HTMLElement): () => void {
   colorRegistry.set(name, element)
   return () => {
     if (colorRegistry.get(name) === element) colorRegistry.delete(name)

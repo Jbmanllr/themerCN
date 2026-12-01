@@ -17,7 +17,7 @@ export interface ParsedShortcut {
 }
 
 /** The parts of a KeyboardEvent the matcher reads. */
-export interface ShortcutKeyEvent {
+interface ShortcutKeyEvent {
   key: string
   code?: string
   ctrlKey: boolean
@@ -133,7 +133,7 @@ export function resolveToggleShortcut(
  * duplicates removed. Equal shortcuts give equal strings whatever array
  * identity or modifier order the caller used.
  */
-export function shortcutSignature(
+function shortcutSignature(
   key: string,
   modifiers: readonly KeyModifier[] = EMPTY_MODIFIERS
 ): string {
@@ -183,11 +183,11 @@ export function eventToShortcutString(
   event: Pick<
     KeyboardEvent,
     "key" | "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey"
-  >,
-  isMac: boolean = detectMac()
+  >
 ): string | null {
   if (isModifierOnlyKey(event.key)) return null
 
+  const isMac = detectMac()
   const modifiers: KeyModifier[] = []
   if (event.ctrlKey || (isMac && event.metaKey)) {
     modifiers.push("ctrl")

@@ -10,7 +10,6 @@ import {
   THEME_TRANSITION_ATTRIBUTE,
   THEME_TRANSITION_X,
   THEME_TRANSITION_Y,
-  transitionOriginPercent,
 } from "./theme-transition"
 
 function stubTransitionDom({
@@ -157,15 +156,15 @@ describe("runThemeTransition", () => {
       document.documentElement.hasAttribute(THEME_TRANSITION_ATTRIBUTE)
     ).toBe(false)
   })
-})
 
-describe("transitionOriginPercent", () => {
   it("clamps points outside the viewport", () => {
+    stubTransitionDom()
+    runThemeTransition(() => {}, { x: -20, y: 900 })
     expect(
-      transitionOriginPercent(
-        { x: -20, y: 900 },
-        { innerWidth: 400, innerHeight: 300 }
-      )
-    ).toEqual({ x: "0%", y: "100%" })
+      document.documentElement.style.getPropertyValue(THEME_TRANSITION_X)
+    ).toBe("0%")
+    expect(
+      document.documentElement.style.getPropertyValue(THEME_TRANSITION_Y)
+    ).toBe("100%")
   })
 })

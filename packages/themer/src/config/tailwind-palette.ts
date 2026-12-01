@@ -9,7 +9,7 @@
 // Contract: `tailwindColors` holds the 22 shaded families (11 shades each);
 // `tailwindPalette` adds the single-value `white`, `black` and `transparent`
 // for the picker's list, which color-selector-popover.tsx reads through
-// getTailwindPaletteEntries and tailwindPaletteFamilies.
+// tailwindPaletteEntries and tailwindPaletteFamilies.
 
 /**
  * Tailwind CSS v4.3 color palette, OKLCH: the values of tailwindcss's

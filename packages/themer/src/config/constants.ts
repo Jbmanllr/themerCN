@@ -123,7 +123,6 @@ export const THEMER_STYLE_ATTRIBUTE = "data-themer-style"
 export const WCAG_CONTRAST = {
   AA_LARGE: 3,
   AA_NORMAL: 4.5,
-  AAA_LARGE: 4.5,
   AAA_NORMAL: 7,
 } as const
 

@@ -68,38 +68,38 @@ export function generateThemeScript({
   // Embedded comments stay outside the template literal so dist/next.js and
   // inline <script> tags stay well within check-entries' byte budget.
   return `
-    var genericFontNames = ${JSON.stringify([...GENERIC_FONT_FAMILIES])};
-    var localFontNames = ${JSON.stringify(LOCAL_FONT_FAMILY_NAMES)};
-    var safeKeyPattern = /^[a-zA-Z0-9-]+$/;
-    var unsafeValuePattern = /[{};<>\\\\\\r\\n\\f]|\\/\\*|\\*\\//;
-
-    function extractFontFamily(fontFamilyValue) {
-      if (!fontFamilyValue) return null;
-      var firstFont = fontFamilyValue.split(",")[0].trim();
-      if (firstFont.indexOf("var(") === 0) return null;
-      var cleanFont = firstFont.replace(/['"]/g, "").trim();
-      if (!cleanFont) return null;
-      if (genericFontNames.indexOf(cleanFont.toLowerCase()) !== -1) return null;
-      if (localFontNames.indexOf(cleanFont.toLowerCase()) !== -1) return null;
-      return cleanFont;
-    }
-
-    function loadGoogleFont(family) {
-      var familyParam = ${JSON.stringify(`${GOOGLE_FONTS_CSS_URL}?family=`)} + encodeURIComponent(family);
-      var href = familyParam + ":wght@" + ${JSON.stringify(DEFAULT_FONT_WEIGHTS.join(";"))} + "&display=swap";
-      var fallbackHref = familyParam + "&display=swap";
-      if (document.querySelector('link[href="' + href + '"]')) return;
-      var link = document.createElement("link");
-      link.setAttribute("rel", "stylesheet");
-      link.setAttribute("href", href);
-      link.setAttribute(${JSON.stringify(HEAD_FONT_LINK_ATTRIBUTE)}, family);
-      link.addEventListener("error", function() {
-        link.setAttribute("href", fallbackHref);
-      }, { once: true });
-      document.head.appendChild(link);
-    }
-
     (function() {
+      var genericFontNames = ${JSON.stringify([...GENERIC_FONT_FAMILIES])};
+      var localFontNames = ${JSON.stringify(LOCAL_FONT_FAMILY_NAMES)};
+      var safeKeyPattern = /^[a-zA-Z0-9-]+$/;
+      var unsafeValuePattern = /[{};<>\\\\\\r\\n\\f]|\\/\\*|\\*\\//;
+
+      function extractFontFamily(fontFamilyValue) {
+        if (!fontFamilyValue) return null;
+        var firstFont = fontFamilyValue.split(",")[0].trim();
+        if (firstFont.indexOf("var(") === 0) return null;
+        var cleanFont = firstFont.replace(/['"]/g, "").trim();
+        if (!cleanFont) return null;
+        if (genericFontNames.indexOf(cleanFont.toLowerCase()) !== -1) return null;
+        if (localFontNames.indexOf(cleanFont.toLowerCase()) !== -1) return null;
+        return cleanFont;
+      }
+
+      function loadGoogleFont(family) {
+        var familyParam = ${JSON.stringify(`${GOOGLE_FONTS_CSS_URL}?family=`)} + encodeURIComponent(family);
+        var href = familyParam + ":wght@" + ${JSON.stringify(DEFAULT_FONT_WEIGHTS.join(";"))} + "&display=swap";
+        var fallbackHref = familyParam + "&display=swap";
+        if (document.querySelector('link[href="' + href + '"]')) return;
+        var link = document.createElement("link");
+        link.setAttribute("rel", "stylesheet");
+        link.setAttribute("href", href);
+        link.setAttribute(${JSON.stringify(HEAD_FONT_LINK_ATTRIBUTE)}, family);
+        link.addEventListener("error", function() {
+          link.setAttribute("href", fallbackHref);
+        }, { once: true });
+        document.head.appendChild(link);
+      }
+
       var storageKey = ${JSON.stringify(storageKeys.editor)};
       var preferencesStorageKey = ${JSON.stringify(storageKeys.preferences)};
       var colorModeStorageKey = ${JSON.stringify(storageKeys.colorMode)};

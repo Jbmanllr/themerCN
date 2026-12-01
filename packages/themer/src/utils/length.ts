@@ -7,14 +7,9 @@
 
 type LengthUnit = "px" | "rem" | "em"
 
-/**
- * Root font size the editor assumes when converting px to rem/em, for a
- * control (parseLength) and for imported CSS (parse-css.ts) alike.
- */
-export const ROOT_FONT_SIZE_PX = 16
+const ROOT_FONT_SIZE_PX = 16
 
-/** A number with an optional px, rem or em unit: the lengths the editor reads. */
-export const LENGTH_PATTERN = /^(-?(?:\d+\.?\d*|\.\d+))(px|rem|em)?$/i
+const LENGTH_PATTERN = /^(-?(?:\d+\.?\d*|\.\d+))(px|rem|em)?$/i
 
 export function formatCssNumber(value: number, decimals = 4): string {
   const normalized = Object.is(value, -0) ? 0 : value

@@ -15,7 +15,6 @@ import {
   matchesShortcut,
   parseShortcut,
   resolveToggleShortcut,
-  shortcutSignature,
 } from "../utils/shortcuts"
 import { useKeyboardShortcut } from "./use-keyboard-shortcut"
 
@@ -152,12 +151,6 @@ describe("shortcut matching", () => {
     target: null,
   }
 
-  it("gives equal signatures for equal shortcuts", () => {
-    expect(shortcutSignature("T", ["shift", "ctrl"])).toBe(
-      shortcutSignature("t", ["ctrl", "shift"])
-    )
-  })
-
   it("ignores typing targets", () => {
     for (const target of [
       { tagName: "INPUT" },
@@ -199,12 +192,14 @@ describe("shortcut matching", () => {
 
   it("round-trips Option+<letter>, Shift+<digit>, and Ctrl+Space between recording and matching", () => {
     // macOS Option+K produces key "˚" with code "KeyK"
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel")
     const optionK = { ...base, key: "˚", code: "KeyK", altKey: true }
-    const recordedOptionK = eventToShortcutString(optionK, true)
+    const recordedOptionK = eventToShortcutString(optionK)
     expect(recordedOptionK).toBe("alt+k")
     expect(matchesShortcut(optionK, parsed(recordedOptionK!), true)).toBe(true)
 
     // Ctrl+Shift+1 produces key "!" with code "Digit1"
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64")
     const shiftDigit = {
       ...base,
       key: "!",
@@ -212,7 +207,7 @@ describe("shortcut matching", () => {
       ctrlKey: true,
       shiftKey: true,
     }
-    const recordedShiftDigit = eventToShortcutString(shiftDigit, false)
+    const recordedShiftDigit = eventToShortcutString(shiftDigit)
     expect(recordedShiftDigit).toBe("ctrl+shift+1")
     expect(
       matchesShortcut(shiftDigit, parsed(recordedShiftDigit!), false)
@@ -220,7 +215,7 @@ describe("shortcut matching", () => {
 
     // Ctrl+Space normalizes to "ctrl+space", formats as readable "Space", and rejects raw whitespace
     const ctrlSpace = { ...base, key: " ", code: "Space", ctrlKey: true }
-    const recordedSpace = eventToShortcutString(ctrlSpace, false)
+    const recordedSpace = eventToShortcutString(ctrlSpace)
     expect(recordedSpace).toBe("ctrl+space")
     expect(isValidToggleShortcut("ctrl+space")).toBe(true)
     expect(isValidToggleShortcut("ctrl+ ")).toBe(false)
@@ -249,9 +244,7 @@ describe("the default toggle shortcut", () => {
 
   it("is not browser-reserved and uses no Option or Alt", () => {
     const toggle = parsed(SHORTCUTS.toggle)
-    expect(RESERVED).not.toContain(
-      shortcutSignature(toggle.key, toggle.modifiers)
-    )
+    expect(RESERVED).not.toContain(SHORTCUTS.toggle.toLowerCase())
     expect(toggle.modifiers).not.toContain("alt")
     expect(toggle.modifiers.length).toBeGreaterThan(0)
   })

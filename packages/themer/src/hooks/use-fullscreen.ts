@@ -27,7 +27,7 @@ export function useFullscreenSync(enabled: boolean): void {
 
   useEffect(() => {
     if (!enabled) return undefined
-    return subscribeFullscreen(document, getFullscreen, setFullscreen)
+    return subscribeFullscreen(getFullscreen, setFullscreen)
   }, [enabled])
 
   // The flag dropped (toggle, close, Esc in the fallback): leave native
@@ -38,8 +38,8 @@ export function useFullscreenSync(enabled: boolean): void {
   useEffect(() => {
     if (previous.current === active) return undefined
     previous.current = active
-    if (!active && isNativeFullscreen(document)) {
-      void exitFullscreen(document, setFullscreen)
+    if (!active && isNativeFullscreen()) {
+      void exitFullscreen(setFullscreen)
     }
     const frame = window.requestAnimationFrame(() => {
       window.dispatchEvent(new Event("resize"))

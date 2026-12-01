@@ -77,9 +77,8 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
     // Runs inside the click handler, so the browser sees the user gesture
     // that requestFullscreen needs.
     toggleFullscreen: () => {
-      if (typeof document === "undefined") return
-      if (get().fullscreenPreview) void exitFullscreen(document, setFullscreen)
-      else void enterFullscreen(document, setFullscreen)
+      if (get().fullscreenPreview) void exitFullscreen(setFullscreen)
+      else void enterFullscreen(setFullscreen)
     },
     openDialog: (dialog) => set({ dialog }),
     closeDialog: () => set({ dialog: null }),

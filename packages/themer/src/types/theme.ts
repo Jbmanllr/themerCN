@@ -92,11 +92,7 @@ export type ThemeShadowKey = (typeof SHADOW_INPUT_KEYS)[number]
  * Radius, spacing and letter spacing: the spacing family's one source.
  * `spacing` is the only optional key of ThemeStyleProps.
  */
-export const THEME_SPACING_KEYS = [
-  "radius",
-  "spacing",
-  "letter-spacing",
-] as const
+const THEME_SPACING_KEYS = ["radius", "spacing", "letter-spacing"] as const
 
 export type ThemeSpacingKey = (typeof THEME_SPACING_KEYS)[number]
 

@@ -1,10 +1,14 @@
 // Proves the WCAG levels the contrast checker reports: AAA 7, AA 4.5 and AA
-// Large 3 for normal text (AA Large fails there), large text rated on its own
-// 3 and 4.5 thresholds, no level the criteria do not define, the sidebar pairs
-// carrying their group, and a pair with a missing token skipped.
+// Large 3 for normal text (AA Large fails there), sidebar pairs carrying
+// their group, pairs with missing tokens skipped, and unparseable colours
+// rated as black with a development-only warning.
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { checkThemeContrast, checkWCAGCompliance } from "./contrast-checker"
+import { checkThemeContrast } from "./contrast-checker"
+
+function rate(foreground: string, background: string) {
+  return checkThemeContrast({ foreground, background })[0]!
+}
 
 describe("checkThemeContrast", () => {
   const styles = {
@@ -38,38 +42,17 @@ describe("checkThemeContrast", () => {
     expect(results[0]).toMatchObject({ level: "AAA", passes: true })
     expect(results[0]?.group).toBeUndefined()
   })
-})
 
-describe("checkWCAGCompliance levels", () => {
   it("keeps AAA 7, AA 4.5 and AA Large 3, with AA Large failing normal text", () => {
-    expect(checkWCAGCompliance("#000", "#fff").level).toBe("AAA")
+    expect(rate("#000", "#fff")).toMatchObject({ level: "AAA", passes: true })
     // #767676 on white is ~4.54:1.
-    expect(checkWCAGCompliance("#767676", "#fff")).toMatchObject({
-      level: "AA",
-      passes: true,
-    })
+    expect(rate("#767676", "#fff")).toMatchObject({ level: "AA", passes: true })
     // #949494 on white is ~3.03:1.
-    expect(checkWCAGCompliance("#949494", "#fff")).toMatchObject({
+    expect(rate("#949494", "#fff")).toMatchObject({
       level: "AA Large",
       passes: false,
     })
-    expect(checkWCAGCompliance("#eeeeee", "#fff").level).toBe("Fail")
-  })
-
-  // WCAG 1.4.3 has no "A" level: large text needs 3:1 for AA and 4.5:1 for AAA,
-  // and the labels for text below those ratios must not claim a level.
-  it("rates large text against its own 3 and 4.5 thresholds", () => {
-    // #949494 on white is ~3.03:1: too little for normal text, AA for large.
-    expect(checkWCAGCompliance("#949494", "#fff", true)).toMatchObject({
-      level: "AA",
-      passes: true,
-    })
-    // #767676 on white is ~4.54:1: AA for normal text, AAA for large.
-    expect(checkWCAGCompliance("#767676", "#fff", true)).toMatchObject({
-      level: "AAA",
-      passes: true,
-    })
-    expect(checkWCAGCompliance("#bbbbbb", "#fff", true)).toMatchObject({
+    expect(rate("#eeeeee", "#fff")).toMatchObject({
       level: "Fail",
       passes: false,
     })
@@ -85,11 +68,11 @@ describe("a colour culori cannot parse", () => {
   it("counts as black, with a warning in development only", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
 
-    expect(checkWCAGCompliance("var(--brand)", "#fff").ratio).toBeCloseTo(21)
+    expect(rate("var(--brand)", "#fff").ratio).toBeCloseTo(21)
     expect(warn).toHaveBeenCalledTimes(1)
 
     vi.stubEnv("NODE_ENV", "production")
-    expect(checkWCAGCompliance("var(--brand)", "#fff").ratio).toBeCloseTo(21)
+    expect(rate("var(--brand)", "#fff").ratio).toBeCloseTo(21)
     expect(warn).toHaveBeenCalledTimes(1)
   })
 })

@@ -20,33 +20,35 @@ export function QuantityStepper({
 }) {
   const suffix = of ? ` of ${of}` : ""
   return (
-    <ButtonGroup className="rounded-full border">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label={`Decrease quantity${suffix}`}
-        disabled={value <= 1}
-        onClick={() => onChange(value - 1)}
-      >
-        <MinusIcon aria-hidden />
-      </Button>
-      <output
-        aria-label={`Quantity${suffix}`}
-        aria-live="polite"
-        className="flex w-8 items-center justify-center text-sm font-medium tabular-nums"
-      >
-        {value}
-      </output>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label={`Increase quantity${suffix}`}
-        onClick={() => onChange(value + 1)}
-      >
-        <PlusIcon aria-hidden />
-      </Button>
-    </ButtonGroup>
+    <div className="inline-flex rounded-full border">
+      <ButtonGroup>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={`Decrease quantity${suffix}`}
+          disabled={value <= 1}
+          onClick={() => onChange(value - 1)}
+        >
+          <MinusIcon aria-hidden />
+        </Button>
+        <output
+          aria-label={`Quantity${suffix}`}
+          aria-live="polite"
+          className="flex w-8 items-center justify-center text-sm font-medium tabular-nums"
+        >
+          {value}
+        </output>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={`Increase quantity${suffix}`}
+          onClick={() => onChange(value + 1)}
+        >
+          <PlusIcon aria-hidden />
+        </Button>
+      </ButtonGroup>
+    </div>
   )
 }

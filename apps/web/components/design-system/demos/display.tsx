@@ -148,8 +148,8 @@ export function BadgeDemo() {
           <TruckIcon data-icon="inline-start" />
           Ships Tuesday
         </Badge>
-        <Badge variant="secondary" className="tabular-nums">
-          12
+        <Badge variant="secondary">
+          <span className="tabular-nums">12</span>
         </Badge>
       </State>
     </>
@@ -452,20 +452,22 @@ export function CodeBlockDemo() {
 export function EmptyDemo() {
   return (
     <State label="Nothing yet, with an action" className="grid">
-      <Empty className="border border-dashed">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <ShoppingBagIcon />
-          </EmptyMedia>
-          <EmptyTitle>Your bag is empty</EmptyTitle>
-          <EmptyDescription>
-            Pick a coffee and it will wait here until you check out.
-          </EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button size="sm">Browse the shop</Button>
-        </EmptyContent>
-      </Empty>
+      <div className="rounded-2xl border border-dashed">
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <ShoppingBagIcon />
+            </EmptyMedia>
+            <EmptyTitle>Your bag is empty</EmptyTitle>
+            <EmptyDescription>
+              Pick a coffee and it will wait here until you check out.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button size="sm">Browse the shop</Button>
+          </EmptyContent>
+        </Empty>
+      </div>
     </State>
   )
 }
@@ -519,10 +521,12 @@ export function CollapsibleDemo() {
                 <ChevronsUpDownIcon />
               </CollapsibleTrigger>
             </div>
-            <CollapsibleContent className="grid gap-1 text-sm text-muted-foreground">
-              <span>Ethiopia Guji</span>
-              <span>Colombia Huila</span>
-              <span>House blend</span>
+            <CollapsibleContent>
+              <div className="grid gap-1 text-sm text-muted-foreground">
+                <span>Ethiopia Guji</span>
+                <span>Colombia Huila</span>
+                <span>House blend</span>
+              </div>
             </CollapsibleContent>
           </Collapsible>
         </State>

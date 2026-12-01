@@ -224,8 +224,12 @@ export function HoverCardDemo() {
     <State label="Hover or focus the link">
       <HoverCard>
         <HoverCardTrigger
-          href="#"
-          className="text-sm font-medium underline underline-offset-4"
+          render={
+            <a
+              href="#"
+              className="text-sm font-medium underline underline-offset-4"
+            />
+          }
         >
           Ethiopia Guji
         </HoverCardTrigger>
@@ -299,8 +303,10 @@ export function ContextMenuDemo() {
   return (
     <State label="Right-click the area" className="grid">
       <ContextMenu>
-        <ContextMenuTrigger className="grid h-28 place-items-center rounded-2xl border border-dashed text-sm text-muted-foreground">
-          Right-click this bag
+        <ContextMenuTrigger>
+          <div className="grid h-28 place-items-center rounded-2xl border border-dashed text-sm text-muted-foreground">
+            Right-click this bag
+          </div>
         </ContextMenuTrigger>
         <ContextMenuContent className="w-52">
           <ContextMenuItem>
@@ -325,34 +331,36 @@ export function ContextMenuDemo() {
 export function CommandDemo() {
   return (
     <State label="Inline, with groups and shortcuts" className="grid">
-      <Command className="rounded-2xl border">
-        <CommandInput placeholder="Search the shop" />
-        <CommandList>
-          <CommandEmpty>Nothing matches.</CommandEmpty>
-          <CommandGroup heading="Coffee">
-            <CommandItem>
-              <CoffeeIcon />
-              Ethiopia Guji
-            </CommandItem>
-            <CommandItem>
-              <CoffeeIcon />
-              Colombia Huila
-            </CommandItem>
-          </CommandGroup>
-          <CommandSeparator />
-          <CommandGroup heading="Account">
-            <CommandItem>
-              <PackageIcon />
-              Orders
-              <CommandShortcut>⌘O</CommandShortcut>
-            </CommandItem>
-            <CommandItem disabled>
-              <SettingsIcon />
-              Settings
-            </CommandItem>
-          </CommandGroup>
-        </CommandList>
-      </Command>
+      <div className="overflow-hidden rounded-2xl border">
+        <Command>
+          <CommandInput placeholder="Search the shop" />
+          <CommandList>
+            <CommandEmpty>Nothing matches.</CommandEmpty>
+            <CommandGroup heading="Coffee">
+              <CommandItem>
+                <CoffeeIcon />
+                Ethiopia Guji
+              </CommandItem>
+              <CommandItem>
+                <CoffeeIcon />
+                Colombia Huila
+              </CommandItem>
+            </CommandGroup>
+            <CommandSeparator />
+            <CommandGroup heading="Account">
+              <CommandItem>
+                <PackageIcon />
+                Orders
+                <CommandShortcut>⌘O</CommandShortcut>
+              </CommandItem>
+              <CommandItem disabled>
+                <SettingsIcon />
+                Settings
+              </CommandItem>
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </div>
     </State>
   )
 }

@@ -323,12 +323,122 @@ describe("linting", () => {
         (m) => m.config
       ),
       import("../packages/eslint-config/next.js").then((m) => m.nextJsConfig),
+      import("../packages/eslint-config/shadcn.js").then((m) => m.shadcnLint()),
     ])
     const plugins = configs
       .flat()
       .flatMap((block) => Object.keys(block.plugins ?? {}))
     expect(plugins.filter((name) => /only-?warn/i.test(name))).toEqual([])
   })
+
+  // @shadcn/lint is actively wired into every workspace that consumes
+  // @workspace/ui (packages/themer, apps/web, apps/vite), while vendored
+  // packages/ui and themer's vendored preview examples remain exempt.
+  const SHADCN_RULES = [
+    "shadcn/no-arbitrary-values",
+    "shadcn/no-inline-styles",
+    "shadcn/no-raw-colors",
+    "shadcn/no-restyle",
+    "shadcn/no-unknown-classes",
+    "shadcn/require-static-classes",
+  ] as const
+
+  const BAD_SHADCN_PROBE = [
+    'import { Button } from "@workspace/ui/components/button"',
+    "export function Probe({ color }: { color: string }) {",
+    "  return (",
+    '    <div style={{ color: "red" }} className="bg-pink-500 p-[13px] flex-cols">',
+    "      <Button className={`bg-${color} p-4`}>Click</Button>",
+    "    </div>",
+    "  )",
+    "}",
+    "",
+  ].join("\n")
+
+  const CLEAN_SHADCN_PROBE = [
+    'import { Button } from "@workspace/ui/components/button"',
+    "export function CleanProbe() {",
+    "  return (",
+    '    <div className="bg-primary text-muted-foreground p-4">',
+    '      <Button variant="outline" className="mt-4">',
+    "        Save",
+    "      </Button>",
+    "    </div>",
+    "  )",
+    "}",
+    "",
+  ].join("\n")
+
+  const lintShadcnMessages = async (
+    workspace: string,
+    file: string,
+    code: string
+  ) => {
+    const cwd = fileURLToPath(new URL(`../${workspace}/`, import.meta.url))
+    const [result] = await new ESLint({ cwd }).lintText(code, {
+      filePath: join(cwd, file),
+    })
+    return (result?.messages ?? []).filter((message) =>
+      message.ruleId?.startsWith("shadcn/")
+    )
+  }
+
+  it.each([
+    ["packages/themer", "src/components/shadcn-probe.tsx"],
+    ["apps/web", "components/shadcn-probe.tsx"],
+    ["apps/vite", "src/shadcn-probe.tsx"],
+  ])(
+    "%s actively enforces all six @shadcn/lint rules as errors",
+    async (workspace, file) => {
+      const bad = await lintShadcnMessages(workspace, file, BAD_SHADCN_PROBE)
+      expect(bad.every((message) => message.severity === 2)).toBe(true)
+      expect([...new Set(bad.map((message) => message.ruleId))].sort()).toEqual(
+        [...SHADCN_RULES]
+      )
+
+      const clean = await lintShadcnMessages(
+        workspace,
+        file,
+        CLEAN_SHADCN_PROBE
+      )
+      expect(clean).toEqual([])
+    },
+    30_000
+  )
+
+  it.each([
+    ["packages/themer", "src/components/shadcn-token-probe.tsx"],
+    ["apps/web", "components/shadcn-token-probe.tsx"],
+  ])(
+    "%s catches undeclared theme colour tokens via @shadcn/lint",
+    async (workspace, file) => {
+      const messages = await lintShadcnMessages(
+        workspace,
+        file,
+        'export const Probe = () => <div className="text-destructive-foreground" />\n'
+      )
+      expect(messages.map((message) => message.ruleId)).toContain(
+        "shadcn/no-raw-colors"
+      )
+    },
+    30_000
+  )
+
+  it.each([
+    ["packages/ui", "src/components/shadcn-probe.tsx"],
+    ["packages/themer", "src/components/preview/examples/shadcn-probe.tsx"],
+  ])(
+    "%s keeps vendored shadcn sources exempt from @shadcn/lint",
+    async (workspace, file) => {
+      const messages = await lintShadcnMessages(
+        workspace,
+        file,
+        BAD_SHADCN_PROBE
+      )
+      expect(messages).toEqual([])
+    },
+    30_000
+  )
 })
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url))

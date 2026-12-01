@@ -151,7 +151,7 @@ export function ProgressDemo() {
 export function SkeletonDemo() {
   return (
     <State label="A product card loading">
-      <Skeleton className="size-14 rounded-2xl" />
+      <Skeleton className="size-14" />
       <div className="grid flex-1 gap-2">
         <Skeleton className="h-4 w-3/4" />
         <Skeleton className="h-4 w-1/2" />
@@ -167,7 +167,9 @@ export function SpinnerDemo() {
         <Spinner className="size-3" />
         <Spinner />
         <Spinner className="size-6" />
-        <Spinner className="size-6 text-primary" />
+        <span className="inline-flex text-primary">
+          <Spinner className="size-6" />
+        </span>
       </State>
       <State label="In a button">
         <Button disabled>

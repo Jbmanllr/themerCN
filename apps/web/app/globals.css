@@ -9,6 +9,16 @@
   --font-heading: var(--font-heading);
   --font-serif: var(--font-serif);
   --font-mono: var(--font-mono);
+  --leading-display: 1.02;
+  --leading-heading: 1.08;
+}
+
+@utility animate-delay-150 {
+  animation-delay: 150ms;
+}
+
+@utility animate-delay-300 {
+  animation-delay: 300ms;
 }
 
 /* The design-system specimens pin a mode on part of the page with

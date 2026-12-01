@@ -107,7 +107,7 @@ function SidebarSyncToggle() {
             pressed={enabled}
             onPressedChange={setEnabled}
             aria-label="Sync sidebar colors"
-            className="gap-1 text-[11px] tracking-wider uppercase"
+            className="text-2xs gap-1 tracking-wider uppercase"
           />
         }
       >

@@ -48,7 +48,7 @@ export default async function PostPage({ params }: PageProps<"/blog/[slug]">) {
             ) : null}
             <h1
               id="post-title"
-              className="font-heading text-4xl leading-[1.08] text-balance sm:text-5xl"
+              className="leading-heading font-heading text-4xl text-balance sm:text-5xl"
             >
               {post.title}
             </h1>

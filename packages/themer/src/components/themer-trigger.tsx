@@ -18,10 +18,7 @@ import {
   useTriggerCorner,
 } from "../hooks/use-themer-settings"
 import { Z_INDEX } from "../config/constants"
-import {
-  TRIGGER_CORNER_CLASSES,
-  getTriggerVisibilityClasses,
-} from "../config/settings"
+import { getTriggerVisibilityTransitions } from "../config/settings"
 import { ActionButton } from "./ui/action-button"
 
 /**
@@ -44,6 +41,7 @@ export function ThemerTrigger() {
     return null
   }
 
+  const visibility = getTriggerVisibilityTransitions(triggerBreakpoints)
   return (
     <ActionButton
       label="Open Themer"
@@ -61,8 +59,22 @@ export function ThemerTrigger() {
         "fixed rounded-full shadow-lg",
         "bg-background/80 backdrop-blur-sm",
         "transition-transform hover:scale-105",
-        TRIGGER_CORNER_CLASSES[triggerCorner],
-        getTriggerVisibilityClasses(triggerBreakpoints)
+        triggerCorner === "top-left" && "top-4 left-4",
+        triggerCorner === "top-right" && "top-4 right-4",
+        triggerCorner === "bottom-left" && "bottom-4 left-4",
+        triggerCorner === "bottom-right" && "right-4 bottom-4",
+        visibility.xs === "show" && "inline-flex",
+        visibility.xs === "hide" && "hidden",
+        visibility.sm === "show" && "sm:inline-flex",
+        visibility.sm === "hide" && "sm:hidden",
+        visibility.md === "show" && "md:inline-flex",
+        visibility.md === "hide" && "md:hidden",
+        visibility.lg === "show" && "lg:inline-flex",
+        visibility.lg === "hide" && "lg:hidden",
+        visibility.xl === "show" && "xl:inline-flex",
+        visibility.xl === "hide" && "xl:hidden",
+        visibility["2xl"] === "show" && "2xl:inline-flex",
+        visibility["2xl"] === "hide" && "2xl:hidden"
       )}
       style={{ zIndex: config.zIndex ?? Z_INDEX.trigger }}
     >

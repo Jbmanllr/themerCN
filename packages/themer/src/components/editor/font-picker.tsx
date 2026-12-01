@@ -155,8 +155,8 @@ function FontItem({
       <div className="inline-flex min-w-0 flex-1 flex-col">
         <span
           ref={previewRef}
-          className="inline-flex min-w-0 items-center gap-2 truncate"
-          style={{ fontFamily }}
+          className="inline-flex min-w-0 items-center gap-2 truncate font-(family-name:--preview-font)"
+          style={{ "--preview-font": fontFamily } as React.CSSProperties}
         >
           {font.family}
           {isLoading && <Spinner className="size-3" />}
@@ -304,21 +304,24 @@ function FontValueLabel({
   }
 
   return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <span className="truncate" style={{ fontFamily: value }}>
+    <span className="flex min-w-0 items-center gap-1.5 font-normal">
+      <span
+        className="truncate font-(family-name:--preview-font)"
+        style={{ "--preview-font": value } as React.CSSProperties}
+      >
         {name}
       </span>
       {isCustom && (
         <Badge
           variant="secondary"
-          className="shrink-0 font-sans"
+          className="shrink-0"
           title={
             description.kind === "variable"
               ? `Set by the host through ${description.variable}; not loaded from Google Fonts`
               : "Not a Google font: the browser must already have it"
           }
         >
-          Custom font
+          <span className="font-sans">Custom font</span>
         </Badge>
       )}
     </span>
@@ -427,12 +430,14 @@ function FontResults({
           {hasNextPage && <div ref={loadMoreRef} className="h-2 w-full" />}
 
           {isFetchingNextPage && (
-            <Marker role="status" className="justify-center p-2">
-              <MarkerIcon className="text-popover-foreground">
-                <Spinner />
-              </MarkerIcon>
-              <MarkerContent>Loading more fonts...</MarkerContent>
-            </Marker>
+            <div className="p-2 text-popover-foreground">
+              <Marker role="status" className="justify-center">
+                <MarkerIcon>
+                  <Spinner />
+                </MarkerIcon>
+                <MarkerContent>Loading more fonts...</MarkerContent>
+              </Marker>
+            </div>
           )}
         </CommandList>
       )}
@@ -528,7 +533,7 @@ export function FontPicker({
               variant="outline"
               role="combobox"
               aria-labelledby={labelId}
-              className="h-9 w-full justify-between font-normal"
+              className="h-9 w-full justify-between"
             />
           }
         >
@@ -685,10 +690,7 @@ function FontPickerContent({
               }
             }}
           >
-            <SelectTrigger
-              size="sm"
-              className="w-full bg-input/25 px-2 text-xs"
-            >
+            <SelectTrigger size="sm" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent alignItemWithTrigger={false} side="bottom">

@@ -10,7 +10,7 @@
 // pointer; only the card takes it, so the pointer can reach the class buttons
 // once a click has pinned the card.
 
-import { memo } from "react"
+import { memo, type CSSProperties } from "react"
 import { Inspect, Pin } from "lucide-react"
 import { Separator } from "@workspace/ui/components/separator"
 import { cn } from "@workspace/ui/lib/utils"
@@ -49,21 +49,28 @@ export const InspectorOverlay = memo(function InspectorOverlay({
       className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
     >
       <div
-        className="absolute rounded-[2px] bg-primary/10 ring-2 ring-primary transition-all duration-100 ease-out"
-        style={{
-          top: rect.top,
-          left: rect.left,
-          width: rect.width,
-          height: rect.height,
-        }}
+        className="absolute top-(--inspector-top) left-(--inspector-left) h-(--inspector-height) w-(--inspector-width) rounded-xs bg-primary/10 ring-2 ring-primary transition-all duration-100 ease-out"
+        style={
+          {
+            "--inspector-top": `${rect.top}px`,
+            "--inspector-left": `${rect.left}px`,
+            "--inspector-width": `${rect.width}px`,
+            "--inspector-height": `${rect.height}px`,
+          } as CSSProperties
+        }
       />
       <div
         {...cardAttributes}
         className={cn(
-          "pointer-events-auto absolute w-72 max-w-[calc(100%-1rem)] rounded-lg border bg-popover/90 text-popover-foreground shadow-xl backdrop-blur-lg",
+          "pointer-events-auto absolute top-(--inspector-card-top) left-(--inspector-card-left) w-72 max-w-[calc(100%-1rem)] rounded-lg border bg-popover/90 text-popover-foreground shadow-xl backdrop-blur-lg",
           above && "-translate-y-full"
         )}
-        style={{ top, left }}
+        style={
+          {
+            "--inspector-card-top": `${top}px`,
+            "--inspector-card-left": `${left}px`,
+          } as CSSProperties
+        }
       >
         <div className="flex items-center gap-1.5 px-2 pt-2 text-sm text-muted-foreground">
           <Inspect className="size-4" aria-hidden />

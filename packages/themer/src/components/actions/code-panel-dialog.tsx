@@ -95,7 +95,7 @@ export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex h-[min(90dvh,64rem)] max-h-[90dvh] w-[min(calc(100vw-2rem),92rem)] flex-col gap-0 overflow-hidden rounded-lg bg-background p-0 text-foreground sm:max-w-[92rem]"
+        className="flex h-[min(90dvh,64rem)] max-h-[90dvh] w-[min(calc(100vw-2rem),92rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[92rem]"
         data-testid="themer-theme-code-dialog"
       >
         <CodePanelDialogBody />
@@ -193,7 +193,7 @@ function CodePanelDialogBody() {
             }}
           >
             <SelectTrigger
-              className="h-11 min-w-36 border-none bg-muted/50 px-4 text-base shadow-none"
+              className="min-w-36"
               data-testid="themer-code-tailwind-select"
             >
               <SelectValue>
@@ -213,7 +213,7 @@ function CodePanelDialogBody() {
             }}
           >
             <SelectTrigger
-              className="h-11 min-w-24 border-none bg-muted/50 px-4 text-base shadow-none"
+              className="min-w-24"
               data-testid="themer-code-format-select"
             >
               <SelectValue />
@@ -228,62 +228,59 @@ function CodePanelDialogBody() {
           </Select>
         </div>
 
-        <Tabs
-          className="min-h-0 flex-1 overflow-hidden rounded-lg border"
-          onValueChange={(value) => setActiveTab(value as CodeTab)}
-          value={visibleActiveTab}
-        >
-          <div className="flex flex-none items-center justify-between gap-3 border-b bg-muted/50 px-4 py-3">
-            <TabsList className="h-8 bg-transparent p-0">
-              <TabsTrigger
-                className="h-7 px-4 text-base font-medium"
-                value="index.css"
-              >
-                index.css
-              </TabsTrigger>
-              {tailwindVersion === "3" ? (
-                <TabsTrigger
-                  className="h-7 px-4 text-base font-medium"
-                  value="tailwind.config.ts"
-                >
-                  tailwind.config.ts
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
+          <Tabs
+            className="min-h-0 flex-1 overflow-hidden"
+            onValueChange={(value) => setActiveTab(value as CodeTab)}
+            value={visibleActiveTab}
+          >
+            <div className="flex flex-none items-center justify-between gap-3 border-b bg-muted/50 px-4 py-3">
+              <TabsList variant="line" className="h-8 p-0">
+                <TabsTrigger className="h-7 px-4" value="index.css">
+                  <span className="text-base font-medium">index.css</span>
                 </TabsTrigger>
-              ) : null}
-              <TabsTrigger
-                className="h-7 px-4 text-base font-medium"
-                value="layout.tsx"
+                {tailwindVersion === "3" ? (
+                  <TabsTrigger className="h-7 px-4" value="tailwind.config.ts">
+                    <span className="text-base font-medium">
+                      tailwind.config.ts
+                    </span>
+                  </TabsTrigger>
+                ) : null}
+                <TabsTrigger className="h-7 px-4" value="layout.tsx">
+                  <span className="text-base font-medium">
+                    layout.tsx (Next.js)
+                  </span>
+                </TabsTrigger>
+              </TabsList>
+
+              <Button
+                aria-label={copied ? "Code copied" : "Copy code"}
+                onClick={() => copyCode(activeCode)}
+                size="sm"
+                variant="outline"
               >
-                layout.tsx (Next.js)
-              </TabsTrigger>
-            </TabsList>
+                {copied ? (
+                  <Check data-icon="inline-start" />
+                ) : (
+                  <Copy data-icon="inline-start" />
+                )}
+                <span>{copied ? "Copied" : "Copy"}</span>
+              </Button>
+            </div>
 
-            <Button
-              aria-label={copied ? "Code copied" : "Copy code"}
-              onClick={() => copyCode(activeCode)}
-              size="sm"
-              variant="outline"
-            >
-              {copied ? (
-                <Check data-icon="inline-start" />
-              ) : (
-                <Copy data-icon="inline-start" />
-              )}
-              <span>{copied ? "Copied" : "Copy"}</span>
-            </Button>
-          </div>
+            <CodeTabPanel code={code} language="css" value="index.css" />
 
-          <CodeTabPanel code={code} language="css" value="index.css" />
+            {tailwindVersion === "3" ? (
+              <CodeTabPanel
+                code={configCode}
+                language="typescript"
+                value="tailwind.config.ts"
+              />
+            ) : null}
 
-          {tailwindVersion === "3" ? (
-            <CodeTabPanel
-              code={configCode}
-              language="typescript"
-              value="tailwind.config.ts"
-            />
-          ) : null}
-
-          <CodeTabPanel code={layoutCode} language="tsx" value="layout.tsx" />
-        </Tabs>
+            <CodeTabPanel code={layoutCode} language="tsx" value="layout.tsx" />
+          </Tabs>
+        </div>
       </div>
     </>
   )

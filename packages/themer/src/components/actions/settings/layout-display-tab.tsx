@@ -149,7 +149,7 @@ export function LayoutDisplayTab() {
                 key={id}
                 value={id}
                 data-testid={`themer-settings-layout-option-${id}`}
-                className="flex justify-start gap-2 rounded-lg px-3"
+                className="flex justify-start gap-2 px-3"
               >
                 <Icon />
                 <span>{label}</span>

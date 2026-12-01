@@ -33,14 +33,7 @@ import {
   useTriggerCorner,
 } from "../../../hooks/use-themer-settings"
 import { usePreferencesStore } from "../../../stores/preferences-store"
-import type { ThemerBreakpoint, ThemerTriggerCorner } from "../../../types"
-
-const CORNER_ALIGNMENT: Record<ThemerTriggerCorner, string> = {
-  "top-left": "items-start justify-start",
-  "top-right": "items-end justify-start",
-  "bottom-left": "items-start justify-end",
-  "bottom-right": "items-end justify-end",
-}
+import type { ThemerBreakpoint } from "../../../types"
 
 export function FloatingButtonTab() {
   const { config } = useThemerContext()
@@ -117,10 +110,7 @@ export function FloatingButtonTab() {
                 value={slice.id}
                 data-current-viewport={isCurrent ? "true" : undefined}
                 data-testid={`themer-settings-trigger-bp-${slice.id}`}
-                className={cn(
-                  "flex h-auto flex-col items-start gap-1 rounded-lg px-3 py-2 text-left",
-                  isCurrent && "ring-2 ring-ring"
-                )}
+                className="flex h-auto flex-col items-start gap-1 px-3 py-2 text-left"
               >
                 <div className="flex w-full items-center justify-between gap-1">
                   <span className="font-mono text-xs font-semibold">
@@ -128,7 +118,7 @@ export function FloatingButtonTab() {
                   </span>
                   {isCurrent ? <Badge variant="default">Current</Badge> : null}
                 </div>
-                <span className="text-[11px] font-normal text-muted-foreground">
+                <span className="text-xs font-normal text-muted-foreground">
                   {slice.range}
                 </span>
               </ToggleGroupItem>
@@ -146,30 +136,39 @@ export function FloatingButtonTab() {
           </p>
         </div>
 
-        <RadioGroup
-          aria-label="Floating button corner"
-          value={triggerCorner}
-          onValueChange={(value) => {
-            if (isThemerTriggerCorner(value)) setTriggerCorner(value)
-          }}
-          className="grid max-w-xs grid-cols-2 gap-2 rounded-xl border bg-muted/30 p-3"
-        >
-          {TRIGGER_CORNER_META.map((corner) => (
-            <Label
-              key={corner.id}
-              data-testid={`themer-settings-trigger-corner-${corner.id}`}
-              className={cn(
-                "flex h-16 cursor-pointer flex-col gap-1.5 rounded-lg border bg-background p-2.5 transition-colors hover:bg-muted/50 has-data-checked:border-ring has-data-checked:bg-secondary",
-                CORNER_ALIGNMENT[corner.id]
-              )}
-            >
-              <RadioGroupItem value={corner.id} aria-label={corner.label} />
-              <span className="text-[11px] font-medium text-muted-foreground">
-                {corner.label}
-              </span>
-            </Label>
-          ))}
-        </RadioGroup>
+        <div className="max-w-xs rounded-xl border bg-muted/30 p-3">
+          <RadioGroup
+            aria-label="Floating button corner"
+            value={triggerCorner}
+            onValueChange={(value) => {
+              if (isThemerTriggerCorner(value)) setTriggerCorner(value)
+            }}
+            className="grid grid-cols-2 gap-2"
+          >
+            {TRIGGER_CORNER_META.map((corner) => (
+              <div
+                key={corner.id}
+                className="flex h-16 flex-col rounded-lg border bg-background transition-colors hover:bg-muted/50 has-data-checked:border-ring has-data-checked:bg-secondary"
+              >
+                <Label
+                  data-testid={`themer-settings-trigger-corner-${corner.id}`}
+                  className={cn(
+                    "flex size-full cursor-pointer flex-col gap-1.5 p-2.5",
+                    corner.id === "top-left" && "items-start justify-start",
+                    corner.id === "top-right" && "items-end justify-start",
+                    corner.id === "bottom-left" && "items-start justify-end",
+                    corner.id === "bottom-right" && "items-end justify-end"
+                  )}
+                >
+                  <RadioGroupItem value={corner.id} aria-label={corner.label} />
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {corner.label}
+                  </span>
+                </Label>
+              </div>
+            ))}
+          </RadioGroup>
+        </div>
       </div>
     </div>
   )

@@ -28,7 +28,7 @@ export function PageIntro({
       )}
     >
       <div className="flex max-w-2xl flex-col items-start gap-5">
-        <h1 className="font-heading text-4xl leading-[1.08] text-balance sm:text-5xl">
+        <h1 className="leading-heading font-heading text-4xl text-balance sm:text-5xl">
           {title}
         </h1>
         <div className="max-w-xl text-lg text-pretty text-muted-foreground">

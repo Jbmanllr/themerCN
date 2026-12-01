@@ -67,8 +67,8 @@ function ColorBox({ color }: { color: string }) {
   return (
     <div
       data-testid="theme-color-swatch"
-      className="size-3 rounded-sm border border-muted"
-      style={{ backgroundColor: color }}
+      className="size-3 rounded-sm border border-muted bg-(--swatch)"
+      style={{ "--swatch": color } as React.CSSProperties}
     />
   )
 }
@@ -249,10 +249,7 @@ export function PresetSelect({
                             {preset.label}
                           </span>
                           {isPresetNew(preset.createdAt) ? (
-                            <Badge
-                              variant="secondary"
-                              className="h-4 px-1.5 text-[0.625rem]"
-                            >
+                            <Badge variant="secondary" className="h-4">
                               New
                             </Badge>
                           ) : null}

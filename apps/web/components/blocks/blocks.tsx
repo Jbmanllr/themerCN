@@ -55,7 +55,7 @@ function BlockView({ block, size = "md" }: { block: Block; size?: Size }) {
         <h2
           className={cn(
             "font-heading leading-tight",
-            size === "sm" ? "text-[1.25em]" : "pt-2 text-[1.6em]"
+            size === "sm" ? "text-lg" : "pt-2 text-2xl"
           )}
         >
           {block.text}
@@ -64,11 +64,11 @@ function BlockView({ block, size = "md" }: { block: Block; size?: Size }) {
     case "quote":
       return (
         <figure className="border-l-4 border-accent pl-5">
-          <blockquote className="font-heading text-[1.25em] leading-snug">
+          <blockquote className="font-heading text-xl leading-snug">
             {block.text}
           </blockquote>
           {block.cite ? (
-            <figcaption className="mt-2 text-[0.875em] text-muted-foreground">
+            <figcaption className="mt-2 text-sm text-muted-foreground">
               {block.cite}
             </figcaption>
           ) : null}
@@ -81,8 +81,8 @@ function BlockView({ block, size = "md" }: { block: Block; size?: Size }) {
           className={cn(
             "overflow-x-auto bg-muted font-mono text-foreground",
             size === "sm"
-              ? "rounded-xl px-4 py-3 text-[0.8125rem] leading-6"
-              : "rounded-2xl px-5 py-4 text-[0.875em]"
+              ? "rounded-xl px-4 py-3 text-xs leading-6"
+              : "rounded-2xl px-5 py-4 text-sm"
           )}
         >
           <code>{block.code}</code>
@@ -104,7 +104,7 @@ function BlockView({ block, size = "md" }: { block: Block; size?: Size }) {
           {block.caption ? (
             <figcaption
               className={cn(
-                "text-[0.875em] text-muted-foreground",
+                "text-sm text-muted-foreground",
                 size === "md" && "text-center"
               )}
             >

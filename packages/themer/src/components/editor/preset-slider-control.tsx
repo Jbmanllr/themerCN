@@ -89,12 +89,8 @@ export function PresetSliderControl({
         onValueChange={handlePresetChange}
       >
         {Object.keys(presets).map((name) => (
-          <ToggleGroupItem
-            key={name}
-            value={name}
-            className={cn("text-xs", presetClassName)}
-          >
-            {name}
+          <ToggleGroupItem key={name} value={name}>
+            <span className={cn("text-xs", presetClassName)}>{name}</span>
           </ToggleGroupItem>
         ))}
       </ToggleGroup>

@@ -117,10 +117,10 @@ function SettingsDialogBody() {
                   key={id}
                   value={id}
                   data-testid={`themer-settings-tab-${id}`}
-                  className="flex-none justify-start rounded-lg px-3 py-2 text-sm md:w-full"
+                  className="flex-none justify-start px-3 py-2 md:w-full"
                 >
                   <Icon />
-                  <span>{label}</span>
+                  <span className="text-sm">{label}</span>
                 </TabsTrigger>
               )
             })}

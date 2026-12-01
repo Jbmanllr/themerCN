@@ -41,20 +41,6 @@ const applyHslAdjustments = (adjustments: HSLAdjustments) =>
   useEditorStore.getState().setHslAdjustments(adjustments)
 
 /**
- * While collapsed, the grid is clipped to its first row; presets past that
- * row are hidden as well so keyboard focus cannot land on them. The breaks
- * follow the grid's column count at each container width.
- */
-function collapsedPresetClass(index: number): string | undefined {
-  if (index < 5) return undefined
-  if (index < 7) return "hidden @sm:block"
-  if (index < 9) return "hidden @md:block"
-  if (index < 11) return "hidden @lg:block"
-  if (index < 13) return "hidden @xl:block"
-  return "hidden"
-}
-
-/**
  * HSL adjustment presets and sliders. Slider ranges: hue shift -180 to 180
  * degrees, saturation multiplier 0 to 2, lightness multiplier 0.2 to 2.
  */
@@ -130,7 +116,19 @@ export function HSLAdjustments() {
         {hslPresets.map((preset, index) => (
           <HslPresetButton
             key={preset.label}
-            className={isExpanded ? undefined : collapsedPresetClass(index)}
+            className={
+              isExpanded || index < 5
+                ? undefined
+                : index < 7
+                  ? "hidden @sm:block"
+                  : index < 9
+                    ? "hidden @md:block"
+                    : index < 11
+                      ? "hidden @lg:block"
+                      : index < 13
+                        ? "hidden @xl:block"
+                        : "hidden"
+            }
             preset={preset}
             basePrimary={baseColors.primary}
             baseSecondary={baseColors.secondary}
@@ -146,15 +144,17 @@ export function HSLAdjustments() {
           onClick={() => setIsExpanded(!isExpanded)}
           aria-expanded={isExpanded}
           aria-controls={gridId}
-          className="mb-4 flex w-full items-center justify-center text-xs text-muted-foreground"
+          className="mb-4 flex w-full items-center justify-center"
         >
-          {isExpanded ? "Hide" : "Show more"} presets
-          <ChevronDown
-            className={cn(
-              "ms-1 size-4 transition-transform duration-200",
-              isExpanded && "rotate-180"
-            )}
-          />
+          <span className="inline-flex items-center text-xs text-muted-foreground">
+            {isExpanded ? "Hide" : "Show more"} presets
+            <ChevronDown
+              className={cn(
+                "ms-1 size-4 transition-transform duration-200",
+                isExpanded && "rotate-180"
+              )}
+            />
+          </span>
         </Button>
       )}
 
@@ -236,12 +236,12 @@ const HslPresetButton = React.memo(function HslPresetButton({
         {/* Two color halves side by side - TweakCN style */}
         <div className="absolute inset-0 flex">
           <div
-            className="h-full flex-1 rounded-s-md"
-            style={{ backgroundColor: previewPrimary }}
+            className="h-full flex-1 rounded-s-md bg-(--swatch)"
+            style={{ "--swatch": previewPrimary } as React.CSSProperties}
           />
           <div
-            className="h-full flex-1 rounded-e-md"
-            style={{ backgroundColor: previewSecondary }}
+            className="h-full flex-1 rounded-e-md bg-(--swatch)"
+            style={{ "--swatch": previewSecondary } as React.CSSProperties}
           />
         </div>
         {isSelected && (

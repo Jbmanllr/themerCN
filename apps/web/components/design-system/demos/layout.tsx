@@ -20,17 +20,15 @@ export function AspectRatioDemo() {
       label="16:9 and square"
       className="grid grid-cols-[2fr_1fr] items-start"
     >
-      <AspectRatio
-        ratio={16 / 9}
-        className="grid place-items-center rounded-2xl bg-muted"
-      >
-        <Illustration seed="kettle" className="h-3/4" />
+      <AspectRatio ratio={16 / 9}>
+        <div className="grid size-full place-items-center rounded-2xl bg-muted">
+          <Illustration seed="kettle" className="h-3/4" />
+        </div>
       </AspectRatio>
-      <AspectRatio
-        ratio={1}
-        className="grid place-items-center rounded-2xl bg-muted"
-      >
-        <Illustration seed="cup" className="h-3/4" />
+      <AspectRatio ratio={1}>
+        <div className="grid size-full place-items-center rounded-2xl bg-muted">
+          <Illustration seed="cup" className="h-3/4" />
+        </div>
       </AspectRatio>
     </State>
   )
@@ -77,17 +75,15 @@ const origins = [
 export function ScrollAreaDemo() {
   return (
     <State label="A list taller than its box" className="grid">
-      <ScrollArea
-        className="h-48 rounded-2xl border"
-        tabIndex={0}
-        aria-label="Origins"
-      >
-        <ul className="grid gap-2 p-4 text-sm">
-          {origins.map((origin) => (
-            <li key={origin}>{origin}</li>
-          ))}
-        </ul>
-      </ScrollArea>
+      <div className="overflow-hidden rounded-2xl border">
+        <ScrollArea className="h-48" tabIndex={0} aria-label="Origins">
+          <ul className="grid gap-2 p-4 text-sm">
+            {origins.map((origin) => (
+              <li key={origin}>{origin}</li>
+            ))}
+          </ul>
+        </ScrollArea>
+      </div>
     </State>
   )
 }
@@ -95,22 +91,21 @@ export function ScrollAreaDemo() {
 export function ResizableDemo() {
   return (
     <State label="Drag the handle" className="grid">
-      <ResizablePanelGroup
-        orientation="horizontal"
-        className="min-h-40 rounded-2xl border"
-      >
-        <ResizablePanel defaultSize="40%">
-          <div className="grid h-full place-items-center p-4 text-sm">
-            Recipe
-          </div>
-        </ResizablePanel>
-        <ResizableHandle withHandle />
-        <ResizablePanel defaultSize="60%">
-          <div className="grid h-full place-items-center p-4 text-sm">
-            Timer
-          </div>
-        </ResizablePanel>
-      </ResizablePanelGroup>
+      <div className="overflow-hidden rounded-2xl border">
+        <ResizablePanelGroup orientation="horizontal" className="min-h-40">
+          <ResizablePanel defaultSize="40%">
+            <div className="grid h-full place-items-center p-4 text-sm">
+              Recipe
+            </div>
+          </ResizablePanel>
+          <ResizableHandle withHandle />
+          <ResizablePanel defaultSize="60%">
+            <div className="grid h-full place-items-center p-4 text-sm">
+              Timer
+            </div>
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      </div>
     </State>
   )
 }

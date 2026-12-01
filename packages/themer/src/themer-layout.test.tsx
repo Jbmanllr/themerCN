@@ -11,6 +11,7 @@ import { useEditorStore } from "./stores/editor-store"
 import { useColorFocusStore } from "./stores/color-focus-store"
 import { useThemerUIStore } from "./stores/themer-ui-store"
 import { usePreferencesStore } from "./stores/preferences-store"
+import { createFrameQueue } from "./utils/frame-queue.test-helper"
 import { Themer, type ThemerProps } from "./index"
 
 // See themer.test.tsx: happy-dom overflows on the real sheet.
@@ -45,31 +46,6 @@ function saveSidebarCollapsed(collapsed: boolean) {
       version: PREFERENCES_VERSION,
     })
   )
-}
-
-/** Deterministic animation-frame queue so frame-paced jumps don't depend on wall-clock timers. */
-function createFrameQueue() {
-  let nextId = 1
-  const pending = new Map<number, FrameRequestCallback>()
-  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
-    const id = nextId++
-    pending.set(id, callback)
-    return id
-  })
-  vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
-    pending.delete(id)
-  })
-  return {
-    async flushUntil(predicate: () => boolean, maxFrames = 30) {
-      for (let i = 0; i < maxFrames && !predicate(); i++) {
-        const entries = [...pending.entries()]
-        pending.clear()
-        await act(async () => {
-          for (const [, callback] of entries) callback(performance.now())
-        })
-      }
-    },
-  }
 }
 
 async function mount(props: ThemerProps = {}) {

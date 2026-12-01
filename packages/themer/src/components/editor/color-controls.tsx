@@ -191,6 +191,7 @@ export function ColorControls() {
           title={group.title}
           description={group.description}
           forceOpen={isSearching}
+          keepMounted
           headerAction={
             group.hasSidebarSync ? <SidebarSyncToggle /> : undefined
           }

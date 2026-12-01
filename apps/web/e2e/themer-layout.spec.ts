@@ -286,6 +286,7 @@ test.describe("the mobile drawer", () => {
       '[data-slot="drawer-content"] [role="tabpanel"][data-active], [data-slot="drawer-content"] [role="tabpanel"]:not([hidden])'
     )
     await expect(scrollPanel).toBeVisible()
+    await expect(scrollPanel).toHaveCSS("overscroll-behavior-y", "contain")
     const scrollMetrics = await scrollPanel.evaluate((el) => {
       el.scrollTop = el.scrollHeight
       return {

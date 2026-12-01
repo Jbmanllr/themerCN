@@ -391,6 +391,14 @@ describe("Themer", () => {
             '[role="region"][aria-label="Themer toolbar"] button[aria-label="Typography"]'
           )
           await act(async () => typography?.click())
+          const fontFamilies = [
+            ...document.querySelectorAll<HTMLButtonElement>(
+              "h3 button[aria-expanded]"
+            ),
+          ].find((button) => button.textContent?.includes("Font Families"))
+          if (fontFamilies?.getAttribute("aria-expanded") === "false") {
+            await act(async () => fontFamilies.click())
+          }
           const sansTrigger = [
             ...document.querySelectorAll<HTMLElement>('[role="combobox"]'),
           ].find(
@@ -728,6 +736,14 @@ describe("Themer", () => {
       '[role="region"][aria-label="Themer toolbar"] button[aria-label="Typography"]'
     )
     await act(async () => typography?.click())
+    const fontFamilies = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        "h3 button[aria-expanded]"
+      ),
+    ].find((button) => button.textContent?.includes("Font Families"))
+    if (fontFamilies?.getAttribute("aria-expanded") === "false") {
+      await act(async () => fontFamilies.click())
+    }
     const sansPicker = () =>
       [...document.querySelectorAll('[role="combobox"]')].find((trigger) =>
         trigger.textContent?.includes("Custom font")

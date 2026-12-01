@@ -167,29 +167,36 @@ export const SPACING_PRESETS = {
   relaxed: "0.35rem",
 } as const
 
+export const LETTER_SPACING_PRESETS = {
+  tighter: "-0.05em",
+  tight: "-0.025em",
+  normal: "0em",
+  wide: "0.025em",
+  wider: "0.05em",
+  widest: "0.1em",
+} as const
+
+type TrackingName = keyof typeof LETTER_SPACING_PRESETS
+
+const TRACKING_NAMES: readonly TrackingName[] = [
+  "tighter",
+  "tight",
+  "normal",
+  "wide",
+  "wider",
+  "widest",
+]
+
 /**
  * Tailwind's tracking scale as offsets from the Theme's letter spacing
  * (tweakcn's app/globals.css); `normal` is the letter spacing itself. The one
  * list: a Theme apply writes `--tracking-*` from it (utils/apply-theme.ts)
  * and the export declares the same scale (utils/theme-generator.ts).
  */
-export const TRACKING_OFFSETS = [
-  ["tighter", "- 0.05em"],
-  ["tight", "- 0.025em"],
-  ["normal", null],
-  ["wide", "+ 0.025em"],
-  ["wider", "+ 0.05em"],
-  ["widest", "+ 0.1em"],
-] as const
-
-type TrackingName = (typeof TRACKING_OFFSETS)[number][0]
-
-export const LETTER_SPACING_PRESETS: Record<TrackingName, string> =
-  Object.fromEntries(
-    TRACKING_OFFSETS.map(([name, offset]) => [
-      name,
-      offset === null
-        ? "0em"
-        : offset.replace(/^\+\s*/, "").replace(/^-\s*/, "-"),
-    ])
-  ) as Record<TrackingName, string>
+export const TRACKING_OFFSETS: ReadonlyArray<
+  readonly [TrackingName, string | null]
+> = TRACKING_NAMES.map((name) => {
+  const offset = LETTER_SPACING_PRESETS[name]
+  if (offset === "0em") return [name, null]
+  return [name, offset.startsWith("-") ? `- ${offset.slice(1)}` : `+ ${offset}`]
+})

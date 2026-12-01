@@ -29,9 +29,9 @@
 //   (config/constants.ts) with no migrations (pre-release): a stored state of
 //   another version is dropped without an error and the key rewritten
 //   (dropOtherVersion), and the head script ignores it.
-//   utils/theme-script.ts reads `state.themeState` (currentMode,
-//   styles) straight from this localStorage entry before hydration: keep
-//   that path and getStorageKeys().editor when the shape or key changes.
+//   utils/theme-script.ts reads `state.themeState.styles` straight from this
+//   localStorage entry before hydration: keep that path and
+//   getStorageKeys().editor when the shape or key changes.
 // - themeCheckpoint is the theme before the first HSL adjustment (the base
 //   the HSL controls recompute from). Applying, resetting, adopting or
 //   refreshing a preset, importing CSS, undo and redo move it;
@@ -306,7 +306,7 @@ export const useEditorStore = create<EditorStore>()(
 
       return {
         themeState: defaultThemeState,
-        themeCheckpoint: defaultThemeState,
+        themeCheckpoint: null,
         // The default Theme is its own Preset, untouched: with its baseline,
         // the refresh of a fresh store has nothing to set.
         presetBaseline: baselineOf(defaultThemeState),

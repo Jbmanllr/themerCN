@@ -14,32 +14,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { useColorFocusStore } from "../stores/color-focus-store"
 import { useThemerUIStore } from "../stores/themer-ui-store"
 import { usePreferencesStore } from "../stores/preferences-store"
+import {
+  createFrameQueue,
+  type FrameQueue,
+} from "../utils/frame-queue.test-helper"
 import { focusColor, useColorFocus } from "./use-color-focus"
 
 ;(
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true
-
-class FrameQueue {
-  private callbacks = new Map<number, FrameRequestCallback>()
-  private nextId = 1
-  requestFrame = (callback: FrameRequestCallback) => {
-    const id = this.nextId++
-    this.callbacks.set(id, callback)
-    return id
-  }
-  cancelFrame = (id: number) => {
-    this.callbacks.delete(id)
-  }
-  get pending() {
-    return this.callbacks.size
-  }
-  flush() {
-    const callbacks = [...this.callbacks.values()]
-    this.callbacks.clear()
-    for (const callback of callbacks) callback(0)
-  }
-}
 
 function PickerProbe({ name }: { name: string }) {
   const { ref } = useColorFocus(name)
@@ -72,9 +55,7 @@ describe("focusColor", () => {
   const cleanups: Array<() => void | Promise<void>> = []
 
   beforeEach(() => {
-    frames = new FrameQueue()
-    vi.stubGlobal("requestAnimationFrame", frames.requestFrame)
-    vi.stubGlobal("cancelAnimationFrame", frames.cancelFrame)
+    frames = createFrameQueue()
     useThemerUIStore.setState({ activePanel: "other", isOpen: true })
     usePreferencesStore.setState({ sidebarCollapsed: true, sectionStates: {} })
     useColorFocusStore.setState({
@@ -86,7 +67,7 @@ describe("focusColor", () => {
 
   afterEach(async () => {
     while (cleanups.length) await cleanups.pop()?.()
-    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
   it("opens the Colors panel and the token's section, and requests the token's control, first", () => {

@@ -44,9 +44,8 @@ export function formatContrastRatio(ratio: number): string {
 }
 
 /**
- * WCAG compliance levels. "AA Large" meets AA for large text only, so it is
- * returned for normal text and still fails there; large text rates "AA" from
- * the same ratio.
+ * WCAG compliance levels for normal text. "AA Large" meets AA for large text
+ * only, so it still fails normal-text compliance.
  */
 export type WCAGLevel = "AAA" | "AA" | "AA Large" | "Fail"
 

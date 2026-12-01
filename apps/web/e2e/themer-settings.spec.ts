@@ -22,8 +22,14 @@ test.describe("Themer Settings", () => {
     await expect(trigger).toBeVisible()
     const mobileBox = await trigger.boundingBox()
     expect(mobileBox).not.toBeNull()
+    expect(Math.round(mobileBox!.width)).toBe(40)
+    expect(Math.round(mobileBox!.height)).toBe(40)
     expect(mobileBox!.x + mobileBox!.width).toBeGreaterThan(390 - 24)
     expect(mobileBox!.y + mobileBox!.height).toBeGreaterThan(844 - 24)
+    const iconBox = await trigger.locator("svg").boundingBox()
+    expect(iconBox).not.toBeNull()
+    expect(Math.round(iconBox!.width)).toBe(16)
+    expect(Math.round(iconBox!.height)).toBe(16)
 
     // Switch to desktop, open Settings -> Floating Button.
     await page.setViewportSize({ width: 1440, height: 900 })

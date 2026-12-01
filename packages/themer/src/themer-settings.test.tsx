@@ -382,6 +382,21 @@ describe("Floating trigger visibility and corner placement (#191)", () => {
     expect(trigger?.className).toContain("right-4")
   })
 
+  it("renders a 40px (size-10) circular trigger with a default-sized (size-4) icon", async () => {
+    await mount()
+    const trigger = query<HTMLElement>('[data-testid="themer-trigger"]')
+    expect(trigger).not.toBeNull()
+    const classes = trigger?.className.split(/\s+/) ?? []
+    expect(classes).toContain("size-10")
+    expect(classes).toContain("rounded-full")
+    expect(classes.some((c) => /^(?:w|h)-/.test(c))).toBe(false)
+
+    const icon = trigger?.querySelector("svg")
+    expect(icon).not.toBeNull()
+    const iconClasses = (icon?.getAttribute("class") ?? "").split(/\s+/)
+    expect(iconClasses.some((c) => /^(?:size|w|h)-/.test(c))).toBe(false)
+  })
+
   it("distinguishes showTrigger={false} hard lock from triggerBreakpoints={[]} soft default", async () => {
     // Hard lock: trigger never renders and Settings shows Host-disabled notice.
     await mount({ showTrigger: false })

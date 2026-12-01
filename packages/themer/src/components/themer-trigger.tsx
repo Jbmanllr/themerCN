@@ -56,17 +56,16 @@ export function ThemerTrigger() {
       label="Open Themer"
       shortcut={shortcutsEnabled ? activeShortcut : undefined}
       variant="outline"
-      size="icon"
+      size="icon-lg"
       data-themer-trigger
       data-corner={triggerCorner}
       data-testid="themer-trigger"
       onClick={toggle}
       className={cn(
-        // size-12, not h-12 w-12: tailwind-merge only drops the Button's
-        // own size-8 for another size-*; with h/w it stays, and wins wherever
-        // the Host app's stylesheet lacks w-12 (the CMS), squashing the
-        // circle to 32×48.
-        "fixed size-12 rounded-full shadow-lg",
+        // size="icon-lg" supplies Button's built-in size-10 (40px); never
+        // override Button's size-* with h-/w- utilities because tailwind-merge
+        // only drops size-* for another size-* class.
+        "fixed rounded-full shadow-lg",
         "bg-background/80 backdrop-blur-sm",
         "transition-transform hover:scale-105",
         TRIGGER_CORNER_CLASSES[triggerCorner],
@@ -74,7 +73,7 @@ export function ThemerTrigger() {
       )}
       style={{ zIndex: config.zIndex ?? Z_INDEX.trigger }}
     >
-      <Paintbrush className="size-5" />
+      <Paintbrush />
     </ActionButton>
   )
 }

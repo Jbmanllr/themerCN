@@ -20,7 +20,7 @@ export default function HomePage() {
     <>
       <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 pt-16 pb-8 sm:px-6 md:grid-cols-[1.15fr_1fr] md:pt-24">
         <div className="flex flex-col items-start gap-6">
-          <h1 className="font-heading text-5xl leading-[1.02] text-balance sm:text-7xl">
+          <h1 className="leading-display font-heading text-5xl text-balance sm:text-7xl">
             {BRAND.tagline}
           </h1>
           <p className="max-w-md text-lg text-pretty text-muted-foreground">

@@ -89,8 +89,8 @@ const colourRows: Row[] = Object.keys(nightjarPreset.styles.light)
       <div className="flex items-center gap-3">
         <span
           data-swatch=""
-          className="size-8 shrink-0 rounded-lg ring-1 ring-foreground/10"
-          style={{ background: `var(--${key})` }}
+          className="size-8 shrink-0 rounded-lg bg-(--swatch) ring-1 ring-foreground/10"
+          style={{ "--swatch": `var(--${key})` } as React.CSSProperties}
         />
         <TokenValue name={`--${key}`} />
       </div>
@@ -148,7 +148,7 @@ const trackingRows: Row[] = [
     note: "the body text's tracking",
     render: () => (
       <div className="flex flex-col gap-1">
-        <span style={{ letterSpacing: "var(--letter-spacing)" }}>{SAMPLE}</span>
+        <span className="tracking-(--letter-spacing)">{SAMPLE}</span>
         <TokenValue name="--letter-spacing" />
       </div>
     ),

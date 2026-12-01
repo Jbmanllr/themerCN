@@ -54,39 +54,37 @@ export function ControlSection({
   )
 
   return (
-    <Collapsible
-      open={isOpen}
-      onOpenChange={setIsExpanded}
-      className="mb-4 overflow-hidden rounded-lg border"
-    >
-      <div className="flex items-center gap-2 bg-background pe-3 transition-colors hover:bg-muted">
-        <h3 className="flex min-w-0 flex-1">
-          <CollapsibleTrigger className="flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 py-3 ps-3 text-start outline-none focus-visible:underline">
-            <span className="flex min-w-0 flex-col items-start gap-0.5">
-              <span className="text-sm font-medium">{title}</span>
-              {description && (
-                <span className="text-xs font-normal text-muted-foreground">
-                  {description}
-                </span>
-              )}
-            </span>
-            <ChevronDown
-              aria-hidden
-              className={cn(
-                "size-4 shrink-0 text-muted-foreground transition-transform duration-200",
-                isOpen && "rotate-180"
-              )}
-            />
-          </CollapsibleTrigger>
-        </h3>
-        {headerAction}
-      </div>
-      <CollapsibleContent
-        keepMounted
-        className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0"
-      >
-        <div className="border-t bg-background p-3">{children}</div>
-      </CollapsibleContent>
-    </Collapsible>
+    <div className="mb-4 overflow-hidden rounded-lg border">
+      <Collapsible open={isOpen} onOpenChange={setIsExpanded}>
+        <div className="flex items-center gap-2 bg-background pe-3 transition-colors hover:bg-muted">
+          <h3 className="flex min-w-0 flex-1">
+            <CollapsibleTrigger className="flex w-full min-w-0 cursor-pointer items-center justify-between gap-2 py-3 ps-3 text-start outline-none focus-visible:underline">
+              <span className="flex min-w-0 flex-col items-start gap-0.5">
+                <span className="text-sm font-medium">{title}</span>
+                {description && (
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {description}
+                  </span>
+                )}
+              </span>
+              <ChevronDown
+                aria-hidden
+                className={cn(
+                  "size-4 shrink-0 text-muted-foreground transition-transform duration-200",
+                  isOpen && "rotate-180"
+                )}
+              />
+            </CollapsibleTrigger>
+          </h3>
+          {headerAction}
+        </div>
+        <CollapsibleContent
+          keepMounted
+          className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0"
+        >
+          <div className="border-t bg-background p-3">{children}</div>
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
   )
 }

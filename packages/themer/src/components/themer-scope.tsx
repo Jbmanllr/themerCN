@@ -51,7 +51,8 @@ export function ThemerScope({ children, popupLayer }: ThemerScopeProps) {
       <div
         ref={setContainer}
         data-themer-portals=""
-        style={{ position: "fixed", top: 0, left: 0, zIndex: popupLayer }}
+        className="fixed top-0 left-0"
+        style={{ zIndex: popupLayer }}
       />
     </div>
   )

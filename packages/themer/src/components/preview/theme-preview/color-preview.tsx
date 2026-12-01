@@ -3,6 +3,7 @@
 // groups included), each with an Edit button (jumps to that colour's control)
 // and a Copy button. Every button is named after its colour so a screen reader
 // can tell them apart; keep the `Edit <label>` / `Copy <label>` names.
+import type { CSSProperties } from "react"
 import { ActionButton } from "../../ui/action-button"
 import { CopyButton } from "../../ui/copy-button"
 import { focusColor } from "../../../hooks/use-color-focus"
@@ -27,8 +28,8 @@ function ColorPreviewItem({
   return (
     <div className="group/color-preview relative flex items-center gap-2 rounded-md p-1 transition-colors hover:bg-muted/60">
       <div
-        className="size-14 shrink-0 rounded-md border @max-3xl:size-12"
-        style={{ backgroundColor: color }}
+        className="size-14 shrink-0 rounded-md border bg-(--swatch) @max-3xl:size-12"
+        style={{ "--swatch": color } as CSSProperties}
       />
       <div className="flex-1 space-y-1 overflow-hidden">
         <p className="line-clamp-2 text-sm leading-tight font-medium @max-3xl:text-xs">

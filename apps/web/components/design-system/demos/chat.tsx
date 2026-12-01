@@ -112,27 +112,29 @@ export function MessageScrollerDemo() {
   return (
     <State label="Starts at the latest message" className="grid">
       <MessageScrollerProvider defaultScrollPosition="end">
-        <MessageScroller className="h-64 rounded-2xl border">
-          <MessageScrollerViewport aria-label="Conversation" tabIndex={0}>
-            <MessageScrollerContent className="gap-3 p-4">
-              {turns.map(([align, text], index) => (
-                <MessageScrollerItem key={index}>
-                  <Message align={align}>
-                    <MessageContent>
-                      <Bubble
-                        align={align}
-                        variant={align === "end" ? "default" : "muted"}
-                      >
-                        <BubbleContent>{text}</BubbleContent>
-                      </Bubble>
-                    </MessageContent>
-                  </Message>
-                </MessageScrollerItem>
-              ))}
-            </MessageScrollerContent>
-          </MessageScrollerViewport>
-          <MessageScrollerButton />
-        </MessageScroller>
+        <div className="overflow-hidden rounded-2xl border">
+          <MessageScroller className="h-64">
+            <MessageScrollerViewport aria-label="Conversation" tabIndex={0}>
+              <MessageScrollerContent className="gap-3 p-4">
+                {turns.map(([align, text], index) => (
+                  <MessageScrollerItem key={index}>
+                    <Message align={align}>
+                      <MessageContent>
+                        <Bubble
+                          align={align}
+                          variant={align === "end" ? "default" : "muted"}
+                        >
+                          <BubbleContent>{text}</BubbleContent>
+                        </Bubble>
+                      </MessageContent>
+                    </Message>
+                  </MessageScrollerItem>
+                ))}
+              </MessageScrollerContent>
+            </MessageScrollerViewport>
+            <MessageScrollerButton />
+          </MessageScroller>
+        </div>
       </MessageScrollerProvider>
     </State>
   )

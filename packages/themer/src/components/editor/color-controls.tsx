@@ -107,12 +107,14 @@ function SidebarSyncToggle() {
             pressed={enabled}
             onPressedChange={setEnabled}
             aria-label="Sync sidebar colors"
-            className="gap-1 text-[11px] tracking-wider uppercase"
+            className="gap-1"
           />
         }
       >
         <RefreshCw aria-hidden className="size-3" />
-        {enabled ? "Sync on" : "Sync"}
+        <span className="text-xs tracking-wider uppercase">
+          {enabled ? "Sync on" : "Sync"}
+        </span>
       </TooltipTrigger>
       <TooltipContent side="bottom" className="max-w-56">
         Keep sidebar colors equal to their base colors (sidebar to background,

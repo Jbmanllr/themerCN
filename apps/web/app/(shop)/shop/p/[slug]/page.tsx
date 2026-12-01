@@ -71,7 +71,7 @@ export default async function ProductPage({
         </Breadcrumb>
 
         <div className="grid items-start gap-10 md:grid-cols-2 lg:gap-16">
-          <div className="rounded-[2.5rem] border bg-card p-8 sm:p-12 md:sticky md:top-24">
+          <div className="rounded-4xl border bg-card p-8 sm:p-12 md:sticky md:top-24">
             <ImageRefIllustration
               image={product.image}
               className="mx-auto aspect-square max-w-sm"

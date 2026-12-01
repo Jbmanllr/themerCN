@@ -51,7 +51,6 @@ export function CartView() {
                     size="sm"
                     aria-label={`Remove ${name}`}
                     onClick={() => setQty(index, 0)}
-                    className="text-muted-foreground"
                   >
                     <XIcon aria-hidden />
                     Remove

@@ -117,8 +117,8 @@ export function ShadowControl() {
         <div className="mb-2 text-xs text-muted-foreground">Preview</div>
         <div className="flex h-20 items-center justify-center rounded-lg border bg-card">
           <div
-            className="h-12 w-24 rounded-md bg-background"
-            style={{ boxShadow: previewShadow }}
+            className="h-12 w-24 rounded-md bg-background shadow-(shadow:--preview-shadow)"
+            style={{ "--preview-shadow": previewShadow } as React.CSSProperties}
           />
         </div>
       </div>

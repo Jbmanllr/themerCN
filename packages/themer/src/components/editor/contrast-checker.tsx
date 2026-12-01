@@ -169,19 +169,17 @@ function ContrastResultItem({ result, canFocus }: ContrastResultItemProps) {
   const { level, passes, ratio, foreground, background, label, group } = result
 
   return (
-    <Item
-      role="listitem"
-      variant="outline"
-      size="sm"
-      className={
-        passes ? "bg-muted/30" : "border-destructive/30 bg-destructive/5"
-      }
-    >
+    <Item role="listitem" variant={passes ? "muted" : "outline"} size="sm">
       <ItemMedia>
         <div
           aria-hidden
-          className="flex h-8 w-12 shrink-0 items-center justify-center rounded border text-xs font-medium"
-          style={{ backgroundColor: background, color: foreground }}
+          className="flex h-8 w-12 shrink-0 items-center justify-center rounded border bg-(--contrast-bg) text-xs font-medium text-(--contrast-fg)"
+          style={
+            {
+              "--contrast-bg": background,
+              "--contrast-fg": foreground,
+            } as React.CSSProperties
+          }
         >
           Aa
         </div>
@@ -205,21 +203,19 @@ function ContrastResultItem({ result, canFocus }: ContrastResultItemProps) {
           <Button
             variant="link"
             size="xs"
-            className="px-0 text-muted-foreground"
             disabled={!canFocus}
             onClick={() => jumpToColor(result.fg)}
           >
-            {result.fg}
+            <span className="text-muted-foreground">{result.fg}</span>
           </Button>
           <span aria-hidden>/</span>
           <Button
             variant="link"
             size="xs"
-            className="px-0 text-muted-foreground"
             disabled={!canFocus}
             onClick={() => jumpToColor(result.bg)}
           >
-            {result.bg}
+            <span className="text-muted-foreground">{result.bg}</span>
           </Button>
         </ItemDescription>
       </ItemContent>

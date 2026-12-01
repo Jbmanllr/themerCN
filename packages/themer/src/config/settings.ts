@@ -278,29 +278,42 @@ export function resolveTriggerCorner(
 }
 
 /**
+ * Computes the minimal show/hide visibility transitions across `xs..2xl`
+ * breakpoint slices for the floating trigger.
+ */
+export function getTriggerVisibilityTransitions(
+  breakpoints: readonly ThemerBreakpoint[]
+): Partial<Record<ThemerBreakpoint, "show" | "hide">> {
+  const active = new Set(breakpoints)
+  const transitions: Partial<Record<ThemerBreakpoint, "show" | "hide">> = {}
+  let visible: boolean | undefined
+
+  for (const slice of THEMER_BREAKPOINTS) {
+    const shouldShow = active.has(slice)
+    if (shouldShow !== visible) {
+      transitions[slice] = shouldShow ? "show" : "hide"
+      visible = shouldShow
+    }
+  }
+
+  return transitions
+}
+
+/**
  * Computes the minimal static Tailwind responsive display class list for an
  * arbitrary subset of `xs..2xl` breakpoint slices.
  */
 export function getTriggerVisibilityClasses(
   breakpoints: readonly ThemerBreakpoint[]
 ): string {
-  const active = new Set(breakpoints)
-  const classes: string[] = []
-  let visible: boolean | undefined
-
-  for (const slice of THEMER_BREAKPOINTS) {
-    const shouldShow = active.has(slice)
-    if (shouldShow !== visible) {
-      classes.push(
-        shouldShow
-          ? TRIGGER_VISIBILITY_SHOW[slice]
-          : TRIGGER_VISIBILITY_HIDE[slice]
-      )
-      visible = shouldShow
-    }
-  }
-
-  return classes.join(" ")
+  const transitions = getTriggerVisibilityTransitions(breakpoints)
+  return THEMER_BREAKPOINTS.flatMap((slice) => {
+    const state = transitions[slice]
+    if (!state) return []
+    return state === "show"
+      ? [TRIGGER_VISIBILITY_SHOW[slice]]
+      : [TRIGGER_VISIBILITY_HIDE[slice]]
+  }).join(" ")
 }
 
 export const DEFAULT_SIDEBAR_SIDE: ThemerSidebarSide = "left"

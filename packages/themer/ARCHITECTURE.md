@@ -108,9 +108,9 @@ Host tree                         <ThemerLoader {...props} />   (themercn/loader
 | [themer.tsx](src/components/themer.tsx)                           | `<Themer>`: flat props, no children. Skips the server, hydration and frames (`window.self !== window.top`: the Live preview frames the Host page, whose own Themer must not stack). Hydrates the stores, injects the CSS, owns a QueryClient separate from the Host's.                                                                                                                                                                                                                                                                                             |
 | [color-mode.tsx](src/components/color-mode.tsx)                   | Who owns light/dark (see [Colour mode](#colour-mode)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | [themer-provider.tsx](src/components/themer-provider.tsx)         | Registers Host Presets and extra colours during render, applies the Theme to `<html>`, binds the shortcuts, removes everything when the override goes off or it unmounts.                                                                                                                                                                                                                                                                                                                                                                                          |
-| [themer-root.tsx](src/components/themer-root.tsx)                 | Portals the trigger and the Themer UI into `ThemerScope` on `<body>`; the mobile scroll lock, and the Lenis pause while the open Themer UI hides the page (the drawer, a layout with `coversPage`).                                                                                                                                                                                                                                                                                                                                                                |
-| [themer-ui/themer-ui.tsx](src/components/themer-ui/themer-ui.tsx) | The Themer UI: on desktop the component of the [Themer layout](#themer-layouts) in force (`LAYOUT_COMPONENTS`); below 1280 px a resizable bottom drawer (`MobileDrawer`, with swipe handle, peek/mid/expanded snap points, header actions, explicit close, and a single native scroll body) without preview, whatever the layout ([use-is-mobile.ts](src/hooks/use-is-mobile.ts); the shadcn Sidebar becomes a Sheet below 768 px, so the breakpoint must stay above it).                                                                                          |
-| [themer-trigger.tsx](src/components/themer-trigger.tsx)           | The floating button (`showTrigger`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| [themer-root.tsx](src/components/themer-root.tsx)                 | Portals the trigger and the Themer UI into `ThemerScope` on `<body>`; the mobile scroll lock (engaged when `mobileDrawerModal` is on), and the Lenis pause while the open Themer UI hides the page (modal mobile drawer, or a desktop layout with `coversPage`).                                                                                                                                                                                                                                                                                                 |
+| [themer-ui/themer-ui.tsx](src/components/themer-ui/themer-ui.tsx) | The Themer UI: on desktop the component of the [Themer layout](#themer-layouts) in force (`LAYOUT_COMPONENTS`); below the effective `mobileBreakpoint` (default `md` / 768 px; sidebar layouts enforce a 768 px floor while Toolbar honours `sm` and `never` in a compact bar; [use-mobile-drawer.ts](src/hooks/use-mobile-drawer.ts)) a resizable bottom drawer (`MobileDrawer`, non-modal by default, with swipe handle, peek/mid/expanded snap points, header actions including Settings, explicit close, and a single native scroll body) without preview. |
+| [themer-trigger.tsx](src/components/themer-trigger.tsx)           | The floating button (`showTrigger` hard lock; configurable `triggerBreakpoints` and `triggerCorner` via static Tailwind lookup tables in [config/settings.ts](src/config/settings.ts)).                                                                                                                                                                                                                                                                                                                                                                             |
 
 ## Themer layouts
 
@@ -137,33 +137,38 @@ the Themer's portal beside the Host tree and never wrap it.
 - **Overlay** ([overlay-layout.tsx](src/components/themer-ui/layouts/overlay-layout.tsx)):
   the in-place sidebar layout
   ([in-place-sidebar-layout.tsx](src/components/themer-ui/layouts/in-place-sidebar-layout.tsx)),
-  shared with Push: a `fixed inset-y-0 left-0` container that shrinks to the
+  shared with Push: a `fixed inset-y-0 left-0` (or `right-0` when
+  `sidebarSide: "right"`) container that shrinks to the
   sidebar's gap, so the page beside it takes clicks and wheel events. The
   sidebar header holds the collapse toggle, the inspector toggle and the
   switcher; `ActionBar variant="stacked"` sits in its footer. The collapsed
   rail hides the footer, so its header adds a `ThemerActionsMenu`
-  (undo/redo, mode, then the footer's other actions and the override). A
+  (undo/redo, mode, then the footer's other actions and the override, opening
+  inward away from the docked edge). A
   dialog opened from it stays open when the sidebar expands and the menu
   unmounts. No page pause, no scroll lock.
 - **Push** ([push-layout.tsx](src/components/themer-ui/layouts/push-layout.tsx)):
   the in-place sidebar layout, plus a layout effect that sets
-  `margin-left`, `--themer-inset-left` (the sidebar's width
-  from `useThemerSidebarWidth`, the mapping `ThemerSidebarProvider` lays the
-  sidebar out with) as inline styles on `<html>`, with no transition (the
-  sidebar does not animate either), and on unmount (close, switch, drawer,
-  Themer unmounted) puts back the Host's own inline values of those
-  properties, or removes them.
-  The properties are physical, like the left-pinned sidebar, so a
-  right-to-left page shifts on the same side. Fixed Host elements opt in
-  through the variable; the viewport does not shrink (ADR 0001).
+  `margin-left` + `--themer-inset-left` (when left-docked) or
+  `margin-right` + `--themer-inset-right` (when right-docked) to the sidebar's
+  width (from `useThemerSidebarWidth`, the mapping `ThemerSidebarProvider`
+  lays the sidebar out with) as inline styles on `<html>`, with no transition
+  (the sidebar does not animate either), and on side switch or unmount (close,
+  switch, drawer, Themer unmounted) puts back the Host's own inline values and
+  priorities of those properties, or removes them.
+  The properties are physical, like the docked sidebar, so a
+  right-to-left page shifts on the same edge. Fixed Host elements opt in
+  through the matching variable; the viewport does not shrink (ADR 0001).
 - **Toolbar** ([toolbar-layout.tsx](src/components/themer-ui/layouts/toolbar-layout.tsx)):
-  no sidebar; a `fixed` bar centred at the top of the page with auto
-  margins. The bar is a region labelled "Themer toolbar", not a
+  no sidebar; a `fixed` bar centred at the top or bottom (`toolbarPosition`)
+  of the page with auto margins, adapting into a compact scrollable bar below
+  768 px. The bar is a region labelled "Themer toolbar", not a
   `role="toolbar"`: it has no arrow-key navigation to announce. The page
   inspector mounts beside the bar in the layout's root, so its card is not
   read as part of the bar. Colors, Typography and Other
   are `Popover` triggers drawn as a `ToggleGroup`; each popup holds
-  `PanelContent` in a `ScrollArea` capped to Base UI's `--available-height`,
+  `PanelContent` in a `ScrollArea` capped to Base UI's `--available-height`
+  (opening upward when bottom-anchored),
   and opening one sets the active panel; a colour focus jump (`focusRequest`,
   e.g. a pinned inspector element) opens Colors. Standard Base UI Popover
   dismissal applies: clicking outside, Escape, the trigger or another group
@@ -465,14 +470,16 @@ starts fresh, see Persistence and the head script).
   },
   themeCheckpoint: ThemeEditorState | null, // base the HSL controls recompute from
   presetBaseline: { preset, styles } | null, // the Preset as last put on the Theme
-  history: HistoryEntry[],                   // undo (max 30, not persisted)
+  history: HistoryEntry[],                   // undo (configurable historyLimit, default 30, not persisted)
   future: HistoryEntry[],                    // redo
   restoredFromStorage: boolean
 }
 ```
 
-- `setThemeState` batches changes within 500 ms into one undo entry, keeps
-  at most 30, records nothing for a mode-only change, and clears redo.
+- `setThemeState` batches changes within `historyDebounceMs` (default 500 ms;
+  `0` records every edit separately) into one undo entry, keeps at most
+  `historyLimit` (default 30; lowering trims existing history immediately),
+  records nothing for a mode-only change, and clears redo.
 - Applying a Preset and importing CSS start a new entry and move the
   checkpoint; resetting to the Preset clears history.
 - `updateCommonStyle` writes mode-shared keys (fonts, radius, spacing, letter
@@ -513,21 +520,26 @@ never read `preset.styles` directly.
 ### PreferencesStore
 
 [stores/preferences-store.ts](src/stores/preferences-store.ts). Persisted
-whole under `<ns>:preferences`, `version: PREFERENCES_VERSION` (1; no
+whole under `<ns>:preferences`, `version: PREFERENCES_VERSION` (2; no
 migrations, another version is dropped):
 `colorFormat` (`oklch` default; Tailwind 3 has no oklch), `tailwindVersion`,
 `packageManager`, `showContrastWarnings`, `previewTab`, `sidebarCollapsed`
 (shared by every sidebar layout), `layout` (the user's Themer layout, `null`
-follows the Host's),
+follows the Host's), `mobileBreakpoint`, `triggerBreakpoints`, `triggerCorner`,
+`sidebarSide`, `toolbarPosition`, `mobileDrawerModal`, `reopenOnLoad`,
+`lastOpen`, `themeTransitions`, `historyLimit`, `historyDebounceMs`,
+`shortcutsEnabled`, `toggleShortcut`,
 `themeOverrideEnabled` (read by the head script), `sidebarColorSync`,
 `colorSelectorTab`, `sectionStates`.
 
 ### ThemerUIStore
 
-[stores/themer-ui-store.ts](src/stores/themer-ui-store.ts), transient: `isOpen`,
+[stores/themer-ui-store.ts](src/stores/themer-ui-store.ts), transient: `isOpen`
+(restored inside `hydrateThemerStores` when `reopenOnLoad && lastOpen`),
 `activePanel` (`colors` | `typography` | `other`), `inspectorLayout`,
 `fullscreenPreview`, and `dialog` (the open action dialog: `code` |
-`importCss` | `contrast`, or none; closing the Themer UI closes it).
+`importCss` | `contrast` | `settings`, or none; closing the Themer UI closes
+it).
 
 ### ColorFocusStore
 
@@ -718,21 +730,26 @@ focus to its opener only when the user dismisses it.
 
 ## Keyboard Shortcuts
 
-Bound by `useKeyboardShortcut`
-([use-keyboard-shortcut.ts](src/hooks/use-keyboard-shortcut.ts)); `ctrl`
+Pure parsing, matching, formatting, and recording live in
+[utils/shortcuts.ts](src/utils/shortcuts.ts); global listeners are bound by
+`useKeyboardShortcut`
+([use-keyboard-shortcut.ts](src/hooks/use-keyboard-shortcut.ts)). `ctrl`
 matches Cmd on macOS, an extra modifier rejects, editable targets are
-ignored. Every shortcut is defined once in `SHORTCUTS`; bindings read it
-parsed (`themerShortcuts`) and tooltips format it. Toggle (`shortcut`,
-default `SHORTCUTS.toggle` = `ctrl+shift+e`), undo and redo in
-`ThemerProvider` (undo and redo only while the Themer UI is open); `Ctrl+I`
-(`inspector`) in `useInspectorSession`, for `PreviewTabs` (Workspace: not on
-a cross-origin Live frame) and `PageInspector` (in-place layouts). Outside `SHORTCUTS`, `Esc` exits the fallback fullscreen preview
-(`subscribeFullscreen`) and hides the inspector card (`useInspector`; a
-pinned card takes the key first). The Themer binds no sidebar shortcut: the
-stock Ctrl/Cmd+B is off in `ThemerSidebarProvider`. A shortcut string
-accepts `cmd`/`command` (meta), `control` (ctrl) and `option` (alt); any
-other unknown part makes it invalid, and an invalid `shortcut` warns in
-development and falls back to the default toggle.
+ignored, and all four global bindings (`toggle`, `undo`, `redo`, `inspector`)
+are gated on `shortcutsEnabled`. Every shortcut is defined once in `SHORTCUTS`;
+bindings read it parsed (`themerShortcuts`) and tooltips format it. Toggle
+resolves user `toggleShortcut` over Host `shortcut` over `SHORTCUTS.toggle`
+(`ctrl+shift+e`), bound alongside undo and redo in `ThemerProvider` (undo and
+redo only while the Themer UI is open); `Ctrl+I` (`inspector`) is bound in
+`useInspectorSession`, for `PreviewTabs` (Workspace: not on a cross-origin
+Live frame) and `PageInspector` (in-place layouts). Outside `SHORTCUTS`, `Esc`
+exits the fallback fullscreen preview (`subscribeFullscreen`) and hides the
+inspector card (`useInspector`; a pinned card takes the key first). The Themer
+binds no sidebar shortcut: the stock Ctrl/Cmd+B is off in
+`ThemerSidebarProvider`. A shortcut string accepts `cmd`/`command` (meta),
+`control` (ctrl) and `option` (alt); any other unknown part makes it invalid,
+and an invalid `shortcut` warns in development and falls back to the default
+toggle.
 
 ## Console messages
 

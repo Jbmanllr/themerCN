@@ -178,6 +178,8 @@ describe("stored preferences", () => {
         themeTransitions: "yes",
         historyLimit: 42,
         historyDebounceMs: 123,
+        shortcutsEnabled: "false",
+        toggleShortcut: "k",
         themeOverrideEnabled: "no",
         colorSelectorTab: 3,
         removedPreference: 1,
@@ -203,6 +205,8 @@ describe("stored preferences", () => {
     expect(state.themeTransitions).toBe(true)
     expect(state.historyLimit).toBe(30)
     expect(state.historyDebounceMs).toBe(500)
+    expect(state.shortcutsEnabled).toBe(true)
+    expect(state.toggleShortcut).toBeNull()
     expect(state.themeOverrideEnabled).toBe(true)
     expect(state.colorSelectorTab).toBe(defaults.colorSelectorTab)
     expect(Object.keys(state)).toEqual(Object.keys(defaults))

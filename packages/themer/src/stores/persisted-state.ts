@@ -31,6 +31,7 @@ import {
   normalizeTriggerBreakpoints,
 } from "../config/settings"
 import { isThemerLayout } from "../config/themer-layouts"
+import { isValidToggleShortcut } from "../utils/shortcuts"
 import type {
   EditorStoreState,
   HSLAdjustments,
@@ -155,6 +156,9 @@ const isToolbarPositionPreference = (
 ): value is ThemerToolbarPosition | null =>
   value === null || isThemerToolbarPosition(value)
 
+const isToggleShortcutPreference = (value: unknown): value is string | null =>
+  value === null || isValidToggleShortcut(value)
+
 function restoreTriggerBreakpoints(
   value: unknown,
   fallback: ThemerBreakpoint[] | null
@@ -266,6 +270,16 @@ export function restorePreferences(
       entry.historyDebounceMs,
       isHistoryDebounceMs,
       defaults.historyDebounceMs
+    ),
+    shortcutsEnabled: restored(
+      entry.shortcutsEnabled,
+      isBoolean,
+      defaults.shortcutsEnabled
+    ),
+    toggleShortcut: restored(
+      entry.toggleShortcut,
+      isToggleShortcutPreference,
+      defaults.toggleShortcut
     ),
     themeOverrideEnabled: restored(
       entry.themeOverrideEnabled,

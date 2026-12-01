@@ -798,3 +798,250 @@ describe("Contrast warning badge, theme transitions, and undo tuning (#194)", ()
     expect(usePreferencesStore.getState().historyDebounceMs).toBe(0)
   })
 })
+
+describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)", () => {
+  it("disables toggle, undo, redo, and inspector shortcuts when shortcutsEnabled is false", async () => {
+    await mount({ layout: "overlay" })
+    await open()
+    await act(async () => {
+      useEditorStore.getState().updateModeStyle("primary", "#112233")
+    })
+
+    // Turn global shortcuts off via Settings.
+    await click(query('[data-testid="themer-settings-trigger"]'))
+    await click(findTab("Shortcuts & Reset"))
+    await click(query('[data-testid="themer-settings-shortcuts-enabled-switch"]'))
+    expect(usePreferencesStore.getState().shortcutsEnabled).toBe(false)
+
+    // Close Settings dialog so window keydown targets document.body.
+    await act(async () => useThemerUIStore.getState().closeDialog())
+
+    // Toggle shortcut does not close Themer.
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "e",
+          ctrlKey: true,
+          shiftKey: true,
+          bubbles: true,
+        })
+      )
+    })
+    expect(useThemerUIStore.getState().isOpen).toBe(true)
+
+    // Undo shortcut does not undo.
+    const primaryBeforeUndo = useEditorStore.getState().themeState.styles.light.primary
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })
+      )
+    })
+    expect(useEditorStore.getState().themeState.styles.light.primary).toBe(
+      primaryBeforeUndo
+    )
+
+    // Inspector shortcut does not turn on inspector.
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "i", ctrlKey: true, bubbles: true })
+      )
+    })
+    expect(useThemerUIStore.getState().inspectorLayout).toBeNull()
+  })
+
+  it("records a custom toggle shortcut (rejects bare keys, Escape cancels without closing Settings, Reset restores Host default) and fires it", async () => {
+    await mount({ layout: "overlay", shortcut: "ctrl+shift+y" })
+    await open()
+    await click(query('[data-testid="themer-settings-trigger"]'))
+    await click(findTab("Shortcuts & Reset"))
+
+    // Start recording.
+    await click(query('[data-testid="themer-settings-shortcut-record"]'))
+    const input = query<HTMLInputElement>(
+      '[data-testid="themer-settings-shortcut-input"]'
+    )
+    expect(input).not.toBeNull()
+
+    // Bare key without modifier is rejected with an inline error.
+    await act(async () => {
+      input?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "k", bubbles: true, cancelable: true })
+      )
+    })
+    expect(query('[data-testid="themer-settings-shortcut-error"]')).not.toBeNull()
+    expect(usePreferencesStore.getState().toggleShortcut).toBeNull()
+
+    // Escape cancels recording without closing SettingsDialog.
+    await act(async () => {
+      input?.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+        })
+      )
+    })
+    expect(query('[data-testid="themer-settings-shortcut-input"]')).toBeNull()
+    expect(settingsDialog()).not.toBeNull()
+
+    // Record a valid shortcut: alt+shift+k.
+    await click(query('[data-testid="themer-settings-shortcut-record"]'))
+    const recorder = query<HTMLInputElement>(
+      '[data-testid="themer-settings-shortcut-input"]'
+    )
+    await act(async () => {
+      recorder?.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "k",
+          altKey: true,
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        })
+      )
+    })
+    expect(usePreferencesStore.getState().toggleShortcut).toBe("alt+shift+k")
+
+    // Pressing alt+shift+k toggles the Themer closed and open.
+    await act(async () => useThemerUIStore.getState().closeDialog())
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "k",
+          altKey: true,
+          shiftKey: true,
+          bubbles: true,
+        })
+      )
+    })
+    expect(useThemerUIStore.getState().isOpen).toBe(false)
+
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "k",
+          altKey: true,
+          shiftKey: true,
+          bubbles: true,
+        })
+      )
+    })
+    expect(useThemerUIStore.getState().isOpen).toBe(true)
+
+    // Reset back to Host default clears toggleShortcut to null.
+    await click(query('[data-testid="themer-settings-trigger"]'))
+    await click(findTab("Shortcuts & Reset"))
+    await click(query('[data-testid="themer-settings-shortcut-reset"]'))
+    expect(usePreferencesStore.getState().toggleShortcut).toBeNull()
+  })
+
+  it("shows a non-blocking anti-lockout warning when trigger is hidden at current viewport and shortcuts are off", async () => {
+    setViewport(1024) // lg slice
+    await mount({ layout: "overlay", triggerBreakpoints: ["xs", "sm"] })
+    await open()
+    await click(query('[data-testid="themer-settings-trigger"]'))
+    await click(findTab("Shortcuts & Reset"))
+
+    // Shortcuts still on -> no lockout warning.
+    expect(query('[data-testid="themer-settings-lockout-warning"]')).toBeNull()
+
+    // Turn shortcuts off -> trigger is hidden at lg and shortcuts are off -> warning appears!
+    await click(query('[data-testid="themer-settings-shortcuts-enabled-switch"]'))
+    expect(
+      query('[data-testid="themer-settings-lockout-warning"]')
+    ).not.toBeNull()
+
+    // Re-enable trigger on lg -> warning disappears.
+    await act(async () =>
+      usePreferencesStore.getState().setTriggerBreakpoints(["lg"])
+    )
+    expect(query('[data-testid="themer-settings-lockout-warning"]')).toBeNull()
+  })
+
+  it("resets only settings back to Host defaults without altering the Theme or undo history", async () => {
+    await mount({ layout: "overlay", sidebarSide: "left" })
+    await open()
+    await act(async () => {
+      useEditorStore.getState().updateModeStyle("primary", "#abcdef")
+      usePreferencesStore.getState().setSidebarSide("right")
+      usePreferencesStore.getState().setHistoryLimit(100)
+    })
+    const historyCount = useEditorStore.getState().history.length
+    expect(historyCount).toBeGreaterThan(0)
+
+    await click(query('[data-testid="themer-settings-trigger"]'))
+    await click(findTab("Shortcuts & Reset"))
+    await click(query('[data-testid="themer-settings-reset-preferences"]'))
+
+    // Preferences reset back to initial defaults (null follows Host prop).
+    expect(usePreferencesStore.getState().sidebarSide).toBeNull()
+    expect(usePreferencesStore.getState().historyLimit).toBe(30)
+    // Edited Theme and undo history are untouched.
+    expect(useEditorStore.getState().themeState.styles.light.primary).toBe(
+      "#abcdef"
+    )
+    expect(useEditorStore.getState().history).toHaveLength(historyCount)
+  })
+
+  it("resets all Themer data after confirmation, removing storage keys and skipping color-mode when Host-controlled", async () => {
+    // 1. Uncontrolled colour mode: removes editor, preferences, AND color-mode.
+    await mount({ defaultPreset: "violet-bloom", layout: "overlay" })
+    await open()
+    await act(async () => {
+      useEditorStore.getState().updateModeStyle("primary", "#123456")
+      usePreferencesStore.getState().setSidebarSide("right")
+    })
+    expect(localStorage.getItem(`${namespace}:editor`)).not.toBeNull()
+    expect(localStorage.getItem(`${namespace}:preferences`)).not.toBeNull()
+    expect(localStorage.getItem(`${namespace}:color-mode`)).not.toBeNull()
+
+    await click(query('[data-testid="themer-settings-trigger"]'))
+    await click(findTab("Shortcuts & Reset"))
+    await click(query('[data-testid="themer-settings-reset-all"]'))
+    // Confirmation dialog appears; data is not wiped until confirmed.
+    expect(
+      query('[data-testid="themer-settings-reset-all-confirm"]')
+    ).not.toBeNull()
+    expect(useEditorStore.getState().themeState.styles.light.primary).toBe(
+      "#123456"
+    )
+
+    await click(query('[data-testid="themer-settings-reset-all-confirm"]'))
+    expect(useEditorStore.getState().themeState.preset).toBe("violet-bloom")
+    expect(useEditorStore.getState().history).toEqual([])
+    expect(useEditorStore.getState().future).toEqual([])
+    expect(usePreferencesStore.getState().sidebarSide).toBeNull()
+    expect(localStorage.getItem(`${namespace}:editor`)).toBeNull()
+    expect(localStorage.getItem(`${namespace}:preferences`)).toBeNull()
+    expect(localStorage.getItem(`${namespace}:color-mode`)).toBeNull()
+
+    // 2. Controlled colour mode: does NOT remove or touch color-mode key.
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ""
+    namespace = `settings-${++namespaceCount}`
+    useEditorStore.setState(useEditorStore.getInitialState(), true)
+    usePreferencesStore.setState(usePreferencesStore.getInitialState(), true)
+    useThemerUIStore.setState(useThemerUIStore.getInitialState(), true)
+
+    await mount({
+      layout: "overlay",
+      colorMode: "light",
+      onColorModeChange: () => {},
+    })
+    // Simulate an external entry under color-mode key after mount to verify full reset skips it.
+    localStorage.setItem(`${namespace}:color-mode`, "sentinel")
+    await open()
+    await act(async () => {
+      useEditorStore.getState().updateModeStyle("primary", "#654321")
+    })
+    await click(query('[data-testid="themer-settings-trigger"]'))
+    await click(findTab("Shortcuts & Reset"))
+    await click(query('[data-testid="themer-settings-reset-all"]'))
+    await click(query('[data-testid="themer-settings-reset-all-confirm"]'))
+
+    expect(localStorage.getItem(`${namespace}:editor`)).toBeNull()
+    expect(localStorage.getItem(`${namespace}:preferences`)).toBeNull()
+    expect(localStorage.getItem(`${namespace}:color-mode`)).toBe("sentinel")
+  })
+})

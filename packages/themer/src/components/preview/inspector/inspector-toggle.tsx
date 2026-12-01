@@ -13,6 +13,7 @@ import {
 } from "@workspace/ui/components/tooltip"
 import { SHORTCUTS } from "../../../config/constants"
 import { formatShortcut } from "../../../hooks/use-keyboard-shortcut"
+import { usePreferencesStore } from "../../../stores/preferences-store"
 
 const INSPECTOR_SHORTCUT = formatShortcut(SHORTCUTS.inspector)
 
@@ -33,6 +34,9 @@ export function InspectorToggle({
   size?: "sm" | "default"
   "data-testid"?: string
 }) {
+  const shortcutsEnabled = usePreferencesStore(
+    (state) => state.shortcutsEnabled
+  )
   const toggle = (
     <Toggle
       size={size}
@@ -60,7 +64,11 @@ export function InspectorToggle({
         {available ? undefined : toggle}
       </TooltipTrigger>
       <TooltipContent>
-        {available ? `Inspector (${INSPECTOR_SHORTCUT})` : blockedReason}
+        {available
+          ? shortcutsEnabled
+            ? `Inspector (${INSPECTOR_SHORTCUT})`
+            : "Inspector"
+          : blockedReason}
       </TooltipContent>
     </Tooltip>
   )

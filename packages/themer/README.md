@@ -305,11 +305,12 @@ The font catalog route calls Google from your server, not from the browser.
 
 `Ctrl` also matches `Cmd` on macOS. Shortcuts are ignored while focus is in an
 input, a textarea or a contenteditable element, and an extra modifier rejects a
-match.
+match. Users can disable all global shortcuts or customize the open/close
+shortcut in **Settings → Shortcuts & Reset**.
 
 | Shortcut       | Action                   | When                                                                |
 | -------------- | ------------------------ | ------------------------------------------------------------------- |
-| `Ctrl+Shift+E` | Open or close the Themer | Always (change it with `shortcut`)                                  |
+| `Ctrl+Shift+E` | Open or close the Themer | Always (change default with `shortcut` or customize in Settings)    |
 | `Ctrl+Z`       | Undo                     | Themer open                                                         |
 | `Ctrl+Shift+Z` | Redo                     | Themer open                                                         |
 | `Ctrl+I`       | Toggle the inspector     | Desktop; in Workspace, a Preview shown and a same-origin Live frame |

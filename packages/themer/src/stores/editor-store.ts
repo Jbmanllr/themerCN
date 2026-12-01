@@ -506,6 +506,16 @@ export const useEditorStore = create<EditorStore>()(
         const synced = withSidebarSync(themeState)
         if (synced !== themeState) setThemeState(synced)
       },
+
+      resetAllData: () => {
+        const currentThemeState = get().themeState
+        set({
+          ...putOnPreset(currentThemeState, getDefaultPresetId()),
+          history: [],
+          future: [],
+          restoredFromStorage: false,
+        })
+      },
     }),
     {
       name: getStorageKeys().editor,

@@ -9,6 +9,7 @@
 import * as React from "react"
 import { Paintbrush } from "lucide-react"
 import { cn } from "@workspace/ui/lib/utils"
+import { usePreferencesStore } from "../stores/preferences-store"
 import { useThemerUIStore } from "../stores/themer-ui-store"
 import { useThemerContext } from "../hooks/use-themer-context"
 import {
@@ -20,6 +21,7 @@ import {
   TRIGGER_CORNER_CLASSES,
   getTriggerVisibilityClasses,
 } from "../config/settings"
+import { isValidToggleShortcut } from "../utils/shortcuts"
 import { ActionButton } from "./ui/action-button"
 
 /**
@@ -31,6 +33,12 @@ export function ThemerTrigger() {
   const { config } = useThemerContext()
   const isOpen = useThemerUIStore((state) => state.isOpen)
   const toggle = useThemerUIStore((state) => state.toggle)
+  const shortcutsEnabled = usePreferencesStore(
+    (state) => state.shortcutsEnabled
+  )
+  const userToggleShortcut = usePreferencesStore(
+    (state) => state.toggleShortcut
+  )
   const triggerBreakpoints = useTriggerBreakpoints()
   const triggerCorner = useTriggerCorner()
 
@@ -38,10 +46,15 @@ export function ThemerTrigger() {
     return null
   }
 
+  const activeShortcut =
+    userToggleShortcut && isValidToggleShortcut(userToggleShortcut)
+      ? userToggleShortcut
+      : (config.shortcut ?? SHORTCUTS.toggle)
+
   return (
     <ActionButton
       label="Open Themer"
-      shortcut={config.shortcut ?? SHORTCUTS.toggle}
+      shortcut={shortcutsEnabled ? activeShortcut : undefined}
       variant="outline"
       size="icon"
       data-themer-trigger

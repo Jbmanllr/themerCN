@@ -23,7 +23,12 @@
 
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
-import type { ColorFormat, PreferencesStore, TailwindVersion } from "../types"
+import type {
+  ColorFormat,
+  PreferencesState,
+  PreferencesStore,
+  TailwindVersion,
+} from "../types"
 import { COLOR_FORMATS } from "../types/theme"
 import { PREFERENCES_VERSION, getStorageKeys } from "../config/constants"
 import {
@@ -37,6 +42,33 @@ import { restorePreferences } from "./persisted-state"
 const colorFormatsByVersion: Record<TailwindVersion, readonly ColorFormat[]> = {
   "3": ["hex", "rgb", "hsl"],
   "4": COLOR_FORMATS,
+}
+
+const INITIAL_PREFERENCES_STATE: PreferencesState = {
+  colorFormat: "oklch",
+  tailwindVersion: "4",
+  packageManager: "pnpm",
+  showContrastWarnings: true,
+  previewTab: "cards",
+  sidebarCollapsed: false,
+  layout: null,
+  mobileBreakpoint: null,
+  triggerBreakpoints: null,
+  triggerCorner: null,
+  sidebarSide: null,
+  toolbarPosition: null,
+  mobileDrawerModal: false,
+  reopenOnLoad: false,
+  lastOpen: false,
+  themeTransitions: true,
+  historyLimit: DEFAULT_HISTORY_LIMIT,
+  historyDebounceMs: DEFAULT_HISTORY_DEBOUNCE_MS,
+  shortcutsEnabled: true,
+  toggleShortcut: null,
+  themeOverrideEnabled: true,
+  sidebarColorSync: false,
+  colorSelectorTab: "list",
+  sectionStates: {},
 }
 
 /**
@@ -56,28 +88,7 @@ function formatFor(version: TailwindVersion, format: ColorFormat): ColorFormat {
 export const usePreferencesStore = create<PreferencesStore>()(
   persist(
     (set, get) => ({
-      colorFormat: "oklch",
-      tailwindVersion: "4",
-      packageManager: "pnpm",
-      showContrastWarnings: true,
-      previewTab: "cards",
-      sidebarCollapsed: false,
-      layout: null,
-      mobileBreakpoint: null,
-      triggerBreakpoints: null,
-      triggerCorner: null,
-      sidebarSide: null,
-      toolbarPosition: null,
-      mobileDrawerModal: false,
-      reopenOnLoad: false,
-      lastOpen: false,
-      themeTransitions: true,
-      historyLimit: DEFAULT_HISTORY_LIMIT,
-      historyDebounceMs: DEFAULT_HISTORY_DEBOUNCE_MS,
-      themeOverrideEnabled: true,
-      sidebarColorSync: false,
-      colorSelectorTab: "list",
-      sectionStates: {},
+      ...INITIAL_PREFERENCES_STATE,
 
       setColorFormat: (format) => {
         if (get().getAvailableColorFormats().includes(format)) {
@@ -113,6 +124,9 @@ export const usePreferencesStore = create<PreferencesStore>()(
       setThemeTransitions: (themeTransitions) => set({ themeTransitions }),
       setHistoryLimit: (historyLimit) => set({ historyLimit }),
       setHistoryDebounceMs: (historyDebounceMs) => set({ historyDebounceMs }),
+      setShortcutsEnabled: (shortcutsEnabled) => set({ shortcutsEnabled }),
+      setToggleShortcut: (toggleShortcut) => set({ toggleShortcut }),
+      resetPreferences: () => set({ ...INITIAL_PREFERENCES_STATE }),
       setThemeOverrideEnabled: (enabled) =>
         set({ themeOverrideEnabled: enabled }),
       setColorSelectorTab: (tab) => set({ colorSelectorTab: tab }),

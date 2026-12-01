@@ -252,4 +252,6 @@ export type ThemerConfig = Omit<
 export interface ThemerContextValue {
   /** Current configuration: the host's `config` merged over the defaults. */
   config: ThemerConfig
+  /** Active localStorage namespace prefix (`ThemerProps.storageNamespace`). */
+  storageNamespace: string
 }

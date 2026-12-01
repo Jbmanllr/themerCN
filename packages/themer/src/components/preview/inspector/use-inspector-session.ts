@@ -19,6 +19,7 @@ import {
   useKeyboardShortcut,
 } from "../../../hooks/use-keyboard-shortcut"
 import { useInspectorMode } from "../../../hooks/use-themer-layout"
+import { usePreferencesStore } from "../../../stores/preferences-store"
 import { segmentClassName } from "./segment-classname"
 import { useInspector, type InspectorState } from "./use-inspector"
 
@@ -62,12 +63,15 @@ export function useInspectorSession({
     onPick: handlePick,
   })
   const available = !(frame && frameBlocked)
+  const shortcutsEnabled = usePreferencesStore(
+    (state) => state.shortcutsEnabled
+  )
 
   useKeyboardShortcut({
     key: themerShortcuts.inspector.key,
     modifiers: themerShortcuts.inspector.modifiers,
     callback: toggle,
-    enabled: available,
+    enabled: available && shortcutsEnabled,
   })
 
   return { state, active, toggle, available }

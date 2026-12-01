@@ -289,6 +289,12 @@ export interface EditorStoreActions {
    * whichever caller flips it; turning it off leaves the Theme as it is.
    */
   setSidebarColorSync: (enabled: boolean) => void
+  /**
+   * Reset the Theme to the Host app's default Preset and clear undo/redo
+   * history (used by "Reset all Themer data" before clearing persisted
+   * storage).
+   */
+  resetAllData: () => void
 }
 
 /**
@@ -370,6 +376,13 @@ export interface PreferencesState {
   historyLimit: HistoryLimit
   /** Undo batching window in milliseconds (`0` records every edit separately). */
   historyDebounceMs: HistoryDebounceMs
+  /** Whether global Themer keyboard shortcuts (`toggle`, `undo`, `redo`, `inspector`) are active. */
+  shortcutsEnabled: boolean
+  /**
+   * User-customized open/close toggle shortcut string; null follows the Host
+   * app's `shortcut` prop (else `SHORTCUTS.toggle`).
+   */
+  toggleShortcut: string | null
   /**
    * Whether the editor theme overrides the host application's production
    * theme. Off: nothing is applied to the page, and utils/theme-script.ts
@@ -410,6 +423,10 @@ export interface PreferencesActions {
   setThemeTransitions: (enabled: boolean) => void
   setHistoryLimit: (limit: HistoryLimit) => void
   setHistoryDebounceMs: (ms: HistoryDebounceMs) => void
+  setShortcutsEnabled: (enabled: boolean) => void
+  setToggleShortcut: (shortcut: string | null) => void
+  /** Reset all preference fields to their initial defaults (restoring Host props). */
+  resetPreferences: () => void
   setThemeOverrideEnabled: (enabled: boolean) => void
   setColorSelectorTab: (tab: PreferencesState["colorSelectorTab"]) => void
   setSectionOpen: (id: string, open: boolean) => void

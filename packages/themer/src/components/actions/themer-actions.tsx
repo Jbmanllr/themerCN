@@ -90,6 +90,9 @@ export function useThemerActions() {
   const setThemeOverrideEnabled = usePreferencesStore(
     (state) => state.setThemeOverrideEnabled
   )
+  const shortcutsEnabled = usePreferencesStore(
+    (state) => state.shortcutsEnabled
+  )
   const openDialog = useThemerUIStore((state) => state.openDialog)
   const contrastWarningCount = useContrastWarningCount()
 
@@ -97,14 +100,14 @@ export function useThemerActions() {
     undo: {
       label: "Undo",
       icon: Undo2,
-      shortcut: SHORTCUTS.undo,
+      shortcut: shortcutsEnabled ? SHORTCUTS.undo : undefined,
       onSelect: undo,
       disabled: !canUndo,
     },
     redo: {
       label: "Redo",
       icon: Redo2,
-      shortcut: SHORTCUTS.redo,
+      shortcut: shortcutsEnabled ? SHORTCUTS.redo : undefined,
       onSelect: redo,
       disabled: !canRedo,
     },

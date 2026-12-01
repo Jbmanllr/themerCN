@@ -140,7 +140,7 @@ function ThemerApp({
         onColorModeChange={onColorModeChange}
         storageKey={getStorageKeys(storageNamespace).colorMode}
       >
-        <ThemerProvider config={config}>
+        <ThemerProvider config={config} storageNamespace={storageNamespace}>
           <ThemerRoot />
         </ThemerProvider>
       </ColorModeProvider>

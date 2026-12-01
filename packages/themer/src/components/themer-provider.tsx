@@ -37,14 +37,20 @@ import { usePreferencesStore } from "../stores/preferences-store"
 import { startThemedDocument } from "../utils/apply-theme"
 import { useColorMode } from "../hooks/use-color-mode"
 import { ThemerContext } from "../hooks/use-themer-context"
-import { RESTORE_STYLE_ID, SHORTCUTS } from "../config/constants"
+import {
+  DEFAULT_STORAGE_NAMESPACE,
+  RESTORE_STYLE_ID,
+  SHORTCUTS,
+} from "../config/constants"
 import { configurePresets, getDefaultPresetId } from "../config/presets"
 import { configureExtraColors } from "../config/extra-colors"
 import { isProduction } from "../utils/is-production"
+import { isValidToggleShortcut } from "../utils/shortcuts"
 
 interface ThemerProviderProps {
   children: React.ReactNode
   config?: ThemerConfig
+  storageNamespace?: string
 }
 
 /**
@@ -60,6 +66,7 @@ const warnedShortcuts = new Set<string>()
 export function ThemerProvider({
   children,
   config: userConfig,
+  storageNamespace = DEFAULT_STORAGE_NAMESPACE,
 }: ThemerProviderProps) {
   // Merge user config with defaults
   // Unset (undefined) props keep the defaults. No zIndex default: the
@@ -172,31 +179,43 @@ export function ThemerProvider({
   // re-add listeners on every theme edit.
   const toggle = useThemerUIStore((state) => state.toggle)
   const isOpen = useThemerUIStore((state) => state.isOpen)
-  const { key, modifiers } = requestedToggle ?? themerShortcuts.toggle
+  const shortcutsEnabled = usePreferencesStore(
+    (state) => state.shortcutsEnabled
+  )
+  const userToggleShortcut = usePreferencesStore(
+    (state) => state.toggleShortcut
+  )
+  const userToggle =
+    userToggleShortcut && isValidToggleShortcut(userToggleShortcut)
+      ? parseShortcut(userToggleShortcut)
+      : null
+  const { key, modifiers } =
+    userToggle ?? requestedToggle ?? themerShortcuts.toggle
 
   useKeyboardShortcut({
     key,
     modifiers,
     callback: toggle,
+    enabled: shortcutsEnabled,
   })
 
   useKeyboardShortcut({
     key: themerShortcuts.undo.key,
     modifiers: themerShortcuts.undo.modifiers,
     callback: undo,
-    enabled: isOpen,
+    enabled: isOpen && shortcutsEnabled,
   })
 
   useKeyboardShortcut({
     key: themerShortcuts.redo.key,
     modifiers: themerShortcuts.redo.modifiers,
     callback: redo,
-    enabled: isOpen,
+    enabled: isOpen && shortcutsEnabled,
   })
 
   const contextValue = React.useMemo<ThemerContextValue>(
-    () => ({ config }),
-    [config]
+    () => ({ config, storageNamespace }),
+    [config, storageNamespace]
   )
 
   return <ThemerContext value={contextValue}>{children}</ThemerContext>

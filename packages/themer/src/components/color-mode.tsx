@@ -78,7 +78,10 @@ export function ColorModeProvider({
     }
   }, [controlled, rootClassMode, storageKey])
 
-  const value = React.useMemo(() => ({ mode, setMode }), [mode, setMode])
+  const value = React.useMemo(
+    () => ({ mode, setMode, controlled }),
+    [mode, setMode, controlled]
+  )
 
   return <ColorModeContext value={value}>{children}</ColorModeContext>
 }

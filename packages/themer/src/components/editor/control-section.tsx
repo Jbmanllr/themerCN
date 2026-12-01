@@ -5,8 +5,8 @@
 //   `id`), so it persists and focusColor can open a section from outside;
 // - `forceOpen` (search matches) shows it open without changing what is
 //   stored, so clearing the search restores the user's layout.
-// The content stays mounted while closed (`keepMounted`) so colour pickers
-// stay registered for focus jumps; Base UI hides the closed panel.
+// Pass `keepMounted` when children must stay registered while closed (e.g.
+// colour pickers for focusColor jumps); Base UI hides the closed panel.
 
 import * as React from "react"
 import { ChevronDown } from "lucide-react"
@@ -25,27 +25,25 @@ interface ControlSectionProps {
   description?: string
   /** Show open regardless of the stored state (e.g. a search match). */
   forceOpen?: boolean
+  /** Keep content mounted while closed (e.g. colour pickers registered for focus jumps). */
+  keepMounted?: boolean
   /** Control shown at the end of the header, outside the toggle button. */
   headerAction?: React.ReactNode
   children: React.ReactNode
 }
 
-/**
- * Collapsible section wrapper for editor controls (tweakcn styling: rounded
- * border, background header with hover state).
- */
 export function ControlSection({
   id,
   title,
   description,
   forceOpen = false,
+  keepMounted = false,
   headerAction,
   children,
 }: ControlSectionProps) {
   const storedOpen = usePreferencesStore((state) => state.sectionStates[id])
   const setSectionOpen = usePreferencesStore((state) => state.setSectionOpen)
 
-  // Closed until the user opens it.
   const isOpen = forceOpen || (storedOpen ?? false)
 
   const setIsExpanded = React.useCallback(
@@ -79,7 +77,7 @@ export function ControlSection({
           {headerAction}
         </div>
         <CollapsibleContent
-          keepMounted
+          keepMounted={keepMounted}
           className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0"
         >
           <div className="border-t bg-background p-3">{children}</div>

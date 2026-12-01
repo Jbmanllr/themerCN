@@ -9,10 +9,7 @@ import { useToggleMode } from "../../hooks/use-toggle-mode"
 import { useColorMode } from "../../hooks/use-color-mode"
 import { ActionButton, type ActionButtonProps } from "./action-button"
 
-export type ModeToggleProps = Omit<
-  ActionButtonProps,
-  "label" | "onClick" | "children"
->
+type ModeToggleProps = Omit<ActionButtonProps, "label" | "onClick" | "children">
 
 /**
  * The light/dark switch as data, for each form it is drawn in (ModeToggle's
@@ -32,7 +29,6 @@ export function useModeSwitch() {
   }
 }
 
-/** Light/dark switch, named by the mode it switches to. */
 export function ModeToggle(props: ModeToggleProps) {
   const { label, Icon, onClick } = useModeSwitch()
 

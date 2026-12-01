@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react"
 import { PortalContainerContext } from "@workspace/ui/lib/portal-container"
 import { cn } from "@workspace/ui/lib/utils"
 
-export type Mode = "light" | "dark"
+type Mode = "light" | "dark"
 
 const MODES = {
   light: { label: "Light", Icon: SunIcon },
@@ -73,7 +73,6 @@ export function SpecimenSplit({ children }: { children: ReactNode }) {
   )
 }
 
-/** One state of a component inside a specimen, with a short caption. */
 export function State({
   label,
   className,

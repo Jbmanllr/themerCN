@@ -5,7 +5,7 @@ import Link from "next/link"
 
 import { Illustration } from "@/components/illustrations/illustration"
 import { formatDate, formatDelta, formatPrice, weekLabels } from "@/lib/format"
-import type { Metric, Order, OrderStatus, Product } from "@/lib/mock"
+import type { Grind, Metric, Order, OrderStatus, Product } from "@/lib/mock"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -175,11 +175,17 @@ export function SubscriptionCard({
   plan,
   nextDelivery,
   coffees,
+  grind,
 }: {
   plan: string
   nextDelivery: string
   coffees: Product[]
+  grind: Grind
 }) {
+  const grindNote =
+    grind === "Whole bean"
+      ? ", whole bean"
+      : `, ground for ${grind.toLowerCase()}`
   return (
     <Card className="relative overflow-hidden">
       <CardHeader>
@@ -202,7 +208,7 @@ export function SubscriptionCard({
               >
                 {coffee.name}
               </Link>
-              , ground for filter
+              {grindNote}
             </li>
           ))}
         </ul>

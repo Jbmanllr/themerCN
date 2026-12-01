@@ -2,8 +2,7 @@
 // first scripted reply whose pattern matches it (lib/mock/chat.ts), and the
 // reply is streamed one block at a time. No clock, no randomness: the same
 // message always produces the same blocks with the same delays.
-import { scriptedReplies } from "../mock/chat"
-import type { Block, ScriptedReply } from "../mock/types"
+import { scriptedReplies, type Block, type ScriptedReply } from "../mock"
 
 /** The scripted reply for `message`; the fallback when no pattern matches. */
 export function answer(message: string): ScriptedReply {
@@ -27,8 +26,19 @@ export async function streamReply(
   signal?: AbortSignal
 ): Promise<boolean> {
   for (const block of reply.reply) {
-    await new Promise((resolve) => setTimeout(resolve, reply.delayMs))
     if (signal?.aborted) return false
+    const completed = await new Promise<boolean>((resolve) => {
+      const onAbort = () => {
+        clearTimeout(timer)
+        resolve(false)
+      }
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", onAbort)
+        resolve(true)
+      }, reply.delayMs)
+      signal?.addEventListener("abort", onAbort, { once: true })
+    })
+    if (!completed) return false
     onBlock(block)
   }
   return true

@@ -23,16 +23,13 @@ function transformGoogleFontsResponse(
     family: font.family,
     category: font.category,
     variants: font.variants,
-    variable: font.variants.some(
-      (variant) => variant.includes("wght") || variant.includes("ital,wght")
-    ),
+    variable: font.variants.some((variant) => variant.includes("wght")),
   }))
 }
 
 type FontFetchOptions = RequestInit & {
   next?: {
     revalidate?: number | false
-    tags?: string[]
   }
 }
 

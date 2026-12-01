@@ -29,21 +29,23 @@ import { cn } from "@workspace/ui/lib/utils"
 import { useShallow } from "zustand/react/shallow"
 import { SliderWithInput } from "./slider-with-input"
 import { useEditorStore } from "../../stores/editor-store"
-import { hslPresets } from "../../utils/hsl-adjust"
 import { defaultHSLAdjustments } from "../../config/defaults"
-import { adjustColor } from "../../utils/hsl-adjust"
+import { adjustColor, hslPresets } from "../../utils/hsl-adjust"
 import { debounce } from "../../utils/debounce"
+import { singleToggleProps } from "../../utils/single-toggle"
 import type { HSLAdjustments } from "../../types"
 
 const HSL_UPDATE_DEBOUNCE_MS = 10
 
+const HSL_PRESETS_BY_LABEL: ReadonlyMap<string, (typeof hslPresets)[number]> =
+  new Map(hslPresets.map((preset) => [preset.label, preset]))
+
+const isHslPresetLabel = (candidate: unknown): candidate is string =>
+  typeof candidate === "string" && HSL_PRESETS_BY_LABEL.has(candidate)
+
 const applyHslAdjustments = (adjustments: HSLAdjustments) =>
   useEditorStore.getState().setHslAdjustments(adjustments)
 
-/**
- * HSL adjustment presets and sliders. Slider ranges: hue shift -180 to 180
- * degrees, saturation multiplier 0 to 2, lightness multiplier 0.2 to 2.
- */
 export function HSLAdjustments() {
   const [isExpanded, setIsExpanded] = React.useState(false)
   const gridId = React.useId()
@@ -101,11 +103,14 @@ export function HSLAdjustments() {
         id={gridId}
         aria-label="HSL presets"
         spacing={2}
-        value={selectedLabel ? [selectedLabel] : []}
-        onValueChange={(values) => {
-          const preset = hslPresets.find((item) => item.label === values[0])
-          if (preset) handlePresetClick(preset)
-        }}
+        {...singleToggleProps({
+          value: selectedLabel,
+          guard: isHslPresetLabel,
+          onValueChange: (label) => {
+            const preset = HSL_PRESETS_BY_LABEL.get(label)
+            if (preset) handlePresetClick(preset)
+          },
+        })}
         className={cn(
           // rounded-none: the stock group's rounding would clip the corner
           // presets' shadows and rings with this overflow-hidden.
@@ -137,26 +142,24 @@ export function HSLAdjustments() {
         ))}
       </ToggleGroup>
 
-      {hslPresets.length > 5 && (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setIsExpanded(!isExpanded)}
-          aria-expanded={isExpanded}
-          aria-controls={gridId}
-          className="mb-4 flex w-full items-center justify-center"
-        >
-          <span className="inline-flex items-center text-xs text-muted-foreground">
-            {isExpanded ? "Hide" : "Show more"} presets
-            <ChevronDown
-              className={cn(
-                "ms-1 size-4 transition-transform duration-200",
-                isExpanded && "rotate-180"
-              )}
-            />
-          </span>
-        </Button>
-      )}
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => setIsExpanded(!isExpanded)}
+        aria-expanded={isExpanded}
+        aria-controls={gridId}
+        className="mb-4 flex w-full items-center justify-center"
+      >
+        <span className="inline-flex items-center text-xs text-muted-foreground">
+          {isExpanded ? "Hide" : "Show more"} presets
+          <ChevronDown
+            className={cn(
+              "ms-1 size-4 transition-transform duration-200",
+              isExpanded && "rotate-180"
+            )}
+          />
+        </span>
+      </Button>
 
       <div className="space-y-1">
         <SliderWithInput
@@ -233,7 +236,6 @@ const HslPresetButton = React.memo(function HslPresetButton({
           />
         }
       >
-        {/* Two color halves side by side - TweakCN style */}
         <div className="absolute inset-0 flex">
           <div
             className="h-full flex-1 rounded-s-md bg-(--swatch)"

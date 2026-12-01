@@ -9,6 +9,8 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
+import { categories } from "@/lib/mock"
+
 export const BRAND = {
   name: "Nightjar Coffee Co.",
   shortName: "Nightjar",
@@ -21,9 +23,8 @@ export const README_URL =
 
 const REPO_URL = "https://github.com/Jbmanllr/themerCN"
 
-export type NavLink = { href: string; label: string }
+type NavLink = { href: string; label: string }
 
-/** The site header's main nav. */
 export const primaryNav: NavLink[] = [
   { href: "/shop", label: "Shop" },
   { href: "/blog", label: "Blog" },
@@ -31,14 +32,14 @@ export const primaryNav: NavLink[] = [
   { href: "/about", label: "About" },
 ]
 
-/** The site footer's sitemap. */
 export const footerNav: { heading: string; links: NavLink[] }[] = [
   {
     heading: "Shop",
     links: [
-      { href: "/shop/beans", label: "Beans" },
-      { href: "/shop/gear", label: "Gear" },
-      { href: "/shop/subscriptions", label: "Subscriptions" },
+      ...categories.map((category) => ({
+        href: `/shop/${category.slug}`,
+        label: category.name,
+      })),
       { href: "/cart", label: "Cart" },
     ],
   },

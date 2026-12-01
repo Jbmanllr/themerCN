@@ -7,13 +7,11 @@ import Link from "next/link"
 
 import { ImageRefIllustration } from "@/components/illustrations/illustration"
 import { formatPrice } from "@/lib/format"
-import { getProduct } from "@/lib/mock"
-import type { Block } from "@/lib/mock/types"
+import { getProduct, type Block } from "@/lib/mock"
 import { cn } from "@workspace/ui/lib/utils"
 
 type Size = "sm" | "md"
 
-/** A product suggestion inside content, linking to its shop page. */
 function ProductBlock({ slug, size }: { slug: string; size: Size }) {
   const product = getProduct(slug)
   if (!product) return null
@@ -31,7 +29,7 @@ function ProductBlock({ slug, size }: { slug: string; size: Size }) {
           size === "sm" ? "size-14" : "size-16"
         )}
       >
-        <ImageRefIllustration image={{ ...product.image, alt: "" }} />
+        <ImageRefIllustration image={product.image} decorative />
       </span>
       <span className="flex min-w-0 flex-col">
         <span className="font-semibold group-hover:underline">
@@ -45,7 +43,6 @@ function ProductBlock({ slug, size }: { slug: string; size: Size }) {
   )
 }
 
-/** One block of content. */
 function BlockView({ block, size = "md" }: { block: Block; size?: Size }) {
   switch (block.type) {
     case "p":
@@ -131,10 +128,13 @@ function BlockView({ block, size = "md" }: { block: Block; size?: Size }) {
     }
     case "product":
       return <ProductBlock slug={block.productSlug} size={size} />
+    default: {
+      const _exhaustive: never = block
+      return _exhaustive
+    }
   }
 }
 
-/** A sequence of blocks, spaced as running text (`md`) or as chat (`sm`). */
 export function Blocks({
   blocks,
   size = "md",

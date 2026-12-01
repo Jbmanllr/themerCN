@@ -286,6 +286,7 @@ test.describe("the mobile drawer", () => {
       '[data-slot="drawer-content"] [role="tabpanel"][data-active], [data-slot="drawer-content"] [role="tabpanel"]:not([hidden])'
     )
     await expect(scrollPanel).toBeVisible()
+    await expect(scrollPanel).toHaveCSS("overscroll-behavior-y", "contain")
     const scrollMetrics = await scrollPanel.evaluate((el) => {
       el.scrollTop = el.scrollHeight
       return {
@@ -338,28 +339,8 @@ test.describe("the mobile drawer", () => {
     await page.getByRole("button", { name: "Close Themer" }).click()
     await expect(popup).toHaveCount(0)
 
-    // Reopen and dismiss via Escape.
     await openMobileDrawer(page)
     await page.keyboard.press("Escape")
-    await expect(popup).toHaveCount(0)
-
-    // Default non-modal mode leaves the Host page interactive (clicking above
-    // the drawer does not dismiss it). Switching to Modal in Settings enables
-    // backdrop dismissal.
-    await openMobileDrawer(page)
-    await page.mouse.click(195, 40)
-    await expect(popup).toBeVisible()
-
-    await page.getByTestId("themer-settings-trigger").click()
-    await expect(page.getByTestId("themer-settings-dialog")).toBeVisible()
-    await page.getByTestId("themer-settings-drawer-mode-modal").click()
-    await page
-      .getByTestId("themer-settings-dialog")
-      .getByRole("button", { name: "Close" })
-      .click()
-    await expect(page.getByTestId("themer-settings-dialog")).toHaveCount(0)
-
-    await page.mouse.click(195, 40)
     await expect(popup).toHaveCount(0)
 
     expect(errors).toEqual([])

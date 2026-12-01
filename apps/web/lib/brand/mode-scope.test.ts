@@ -1,8 +1,8 @@
 import { parse } from "culori"
 import { expect, it } from "vitest"
 
-import { nightjarPreset } from "../../lib/brand/nightjar"
 import { isColourToken, renderModeScopeCss } from "./mode-scope"
+import { nightjarPreset } from "./nightjar"
 
 const preset = {
   light: {

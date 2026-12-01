@@ -20,10 +20,16 @@ import {
   SquareSplitHorizontal,
   type LucideIcon,
 } from "lucide-react"
-import type { ThemerLayout } from "../types"
-import { resolvePreference } from "./settings"
+import type { ThemerLayout, ThemerMobileBreakpoint } from "../types"
+import { THEMER_LAYOUT_IDS } from "../types/editor"
+import {
+  isOneOf,
+  MOBILE_BREAKPOINT_PX,
+  resolvePreference,
+  SIDEBAR_MIN_DESKTOP_PX,
+} from "./settings"
 
-export interface ThemerLayoutDefinition {
+interface ThemerLayoutDefinition {
   /** Name in the layout switcher. */
   label: string
   /** Icon in the layout switcher (its trigger shows the current one). */
@@ -33,19 +39,68 @@ export interface ThemerLayoutDefinition {
    * (Lenis smooth scroll). In-place layouts leave the page usable.
    */
   coversPage: boolean
+  /** Minimum desktop viewport width (px) required before falling back to the mobile drawer. */
+  minDesktopPx: number
 }
 
 export const THEMER_LAYOUTS: Record<ThemerLayout, ThemerLayoutDefinition> = {
-  workspace: { label: "Workspace", icon: LayoutPanelLeft, coversPage: true },
-  overlay: { label: "Overlay", icon: Layers2, coversPage: false },
-  push: { label: "Push", icon: SquareSplitHorizontal, coversPage: false },
-  toolbar: { label: "Toolbar", icon: PanelTop, coversPage: false },
+  workspace: {
+    label: "Workspace",
+    icon: LayoutPanelLeft,
+    coversPage: true,
+    minDesktopPx: SIDEBAR_MIN_DESKTOP_PX,
+  },
+  overlay: {
+    label: "Overlay",
+    icon: Layers2,
+    coversPage: false,
+    minDesktopPx: SIDEBAR_MIN_DESKTOP_PX,
+  },
+  push: {
+    label: "Push",
+    icon: SquareSplitHorizontal,
+    coversPage: false,
+    minDesktopPx: SIDEBAR_MIN_DESKTOP_PX,
+  },
+  toolbar: {
+    label: "Toolbar",
+    icon: PanelTop,
+    coversPage: false,
+    minDesktopPx: 0,
+  },
 }
 
 const DEFAULT_THEMER_LAYOUT: ThemerLayout = "toolbar"
 
-export function isThemerLayout(value: unknown): value is ThemerLayout {
-  return typeof value === "string" && Object.hasOwn(THEMER_LAYOUTS, value)
+export const isThemerLayout = isOneOf(THEMER_LAYOUT_IDS)
+
+/**
+ * Effective pixel threshold below which the mobile drawer opens:
+ * - `0`: never mobile (only reachable for layouts with `minDesktopPx === 0` and `"never"`).
+ * - `Infinity`: always mobile (`"always"`).
+ * - Finite px: mobile when `viewport < px`.
+ */
+export function getEffectiveMobileBreakpointPx(
+  breakpoint: ThemerMobileBreakpoint,
+  layout: ThemerLayout
+): number {
+  const px = MOBILE_BREAKPOINT_PX[breakpoint]
+  const floor = THEMER_LAYOUTS[layout].minDesktopPx
+  return px < floor ? floor : px
+}
+
+/**
+ * Whether the chosen breakpoint is below the active layout's desktop floor,
+ * so the floor clamps the effective threshold.
+ */
+export function isSidebarBreakpointClamped(
+  breakpoint: ThemerMobileBreakpoint,
+  layout: ThemerLayout
+): boolean {
+  return (
+    getEffectiveMobileBreakpointPx(breakpoint, layout) !==
+    MOBILE_BREAKPOINT_PX[breakpoint]
+  )
 }
 
 /** The layout in force: the user's choice, else the Host's, else Toolbar. */

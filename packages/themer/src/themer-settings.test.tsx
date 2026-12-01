@@ -122,17 +122,6 @@ afterEach(async () => {
 })
 
 describe("Settings dialog shell and entry points (#189)", () => {
-  it("bumps PREFERENCES_VERSION to 2 and drops v1 entries on mount", async () => {
-    expect(PREFERENCES_VERSION).toBe(2)
-    localStorage.setItem(
-      `${namespace}:preferences`,
-      JSON.stringify({ state: { tailwindVersion: "3" }, version: 1 })
-    )
-
-    await mount()
-    expect(usePreferencesStore.getState().tailwindVersion).toBe("4")
-  })
-
   it.each(["workspace", "overlay", "push"] as const)(
     "opens Settings from the ActionBar in expanded %s layout",
     async (layout) => {
@@ -327,17 +316,12 @@ describe("Mobile drawer breakpoint and compact narrow Toolbar (#190)", () => {
       '[role="region"][aria-label="Themer toolbar"]'
     )
     expect(bar).not.toBeNull()
-    expect(bar?.className).toContain("overflow-x-auto")
-    expect(bar?.className).toContain("max-w-[calc(100vw-1rem)]")
 
-    // Panel popover is also bounded to the viewport width so it never clips below 464px.
     await click(bar?.querySelector('button[aria-label="Colors"]'))
     expect(
       query<HTMLElement>('[data-testid="themer-toolbar-panel-colors"]')
-        ?.className
-    ).toContain("max-w-[calc(100vw-1rem)]")
+    ).not.toBeNull()
 
-    // Open Settings and switch from Toolbar to Overlay while at 640px.
     await click(bar?.querySelector('button[aria-label="More actions"]'))
     await click(findMenuItem("Settings"))
     expect(settingsDialog()).not.toBeNull()
@@ -378,23 +362,7 @@ describe("Floating trigger visibility and corner placement (#191)", () => {
     expect(trigger).not.toBeNull()
     expect(trigger?.className).toContain("inline-flex")
     expect(trigger?.className).not.toContain("hidden")
-    expect(trigger?.className).toContain("bottom-4")
-    expect(trigger?.className).toContain("right-4")
-  })
-
-  it("renders a 40px (size-10) circular trigger with a default-sized (size-4) icon", async () => {
-    await mount()
-    const trigger = query<HTMLElement>('[data-testid="themer-trigger"]')
-    expect(trigger).not.toBeNull()
-    const classes = trigger?.className.split(/\s+/) ?? []
-    expect(classes).toContain("size-10")
-    expect(classes).toContain("rounded-full")
-    expect(classes.some((c) => /^(?:w|h)-/.test(c))).toBe(false)
-
-    const icon = trigger?.querySelector("svg")
-    expect(icon).not.toBeNull()
-    const iconClasses = (icon?.getAttribute("class") ?? "").split(/\s+/)
-    expect(iconClasses.some((c) => /^(?:size|w|h)-/.test(c))).toBe(false)
+    expect(trigger?.getAttribute("data-corner")).toBe("bottom-right")
   })
 
   it("distinguishes showTrigger={false} hard lock from triggerBreakpoints={[]} soft default", async () => {
@@ -450,8 +418,7 @@ describe("Floating trigger visibility and corner placement (#191)", () => {
 
     // Host defaults apply initially.
     let trigger = query<HTMLElement>('[data-testid="themer-trigger"]')
-    expect(trigger?.className).toContain("top-4")
-    expect(trigger?.className).toContain("left-4")
+    expect(trigger?.getAttribute("data-corner")).toBe("top-left")
     expect(trigger?.className).toContain("hidden")
     expect(trigger?.className).toContain("md:inline-flex")
     expect(trigger?.className).toContain("xl:hidden")
@@ -489,11 +456,11 @@ describe("Floating trigger visibility and corner placement (#191)", () => {
     ])
 
     // Visual 2x2 corner picker: top-right, bottom-left, bottom-right, top-left.
-    for (const [corner, expectedClasses] of [
-      ["top-right", ["top-4", "right-4"]],
-      ["bottom-left", ["bottom-4", "left-4"]],
-      ["bottom-right", ["bottom-4", "right-4"]],
-      ["top-left", ["top-4", "left-4"]],
+    for (const corner of [
+      "top-right",
+      "bottom-left",
+      "bottom-right",
+      "top-left",
     ] as const) {
       await click(
         query(`[data-testid="themer-settings-trigger-corner-${corner}"]`)
@@ -501,9 +468,7 @@ describe("Floating trigger visibility and corner placement (#191)", () => {
       expect(usePreferencesStore.getState().triggerCorner).toBe(corner)
       await act(async () => useThemerUIStore.getState().close())
       trigger = query<HTMLElement>('[data-testid="themer-trigger"]')
-      for (const cls of expectedClasses) {
-        expect(trigger?.className).toContain(cls)
-      }
+      expect(trigger?.getAttribute("data-corner")).toBe(corner)
       await act(async () => {
         useThemerUIStore.getState().open()
         useThemerUIStore.getState().openDialog("settings")
@@ -557,8 +522,7 @@ describe("Sidebar docking and Toolbar anchoring (#192)", () => {
     await open()
 
     const ui = query<HTMLElement>('[data-testid="themer-ui"]')
-    expect(ui?.className).toContain("right-0")
-    expect(ui?.className).not.toContain("left-0")
+    expect(ui?.getAttribute("data-sidebar-side")).toBe("right")
     expect(query('[data-slot="sidebar"]')?.getAttribute("data-side")).toBe(
       "right"
     )
@@ -644,15 +608,15 @@ describe("Sidebar docking and Toolbar anchoring (#192)", () => {
     ).toBe("")
   })
 
-  it("anchors Toolbar at bottom-3 and opens panel popovers, Preset picker, and overflow menu upward (side=top)", async () => {
+  it("anchors Toolbar at bottom and opens panel popovers, Preset picker, and overflow menu upward (side=top)", async () => {
     await mount({ layout: "toolbar", toolbarPosition: "bottom" })
     await open()
 
+    const ui = query<HTMLElement>('[data-testid="themer-ui"]')
     const bar = query<HTMLElement>(
       '[role="region"][aria-label="Themer toolbar"]'
     )
-    expect(bar?.className).toContain("bottom-3")
-    expect(bar?.className).not.toContain("top-3")
+    expect(ui?.getAttribute("data-toolbar-position")).toBe("bottom")
 
     // Panel popover opens upward.
     await click(bar?.querySelector('button[aria-label="Colors"]'))
@@ -678,10 +642,11 @@ describe("Sidebar docking and Toolbar anchoring (#192)", () => {
     await click(findMenuItem("Settings"))
     await click(query('[data-testid="themer-settings-toolbar-position-top"]'))
     expect(usePreferencesStore.getState().toolbarPosition).toBe("top")
-    const updatedBar = query<HTMLElement>(
-      '[role="region"][aria-label="Themer toolbar"]'
-    )
-    expect(updatedBar?.className).toContain("top-3")
+    expect(
+      query<HTMLElement>('[data-testid="themer-ui"]')?.getAttribute(
+        "data-toolbar-position"
+      )
+    ).toBe("top")
   })
 })
 

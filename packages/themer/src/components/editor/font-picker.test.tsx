@@ -176,16 +176,18 @@ describe("FontPicker trigger", () => {
 })
 
 describe("FontPicker selection", () => {
-  it("applies a pick once its family has loaded, and closes", async () => {
+  it("applies a pick once its family has loaded, releases its hold, and closes", async () => {
     await openPicker()
     await pick(first.family)
     expect(onChange).not.toHaveBeenCalled()
+    expect(holdOf(first.family).release).not.toHaveBeenCalled()
 
     await act(async () => waitFor(first.family).settle(true))
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith(
       buildFontFamily(first.family, first.category)
     )
+    expect(holdOf(first.family).release).toHaveBeenCalledOnce()
     await vi.waitFor(() => expect(row(first.family)).toBeNull())
   })
 
@@ -224,16 +226,5 @@ describe("FontPicker selection", () => {
     expect(onChange).toHaveBeenCalledExactlyOnceWith(
       buildFontFamily(second.family, second.category)
     )
-  })
-
-  it("releases its hold on the applied family right after committing the pick", async () => {
-    await openPicker()
-    await pick(first.family)
-    expect(holdOf(first.family).release).not.toHaveBeenCalled()
-
-    await act(async () => waitFor(first.family).settle(true))
-
-    expect(onChange).toHaveBeenCalledOnce()
-    expect(holdOf(first.family).release).toHaveBeenCalledOnce()
   })
 })

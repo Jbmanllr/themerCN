@@ -5,7 +5,7 @@ import { ImageRefIllustration } from "@/components/illustrations/illustration"
 import { Price } from "@/components/shop/price"
 import { ProductBadges } from "@/components/shop/product-badges"
 import { Rating } from "@/components/shop/rating"
-import type { Product } from "@/lib/mock/types"
+import type { Product } from "@/lib/mock"
 
 /**
  * A product in a grid. The product's name is the link, described by its price
@@ -18,7 +18,8 @@ function ProductCard({ product }: { product: Product }) {
     <div className="group relative flex flex-col gap-3 rounded-3xl has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50">
       <div className="relative rounded-3xl border bg-card p-6 transition-colors group-hover:border-primary/50">
         <ImageRefIllustration
-          image={{ ...product.image, alt: "" }}
+          image={product.image}
+          decorative
           className="mx-auto aspect-square max-w-48 transition-transform duration-300 group-hover:-rotate-3 motion-reduce:transition-none"
         />
         <div className="absolute top-3 left-3">

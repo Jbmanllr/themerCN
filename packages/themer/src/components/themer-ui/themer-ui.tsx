@@ -2,10 +2,11 @@
 
 // The Themer UI: the desktop Themer layout in force, or a Drawer below the
 // effective mobileBreakpoint (default md / 768 px; sidebar layouts enforce a
-// 768 px floor). Renders nothing while closed. ThemerRoot mounts it in a portal
-// on document.body inside the Themer's `[data-themer]` scope and passes the
-// resolved open/mobile/layout/zIndex state so idle Host pages bind only one
-// matchMedia listener.
+// 768 px floor). Desktop layouts render nothing while closed; on mobile,
+// MobileDrawer stays mounted while closed so Base UI's exit transition plays.
+// ThemerRoot mounts it in a portal on document.body inside the Themer's
+// `[data-themer]` scope and passes the resolved open/mobile/layout/zIndex
+// state so idle Host pages bind only one matchMedia listener.
 //
 // Contract:
 // - LAYOUT_COMPONENTS is the one map from a layout to its component; the
@@ -44,10 +45,6 @@ const LAYOUT_COMPONENTS: Record<
   toolbar: ToolbarLayout,
 }
 
-const getFullscreen = () => useThemerUIStore.getState().fullscreenPreview
-const setFullscreen = (fullscreenPreview: boolean) =>
-  useThemerUIStore.setState({ fullscreenPreview })
-
 interface ThemerUIProps {
   isOpen: boolean
   isMobile: boolean
@@ -57,17 +54,11 @@ interface ThemerUIProps {
 
 export function ThemerUI({ isOpen, isMobile, layout, zIndex }: ThemerUIProps) {
   const close = useThemerUIStore((state) => state.close)
-  const isFullscreen = useThemerUIStore((state) => state.fullscreenPreview)
 
   // Mounted here, not in Workspace (the only layout with a fullscreen
   // preview): closing unmounts the layout, and leaving native fullscreen on
   // close must still run.
-  useFullscreenSync({
-    enabled: isOpen && !isMobile,
-    active: isFullscreen,
-    getActive: getFullscreen,
-    setActive: setFullscreen,
-  })
+  useFullscreenSync(isOpen && !isMobile)
 
   // A Host-driven switch has no event to turn the inspector off in, and the
   // derived check alone would turn it back on when the Host switches back.

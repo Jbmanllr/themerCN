@@ -49,11 +49,12 @@ function MailTab() {
  * theme, and only to the part it shows.
  */
 function ColorPaletteTab() {
-  const styles = useEditorStore((state) => state.themeState.styles)
-  const currentMode = useEditorStore((state) => state.themeState.currentMode)
+  const modeStyles = useEditorStore(
+    (state) => state.themeState.styles[state.themeState.currentMode]
+  )
   return (
     <div className="p-4">
-      <ColorPreview styles={styles} currentMode={currentMode} />
+      <ColorPreview styles={modeStyles} />
     </div>
   )
 }

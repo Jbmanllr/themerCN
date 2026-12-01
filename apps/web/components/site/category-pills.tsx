@@ -9,7 +9,6 @@ type CategoryPill = {
   exact?: boolean
 }
 
-/** Category filter pills shared by the journal and shop indexes. */
 export function CategoryPills({
   label,
   items,

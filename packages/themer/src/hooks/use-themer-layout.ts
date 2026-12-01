@@ -14,7 +14,6 @@
 import { useCallback } from "react"
 import { usePreferencesStore } from "../stores/preferences-store"
 import { useThemerUIStore } from "../stores/themer-ui-store"
-import { useThemerContext } from "./use-themer-context"
 import { resolveThemerLayout } from "../config/themer-layouts"
 import { resolveSidebarSide, resolveToolbarPosition } from "../config/settings"
 import type {
@@ -22,25 +21,22 @@ import type {
   ThemerSidebarSide,
   ThemerToolbarPosition,
 } from "../types"
+import { useResolvedSetting } from "./use-themer-settings"
 
 export function useThemerLayout(): ThemerLayout {
-  const { config } = useThemerContext()
-  const userChoice = usePreferencesStore((state) => state.layout)
-  return resolveThemerLayout(userChoice, config.layout)
+  return useResolvedSetting("layout", "layout", resolveThemerLayout)
 }
 
-/** Resolved sidebar docking edge (`"left"` or `"right"`). */
 export function useSidebarSide(): ThemerSidebarSide {
-  const { config } = useThemerContext()
-  const userChoice = usePreferencesStore((state) => state.sidebarSide)
-  return resolveSidebarSide(userChoice, config.sidebarSide)
+  return useResolvedSetting("sidebarSide", "sidebarSide", resolveSidebarSide)
 }
 
-/** Resolved Toolbar viewport anchor (`"top"` or `"bottom"`). */
 export function useToolbarPosition(): ThemerToolbarPosition {
-  const { config } = useThemerContext()
-  const userChoice = usePreferencesStore((state) => state.toolbarPosition)
-  return resolveToolbarPosition(userChoice, config.toolbarPosition)
+  return useResolvedSetting(
+    "toolbarPosition",
+    "toolbarPosition",
+    resolveToolbarPosition
+  )
 }
 
 /** The user's switch: saves the layout and turns the inspector off. */
@@ -57,7 +53,6 @@ export function useSetThemerLayout() {
   )
 }
 
-/** Whether the inspector is on in the layout in force, and its toggle. */
 export function useInspectorMode() {
   const layout = useThemerLayout()
   const active = useThemerUIStore((state) => state.inspectorLayout === layout)

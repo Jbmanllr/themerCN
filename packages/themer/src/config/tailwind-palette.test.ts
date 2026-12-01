@@ -8,8 +8,8 @@ import { describe, expect, it } from "vitest"
 
 import {
   filterTailwindPaletteEntries,
-  getTailwindPaletteEntries,
   tailwindColors,
+  tailwindPaletteEntries,
 } from "./tailwind-palette"
 
 const colorFamilies = Object.keys(tailwindColors) as Array<
@@ -53,7 +53,7 @@ describe("tailwind palette values", () => {
 
 describe("palette list", () => {
   it("lists the special colours by their bare name and shades as family-shade", () => {
-    const names = getTailwindPaletteEntries().map((entry) => entry.name)
+    const names = tailwindPaletteEntries.map((entry) => entry.name)
     expect(names).toContain("white")
     expect(names).toContain("transparent")
     expect(names).toContain("red-500")
@@ -67,6 +67,6 @@ describe("palette list", () => {
     expect(names("red 500")).toEqual(["red-500"])
     expect(names("RED-5")).toEqual(["red-50", "red-500"])
     expect(names("zzz")).toEqual([])
-    expect(names("   ")).toHaveLength(getTailwindPaletteEntries().length)
+    expect(names("   ")).toHaveLength(tailwindPaletteEntries.length)
   })
 })

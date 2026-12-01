@@ -22,6 +22,8 @@ export type Category = {
   slug: CategorySlug
   name: string
   blurb: string
+  /** Heading for the product details box on `/shop/p/[slug]`. */
+  detailsHeading: string
   image: ImageRef
 }
 

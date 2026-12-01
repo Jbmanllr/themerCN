@@ -36,8 +36,8 @@ export const Z_INDEX = {
  * @workspace/ui (packages/ui/src/components/sidebar.tsx) to fit the controls.
  */
 export const SIDEBAR_WIDTHS = {
-  expanded: "20rem", // --sidebar-width (320px) - wider for better control layout
-  collapsed: "3rem", // --sidebar-width-icon (48px)
+  expanded: "20rem",
+  collapsed: "3rem",
 } as const
 
 /**
@@ -76,8 +76,7 @@ export function getStorageKeys(namespace: string = DEFAULT_STORAGE_NAMESPACE) {
 /** `window` key of the head script's colour-mode record (color-mode.tsx). */
 export const COLOR_MODE_RECORD = "__themercnColorMode"
 
-/** `window` as the holder of the colour-mode record, typed. */
-export type ColorModeRecordHost = {
+type ColorModeRecordHost = {
   [COLOR_MODE_RECORD]?: Record<string, string | null>
 }
 
@@ -124,7 +123,6 @@ export const THEMER_STYLE_ATTRIBUTE = "data-themer-style"
 export const WCAG_CONTRAST = {
   AA_LARGE: 3,
   AA_NORMAL: 4.5,
-  AAA_LARGE: 4.5,
   AAA_NORMAL: 7,
 } as const
 
@@ -163,33 +161,12 @@ export const RADIUS_PRESETS = {
   full: "9999px",
 } as const
 
-/**
- * Spacing presets in rem
- */
 export const SPACING_PRESETS = {
   tight: "0.15rem",
   normal: "0.25rem",
   relaxed: "0.35rem",
 } as const
 
-/**
- * Tailwind's tracking scale as offsets from the Theme's letter spacing
- * (tweakcn's app/globals.css); `normal` is the letter spacing itself. The one
- * list: a Theme apply writes `--tracking-*` from it (utils/apply-theme.ts)
- * and the export declares the same scale (utils/theme-generator.ts).
- */
-export const TRACKING_OFFSETS = [
-  ["tighter", "- 0.05em"],
-  ["tight", "- 0.025em"],
-  ["normal", null],
-  ["wide", "+ 0.025em"],
-  ["wider", "+ 0.05em"],
-  ["widest", "+ 0.1em"],
-] as const
-
-/**
- * Letter spacing presets in em
- */
 export const LETTER_SPACING_PRESETS = {
   tighter: "-0.05em",
   tight: "-0.025em",
@@ -198,3 +175,28 @@ export const LETTER_SPACING_PRESETS = {
   wider: "0.05em",
   widest: "0.1em",
 } as const
+
+type TrackingName = keyof typeof LETTER_SPACING_PRESETS
+
+const TRACKING_NAMES: readonly TrackingName[] = [
+  "tighter",
+  "tight",
+  "normal",
+  "wide",
+  "wider",
+  "widest",
+]
+
+/**
+ * Tailwind's tracking scale as offsets from the Theme's letter spacing
+ * (tweakcn's app/globals.css); `normal` is the letter spacing itself. The one
+ * list: a Theme apply writes `--tracking-*` from it (utils/apply-theme.ts)
+ * and the export declares the same scale (utils/theme-generator.ts).
+ */
+export const TRACKING_OFFSETS: ReadonlyArray<
+  readonly [TrackingName, string | null]
+> = TRACKING_NAMES.map((name) => {
+  const offset = LETTER_SPACING_PRESETS[name]
+  if (offset === "0em") return [name, null]
+  return [name, offset.startsWith("-") ? `- ${offset.slice(1)}` : `+ ${offset}`]
+})

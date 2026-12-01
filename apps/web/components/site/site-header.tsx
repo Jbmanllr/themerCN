@@ -10,7 +10,6 @@ import { cn } from "@workspace/ui/lib/utils"
 const navLinkClass =
   "rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-active:text-foreground data-active:underline data-active:decoration-primary data-active:decoration-2 data-active:underline-offset-8"
 
-/** The site header shared by the marketing, blog and shop route groups. */
 export function SiteHeader() {
   return (
     <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur supports-backdrop-filter:bg-background/75">
@@ -43,7 +42,6 @@ export function SiteHeader() {
           <CartButton />
         </div>
       </div>
-      {/* Small screens: the same nav as a scrollable row. */}
       <nav aria-label="Main, compact" className="border-t md:hidden">
         <ul className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-2 sm:px-4">
           {primaryNav.map((link) => (
@@ -57,12 +55,12 @@ export function SiteHeader() {
             </li>
           ))}
           <li className="sm:hidden">
-            <NavLink
+            <Link
               href="/design-system"
               className={cn(navLinkClass, "inline-block")}
             >
               Design system
-            </NavLink>
+            </Link>
           </li>
         </ul>
       </nav>

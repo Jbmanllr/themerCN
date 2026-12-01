@@ -29,9 +29,9 @@
 //   (config/constants.ts) with no migrations (pre-release): a stored state of
 //   another version is dropped without an error and the key rewritten
 //   (dropOtherVersion), and the head script ignores it.
-//   utils/theme-script.ts reads `state.themeState` (currentMode,
-//   styles) straight from this localStorage entry before hydration: keep
-//   that path and getStorageKeys().editor when the shape or key changes.
+//   utils/theme-script.ts reads `state.themeState.styles` straight from this
+//   localStorage entry before hydration: keep that path and
+//   getStorageKeys().editor when the shape or key changes.
 // - themeCheckpoint is the theme before the first HSL adjustment (the base
 //   the HSL controls recompute from). Applying, resetting, adopting or
 //   refreshing a preset, importing CSS, undo and redo move it;
@@ -41,7 +41,7 @@
 // - presetBaseline is the preset's styles as they were when a preset was
 //   last put on the theme (applyThemePreset, resetToCurrentPreset,
 //   adoptDefaultPreset, refreshUntouchedPreset). Nothing else moves it, so an
-//   import, an AI theme, an undo or an edit leaves the theme different from it.
+//   import, an undo or an edit leaves the theme different from it.
 // - A restored theme that is still exactly its baseline (neutral HSL) follows
 //   the preset's current source: refreshUntouchedPreset, run by ThemerProvider
 //   once Host Presets are registered, so a token change in the Host app reaches
@@ -242,19 +242,12 @@ function restored(
  */
 export const useEditorStore = create<EditorStore>()(
   persist(
-    (set, get) => ({
-      themeState: defaultThemeState,
-      themeCheckpoint: null,
-      // The default Theme is its own Preset, untouched: with its baseline,
-      // the refresh of a fresh store has nothing to set.
-      presetBaseline: baselineOf(defaultThemeState),
-      history: [],
-      future: [],
-      restoredFromStorage: false,
-
-      setThemeState: (stateOrUpdater: SetThemeStateArg) => {
+    (set, get) => {
+      const commitThemeState = (
+        stateOrUpdater: SetThemeStateArg,
+        extraPatch?: Partial<EditorStoreState>
+      ) => {
         const oldThemeState = get().themeState
-        // Support functional updaters for avoiding stale closures
         const updatedState =
           typeof stateOrUpdater === "function"
             ? stateOrUpdater(oldThemeState)
@@ -272,20 +265,20 @@ export const useEditorStore = create<EditorStore>()(
         let currentHistory = get().history
 
         // A change of light/dark mode only is not an edit: no undo entry and
-        // redo is kept.
-        const oldStateWithoutMode = {
-          ...oldThemeState,
-          currentMode: undefined,
-        }
-        const newStateWithoutMode = { ...newState, currentMode: undefined }
-
+        // redo is kept. Check mode change first so normal edits skip the deep compare.
         if (
           newState !== oldThemeState &&
-          isDeepEqual(oldStateWithoutMode, newStateWithoutMode) &&
           oldThemeState.currentMode !== newState.currentMode
         ) {
-          set({ themeState: newState })
-          return
+          const oldStateWithoutMode = {
+            ...oldThemeState,
+            currentMode: undefined,
+          }
+          const newStateWithoutMode = { ...newState, currentMode: undefined }
+          if (isDeepEqual(oldStateWithoutMode, newStateWithoutMode)) {
+            set({ ...extraPatch, themeState: newState })
+            return
+          }
         }
 
         const currentTime = Date.now()
@@ -304,228 +297,243 @@ export const useEditorStore = create<EditorStore>()(
         }
 
         set({
+          ...extraPatch,
           themeState: newState,
           history: currentHistory,
-          // Clear future on every recorded change, batched or not
           future: [],
         })
-      },
+      }
 
-      setCurrentMode: (mode) => {
-        const currentState = get().themeState
-        set({
-          themeState: {
-            ...currentState,
-            currentMode: mode,
-          },
-        })
-      },
+      return {
+        themeState: defaultThemeState,
+        themeCheckpoint: null,
+        // The default Theme is its own Preset, untouched: with its baseline,
+        // the refresh of a fresh store has nothing to set.
+        presetBaseline: baselineOf(defaultThemeState),
+        history: [],
+        future: [],
+        restoredFromStorage: false,
 
-      applyThemePreset: (preset: string) => {
-        if (!hasPreset(preset)) return
-        const currentThemeState = get().themeState
+        setThemeState: (stateOrUpdater: SetThemeStateArg) =>
+          commitThemeState(stateOrUpdater),
 
-        set({
-          ...putOnPreset(currentThemeState, preset),
-          history: pushHistory(get().history, currentThemeState),
-          future: [],
-        })
-      },
-
-      setHslAdjustments: (adjustments) => {
-        const { themeState, themeCheckpoint } = get()
-        // Leaving neutral: the Theme as it is now is the base from here on.
-        const leavingNeutral = isIdentityHslAdjustment(
-          themeState.hslAdjustments ?? defaultHSLAdjustments
-        )
-        const base =
-          leavingNeutral || !themeCheckpoint ? themeState : themeCheckpoint
-        if (base !== themeCheckpoint) set({ themeCheckpoint: base })
-        get().setThemeState((prev) => ({
-          ...prev,
-          hslAdjustments: adjustments,
-          styles: adjustThemeStyles(
-            base.styles,
-            adjustments,
-            getExtraColorKeys()
-          ),
-        }))
-      },
-
-      resetToCurrentPreset: () => {
-        const currentThemeState = get().themeState
-        // A preset id that is no longer registered (a removed Host Preset)
-        // resets to the Host app's default preset instead of shadcn defaults.
-        const presetId = hasPreset(currentThemeState.preset)
-          ? currentThemeState.preset
-          : getDefaultPresetId()
-
-        set({
-          ...putOnPreset(currentThemeState, presetId),
-          history: [],
-          future: [],
-        })
-      },
-
-      updateCommonStyle: (key, value) => {
-        get().setThemeState((prev) => ({
-          ...prev,
-          styles: {
-            light: { ...prev.styles.light, [key]: value },
-            dark: { ...prev.styles.dark, [key]: value },
-          },
-        }))
-      },
-
-      updateModeStyle: (key, value) => {
-        get().setThemeState((prev) => ({
-          ...prev,
-          styles: {
-            ...prev.styles,
-            [prev.currentMode]: {
-              ...prev.styles[prev.currentMode],
-              [key]: value,
+        setCurrentMode: (mode) => {
+          const currentState = get().themeState
+          set({
+            themeState: {
+              ...currentState,
+              currentMode: mode,
             },
-          },
-        }))
-      },
+          })
+        },
 
-      importThemeStyles: (imported, options = {}) => {
-        const currentThemeState = get().themeState
-        const base = options.replace
-          ? resolvePresetStyles(getDefaultPresetId())
-          : currentThemeState.styles
+        applyThemePreset: (preset: string) => {
+          if (!hasPreset(preset)) return
+          const currentThemeState = get().themeState
 
-        const importedLight = imported.light ?? {}
-        const importedDark = imported.dark ?? {}
-        // CSS usually declares fonts, radius and shadow geometry only in
-        // :root; those keys are shared, so dark takes them from light unless
-        // the dark block sets its own.
-        const sharedFromLight: Partial<ThemeStyleProps> = {}
-        for (const key of COMMON_STYLE_KEYS) {
-          const value = importedLight[key]
-          if (value !== undefined) sharedFromLight[key] = value
-        }
+          set({
+            ...putOnPreset(currentThemeState, preset),
+            history: pushHistory(get().history, currentThemeState),
+            future: [],
+          })
+        },
 
-        const newThemeState = withSidebarSync({
-          ...currentThemeState,
-          styles: copyStyles({
-            light: { ...base.light, ...importedLight },
-            dark: { ...base.dark, ...sharedFromLight, ...importedDark },
-          }),
-          hslAdjustments: defaultHSLAdjustments,
-        })
-
-        set({
-          themeState: newThemeState,
-          themeCheckpoint: newThemeState,
-          history: pushHistory(get().history, currentThemeState),
-          future: [],
-        })
-      },
-
-      adoptDefaultPreset: (presetId) => {
-        const { restoredFromStorage, history, themeState } = get()
-        if (restoredFromStorage || history.length > 0) return
-        if (!hasPreset(presetId)) return
-        if (
-          !shouldAdoptPreset(
-            themeState,
-            presetId,
-            resolvePresetStyles(presetId)
+        setHslAdjustments: (adjustments) => {
+          const { themeState, themeCheckpoint } = get()
+          // Leaving neutral: the Theme as it is now is the base from here on.
+          const leavingNeutral = isIdentityHslAdjustment(
+            themeState.hslAdjustments ?? defaultHSLAdjustments
           )
-        ) {
-          return
-        }
+          const base =
+            leavingNeutral || !themeCheckpoint ? themeState : themeCheckpoint
+          commitThemeState(
+            (prev) => ({
+              ...prev,
+              hslAdjustments: adjustments,
+              styles: adjustThemeStyles(
+                base.styles,
+                adjustments,
+                getExtraColorKeys()
+              ),
+            }),
+            base !== themeCheckpoint ? { themeCheckpoint: base } : undefined
+          )
+        },
 
-        set(putOnPreset(themeState, presetId))
-      },
+        resetToCurrentPreset: () => {
+          const currentThemeState = get().themeState
+          // A preset id that is no longer registered (a removed Host Preset)
+          // resets to the Host app's default preset instead of shadcn defaults.
+          const presetId = hasPreset(currentThemeState.preset)
+            ? currentThemeState.preset
+            : getDefaultPresetId()
 
-      refreshUntouchedPreset: () => {
-        const { themeState, presetBaseline } = get()
-        if (!hasPreset(themeState.preset)) return
-        // The preset's current source, as applyThemePreset would put it on.
-        const fresh = putOnPreset(themeState, themeState.preset)
-        const freshStyles = fresh.themeState.styles
-        if (!isUntouchedPreset(themeState, presetBaseline, freshStyles)) return
+          set({
+            ...putOnPreset(currentThemeState, presetId),
+            history: [],
+            future: [],
+          })
+        },
 
-        // No preset was ever put on this theme, but it already is its
-        // preset: record the baseline only.
-        if (!presetBaseline) {
-          set({ presetBaseline: baselineOf(themeState) })
-          return
-        }
-        // The preset's source has not changed since the baseline.
-        if (isDeepEqual(freshStyles, presetBaseline.styles)) return
+        updateCommonStyle: (key, value) => {
+          get().setThemeState((prev) => ({
+            ...prev,
+            styles: {
+              light: { ...prev.styles.light, [key]: value },
+              dark: { ...prev.styles.dark, [key]: value },
+            },
+          }))
+        },
 
-        set(fresh)
-      },
+        updateModeStyle: (key, value) => {
+          get().setThemeState((prev) => ({
+            ...prev,
+            styles: {
+              ...prev.styles,
+              [prev.currentMode]: {
+                ...prev.styles[prev.currentMode],
+                [key]: value,
+              },
+            },
+          }))
+        },
 
-      undo: () => {
-        const history = get().history
-        if (history.length === 0) return
+        importThemeStyles: (imported, options = {}) => {
+          const currentThemeState = get().themeState
+          const base = options.replace
+            ? resolvePresetStyles(getDefaultPresetId())
+            : currentThemeState.styles
 
-        const currentThemeState = get().themeState
-        const future = get().future
+          const importedLight = imported.light ?? {}
+          const importedDark = imported.dark ?? {}
+          // CSS usually declares fonts, radius and shadow geometry only in
+          // :root; those keys are shared, so dark takes them from light unless
+          // the dark block sets its own.
+          const sharedFromLight: Partial<ThemeStyleProps> = {}
+          for (const key of COMMON_STYLE_KEYS) {
+            const value = importedLight[key]
+            if (value !== undefined) sharedFromLight[key] = value
+          }
 
-        const lastHistoryEntry = history[history.length - 1]!
-        const newHistory = history.slice(0, -1)
+          const newThemeState = withSidebarSync({
+            ...currentThemeState,
+            styles: copyStyles({
+              light: { ...base.light, ...importedLight },
+              dark: { ...base.dark, ...sharedFromLight, ...importedDark },
+            }),
+            hslAdjustments: defaultHSLAdjustments,
+          })
 
-        const newFutureEntry: HistoryEntry = {
-          state: currentThemeState,
-          timestamp: Date.now(),
-        }
-        const newFuture = [newFutureEntry, ...future]
+          set({
+            themeState: newThemeState,
+            themeCheckpoint: newThemeState,
+            history: pushHistory(get().history, currentThemeState),
+            future: [],
+          })
+        },
 
-        set({
-          ...restored(lastHistoryEntry, currentThemeState.currentMode),
-          history: newHistory,
-          future: newFuture,
-        })
-      },
+        adoptDefaultPreset: (presetId) => {
+          const { restoredFromStorage, history, themeState } = get()
+          if (restoredFromStorage || history.length > 0) return
+          if (!hasPreset(presetId)) return
+          if (
+            !shouldAdoptPreset(
+              themeState,
+              presetId,
+              resolvePresetStyles(presetId)
+            )
+          ) {
+            return
+          }
 
-      redo: () => {
-        const future = get().future
-        if (future.length === 0) return
+          set(putOnPreset(themeState, presetId))
+        },
 
-        const history = get().history
-        const firstFutureEntry = future[0]!
-        const newFuture = future.slice(1)
-        const currentThemeState = get().themeState
+        refreshUntouchedPreset: () => {
+          const { themeState, presetBaseline } = get()
+          if (!hasPreset(themeState.preset)) return
+          const fresh = putOnPreset(themeState, themeState.preset)
+          const freshStyles = fresh.themeState.styles
+          if (!isUntouchedPreset(themeState, presetBaseline, freshStyles))
+            return
 
-        set({
-          ...restored(firstFutureEntry, currentThemeState.currentMode),
-          history: pushHistory(history, currentThemeState),
-          future: newFuture,
-        })
-      },
+          // No preset was ever put on this theme, but it already is its
+          // preset: record the baseline only.
+          if (!presetBaseline) {
+            set({ presetBaseline: baselineOf(themeState) })
+            return
+          }
+          if (isDeepEqual(freshStyles, presetBaseline.styles)) return
 
-      setSidebarColorSync: (enabled) => {
-        usePreferencesStore.setState({ sidebarColorSync: enabled })
-        if (!enabled) return
-        const { themeState, setThemeState } = get()
-        const synced = withSidebarSync(themeState)
-        if (synced !== themeState) setThemeState(synced)
-      },
+          set(fresh)
+        },
 
-      setHistoryLimit: (limit: HistoryLimit) => {
-        usePreferencesStore.setState({ historyLimit: limit })
-        const { history } = get()
-        if (history.length > limit) {
-          set({ history: history.slice(-limit) })
-        }
-      },
+        undo: () => {
+          const history = get().history
+          if (history.length === 0) return
 
-      resetAllData: () => {
-        const currentThemeState = get().themeState
-        set({
-          ...putOnPreset(currentThemeState, getDefaultPresetId()),
-          history: [],
-          future: [],
-          restoredFromStorage: false,
-        })
-      },
-    }),
+          const currentThemeState = get().themeState
+          const future = get().future
+
+          const lastHistoryEntry = history[history.length - 1]!
+          const newHistory = history.slice(0, -1)
+
+          const newFutureEntry: HistoryEntry = {
+            state: currentThemeState,
+            timestamp: Date.now(),
+          }
+          const newFuture = [newFutureEntry, ...future]
+
+          set({
+            ...restored(lastHistoryEntry, currentThemeState.currentMode),
+            history: newHistory,
+            future: newFuture,
+          })
+        },
+
+        redo: () => {
+          const future = get().future
+          if (future.length === 0) return
+
+          const history = get().history
+          const firstFutureEntry = future[0]!
+          const newFuture = future.slice(1)
+          const currentThemeState = get().themeState
+
+          set({
+            ...restored(firstFutureEntry, currentThemeState.currentMode),
+            history: pushHistory(history, currentThemeState),
+            future: newFuture,
+          })
+        },
+
+        setSidebarColorSync: (enabled) => {
+          usePreferencesStore.setState({ sidebarColorSync: enabled })
+          if (!enabled) return
+          const { themeState, setThemeState } = get()
+          const synced = withSidebarSync(themeState)
+          if (synced !== themeState) setThemeState(synced)
+        },
+
+        setHistoryLimit: (limit: HistoryLimit) => {
+          usePreferencesStore.setState({ historyLimit: limit })
+          const { history } = get()
+          if (history.length > limit) {
+            set({ history: history.slice(-limit) })
+          }
+        },
+
+        resetAllData: () => {
+          const currentThemeState = get().themeState
+          set({
+            ...putOnPreset(currentThemeState, getDefaultPresetId()),
+            history: [],
+            future: [],
+            restoredFromStorage: false,
+          })
+        },
+      }
+    },
     {
       name: getStorageKeys().editor,
       // <Themer> names the namespace and hydrates (stores/hydrate.ts).

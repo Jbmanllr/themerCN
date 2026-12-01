@@ -4,7 +4,6 @@ import { Logo } from "@/components/brand/logo"
 import { Illustration } from "@/components/illustrations/illustration"
 import { BRAND, README_URL, footerNav, isExternal } from "@/lib/site"
 
-/** The sitemap footer shared by the marketing, blog and shop route groups. */
 export function SiteFooter() {
   return (
     <footer className="mt-24 border-t bg-muted/40">

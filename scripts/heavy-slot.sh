@@ -27,7 +27,7 @@ deadline=$((SECONDS + wait))
 
 until mkdir "$slot" 2>/dev/null; do
   holder=$(cat "$slot/pid" 2>/dev/null)
-  if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
+  if [ -n "$holder" ] && ! ps -p "$holder" >/dev/null 2>&1; then
     rm -rf "$slot"
     continue
   fi

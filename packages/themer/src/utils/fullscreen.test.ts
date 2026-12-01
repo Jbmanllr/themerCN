@@ -1,69 +1,72 @@
-// The fullscreen preview's document logic, driven against a fake document: it
-// enters native fullscreen and leaves it again, falls back to the CSS layout
-// when the API is missing or the request is refused (and Esc then exits it,
-// unless an earlier listener took that Esc), leaves Esc to the browser while
-// natively fullscreen, drops the flag when the browser leaves fullscreen,
-// ignores another element going fullscreen, and removes its listeners.
-import { describe, expect, it } from "vitest"
+// @vitest-environment happy-dom
+
+// The fullscreen preview's document logic, driven against real happy-dom
+// `document`: enters native fullscreen and leaves it again, falls back to the
+// CSS layout when the API is missing or refused (and Esc exits it unless an
+// earlier listener took Esc), leaves Esc to the browser while natively
+// fullscreen, drops the flag when the browser leaves fullscreen, ignores
+// another element going fullscreen, and removes its listeners.
+import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   enterFullscreen,
   exitFullscreen,
   subscribeFullscreen,
-  type FullscreenDocument,
 } from "./fullscreen"
 
-type Listener = (event: Event) => void
+let fullscreenEl: Element | null = null
 
-/** A document whose Fullscreen API behaves as configured. */
-function createFakeDocument({
+function stubFullscreenApi({
   api = true,
   refuse = false,
 }: { api?: boolean; refuse?: boolean } = {}) {
-  const listeners = new Map<string, Set<Listener>>()
-  const emit = (type: string, event: Partial<KeyboardEvent> = {}) => {
-    for (const listener of listeners.get(type) ?? []) {
-      listener({ type, ...event } as unknown as Event)
-    }
-  }
-
-  const doc = {
-    fullscreenElement: null as unknown,
-    fullscreenEnabled: api,
-    documentElement: {} as FullscreenDocument["documentElement"],
-    exitFullscreen: undefined as FullscreenDocument["exitFullscreen"],
-    addEventListener(type: string, listener: Listener) {
-      if (!listeners.has(type)) listeners.set(type, new Set())
-      listeners.get(type)!.add(listener)
-    },
-    removeEventListener(type: string, listener: Listener) {
-      listeners.get(type)?.delete(listener)
-    },
-  }
+  fullscreenEl = null
+  Object.defineProperty(document, "fullscreenElement", {
+    configurable: true,
+    get: () => fullscreenEl,
+  })
+  Object.defineProperty(document, "fullscreenEnabled", {
+    configurable: true,
+    value: api,
+  })
 
   if (api) {
-    doc.documentElement.requestFullscreen = async () => {
-      if (refuse) throw new TypeError("Permissions check failed")
-      doc.fullscreenElement = doc.documentElement
-      emit("fullscreenchange")
-    }
-    doc.exitFullscreen = async () => {
-      doc.fullscreenElement = null
-      emit("fullscreenchange")
-    }
+    Object.defineProperty(document.documentElement, "requestFullscreen", {
+      configurable: true,
+      value: async () => {
+        if (refuse) throw new TypeError("Permissions check failed")
+        fullscreenEl = document.documentElement
+        document.dispatchEvent(new Event("fullscreenchange"))
+      },
+    })
+    Object.defineProperty(document, "exitFullscreen", {
+      configurable: true,
+      value: async () => {
+        fullscreenEl = null
+        document.dispatchEvent(new Event("fullscreenchange"))
+      },
+    })
+  } else {
+    Object.defineProperty(document.documentElement, "requestFullscreen", {
+      configurable: true,
+      value: undefined,
+    })
+    Object.defineProperty(document, "exitFullscreen", {
+      configurable: true,
+      value: undefined,
+    })
   }
 
-  /** The user leaves native fullscreen through the browser (Esc, UI). */
-  const browserExit = () => {
-    doc.fullscreenElement = null
-    emit("fullscreenchange")
+  return {
+    browserExit: () => {
+      fullscreenEl = null
+      document.dispatchEvent(new Event("fullscreenchange"))
+    },
+    setFullscreenElement: (el: Element | null) => {
+      fullscreenEl = el
+    },
   }
-  const listenerCount = () =>
-    [...listeners.values()].reduce((sum, set) => sum + set.size, 0)
-
-  return { doc, emit, browserExit, listenerCount }
 }
 
-/** The store flag, as a getter/setter pair. */
 function createFlag() {
   let active = false
   return {
@@ -74,44 +77,53 @@ function createFlag() {
   }
 }
 
+afterEach(() => {
+  fullscreenEl = null
+  vi.restoreAllMocks()
+})
+
 describe("fullscreen state machine", () => {
   it("enters native fullscreen and leaves it again", async () => {
-    const { doc } = createFakeDocument()
+    stubFullscreenApi()
     const flag = createFlag()
-    const unsubscribe = subscribeFullscreen(doc, flag.get, flag.set)
+    const unsubscribe = subscribeFullscreen(flag.get, flag.set)
 
-    await expect(enterFullscreen(doc, flag.set)).resolves.toBe("native")
+    await expect(enterFullscreen(flag.set)).resolves.toBe("native")
     expect(flag.get()).toBe(true)
-    expect(doc.fullscreenElement).toBe(doc.documentElement)
+    expect(document.fullscreenElement).toBe(document.documentElement)
 
-    await exitFullscreen(doc, flag.set)
+    await exitFullscreen(flag.set)
     expect(flag.get()).toBe(false)
-    expect(doc.fullscreenElement).toBeNull()
+    expect(document.fullscreenElement).toBeNull()
     unsubscribe()
   })
 
   it("drops the flag when the browser leaves native fullscreen", async () => {
-    const { doc, browserExit } = createFakeDocument()
+    const { browserExit } = stubFullscreenApi()
     const flag = createFlag()
-    const unsubscribe = subscribeFullscreen(doc, flag.get, flag.set)
+    const unsubscribe = subscribeFullscreen(flag.get, flag.set)
 
-    await enterFullscreen(doc, flag.set)
+    await enterFullscreen(flag.set)
     browserExit()
     expect(flag.get()).toBe(false)
     unsubscribe()
   })
 
   it("falls back to the CSS layout without the API, and Esc exits", async () => {
-    const { doc, emit } = createFakeDocument({ api: false })
+    stubFullscreenApi({ api: false })
     const flag = createFlag()
-    const unsubscribe = subscribeFullscreen(doc, flag.get, flag.set)
+    const unsubscribe = subscribeFullscreen(flag.get, flag.set)
 
-    await expect(enterFullscreen(doc, flag.set)).resolves.toBe("fallback")
+    await expect(enterFullscreen(flag.set)).resolves.toBe("fallback")
     expect(flag.get()).toBe(true)
 
-    emit("keydown", { key: "Enter" })
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", cancelable: true })
+    )
     expect(flag.get()).toBe(true)
-    emit("keydown", { key: "Escape" })
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", cancelable: true })
+    )
     expect(flag.get()).toBe(false)
     unsubscribe()
   })
@@ -119,72 +131,85 @@ describe("fullscreen state machine", () => {
   // A pinned inspector card takes Esc (preventDefault) before this listener
   // runs: that one key press closes the card, not the fullscreen layout too.
   it("keeps the CSS fallback when an earlier listener already took Esc", async () => {
-    const { doc, emit } = createFakeDocument({ api: false })
+    stubFullscreenApi({ api: false })
     const flag = createFlag()
-    const unsubscribe = subscribeFullscreen(doc, flag.get, flag.set)
+    const unsubscribe = subscribeFullscreen(flag.get, flag.set)
 
-    await enterFullscreen(doc, flag.set)
-    emit("keydown", { key: "Escape", defaultPrevented: true })
+    await enterFullscreen(flag.set)
+    const prevented = new KeyboardEvent("keydown", {
+      key: "Escape",
+      cancelable: true,
+    })
+    prevented.preventDefault()
+    document.dispatchEvent(prevented)
     expect(flag.get()).toBe(true)
-    emit("keydown", { key: "Escape", defaultPrevented: false })
+
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", cancelable: true })
+    )
     expect(flag.get()).toBe(false)
     unsubscribe()
   })
 
   it("falls back when the browser refuses the request", async () => {
-    const { doc } = createFakeDocument({ refuse: true })
+    stubFullscreenApi({ refuse: true })
     const flag = createFlag()
 
-    await expect(enterFullscreen(doc, flag.set)).resolves.toBe("fallback")
+    await expect(enterFullscreen(flag.set)).resolves.toBe("fallback")
     expect(flag.get()).toBe(true)
-    expect(doc.fullscreenElement).toBeNull()
+    expect(document.fullscreenElement).toBeNull()
   })
 
   it("leaves Esc to the browser while natively fullscreen", async () => {
-    const { doc, emit } = createFakeDocument()
+    stubFullscreenApi()
     const flag = createFlag()
-    const unsubscribe = subscribeFullscreen(doc, flag.get, flag.set)
+    const unsubscribe = subscribeFullscreen(flag.get, flag.set)
 
-    await enterFullscreen(doc, flag.set)
-    emit("keydown", { key: "Escape" })
+    await enterFullscreen(flag.set)
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", cancelable: true })
+    )
     expect(flag.get()).toBe(true)
     unsubscribe()
   })
 
   it("ignores another element going fullscreen", () => {
-    const { doc, emit } = createFakeDocument()
+    const { setFullscreenElement } = stubFullscreenApi()
     const flag = createFlag()
-    const unsubscribe = subscribeFullscreen(doc, flag.get, flag.set)
+    const unsubscribe = subscribeFullscreen(flag.get, flag.set)
 
-    doc.fullscreenElement = { tagName: "VIDEO" }
-    emit("fullscreenchange")
+    setFullscreenElement(document.createElement("video"))
+    document.dispatchEvent(new Event("fullscreenchange"))
     expect(flag.get()).toBe(false)
-    doc.fullscreenElement = null
-    emit("fullscreenchange")
+    setFullscreenElement(null)
+    document.dispatchEvent(new Event("fullscreenchange"))
     expect(flag.get()).toBe(false)
     unsubscribe()
   })
 
   it("exit without native fullscreen only clears the flag", async () => {
-    const { doc } = createFakeDocument()
-    let exits = 0
-    doc.exitFullscreen = async () => {
-      exits += 1
-    }
+    stubFullscreenApi()
+    const exitSpy = vi.fn(async () => {})
+    Object.defineProperty(document, "exitFullscreen", {
+      configurable: true,
+      value: exitSpy,
+    })
     const flag = createFlag()
     flag.set(true)
 
-    await exitFullscreen(doc, flag.set)
+    await exitFullscreen(flag.set)
     expect(flag.get()).toBe(false)
-    expect(exits).toBe(0)
+    expect(exitSpy).not.toHaveBeenCalled()
   })
 
   it("removes its listeners on unsubscribe", () => {
-    const { doc, listenerCount } = createFakeDocument()
+    stubFullscreenApi()
+    const addSpy = vi.spyOn(document, "addEventListener")
+    const removeSpy = vi.spyOn(document, "removeEventListener")
     const flag = createFlag()
-    const unsubscribe = subscribeFullscreen(doc, flag.get, flag.set)
-    expect(listenerCount()).toBe(2)
+    const unsubscribe = subscribeFullscreen(flag.get, flag.set)
+    expect(addSpy).toHaveBeenCalledTimes(2)
     unsubscribe()
-    expect(listenerCount()).toBe(0)
+    expect(removeSpy).toHaveBeenCalledTimes(2)
   })
 })

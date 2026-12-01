@@ -23,9 +23,9 @@ export const useColorFocusStore = create<ColorFocusStore>()((set) => ({
 
   setHighlightTarget: (target) => set({ highlightTarget: target }),
   setColorSearch: (query) => set({ colorSearch: query }),
+  setFocusRequest: (request) => set({ focusRequest: request }),
 }))
 
-/** Clears the highlight, the search and any pending focus request. */
 export function clearColorFocus() {
   useColorFocusStore.setState({
     colorSearch: "",

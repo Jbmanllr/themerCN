@@ -28,7 +28,7 @@ import {
   setRootClassMode,
   useRootClassMode,
 } from "../hooks/use-color-mode"
-import { syncStoredColorMode } from "../stores/persist-options"
+import { syncStoredColorMode } from "../utils/storage"
 import type { ThemerColorMode } from "../types"
 
 const noop = () => {}

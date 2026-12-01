@@ -30,7 +30,10 @@ export function publishPacked({
   exec,
   nodeVersion = process.versions.node,
 }) {
-  const npmVersion = exec("npm", ["--version"]).stdout
+  const npmVersionResult = exec("npm", ["--version"])
+  if (npmVersionResult.status !== 0)
+    throw new Error("failed to read npm version")
+  const npmVersion = npmVersionResult.stdout
   if (!atLeast(nodeVersion, MIN_NODE) || !atLeast(npmVersion, MIN_NPM))
     throw new Error(
       `trusted publishing needs Node >= ${MIN_NODE.join(".")} and npm >= ${MIN_NPM.join(".")} (have Node ${nodeVersion}, npm ${npmVersion})`
@@ -62,7 +65,8 @@ export function publishPacked({
       )
   }
 
-  exec("changeset", ["git-tag"])
+  const tagResult = exec("changeset", ["git-tag"])
+  if (tagResult.status !== 0) throw new Error("changeset git-tag failed")
 }
 
 function exec(cmd, args) {
@@ -77,7 +81,10 @@ function exec(cmd, args) {
   return { status: result.status, stdout: result.stdout.trim() }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  fileURLToPath(import.meta.url) === path.resolve(process.argv[1])
+) {
   const packDir = process.env.PACK_DIR
   if (!packDir) throw new Error("PACK_DIR is not set")
   publishPacked({ packDir: path.resolve(packDir), exec })

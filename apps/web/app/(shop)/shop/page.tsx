@@ -7,7 +7,6 @@ import { categories, getProductsInCategory } from "@/lib/mock"
 
 export const metadata = { title: "Shop" }
 
-/** /shop: every category as a shelf of its products. */
 export default function ShopPage() {
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-16 px-4 py-12 sm:px-6 md:py-16">
@@ -31,7 +30,8 @@ export default function ShopPage() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="flex items-center gap-4">
               <ImageRefIllustration
-                image={{ ...category.image, alt: "" }}
+                image={category.image}
+                decorative
                 className="size-14 shrink-0"
               />
               <div>

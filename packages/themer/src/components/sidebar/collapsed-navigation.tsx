@@ -7,7 +7,7 @@
 // edits the Theme without expanding.
 //
 // Contract: every button keeps its `aria-label`; the tooltip is not an
-// accessible name (pinned by collapsed-navigation.test.tsx).
+// accessible name (pinned by themer-layout.test.tsx).
 
 import {
   SidebarGroup,

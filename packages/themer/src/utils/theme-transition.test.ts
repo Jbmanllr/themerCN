@@ -1,27 +1,22 @@
-// Proves runThemeTransition through an injected environment: the update is
-// committed synchronously, unanimated, when the View Transitions API is
-// missing or the user prefers reduced motion; otherwise the reveal starts at
-// the click point (the centre without one) and commits the update
-// synchronously; and an older transition finishing never clears a newer
-// one's origin.
-import { afterEach, describe, expect, it, vi } from "vitest"
+// @vitest-environment happy-dom
+// Proves runThemeTransition against the real DOM: the update is committed
+// synchronously, unanimated, when the View Transitions API is missing or the
+// user prefers reduced motion; otherwise the reveal starts at the click point
+// (the centre without one) and commits the update synchronously; and an older
+// transition finishing never clears a newer one's origin.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   runThemeTransition,
   THEME_TRANSITION_ATTRIBUTE,
   THEME_TRANSITION_X,
   THEME_TRANSITION_Y,
-  transitionOriginPercent,
-  type ThemeTransitionEnvironment,
 } from "./theme-transition"
 
-function createEnvironment({
+function stubTransitionDom({
   viewTransitions = true,
   reducedMotion = false,
 }: { viewTransitions?: boolean; reducedMotion?: boolean } = {}) {
-  const attributes = new Map<string, string>()
-  const properties = new Map<string, string>()
   const finishers: (() => void)[] = []
-  const flush = vi.fn((update: () => void) => update())
   const startViewTransition = vi.fn((callback: () => void) => {
     callback()
     return {
@@ -31,34 +26,30 @@ function createEnvironment({
     }
   })
 
-  const environment: ThemeTransitionEnvironment = {
-    document: {
-      documentElement: {
-        setAttribute: (name, value) => void attributes.set(name, value),
-        removeAttribute: (name) => void attributes.delete(name),
-        style: {
-          setProperty: (name, value) => void properties.set(name, value),
-          removeProperty: (name) => {
-            properties.delete(name)
-            return ""
-          },
-        },
-      },
-      ...(viewTransitions ? { startViewTransition } : {}),
-    },
-    window: {
-      innerWidth: 1000,
-      innerHeight: 500,
-      matchMedia: () => ({ matches: reducedMotion }),
-    },
-    flush,
+  ;(
+    window as unknown as {
+      happyDOM: { setViewport(size: { width: number; height: number }): void }
+    }
+  ).happyDOM.setViewport({ width: 1000, height: 500 })
+
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (query) =>
+      ({
+        matches: reducedMotion,
+        media: query,
+      }) as MediaQueryList
+  )
+
+  const doc = document as unknown as {
+    startViewTransition?: typeof startViewTransition
+  }
+  if (viewTransitions) {
+    doc.startViewTransition = startViewTransition
+  } else {
+    delete doc.startViewTransition
   }
 
   return {
-    environment,
-    attributes,
-    properties,
-    flush,
     startViewTransition,
     finish: (index = finishers.length - 1) => finishers[index]?.(),
   }
@@ -66,85 +57,114 @@ function createEnvironment({
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
+beforeEach(() => {
+  document.documentElement.removeAttribute(THEME_TRANSITION_ATTRIBUTE)
+  document.documentElement.style.removeProperty(THEME_TRANSITION_X)
+  document.documentElement.style.removeProperty(THEME_TRANSITION_Y)
+})
+
 afterEach(() => {
+  delete (document as unknown as { startViewTransition?: unknown })
+    .startViewTransition
   vi.restoreAllMocks()
 })
 
 describe("runThemeTransition", () => {
   it("commits the update synchronously, unanimated, when the View Transitions API is missing", () => {
-    const env = createEnvironment({ viewTransitions: false })
+    stubTransitionDom({ viewTransitions: false })
     const update = vi.fn()
 
-    expect(runThemeTransition(update, { x: 10, y: 10 }, env.environment)).toBe(
-      false
-    )
-    expect(env.flush).toHaveBeenCalledOnce()
+    expect(runThemeTransition(update, { x: 10, y: 10 })).toBe(false)
     expect(update).toHaveBeenCalledOnce()
-    expect(env.attributes.size).toBe(0)
-    expect(env.properties.size).toBe(0)
+    expect(
+      document.documentElement.hasAttribute(THEME_TRANSITION_ATTRIBUTE)
+    ).toBe(false)
+    expect(
+      document.documentElement.style.getPropertyValue(THEME_TRANSITION_X)
+    ).toBe("")
   })
 
   it("commits the update synchronously, unanimated, when the user prefers reduced motion", () => {
-    const env = createEnvironment({ reducedMotion: true })
+    const dom = stubTransitionDom({ reducedMotion: true })
     const update = vi.fn()
 
-    expect(runThemeTransition(update, undefined, env.environment)).toBe(false)
-    expect(env.flush).toHaveBeenCalledOnce()
+    expect(runThemeTransition(update)).toBe(false)
     expect(update).toHaveBeenCalledOnce()
-    expect(env.startViewTransition).not.toHaveBeenCalled()
-    expect(env.attributes.size).toBe(0)
+    expect(dom.startViewTransition).not.toHaveBeenCalled()
+    expect(
+      document.documentElement.hasAttribute(THEME_TRANSITION_ATTRIBUTE)
+    ).toBe(false)
   })
 
   it("reveals from the click point and commits the update synchronously", async () => {
-    const env = createEnvironment()
+    const dom = stubTransitionDom()
     const update = vi.fn()
 
-    expect(
-      runThemeTransition(update, { x: 250, y: 125 }, env.environment)
-    ).toBe(true)
-    expect(env.flush).toHaveBeenCalledOnce()
+    expect(runThemeTransition(update, { x: 250, y: 125 })).toBe(true)
     expect(update).toHaveBeenCalledOnce()
-    expect(env.attributes.has(THEME_TRANSITION_ATTRIBUTE)).toBe(true)
-    expect(env.properties.get(THEME_TRANSITION_X)).toBe("25%")
-    expect(env.properties.get(THEME_TRANSITION_Y)).toBe("25%")
+    expect(
+      document.documentElement.hasAttribute(THEME_TRANSITION_ATTRIBUTE)
+    ).toBe(true)
+    expect(
+      document.documentElement.style.getPropertyValue(THEME_TRANSITION_X)
+    ).toBe("25%")
+    expect(
+      document.documentElement.style.getPropertyValue(THEME_TRANSITION_Y)
+    ).toBe("25%")
 
-    env.finish()
+    dom.finish()
     await settle()
-    expect(env.attributes.size).toBe(0)
-    expect(env.properties.size).toBe(0)
+    expect(
+      document.documentElement.hasAttribute(THEME_TRANSITION_ATTRIBUTE)
+    ).toBe(false)
+    expect(
+      document.documentElement.style.getPropertyValue(THEME_TRANSITION_X)
+    ).toBe("")
+    expect(
+      document.documentElement.style.getPropertyValue(THEME_TRANSITION_Y)
+    ).toBe("")
   })
 
   it("reveals from the centre without a point", () => {
-    const env = createEnvironment()
-    runThemeTransition(() => {}, undefined, env.environment)
-    expect(env.properties.get(THEME_TRANSITION_X)).toBe("50%")
-    expect(env.properties.get(THEME_TRANSITION_Y)).toBe("50%")
+    stubTransitionDom()
+    runThemeTransition(() => {})
+    expect(
+      document.documentElement.style.getPropertyValue(THEME_TRANSITION_X)
+    ).toBe("50%")
+    expect(
+      document.documentElement.style.getPropertyValue(THEME_TRANSITION_Y)
+    ).toBe("50%")
   })
 
   it("leaves a newer transition's origin in place when an older one ends", async () => {
-    const env = createEnvironment()
-    runThemeTransition(() => {}, { x: 100, y: 100 }, env.environment)
-    // Second toggle before the first finishes.
-    runThemeTransition(() => {}, { x: 900, y: 100 }, env.environment)
+    const dom = stubTransitionDom()
+    runThemeTransition(() => {}, { x: 100, y: 100 })
+    runThemeTransition(() => {}, { x: 900, y: 100 })
 
-    env.finish(0)
+    dom.finish(0)
     await settle()
-    expect(env.attributes.has(THEME_TRANSITION_ATTRIBUTE)).toBe(true)
-    expect(env.properties.get(THEME_TRANSITION_X)).toBe("90%")
-
-    env.finish(1)
-    await settle()
-    expect(env.attributes.size).toBe(0)
-  })
-})
-
-describe("transitionOriginPercent", () => {
-  it("clamps points outside the viewport", () => {
     expect(
-      transitionOriginPercent(
-        { x: -20, y: 900 },
-        { innerWidth: 400, innerHeight: 300 }
-      )
-    ).toEqual({ x: "0%", y: "100%" })
+      document.documentElement.hasAttribute(THEME_TRANSITION_ATTRIBUTE)
+    ).toBe(true)
+    expect(
+      document.documentElement.style.getPropertyValue(THEME_TRANSITION_X)
+    ).toBe("90%")
+
+    dom.finish(1)
+    await settle()
+    expect(
+      document.documentElement.hasAttribute(THEME_TRANSITION_ATTRIBUTE)
+    ).toBe(false)
+  })
+
+  it("clamps points outside the viewport", () => {
+    stubTransitionDom()
+    runThemeTransition(() => {}, { x: -20, y: 900 })
+    expect(
+      document.documentElement.style.getPropertyValue(THEME_TRANSITION_X)
+    ).toBe("0%")
+    expect(
+      document.documentElement.style.getPropertyValue(THEME_TRANSITION_Y)
+    ).toBe("100%")
   })
 })

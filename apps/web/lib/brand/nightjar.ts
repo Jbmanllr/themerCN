@@ -11,6 +11,7 @@
 // Tailwind shadow scale (no override sheet) until someone edits a shadow.
 
 import type { ThemePreset } from "themercn"
+import { formatTokenBlock } from "./mode-scope"
 
 type ModeTokens = NonNullable<ThemePreset["styles"]["light"]>
 
@@ -100,10 +101,8 @@ const dark = {
   ...shared,
 } satisfies ModeTokens
 
-/** The Preset id the Playground passes as `defaultPreset`. */
 export const NIGHTJAR_PRESET_ID = "nightjar"
 
-/** Nightjar Coffee Co.'s Theme, light and dark. */
 export const nightjarPreset = {
   id: NIGHTJAR_PRESET_ID,
   label: "Nightjar",
@@ -121,10 +120,6 @@ export const playgroundPresets: readonly ThemePreset[] = [nightjarPreset]
  */
 export function renderNightjarCss(): string {
   const sharedKeys = new Set<string>(Object.keys(shared))
-  const block = (selector: string, tokens: Record<string, string>) =>
-    `${selector} {\n${Object.entries(tokens)
-      .map(([key, value]) => `  --${key}: ${value};`)
-      .join("\n")}\n}\n`
   const colours = (tokens: Record<string, string>) =>
     Object.fromEntries(
       Object.entries(tokens).filter(([key]) => !sharedKeys.has(key))
@@ -133,7 +128,7 @@ export function renderNightjarCss(): string {
   return [
     "/* Generated from lib/brand/nightjar.ts. Do not edit by hand:",
     "   change the Preset, then run `pnpm --filter web test -u`. */\n",
-    block(":root", { ...colours(light), ...shared }),
-    block(".dark", colours(dark)),
+    `${formatTokenBlock(":root", { ...colours(light), ...shared })}\n`,
+    `${formatTokenBlock(".dark", colours(dark))}\n`,
   ].join("\n")
 }

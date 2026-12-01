@@ -1,9 +1,5 @@
 "use client"
 
-// Shortcuts & Reset tab of SettingsDialog: global shortcut toggle, lockout
-// warning, toggle-shortcut recorder, built-in shortcut cheat sheet, and
-// two-level reset (preferences only vs confirmed full-namespace data wipe).
-
 import * as React from "react"
 import { AlertTriangle, RotateCcw, Trash2 } from "lucide-react"
 import {

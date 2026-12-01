@@ -41,7 +41,7 @@ import {
   useToolbarPosition,
 } from "../../../hooks/use-themer-layout"
 import { cn } from "@workspace/ui/lib/utils"
-import { useColorFocusStore } from "../../../stores/color-focus-store"
+import { useColorFocusRequest } from "../../../hooks/use-color-focus"
 import { PresetSelect } from "../../actions/preset-select"
 import {
   ThemerActionButton,
@@ -99,7 +99,6 @@ export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
           <ActionButton label="Close Themer" onClick={onClose}>
             <X />
           </ActionButton>
-          {/* The rest of the actions, the Theme override and the layouts. */}
           <ThemerActionsMenu side={popupSide}>
             <ThemerMenuActions />
             <DropdownMenuSeparator />
@@ -111,7 +110,6 @@ export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
   )
 }
 
-/** The layouts, as a submenu of the Toolbar's "More actions" menu. */
 function LayoutSubmenu() {
   const layout = THEMER_LAYOUTS[useThemerLayout()]
   return (
@@ -146,12 +144,7 @@ function PanelGroups({ popupSide }: { popupSide: "top" | "bottom" }) {
   const [panelPopovers] = React.useState(createPanelPopoverHandles)
   const { openPanel, setOpenPanel, popoverProps } = usePanelPopovers()
 
-  React.useEffect(() => {
-    if (useColorFocusStore.getState().focusRequest) setOpenPanel("colors")
-    return useColorFocusStore.subscribe((state) => {
-      if (state.focusRequest) setOpenPanel("colors")
-    })
-  }, [setOpenPanel])
+  useColorFocusRequest(() => setOpenPanel("colors"))
 
   return (
     <>

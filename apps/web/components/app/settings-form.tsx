@@ -8,7 +8,7 @@ import * as z from "zod"
 import { formatPrice } from "@/lib/format"
 import { TextField } from "@/components/forms/text-field"
 import { emailAddress, focusOnMount } from "@/lib/forms"
-import { account, plans } from "@/lib/mock"
+import { account, GRINDS, plans } from "@/lib/mock"
 import { Button } from "@workspace/ui/components/button"
 import {
   Field,
@@ -30,8 +30,6 @@ import {
   RadioGroupItem,
 } from "@workspace/ui/components/radio-group"
 import { Switch } from "@workspace/ui/components/switch"
-
-const GRINDS = ["Whole bean", "Espresso", "Filter", "French press"]
 
 const NOTIFICATIONS = [
   {

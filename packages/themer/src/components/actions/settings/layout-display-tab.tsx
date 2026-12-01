@@ -1,9 +1,5 @@
 "use client"
 
-// Layout & Display tab of SettingsDialog: Themer layout, mobile drawer
-// breakpoint (with 768 px sidebar floor notice), sidebar side, toolbar
-// position, drawer modality, reopen-on-reload, and live Theme override.
-
 import { Info } from "lucide-react"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import {
@@ -20,17 +16,21 @@ import {
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
 import { useShallow } from "zustand/react/shallow"
+import { singleToggleProps } from "../../../utils/single-toggle"
 import {
   MOBILE_BREAKPOINT_LABELS,
   MOBILE_BREAKPOINT_OPTIONS,
   SIDEBAR_MIN_DESKTOP_PX,
   isOneOf,
-  isSidebarBreakpointClamped,
   isThemerMobileBreakpoint,
   isThemerSidebarSide,
   isThemerToolbarPosition,
 } from "../../../config/settings"
-import { isThemerLayout, THEMER_LAYOUTS } from "../../../config/themer-layouts"
+import {
+  isSidebarBreakpointClamped,
+  isThemerLayout,
+  THEMER_LAYOUTS,
+} from "../../../config/themer-layouts"
 import { useMobileBreakpoint } from "../../../hooks/use-mobile-drawer"
 import {
   useSetThemerLayout,
@@ -40,18 +40,13 @@ import {
 } from "../../../hooks/use-themer-layout"
 import { usePreferencesStore } from "../../../stores/preferences-store"
 import { useThemerUIStore } from "../../../stores/themer-ui-store"
-import type {
-  ThemerLayout,
-  ThemerSidebarSide,
-  ThemerToolbarPosition,
-} from "../../../types"
+import type { ThemerSidebarSide, ThemerToolbarPosition } from "../../../types"
+import { THEMER_LAYOUT_IDS } from "../../../types/editor"
 import {
   SegmentedControl,
   SettingsRow,
   type SegmentedOption,
 } from "./settings-controls"
-
-const THEMER_LAYOUT_IDS = Object.keys(THEMER_LAYOUTS) as ThemerLayout[]
 
 const SIDEBAR_SIDE_OPTIONS: readonly SegmentedOption<ThemerSidebarSide>[] = [
   { value: "left", label: "Left", testId: "themer-settings-sidebar-side-left" },
@@ -136,11 +131,11 @@ export function LayoutDisplayTab() {
           aria-label="Themer layout"
           variant="outline"
           size="lg"
-          value={[layout]}
-          onValueChange={(values) => {
-            const next = values[0]
-            if (isThemerLayout(next)) setLayout(next)
-          }}
+          {...singleToggleProps({
+            value: layout,
+            guard: isThemerLayout,
+            onValueChange: setLayout,
+          })}
           className="grid w-full grid-cols-2 gap-2"
         >
           {THEMER_LAYOUT_IDS.map((id) => {

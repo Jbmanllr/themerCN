@@ -13,7 +13,8 @@
 // See: packages/themer/ARCHITECTURE.md ("Applying a theme").
 
 import type { ThemeEditorState, ThemeMode, ThemeStyleProps } from "../types"
-import { defaultThemeState } from "../config/defaults"
+import type { ThemeShadowKey } from "../types/theme"
+import { defaultLightStyles } from "../config/defaults"
 import { colorFormatter } from "./color-converter"
 import { parseLength } from "./length"
 
@@ -29,29 +30,56 @@ export const SHADOW_SCALE_KEYS = [
   "shadow-2xl",
 ] as const
 
-export type ShadowScaleKey = (typeof SHADOW_SCALE_KEYS)[number]
+/**
+ * Raw CSS custom property aliases exported in `:root`/`.dark` (`--shadow-x`, ...)
+ * and accepted by the CSS importer, mapped to their editor shadow style keys.
+ */
+export const SHADOW_CSS_ALIASES: readonly (readonly [
+  string,
+  ThemeShadowKey,
+])[] = [
+  ["x", "shadow-offset-x"],
+  ["y", "shadow-offset-y"],
+  ["blur", "shadow-blur"],
+  ["spread", "shadow-spread"],
+  ["opacity", "shadow-opacity"],
+  ["color", "shadow-color"],
+] as const
+
+type ShadowScaleKey = (typeof SHADOW_SCALE_KEYS)[number]
 
 export type ShadowMap = Record<ShadowScaleKey, string>
 
-/**
- * The shadow scale for one mode (defaults to the state's current mode).
- * Missing parameters fall back to the default theme, as tweakcn does.
- */
-export function getShadowMap(
-  themeState: ThemeEditorState,
-  mode: ThemeMode = themeState.currentMode
-): ShadowMap {
-  const styles: ThemeStyleProps = {
-    ...defaultThemeState.styles[mode],
-    ...themeState.styles[mode],
-  }
+const DEFAULT_SHADOW_PARAMS = {
+  color: defaultLightStyles["shadow-color"],
+  opacity: parseFloat(defaultLightStyles["shadow-opacity"]),
+  blur: parseLength(defaultLightStyles["shadow-blur"], "px", 3),
+  spread: parseLength(defaultLightStyles["shadow-spread"], "px", 0),
+  offsetX: parseLength(defaultLightStyles["shadow-offset-x"], "px", 0),
+  offsetY: parseLength(defaultLightStyles["shadow-offset-y"], "px", 1),
+} as const
 
-  const hsl = colorFormatter(styles["shadow-color"], "hsl", "3")
-  const offsetX = styles["shadow-offset-x"]
-  const offsetY = styles["shadow-offset-y"]
-  const blur = styles["shadow-blur"]
-  const spread = styles["shadow-spread"]
-  const opacity = parseFloat(styles["shadow-opacity"])
+/**
+ * The shadow scale for one mode's shadow styles. Missing parameters fall back
+ * to the default theme, as tweakcn does.
+ */
+export function getModeShadowMap(
+  modeStyles: Partial<Pick<ThemeStyleProps, ThemeShadowKey>>
+): ShadowMap {
+  const shadowColor =
+    modeStyles["shadow-color"] ?? defaultLightStyles["shadow-color"]
+  const offsetX =
+    modeStyles["shadow-offset-x"] ?? defaultLightStyles["shadow-offset-x"]
+  const offsetY =
+    modeStyles["shadow-offset-y"] ?? defaultLightStyles["shadow-offset-y"]
+  const blur = modeStyles["shadow-blur"] ?? defaultLightStyles["shadow-blur"]
+  const spread =
+    modeStyles["shadow-spread"] ?? defaultLightStyles["shadow-spread"]
+  const opacity = parseFloat(
+    modeStyles["shadow-opacity"] ?? defaultLightStyles["shadow-opacity"]
+  )
+
+  const hsl = colorFormatter(shadowColor, "hsl", "3")
   const color = (opacityMultiplier: number) =>
     `hsl(${hsl} / ${(opacity * opacityMultiplier).toFixed(2)})`
 
@@ -78,24 +106,24 @@ export function getShadowMap(
 }
 
 /**
+ * The shadow scale for one mode (defaults to the state's current mode).
+ * Missing parameters fall back to the default theme, as tweakcn does.
+ */
+export function getShadowMap(
+  themeState: ThemeEditorState,
+  mode: ThemeMode = themeState.currentMode
+): ShadowMap {
+  return getModeShadowMap(themeState.styles[mode])
+}
+
+/**
  * The six shadow parameters as numbers (lengths in px, whichever unit they
  * were stored in). A missing or unreadable number, or a missing colour, falls
- * back on its own to the soft default shadow (opacity 0.1, blur 3, spread 0,
- * offsets 0 and 1, colour `oklch(0 0 0)`), not the whole shadow. The shadow
+ * back on its own to the default theme shadow, not the whole shadow. The shadow
  * controls read their starting values from here.
  */
 export function getShadowParams(
-  styles: Partial<
-    Pick<
-      ThemeStyleProps,
-      | "shadow-color"
-      | "shadow-opacity"
-      | "shadow-blur"
-      | "shadow-spread"
-      | "shadow-offset-x"
-      | "shadow-offset-y"
-    >
-  >
+  styles: Partial<Pick<ThemeStyleProps, ThemeShadowKey>>
 ): {
   color: string
   opacity: number
@@ -104,13 +132,27 @@ export function getShadowParams(
   offsetX: number
   offsetY: number
 } {
-  const opacity = parseFloat(styles["shadow-opacity"] || "0.1")
+  const opacity = parseFloat(
+    styles["shadow-opacity"] || defaultLightStyles["shadow-opacity"]
+  )
   return {
-    color: styles["shadow-color"] || "oklch(0 0 0)",
-    opacity: Number.isFinite(opacity) ? opacity : 0.1,
-    blur: parseLength(styles["shadow-blur"], "px", 3),
-    spread: parseLength(styles["shadow-spread"], "px", 0),
-    offsetX: parseLength(styles["shadow-offset-x"], "px", 0),
-    offsetY: parseLength(styles["shadow-offset-y"], "px", 1),
+    color: styles["shadow-color"] || DEFAULT_SHADOW_PARAMS.color,
+    opacity: Number.isFinite(opacity) ? opacity : DEFAULT_SHADOW_PARAMS.opacity,
+    blur: parseLength(styles["shadow-blur"], "px", DEFAULT_SHADOW_PARAMS.blur),
+    spread: parseLength(
+      styles["shadow-spread"],
+      "px",
+      DEFAULT_SHADOW_PARAMS.spread
+    ),
+    offsetX: parseLength(
+      styles["shadow-offset-x"],
+      "px",
+      DEFAULT_SHADOW_PARAMS.offsetX
+    ),
+    offsetY: parseLength(
+      styles["shadow-offset-y"],
+      "px",
+      DEFAULT_SHADOW_PARAMS.offsetY
+    ),
   }
 }

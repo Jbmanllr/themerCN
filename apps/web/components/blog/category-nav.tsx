@@ -9,7 +9,6 @@ const items = [
   })),
 ]
 
-/** The journal's category switcher: all posts, then one link per category. */
 export function CategoryNav() {
   return <CategoryPills label="Journal categories" items={items} />
 }

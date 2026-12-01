@@ -11,7 +11,7 @@ import * as React from "react"
 import type { ThemeMode } from "../types"
 import { subscribeToHtmlAttribute } from "./html-attribute-observer"
 
-export interface ColorModeValue {
+interface ColorModeValue {
   mode: ThemeMode
   setMode: (mode: ThemeMode) => void
   /** True when the Host app owns light/dark via `colorMode`/`onColorModeChange`. */
@@ -20,10 +20,11 @@ export interface ColorModeValue {
 
 export const ColorModeContext = React.createContext<ColorModeValue | null>(null)
 
+const noopSubscribe = () => () => {}
+
 const subscribeToRootClass = (onChange: () => void) =>
   subscribeToHtmlAttribute("class", onChange)
 
-/** The mode the `.dark` class on <html> says now. */
 export function getRootClassMode(): ThemeMode {
   return document.documentElement.classList.contains("dark") ? "dark" : "light"
 }
@@ -32,12 +33,10 @@ function getServerMode(): ThemeMode {
   return "light"
 }
 
-/** Switch the mode by toggling the `.dark` class on <html>. */
 export function setRootClassMode(mode: ThemeMode) {
   document.documentElement.classList.toggle("dark", mode === "dark")
 }
 
-/** The mode the `.dark` class on <html> says, following every toggle. */
 export function useRootClassMode(): ThemeMode {
   return React.useSyncExternalStore(
     subscribeToRootClass,
@@ -46,10 +45,13 @@ export function useRootClassMode(): ThemeMode {
   )
 }
 
-/** The current light/dark mode and the function that switches it. */
 export function useColorMode(): ColorModeValue {
   const context = React.use(ColorModeContext)
-  const rootClassMode = useRootClassMode()
+  const rootClassMode = React.useSyncExternalStore(
+    context ? noopSubscribe : subscribeToRootClass,
+    context ? getServerMode : getRootClassMode,
+    getServerMode
+  )
   return (
     context ?? {
       mode: rootClassMode,

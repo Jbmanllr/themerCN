@@ -56,7 +56,6 @@ export function lineKey(
 }
 
 export type CartSummary = {
-  /** Number of items (sum of quantities). */
   items: number
   subtotal: Cents
   shipping: Cents
@@ -68,7 +67,6 @@ export function unitPrice(line: CartLine): Cents {
   return getProduct(line.productSlug)?.price ?? 0
 }
 
-/** What `lines` cost with this shipping option. */
 export function cartSummary(
   lines: CartLine[],
   shippingId: ShippingId

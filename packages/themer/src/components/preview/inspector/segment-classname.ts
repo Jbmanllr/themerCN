@@ -10,7 +10,7 @@
 
 import { COLOR_UTILITY_PREFIXES, VARIANT_PATTERN } from "./theme-class-regex"
 
-export interface ClassNameSegments {
+interface ClassNameSegments {
   selector: string | null
   prefix: string | null
   value: string | null

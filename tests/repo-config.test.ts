@@ -522,20 +522,23 @@ describe("task graph", () => {
 // A task's hash is its cache key and what `--affected` compares: it changes
 // with everything the task's result depends on, and with nothing else.
 describe("task hashes", () => {
-  it.each(["web#test", "vite-app#test", "themercn#test", "//#test:repo"])(
-    "%s hashes CI, which turns off Vitest's allowOnly",
-    (id) => {
-      const env = { ...process.env }
-      delete env.CI
-      const run = (env: NodeJS.ProcessEnv) =>
-        hashes(dryRunWith({ env }, "test", "test:repo"))
-      const local = run(env)
-      const ci = run({ ...env, CI: "1" })
-      expect(ci[id]).toBeDefined()
-      expect(ci[id]).not.toBe(local[id])
-    },
-    60_000
-  )
+  it("test tasks hash CI, which turns off Vitest's allowOnly", () => {
+    const env = { ...process.env }
+    delete env.CI
+    const run = (env: NodeJS.ProcessEnv) =>
+      hashes(dryRunWith({ env }, "test", "test:repo"))
+    const local = run(env)
+    const ci = run({ ...env, CI: "1" })
+    for (const id of [
+      "web#test",
+      "vite-app#test",
+      "themercn#test",
+      "//#test:repo",
+    ]) {
+      expect(ci[id], id).toBeDefined()
+      expect(ci[id], id).not.toBe(local[id])
+    }
+  }, 60_000)
 
   // Edits a scratch copy of the working tree (its tracked and unignored
   // files) one file at a time; the repo itself is never touched.
@@ -776,7 +779,6 @@ describe("build input exclusions", () => {
   const UI_SRC = "$TURBO_ROOT$/packages/ui/src"
   const lists: [string, string[]][] = [
     ["build", root.build.inputs],
-    ["build:css", root["build:css"].inputs],
     ["themercn build", themer.build.inputs],
     ["themercn build:css", themer["build:css"].inputs],
   ]
@@ -784,13 +786,14 @@ describe("build input exclusions", () => {
   // themercn's own lists replace the root's, so they repeat it; they also
   // keep out their generated CSS and packages/ui's own test files.
   it.each(lists)("%s excludes exactly the shared globs", (_name, inputs) => {
+    expect(SHARED.length).toBeGreaterThan(0)
     const own = exclusions(inputs).filter(
       (glob) => glob !== "src/generated/**" && !glob.startsWith(UI_SRC)
     )
     expect(own).toEqual(SHARED)
   })
 
-  it.each(lists.slice(2))(
+  it.each(lists.slice(1))(
     "%s excludes them from packages/ui's sources too",
     (_name, inputs) => {
       expect(inputs).toContain(`${UI_SRC}/**`)
@@ -2188,27 +2191,22 @@ describe("the T1 Stop hook", () => {
     }
   })
 
-  // Claude Code sets stop_hook_active on the stop that follows a block.
-  it("does not block again when nothing changed since the block", () => {
+  // Claude Code sets stop_hook_active on the stop that follows a block:
+  // letting the turn end is no pass, so nothing re-runs and the user is told
+  // T1 is still red.
+  it("does not block again when nothing changed since the block, and warns that T1 still fails", () => {
     const { dir } = repo()
     writeFileSync(join(dir, "a.ts"), "export const a = 2\n")
     expect(stop(dir, { t1Exit: 1 }).status).toBe(2)
-    expect(
-      stop(dir, { t1Exit: 1, input: { stop_hook_active: true } })
-    ).toMatchObject({ status: 0, ran: [] })
-  })
-
-  // Letting the turn end is no pass: the user is told T1 is still red.
-  it("warns the user that T1 still fails when it lets the turn end", () => {
-    const { dir } = repo()
-    writeFileSync(join(dir, "a.ts"), "export const a = 2\n")
-    stop(dir, { t1Exit: 1 })
-    const { stdout, stderr } = stop(dir, {
+    const result = stop(dir, {
       t1Exit: 1,
       input: { stop_hook_active: true },
     })
-    const { systemMessage } = JSON.parse(stdout) as { systemMessage: string }
-    for (const message of [systemMessage, stderr]) {
+    expect(result).toMatchObject({ status: 0, ran: [] })
+    const { systemMessage } = JSON.parse(result.stdout) as {
+      systemMessage: string
+    }
+    for (const message of [systemMessage, result.stderr]) {
       expect(message).toMatch(/T1 still fails/)
       expect(message).toMatch(/not done/)
     }

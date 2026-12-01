@@ -7,7 +7,7 @@
 
 import type { ComponentProps, ReactNode } from "react"
 
-import type { IllustrationSeed, ImageRef } from "@/lib/mock/types"
+import type { IllustrationSeed, ImageRef } from "@/lib/mock"
 import { cn } from "@workspace/ui/lib/utils"
 
 const ink = "stroke-foreground"
@@ -207,7 +207,6 @@ type IllustrationProps = Omit<ComponentProps<"svg">, "children"> & {
   alt?: string
 }
 
-/** One of Nightjar's illustrations, tinted by the current Theme. */
 export function Illustration({
   seed,
   alt,
@@ -228,10 +227,19 @@ export function Illustration({
   )
 }
 
-/** The illustration an `ImageRef` names, with its alt text. */
 export function ImageRefIllustration({
   image,
+  decorative = false,
   ...props
-}: Omit<IllustrationProps, "seed" | "alt"> & { image: ImageRef }) {
-  return <Illustration seed={image.seed} alt={image.alt} {...props} />
+}: Omit<IllustrationProps, "seed" | "alt"> & {
+  image: ImageRef
+  decorative?: boolean
+}) {
+  return (
+    <Illustration
+      seed={image.seed}
+      alt={decorative ? "" : image.alt}
+      {...props}
+    />
+  )
 }

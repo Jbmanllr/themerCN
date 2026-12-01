@@ -4,8 +4,8 @@
 // heading wrapping the toggle button (a button cannot contain a heading, and
 // section titles were missing from screen-reader heading navigation). The open
 // state is remembered per section id, a search match can force a section open
-// without changing what is remembered, and the content stays mounted while
-// closed so the colour pickers inside stay registered for focus jumps.
+// without changing what is remembered, and `keepMounted` keeps the content
+// mounted while closed so colour pickers inside stay registered for focus jumps.
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -65,8 +65,22 @@ describe("ControlSection", () => {
     expect(heading?.textContent).not.toContain("Reset")
   })
 
-  it("opens and closes from the toggle and keeps the content mounted while closed", async () => {
+  it("opens and closes from the toggle, unmounting content while closed unless keepMounted is set", async () => {
     await mount({})
+    expect(toggle().getAttribute("aria-expanded")).toBe("false")
+    expect(container.querySelector('input[aria-label="Inside"]')).toBeNull()
+
+    await act(async () => toggle().click())
+    expect(toggle().getAttribute("aria-expanded")).toBe("true")
+    expect(container.querySelector('input[aria-label="Inside"]')).not.toBeNull()
+
+    await act(async () => toggle().click())
+    expect(toggle().getAttribute("aria-expanded")).toBe("false")
+    expect(container.querySelector('input[aria-label="Inside"]')).toBeNull()
+  })
+
+  it("keeps the content mounted while closed when keepMounted is true", async () => {
+    await mount({ keepMounted: true })
     expect(toggle().getAttribute("aria-expanded")).toBe("false")
     expect(container.querySelector('input[aria-label="Inside"]')).not.toBeNull()
 

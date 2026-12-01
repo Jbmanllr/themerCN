@@ -232,22 +232,6 @@ describe("generateThemeScript", () => {
     release()
   })
 
-  it("drops a saved value that would break out of its declaration", () => {
-    // Hand-built to inject a hostile value the head script must drop: the
-    // editor store's import (fed by the CSS import dialog) can save one.
-    saveEditorByHand({
-      currentMode: "light",
-      styles: {
-        light: { primary: "red} body{display:none", accent: "#123456" },
-        dark: {},
-      },
-    })
-    runScript()
-    expect(primary()).toBe("")
-    expect(rootVar("--accent")).toBe("#123456")
-    expect(getComputedStyle(document.body).display).not.toBe("none")
-  })
-
   it("drops each unsafe key and value in both modes, keeping the rest", () => {
     // Hand-built to inject hostile keys and values the head script must
     // drop: the editor store's import action checks neither, and the CSS
@@ -272,6 +256,7 @@ describe("generateThemeScript", () => {
       "#123456",
     ])
     expect(rootVar("--muted")).toBe("#222222")
+    expect(getComputedStyle(document.body).display).not.toBe("none")
 
     setDark(true)
     expect([primary(), rootVar("--border"), rootVar("--ring")]).toEqual([

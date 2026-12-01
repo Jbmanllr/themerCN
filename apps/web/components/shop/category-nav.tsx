@@ -9,7 +9,6 @@ const items = [
   })),
 ]
 
-/** Pills linking every shop category; the current one is marked. */
 export function CategoryNav() {
   return <CategoryPills label="Shop categories" items={items} />
 }

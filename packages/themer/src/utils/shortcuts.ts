@@ -17,7 +17,7 @@ export interface ParsedShortcut {
 }
 
 /** The parts of a KeyboardEvent the matcher reads. */
-export interface ShortcutKeyEvent {
+interface ShortcutKeyEvent {
   key: string
   code?: string
   ctrlKey: boolean
@@ -27,7 +27,6 @@ export interface ShortcutKeyEvent {
   target: EventTarget | null
 }
 
-/** Modifier names a shortcut string may use, and the modifier each means. */
 const MODIFIER_NAMES: Readonly<Record<string, KeyModifier>> = {
   ctrl: "ctrl",
   control: "ctrl",
@@ -93,12 +92,10 @@ export function isValidToggleShortcut(value: unknown): value is string {
 /**
  * Resolved toggle shortcut string and its parsed representation: valid user
  * override (requires a modifier) over valid Host default over `SHORTCUTS.toggle`.
- * Parses at most once per candidate so callers avoid re-parsing.
  */
 export function resolveParsedToggleShortcut(
   userChoice: unknown,
-  hostDefault?: unknown,
-  parsedHostDefault?: ParsedShortcut | null
+  hostDefault?: unknown
 ): { shortcut: string; parsed: ParsedShortcut } {
   if (typeof userChoice === "string") {
     const parsed = parseShortcut(userChoice)
@@ -111,10 +108,7 @@ export function resolveParsedToggleShortcut(
     }
   }
   if (typeof hostDefault === "string") {
-    const parsed =
-      parsedHostDefault !== undefined
-        ? parsedHostDefault
-        : parseShortcut(hostDefault)
+    const parsed = parseShortcut(hostDefault)
     if (parsed !== null) {
       return { shortcut: hostDefault, parsed }
     }
@@ -139,7 +133,7 @@ export function resolveToggleShortcut(
  * duplicates removed. Equal shortcuts give equal strings whatever array
  * identity or modifier order the caller used.
  */
-export function shortcutSignature(
+function shortcutSignature(
   key: string,
   modifiers: readonly KeyModifier[] = EMPTY_MODIFIERS
 ): string {
@@ -148,7 +142,6 @@ export function shortcutSignature(
   return [...ordered, key.toLowerCase()].join("+")
 }
 
-/** Whether `key` is a standalone modifier key (ignored while recording). */
 export function isModifierOnlyKey(key: string): boolean {
   return STANDALONE_MODIFIER_KEYS.has(key)
 }
@@ -190,11 +183,11 @@ export function eventToShortcutString(
   event: Pick<
     KeyboardEvent,
     "key" | "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey"
-  >,
-  isMac: boolean = detectMac()
+  >
 ): string | null {
   if (isModifierOnlyKey(event.key)) return null
 
+  const isMac = detectMac()
   const modifiers: KeyModifier[] = []
   if (event.ctrlKey || (isMac && event.metaKey)) {
     modifiers.push("ctrl")
@@ -212,7 +205,6 @@ export function eventToShortcutString(
   return isValidToggleShortcut(signature) ? signature : null
 }
 
-/** Whether the event comes from a field the user is typing in. */
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!target || typeof target !== "object") return false
   const element = target as { tagName?: string; isContentEditable?: boolean }

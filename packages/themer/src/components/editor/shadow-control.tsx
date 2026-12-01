@@ -13,10 +13,8 @@ import { SliderWithInput } from "./slider-with-input"
 import { ColorPicker } from "./color-picker"
 import { useEditorStore } from "../../stores/editor-store"
 import { CONTROL_RANGES } from "../../config/constants"
-import { defaultThemeState } from "../../config/defaults"
-import { selectCurrentMode } from "../../selectors/editor-selectors"
 import type { CommonStyleKey } from "../../types"
-import { getShadowMap, getShadowParams } from "../../utils/shadows"
+import { getModeShadowMap, getShadowParams } from "../../utils/shadows"
 
 type ShadowLengthKey = Extract<
   CommonStyleKey,
@@ -34,9 +32,6 @@ const SHADOW_LENGTH_CONTROLS: readonly {
   { key: "shadow-offset-y", label: "Offset Y", param: "offsetY" },
 ]
 
-/**
- * Shadow editor controls
- */
 export function ShadowControl() {
   const shadowStyles = useEditorStore(
     useShallow((state) => {
@@ -51,20 +46,11 @@ export function ShadowControl() {
       }
     })
   )
-  const mode = useEditorStore(selectCurrentMode)
   // Derived in render from the six inputs, not in a selector: a set that
   // changes no shadow input parses nothing.
   const previewShadow = React.useMemo(
-    () =>
-      getShadowMap({
-        ...defaultThemeState,
-        currentMode: mode,
-        styles: {
-          ...defaultThemeState.styles,
-          [mode]: { ...defaultThemeState.styles[mode], ...shadowStyles },
-        },
-      }).shadow,
-    [mode, shadowStyles]
+    () => getModeShadowMap(shadowStyles).shadow,
+    [shadowStyles]
   )
   const updateModeStyle = useEditorStore((state) => state.updateModeStyle)
   const updateCommonStyle = useEditorStore((state) => state.updateCommonStyle)
@@ -104,7 +90,9 @@ export function ShadowControl() {
             key={key}
             label={label}
             value={params[param]}
-            onChange={(value) => updateCommonStyle(key, `${value}px`)}
+            onChange={(value) =>
+              updateCommonStyle(key, `${value}${range.unit}`)
+            }
             min={range.min}
             max={range.max}
             step={range.step}

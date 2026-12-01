@@ -29,8 +29,15 @@ import {
 export const metadata = { title: "Dashboard" }
 
 // The fixed "now" of the mock data: the week ending on the latest order.
-const WEEK_ENDING = "2026-10-12"
+const WEEK_ENDING = orders[0]?.date ?? "2026-10-12"
 const NEXT_DELIVERY = "2026-10-22"
+
+const ROASTING_NEXT: readonly [slug: string, weight: string][] = [
+  ["night-owl-blend", "42 kg"],
+  ["ethiopia-guji", "18 kg"],
+  ["kenya-kiambu", "12 kg"],
+  ["decaf-dusk", "9 kg"],
+]
 
 export default function Page() {
   const revenue = metrics.find((metric) => metric.id === "revenue")
@@ -57,6 +64,7 @@ export default function Page() {
             plan={getAccountPlan()?.name ?? ""}
             nextDelivery={NEXT_DELIVERY}
             coffees={coffees}
+            grind={account.grind}
           />
         </div>
         <Card className="relative">
@@ -110,17 +118,12 @@ export default function Page() {
             </CardHeader>
             <CardContent>
               <ul className="flex flex-col divide-y">
-                {[
-                  ["Night Owl Blend", "42 kg"],
-                  ["Ethiopia Guji", "18 kg"],
-                  ["Kenya Kiambu", "12 kg"],
-                  ["Decaf Dusk", "9 kg"],
-                ].map(([name, weight]) => (
+                {ROASTING_NEXT.map(([slug, weight]) => (
                   <li
-                    key={name}
+                    key={slug}
                     className="flex items-baseline justify-between py-2"
                   >
-                    <span>{name}</span>
+                    <span>{getProduct(slug)?.name ?? slug}</span>
                     <span className="text-muted-foreground tabular-nums">
                       {weight}
                     </span>

@@ -31,15 +31,15 @@ const entry = path.join(pkg, "src/styles/themer.css")
 const appended = path.join(pkg, "src/styles/view-transition.css")
 const outFile = path.join(pkg, "src/generated/themer-css.ts")
 
-export const SCOPE_PRELUDE = "([data-themer]) to ([data-themer-host])"
+const SCOPE_PRELUDE = "([data-themer]) to ([data-themer-host])"
 const TOP_LEVEL_AT_RULES = new Set(["property", "keyframes", "font-face"])
 const ROOT_SELECTOR = /^(html|:root|:host)$/
-export const KEYFRAMES_PREFIX = "themer-"
+const KEYFRAMES_PREFIX = "themer-"
 
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 /** True for `--x: var(--x)` and `--x: var(--x, fallback)`. */
-export function isSelfReference(decl) {
+function isSelfReference(decl) {
   if (!decl.prop.startsWith("--")) return false
   return new RegExp(`^var\\(\\s*${escapeRegExp(decl.prop)}\\s*[,)]`).test(
     decl.value.trim()
@@ -71,7 +71,6 @@ function rootToScope(node) {
   node.walkRules?.(rewrite)
 }
 
-/** Flattens `@layer` blocks into a list of top-level nodes, in order. */
 function unlayer(nodes) {
   return nodes.flatMap((node) => {
     if (node.type === "atrule" && node.name === "layer")
@@ -85,7 +84,7 @@ function unlayer(nodes) {
  * kept) and rewrites the `animation`/`animation-name` declarations that use
  * them.
  */
-export function prefixKeyframes(root) {
+function prefixKeyframes(root) {
   const renamed = new Map()
   root.walkAtRules("keyframes", (rule) => {
     const name = rule.params.trim()
@@ -104,8 +103,7 @@ export function prefixKeyframes(root) {
   })
 }
 
-/** Tailwind's output → the Themer's scoped, unlayered sheet. */
-export function scopeThemerCss(css) {
+function scopeThemerCss(css) {
   const root = postcss.parse(css)
 
   root.walkDecls((decl) => {

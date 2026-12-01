@@ -1,10 +1,8 @@
 import { ImageRefIllustration } from "@/components/illustrations/illustration"
 import { formatDate } from "@/lib/format"
-import { getAuthor } from "@/lib/mock"
-import type { Post } from "@/lib/mock/types"
+import { getAuthor, type Post } from "@/lib/mock"
 import { cn } from "@workspace/ui/lib/utils"
 
-/** Who wrote a post, when, and how long it takes to read. */
 export function PostByline({
   post,
   showRole = false,
@@ -18,7 +16,7 @@ export function PostByline({
   return (
     <div className={cn("flex items-center gap-3 text-sm", className)}>
       <span className="size-9 shrink-0">
-        <ImageRefIllustration image={{ ...author.avatar, alt: "" }} />
+        <ImageRefIllustration image={author.avatar} decorative />
       </span>
       <div className="flex flex-col">
         <span className="font-medium text-foreground">

@@ -224,7 +224,6 @@ function HistoryAction({
 }
 
 function ResetAction({ variant }: { variant: ActionVariant }) {
-  // Reset is enabled exactly when the unsaved mark shows.
   const canReset = !useIsOnPreset()
   const reset = useEditorStore((state) => state.resetToCurrentPreset)
   return (
@@ -274,12 +273,10 @@ function ThemerActionControl({
   }
 }
 
-/** An action as a narrowly subscribed icon button (ActionButton). */
 export function ThemerActionButton({ id }: { id: ThemerActionId }) {
   return <ThemerActionControl id={id} variant="button" />
 }
 
-/** The labeled "Code" outline button used in ActionBar (zero reactive state). */
 export function ThemerCodeButton() {
   const { icon: Icon, label } = THEMER_ACTIONS.code
   return (
@@ -294,7 +291,6 @@ export function ThemerCodeButton() {
   )
 }
 
-/** Narrowly subscribed Theme override toggle switch for ActionBar. */
 export function ThemeOverrideSwitch() {
   const checked = usePreferencesStore((state) => state.themeOverrideEnabled)
   const onCheckedChange = usePreferencesStore(
@@ -340,7 +336,6 @@ function ThemeOverrideMenuItem() {
   )
 }
 
-/** The actions every menu lists, in order; the override follows them. */
 const MENU_ITEMS: readonly ThemerActionId[] = [
   "code",
   "importCss",
@@ -392,7 +387,6 @@ export function ThemerHistoryMenuGroup() {
   )
 }
 
-/** The actions every menu lists (MENU_ITEMS), then the Theme override. */
 export function ThemerMenuActions() {
   return (
     <>
@@ -407,7 +401,6 @@ export function ThemerMenuActions() {
   )
 }
 
-/** ModeToggle's menu form, named by the mode it switches to. */
 function ThemerModeMenuItem() {
   const { label, Icon, onClick } = useModeSwitch()
 

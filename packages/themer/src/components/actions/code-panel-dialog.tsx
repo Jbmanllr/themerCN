@@ -85,17 +85,6 @@ function getRegistryCommand(
   }
 }
 
-function getActiveCode(
-  activeTab: CodeTab,
-  code: string,
-  configCode: string,
-  layoutCode: string
-) {
-  if (activeTab === "layout.tsx") return layoutCode
-  if (activeTab === "tailwind.config.ts") return configCode
-  return code
-}
-
 export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -131,28 +120,31 @@ function CodePanelDialogBody() {
     }))
   )
 
-  const [copied, copyCode] = useCopyFeedback()
   const [activeTab, setActiveTab] = React.useState<CodeTab>("index.css")
+  const visibleActiveTab =
+    tailwindVersion === "3" || activeTab !== "tailwind.config.ts"
+      ? activeTab
+      : "index.css"
 
-  const code = React.useMemo(
-    () =>
-      generateThemeCode(
-        themeState,
-        colorFormat,
-        tailwindVersion,
-        getExtraColorKeys()
-      ),
-    [themeState, colorFormat, tailwindVersion]
-  )
-  const configCode = React.useMemo(
-    () =>
-      generateTailwindConfigCode(themeState, colorFormat, getExtraColorKeys()),
-    [themeState, colorFormat]
-  )
-  const layoutCode = React.useMemo(
-    () => generateLayoutCode(themeState),
-    [themeState]
-  )
+  const activeCode = React.useMemo(() => {
+    switch (visibleActiveTab) {
+      case "tailwind.config.ts":
+        return generateTailwindConfigCode(
+          themeState,
+          colorFormat,
+          getExtraColorKeys()
+        )
+      case "layout.tsx":
+        return generateLayoutCode(themeState)
+      case "index.css":
+        return generateThemeCode(
+          themeState,
+          colorFormat,
+          tailwindVersion,
+          getExtraColorKeys()
+        )
+    }
+  }, [visibleActiveTab, themeState, colorFormat, tailwindVersion])
   const colorFormats = COLOR_FORMATS_BY_TAILWIND[tailwindVersion]
 
   // tweakcn's registry serves its own catalogue only, and the published JSON
@@ -162,16 +154,6 @@ function CodePanelDialogBody() {
     isTweakcnPreset(preset) && !hasUnsavedChanges
       ? getRegistryCommand(packageManager, preset)
       : null
-  const visibleActiveTab =
-    tailwindVersion === "3" || activeTab !== "tailwind.config.ts"
-      ? activeTab
-      : "index.css"
-  const activeCode = getActiveCode(
-    visibleActiveTab,
-    code,
-    configCode,
-    layoutCode
-  )
 
   return (
     <>
@@ -258,36 +240,75 @@ function CodePanelDialogBody() {
                 </TabsTrigger>
               </TabsList>
 
-              <Button
-                aria-label={copied ? "Code copied" : "Copy code"}
-                onClick={() => copyCode(activeCode)}
+              <CopyButton
+                text={activeCode}
+                label="Copy code"
+                copiedLabel="Code copied"
+                showText
                 size="sm"
                 variant="outline"
-              >
-                {copied ? (
-                  <Check data-icon="inline-start" />
-                ) : (
-                  <Copy data-icon="inline-start" />
-                )}
-                <span>{copied ? "Copied" : "Copy"}</span>
-              </Button>
+              />
             </div>
 
-            <CodeTabPanel code={code} language="css" value="index.css" />
+            <CodeTabPanel
+              code={visibleActiveTab === "index.css" ? activeCode : ""}
+              language="css"
+              value="index.css"
+            />
 
             {tailwindVersion === "3" ? (
               <CodeTabPanel
-                code={configCode}
+                code={
+                  visibleActiveTab === "tailwind.config.ts" ? activeCode : ""
+                }
                 language="typescript"
                 value="tailwind.config.ts"
               />
             ) : null}
 
-            <CodeTabPanel code={layoutCode} language="tsx" value="layout.tsx" />
+            <CodeTabPanel
+              code={visibleActiveTab === "layout.tsx" ? activeCode : ""}
+              language="tsx"
+              value="layout.tsx"
+            />
           </Tabs>
         </div>
       </div>
     </>
+  )
+}
+
+function CopyButton({
+  text,
+  label,
+  copiedLabel,
+  showText = false,
+  className,
+  size,
+  variant,
+}: {
+  text: string
+  label: string
+  copiedLabel: string
+  showText?: boolean
+  className?: string
+  size: React.ComponentProps<typeof Button>["size"]
+  variant: React.ComponentProps<typeof Button>["variant"]
+}) {
+  const [copied, copy] = useCopyFeedback()
+  const Icon = copied ? Check : Copy
+
+  return (
+    <Button
+      aria-label={copied ? copiedLabel : label}
+      className={className}
+      onClick={() => copy(text)}
+      size={size}
+      variant={variant}
+    >
+      <Icon data-icon={showText ? "inline-start" : undefined} />
+      {showText ? <span>{copied ? "Copied" : "Copy"}</span> : null}
+    </Button>
   )
 }
 
@@ -304,8 +325,6 @@ function RegistryCommandPanel({
   packageManager: PackageManager
   onPackageManagerChange: (packageManager: PackageManager) => void
 }) {
-  const [copied, copy] = useCopyFeedback()
-
   return (
     <div className="mb-4 flex-none overflow-hidden rounded-lg border">
       <div className="flex items-center gap-2 border-b px-2 py-1">
@@ -329,17 +348,14 @@ function RegistryCommandPanel({
           </TabsList>
         </Tabs>
         {registryCommand ? (
-          <Button
-            aria-label={
-              copied ? "Registry command copied" : "Copy registry command"
-            }
+          <CopyButton
+            text={registryCommand}
+            label="Copy registry command"
+            copiedLabel="Registry command copied"
             className="ms-auto"
-            onClick={() => copy(registryCommand)}
             size="icon"
             variant="ghost"
-          >
-            {copied ? <Check /> : <Copy />}
-          </Button>
+          />
         ) : null}
       </div>
       <div className="flex h-12 items-center overflow-x-auto bg-muted/50 px-4 text-sm text-muted-foreground">

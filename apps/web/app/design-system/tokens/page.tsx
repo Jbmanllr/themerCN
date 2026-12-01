@@ -1,8 +1,7 @@
 import type { ReactNode } from "react"
 
-import { isColourToken } from "@/components/design-system/mode-scope"
+import { isColourToken } from "@/lib/brand/mode-scope"
 import { ModeNote, PageHeader } from "@/components/design-system/page-header"
-import type { Mode } from "@/components/design-system/specimen"
 import { TokenValue } from "@/components/design-system/token-value"
 import { nightjarPreset } from "@/lib/brand/nightjar"
 import { BRAND } from "@/lib/site"
@@ -15,10 +14,10 @@ type Row = {
   token: string
   /** How it derives from a variable, when it is not one itself. */
   note?: string
-  render: (mode: Mode) => ReactNode
+  render: () => ReactNode
 }
 
-const MODES: Mode[] = ["light", "dark"]
+const MODES = ["light", "dark"] as const
 const SAMPLE = BRAND.tagline
 
 function TokenTable({ title, rows }: { title: string; rows: Row[] }) {
@@ -69,7 +68,7 @@ function TokenTable({ title, rows }: { title: string; rows: Row[] }) {
                     data-mode={mode}
                     className="w-3/8 border-t bg-background px-4 py-3 align-top text-foreground"
                   >
-                    {row.render(mode)}
+                    {row.render()}
                   </td>
                 ))}
               </tr>

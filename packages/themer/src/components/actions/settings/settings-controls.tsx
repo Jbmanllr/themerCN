@@ -1,15 +1,12 @@
 "use client"
 
-// Shared layout primitives for SettingsDialog tabs: a labelled row and a
-// single-select non-deselecting segmented control built on @workspace/ui
-// ToggleGroup.
-
 import type * as React from "react"
 import { Label } from "@workspace/ui/components/label"
 import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
+import { singleToggleProps } from "../../../utils/single-toggle"
 
 export function SettingsRow({
   title,
@@ -45,7 +42,6 @@ export interface SegmentedOption<T extends string> {
   readonly testId?: string
 }
 
-/** Single-select ToggleGroup that ignores empty deselection clicks. */
 export function SegmentedControl<T extends string>({
   ariaLabel,
   value,
@@ -65,11 +61,7 @@ export function SegmentedControl<T extends string>({
       variant="outline"
       size="sm"
       spacing={0}
-      value={[value]}
-      onValueChange={(values) => {
-        const next = values[0]
-        if (guard(next)) onChange(next)
-      }}
+      {...singleToggleProps({ value, guard, onValueChange: onChange })}
     >
       {options.map((option) => (
         <ToggleGroupItem

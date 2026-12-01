@@ -10,7 +10,7 @@
 // initial state.
 import { create } from "zustand"
 
-import type { CartLine } from "@/lib/mock/types"
+import type { CartLine } from "@/lib/mock"
 import { lineKey } from "../shop"
 
 type CartState = {
@@ -45,7 +45,6 @@ export const useCart = create<CartState>()((set) => ({
   clear: () => set({ lines: [] }),
 }))
 
-/** The number of items in the cart (sum of quantities). */
 export function useCartCount(): number {
   return useCart((state) => state.lines.reduce((sum, l) => sum + l.qty, 0))
 }

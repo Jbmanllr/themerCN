@@ -65,45 +65,41 @@ export function generateThemeScript({
   storageNamespace,
 }: { storageNamespace?: string } = {}) {
   const storageKeys = getStorageKeys(storageNamespace)
+  // Embedded comments stay outside the template literal so dist/next.js and
+  // inline <script> tags stay well within check-entries' byte budget.
   return `
-    // ----- CONSTANTS, built once per run -----
-    var genericFontNames = ${JSON.stringify([...GENERIC_FONT_FAMILIES])};
-    var localFontNames = ${JSON.stringify(LOCAL_FONT_FAMILY_NAMES)};
-    var safeKeyPattern = /^[a-zA-Z0-9-]+$/;
-    var unsafeValuePattern = /[{};<>\\\\\\r\\n\\f]|\\/\\*|\\*\\//;
-
-    // ----- FONT LOADING UTILITIES -----
-    // The Google family a value starts with, or null (host var, generic or
-    // OS font). Mirrors font-names' getGoogleFontFamily.
-    function extractFontFamily(fontFamilyValue) {
-      if (!fontFamilyValue) return null;
-      var firstFont = fontFamilyValue.split(",")[0].trim();
-      if (firstFont.indexOf("var(") === 0) return null;
-      var cleanFont = firstFont.replace(/['"]/g, "").trim();
-      if (!cleanFont) return null;
-      if (genericFontNames.indexOf(cleanFont.toLowerCase()) !== -1) return null;
-      if (localFontNames.indexOf(cleanFont.toLowerCase()) !== -1) return null;
-      return cleanFont;
-    }
-
-    // font-links' URLs and once-only retry, marked: the registry adopts it.
-    function loadGoogleFont(family) {
-      var familyParam = ${JSON.stringify(`${GOOGLE_FONTS_CSS_URL}?family=`)} + encodeURIComponent(family);
-      var href = familyParam + ":wght@" + ${JSON.stringify(DEFAULT_FONT_WEIGHTS.join(";"))} + "&display=swap";
-      var fallbackHref = familyParam + "&display=swap";
-      if (document.querySelector('link[href="' + href + '"]')) return;
-      var link = document.createElement("link");
-      link.setAttribute("rel", "stylesheet");
-      link.setAttribute("href", href);
-      link.setAttribute(${JSON.stringify(HEAD_FONT_LINK_ATTRIBUTE)}, family);
-      link.addEventListener("error", function() {
-        link.setAttribute("href", fallbackHref);
-      }, { once: true });
-      document.head.appendChild(link);
-    }
-
-    // ----- THEME INITIALIZATION -----
     (function() {
+      var genericFontNames = ${JSON.stringify([...GENERIC_FONT_FAMILIES])};
+      var localFontNames = ${JSON.stringify(LOCAL_FONT_FAMILY_NAMES)};
+      var safeKeyPattern = /^[a-zA-Z0-9-]+$/;
+      var unsafeValuePattern = /[{};<>\\\\\\r\\n\\f]|\\/\\*|\\*\\//;
+
+      function extractFontFamily(fontFamilyValue) {
+        if (!fontFamilyValue) return null;
+        var firstFont = fontFamilyValue.split(",")[0].trim();
+        if (firstFont.indexOf("var(") === 0) return null;
+        var cleanFont = firstFont.replace(/['"]/g, "").trim();
+        if (!cleanFont) return null;
+        if (genericFontNames.indexOf(cleanFont.toLowerCase()) !== -1) return null;
+        if (localFontNames.indexOf(cleanFont.toLowerCase()) !== -1) return null;
+        return cleanFont;
+      }
+
+      function loadGoogleFont(family) {
+        var familyParam = ${JSON.stringify(`${GOOGLE_FONTS_CSS_URL}?family=`)} + encodeURIComponent(family);
+        var href = familyParam + ":wght@" + ${JSON.stringify(DEFAULT_FONT_WEIGHTS.join(";"))} + "&display=swap";
+        var fallbackHref = familyParam + "&display=swap";
+        if (document.querySelector('link[href="' + href + '"]')) return;
+        var link = document.createElement("link");
+        link.setAttribute("rel", "stylesheet");
+        link.setAttribute("href", href);
+        link.setAttribute(${JSON.stringify(HEAD_FONT_LINK_ATTRIBUTE)}, family);
+        link.addEventListener("error", function() {
+          link.setAttribute("href", fallbackHref);
+        }, { once: true });
+        document.head.appendChild(link);
+      }
+
       var storageKey = ${JSON.stringify(storageKeys.editor)};
       var preferencesStorageKey = ${JSON.stringify(storageKeys.preferences)};
       var colorModeStorageKey = ${JSON.stringify(storageKeys.colorMode)};
@@ -116,25 +112,38 @@ export function generateThemeScript({
       var themeState = null;
       var themeOverrideEnabled = true;
       var colorMode = null;
+      var storageWarned = false;
+      function warnStorage(e) {
+        if (storageWarned) return;
+        storageWarned = true;
+        console.warn("[themercn] Failed to read localStorage:", e);
+      }
+      function readJson(key) {
+        try {
+          return JSON.parse(localStorage.getItem(key));
+        } catch (e) {
+          warnStorage(e);
+          return null;
+        }
+      }
+
+      var persisted = readJson(storageKey);
+      if (persisted && persisted.version === editorVersion) {
+        themeState = persisted.state && persisted.state.${EDITOR_THEME_KEY};
+      }
+
+      var persistedPreferences = readJson(preferencesStorageKey);
+      if (persistedPreferences && persistedPreferences.version === preferencesVersion) {
+        themeOverrideEnabled = !persistedPreferences.state || persistedPreferences.state.${THEME_OVERRIDE_KEY} !== false;
+      }
+
       try {
-        // An entry saved at another version is ignored: the store drops it.
-        var persisted = JSON.parse(localStorage.getItem(storageKey));
-        if (persisted && persisted.version === editorVersion) {
-          themeState = persisted.state && persisted.state.${EDITOR_THEME_KEY};
-        }
-
-        var persistedPreferences = JSON.parse(localStorage.getItem(preferencesStorageKey));
-        if (persistedPreferences && persistedPreferences.version === preferencesVersion) {
-          themeOverrideEnabled = !persistedPreferences.state || persistedPreferences.state.${THEME_OVERRIDE_KEY} !== false;
-        }
-
         colorMode = localStorage.getItem(colorModeStorageKey);
         (window[colorModeRecord] = window[colorModeRecord] || {})[colorModeStorageKey] = colorMode;
       } catch (e) {
-        console.warn("[themercn] Failed to read localStorage:", e);
+        warnStorage(e);
       }
 
-      // Only an uncontrolled Themer saves its mode.
       if (colorMode === "dark" || colorMode === "light") {
         root.classList.toggle("dark", colorMode === "dark");
       }
@@ -144,7 +153,6 @@ export function generateThemeScript({
         return;
       }
 
-      // Typography is shared: both modes take the light fonts.
       var light = Object.assign({}, styles.light);
       var dark = Object.assign({}, styles.dark);
       var fontKeys = ${JSON.stringify(THEME_FONT_KEYS)};
@@ -152,7 +160,6 @@ export function generateThemeScript({
         if (light[key] !== undefined) dark[key] = light[key];
       });
 
-      // One declaration per line; a key or value that could leave it is dropped.
       function declarations(values) {
         var css = "";
         for (var key in values) {
@@ -177,7 +184,6 @@ export function generateThemeScript({
         "html:root:not(.dark) {\\n" + declarations(light) + "}\\n" +
         "html:root.dark {\\n" + declarations(dark) + "}\\n";
 
-      // Every font slot's Google family, before first paint.
       try {
         fontKeys.forEach(function(key) {
           var family = extractFontFamily(light[key]);

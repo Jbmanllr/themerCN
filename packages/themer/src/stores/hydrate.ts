@@ -15,8 +15,8 @@
 
 import { getStorageKeys } from "../config/constants"
 import type { ThemeMode } from "../types"
+import { syncStoredColorMode } from "../utils/storage"
 import { mergeEditorState, useEditorStore } from "./editor-store"
-import { syncStoredColorMode } from "./persist-options"
 import { usePreferencesStore } from "./preferences-store"
 import { useThemerUIStore } from "./themer-ui-store"
 

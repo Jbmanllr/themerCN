@@ -47,6 +47,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date("2026-10-03T12:00:00Z"))
   configurePresets({})
+  usePreferencesStore.getState().resetPreferences()
   store.setState({
     themeState: defaultThemeState,
     themeCheckpoint: null,
@@ -58,6 +59,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  usePreferencesStore.getState().resetPreferences()
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -859,53 +861,43 @@ describe("the stored entry", () => {
 
 describe("configurable undo history limit and debounce (#194)", () => {
   it("caps recorded undo history to historyLimit and trims in-memory history immediately when lowered", () => {
-    vi.useFakeTimers()
-    try {
-      store.getState().setHistoryLimit(50)
-      for (let i = 0; i < 15; i++) {
-        vi.advanceTimersByTime(600)
-        store
-          .getState()
-          .updateModeStyle("primary", `#0000${String(i).padStart(2, "0")}`)
-      }
-      expect(store.getState().history).toHaveLength(15)
-
-      // Lowering historyLimit trims existing history immediately to the most recent 10 entries.
-      store.getState().setHistoryLimit(10)
-      expect(store.getState().history).toHaveLength(10)
-
-      // Subsequent edits stay capped at 10.
+    store.getState().setHistoryLimit(50)
+    for (let i = 0; i < 15; i++) {
       vi.advanceTimersByTime(600)
-      store.getState().updateModeStyle("primary", "#112233")
-      expect(store.getState().history).toHaveLength(10)
-    } finally {
-      vi.useRealTimers()
+      store
+        .getState()
+        .updateModeStyle("primary", `#0000${String(i).padStart(2, "0")}`)
     }
+    expect(store.getState().history).toHaveLength(15)
+
+    // Lowering historyLimit trims existing history immediately to the most recent 10 entries.
+    store.getState().setHistoryLimit(10)
+    expect(store.getState().history).toHaveLength(10)
+
+    // Subsequent edits stay capped at 10.
+    vi.advanceTimersByTime(600)
+    store.getState().updateModeStyle("primary", "#112233")
+    expect(store.getState().history).toHaveLength(10)
   })
 
   it("batches rapid edits using historyDebounceMs and records every edit separately at 0 ms", () => {
-    vi.useFakeTimers()
-    try {
-      // 0 ms: every edit creates its own undo entry, even within the same millisecond.
-      usePreferencesStore.getState().setHistoryDebounceMs(0)
-      store.getState().updateModeStyle("primary", "#111111")
-      store.getState().updateModeStyle("primary", "#222222")
-      store.getState().updateModeStyle("primary", "#333333")
-      expect(store.getState().history).toHaveLength(3)
+    // 0 ms: every edit creates its own undo entry, even within the same millisecond.
+    usePreferencesStore.getState().setHistoryDebounceMs(0)
+    store.getState().updateModeStyle("primary", "#111111")
+    store.getState().updateModeStyle("primary", "#222222")
+    store.getState().updateModeStyle("primary", "#333333")
+    expect(store.getState().history).toHaveLength(3)
 
-      // 1500 ms: edits 800 ms apart batch into one entry; 1600 ms apart creates a new entry.
-      store.setState({ history: [], future: [] })
-      usePreferencesStore.getState().setHistoryDebounceMs(1500)
-      store.getState().updateModeStyle("primary", "#444444")
-      vi.advanceTimersByTime(800)
-      store.getState().updateModeStyle("primary", "#555555")
-      expect(store.getState().history).toHaveLength(1)
+    // 1500 ms: edits 800 ms apart batch into one entry; 1600 ms apart creates a new entry.
+    store.setState({ history: [], future: [] })
+    usePreferencesStore.getState().setHistoryDebounceMs(1500)
+    store.getState().updateModeStyle("primary", "#444444")
+    vi.advanceTimersByTime(800)
+    store.getState().updateModeStyle("primary", "#555555")
+    expect(store.getState().history).toHaveLength(1)
 
-      vi.advanceTimersByTime(1600)
-      store.getState().updateModeStyle("primary", "#666666")
-      expect(store.getState().history).toHaveLength(2)
-    } finally {
-      vi.useRealTimers()
-    }
+    vi.advanceTimersByTime(1600)
+    store.getState().updateModeStyle("primary", "#666666")
+    expect(store.getState().history).toHaveLength(2)
   })
 })

@@ -223,14 +223,12 @@ export function useInspector({
     // the outside-move check is outside the inspected tree.
     let inspected: Event | null = null
 
-    // Hover inside the inspected tree.
     const handleMove = (event: Event) => {
       if (pinned || isIgnored(event.target)) return
       inspected = event
       select(event.target)
     }
 
-    // Swallow presses so the preview does not act; a click pins and picks.
     const intercept = (event: Event) => {
       if (isIgnored(event.target)) return
       event.preventDefault()
@@ -244,7 +242,6 @@ export function useInspector({
       if (first) handlePick(first)
     }
 
-    // Pointer elsewhere in the editor: hide unless pinned or on the card.
     const handleOutsideMove = (event: Event) => {
       if (pinned || !current || event === inspected) return
       if (

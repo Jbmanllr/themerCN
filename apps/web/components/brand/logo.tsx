@@ -17,7 +17,6 @@ export function LogoMark({ className }: { className?: string }) {
   )
 }
 
-/** The wordmark linking home, as the header and shells show it. */
 export function Logo({ className }: { className?: string }) {
   return (
     <Link

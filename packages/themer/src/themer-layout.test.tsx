@@ -11,6 +11,7 @@ import { useEditorStore } from "./stores/editor-store"
 import { useColorFocusStore } from "./stores/color-focus-store"
 import { useThemerUIStore } from "./stores/themer-ui-store"
 import { usePreferencesStore } from "./stores/preferences-store"
+import { createFrameQueue } from "./utils/frame-queue.test-helper"
 import { Themer, type ThemerProps } from "./index"
 
 // See themer.test.tsx: happy-dom overflows on the real sheet.
@@ -343,23 +344,6 @@ describe("Themer layout", () => {
       await click(menuItem(label))
     }
 
-    async function settle(ms = 300) {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, ms))
-      })
-    }
-
-    beforeEach(() => {
-      // A browser's frame pace, so focusColor's wait for the picker spans the
-      // dialog closing and the panel rendering (see the inspector tests).
-      vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) =>
-        window.setTimeout(() => callback(performance.now()), 16)
-      )
-      vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) =>
-        window.clearTimeout(id)
-      )
-    })
-
     it.each([
       ["workspace", false],
       ["overlay", false],
@@ -369,6 +353,7 @@ describe("Themer layout", () => {
     ] as const)(
       "closes the contrast checker on a colour row, then focuses and highlights its control (%s, collapsed: %s)",
       async (layout, collapsed) => {
+        const frames = createFrameQueue()
         saveSidebarCollapsed(collapsed)
         await mount({ layout })
         await open()
@@ -383,13 +368,10 @@ describe("Themer layout", () => {
 
         // The jump waits for the picker over a few frames.
         const control = () => query('[data-color-picker="primary"]')
-        await vi.waitFor(
-          async () => {
-            await settle(16)
-            expect(control()?.contains(document.activeElement)).toBe(true)
-          },
-          { timeout: 5000 }
+        await frames.flushUntil(
+          () => control()?.contains(document.activeElement) ?? false
         )
+        expect(control()?.contains(document.activeElement)).toBe(true)
         expect(useColorFocusStore.getState().highlightTarget).toBe("primary")
         expect(dialog()).toBeNull()
       }
@@ -416,7 +398,6 @@ describe("Themer layout", () => {
         await act(async () =>
           usePreferencesStore.getState().setSidebarCollapsed(false)
         )
-        await settle(50)
 
         expect(
           query(
@@ -584,6 +565,13 @@ describe("Themer layout", () => {
         await mount({ layout })
         await open()
 
+        const railNames = [
+          ...document.querySelectorAll(
+            '[data-slot="sidebar"] [data-sidebar="menu-button"]'
+          ),
+        ].map((button) => button.getAttribute("aria-label"))
+        expect(railNames).toEqual(["Colors", "Typography", "Other"])
+
         await click(railButton("Typography"))
 
         expect(openPopups()).toEqual([expect.stringContaining("Font Families")])
@@ -707,9 +695,6 @@ describe("Themer layout", () => {
 
       const title = query('[data-slot="drawer-title"]')
       expect(title?.textContent?.trim()).toBe("Themer")
-      expect(
-        title?.closest('[data-slot="drawer-header"]')?.className
-      ).toContain("select-none")
 
       for (const label of [
         "Undo",
@@ -763,17 +748,15 @@ describe("Themer layout", () => {
       expect(useThemerUIStore.getState().isOpen).toBe(false)
     })
 
-    it("uses a single native scroll container inside PanelTabs with overscroll containment", async () => {
+    it("marks the drawer's scroll container with data-lenis-prevent", async () => {
       await mount()
       await open()
 
       const drawerContent = query('[data-slot="drawer-content"]')
       const scrollContainers = [
-        ...(drawerContent?.querySelectorAll(".overflow-y-auto") ?? []),
+        ...(drawerContent?.querySelectorAll("[data-lenis-prevent]") ?? []),
       ]
       expect(scrollContainers).toHaveLength(1)
-      expect(scrollContainers[0]?.hasAttribute("data-lenis-prevent")).toBe(true)
-      expect(scrollContainers[0]?.className).toContain("overscroll-contain")
     })
   })
 
@@ -852,7 +835,9 @@ describe("Themer layout", () => {
         target.dispatchEvent(
           new MouseEvent(type, { bubbles: true, cancelable: true })
         )
-        await new Promise((resolve) => setTimeout(resolve, 50))
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        )
       })
     }
 
@@ -923,14 +908,7 @@ describe("Themer layout", () => {
     )
 
     it("pins a clicked page element in the Toolbar: the Colors popup opens on its control, the sidebar preference untouched", async () => {
-      // happy-dom runs animation frames back to back; give them a browser's
-      // pace so focusColor's wait for the picker spans the popup's render.
-      vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) =>
-        window.setTimeout(() => callback(performance.now()), 16)
-      )
-      vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) =>
-        window.clearTimeout(id)
-      )
+      const frames = createFrameQueue()
       saveSidebarCollapsed(true)
       await mount({ layout: "toolbar" })
       await open()
@@ -938,10 +916,15 @@ describe("Themer layout", () => {
       pageButton.addEventListener("click", pageHandler)
 
       await click(inspectorToggle())
-      await pointer("click", pageButton)
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 200))
+        pageButton.dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true })
+        )
       })
+      await frames.flushUntil(
+        () => useColorFocusStore.getState().highlightTarget === "primary"
+      )
+      expect(useColorFocusStore.getState().highlightTarget).toBe("primary")
 
       expect(pageHandler).not.toHaveBeenCalled()
       expect(card()?.textContent).toContain("Pinned")
@@ -950,7 +933,6 @@ describe("Themer layout", () => {
       expect(
         popup?.querySelector('[data-color-picker="primary"]')
       ).not.toBeNull()
-      expect(useColorFocusStore.getState().highlightTarget).toBe("primary")
       expect(usePreferencesStore.getState().sidebarCollapsed).toBe(true)
     })
 

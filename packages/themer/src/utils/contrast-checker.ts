@@ -3,9 +3,8 @@
 // pairs the dialog rates (standardColorPairs).
 //
 // Contract: the thresholds come from WCAG_CONTRAST (config/constants.ts).
-// There is no "A" level: large text needs 3:1 for AA and 4.5:1 for AAA, and
-// "AA Large" is returned only for normal text that meets just the large-text
-// 3:1, where it still fails.
+// Every pair is rated for normal text: AAA ≥ 7, AA ≥ 4.5, and AA Large ≥ 3
+// (which still fails normal text).
 //
 // See: packages/themer/ARCHITECTURE.md ("Contrast Checker")
 import * as culori from "culori"
@@ -31,27 +30,12 @@ function getLuminance(color: string): number {
   }
 }
 
-/**
- * The WCAG contrast ratio between two colours, from 1 (identical luminance)
- * to 21 (black on white). An unparseable colour counts as black.
- */
 function getContrastRatio(color1: string, color2: string): number {
-  try {
-    const lum1 = getLuminance(color1)
-    const lum2 = getLuminance(color2)
-
-    // WCAG contrast ratio formula
-    const lighter = Math.max(lum1, lum2)
-    const darker = Math.min(lum1, lum2)
-
-    return (lighter + 0.05) / (darker + 0.05)
-  } catch (error) {
-    console.error(
-      `[themercn] Error calculating contrast between ${color1} and ${color2}:`,
-      error
-    )
-    return 1
-  }
+  const lum1 = getLuminance(color1)
+  const lum2 = getLuminance(color2)
+  const lighter = Math.max(lum1, lum2)
+  const darker = Math.min(lum1, lum2)
+  return (lighter + 0.05) / (darker + 0.05)
 }
 
 /** A ratio as shown in the dialog: two decimals, e.g. `4.50:1`. */
@@ -60,53 +44,27 @@ export function formatContrastRatio(ratio: number): string {
 }
 
 /**
- * WCAG compliance levels. "AA Large" meets AA for large text only, so it is
- * returned for normal text and still fails there; large text rates "AA" from
- * the same ratio.
+ * WCAG compliance levels for normal text. "AA Large" meets AA for large text
+ * only, so it still fails normal-text compliance.
  */
 export type WCAGLevel = "AAA" | "AA" | "AA Large" | "Fail"
 
-/**
- * Check WCAG compliance for normal text, or for large text with `isLargeText`.
- */
-export function checkWCAGCompliance(
+function checkWCAGCompliance(
   foreground: string,
-  background: string,
-  isLargeText = false
+  background: string
 ): { ratio: number; level: WCAGLevel; passes: boolean } {
   const ratio = getContrastRatio(foreground, background)
 
-  let level: WCAGLevel
-  let passes: boolean
-
-  if (isLargeText) {
-    if (ratio >= WCAG_CONTRAST.AAA_LARGE) {
-      level = "AAA"
-      passes = true
-    } else if (ratio >= WCAG_CONTRAST.AA_LARGE) {
-      level = "AA"
-      passes = true
-    } else {
-      level = "Fail"
-      passes = false
-    }
-  } else {
-    if (ratio >= WCAG_CONTRAST.AAA_NORMAL) {
-      level = "AAA"
-      passes = true
-    } else if (ratio >= WCAG_CONTRAST.AA_NORMAL) {
-      level = "AA"
-      passes = true
-    } else if (ratio >= WCAG_CONTRAST.AA_LARGE) {
-      level = "AA Large"
-      passes = false // meets AA for large text only
-    } else {
-      level = "Fail"
-      passes = false
-    }
+  if (ratio >= WCAG_CONTRAST.AAA_NORMAL) {
+    return { ratio, level: "AAA", passes: true }
   }
-
-  return { ratio, level, passes }
+  if (ratio >= WCAG_CONTRAST.AA_NORMAL) {
+    return { ratio, level: "AA", passes: true }
+  }
+  if (ratio >= WCAG_CONTRAST.AA_LARGE) {
+    return { ratio, level: "AA Large", passes: false }
+  }
+  return { ratio, level: "Fail", passes: false }
 }
 
 /**
@@ -114,14 +72,13 @@ export function checkWCAGCompliance(
  * optionally tags pairs that belong to one area (the sidebar pairs), so a
  * view can label or group them.
  */
-export interface ContrastPair {
+interface ContrastPair {
   fg: string
   bg: string
   label: string
   group?: string
 }
 
-/** The token pairs the contrast dialog rates for each mode. */
 const standardColorPairs: readonly ContrastPair[] = [
   { fg: "foreground", bg: "background", label: "Text on Background" },
   { fg: "primary-foreground", bg: "primary", label: "Primary Button Text" },
@@ -159,7 +116,6 @@ const standardColorPairs: readonly ContrastPair[] = [
   },
 ]
 
-/** One rated pair: the pair's tokens plus their values and WCAG result. */
 export interface ContrastResult extends ContrastPair {
   foreground: string
   background: string
@@ -169,16 +125,14 @@ export interface ContrastResult extends ContrastPair {
 }
 
 /**
- * Rate each pair (default standardColorPairs) against one mode's styles. A
- * pair with a missing or empty token is skipped; every rating is for normal
- * text.
+ * Rate each standard token pair against one mode's styles. A pair with a
+ * missing or empty token is skipped; every rating is for normal text.
  */
 export function checkThemeContrast(
-  styles: Partial<ThemeStyleProps> | Partial<Record<string, string>>,
-  pairs: readonly ContrastPair[] = standardColorPairs
+  styles: Partial<ThemeStyleProps> | Partial<Record<string, string>>
 ): ContrastResult[] {
   const values = styles as Partial<Record<string, string>>
-  return pairs.flatMap((pair) => {
+  return standardColorPairs.flatMap((pair) => {
     const foreground = values[pair.fg]
     const background = values[pair.bg]
     if (!foreground || !background) return []

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 
 import { CategoryNav } from "@/components/blog/category-nav"
 import { PostCard } from "@/components/blog/post-card"
-import { PageIntro } from "@/components/marketing/page-intro"
+import { PageIntro } from "@/components/site/page-intro"
 import { getPostCategory, getPostsInCategory, postCategories } from "@/lib/mock"
 
 // Every category is prerendered; any other slug is the 404.

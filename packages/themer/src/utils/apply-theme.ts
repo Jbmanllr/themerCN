@@ -53,21 +53,10 @@ import {
 import { defaultLightStyles } from "../config/defaults"
 import { getExtraColorKeys } from "../config/extra-colors"
 import type { ThemeEditorState, ThemeMode } from "../types"
-import {
-  SHADOW_INPUT_KEYS,
-  THEME_FONT_KEYS,
-  THEME_SPACING_KEYS,
-} from "../types/theme"
+import { SHADOW_INPUT_KEYS } from "../types/theme"
 import { clearThemeFonts, setThemeFonts } from "./font-links"
 import { getThemeFonts } from "./font-names"
 import { SHADOW_SCALE_KEYS, getShadowMap, type ShadowMap } from "./shadows"
-
-/**
- * The non-colour keys a theme writes as `--key` (fonts, radius, spacing,
- * letter spacing). Read only by the fallback cleanup list; applying writes
- * every non-shadow key the theme holds.
- */
-const VARIABLE_KEYS = [...THEME_FONT_KEYS, ...THEME_SPACING_KEYS] as const
 
 /** Tailwind shadow utilities the override sheet rewires, by variable name. */
 const SHADOW_VARIABLE_SET: ReadonlySet<string> = new Set(SHADOW_SCALE_KEYS)
@@ -196,7 +185,6 @@ function buildThemeProperties(
     (key) => (styles[key]?.trim() ?? "") !== defaultLightStyles[key]
   )
   if (hasOwnShadows) {
-    // Only the per-size results have a reader; the raw inputs do not.
     for (const [key, value] of Object.entries(shadowScaleFor(themeState, mode)))
       if (value) properties[`--${key}`] = value
   }
@@ -232,8 +220,6 @@ type CssRuleLike = {
   name?: string
 }
 
-/** A Tailwind variant class on a shadow size, e.g. `hover:shadow-md`. */
-const VARIANT_SHADOW_CLASS = /:(shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl))?)$/
 /**
  * A class in a selector as the CSSOM serializes it: `\:`-style escapes, and
  * a hex escape for a leading digit (`2xl:shadow-md` is `.\32 xl\:shadow-md`).
@@ -253,8 +239,10 @@ function unescapeClass(escaped: string): string {
 function variantShadowSize(selectorText: string): string | null {
   let size: string | null = null
   for (const [, escaped = ""] of selectorText.matchAll(SELECTOR_CLASS)) {
-    const found = VARIANT_SHADOW_CLASS.exec(unescapeClass(escaped))?.[1]
-    if (!found) continue
+    const unescaped = unescapeClass(escaped)
+    const colon = unescaped.lastIndexOf(":")
+    const found = colon >= 0 ? unescaped.slice(colon + 1) : ""
+    if (!SHADOW_VARIABLE_SET.has(found)) continue
     if (size !== null && size !== found) return null
     size = found
   }
@@ -408,7 +396,6 @@ function knownThemeProperties(): string[] {
   ]) {
     if (!key.startsWith("shadow-")) keys.add(`--${key}`)
   }
-  for (const key of VARIABLE_KEYS) keys.add(`--${key}`)
   for (const key of SHADOW_SCALE_KEYS) keys.add(`--${key}`)
   for (const [name] of TRACKING_OFFSETS) keys.add(`--tracking-${name}`)
   return [...keys]
@@ -440,7 +427,6 @@ function applyThemeToDocument(doc: Document, themeState: ThemeEditorState) {
   setThemeFonts(doc, getThemeFonts(themeState.styles).families)
 }
 
-/** Undo applyThemeToDocument: variables, override sheet and its fonts. */
 function removeThemeFromDocument(doc: Document): void {
   removeThemeFromElement(doc.documentElement)
   clearThemeFonts(doc)
@@ -454,7 +440,6 @@ function isGone(doc: Document): boolean {
   return doc.defaultView === null || !doc.documentElement.isConnected
 }
 
-/** The part of the editor store a themed document reads. */
 type ThemeStateSource = Pick<
   StoreApi<{ themeState: ThemeEditorState }>,
   "getState" | "subscribe"

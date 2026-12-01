@@ -36,7 +36,7 @@ else
       throw new Error("unexpected answer")
     for (const task of data.affectedTasks.items)
       if (tasks.includes(task.name) && task.script) console.log(task.fullName)
-  ' "$answer" "$@" 2>/dev/null); then
+  ' "$answer" "$@"); then
     reason="turbo query's answer is unreadable"
   elif [ -n "$runnable" ]; then
     reason="affected since $base: ${runnable//$'\n'/ }"

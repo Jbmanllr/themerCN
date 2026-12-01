@@ -15,6 +15,13 @@ import type {
   ThemeStyles,
 } from "./theme"
 
+export const THEMER_LAYOUT_IDS = [
+  "workspace",
+  "overlay",
+  "push",
+  "toolbar",
+] as const
+
 /**
  * How the Themer UI is arranged on screen while it is open: the value of
  * `ThemerProps.layout`.
@@ -28,7 +35,7 @@ import type {
  *   (`toolbarPosition`) of the Host app's real page, each group of controls in
  *   its own popup.
  */
-export type ThemerLayout = "workspace" | "overlay" | "push" | "toolbar"
+export type ThemerLayout = (typeof THEMER_LAYOUT_IDS)[number]
 
 /**
  * Viewport threshold presets below which the Themer UI switches to the mobile
@@ -138,9 +145,6 @@ export interface ThemeEditorState {
   hslAdjustments?: HSLAdjustments
 }
 
-/**
- * History entry for undo/redo
- */
 export interface HistoryEntry {
   /** The theme as it was BEFORE the change this entry records. */
   state: ThemeEditorState
@@ -151,17 +155,13 @@ export interface HistoryEntry {
 /**
  * The preset's styles as they were when the preset was last put on the theme.
  * refreshUntouchedPreset compares the theme with it, so only a theme that no
- * edit, import, AI change or undo has moved off its preset follows the
- * preset's source.
+ * edit, import or undo has moved off its preset follows the preset's source.
  */
 export interface PresetBaseline {
   preset: string
   styles: ThemeStyles
 }
 
-/**
- * Editor store state
- */
 export interface EditorStoreState {
   themeState: ThemeEditorState
   /**
@@ -186,9 +186,6 @@ export interface EditorStoreState {
   restoredFromStorage: boolean
 }
 
-/**
- * SetThemeState argument - supports both direct state and functional updater
- */
 export type SetThemeStateArg =
   ThemeEditorState | ((prev: ThemeEditorState) => ThemeEditorState)
 
@@ -198,7 +195,7 @@ export interface ImportedThemeStyles {
   dark?: PartialThemeStyleProps
 }
 
-export interface ImportThemeStylesOptions {
+interface ImportThemeStylesOptions {
   /**
    * Start from the default preset's resolved styles instead of the current
    * ones, so keys the import does not mention are reset.
@@ -206,10 +203,7 @@ export interface ImportThemeStylesOptions {
   replace?: boolean
 }
 
-/**
- * Editor store actions
- */
-export interface EditorStoreActions {
+interface EditorStoreActions {
   /**
    * Update theme state with undo tracking (supports functional updates).
    * Edits within `historyDebounceMs` (default 500 ms; 0 records every edit)
@@ -271,9 +265,9 @@ export interface EditorStoreActions {
    * its presetBaseline (same preset, neutral HSL) but the preset now resolves
    * differently (its host tokens changed), replace theme, checkpoint and
    * baseline with the fresh preset, keeping the mode and adding no undo
-   * entry. An edited, imported, AI-made or undone theme is left alone. A
-   * store with no baseline gets one when its theme equals its preset. Call
-   * after the Host Presets are registered.
+   * entry. An edited, imported or undone theme is left alone. A store with no
+   * baseline gets one when its theme equals its preset. Call after the Host
+   * Presets are registered.
    */
   refreshUntouchedPreset: () => void
   /**
@@ -297,14 +291,8 @@ export interface EditorStoreActions {
   resetAllData: () => void
 }
 
-/**
- * Complete editor store type
- */
 export type EditorStore = EditorStoreState & EditorStoreActions
 
-/**
- * Preferences store state
- */
 export interface PreferencesState {
   /** Preferred color format for display */
   colorFormat: ColorFormat
@@ -317,7 +305,7 @@ export interface PreferencesState {
    * Id of the last selected preview tab, built-in or host. An id that no
    * longer exists falls back to the first tab at render.
    */
-  previewTab?: string
+  previewTab: string
   /** Sidebar collapsed state, shared by every sidebar Themer layout */
   sidebarCollapsed: boolean
   /**
@@ -405,10 +393,7 @@ export interface PreferencesState {
   sectionStates: Record<string, boolean>
 }
 
-/**
- * Preferences store actions
- */
-export interface PreferencesActions {
+interface PreferencesActions {
   setColorFormat: (format: PreferencesState["colorFormat"]) => void
   setTailwindVersion: (version: PreferencesState["tailwindVersion"]) => void
   setPackageManager: (packageManager: PackageManager) => void
@@ -433,9 +418,6 @@ export interface PreferencesActions {
   setSectionOpen: (id: string, open: boolean) => void
 }
 
-/**
- * Complete preferences store type
- */
 export type PreferencesStore = PreferencesState & PreferencesActions
 
 /**
@@ -443,7 +425,7 @@ export type PreferencesStore = PreferencesState & PreferencesActions
  * search. Elements are not stored here (they live in a module-level registry
  * in hooks/use-color-focus.ts), so no DOM node ends up in reactive state.
  */
-export interface ColorFocusState {
+interface ColorFocusState {
   highlightTarget: string | null
   /** Colour list search query; kept across panel switches, reset on close. */
   colorSearch: string
@@ -456,26 +438,18 @@ export interface ColorFocusState {
   focusRequest: string | null
 }
 
-/**
- * Color focus store actions
- */
-export interface ColorFocusActions {
+interface ColorFocusActions {
   setHighlightTarget: (target: string | null) => void
   setColorSearch: (query: string) => void
+  setFocusRequest: (request: string | null) => void
 }
 
-/**
- * Complete color focus store type
- */
 export type ColorFocusStore = ColorFocusState & ColorFocusActions
 
 /** The dialogs the Themer's actions open (one at a time). */
 export type ThemerDialog = "code" | "importCss" | "contrast" | "settings"
 
-/**
- * Themer UI state
- */
-export interface ThemerUIState {
+interface ThemerUIState {
   isOpen: boolean
   activePanel: "colors" | "typography" | "other"
   /**
@@ -490,26 +464,18 @@ export interface ThemerUIState {
   dialog: ThemerDialog | null
 }
 
-/**
- * Themer UI actions
- */
-export interface ThemerUIActions {
+interface ThemerUIActions {
   open: () => void
   close: () => void
   toggle: () => void
   setActivePanel: (panel: ThemerUIState["activePanel"]) => void
-  /** Toggle the inspector in the Themer layout in force */
   toggleInspector: (layout: ThemerLayout) => void
   turnOffInspector: () => void
   toggleFullscreen: () => void
-  /** Open an action's dialog, closing any other */
   openDialog: (dialog: ThemerDialog) => void
   closeDialog: () => void
   /** Enable/disable reopen-on-load and sync `lastOpen` with the current `isOpen` state. */
   setReopenOnLoad: (enabled: boolean) => void
 }
 
-/**
- * Complete Themer UI store type
- */
 export type ThemerUIStore = ThemerUIState & ThemerUIActions

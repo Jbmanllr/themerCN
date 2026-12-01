@@ -42,7 +42,7 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 import {
   filterTailwindPaletteEntries,
-  getTailwindPaletteEntries,
+  tailwindPaletteEntries,
   tailwindPaletteFamilies,
   type TailwindPaletteEntry,
 } from "../../config/tailwind-palette"
@@ -120,7 +120,6 @@ function ColorSelectorPanel({
   currentColor: string
   onSelect: (color: string) => void
 }) {
-  // The last view (list or palette) persists as a preference.
   const viewMode = usePreferencesStore((state) => state.colorSelectorTab)
   const setViewMode = usePreferencesStore((state) => state.setColorSelectorTab)
   const [searchValue, setSearchValue] = React.useState("")
@@ -132,7 +131,7 @@ function ColorSelectorPanel({
   const filteredPaletteGroups = React.useMemo(
     () =>
       groupPaletteEntries(
-        filterTailwindPaletteEntries(searchValue, getTailwindPaletteEntries())
+        filterTailwindPaletteEntries(searchValue, tailwindPaletteEntries)
       ),
     [searchValue]
   )
@@ -311,20 +310,22 @@ let staticPaletteGridRows:
 
 function getStaticPaletteGridRows() {
   return (staticPaletteGridRows ??= getPaletteGridRows(
-    groupPaletteEntries(getTailwindPaletteEntries())
+    groupPaletteEntries(tailwindPaletteEntries)
   ))
 }
 
 let normalizedPaletteColors: ReadonlyMap<string, string> | undefined
 
 function getSelectedPaletteEntryName(currentColor: string) {
-  const entries = getTailwindPaletteEntries()
   const normalizedColors = (normalizedPaletteColors ??= new Map(
-    entries.map((entry) => [entry.name, normalizeColorForCompare(entry.color)])
+    tailwindPaletteEntries.map((entry) => [
+      entry.name,
+      normalizeColorForCompare(entry.color),
+    ])
   ))
   const normalizedCurrent = normalizeColorForCompare(currentColor)
   return (
-    entries.find(
+    tailwindPaletteEntries.find(
       (entry) => normalizedColors.get(entry.name) === normalizedCurrent
     )?.name ?? null
   )

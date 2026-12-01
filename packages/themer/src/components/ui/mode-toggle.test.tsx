@@ -5,13 +5,12 @@
 // The action bar and the fullscreen preview toolbar both draw it.
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 
-const toggleMode = vi.hoisted(() => vi.fn())
-vi.mock("../../hooks/use-toggle-mode", () => ({
-  useToggleMode: () => toggleMode,
-}))
-
+import {
+  THEME_TRANSITION_X,
+  THEME_TRANSITION_Y,
+} from "../../utils/theme-transition"
 import { ModeToggle } from "./mode-toggle"
 
 ;(
@@ -19,7 +18,7 @@ import { ModeToggle } from "./mode-toggle"
 ).IS_REACT_ACT_ENVIRONMENT = true
 
 let root: Root | null = null
-let container: HTMLDivElement
+let container: HTMLDivElement | null = null
 
 async function mount(mode: "light" | "dark") {
   // Outside a ColorModeProvider the mode is the Host's `.dark` class.
@@ -31,15 +30,14 @@ async function mount(mode: "light" | "dark") {
   return container.querySelector<HTMLButtonElement>("button")!
 }
 
-beforeEach(() => {
-  toggleMode.mockReset()
-})
-
 afterEach(async () => {
   await act(async () => root?.unmount())
   root = null
-  container.remove()
+  container?.remove()
+  container = null
   document.documentElement.className = ""
+  document.documentElement.removeAttribute("style")
+  delete (document as { startViewTransition?: unknown }).startViewTransition
 })
 
 describe("ModeToggle", () => {
@@ -48,7 +46,7 @@ describe("ModeToggle", () => {
       "Switch to dark mode"
     )
     await act(async () => root?.unmount())
-    container.remove()
+    container?.remove()
 
     expect((await mount("dark")).getAttribute("aria-label")).toBe(
       "Switch to light mode"
@@ -56,6 +54,24 @@ describe("ModeToggle", () => {
   })
 
   it("starts the reveal at the click point and passes extra button props through", async () => {
+    let finish!: () => void
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    ;(
+      document as unknown as {
+        startViewTransition?: (cb: () => void) => { finished: Promise<void> }
+      }
+    ).startViewTransition = (cb) => {
+      cb()
+      return { finished }
+    }
+    ;(
+      window as unknown as {
+        happyDOM: { setViewport(size: { width: number; height: number }): void }
+      }
+    ).happyDOM.setViewport({ width: 1000, height: 500 })
+
     const button = await mount("light")
     expect(button.getAttribute("data-testid")).toBe("mode")
 
@@ -65,6 +81,15 @@ describe("ModeToggle", () => {
       )
     })
 
-    expect(toggleMode).toHaveBeenCalledExactlyOnceWith({ x: 120, y: 45 })
+    expect(document.documentElement.classList.contains("dark")).toBe(true)
+    expect(
+      document.documentElement.style.getPropertyValue(THEME_TRANSITION_X)
+    ).toBe("12%")
+    expect(
+      document.documentElement.style.getPropertyValue(THEME_TRANSITION_Y)
+    ).toBe("9%")
+
+    finish()
+    await finished
   })
 })

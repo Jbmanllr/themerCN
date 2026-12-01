@@ -65,7 +65,7 @@ First measured on 2026-11-06 (spec #119) on one machine: an Apple M3 Max under m
 | computed-style reads   | 1 unset extra colours; 0 no unset extra colours | must not grow | `pnpm --filter themercn exec vitest run src/stores/store-action.count.test.tsx` | implementer done |
 | stringifies            | 1 persisted change; 0 no change                 | must not grow | `pnpm --filter themercn exec vitest run src/stores/store-action.count.test.tsx` | implementer done |
 | storage writes         | 1 persisted change; 0 no change                 | must not grow | `pnpm --filter themercn exec vitest run src/stores/store-action.count.test.tsx` | implementer done |
-| store deep compares    | 1 Theme change; 0 history-only change           | must not grow | `pnpm --filter themercn exec vitest run src/stores/store-action.count.test.tsx` | implementer done |
+| store deep compares    | 0 Theme change; 0 history-only change           | must not grow | `pnpm --filter themercn exec vitest run src/stores/store-action.count.test.tsx` | implementer done |
 | selector deep compares | 1                                               | must not grow | `pnpm --filter themercn exec vitest run src/stores/store-action.count.test.tsx` | implementer done |
 | selector colour parses | 0                                               | must not grow | `pnpm --filter themercn exec vitest run src/stores/store-action.count.test.tsx` | implementer done |
 

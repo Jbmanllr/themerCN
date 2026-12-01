@@ -53,10 +53,6 @@ interface ThemerProviderProps {
 }
 
 /**
- * Provider for the themer package
- * Sets up keyboard shortcuts and theme application
- */
-/**
  * Invalid shortcuts already warned about, so StrictMode's second mount (or a
  * remount) does not repeat the warning.
  */
@@ -173,9 +169,6 @@ export function ThemerProvider({
     return startThemedDocument(document, useEditorStore)
   }, [themeOverrideEnabled])
 
-  // Keyboard shortcuts. useKeyboardShortcut keys its listener on the
-  // shortcut string, so the fresh arrays and inline callbacks below do not
-  // re-add listeners on every theme edit.
   const toggle = useThemerUIStore((state) => state.toggle)
   const isOpen = useThemerUIStore((state) => state.isOpen)
   const shortcutsEnabled = usePreferencesStore(
@@ -186,8 +179,7 @@ export function ThemerProvider({
   )
   const { parsed: activeToggle } = resolveParsedToggleShortcut(
     userToggleShortcut,
-    config.shortcut,
-    requestedToggle
+    config.shortcut
   )
   const { key, modifiers } = activeToggle
 

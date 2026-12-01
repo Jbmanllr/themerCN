@@ -58,7 +58,7 @@ function rootVar(name: string) {
 const LIGHT_PRIMARY = defaultThemeState.styles.light.primary
 const DARK_PRIMARY = defaultThemeState.styles.dark.primary
 
-// Opens the desktop Themer UI (the mobile drawer has no mode toggle).
+// Opens the desktop Themer UI at a wide viewport.
 async function openThemer() {
   ;(
     window as unknown as {
@@ -391,6 +391,14 @@ describe("Themer", () => {
             '[role="region"][aria-label="Themer toolbar"] button[aria-label="Typography"]'
           )
           await act(async () => typography?.click())
+          const fontFamilies = [
+            ...document.querySelectorAll<HTMLButtonElement>(
+              "h3 button[aria-expanded]"
+            ),
+          ].find((button) => button.textContent?.includes("Font Families"))
+          if (fontFamilies?.getAttribute("aria-expanded") === "false") {
+            await act(async () => fontFamilies.click())
+          }
           const sansTrigger = [
             ...document.querySelectorAll<HTMLElement>('[role="combobox"]'),
           ].find(
@@ -728,6 +736,14 @@ describe("Themer", () => {
       '[role="region"][aria-label="Themer toolbar"] button[aria-label="Typography"]'
     )
     await act(async () => typography?.click())
+    const fontFamilies = [
+      ...document.querySelectorAll<HTMLButtonElement>(
+        "h3 button[aria-expanded]"
+      ),
+    ].find((button) => button.textContent?.includes("Font Families"))
+    if (fontFamilies?.getAttribute("aria-expanded") === "false") {
+      await act(async () => fontFamilies.click())
+    }
     const sansPicker = () =>
       [...document.querySelectorAll('[role="combobox"]')].find((trigger) =>
         trigger.textContent?.includes("Custom font")
@@ -1053,12 +1069,6 @@ describe("Themer", () => {
       expect(trigger()).not.toBeNull()
 
       await act(async () => root?.render(<Themer showTrigger={false} />))
-      expect(trigger()).toBeNull()
-    })
-
-    it("hides the trigger when showTrigger is false", async () => {
-      await mount({ showTrigger: false })
-
       expect(trigger()).toBeNull()
     })
 

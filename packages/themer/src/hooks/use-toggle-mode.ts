@@ -20,9 +20,7 @@ import {
 } from "../utils/theme-transition"
 import type { ThemeMode } from "../types"
 
-/** A point, or a pointer event (`onClick={toggleMode}` works as is). */
-export type ToggleModeOrigin =
-  TransitionOrigin | { clientX: number; clientY: number }
+type ToggleModeOrigin = TransitionOrigin | { clientX: number; clientY: number }
 
 /**
  * A usable click point, or undefined (centre). A keyboard-activated click
@@ -51,12 +49,7 @@ export function useToggleMode(): (origin?: ToggleModeOrigin) => void {
     (origin?: ToggleModeOrigin) => {
       const newMode: ThemeMode = mode === "light" ? "dark" : "light"
       const animate = usePreferencesStore.getState().themeTransitions
-      runThemeTransition(
-        () => setMode(newMode),
-        toOrigin(origin),
-        undefined,
-        animate
-      )
+      runThemeTransition(() => setMode(newMode), toOrigin(origin), animate)
     },
     [mode, setMode]
   )

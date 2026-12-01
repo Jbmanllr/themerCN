@@ -1,7 +1,7 @@
 // The picker's list rules: search, prev/next cycling and shuffle all act on
 // the filtered list; the "New" badge window is five days; the trigger label
-// carries `*` only while edits are unsaved. `now` and `random` are injected.
-import { describe, expect, it } from "vitest"
+// carries `*` only while edits are unsaved.
+import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   cyclePresetId,
   filterPresetIds,
@@ -49,26 +49,36 @@ describe("preset list filtering and cycling", () => {
     expect(cyclePresetId([], "brand", "next")).toBeUndefined()
   })
 
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it("shuffles to another preset of the filtered list", () => {
     const filtered = filterPresetIds(ids, "ocean", getLabel)
     for (const r of [0, 0.5, 0.999]) {
-      expect(pickRandomPresetId(filtered, "ocean-breeze", () => r)).toBe(
+      vi.spyOn(Math, "random").mockReturnValue(r)
+      expect(pickRandomPresetId(filtered, "ocean-breeze")).toBe(
         "themer-ocean-breeze"
       )
     }
-    expect(pickRandomPresetId(["brand"], "brand", () => 0.7)).toBe("brand")
+    vi.spyOn(Math, "random").mockReturnValue(0.7)
+    expect(pickRandomPresetId(["brand"], "brand")).toBe("brand")
     expect(pickRandomPresetId([], "brand")).toBeUndefined()
   })
 })
 
 describe("preset badges and markers", () => {
-  const now = Date.parse("2026-10-03T12:00:00Z")
+  afterEach(() => {
+    vi.useRealTimers()
+  })
 
   it("marks presets created within five days as new", () => {
-    expect(isPresetNew("2026-10-01", now)).toBe(true)
-    expect(isPresetNew("2026-09-27", now)).toBe(false)
-    expect(isPresetNew(undefined, now)).toBe(false)
-    expect(isPresetNew("not a date", now)).toBe(false)
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.parse("2026-10-03T12:00:00Z"))
+    expect(isPresetNew("2026-10-01")).toBe(true)
+    expect(isPresetNew("2026-09-27")).toBe(false)
+    expect(isPresetNew(undefined)).toBe(false)
+    expect(isPresetNew("not a date")).toBe(false)
   })
 
   it("adds * to the label only while edits are unsaved", () => {

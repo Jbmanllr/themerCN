@@ -28,7 +28,6 @@ export async function generateMetadata({
   return { title: category?.name }
 }
 
-/** /shop/[category]: one category's products. */
 export default async function CategoryPage({
   params,
 }: PageProps<"/shop/[category]">) {

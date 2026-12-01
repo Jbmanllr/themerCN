@@ -10,26 +10,19 @@ import {
   detectMac,
   matchesShortcut,
   parseShortcut,
-  shortcutSignature,
   type KeyModifier,
   type ParsedShortcut,
 } from "../utils/shortcuts"
 
-// Hoisted constant to avoid recreation on each render
 const EMPTY_MODIFIERS: KeyModifier[] = []
 
 interface ShortcutOptions {
-  /** Key to listen for (e.g., 't', 'z', 's') */
   key: string
-  /** Modifiers required (e.g., ['ctrl', 'shift']) */
   modifiers?: readonly KeyModifier[]
   callback: () => void
   enabled?: boolean
 }
 
-/**
- * Hook for registering keyboard shortcuts
- */
 export function useKeyboardShortcut({
   key,
   modifiers = EMPTY_MODIFIERS,
@@ -37,9 +30,10 @@ export function useKeyboardShortcut({
   enabled = true,
 }: ShortcutOptions): void {
   const normalizedKey = key.trim().toLowerCase()
-  const signature = normalizedKey
-    ? shortcutSignature(normalizedKey, modifiers)
-    : ""
+  const ctrl = modifiers.includes("ctrl")
+  const alt = modifiers.includes("alt")
+  const shift = modifiers.includes("shift")
+  const meta = modifiers.includes("meta")
 
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
     event.preventDefault()
@@ -47,9 +41,16 @@ export function useKeyboardShortcut({
   })
 
   useEffect(() => {
-    if (!enabled || !signature) return undefined
-    const shortcut = parseShortcut(signature)
-    if (!shortcut) return undefined
+    if (!enabled || !normalizedKey) return undefined
+    const orderedModifiers: KeyModifier[] = []
+    if (ctrl) orderedModifiers.push("ctrl")
+    if (alt) orderedModifiers.push("alt")
+    if (shift) orderedModifiers.push("shift")
+    if (meta) orderedModifiers.push("meta")
+    const shortcut: ParsedShortcut = {
+      key: normalizedKey,
+      modifiers: orderedModifiers,
+    }
 
     const isMac = detectMac()
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -58,7 +59,7 @@ export function useKeyboardShortcut({
 
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [signature, enabled])
+  }, [normalizedKey, ctrl, alt, shift, meta, enabled])
 }
 
 /**

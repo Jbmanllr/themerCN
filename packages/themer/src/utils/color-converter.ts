@@ -14,20 +14,23 @@
 import * as culori from "culori"
 import type { ColorFormat, TailwindVersion } from "../types"
 import { isProduction } from "./is-production"
+import { formatCssNumber } from "./length"
 
-/** Integers as they are; others to 4 decimals with trailing zeros dropped. */
-function formatNumber(value: number, decimals = 4): string {
-  if (Number.isInteger(value)) {
-    return value.toString()
-  }
-  return value.toFixed(decimals).replace(/\.?0+$/, "")
-}
-
-/** ` / 0.5` for a translucent colour, nothing for an opaque one. */
 function alphaSuffix(alpha: number | undefined): string {
   return alpha === undefined || alpha >= 1
     ? ""
-    : ` / ${formatNumber(Math.max(0, alpha))}`
+    : ` / ${formatCssNumber(Math.max(0, alpha))}`
+}
+
+function formatHslChannels(hsl: {
+  h?: number
+  s?: number
+  l?: number
+}): string {
+  const h = formatCssNumber(hsl.h ?? 0)
+  const s = formatCssNumber((hsl.s ?? 0) * 100)
+  const l = formatCssNumber((hsl.l ?? 0) * 100)
+  return `${h} ${s}% ${l}%`
 }
 
 function formatHsl(hsl: {
@@ -36,10 +39,7 @@ function formatHsl(hsl: {
   l?: number
   alpha?: number
 }): string {
-  const h = formatNumber(hsl.h ?? 0)
-  const s = formatNumber((hsl.s ?? 0) * 100)
-  const l = formatNumber((hsl.l ?? 0) * 100)
-  return `hsl(${h} ${s}% ${l}%${alphaSuffix(hsl.alpha)})`
+  return `hsl(${formatHslChannels(hsl)}${alphaSuffix(hsl.alpha)})`
 }
 
 function formatOklch(oklch: {
@@ -48,13 +48,12 @@ function formatOklch(oklch: {
   h?: number
   alpha?: number
 }): string {
-  const l = formatNumber(oklch.l ?? 0)
-  const c = formatNumber(oklch.c ?? 0)
-  const h = formatNumber(oklch.h ?? 0)
+  const l = formatCssNumber(oklch.l ?? 0)
+  const c = formatCssNumber(oklch.c ?? 0)
+  const h = formatCssNumber(oklch.h ?? 0)
   return `oklch(${l} ${c} ${h}${alphaSuffix(oklch.alpha)})`
 }
 
-/** `#rrggbb`, or `#rrggbbaa` for a translucent colour. */
 function formatHexWithAlpha(color: culori.Color): string | undefined {
   const alpha = color.alpha
   return alpha !== undefined && alpha < 1
@@ -87,12 +86,8 @@ export function colorFormatter(
         const hsl = culori.converter("hsl")(parsed)
         if (!hsl) return color
 
-        // For Tailwind v3, return space-separated values without hsl()
         if (tailwindVersion === "3") {
-          const h = formatNumber(hsl.h ?? 0)
-          const s = formatNumber((hsl.s ?? 0) * 100)
-          const l = formatNumber((hsl.l ?? 0) * 100)
-          return `${h} ${s}% ${l}%`
+          return formatHslChannels(hsl)
         }
 
         return formatHsl(hsl)
@@ -121,7 +116,6 @@ export function colorFormatter(
   }
 }
 
-/** Whether culori can parse the string as a colour. */
 export function isValidColor(color: string): boolean {
   try {
     return culori.parse(color) !== undefined
@@ -178,7 +172,6 @@ export function adjustColorByHsl(
       return color
     }
 
-    // Default hue to 0 for grayscale colors (h is undefined when s=0)
     const h = hsl.h ?? 0
 
     // Lightness keeps a 10% floor so a dimming adjustment cannot crush

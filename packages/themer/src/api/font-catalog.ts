@@ -129,11 +129,13 @@ export async function fontCatalogResponse(
   const served = await catalog(googleFontsApiKey ?? "")
 
   const params = url.searchParams
+  const rawLimit = params.get("limit")
+  const rawOffset = params.get("offset")
   return Response.json(
     filterAndPaginateFonts(served, {
       category: params.get("category") ?? "all",
-      limit: Number(params.get("limit") ?? 50),
-      offset: Number(params.get("offset") ?? 0),
+      limit: rawLimit ? Number(rawLimit) : 50,
+      offset: rawOffset ? Number(rawOffset) : 0,
       query: params.get("q") ?? "",
     })
   )

@@ -1,17 +1,22 @@
 "use client"
 
-// The Typography tab: the four font slots and letter spacing, each in a
-// ControlSection whose open state persists (ids `typography-fonts`,
-// `typography-letter-spacing`).
-
-import { FontControls } from "../editor/font-picker"
-import { LetterSpacingControl } from "../editor/letter-spacing-control"
+import type { CSSProperties } from "react"
+import { LETTER_SPACING_PRESETS } from "../../config/constants"
 import { ControlSection } from "../editor/control-section"
+import { FontControls } from "../editor/font-picker"
+import { PresetSliderControl } from "../editor/preset-slider-control"
 
-/**
- * Typography panel - Font pickers (sans, heading, serif, mono) + Letter
- * spacing. Shared by the desktop sidebar and the mobile drawer (PanelTabs).
- */
+function renderLetterSpacingPreview(letterSpacing: string) {
+  return (
+    <div
+      className="mt-2 rounded bg-muted p-3 text-sm tracking-(--preview-tracking) text-foreground"
+      style={{ "--preview-tracking": letterSpacing } as CSSProperties}
+    >
+      The quick brown fox jumps over the lazy dog.
+    </div>
+  )
+}
+
 export function TypographyPanel() {
   return (
     <div>
@@ -28,7 +33,14 @@ export function TypographyPanel() {
         title="Letter Spacing"
         description="Adjust character spacing"
       >
-        <LetterSpacingControl />
+        <PresetSliderControl
+          styleKey="letter-spacing"
+          presets={LETTER_SPACING_PRESETS}
+          presetsLabel="Letter spacing presets"
+          sliderLabel="Custom Letter Spacing"
+          presetClassName="capitalize"
+          renderPreview={renderLetterSpacingPreview}
+        />
       </ControlSection>
     </div>
   )

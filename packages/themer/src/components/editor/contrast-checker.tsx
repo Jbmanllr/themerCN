@@ -26,6 +26,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
+import { isOneOf } from "../../config/settings"
 import { useEditorStore } from "../../stores/editor-store"
 import { useColorMode } from "../../hooks/use-color-mode"
 import {
@@ -34,6 +35,7 @@ import {
   type ContrastResult,
   type WCAGLevel,
 } from "../../utils/contrast-checker"
+import { singleToggleProps } from "../../utils/single-toggle"
 import { focusColor } from "../../hooks/use-color-focus"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
 import type { ThemeMode } from "../../types"
@@ -47,7 +49,9 @@ function jumpToColor(token: string) {
   focusColor(token)
 }
 
-type FilterMode = "all" | "passing" | "failing"
+const FILTER_MODES = ["all", "passing", "failing"] as const
+type FilterMode = (typeof FILTER_MODES)[number]
+const isFilterMode = isOneOf(FILTER_MODES)
 
 const FILTERS: ReadonlyArray<{ value: FilterMode; label: string }> = [
   { value: "all", label: "All" },
@@ -55,19 +59,13 @@ const FILTERS: ReadonlyArray<{ value: FilterMode; label: string }> = [
   { value: "failing", label: "Failing" },
 ]
 
+const THEME_MODES = ["light", "dark"] as const satisfies readonly ThemeMode[]
+const isThemeMode = isOneOf(THEME_MODES)
+
 const MODES: ReadonlyArray<{ value: ThemeMode; label: string }> = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
 ]
-
-/** First value of a single-select ToggleGroup change, if it is allowed. */
-function pickSingle<T extends string>(
-  values: unknown[],
-  allowed: ReadonlyArray<{ value: T }>
-): T | undefined {
-  const [next] = values
-  return allowed.find((option) => option.value === next)?.value
-}
 
 /**
  * The contrast panel: pass/fail counts, a Light/Dark switch for the mode
@@ -109,11 +107,11 @@ export function ContrastChecker() {
           variant="outline"
           size="sm"
           spacing={0}
-          value={[viewMode]}
-          onValueChange={(values) => {
-            const next = pickSingle(values, MODES)
-            if (next) setViewMode(next)
-          }}
+          {...singleToggleProps({
+            value: viewMode,
+            guard: isThemeMode,
+            onValueChange: setViewMode,
+          })}
         >
           {MODES.map((mode) => (
             <ToggleGroupItem key={mode.value} value={mode.value}>
@@ -127,11 +125,11 @@ export function ContrastChecker() {
         aria-label="Filter results"
         size="sm"
         spacing={1}
-        value={[filterMode]}
-        onValueChange={(values) => {
-          const next = pickSingle(values, FILTERS)
-          if (next) setFilterMode(next)
-        }}
+        {...singleToggleProps({
+          value: filterMode,
+          guard: isFilterMode,
+          onValueChange: setFilterMode,
+        })}
       >
         {FILTERS.map((filter) => (
           <ToggleGroupItem key={filter.value} value={filter.value}>

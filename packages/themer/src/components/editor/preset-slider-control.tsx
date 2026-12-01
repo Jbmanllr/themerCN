@@ -17,6 +17,7 @@ import { CONTROL_RANGES } from "../../config/constants"
 import { defaultLightStyles } from "../../config/defaults"
 import type { CommonStyleKey } from "../../types"
 import { parseLength } from "../../utils/length"
+import { singleToggleProps } from "../../utils/single-toggle"
 import { SliderWithInput } from "./slider-with-input"
 
 type PresetSliderKey = Extract<
@@ -24,7 +25,7 @@ type PresetSliderKey = Extract<
   "radius" | "spacing" | "letter-spacing"
 >
 
-export interface PresetSliderControlProps {
+interface PresetSliderControlProps {
   /** The shared style this control edits; its range is CONTROL_RANGES[key]. */
   styleKey: PresetSliderKey
   /** Named preset values, shown in order as toggle items. */
@@ -39,9 +40,6 @@ export interface PresetSliderControlProps {
   renderPreview?: (value: string) => React.ReactNode
 }
 
-/**
- * Preset toggles plus a slider for one shared length style.
- */
 export function PresetSliderControl({
   styleKey,
   presets,
@@ -61,13 +59,15 @@ export function PresetSliderControl({
     [styleKey, updateCommonStyle]
   )
 
+  const isPresetKey = React.useCallback(
+    (candidate: unknown): candidate is string =>
+      typeof candidate === "string" && Object.hasOwn(presets, candidate),
+    [presets]
+  )
+
   const handlePresetChange = React.useCallback(
-    (values: unknown[]) => {
-      // Single select: clicking the active item again empties the group;
-      // keep the current value instead of writing nothing.
-      const [next] = values
-      if (typeof next !== "string") return
-      const value = presets[next]
+    (name: string) => {
+      const value = presets[name]
       if (value !== undefined) handleChange(value)
     },
     [handleChange, presets]
@@ -85,8 +85,11 @@ export function PresetSliderControl({
         size="sm"
         spacing={1}
         className="flex-wrap"
-        value={activePreset ? [activePreset] : []}
-        onValueChange={handlePresetChange}
+        {...singleToggleProps({
+          value: activePreset,
+          guard: isPresetKey,
+          onValueChange: handlePresetChange,
+        })}
       >
         {Object.keys(presets).map((name) => (
           <ToggleGroupItem key={name} value={name}>

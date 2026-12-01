@@ -27,6 +27,7 @@
 import * as React from "react"
 import { useSidebarSide } from "../../../hooks/use-themer-layout"
 import type { ThemerSidebarSide } from "../../../types"
+import { overrideInlineStyles } from "../../../utils/inline-style"
 import { useThemerSidebarWidth } from "../themer-sidebar-provider"
 import { InPlaceSidebarLayout } from "./in-place-sidebar-layout"
 import type { ThemerLayoutProps } from "./types"
@@ -39,34 +40,13 @@ const INSET_BY_SIDE: Record<
   right: { variable: "--themer-inset-right", margin: "margin-right" },
 }
 
-/**
- * Shifts the Host page aside by `width` (`margin-left` or `margin-right` on
- * `<html>`) and exposes `width` as `--themer-inset-left` or
- * `--themer-inset-right`, until the side switches or the layout unmounts;
- * then the Host's previous inline values and priorities come back.
- */
 function usePageInset(width: string, side: ThemerSidebarSide) {
   React.useLayoutEffect(() => {
-    const style = document.documentElement.style
     const { variable, margin } = INSET_BY_SIDE[side]
-    const inset: Record<string, string> = {
+    return overrideInlineStyles(document.documentElement, {
       [variable]: width,
       [margin]: width,
-    }
-    const previous = Object.keys(inset).map((property) => ({
-      property,
-      value: style.getPropertyValue(property),
-      priority: style.getPropertyPriority(property),
-    }))
-    for (const [property, value] of Object.entries(inset)) {
-      style.setProperty(property, value)
-    }
-    return () => {
-      for (const { property, value, priority } of previous) {
-        if (value) style.setProperty(property, value, priority)
-        else style.removeProperty(property)
-      }
-    }
+    })
   }, [width, side])
 }
 

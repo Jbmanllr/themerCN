@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 
 const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 
-// Entries built by the client config (tsdown.config.ts) start with
+// Entries built by the core and adapters configs (tsdown.config.ts) start with
 // 'use client'; every other `.js` entry must not.
 const CLIENT_ENTRIES = new Set([
   "dist/index.js",
@@ -129,6 +129,9 @@ function main() {
   console.log(`check-pack: ${pack.filename}, ${files.size} files OK`)
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  fileURLToPath(import.meta.url) === path.resolve(process.argv[1])
+) {
   main()
 }

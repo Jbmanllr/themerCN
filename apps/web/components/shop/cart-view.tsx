@@ -20,7 +20,6 @@ import { Button, buttonVariants } from "@workspace/ui/components/button"
 import { Progress } from "@workspace/ui/components/progress"
 import { cn } from "@workspace/ui/lib/utils"
 
-/** /cart: edit quantities, remove lines, see what it costs, check out. */
 export function CartView() {
   const lines = useCart((state) => state.lines)
   const setQty = useCart((state) => state.setQty)

@@ -14,45 +14,28 @@
 //   fallback the browser does nothing on Esc, so a keydown listener exits,
 //   unless an earlier listener already took that Esc (preventDefault).
 // The React side (useFullscreenSync) is in hooks/use-fullscreen.ts.
-//
-// The document is passed in, so tests drive the state machine with a fake.
 
-type Listener = (event: Event) => void
-
-/** The part of `Document` the fullscreen logic touches. */
-export interface FullscreenDocument {
-  readonly documentElement: {
-    requestFullscreen?: () => Promise<void>
-  }
-  readonly fullscreenElement?: unknown
-  readonly fullscreenEnabled?: boolean
-  exitFullscreen?: () => Promise<void>
-  addEventListener(type: string, listener: Listener): void
-  removeEventListener(type: string, listener: Listener): void
-}
-
-/** How fullscreen was entered: the browser API or the CSS-only layout. */
-export type FullscreenKind = "native" | "fallback"
+type FullscreenKind = "native" | "fallback"
 
 /** Whether <html> itself is natively fullscreen (another element is not ours). */
-export function isNativeFullscreen(doc: FullscreenDocument): boolean {
+export function isNativeFullscreen(): boolean {
   return (
-    doc.fullscreenElement != null &&
-    doc.fullscreenElement === doc.documentElement
+    typeof document !== "undefined" &&
+    document.fullscreenElement != null &&
+    document.fullscreenElement === document.documentElement
   )
 }
 
-/**
- * Enter fullscreen: set the flag, then request native fullscreen on <html>.
- * Resolves with the kind that ended up active.
- */
 export async function enterFullscreen(
-  doc: FullscreenDocument,
   setActive: (active: boolean) => void
 ): Promise<FullscreenKind> {
   setActive(true)
-  const root = doc.documentElement
-  if (doc.fullscreenEnabled === false || !root.requestFullscreen) {
+  if (typeof document === "undefined") return "fallback"
+  const root = document.documentElement
+  if (
+    document.fullscreenEnabled === false ||
+    typeof root.requestFullscreen !== "function"
+  ) {
     return "fallback"
   }
   try {
@@ -65,32 +48,33 @@ export async function enterFullscreen(
   }
 }
 
-/** Leave fullscreen: clear the flag and exit native fullscreen if it is on. */
 export async function exitFullscreen(
-  doc: FullscreenDocument,
   setActive: (active: boolean) => void
 ): Promise<void> {
   setActive(false)
-  if (!isNativeFullscreen(doc) || !doc.exitFullscreen) return
+  if (
+    typeof document === "undefined" ||
+    !isNativeFullscreen() ||
+    typeof document.exitFullscreen !== "function"
+  ) {
+    return
+  }
   try {
-    await doc.exitFullscreen()
+    await document.exitFullscreen()
   } catch {
     // Already left (the browser raced us); nothing to undo.
   }
 }
 
-/**
- * Keep the flag in step with the browser. Returns the unsubscribe function.
- */
 export function subscribeFullscreen(
-  doc: FullscreenDocument,
   isActive: () => boolean,
   setActive: (active: boolean) => void
 ): () => void {
-  let wasNative = isNativeFullscreen(doc)
+  if (typeof document === "undefined") return () => {}
+  let wasNative = isNativeFullscreen()
 
-  const handleChange: Listener = () => {
-    const native = isNativeFullscreen(doc)
+  const handleChange = () => {
+    const native = isNativeFullscreen()
     // Only our own fullscreen counts: a video going fullscreen is not the
     // preview, but leaving ours (Esc, browser UI) must drop the flag.
     if (native) setActive(true)
@@ -98,17 +82,16 @@ export function subscribeFullscreen(
     wasNative = native
   }
 
-  const handleKeyDown: Listener = (event) => {
-    const { key } = event as KeyboardEvent
-    if (key !== "Escape" || event.defaultPrevented) return
-    if (!isActive() || isNativeFullscreen(doc)) return
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return
+    if (!isActive() || isNativeFullscreen()) return
     setActive(false)
   }
 
-  doc.addEventListener("fullscreenchange", handleChange)
-  doc.addEventListener("keydown", handleKeyDown)
+  document.addEventListener("fullscreenchange", handleChange)
+  document.addEventListener("keydown", handleKeyDown)
   return () => {
-    doc.removeEventListener("fullscreenchange", handleChange)
-    doc.removeEventListener("keydown", handleKeyDown)
+    document.removeEventListener("fullscreenchange", handleChange)
+    document.removeEventListener("keydown", handleKeyDown)
   }
 }

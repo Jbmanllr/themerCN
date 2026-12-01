@@ -167,7 +167,6 @@ describe("useInspector", () => {
   it("lets the fallback fullscreen survive the Esc that closes a pinned card", async () => {
     let fullscreen = true
     const unsubscribe = subscribeFullscreen(
-      document as never,
       () => fullscreen,
       (next) => {
         fullscreen = next
@@ -195,7 +194,11 @@ describe("useInspector", () => {
     const { exposed, render } = await mount(onPick)
     click()
     await render(false)
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await act(async () => {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+    })
     expect(exposed.state).toMatchObject({ pinned: false, rect: null })
 
     const pageHandler = vi.fn()

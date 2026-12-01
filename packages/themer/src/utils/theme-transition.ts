@@ -32,30 +32,6 @@ export interface TransitionOrigin {
   y: number
 }
 
-/** The parts of the browser the transition touches; injectable for tests. */
-export interface ThemeTransitionEnvironment {
-  document: {
-    documentElement: {
-      setAttribute(name: string, value: string): void
-      removeAttribute(name: string): void
-      style: {
-        setProperty(name: string, value: string): void
-        removeProperty(name: string): string
-      }
-    }
-    startViewTransition?: (callback: () => void) => {
-      finished: Promise<unknown>
-    }
-  }
-  window: {
-    innerWidth: number
-    innerHeight: number
-    matchMedia(query: string): { matches: boolean }
-  }
-  /** Commits a React update synchronously (react-dom flushSync). */
-  flush: (update: () => void) => void
-}
-
 export const THEME_TRANSITION_ATTRIBUTE = "data-themer-vt"
 export const THEME_TRANSITION_X = "--themer-vt-x"
 export const THEME_TRANSITION_Y = "--themer-vt-y"
@@ -66,19 +42,7 @@ const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)"
 // attribute, so a quick second toggle keeps its own origin.
 let activeToken = 0
 
-function browserEnvironment(): ThemeTransitionEnvironment | null {
-  if (typeof document === "undefined" || typeof window === "undefined") {
-    return null
-  }
-  return {
-    document: document as unknown as ThemeTransitionEnvironment["document"],
-    window,
-    flush: (update) => flushSync(update),
-  }
-}
-
-/** Origin as a percentage of the viewport; the centre when unknown. */
-export function transitionOriginPercent(
+function transitionOriginPercent(
   origin: TransitionOrigin | undefined,
   viewport: { innerWidth: number; innerHeight: number }
 ): { x: string; y: string } {
@@ -101,23 +65,25 @@ export function transitionOriginPercent(
 export function runThemeTransition(
   update: () => void,
   origin?: TransitionOrigin,
-  environment: ThemeTransitionEnvironment | null = browserEnvironment(),
   animate = true
 ): boolean {
-  const startViewTransition = environment?.document.startViewTransition
-  if (
-    !animate ||
-    !environment ||
-    typeof startViewTransition !== "function" ||
-    environment.window.matchMedia(REDUCED_MOTION_QUERY).matches
-  ) {
-    if (environment) environment.flush(update)
-    else update()
+  if (typeof document === "undefined" || typeof window === "undefined") {
+    update()
     return false
   }
 
-  const root = environment.document.documentElement
-  const { x, y } = transitionOriginPercent(origin, environment.window)
+  const startViewTransition = document.startViewTransition
+  if (
+    !animate ||
+    typeof startViewTransition !== "function" ||
+    window.matchMedia(REDUCED_MOTION_QUERY).matches
+  ) {
+    flushSync(update)
+    return false
+  }
+
+  const root = document.documentElement
+  const { x, y } = transitionOriginPercent(origin, window)
   const token = ++activeToken
   root.setAttribute(THEME_TRANSITION_ATTRIBUTE, "")
   root.style.setProperty(THEME_TRANSITION_X, x)
@@ -132,8 +98,8 @@ export function runThemeTransition(
 
   try {
     // Called as a method: the DOM API needs `document` as `this`.
-    const transition = startViewTransition.call(environment.document, () =>
-      environment.flush(update)
+    const transition = startViewTransition.call(document, () =>
+      flushSync(update)
     )
     // A skipped or failed transition still applied (or will apply) the
     // update; only the cleanup matters here.

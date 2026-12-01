@@ -3,13 +3,13 @@ export type FontCategory =
 
 export type FilterFontCategory = "all" | FontCategory
 
-export type GoogleFontAxis = {
+type GoogleFontAxis = {
   tag: string
   start: number
   end: number
 }
 
-export type GoogleFontFiles = Record<string, string>
+type GoogleFontFiles = Record<string, string>
 
 export type GoogleFont = {
   kind: "webfonts#webfont"

@@ -46,29 +46,28 @@ export function cyclePresetId(
 
 /**
  * A random preset from the list other than `current` (the current one only
- * when it is the sole entry). `random` returns [0, 1), like Math.random.
+ * when it is the sole entry).
  */
 export function pickRandomPresetId(
   presetIds: readonly string[],
-  current: string | undefined,
-  random: () => number = Math.random
+  current: string | undefined
 ): string | undefined {
   const others = presetIds.filter((presetId) => presetId !== current)
   const pool = others.length > 0 ? others : presetIds
   if (pool.length === 0) return undefined
-  const index = Math.min(pool.length - 1, Math.floor(random() * pool.length))
+  const index = Math.min(
+    pool.length - 1,
+    Math.floor(Math.random() * pool.length)
+  )
   return pool[index]
 }
 
 /** Whether a preset created at `createdAt` is within NEW_PRESET_DAYS. */
-export function isPresetNew(
-  createdAt: string | undefined,
-  now: number = Date.now()
-): boolean {
+export function isPresetNew(createdAt: string | undefined): boolean {
   if (!createdAt) return false
   const created = Date.parse(createdAt)
   if (Number.isNaN(created)) return false
-  return created > now - NEW_PRESET_DAYS * DAY_MS
+  return created > Date.now() - NEW_PRESET_DAYS * DAY_MS
 }
 
 /** The trigger label: the preset's label, with `*` while edits are unsaved. */

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 
 import { Illustration } from "@/components/illustrations/illustration"
-import type { IllustrationSeed } from "@/lib/mock/types"
+import type { IllustrationSeed } from "@/lib/mock"
 import { cn } from "@workspace/ui/lib/utils"
 
 /**

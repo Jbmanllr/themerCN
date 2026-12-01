@@ -1,4 +1,4 @@
-import type { ProductBadge } from "@/lib/mock/types"
+import type { ProductBadge } from "@/lib/mock"
 import { Badge } from "@workspace/ui/components/badge"
 
 const labels: Record<ProductBadge, string> = {

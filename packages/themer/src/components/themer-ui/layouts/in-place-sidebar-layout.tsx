@@ -1,9 +1,10 @@
 "use client"
 
 // The sidebar Themer layouts that sit on the Host app's real page, Overlay
-// and Push: the sidebar on the left, the page usable beside it (ADR 0001: it
-// renders beside the Host tree and never wraps it). Push adds its page inset
-// (push-layout.tsx); this file holds everything they share.
+// and Push: the sidebar docked on the configured physical edge, the page
+// usable beside it (ADR 0001: it renders beside the Host tree and never wraps
+// it). Push adds its page inset (push-layout.tsx); this file holds everything
+// they share.
 //
 // Contract:
 // - The container covers only the sidebar's width (it shrinks to the

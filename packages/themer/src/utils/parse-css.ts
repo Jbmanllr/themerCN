@@ -30,9 +30,11 @@ import {
   THEME_STYLE_KEYS,
   type ThemeShadowKey,
 } from "../types/theme"
-import { LENGTH_PATTERN, ROOT_FONT_SIZE_PX } from "./length"
+import { convertLength, formatCssNumber } from "./length"
+import { SHADOW_CSS_ALIASES } from "./shadows"
+import { RADIUS_SCALE } from "./theme-generator"
 
-export interface ParseThemeCssOptions {
+interface ParseThemeCssOptions {
   /**
    * Host extra colour keys (without `--`) to import as colours, like the
    * built-in ones; `--color-<key>` in @theme maps to them too.
@@ -51,13 +53,8 @@ export interface ParsedThemeCss {
 
 type Mode = "light" | "dark"
 
-// ---------------------------------------------------------------------------
-// Editor key mapping
-// ---------------------------------------------------------------------------
-
 const COLOR_KEYS = new Set<string>(COLOR_STYLE_KEYS)
 const FONT_KEYS = new Set<string>(THEME_FONT_KEYS)
-/** The shadow inputs that hold a length (normalised to px). */
 const SHADOW_LENGTH_KEYS = new Set<string>([
   "shadow-blur",
   "shadow-spread",
@@ -67,20 +64,18 @@ const SHADOW_LENGTH_KEYS = new Set<string>([
 const EDITOR_KEYS = new Set<string>(THEME_STYLE_KEYS)
 // tweakcn / shadcn themes write the shadow knobs as --shadow-x, --shadow-y...
 const SHADOW_ALIASES: Record<string, string> = {
-  x: "shadow-offset-x",
-  y: "shadow-offset-y",
+  ...Object.fromEntries(SHADOW_CSS_ALIASES),
   "offset-x": "shadow-offset-x",
   "offset-y": "shadow-offset-y",
-  blur: "shadow-blur",
-  spread: "shadow-spread",
-  opacity: "shadow-opacity",
-  color: "shadow-color",
 }
 // Tailwind's derived radius scale (`--radius-lg: calc(var(--radius) + ...)`) is
-// computed from `--radius`; listing eight of them as "ignored" is only noise.
-const DERIVED_RADIUS = /^--radius-(?:xs|sm|md|lg|xl|2xl|3xl|4xl)$/
+// computed from `--radius`; listing them as "ignored" is only noise.
+const DERIVED_RADIUS_NAMES = new Set<string>(
+  ["xs", ...RADIUS_SCALE.map(([size]) => size)].map(
+    (size) => `--radius-${size}`
+  )
+)
 
-/** The colour and editor key sets for one parse (built-ins plus extras). */
 interface KeySets {
   colors: ReadonlySet<string>
   editor: ReadonlySet<string>
@@ -97,7 +92,6 @@ function keySetsFor(extraColorKeys: readonly string[]): KeySets {
   }
 }
 
-/** Editor key for a custom property name (`--primary`, `--color-primary`...). */
 function toEditorKey(name: string, keys: KeySets): string | null {
   const bare = name.slice(2)
   if (bare === "tracking-normal") return "letter-spacing"
@@ -112,15 +106,10 @@ function toEditorKey(name: string, keys: KeySets): string | null {
   return null
 }
 
-// ---------------------------------------------------------------------------
-// Scanning
-// ---------------------------------------------------------------------------
-
 type Item =
   | { kind: "statement"; text: string }
   | { kind: "block"; prelude: string; body: string }
 
-/** Index just past the string starting at `start` (a quote character). */
 function skipString(text: string, start: number): number {
   const quote = text[start]
   let i = start + 1
@@ -135,7 +124,6 @@ function skipString(text: string, start: number): number {
   return text.length
 }
 
-/** Removes comments, leaving strings (and braces inside them) untouched. */
 function stripComments(css: string): string {
   let out = ""
   let i = 0
@@ -157,7 +145,6 @@ function stripComments(css: string): string {
   return out
 }
 
-/** Index of the `}` closing the `{` at `open`, or -1 when unbalanced. */
 function findClosingBrace(text: string, open: number): number {
   let depth = 0
   let i = open
@@ -229,8 +216,7 @@ function scan(text: string, warnings: string[]): Item[] {
   return items
 }
 
-/** Splits at top-level commas (not inside parentheses, brackets or strings). */
-function splitTopLevel(text: string, separator = ","): string[] {
+function splitTopLevel(text: string): string[] {
   const parts: string[] = []
   let depth = 0
   let start = 0
@@ -247,7 +233,7 @@ function splitTopLevel(text: string, separator = ","): string[] {
     }
     if (c === "(" || c === "[") depth++
     else if (c === ")" || c === "]") depth = Math.max(0, depth - 1)
-    else if (c === separator && depth === 0) {
+    else if (c === "," && depth === 0) {
       parts.push(text.slice(start, i))
       start = i + 1
     }
@@ -256,10 +242,6 @@ function splitTopLevel(text: string, separator = ","): string[] {
   parts.push(text.slice(start))
   return parts.map((part) => part.trim()).filter(Boolean)
 }
-
-// ---------------------------------------------------------------------------
-// Selectors
-// ---------------------------------------------------------------------------
 
 function normalizeSelector(selector: string): string {
   return selector
@@ -282,10 +264,6 @@ function classifySelector(selector: string): Mode | null {
   return null
 }
 
-// ---------------------------------------------------------------------------
-// Walk
-// ---------------------------------------------------------------------------
-
 interface Declaration {
   mode: Mode
   /** Declared inside @theme: names are Tailwind theme variables. */
@@ -297,7 +275,6 @@ interface Declaration {
 interface WalkContext {
   /** Forced by `@media (prefers-color-scheme: ...)`; null = by selector. */
   mode: Mode | null
-  theme: boolean
 }
 
 const SKIPPED_AT_RULES = new Set([
@@ -389,11 +366,6 @@ function walk(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Values
-// ---------------------------------------------------------------------------
-
-/** Replaces `var(--x[, fallback])` using `lookup`; unknown names are collected. */
 function resolveVars(
   value: string,
   lookup: (name: string) => string | undefined,
@@ -445,36 +417,13 @@ function resolveVars(
   return out
 }
 
-function formatNumber(value: number): string {
-  return String(Number(value.toFixed(4)))
-}
-
-function toRem(value: string): string | null {
-  const m = LENGTH_PATTERN.exec(value.trim())
-  if (!m) return null
-  const n = Number(m[1])
-  const unit = m[2]?.toLowerCase()
-  if (!unit && n !== 0) return null
-  return `${formatNumber(unit === "px" ? n / ROOT_FONT_SIZE_PX : n)}rem`
-}
-
-function toEm(value: string): string | null {
-  const trimmed = value.trim().toLowerCase()
-  if (trimmed === "normal") return "0em"
-  const m = LENGTH_PATTERN.exec(trimmed)
-  if (!m) return null
-  const n = Number(m[1])
-  const unit = m[2]
-  if (!unit && n !== 0) return null
-  return `${formatNumber(unit === "px" ? n / ROOT_FONT_SIZE_PX : n)}em`
-}
-
-function toPx(value: string): string | null {
-  const m = LENGTH_PATTERN.exec(value.trim())
-  if (!m) return null
-  const n = Number(m[1])
-  const unit = m[2]?.toLowerCase()
-  return `${formatNumber(unit === "rem" || unit === "em" ? n * ROOT_FONT_SIZE_PX : n)}px`
+function formatLengthInUnit(
+  value: string,
+  unit: "rem" | "em" | "px",
+  options: { allowNormal?: boolean; requireUnitForNonZero?: boolean } = {}
+): string | null {
+  const converted = convertLength(value, unit, options)
+  return converted === null ? null : `${formatCssNumber(converted)}${unit}`
 }
 
 const BARE_HSL =
@@ -496,34 +445,33 @@ function normalizeOpacity(value: string): string | null {
   const m = /^(-?(?:\d+\.?\d*|\.\d+))(%?)$/.exec(value.trim())
   if (!m) return null
   const n = Number(m[1])
-  return formatNumber(m[2] ? n / 100 : n)
+  return formatCssNumber(m[2] ? n / 100 : n)
 }
 
-/** Value for an editor key, or null when it cannot be read. */
 function normalizeValue(
   key: string,
   value: string,
   keys: KeySets
 ): string | null {
   if (keys.colors.has(key)) return normalizeColor(value)
-  if (key === "radius" || key === "spacing") return toRem(value)
-  if (key === "letter-spacing") return toEm(value)
-  if (SHADOW_LENGTH_KEYS.has(key)) return toPx(value)
+  if (key === "radius" || key === "spacing")
+    return formatLengthInUnit(value, "rem", { requireUnitForNonZero: true })
+  if (key === "letter-spacing")
+    return formatLengthInUnit(value, "em", {
+      allowNormal: true,
+      requireUnitForNonZero: true,
+    })
+  if (SHADOW_LENGTH_KEYS.has(key)) return formatLengthInUnit(value, "px")
   if (key === "shadow-opacity") return normalizeOpacity(value)
   return value.trim() || null
 }
 
-/** `--color-x: var(--x)` style indirection that adds nothing to the theme. */
 function isIdentity(name: string, value: string): boolean {
   const m = /^var\(\s*(--[\w-]+)\s*\)$/.exec(value.trim())
   if (!m) return false
   const base = (n: string) => n.replace(/^--(?:color-)?/, "")
   return base(name) === base(m[1]!)
 }
-
-// ---------------------------------------------------------------------------
-// Entry point
-// ---------------------------------------------------------------------------
 
 /**
  * The editor's per-mode styles read from stylesheet text. `light` and `dark`
@@ -543,7 +491,7 @@ export function parseThemeCss(
   const declarations: Declaration[] = []
   walk(
     scan(stripComments(css), warnings),
-    { mode: null, theme: false },
+    { mode: null },
     declarations,
     warnings,
     skippedSelectors
@@ -568,7 +516,7 @@ export function parseThemeCss(
   for (const d of declarations) {
     const key = toEditorKey(d.name, keys)
     if (isIdentity(d.name, d.value)) continue
-    if (d.theme && DERIVED_RADIUS.test(d.name)) continue
+    if (d.theme && DERIVED_RADIUS_NAMES.has(d.name)) continue
     if (!key) {
       ignored.add(d.name)
       continue

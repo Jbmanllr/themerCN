@@ -1,7 +1,7 @@
 import Link from "next/link"
 
 import { ImageRefIllustration } from "@/components/illustrations/illustration"
-import { PageIntro } from "@/components/marketing/page-intro"
+import { PageIntro } from "@/components/site/page-intro"
 import { authors } from "@/lib/mock"
 import { buttonVariants } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
@@ -84,7 +84,8 @@ export default function AboutPage() {
           {authors.map((author) => (
             <li key={author.id} className="flex items-center gap-4">
               <ImageRefIllustration
-                image={{ ...author.avatar, alt: "" }}
+                image={author.avatar}
+                decorative
                 className="size-20 shrink-0"
               />
               <div>

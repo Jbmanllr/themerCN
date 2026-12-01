@@ -8,7 +8,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 
-import { PageIntro } from "@/components/marketing/page-intro"
+import { PageIntro } from "@/components/site/page-intro"
 import { buttonVariants } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 

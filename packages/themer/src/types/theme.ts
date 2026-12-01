@@ -1,6 +1,6 @@
 // The theme data model: the CSS custom properties a theme sets (named as the
-// variables, without the `--`), one mode's styles, presets, saved themes, and
-// the style-key families.
+// variables, without the `--`), one mode's styles, presets, and the style-key
+// families.
 //
 // Contract:
 // - Each style-key family (colours, fonts, spacing, shadow inputs) has one
@@ -57,9 +57,6 @@ export const THEME_COLOR_KEYS = [
   "sidebar-ring",
 ] as const
 
-/**
- * Theme color variable names used in shadcn/ui
- */
 export type ThemeColorKey = (typeof THEME_COLOR_KEYS)[number]
 
 /**
@@ -74,9 +71,6 @@ export const THEME_FONT_KEYS = [
   "font-mono",
 ] as const
 
-/**
- * Theme typography variable names
- */
 export type ThemeFontKey = (typeof THEME_FONT_KEYS)[number]
 
 /**
@@ -92,24 +86,14 @@ export const SHADOW_INPUT_KEYS = [
   "shadow-offset-y",
 ] as const
 
-/**
- * Theme shadow variable names
- */
 export type ThemeShadowKey = (typeof SHADOW_INPUT_KEYS)[number]
 
 /**
  * Radius, spacing and letter spacing: the spacing family's one source.
  * `spacing` is the only optional key of ThemeStyleProps.
  */
-export const THEME_SPACING_KEYS = [
-  "radius",
-  "spacing",
-  "letter-spacing",
-] as const
+const THEME_SPACING_KEYS = ["radius", "spacing", "letter-spacing"] as const
 
-/**
- * Theme spacing variable names
- */
 export type ThemeSpacingKey = (typeof THEME_SPACING_KEYS)[number]
 
 /**
@@ -131,10 +115,7 @@ export const THEME_STYLE_KEYS = /* @__PURE__ */ joinKeys(
   SHADOW_INPUT_KEYS
 )
 
-/**
- * All theme style property keys
- */
-export type ThemeStyleKey = (typeof THEME_STYLE_KEYS)[number]
+type ThemeStyleKey = (typeof THEME_STYLE_KEYS)[number]
 
 /**
  * Style properties for a single theme mode (light or dark): every built-in
@@ -151,7 +132,7 @@ export type ThemeStyleProps = {
  * property name without `--`. Optional by nature: an extra a theme does not
  * set is absent, and the host's own CSS value shows.
  */
-export type ExtraColorValues = { [extraKey: string]: string | undefined }
+type ExtraColorValues = { [extraKey: string]: string | undefined }
 
 /**
  * One mode's styles as the editor stores them: every built-in key (typed as
@@ -159,17 +140,11 @@ export type ExtraColorValues = { [extraKey: string]: string | undefined }
  */
 export type ThemeModeStyles = ThemeStyleProps & ExtraColorValues
 
-/**
- * Complete theme styles containing both light and dark modes
- */
 export interface ThemeStyles {
   light: ThemeModeStyles
   dark: ThemeModeStyles
 }
 
-/**
- * Theme mode type
- */
 export type ThemeMode = "light" | "dark"
 
 /**
@@ -244,17 +219,11 @@ export interface ThemePreset {
  */
 export const COLOR_FORMATS = ["hex", "rgb", "hsl", "oklch"] as const
 
-/**
- * Color format for export
- */
 export type ColorFormat = (typeof COLOR_FORMATS)[number]
 
 /** The Tailwind versions the export targets: the one list, as above. */
 export const TAILWIND_VERSIONS = ["3", "4"] as const
 
-/**
- * Tailwind version for export
- */
 export type TailwindVersion = (typeof TAILWIND_VERSIONS)[number]
 
 /**
@@ -266,8 +235,7 @@ export const COLOR_STYLE_KEYS = /* @__PURE__ */ joinKeys(THEME_COLOR_KEYS, [
   "shadow-color",
 ] as const satisfies readonly ThemeShadowKey[])
 
-/** A style key each mode holds its own value for. */
-export type ColorStyleKey = (typeof COLOR_STYLE_KEYS)[number]
+type ColorStyleKey = (typeof COLOR_STYLE_KEYS)[number]
 
 /** A style key that `updateCommonStyle` writes to both modes. */
 export type CommonStyleKey = Exclude<ThemeStyleKey, ColorStyleKey>
@@ -276,7 +244,6 @@ const COLOR_STYLE_KEY_SET: ReadonlySet<string> = /* @__PURE__ */ new Set(
   COLOR_STYLE_KEYS
 )
 
-/** Narrow a style key to one shared by both modes. */
 function isCommonStyleKey(key: string): key is CommonStyleKey {
   return (
     !COLOR_STYLE_KEY_SET.has(key) &&

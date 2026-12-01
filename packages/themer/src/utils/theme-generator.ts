@@ -29,7 +29,7 @@ import type {
   ThemeMode,
 } from "../types"
 import { colorFormatter } from "./color-converter"
-import { SHADOW_SCALE_KEYS, getShadowMap } from "./shadows"
+import { SHADOW_CSS_ALIASES, SHADOW_SCALE_KEYS, getShadowMap } from "./shadows"
 import { TRACKING_OFFSETS } from "../config/constants"
 import { defaultThemeState } from "../config/defaults"
 import { resolveColorFormatForTailwind } from "../config/settings"
@@ -40,16 +40,13 @@ import {
 } from "../types/theme"
 import { getThemeFonts } from "./font-names"
 
-/** The theme colours a mode block and `@theme inline` export, in order. */
-const EXPORT_COLOR_KEYS = THEME_COLOR_KEYS
-
 /**
  * shadcn v4's multiplicative radius scale, as the previewed host and the
  * Themer's own CSS declare it (packages/ui/src/styles/globals.css,
  * styles/themer.css), so an export rounds like the preview; null is
  * `var(--radius)` itself.
  */
-const RADIUS_SCALE = [
+export const RADIUS_SCALE = [
   ["sm", "0.6"],
   ["md", "0.8"],
   ["lg", null],
@@ -70,12 +67,11 @@ function generateColorVariables(
 ): string {
   const modeStyles = styles[mode]
 
-  return EXPORT_COLOR_KEYS.map(
+  return THEME_COLOR_KEYS.map(
     (key) => `\n  --${key}: ${formatColor(modeStyles[key])};`
   ).join("")
 }
 
-/** Extra colour keys with a value in this mode. */
 function setExtraKeys(
   styles: ThemeStyles,
   mode: ThemeMode,
@@ -84,7 +80,6 @@ function setExtraKeys(
   return extraColorKeys.filter((key) => Boolean(styles[mode][key]?.trim()))
 }
 
-/** Extra colour keys with a value in either mode. */
 function exportedExtraKeys(
   styles: ThemeStyles,
   extraColorKeys: readonly string[]
@@ -95,7 +90,6 @@ function exportedExtraKeys(
   )
 }
 
-/** `--key: value;` lines for the extra colours this mode sets. */
 function generateExtraColorVariables(
   styles: ThemeStyles,
   mode: ThemeMode,
@@ -107,7 +101,6 @@ function generateExtraColorVariables(
     .join("")
 }
 
-/** `--font-heading` falls back to the serif stack when a mode has none. */
 function generateFontVariables(styles: ThemeStyles, mode: ThemeMode): string {
   const modeStyles = styles[mode]
   return THEME_FONT_KEYS.map((key) => {
@@ -119,7 +112,6 @@ function generateFontVariables(styles: ThemeStyles, mode: ThemeMode): string {
   }).join("")
 }
 
-/** The eight per-size shadows computed for this mode (getShadowMap). */
 function generateShadowVariables(
   themeState: ThemeEditorState,
   mode: ThemeMode
@@ -130,20 +122,17 @@ function generateShadowVariables(
   ).join("")
 }
 
-/** The six shadow parameters as `--shadow-x`, `--shadow-y`, ... */
 function generateRawShadowVariables(
   styles: ThemeStyles,
   mode: ThemeMode,
   formatColor: (color: string) => string
 ): string {
   const modeStyles = styles[mode]
-  return `
-  --shadow-x: ${modeStyles["shadow-offset-x"]};
-  --shadow-y: ${modeStyles["shadow-offset-y"]};
-  --shadow-blur: ${modeStyles["shadow-blur"]};
-  --shadow-spread: ${modeStyles["shadow-spread"]};
-  --shadow-opacity: ${modeStyles["shadow-opacity"]};
-  --shadow-color: ${formatColor(modeStyles["shadow-color"])};`
+  return SHADOW_CSS_ALIASES.map(([alias, key]) => {
+    const value =
+      key === "shadow-color" ? formatColor(modeStyles[key]) : modeStyles[key]
+    return `\n  --shadow-${alias}: ${value};`
+  }).join("")
 }
 
 function modeLetterSpacing(styles: ThemeStyles, mode: ThemeMode): string {
@@ -153,7 +142,6 @@ function modeLetterSpacing(styles: ThemeStyles, mode: ThemeMode): string {
   )
 }
 
-/** Whether either mode sets a letter spacing other than zero. */
 function hasLetterSpacing(styles: ThemeStyles): boolean {
   return (["light", "dark"] as const).some((mode) => {
     const value = modeLetterSpacing(styles, mode).trim()
@@ -186,7 +174,6 @@ function indentBlock(value: string): string {
     .join("\n")
 }
 
-/** One `:root` (light) or `.dark` block holding that mode's own values. */
 function generateThemeVariables(
   themeState: ThemeEditorState,
   mode: ThemeMode,
@@ -228,7 +215,7 @@ function generateTailwindV4ThemeInline(
   const extraColorMapping = exportedExtraKeys(styles, extraColorKeys)
     .map((key) => `\n  --color-${key}: var(--${key});`)
     .join("")
-  const colorMapping = EXPORT_COLOR_KEYS.map(
+  const colorMapping = THEME_COLOR_KEYS.map(
     (key) => `  --color-${key}: var(--${key});`
   ).join("\n")
   const fontMapping = THEME_FONT_KEYS.map(
@@ -335,7 +322,7 @@ function generateTailwindV3Config(
     .join("")
   const borderRadius = RADIUS_SCALE.map(
     ([size, factor]) =>
-      `\n        ${/^\d/.test(size) ? `"${size}"` : size}: "${radiusValue(factor)}",`
+      `\n        ${formatObjectKey(size)}: "${radiusValue(factor)}",`
   ).join("")
   const fontFamily = THEME_FONT_KEYS.map(
     (key) => `        ${key.replace("font-", "")}: ["var(--${key})"],`
@@ -481,56 +468,31 @@ export function generateLayoutCode(themeState: ThemeEditorState): string {
   }
 
   const comment = `// For adding custom fonts with other frameworks, see:\n// https://tailwindcss.com/docs/font-family`
-
-  if (googleFonts.length === 0) {
-    return `${comment}
-import type { Metadata } from "next";
-import "./globals.css";
-
-export const metadata: Metadata = {
-  title: "Create Next App",
-  description: "Generated by create next app",
-};
-
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
-  return (
-    <html lang="en">
-      <body className="antialiased">
-        {children}
-      </body>
-    </html>
-  );
-}`
-  }
+  const hasFonts = googleFonts.length > 0
 
   // Heading and serif often share a family: import it once, call it per slot.
-  const importNames = [
-    ...new Set(googleFonts.map((font) => font.importName)),
-  ].join(", ")
-  const fontConfigs = googleFonts
-    .map(
-      (font) => `
+  const fontImportLine = hasFonts
+    ? `\nimport { ${[...new Set(googleFonts.map((font) => font.importName))].join(", ")} } from "next/font/google";`
+    : ""
+  const fontConfigs = hasFonts
+    ? `\n${googleFonts
+        .map(
+          (font) => `
 const ${font.varName} = ${font.importName}({
   subsets: ["latin"],
   variable: "${font.cssVar}",
 });`
-    )
-    .join("\n")
-  const classNameParts = googleFonts
-    .map((font) => `\${${font.varName}.variable}`)
-    .join(" ")
+        )
+        .join("\n")}\n`
+    : "\n"
+  const bodyClassName = hasFonts
+    ? `{\`${googleFonts.map((font) => `\${${font.varName}.variable}`).join(" ")} antialiased\`}`
+    : `"antialiased"`
 
   return `${comment}
-import type { Metadata } from "next";
-import { ${importNames} } from "next/font/google";
+import type { Metadata } from "next";${fontImportLine}
 import "./globals.css";
-${fontConfigs}
-
-export const metadata: Metadata = {
+${fontConfigs}export const metadata: Metadata = {
   title: "Create Next App",
   description: "Generated by create next app",
 };
@@ -542,7 +504,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={\`${classNameParts} antialiased\`}>
+      <body className=${bodyClassName}>
         {children}
       </body>
     </html>

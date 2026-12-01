@@ -19,7 +19,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
-import { formatShortcut } from "../../hooks/use-keyboard-shortcut"
+import { formatShortcut } from "../../utils/shortcuts"
 
 export interface ActionButtonProps extends Omit<
   React.ComponentProps<typeof Button>,

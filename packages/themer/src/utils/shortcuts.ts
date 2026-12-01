@@ -3,6 +3,8 @@
 // stores/persisted-state.ts, hooks/use-keyboard-shortcut.ts, ThemerProvider,
 // and SettingsDialog all share one canonical implementation.
 
+import { SHORTCUTS } from "../config/constants"
+
 export type KeyModifier = "ctrl" | "alt" | "shift" | "meta"
 
 const MODIFIER_ORDER: readonly KeyModifier[] = ["ctrl", "alt", "shift", "meta"]
@@ -86,6 +88,21 @@ export function isValidToggleShortcut(value: unknown): value is string {
   if (typeof value !== "string") return false
   const parsed = parseShortcut(value)
   return parsed !== null && parsed.modifiers.length > 0 && parsed.key.length > 0
+}
+
+/**
+ * Resolved toggle shortcut string: valid user override (requires a modifier)
+ * over valid Host default over `SHORTCUTS.toggle`.
+ */
+export function resolveToggleShortcut(
+  userChoice: unknown,
+  hostDefault?: unknown
+): string {
+  if (isValidToggleShortcut(userChoice)) return userChoice
+  if (typeof hostDefault === "string" && parseShortcut(hostDefault) !== null) {
+    return hostDefault
+  }
+  return SHORTCUTS.toggle
 }
 
 /**

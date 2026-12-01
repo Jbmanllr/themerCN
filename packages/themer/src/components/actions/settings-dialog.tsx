@@ -81,10 +81,13 @@ import {
   THEMER_BREAKPOINT_META,
   TRIGGER_BREAKPOINT_PRESETS,
   TRIGGER_CORNER_META,
+  isColorFormat,
   isHistoryDebounceMs,
   isHistoryLimit,
+  isPackageManager,
   isSettingsTabId,
   isSidebarBreakpointClamped,
+  isTailwindVersion,
   isThemerBreakpoint,
   isThemerMobileBreakpoint,
   isThemerSidebarSide,
@@ -92,15 +95,18 @@ import {
   isThemerTriggerCorner,
   type SettingsTabId,
 } from "../../config/settings"
-import { THEMER_LAYOUTS } from "../../config/themer-layouts"
+import { isThemerLayout, THEMER_LAYOUTS } from "../../config/themer-layouts"
 import { useColorMode } from "../../hooks/use-color-mode"
 import {
   useCurrentBreakpoint,
   useMobileBreakpoint,
-  useTriggerBreakpoints,
-  useTriggerCorner,
 } from "../../hooks/use-mobile-drawer"
 import { useThemerContext } from "../../hooks/use-themer-context"
+import {
+  useToggleShortcut,
+  useTriggerBreakpoints,
+  useTriggerCorner,
+} from "../../hooks/use-themer-settings"
 import {
   useSetThemerLayout,
   useSidebarSide,
@@ -111,24 +117,17 @@ import { useEditorStore } from "../../stores/editor-store"
 import { resetAllThemerData } from "../../stores/hydrate"
 import { usePreferencesStore } from "../../stores/preferences-store"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
-import type {
-  ColorFormat,
-  PackageManager,
-  TailwindVersion,
-  ThemerBreakpoint,
-  ThemerLayout,
-} from "../../types"
+import type { ThemerBreakpoint, ThemerLayout } from "../../types"
 import {
   HISTORY_DEBOUNCE_OPTIONS,
   HISTORY_LIMITS,
   PACKAGE_MANAGERS,
 } from "../../types/editor"
-import { COLOR_FORMATS, TAILWIND_VERSIONS } from "../../types/theme"
+import { TAILWIND_VERSIONS } from "../../types/theme"
 import {
   eventToShortcutString,
   formatShortcut,
   isModifierOnlyKey,
-  isValidToggleShortcut,
 } from "../../utils/shortcuts"
 
 interface SettingsDialogProps {
@@ -144,31 +143,6 @@ const TAB_ICONS: Record<SettingsTabId, LucideIcon> = {
 }
 
 const THEMER_LAYOUT_IDS = Object.keys(THEMER_LAYOUTS) as ThemerLayout[]
-
-function isThemerLayout(value: unknown): value is ThemerLayout {
-  return typeof value === "string" && Object.hasOwn(THEMER_LAYOUTS, value)
-}
-
-function isTailwindVersion(value: unknown): value is TailwindVersion {
-  return (
-    typeof value === "string" &&
-    (TAILWIND_VERSIONS as readonly string[]).includes(value)
-  )
-}
-
-function isColorFormat(value: unknown): value is ColorFormat {
-  return (
-    typeof value === "string" &&
-    (COLOR_FORMATS as readonly string[]).includes(value)
-  )
-}
-
-function isPackageManager(value: unknown): value is PackageManager {
-  return (
-    typeof value === "string" &&
-    (PACKAGE_MANAGERS as readonly string[]).includes(value)
-  )
-}
 
 export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const [activeTab, setActiveTab] = React.useState<SettingsTabId>("layout")
@@ -917,10 +891,7 @@ function ShortcutsResetTab() {
   }, [recording])
 
   const hostDefaultShortcut = config.shortcut ?? SHORTCUTS.toggle
-  const activeToggleShortcut =
-    toggleShortcut && isValidToggleShortcut(toggleShortcut)
-      ? toggleShortcut
-      : hostDefaultShortcut
+  const activeToggleShortcut = useToggleShortcut()
 
   const triggerHiddenHere =
     !config.showTrigger || !triggerBreakpoints.includes(currentBreakpoint)

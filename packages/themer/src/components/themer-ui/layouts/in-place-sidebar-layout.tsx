@@ -33,6 +33,7 @@ import {
   ThemerMenuActions,
 } from "../../actions/themer-actions"
 import { ThemerSidebar } from "../../themer-sidebar"
+import { getOppositeSidebarSide } from "../../../config/settings"
 import { useSidebarSide } from "../../../hooks/use-themer-layout"
 import type { ThemerSidebarSide } from "../../../types"
 import { LayoutSwitcher } from "../layout-switcher"
@@ -94,7 +95,7 @@ function CollapsedRailActions({ side }: { side: ThemerSidebarSide }) {
   const { state } = useSidebar()
   if (state !== "collapsed") return null
   return (
-    <ThemerActionsMenu side={side === "right" ? "left" : "right"} align="start">
+    <ThemerActionsMenu side={getOppositeSidebarSide(side)} align="start">
       <ThemerHistoryMenuGroup />
       <DropdownMenuSeparator />
       <ThemerMenuActions />

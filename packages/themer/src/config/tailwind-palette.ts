@@ -318,7 +318,7 @@ const tailwindSpecialColors = {
 } as const
 
 /** The picker's list in display order: the special colours, then families. */
-export const tailwindPalette = {
+const tailwindPalette = {
   white: tailwindSpecialColors.white,
   black: tailwindSpecialColors.black,
   transparent: tailwindSpecialColors.transparent,

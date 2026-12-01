@@ -16,6 +16,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
+import { getOppositeSidebarSide } from "../config/settings"
 import type { ThemerSidebarSide } from "../types"
 import { CollapsedNavigation } from "./sidebar/collapsed-navigation"
 import { ExpandedContent } from "./sidebar/expanded-content"
@@ -52,7 +53,7 @@ export function ThemerSidebar({
   // The tooltip renders in a portal, outside the sidebar's `group`, so it is
   // shown from the sidebar state (as the stock SidebarMenuButton does).
   const { state } = useSidebar()
-  const popupSide = side === "right" ? "left" : "right"
+  const popupSide = getOppositeSidebarSide(side)
 
   return (
     <Sidebar side={side} collapsible="icon">

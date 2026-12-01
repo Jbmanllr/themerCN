@@ -43,8 +43,13 @@ import {
   generateThemeCode,
 } from "../../utils/theme-generator"
 import { getExtraColorKeys } from "../../config/extra-colors"
+import {
+  isColorFormat,
+  isPackageManager,
+  isTailwindVersion,
+} from "../../config/settings"
 import { useCopyFeedback } from "../../hooks/use-copy-feedback"
-import type { ColorFormat, PackageManager, TailwindVersion } from "../../types"
+import type { PackageManager, TailwindVersion } from "../../types"
 import { PACKAGE_MANAGERS } from "../../types/editor"
 
 interface CodePanelDialogProps {
@@ -201,9 +206,9 @@ export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
           <div className="mb-4 flex flex-none items-center gap-2">
             <Select
               value={tailwindVersion}
-              onValueChange={(value) =>
-                handleTailwindVersionChange(value as TailwindVersion)
-              }
+              onValueChange={(value) => {
+                if (isTailwindVersion(value)) handleTailwindVersionChange(value)
+              }}
             >
               <SelectTrigger
                 className="h-11 min-w-36 border-none bg-muted/50 px-4 text-base shadow-none"
@@ -221,7 +226,9 @@ export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
 
             <Select
               value={colorFormat}
-              onValueChange={(value) => setColorFormat(value as ColorFormat)}
+              onValueChange={(value) => {
+                if (isColorFormat(value)) setColorFormat(value)
+              }}
             >
               <SelectTrigger
                 className="h-11 min-w-24 border-none bg-muted/50 px-4 text-base shadow-none"
@@ -322,9 +329,9 @@ function RegistryCommandPanel({
         <Tabs
           aria-label="Package manager"
           value={packageManager}
-          onValueChange={(value) =>
-            onPackageManagerChange(value as PackageManager)
-          }
+          onValueChange={(value) => {
+            if (isPackageManager(value)) onPackageManagerChange(value)
+          }}
         >
           <TabsList variant="line">
             {PACKAGE_MANAGERS.map((item) => (

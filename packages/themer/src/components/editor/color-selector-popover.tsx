@@ -46,8 +46,8 @@ import {
   tailwindPaletteFamilies,
   type TailwindPaletteEntry,
 } from "../../config/tailwind-palette"
+import { isColorSelectorTab } from "../../config/settings"
 import { usePreferencesStore } from "../../stores/preferences-store"
-import { COLOR_SELECTOR_TABS, type ColorSelectorTab } from "../../types/editor"
 import { normalizeColorForCompare } from "../../utils/color-converter"
 import { useScrollBoundary } from "./scroll-boundary"
 
@@ -55,12 +55,6 @@ interface ColorSelectorPopoverProps {
   currentColor: string
   onChange: (color: string) => void
   disabled?: boolean
-}
-
-type ViewMode = ColorSelectorTab
-
-function isViewMode(value: unknown): value is ViewMode {
-  return COLOR_SELECTOR_TABS.some((tab) => tab === value)
 }
 
 type PaletteGroup = {
@@ -174,7 +168,7 @@ function ColorSelectorPanel({
     <Tabs
       value={viewMode}
       onValueChange={(value) => {
-        if (isViewMode(value)) setViewMode(value)
+        if (isColorSelectorTab(value)) setViewMode(value)
       }}
       className="max-h-(--available-height) min-h-0 gap-0"
       style={{ maxHeight: "var(--available-height)", width: "100%" }}

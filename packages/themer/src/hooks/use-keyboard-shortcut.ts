@@ -2,30 +2,18 @@
 
 // Global keyboard shortcuts for the editor (the toggle, undo, redo; the
 // preview area registers its inspector shortcut through the same hook).
-// Pure parsing/matching/formatting live in utils/shortcuts.ts (ADR 0003) and
-// are re-exported here for hook/component callers.
+// Pure parsing, matching, formatting, and resolution live in utils/shortcuts.ts.
 
 import { useEffect, useEffectEvent } from "react"
 import { SHORTCUTS } from "../config/constants"
 import {
   detectMac,
-  formatShortcut,
   matchesShortcut,
   parseShortcut,
   shortcutSignature,
   type KeyModifier,
   type ParsedShortcut,
-  type ShortcutKeyEvent,
 } from "../utils/shortcuts"
-
-export {
-  formatShortcut,
-  matchesShortcut,
-  parseShortcut,
-  shortcutSignature,
-  type ParsedShortcut,
-  type ShortcutKeyEvent,
-}
 
 // Hoisted constant to avoid recreation on each render
 const EMPTY_MODIFIERS: KeyModifier[] = []
@@ -48,7 +36,10 @@ export function useKeyboardShortcut({
   callback,
   enabled = true,
 }: ShortcutOptions): void {
-  const signature = shortcutSignature(key, modifiers)
+  const normalizedKey = key.trim().toLowerCase()
+  const signature = normalizedKey
+    ? shortcutSignature(normalizedKey, modifiers)
+    : ""
 
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
     event.preventDefault()
@@ -56,9 +47,15 @@ export function useKeyboardShortcut({
   })
 
   useEffect(() => {
-    // The signature only holds known modifier names, so it parses back.
-    const shortcut = parseShortcut(signature)
-    if (!enabled || !shortcut) return undefined
+    if (!enabled || !signature) return undefined
+
+    const parts = signature.split("+")
+    const shortcutKey = parts.pop() ?? ""
+    if (!shortcutKey) return undefined
+    const shortcut: ParsedShortcut = {
+      key: shortcutKey,
+      modifiers: parts as KeyModifier[],
+    }
 
     const isMac = detectMac()
     const handleKeyDown = (event: KeyboardEvent) => {

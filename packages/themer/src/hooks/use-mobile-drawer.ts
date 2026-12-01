@@ -4,19 +4,14 @@
 // Separate from hooks/use-is-mobile.ts, which stays fixed for the built-in
 // Dashboard Preview examples.
 
-import { useCallback, useMemo, useSyncExternalStore } from "react"
+import { useCallback, useSyncExternalStore } from "react"
 import {
+  BREAKPOINT_MIN_QUERIES,
   getEffectiveMobileBreakpointPx,
   resolveMobileBreakpoint,
-  resolveTriggerBreakpoints,
-  resolveTriggerCorner,
 } from "../config/settings"
 import { usePreferencesStore } from "../stores/preferences-store"
-import type {
-  ThemerBreakpoint,
-  ThemerMobileBreakpoint,
-  ThemerTriggerCorner,
-} from "../types"
+import type { ThemerBreakpoint, ThemerMobileBreakpoint } from "../types"
 import { useThemerContext } from "./use-themer-context"
 import { useThemerLayout } from "./use-themer-layout"
 
@@ -68,31 +63,6 @@ export function useIsMobileDrawer(): boolean {
 
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 }
-
-/** Resolved floating trigger breakpoint slices (user over Host over all 6). */
-export function useTriggerBreakpoints(): ThemerBreakpoint[] {
-  const { config } = useThemerContext()
-  const userChoice = usePreferencesStore((state) => state.triggerBreakpoints)
-  return useMemo(
-    () => resolveTriggerBreakpoints(userChoice, config.triggerBreakpoints),
-    [userChoice, config.triggerBreakpoints]
-  )
-}
-
-/** Resolved floating trigger corner (user over Host over `"bottom-right"`). */
-export function useTriggerCorner(): ThemerTriggerCorner {
-  const { config } = useThemerContext()
-  const userChoice = usePreferencesStore((state) => state.triggerCorner)
-  return resolveTriggerCorner(userChoice, config.triggerCorner)
-}
-
-const BREAKPOINT_MIN_QUERIES: readonly [ThemerBreakpoint, string][] = [
-  ["2xl", "(min-width: 1536px)"],
-  ["xl", "(min-width: 1280px)"],
-  ["lg", "(min-width: 1024px)"],
-  ["md", "(min-width: 768px)"],
-  ["sm", "(min-width: 640px)"],
-]
 
 function subscribeBreakpoint(onStoreChange: () => void) {
   const lists = BREAKPOINT_MIN_QUERIES.map(([, query]) =>

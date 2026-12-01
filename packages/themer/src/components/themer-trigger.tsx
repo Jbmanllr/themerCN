@@ -13,15 +13,15 @@ import { usePreferencesStore } from "../stores/preferences-store"
 import { useThemerUIStore } from "../stores/themer-ui-store"
 import { useThemerContext } from "../hooks/use-themer-context"
 import {
+  useToggleShortcut,
   useTriggerBreakpoints,
   useTriggerCorner,
-} from "../hooks/use-mobile-drawer"
-import { SHORTCUTS, Z_INDEX } from "../config/constants"
+} from "../hooks/use-themer-settings"
+import { Z_INDEX } from "../config/constants"
 import {
   TRIGGER_CORNER_CLASSES,
   getTriggerVisibilityClasses,
 } from "../config/settings"
-import { isValidToggleShortcut } from "../utils/shortcuts"
 import { ActionButton } from "./ui/action-button"
 
 /**
@@ -36,20 +36,13 @@ export function ThemerTrigger() {
   const shortcutsEnabled = usePreferencesStore(
     (state) => state.shortcutsEnabled
   )
-  const userToggleShortcut = usePreferencesStore(
-    (state) => state.toggleShortcut
-  )
+  const activeShortcut = useToggleShortcut()
   const triggerBreakpoints = useTriggerBreakpoints()
   const triggerCorner = useTriggerCorner()
 
   if (!config.showTrigger || isOpen || triggerBreakpoints.length === 0) {
     return null
   }
-
-  const activeShortcut =
-    userToggleShortcut && isValidToggleShortcut(userToggleShortcut)
-      ? userToggleShortcut
-      : (config.shortcut ?? SHORTCUTS.toggle)
 
   return (
     <ActionButton

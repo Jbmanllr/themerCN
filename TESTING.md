@@ -20,7 +20,7 @@ Rules for every tier:
 - Vitest runs at most two at a time per clone, each on at most half the cores (`maxWorkers: "50%"`). Every Vitest config's global setup, [`tests/test-slot.ts`](tests/test-slot.ts), waits for one of the clone's two test slots (`test-slots/<n>` in git's common directory, shared by all its worktrees) before its workers start, so a `vitest run` typed by hand queues like a Turbo task. A run that waits over 15 minutes fails without running; a slot whose holder has exited is taken over. CI and watch mode skip the slots.
 - Run at most one heavy suite (a build, Playwright, the Docker visual run: `pnpm e2e:visual`, `pnpm e2e:update-snapshots`) per host at a time: run it through `scripts/heavy-slot.sh`, which waits for the clone's one slot, shared by all its worktrees.
 
-A Stop hook (`.claude/hooks/stop-t1.sh`, wired in `.claude/settings.json` on `Stop` and `SubagentStop`) runs T1's format check, Turbo command (in the heavy slot), floor guard and register check when you or a subagent end a turn with changes against your base, and blocks the turn, with the failing check's own output, while any of them fails. That run is T1's: don't run them by hand first. A tree that passed against the same base is not checked again. It reads the base from `TURBO_SCM_BASE`, else `main`, else `origin/main`; set `TURBO_SCM_BASE` to your integration branch, or it checks everything the integration branch changed. If you stop again with nothing changed (neither the tree nor the commits: a `Quality-change` trailer counts as a change), it lets the turn end but warns that T1 is still red: the work is not done. It never runs e2e or visual, so the smoke step of T1 stays yours.
+In Claude Code, a Stop hook (`.claude/hooks/stop-t1.sh`, wired in `.claude/settings.json` on `Stop` and `SubagentStop`) runs T1's format check, Turbo command (in the heavy slot), floor guard and register check automatically when you or a subagent end a turn with changes against your base, and blocks the turn, with the failing check's own output, while any of them fails. That run is T1's in Claude Code: don't run them by hand first there (other agents run the T1 checks explicitly). A tree that passed against the same base is not checked again. It reads the base from `TURBO_SCM_BASE`, else `main`, else `origin/main`; set `TURBO_SCM_BASE` to your integration branch, or it checks everything the integration branch changed. If you stop again with nothing changed (neither the tree nor the commits: a `Quality-change` trailer counts as a change), it lets the turn end but warns that T1 is still red: the work is not done. It never runs e2e or visual, so the smoke step of T1 stays yours.
 
 ## Quality register
 
@@ -55,7 +55,7 @@ First measured on 2026-11-06 (spec #119) on one machine: an Apple M3 Max under m
 | Dimension        | Rule    | Direction     | Checked by                 | Runs at          |
 | ---------------- | ------- | ------------- | -------------------------- | ---------------- |
 | Type errors      | 0       | must not grow | `pnpm turbo run typecheck` | implementer done |
-| project coverage | 76.76 % | must not fall | `pnpm coverage`            | merge gate       |
+| project coverage | 81.26 % | must not fall | `pnpm coverage`            | merge gate       |
 
 **Store action** (per `set`)
 

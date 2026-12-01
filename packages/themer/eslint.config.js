@@ -2,6 +2,58 @@ import { importLayers } from "@workspace/eslint-config/base"
 import { config } from "@workspace/eslint-config/react-internal"
 import globals from "globals"
 
+const NO_MODULE_SUBSCRIBE_MESSAGE =
+  'No module-level .subscribe() calls: package declares "sideEffects": false and stores must not subscribe at import time (ARCHITECTURE.md).'
+
+const noModuleSubscribe = [
+  {
+    selector:
+      'Program > ExpressionStatement CallExpression[callee.property.name="subscribe"]',
+    message: NO_MODULE_SUBSCRIBE_MESSAGE,
+  },
+  {
+    selector:
+      'Program > VariableDeclaration > VariableDeclarator > CallExpression[callee.property.name="subscribe"]',
+    message: NO_MODULE_SUBSCRIBE_MESSAGE,
+  },
+  {
+    selector:
+      'Program > ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > CallExpression[callee.property.name="subscribe"]',
+    message: NO_MODULE_SUBSCRIBE_MESSAGE,
+  },
+]
+
+const WIDGET_ROLE_PATTERN =
+  "/^(radiogroup|radio|tablist|tab|tabpanel|listbox|option|toolbar|menu|menubar|menuitem|dialog|alertdialog|tooltip|switch|slider|checkbox|spinbutton)$/"
+
+const HAND_ROLLED_ROLE_MESSAGE =
+  "Avoid hand-rolled ARIA widget roles; use the matching @workspace/ui primitive (RadioGroup, ToggleGroup, Tabs, Select, DropdownMenu, Dialog, etc.)."
+
+const DIALOG_MAX_W_PATTERN =
+  "/(?:^|\\s)max-w-(?!(?:none|full|screen|\\[\\S*(?:calc|vw|%|min\\()))/"
+
+const DIALOG_MAX_W_MESSAGE =
+  "Prefix max-w-* on DialogContent/AlertDialogContent with a breakpoint (e.g. sm:max-w-lg) so it does not override the stock mobile max-w-[calc(100%-2rem)] limit."
+
+const shadcnGuardrails = [
+  {
+    selector: `JSXAttribute[name.name="role"][value.type="Literal"][value.value=${WIDGET_ROLE_PATTERN}]`,
+    message: HAND_ROLLED_ROLE_MESSAGE,
+  },
+  {
+    selector: `JSXAttribute[name.name="role"][value.type="JSXExpressionContainer"][value.expression.type="Literal"][value.expression.value=${WIDGET_ROLE_PATTERN}]`,
+    message: HAND_ROLLED_ROLE_MESSAGE,
+  },
+  {
+    selector: `JSXOpeningElement[name.name=/^(DialogContent|AlertDialogContent)$/] > JSXAttribute[name.name="className"] Literal[value=${DIALOG_MAX_W_PATTERN}]`,
+    message: DIALOG_MAX_W_MESSAGE,
+  },
+  {
+    selector: `JSXOpeningElement[name.name=/^(DialogContent|AlertDialogContent)$/] > JSXAttribute[name.name="className"] TemplateElement[value.raw=${DIALOG_MAX_W_PATTERN}]`,
+    message: DIALOG_MAX_W_MESSAGE,
+  },
+]
+
 /** @type {import("eslint").Linter.Config} */
 export default [
   ...config,
@@ -22,6 +74,31 @@ export default [
       next: ["api", "config", "hooks", "head-script"],
     },
   }),
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}", "**/*.test-helper.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": ["error", ...noModuleSubscribe],
+    },
+  },
+  {
+    // Mechanical shadcn-guardrails checks on Themer UI components (vendored
+    // preview examples are exempt). Includes noModuleSubscribe so flat config
+    // rule replacement does not drop it on non-example TSX files.
+    files: ["src/**/*.tsx"],
+    ignores: [
+      "**/*.test.tsx",
+      "**/*.test-helper.tsx",
+      "src/components/preview/examples/**",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...noModuleSubscribe,
+        ...shadcnGuardrails,
+      ],
+    },
+  },
   {
     // Build, packaging and release scripts run in Node.
     files: ["scripts/**/*.mjs"],

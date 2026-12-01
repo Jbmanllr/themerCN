@@ -190,25 +190,110 @@ describe("the Themer's CSS", () => {
   })
 })
 
+const here = dirname(fileURLToPath(import.meta.url))
+const themerSrc = join(here, "..")
+const uiSrc = join(here, "../../../ui/src")
+
+const sourceFiles = (dir: string, { includeGenerated = true } = {}): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const file = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      if (!includeGenerated && entry.name === "generated") return []
+      return sourceFiles(file, { includeGenerated })
+    }
+    return /\.tsx?$/.test(entry.name) && !/\.test\.|test-helper/.test(file)
+      ? [file]
+      : []
+  })
+
+const SEMANTIC_COLOR_ROOTS = [
+  "background",
+  "foreground",
+  "card",
+  "popover",
+  "primary",
+  "secondary",
+  "muted",
+  "accent",
+  "destructive",
+  "border",
+  "input",
+  "ring",
+  "chart",
+  "sidebar",
+]
+
+const SEMANTIC_COLOR_UTILITY = new RegExp(
+  `(?<![-\\w])(?:text|bg|border(?:-[trblsexy])?|ring(?:-offset)?|outline|fill|stroke|divide|decoration|caret|placeholder)-((?:${SEMANTIC_COLOR_ROOTS.join("|")})(?:-[a-z0-9]+)*)(?![\\w-])`,
+  "g"
+)
+
+function stripComments(source: string): string {
+  return source
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/.*$/gm, "$1")
+}
+
+function findUndefinedSemanticColorUtilities(
+  source: string,
+  declaredColors: ReadonlySet<string>
+): string[] {
+  const unknown: string[] = []
+  for (const match of stripComments(source).matchAll(SEMANTIC_COLOR_UTILITY)) {
+    const token = match[1]
+    if (token && !declaredColors.has(token)) unknown.push(match[0])
+  }
+  return unknown
+}
+
+// Tailwind v4 silently drops utilities whose `--color-*` token is not declared
+// in `@theme inline` (e.g. shadcn v3's `text-destructive-foreground`).
+describe("semantic Tailwind colour tokens in themer.css", () => {
+  const css = readFileSync(join(here, "themer.css"), "utf8")
+  const declaredColors = new Set(
+    Array.from(
+      css.matchAll(/--color-([a-z0-9-]+)\s*:/g),
+      ([, token = ""]) => token
+    )
+  )
+
+  it("flags undefined semantic colour utilities such as text-destructive-foreground", () => {
+    expect(declaredColors.has("destructive")).toBe(true)
+    expect(
+      findUndefinedSemanticColorUtilities(
+        'className="bg-primary text-muted-foreground border-t-2 outline-none ring-offset-background text-destructive-foreground hover:bg-destructive-foreground/80 border-t-card-ghost"',
+        declaredColors
+      )
+    ).toEqual([
+      "text-destructive-foreground",
+      "bg-destructive-foreground",
+      "border-t-card-ghost",
+    ])
+  })
+
+  it("declares every semantic colour utility used in packages/themer/src", () => {
+    const missing: string[] = []
+    for (const file of sourceFiles(themerSrc, { includeGenerated: false })) {
+      const content = readFileSync(file, "utf8")
+      for (const utilityName of findUndefinedSemanticColorUtilities(
+        content,
+        declaredColors
+      )) {
+        missing.push(`${file.slice(themerSrc.length + 1)}: ${utilityName}`)
+      }
+    }
+
+    expect(missing).toEqual([])
+  })
+})
+
 // themer.css scans the UI package for class names, minus the components the
 // Themer never renders (their classes would ship in every Host page). The
 // exclusions must be exactly the components no Themer module reaches: one too
 // many and a rendered component loses its styles; one too few and dead CSS
 // ships again.
 describe("the UI components themer.css leaves out", () => {
-  const here = dirname(fileURLToPath(import.meta.url))
-  const themerSrc = join(here, "..")
-  const uiSrc = join(here, "../../../ui/src")
-
-  const sourceFiles = (dir: string): string[] =>
-    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-      const file = join(dir, entry.name)
-      if (entry.isDirectory()) return sourceFiles(file)
-      return /\.tsx?$/.test(entry.name) && !/\.test\.|test-helper/.test(file)
-        ? [file]
-        : []
-    })
-
   /** The UI package file an import names, if it names one. */
   function uiFile(from: string, specifier: string): string | undefined {
     const base = specifier.startsWith("@workspace/ui/")

@@ -455,3 +455,158 @@ describe("Floating trigger visibility and corner placement (#191)", () => {
     }
   })
 })
+
+describe("Sidebar docking and Toolbar anchoring (#192)", () => {
+  it("docks Workspace sidebar right after SidebarInset with side=right and follows Host/user precedence", async () => {
+    await mount({ layout: "workspace", sidebarSide: "right" })
+    await open()
+
+    const provider = query('[data-slot="sidebar-wrapper"]')
+    const children = [...(provider?.children ?? [])]
+    const insetIndex = children.findIndex((el) =>
+      el.matches('[data-slot="sidebar-inset"]')
+    )
+    const sidebarIndex = children.findIndex((el) =>
+      el.matches('[data-slot="sidebar"]')
+    )
+    expect(insetIndex).toBeGreaterThanOrEqual(0)
+    expect(sidebarIndex).toBeGreaterThan(insetIndex)
+    expect(children[sidebarIndex]?.getAttribute("data-side")).toBe("right")
+
+    // Switch back to Left in Settings -> user override wins over Host prop.
+    await click(query('[data-testid="themer-settings-trigger"]'))
+    await click(query('[data-testid="themer-settings-sidebar-side-left"]'))
+    expect(usePreferencesStore.getState().sidebarSide).toBe("left")
+
+    const nextChildren = [
+      ...(query('[data-slot="sidebar-wrapper"]')?.children ?? []),
+    ]
+    expect(
+      nextChildren.findIndex((el) => el.matches('[data-slot="sidebar"]'))
+    ).toBeLessThan(
+      nextChildren.findIndex((el) => el.matches('[data-slot="sidebar-inset"]'))
+    )
+  })
+
+  it("anchors Overlay right-0 and flips collapsed rail popups and menu to side=left", async () => {
+    localStorage.setItem(
+      `${namespace}:preferences`,
+      JSON.stringify({
+        state: { sidebarCollapsed: true },
+        version: PREFERENCES_VERSION,
+      })
+    )
+    await mount({ layout: "overlay", sidebarSide: "right" })
+    await open()
+
+    const ui = query<HTMLElement>('[data-testid="themer-ui"]')
+    expect(ui?.className).toContain("right-0")
+    expect(ui?.className).not.toContain("left-0")
+    expect(query('[data-slot="sidebar"]')?.getAttribute("data-side")).toBe(
+      "right"
+    )
+
+    // Collapsed rail panel popover opens on left side.
+    await click(query('[data-slot="sidebar"] button[aria-label="Colors"]'))
+    const panelPopover = query('[data-testid="themer-rail-panel-colors"]')
+    expect(panelPopover?.getAttribute("data-side")).toBe("left")
+
+    // Collapsed rail overflow menu opens on left side.
+    await click(query('[data-testid="themer-ui"] button[aria-label="More actions"]'))
+    const menuContent = query('[data-slot="dropdown-menu-content"]')
+    expect(menuContent?.getAttribute("data-side")).toBe("left")
+  })
+
+  it("applies physical margin-right and --themer-inset-right for right-docked Push and restores Host inline styles cleanly", async () => {
+    document.documentElement.style.setProperty("margin-right", "12px", "important")
+    document.documentElement.style.setProperty("margin-left", "6px", "important")
+
+    await mount({ layout: "push", sidebarSide: "right" })
+    await open()
+
+    expect(document.documentElement.style.getPropertyValue("margin-right")).toBe(
+      "20rem"
+    )
+    expect(
+      document.documentElement.style.getPropertyValue("--themer-inset-right")
+    ).toBe("20rem")
+    expect(document.documentElement.style.getPropertyValue("margin-left")).toBe(
+      "6px"
+    )
+    expect(
+      document.documentElement.style.getPropertyValue("--themer-inset-left")
+    ).toBe("")
+
+    // Toggle to Left via Settings -> restores margin-right & removes --themer-inset-right, applies margin-left & --themer-inset-left.
+    await click(query('[data-testid="themer-settings-trigger"]'))
+    await click(query('[data-testid="themer-settings-sidebar-side-left"]'))
+
+    expect(document.documentElement.style.getPropertyValue("margin-right")).toBe(
+      "12px"
+    )
+    expect(
+      document.documentElement.style.getPropertyPriority("margin-right")
+    ).toBe("important")
+    expect(
+      document.documentElement.style.getPropertyValue("--themer-inset-right")
+    ).toBe("")
+    expect(document.documentElement.style.getPropertyValue("margin-left")).toBe(
+      "20rem"
+    )
+    expect(
+      document.documentElement.style.getPropertyValue("--themer-inset-left")
+    ).toBe("20rem")
+
+    // Close Themer -> restores margin-left priority and removes --themer-inset-left.
+    await act(async () => useThemerUIStore.getState().close())
+    expect(document.documentElement.style.getPropertyValue("margin-left")).toBe(
+      "6px"
+    )
+    expect(
+      document.documentElement.style.getPropertyPriority("margin-left")
+    ).toBe("important")
+    expect(
+      document.documentElement.style.getPropertyValue("--themer-inset-left")
+    ).toBe("")
+  })
+
+  it("anchors Toolbar at bottom-3 and opens panel popovers, Preset picker, and overflow menu upward (side=top)", async () => {
+    await mount({ layout: "toolbar", toolbarPosition: "bottom" })
+    await open()
+
+    const bar = query<HTMLElement>(
+      '[role="region"][aria-label="Themer toolbar"]'
+    )
+    expect(bar?.className).toContain("bottom-3")
+    expect(bar?.className).not.toContain("top-3")
+
+    // Panel popover opens upward.
+    await click(bar?.querySelector('button[aria-label="Colors"]'))
+    expect(
+      query('[data-testid="themer-toolbar-panel-colors"]')?.getAttribute(
+        "data-side"
+      )
+    ).toBe("top")
+
+    // Preset picker opens upward.
+    await click(bar?.querySelector('[data-testid="themer-preset-trigger"]'))
+    expect(
+      query('[data-slot="popover-content"]')?.getAttribute("data-side")
+    ).toBe("top")
+
+    // More actions menu opens upward.
+    await click(bar?.querySelector('button[aria-label="More actions"]'))
+    expect(
+      query('[data-slot="dropdown-menu-content"]')?.getAttribute("data-side")
+    ).toBe("top")
+
+    // Switch back to Top via Settings.
+    await click(findMenuItem("Settings"))
+    await click(query('[data-testid="themer-settings-toolbar-position-top"]'))
+    expect(usePreferencesStore.getState().toolbarPosition).toBe("top")
+    const updatedBar = query<HTMLElement>(
+      '[role="region"][aria-label="Themer toolbar"]'
+    )
+    expect(updatedBar?.className).toContain("top-3")
+  })
+})

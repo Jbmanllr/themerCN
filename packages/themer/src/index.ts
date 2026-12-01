@@ -16,5 +16,7 @@ export type {
   ThemerMobileBreakpoint,
   ThemerPreviewTab,
   ThemerProps,
+  ThemerSidebarSide,
+  ThemerToolbarPosition,
   ThemerTriggerCorner,
 } from "./types"

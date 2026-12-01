@@ -23,6 +23,8 @@
 import {
   isThemerBreakpointList,
   isThemerMobileBreakpoint,
+  isThemerSidebarSide,
+  isThemerToolbarPosition,
   isThemerTriggerCorner,
   normalizeTriggerBreakpoints,
 } from "../config/settings"
@@ -38,6 +40,8 @@ import type {
   ThemerBreakpoint,
   ThemerLayout,
   ThemerMobileBreakpoint,
+  ThemerSidebarSide,
+  ThemerToolbarPosition,
   ThemerTriggerCorner,
 } from "../types"
 import { COLOR_SELECTOR_TABS, PACKAGE_MANAGERS } from "../types/editor"
@@ -139,6 +143,16 @@ const isTriggerCornerPreference = (
 ): value is ThemerTriggerCorner | null =>
   value === null || isThemerTriggerCorner(value)
 
+const isSidebarSidePreference = (
+  value: unknown
+): value is ThemerSidebarSide | null =>
+  value === null || isThemerSidebarSide(value)
+
+const isToolbarPositionPreference = (
+  value: unknown
+): value is ThemerToolbarPosition | null =>
+  value === null || isThemerToolbarPosition(value)
+
 function restoreTriggerBreakpoints(
   value: unknown,
   fallback: ThemerBreakpoint[] | null
@@ -214,6 +228,16 @@ export function restorePreferences(
       entry.triggerCorner,
       isTriggerCornerPreference,
       defaults.triggerCorner
+    ),
+    sidebarSide: restored(
+      entry.sidebarSide,
+      isSidebarSidePreference,
+      defaults.sidebarSide
+    ),
+    toolbarPosition: restored(
+      entry.toolbarPosition,
+      isToolbarPositionPreference,
+      defaults.toolbarPosition
     ),
     themeOverrideEnabled: restored(
       entry.themeOverrideEnabled,

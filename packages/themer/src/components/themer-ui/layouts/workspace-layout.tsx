@@ -8,6 +8,7 @@
 // `transform` or `contain`): popups position against the viewport.
 
 import { SidebarInset } from "@workspace/ui/components/sidebar"
+import { useSidebarSide } from "../../../hooks/use-themer-layout"
 import { useThemerUIStore } from "../../../stores/themer-ui-store"
 import { ThemerSidebar } from "../../themer-sidebar"
 import { ThemerHeader } from "../themer-header"
@@ -23,21 +24,27 @@ import type { ThemerLayoutProps } from "./types"
  */
 export function WorkspaceLayout({ onClose, zIndex }: ThemerLayoutProps) {
   const isFullscreen = useThemerUIStore((state) => state.fullscreenPreview)
+  const sidebarSide = useSidebarSide()
+  const sidebar = !isFullscreen ? (
+    <ThemerSidebar onClose={onClose} side={sidebarSide} />
+  ) : null
 
   return (
     <div
       data-themer-ui
       data-themer-layout="workspace"
+      data-sidebar-side={sidebarSide}
       data-testid="themer-ui"
       className="fixed inset-0 bg-background"
       style={{ zIndex }}
     >
       <ThemerSidebarProvider>
-        {!isFullscreen && <ThemerSidebar onClose={onClose} />}
+        {sidebarSide === "left" ? sidebar : null}
         <SidebarInset className="flex flex-col">
           {!isFullscreen && <ThemerHeader onClose={onClose} />}
           <PreviewPanel />
         </SidebarInset>
+        {sidebarSide === "right" ? sidebar : null}
       </ThemerSidebarProvider>
     </div>
   )

@@ -170,6 +170,8 @@ describe("stored preferences", () => {
         mobileBreakpoint: "giant",
         triggerBreakpoints: ["xs", "nope"],
         triggerCorner: "center",
+        sidebarSide: "up",
+        toolbarPosition: "middle",
         themeOverrideEnabled: "no",
         colorSelectorTab: 3,
         removedPreference: 1,
@@ -187,6 +189,8 @@ describe("stored preferences", () => {
     expect(state.mobileBreakpoint).toBeNull()
     expect(state.triggerBreakpoints).toBeNull()
     expect(state.triggerCorner).toBeNull()
+    expect(state.sidebarSide).toBeNull()
+    expect(state.toolbarPosition).toBeNull()
     expect(state.themeOverrideEnabled).toBe(true)
     expect(state.colorSelectorTab).toBe(defaults.colorSelectorTab)
     expect(Object.keys(state)).toEqual(Object.keys(defaults))

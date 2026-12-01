@@ -33,6 +33,8 @@ import {
   ThemerMenuActions,
 } from "../../actions/themer-actions"
 import { ThemerSidebar } from "../../themer-sidebar"
+import { useSidebarSide } from "../../../hooks/use-themer-layout"
+import type { ThemerSidebarSide } from "../../../types"
 import { LayoutSwitcher } from "../layout-switcher"
 import { PageInspector, PageInspectorToggle } from "../page-inspector"
 import { ThemerSidebarProvider } from "../themer-sidebar-provider"
@@ -43,24 +45,32 @@ export function InPlaceSidebarLayout({
   onClose,
   zIndex,
 }: ThemerLayoutProps & { layout: "overlay" | "push" }) {
+  const sidebarSide = useSidebarSide()
+
   return (
     <div
       data-themer-ui
       data-themer-layout={layout}
+      data-sidebar-side={sidebarSide}
       data-testid="themer-ui"
-      className="fixed inset-y-0 left-0"
+      className={
+        sidebarSide === "right"
+          ? "fixed inset-y-0 right-0"
+          : "fixed inset-y-0 left-0"
+      }
       style={{ zIndex }}
     >
       <PageInspector />
       <ThemerSidebarProvider className="min-h-0 w-auto">
         <ThemerSidebar
+          side={sidebarSide}
           onClose={onClose}
           headerActions={
             <>
               <SidebarTrigger />
               <PageInspectorToggle />
               <LayoutSwitcher />
-              <CollapsedRailActions />
+              <CollapsedRailActions side={sidebarSide} />
             </>
           }
           footer={
@@ -76,13 +86,13 @@ export function InPlaceSidebarLayout({
 
 /**
  * The footer's actions as a menu, only on the collapsed rail (the footer is
- * hidden there); it opens beside the rail.
+ * hidden there); it opens inward beside the rail.
  */
-function CollapsedRailActions() {
+function CollapsedRailActions({ side }: { side: ThemerSidebarSide }) {
   const { state } = useSidebar()
   if (state !== "collapsed") return null
   return (
-    <ThemerActionsMenu side="right" align="start">
+    <ThemerActionsMenu side={side === "right" ? "left" : "right"} align="start">
       <ThemerHistoryMenuGroup />
       <DropdownMenuSeparator />
       <ThemerMenuActions />

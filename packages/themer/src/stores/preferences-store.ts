@@ -62,6 +62,8 @@ export const usePreferencesStore = create<PreferencesStore>()(
       mobileBreakpoint: null,
       triggerBreakpoints: null,
       triggerCorner: null,
+      sidebarSide: null,
+      toolbarPosition: null,
       themeOverrideEnabled: true,
       sidebarColorSync: false,
       colorSelectorTab: "list",
@@ -88,6 +90,8 @@ export const usePreferencesStore = create<PreferencesStore>()(
           triggerBreakpoints: normalizeTriggerBreakpoints(triggerBreakpoints),
         }),
       setTriggerCorner: (triggerCorner) => set({ triggerCorner }),
+      setSidebarSide: (sidebarSide) => set({ sidebarSide }),
+      setToolbarPosition: (toolbarPosition) => set({ toolbarPosition }),
       setThemeOverrideEnabled: (enabled) =>
         set({ themeOverrideEnabled: enabled }),
       setColorSelectorTab: (tab) => set({ colorSelectorTab: tab }),

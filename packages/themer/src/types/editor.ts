@@ -91,6 +91,18 @@ export const THEMER_TRIGGER_CORNERS = [
 /** Physical corner position of the floating trigger (`ThemerProps.triggerCorner`). */
 export type ThemerTriggerCorner = (typeof THEMER_TRIGGER_CORNERS)[number]
 
+/** Physical docking sides for sidebar Themer layouts (`ThemerProps.sidebarSide`). */
+export const THEMER_SIDEBAR_SIDES = ["left", "right"] as const
+
+/** Physical side where sidebar Themer layouts dock (`ThemerProps.sidebarSide`). */
+export type ThemerSidebarSide = (typeof THEMER_SIDEBAR_SIDES)[number]
+
+/** Viewport edges where Toolbar can anchor (`ThemerProps.toolbarPosition`). */
+export const THEMER_TOOLBAR_POSITIONS = ["top", "bottom"] as const
+
+/** Viewport edge where the Toolbar layout anchors (`ThemerProps.toolbarPosition`). */
+export type ThemerToolbarPosition = (typeof THEMER_TOOLBAR_POSITIONS)[number]
+
 /**
  * The package managers the Code dialog writes commands for, in menu order:
  * the one list its union, the menu and the stored preference's check share.
@@ -313,6 +325,16 @@ export interface PreferencesState {
    */
   triggerCorner: ThemerTriggerCorner | null
   /**
+   * Physical docking edge for sidebar Themer layouts (`"left"` or `"right"`);
+   * null follows the Host's `sidebarSide` prop (else `"left"`).
+   */
+  sidebarSide: ThemerSidebarSide | null
+  /**
+   * Viewport edge for the Toolbar layout (`"top"` or `"bottom"`); null follows
+   * the Host's `toolbarPosition` prop (else `"top"`).
+   */
+  toolbarPosition: ThemerToolbarPosition | null
+  /**
    * Whether the editor theme overrides the host application's production
    * theme. Off: nothing is applied to the page, and utils/theme-script.ts
    * skips its pre-hydration apply.
@@ -344,6 +366,8 @@ export interface PreferencesActions {
   setMobileBreakpoint: (breakpoint: ThemerMobileBreakpoint) => void
   setTriggerBreakpoints: (breakpoints: ThemerBreakpoint[]) => void
   setTriggerCorner: (corner: ThemerTriggerCorner) => void
+  setSidebarSide: (side: ThemerSidebarSide) => void
+  setToolbarPosition: (position: ThemerToolbarPosition) => void
   setThemeOverrideEnabled: (enabled: boolean) => void
   setColorSelectorTab: (tab: PreferencesState["colorSelectorTab"]) => void
   setSectionOpen: (id: string, open: boolean) => void

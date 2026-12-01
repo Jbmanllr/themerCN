@@ -63,7 +63,9 @@ import {
 import { useThemerContext } from "../../hooks/use-themer-context"
 import {
   useSetThemerLayout,
+  useSidebarSide,
   useThemerLayout,
+  useToolbarPosition,
 } from "../../hooks/use-themer-layout"
 import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
@@ -183,8 +185,14 @@ function LayoutDisplayTab() {
   const layout = useThemerLayout()
   const setLayout = useSetThemerLayout()
   const mobileBreakpoint = useMobileBreakpoint()
+  const sidebarSide = useSidebarSide()
+  const toolbarPosition = useToolbarPosition()
   const setMobileBreakpoint = usePreferencesStore(
     (state) => state.setMobileBreakpoint
+  )
+  const setSidebarSide = usePreferencesStore((state) => state.setSidebarSide)
+  const setToolbarPosition = usePreferencesStore(
+    (state) => state.setToolbarPosition
   )
   const themeOverrideEnabled = usePreferencesStore(
     (state) => state.themeOverrideEnabled
@@ -280,6 +288,74 @@ function LayoutDisplayTab() {
           </Alert>
         ) : null}
       </div>
+
+      <SettingsRow
+        title="Sidebar side"
+        description="Edge where Workspace, Overlay, and Push dock their sidebar."
+      >
+        <div
+          role="radiogroup"
+          aria-label="Sidebar side"
+          className="inline-flex gap-1"
+        >
+          {(
+            [
+              ["left", "Left"],
+              ["right", "Right"],
+            ] as const
+          ).map(([value, label]) => {
+            const selected = sidebarSide === value
+            return (
+              <Button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                variant={selected ? "secondary" : "outline"}
+                size="sm"
+                data-testid={`themer-settings-sidebar-side-${value}`}
+                onClick={() => setSidebarSide(value)}
+              >
+                {label}
+              </Button>
+            )
+          })}
+        </div>
+      </SettingsRow>
+
+      <SettingsRow
+        title="Toolbar position"
+        description="Edge where the floating Toolbar anchors on screen."
+      >
+        <div
+          role="radiogroup"
+          aria-label="Toolbar position"
+          className="inline-flex gap-1"
+        >
+          {(
+            [
+              ["top", "Top"],
+              ["bottom", "Bottom"],
+            ] as const
+          ).map(([value, label]) => {
+            const selected = toolbarPosition === value
+            return (
+              <Button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                variant={selected ? "secondary" : "outline"}
+                size="sm"
+                data-testid={`themer-settings-toolbar-position-${value}`}
+                onClick={() => setToolbarPosition(value)}
+              >
+                {label}
+              </Button>
+            )
+          })}
+        </div>
+      </SettingsRow>
 
       <SettingsRow
         title="Theme override"

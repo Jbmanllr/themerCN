@@ -38,6 +38,8 @@ export type {
   ThemerMobileBreakpoint,
   ThemerBreakpoint,
   ThemerTriggerCorner,
+  ThemerSidebarSide,
+  ThemerToolbarPosition,
 } from "./editor"
 
 import type { ComponentType, ReactNode } from "react"
@@ -45,6 +47,8 @@ import type {
   ThemerBreakpoint,
   ThemerLayout,
   ThemerMobileBreakpoint,
+  ThemerSidebarSide,
+  ThemerToolbarPosition,
   ThemerTriggerCorner,
 } from "./editor"
 import type { ThemePreset } from "./theme"
@@ -185,6 +189,20 @@ export interface ThemerProps {
    * default.
    */
   triggerCorner?: ThemerTriggerCorner
+  /**
+   * Physical edge where sidebar Themer layouts (`"workspace"`, `"overlay"`,
+   * `"push"`) dock by default (default `"left"`). When `"right"`, Push sets
+   * `margin-right` and `--themer-inset-right` on `<html>`. The user's choice
+   * in Settings wins over this default.
+   */
+  sidebarSide?: ThemerSidebarSide
+  /**
+   * Viewport edge where the `"toolbar"` Themer layout anchors by default
+   * (default `"top"`). When `"bottom"`, panel popups, the Preset picker, and
+   * the overflow menu open upward. The user's choice in Settings wins over
+   * this default.
+   */
+  toolbarPosition?: ThemerToolbarPosition
   /** Z-index of the Themer UI and the trigger (default: the Themer's own layers). */
   zIndex?: number
   /**

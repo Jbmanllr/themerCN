@@ -36,7 +36,11 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
-import { useThemerLayout } from "../../../hooks/use-themer-layout"
+import {
+  useThemerLayout,
+  useToolbarPosition,
+} from "../../../hooks/use-themer-layout"
+import { cn } from "@workspace/ui/lib/utils"
 import { useColorFocusStore } from "../../../stores/color-focus-store"
 import { PresetSelect } from "../../actions/preset-select"
 import {
@@ -56,6 +60,8 @@ import type { ThemerLayoutProps } from "./types"
 
 export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
   const { actions } = useThemerActions()
+  const toolbarPosition = useToolbarPosition()
+  const popupSide = toolbarPosition === "bottom" ? "top" : "bottom"
 
   return (
     // The root holds the layer. The inspector's card sits beside the bar, so
@@ -63,6 +69,7 @@ export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
     <div
       data-themer-ui
       data-themer-layout="toolbar"
+      data-toolbar-position={toolbarPosition}
       data-testid="themer-ui"
       className="relative"
       style={{ zIndex }}
@@ -71,14 +78,17 @@ export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
       <div
         role="region"
         aria-label="Themer toolbar"
-        className="fixed inset-x-0 top-3 mx-auto flex w-fit max-w-[calc(100vw-1rem)] items-center gap-1 overflow-x-auto rounded-4xl border bg-background p-1 shadow-lg md:gap-2 md:p-1.5"
+        className={cn(
+          "fixed inset-x-0 mx-auto flex w-fit max-w-[calc(100vw-1rem)] items-center gap-1 overflow-x-auto rounded-4xl border bg-background p-1 shadow-lg md:gap-2 md:p-1.5",
+          toolbarPosition === "bottom" ? "bottom-3" : "top-3"
+        )}
       >
-        <PanelGroups />
+        <PanelGroups popupSide={popupSide} />
 
         <Separator orientation="vertical" className="h-6.5 shrink-0" />
 
         <div className="w-44 shrink-0 sm:w-52 md:w-64">
-          <PresetSelect />
+          <PresetSelect side={popupSide} />
         </div>
 
         <Separator orientation="vertical" className="h-6.5 shrink-0" />
@@ -95,7 +105,7 @@ export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
 
         {/* The rest of the actions, the Theme override and the layouts. */}
         <div className="shrink-0">
-          <ThemerActionsMenu>
+          <ThemerActionsMenu side={popupSide}>
             <ThemerMenuActions />
             <DropdownMenuSeparator />
             <LayoutSubmenu />
@@ -132,7 +142,7 @@ const PANEL_POPOVERS = Object.fromEntries(
  * focus jump (`focusRequest`, hooks/use-color-focus.ts) opens Colors so the
  * picker can mount.
  */
-function PanelGroups() {
+function PanelGroups({ popupSide }: { popupSide: "top" | "bottom" }) {
   const focusRequest = useColorFocusStore((state) => state.focusRequest)
   const { openPanel, setOpenPanel, popoverProps } = usePanelPopovers()
 
@@ -167,6 +177,7 @@ function PanelGroups() {
         <PanelPopover
           key={panel.id}
           panel={panel.id}
+          side={popupSide}
           handle={PANEL_POPOVERS[panel.id]}
           data-testid={`themer-toolbar-panel-${panel.id}`}
           {...popoverProps(panel.id)}

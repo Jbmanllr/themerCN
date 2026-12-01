@@ -6,11 +6,15 @@ import type {
   ThemerBreakpoint,
   ThemerLayout,
   ThemerMobileBreakpoint,
+  ThemerSidebarSide,
+  ThemerToolbarPosition,
   ThemerTriggerCorner,
 } from "../types"
 import {
   THEMER_BREAKPOINTS,
   THEMER_MOBILE_BREAKPOINTS,
+  THEMER_SIDEBAR_SIDES,
+  THEMER_TOOLBAR_POSITIONS,
   THEMER_TRIGGER_CORNERS,
 } from "../types/editor"
 
@@ -292,4 +296,43 @@ export function getTriggerVisibilityClasses(
   }
 
   return classes.join(" ")
+}
+
+export const DEFAULT_SIDEBAR_SIDE: ThemerSidebarSide = "left"
+export const DEFAULT_TOOLBAR_POSITION: ThemerToolbarPosition = "top"
+
+export function isThemerSidebarSide(
+  value: unknown
+): value is ThemerSidebarSide {
+  return (
+    typeof value === "string" &&
+    (THEMER_SIDEBAR_SIDES as readonly string[]).includes(value)
+  )
+}
+
+export function resolveSidebarSide(
+  userChoice: unknown,
+  hostDefault: unknown
+): ThemerSidebarSide {
+  if (isThemerSidebarSide(userChoice)) return userChoice
+  if (isThemerSidebarSide(hostDefault)) return hostDefault
+  return DEFAULT_SIDEBAR_SIDE
+}
+
+export function isThemerToolbarPosition(
+  value: unknown
+): value is ThemerToolbarPosition {
+  return (
+    typeof value === "string" &&
+    (THEMER_TOOLBAR_POSITIONS as readonly string[]).includes(value)
+  )
+}
+
+export function resolveToolbarPosition(
+  userChoice: unknown,
+  hostDefault: unknown
+): ThemerToolbarPosition {
+  if (isThemerToolbarPosition(userChoice)) return userChoice
+  if (isThemerToolbarPosition(hostDefault)) return hostDefault
+  return DEFAULT_TOOLBAR_POSITION
 }

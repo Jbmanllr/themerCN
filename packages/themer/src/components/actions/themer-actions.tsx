@@ -176,7 +176,7 @@ export function ThemerActionsMenu({
   align = "end",
   children,
 }: {
-  side?: "right" | "bottom"
+  side?: "top" | "right" | "bottom" | "left"
   align?: "start" | "end"
   children: React.ReactNode
 }) {

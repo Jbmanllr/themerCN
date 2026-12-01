@@ -10,7 +10,6 @@
 
 import type { ThemeColorKey, ThemeStyleProps, ThemeStyles } from "../types"
 
-/** Sidebar colour -> the base colour it follows. */
 export const SIDEBAR_SYNC_MAP = {
   sidebar: "background",
   "sidebar-foreground": "foreground",
@@ -28,7 +27,6 @@ const SIDEBAR_ENTRIES = Object.entries(SIDEBAR_SYNC_MAP) as Array<
   [SidebarKey, (typeof SIDEBAR_SYNC_MAP)[SidebarKey]]
 >
 
-/** Whether a key is a sidebar colour driven by the sync. */
 export function isSyncedSidebarKey(key: string): key is SidebarKey {
   return key in SIDEBAR_SYNC_MAP
 }

@@ -27,7 +27,6 @@ export interface ShortcutKeyEvent {
   target: EventTarget | null
 }
 
-/** Modifier names a shortcut string may use, and the modifier each means. */
 const MODIFIER_NAMES: Readonly<Record<string, KeyModifier>> = {
   ctrl: "ctrl",
   control: "ctrl",
@@ -143,7 +142,6 @@ export function shortcutSignature(
   return [...ordered, key.toLowerCase()].join("+")
 }
 
-/** Whether `key` is a standalone modifier key (ignored while recording). */
 export function isModifierOnlyKey(key: string): boolean {
   return STANDALONE_MODIFIER_KEYS.has(key)
 }
@@ -207,7 +205,6 @@ export function eventToShortcutString(
   return isValidToggleShortcut(signature) ? signature : null
 }
 
-/** Whether the event comes from a field the user is typing in. */
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!target || typeof target !== "object") return false
   const element = target as { tagName?: string; isContentEditable?: boolean }

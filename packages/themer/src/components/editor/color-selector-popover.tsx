@@ -120,7 +120,6 @@ function ColorSelectorPanel({
   currentColor: string
   onSelect: (color: string) => void
 }) {
-  // The last view (list or palette) persists as a preference.
   const viewMode = usePreferencesStore((state) => state.colorSelectorTab)
   const setViewMode = usePreferencesStore((state) => state.setColorSelectorTab)
   const [searchValue, setSearchValue] = React.useState("")

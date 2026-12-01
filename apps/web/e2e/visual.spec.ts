@@ -114,7 +114,6 @@ const screens: {
     },
   },
   {
-    // Workspace: the sidebar beside the Preview tabs.
     name: "themer-open",
     fullPage: false,
     show: async (page) => {
@@ -126,7 +125,6 @@ const screens: {
     },
   },
   {
-    // The sidebar over the real page: the page shows beside it.
     name: "themer-overlay",
     fullPage: false,
     show: async (page) => {
@@ -137,7 +135,6 @@ const screens: {
     },
   },
   {
-    // The sidebar beside the real page, which starts after it.
     name: "themer-push",
     fullPage: false,
     show: async (page) => {
@@ -148,7 +145,6 @@ const screens: {
     },
   },
   {
-    // The bar over the real page, its Colors popup open.
     name: "themer-toolbar",
     fullPage: false,
     show: async (page) => {

@@ -12,7 +12,6 @@ import { cn } from "@workspace/ui/lib/utils"
 
 type Size = "sm" | "md"
 
-/** A product suggestion inside content, linking to its shop page. */
 function ProductBlock({ slug, size }: { slug: string; size: Size }) {
   const product = getProduct(slug)
   if (!product) return null
@@ -44,7 +43,6 @@ function ProductBlock({ slug, size }: { slug: string; size: Size }) {
   )
 }
 
-/** One block of content. */
 function BlockView({ block, size = "md" }: { block: Block; size?: Size }) {
   switch (block.type) {
     case "p":
@@ -137,7 +135,6 @@ function BlockView({ block, size = "md" }: { block: Block; size?: Size }) {
   }
 }
 
-/** A sequence of blocks, spaced as running text (`md`) or as chat (`sm`). */
 export function Blocks({
   blocks,
   size = "md",

@@ -41,10 +41,6 @@ export function isNativeFullscreen(doc: FullscreenDocument): boolean {
   )
 }
 
-/**
- * Enter fullscreen: set the flag, then request native fullscreen on <html>.
- * Resolves with the kind that ended up active.
- */
 export async function enterFullscreen(
   doc: FullscreenDocument,
   setActive: (active: boolean) => void
@@ -64,7 +60,6 @@ export async function enterFullscreen(
   }
 }
 
-/** Leave fullscreen: clear the flag and exit native fullscreen if it is on. */
 export async function exitFullscreen(
   doc: FullscreenDocument,
   setActive: (active: boolean) => void
@@ -78,9 +73,6 @@ export async function exitFullscreen(
   }
 }
 
-/**
- * Keep the flag in step with the browser. Returns the unsubscribe function.
- */
 export function subscribeFullscreen(
   doc: FullscreenDocument,
   isActive: () => boolean,

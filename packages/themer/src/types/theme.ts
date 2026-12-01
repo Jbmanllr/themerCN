@@ -1,6 +1,6 @@
 // The theme data model: the CSS custom properties a theme sets (named as the
-// variables, without the `--`), one mode's styles, presets, saved themes, and
-// the style-key families.
+// variables, without the `--`), one mode's styles, presets, and the style-key
+// families.
 //
 // Contract:
 // - Each style-key family (colours, fonts, spacing, shadow inputs) has one
@@ -57,9 +57,6 @@ export const THEME_COLOR_KEYS = [
   "sidebar-ring",
 ] as const
 
-/**
- * Theme color variable names used in shadcn/ui
- */
 export type ThemeColorKey = (typeof THEME_COLOR_KEYS)[number]
 
 /**
@@ -74,9 +71,6 @@ export const THEME_FONT_KEYS = [
   "font-mono",
 ] as const
 
-/**
- * Theme typography variable names
- */
 export type ThemeFontKey = (typeof THEME_FONT_KEYS)[number]
 
 /**
@@ -92,9 +86,6 @@ export const SHADOW_INPUT_KEYS = [
   "shadow-offset-y",
 ] as const
 
-/**
- * Theme shadow variable names
- */
 export type ThemeShadowKey = (typeof SHADOW_INPUT_KEYS)[number]
 
 /**
@@ -107,9 +98,6 @@ export const THEME_SPACING_KEYS = [
   "letter-spacing",
 ] as const
 
-/**
- * Theme spacing variable names
- */
 export type ThemeSpacingKey = (typeof THEME_SPACING_KEYS)[number]
 
 /**
@@ -156,17 +144,11 @@ type ExtraColorValues = { [extraKey: string]: string | undefined }
  */
 export type ThemeModeStyles = ThemeStyleProps & ExtraColorValues
 
-/**
- * Complete theme styles containing both light and dark modes
- */
 export interface ThemeStyles {
   light: ThemeModeStyles
   dark: ThemeModeStyles
 }
 
-/**
- * Theme mode type
- */
 export type ThemeMode = "light" | "dark"
 
 /**
@@ -241,17 +223,11 @@ export interface ThemePreset {
  */
 export const COLOR_FORMATS = ["hex", "rgb", "hsl", "oklch"] as const
 
-/**
- * Color format for export
- */
 export type ColorFormat = (typeof COLOR_FORMATS)[number]
 
 /** The Tailwind versions the export targets: the one list, as above. */
 export const TAILWIND_VERSIONS = ["3", "4"] as const
 
-/**
- * Tailwind version for export
- */
 export type TailwindVersion = (typeof TAILWIND_VERSIONS)[number]
 
 /**
@@ -272,7 +248,6 @@ const COLOR_STYLE_KEY_SET: ReadonlySet<string> = /* @__PURE__ */ new Set(
   COLOR_STYLE_KEYS
 )
 
-/** Narrow a style key to one shared by both modes. */
 function isCommonStyleKey(key: string): key is CommonStyleKey {
   return (
     !COLOR_STYLE_KEY_SET.has(key) &&

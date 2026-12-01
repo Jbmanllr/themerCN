@@ -6,7 +6,6 @@ import { formatPrice } from "@/lib/format"
 import { getProduct, type CartLine } from "@/lib/mock"
 import { unitPrice } from "@/lib/shop"
 
-/** "Filter, 1kg": the options chosen for a line. */
 function optionLabel(line: CartLine): string {
   return Object.values(line.option).join(", ")
 }

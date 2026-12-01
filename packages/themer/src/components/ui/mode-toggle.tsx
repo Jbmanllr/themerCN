@@ -29,7 +29,6 @@ export function useModeSwitch() {
   }
 }
 
-/** Light/dark switch, named by the mode it switches to. */
 export function ModeToggle(props: ModeToggleProps) {
   const { label, Icon, onClick } = useModeSwitch()
 

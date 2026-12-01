@@ -145,9 +145,6 @@ export interface ThemeEditorState {
   hslAdjustments?: HSLAdjustments
 }
 
-/**
- * History entry for undo/redo
- */
 export interface HistoryEntry {
   /** The theme as it was BEFORE the change this entry records. */
   state: ThemeEditorState
@@ -158,17 +155,13 @@ export interface HistoryEntry {
 /**
  * The preset's styles as they were when the preset was last put on the theme.
  * refreshUntouchedPreset compares the theme with it, so only a theme that no
- * edit, import, AI change or undo has moved off its preset follows the
- * preset's source.
+ * edit, import or undo has moved off its preset follows the preset's source.
  */
 export interface PresetBaseline {
   preset: string
   styles: ThemeStyles
 }
 
-/**
- * Editor store state
- */
 export interface EditorStoreState {
   themeState: ThemeEditorState
   /**
@@ -193,9 +186,6 @@ export interface EditorStoreState {
   restoredFromStorage: boolean
 }
 
-/**
- * SetThemeState argument - supports both direct state and functional updater
- */
 export type SetThemeStateArg =
   ThemeEditorState | ((prev: ThemeEditorState) => ThemeEditorState)
 
@@ -275,9 +265,9 @@ interface EditorStoreActions {
    * its presetBaseline (same preset, neutral HSL) but the preset now resolves
    * differently (its host tokens changed), replace theme, checkpoint and
    * baseline with the fresh preset, keeping the mode and adding no undo
-   * entry. An edited, imported, AI-made or undone theme is left alone. A
-   * store with no baseline gets one when its theme equals its preset. Call
-   * after the Host Presets are registered.
+   * entry. An edited, imported or undone theme is left alone. A store with no
+   * baseline gets one when its theme equals its preset. Call after the Host
+   * Presets are registered.
    */
   refreshUntouchedPreset: () => void
   /**
@@ -301,14 +291,8 @@ interface EditorStoreActions {
   resetAllData: () => void
 }
 
-/**
- * Complete editor store type
- */
 export type EditorStore = EditorStoreState & EditorStoreActions
 
-/**
- * Preferences store state
- */
 export interface PreferencesState {
   /** Preferred color format for display */
   colorFormat: ColorFormat
@@ -434,9 +418,6 @@ interface PreferencesActions {
   setSectionOpen: (id: string, open: boolean) => void
 }
 
-/**
- * Complete preferences store type
- */
 export type PreferencesStore = PreferencesState & PreferencesActions
 
 /**
@@ -488,18 +469,13 @@ interface ThemerUIActions {
   close: () => void
   toggle: () => void
   setActivePanel: (panel: ThemerUIState["activePanel"]) => void
-  /** Toggle the inspector in the Themer layout in force */
   toggleInspector: (layout: ThemerLayout) => void
   turnOffInspector: () => void
   toggleFullscreen: () => void
-  /** Open an action's dialog, closing any other */
   openDialog: (dialog: ThemerDialog) => void
   closeDialog: () => void
   /** Enable/disable reopen-on-load and sync `lastOpen` with the current `isOpen` state. */
   setReopenOnLoad: (enabled: boolean) => void
 }
 
-/**
- * Complete Themer UI store type
- */
 export type ThemerUIStore = ThemerUIState & ThemerUIActions

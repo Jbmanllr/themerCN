@@ -154,7 +154,6 @@ export const orders: Order[] = [
   },
 ]
 
-/** The plan the signed-in account is on. */
 export function getAccountPlan(): Plan | undefined {
   return plans.find((plan) => plan.id === account.planId)
 }

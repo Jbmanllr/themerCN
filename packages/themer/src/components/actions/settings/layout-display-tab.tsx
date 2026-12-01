@@ -1,9 +1,5 @@
 "use client"
 
-// Layout & Display tab of SettingsDialog: Themer layout, mobile drawer
-// breakpoint (with 768 px sidebar floor notice), sidebar side, toolbar
-// position, drawer modality, reopen-on-reload, and live Theme override.
-
 import { Info } from "lucide-react"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import {

@@ -26,8 +26,8 @@ interface ThemerSidebarProps {
   /** Physical docking side (`"left"` or `"right"`, default `"left"`). */
   side?: ThemerSidebarSide
   /**
-   * Controls placed before the Close button, for a layout with no header of
-   * its own (Overlay). The collapsed rail stacks them above Close.
+   * Controls placed before the Close button, for layouts with no header of
+   * their own (Overlay, Push). The collapsed rail stacks them above Close.
    */
   headerActions?: ReactNode
   /** Rendered after the panels, for a layout with no action bar of its own. */
@@ -57,7 +57,6 @@ export function ThemerSidebar({
 
   return (
     <Sidebar side={side} collapsible="icon">
-      {/* Header - fixed height, matches content header */}
       <SidebarHeader
         className={cn(
           "h-12 shrink-0 border-b p-0",

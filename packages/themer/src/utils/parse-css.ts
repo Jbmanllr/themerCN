@@ -53,13 +53,8 @@ export interface ParsedThemeCss {
 
 type Mode = "light" | "dark"
 
-// ---------------------------------------------------------------------------
-// Editor key mapping
-// ---------------------------------------------------------------------------
-
 const COLOR_KEYS = new Set<string>(COLOR_STYLE_KEYS)
 const FONT_KEYS = new Set<string>(THEME_FONT_KEYS)
-/** The shadow inputs that hold a length (normalised to px). */
 const SHADOW_LENGTH_KEYS = new Set<string>([
   "shadow-blur",
   "shadow-spread",
@@ -81,7 +76,6 @@ const DERIVED_RADIUS_NAMES = new Set<string>(
   )
 )
 
-/** The colour and editor key sets for one parse (built-ins plus extras). */
 interface KeySets {
   colors: ReadonlySet<string>
   editor: ReadonlySet<string>
@@ -98,7 +92,6 @@ function keySetsFor(extraColorKeys: readonly string[]): KeySets {
   }
 }
 
-/** Editor key for a custom property name (`--primary`, `--color-primary`...). */
 function toEditorKey(name: string, keys: KeySets): string | null {
   const bare = name.slice(2)
   if (bare === "tracking-normal") return "letter-spacing"
@@ -113,15 +106,10 @@ function toEditorKey(name: string, keys: KeySets): string | null {
   return null
 }
 
-// ---------------------------------------------------------------------------
-// Scanning
-// ---------------------------------------------------------------------------
-
 type Item =
   | { kind: "statement"; text: string }
   | { kind: "block"; prelude: string; body: string }
 
-/** Index just past the string starting at `start` (a quote character). */
 function skipString(text: string, start: number): number {
   const quote = text[start]
   let i = start + 1
@@ -136,7 +124,6 @@ function skipString(text: string, start: number): number {
   return text.length
 }
 
-/** Removes comments, leaving strings (and braces inside them) untouched. */
 function stripComments(css: string): string {
   let out = ""
   let i = 0
@@ -158,7 +145,6 @@ function stripComments(css: string): string {
   return out
 }
 
-/** Index of the `}` closing the `{` at `open`, or -1 when unbalanced. */
 function findClosingBrace(text: string, open: number): number {
   let depth = 0
   let i = open
@@ -257,10 +243,6 @@ function splitTopLevel(text: string): string[] {
   return parts.map((part) => part.trim()).filter(Boolean)
 }
 
-// ---------------------------------------------------------------------------
-// Selectors
-// ---------------------------------------------------------------------------
-
 function normalizeSelector(selector: string): string {
   return selector
     .trim()
@@ -281,10 +263,6 @@ function classifySelector(selector: string): Mode | null {
   if (LIGHT_ROOT.test(normalized)) return "light"
   return null
 }
-
-// ---------------------------------------------------------------------------
-// Walk
-// ---------------------------------------------------------------------------
 
 interface Declaration {
   mode: Mode
@@ -388,11 +366,6 @@ function walk(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Values
-// ---------------------------------------------------------------------------
-
-/** Replaces `var(--x[, fallback])` using `lookup`; unknown names are collected. */
 function resolveVars(
   value: string,
   lookup: (name: string) => string | undefined,
@@ -493,17 +466,12 @@ function normalizeValue(
   return value.trim() || null
 }
 
-/** `--color-x: var(--x)` style indirection that adds nothing to the theme. */
 function isIdentity(name: string, value: string): boolean {
   const m = /^var\(\s*(--[\w-]+)\s*\)$/.exec(value.trim())
   if (!m) return false
   const base = (n: string) => n.replace(/^--(?:color-)?/, "")
   return base(name) === base(m[1]!)
 }
-
-// ---------------------------------------------------------------------------
-// Entry point
-// ---------------------------------------------------------------------------
 
 /**
  * The editor's per-mode styles read from stylesheet text. `light` and `dark`

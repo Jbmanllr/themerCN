@@ -1,6 +1,5 @@
 import type { ReactNode } from "react"
 
-/** The h1 and lead of a design-system page. */
 export function PageHeader({
   title,
   children,

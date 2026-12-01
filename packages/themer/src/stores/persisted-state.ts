@@ -108,7 +108,6 @@ function isPresetBaseline(value: unknown): value is PresetBaseline {
   )
 }
 
-/** Whether `value` is a stored editor entry the store can restore. */
 export function isPersistedEditorState(
   value: unknown
 ): value is PersistedEditorState {
@@ -124,7 +123,6 @@ export function isPersistedEditorState(
   )
 }
 
-/** Accepts `null` ("follow Host default") or a value passing `check`. */
 function nullable<Value>(
   check: (value: unknown) => value is Value
 ): (value: unknown) => value is Value | null {
@@ -151,7 +149,6 @@ function restoreTriggerBreakpoints(
 const isSectionStates = (value: unknown): value is Record<string, boolean> =>
   isRecord(value) && Object.values(value).every(isBoolean)
 
-/** `value` when it passes `check`, else `fallback`. */
 function restored<Value>(
   value: unknown,
   check: (value: unknown) => value is Value,

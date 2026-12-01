@@ -53,10 +53,6 @@ interface ThemerProviderProps {
 }
 
 /**
- * Provider for the themer package
- * Sets up keyboard shortcuts and theme application
- */
-/**
  * Invalid shortcuts already warned about, so StrictMode's second mount (or a
  * remount) does not repeat the warning.
  */

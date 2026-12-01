@@ -54,7 +54,6 @@ function formatOklch(oklch: {
   return `oklch(${l} ${c} ${h}${alphaSuffix(oklch.alpha)})`
 }
 
-/** `#rrggbb`, or `#rrggbbaa` for a translucent colour. */
 function formatHexWithAlpha(color: culori.Color): string | undefined {
   const alpha = color.alpha
   return alpha !== undefined && alpha < 1
@@ -117,7 +116,6 @@ export function colorFormatter(
   }
 }
 
-/** Whether culori can parse the string as a colour. */
 export function isValidColor(color: string): boolean {
   try {
     return culori.parse(color) !== undefined
@@ -174,7 +172,6 @@ export function adjustColorByHsl(
       return color
     }
 
-    // Default hue to 0 for grayscale colors (h is undefined when s=0)
     const h = hsl.h ?? 0
 
     // Lightness keeps a 10% floor so a dimming adjustment cannot crush

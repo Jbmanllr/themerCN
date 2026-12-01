@@ -58,7 +58,7 @@ function rootVar(name: string) {
 const LIGHT_PRIMARY = defaultThemeState.styles.light.primary
 const DARK_PRIMARY = defaultThemeState.styles.dark.primary
 
-// Opens the desktop Themer UI (the mobile drawer has no mode toggle).
+// Opens the desktop Themer UI at a wide viewport.
 async function openThemer() {
   ;(
     window as unknown as {

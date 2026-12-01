@@ -19,7 +19,6 @@ import {
 } from "@workspace/ui/components/tooltip"
 import { useCopyFeedback } from "../../hooks/use-copy-feedback"
 
-/** How long the copied state (its tooltip and label) shows. */
 const COPIED_FEEDBACK_MS = 3000
 
 type ButtonClickEvent = Parameters<
@@ -32,7 +31,6 @@ export interface CopyButtonProps extends React.ComponentProps<typeof Button> {
   children?: React.ReactNode
 }
 
-/** Copies `textToCopy` on click, and says so in a tooltip. */
 export function CopyButton({
   textToCopy,
   className,

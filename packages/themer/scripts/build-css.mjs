@@ -71,7 +71,6 @@ function rootToScope(node) {
   node.walkRules?.(rewrite)
 }
 
-/** Flattens `@layer` blocks into a list of top-level nodes, in order. */
 function unlayer(nodes) {
   return nodes.flatMap((node) => {
     if (node.type === "atrule" && node.name === "layer")
@@ -104,7 +103,6 @@ function prefixKeyframes(root) {
   })
 }
 
-/** Tailwind's output → the Themer's scoped, unlayered sheet. */
 function scopeThemerCss(css) {
   const root = postcss.parse(css)
 

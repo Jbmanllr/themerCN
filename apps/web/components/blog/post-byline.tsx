@@ -3,7 +3,6 @@ import { formatDate } from "@/lib/format"
 import { getAuthor, type Post } from "@/lib/mock"
 import { cn } from "@workspace/ui/lib/utils"
 
-/** Who wrote a post, when, and how long it takes to read. */
 export function PostByline({
   post,
   showRole = false,

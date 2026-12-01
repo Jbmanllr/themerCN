@@ -31,7 +31,6 @@ export interface ActionButtonProps extends Omit<
   shortcut?: string
 }
 
-/** Ghost icon button with a tooltip naming it (and its shortcut). */
 export function ActionButton({
   label,
   shortcut,

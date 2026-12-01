@@ -7,7 +7,6 @@ import { cn } from "@workspace/ui/lib/utils"
 
 export const metadata = { title: "Page not found" }
 
-/** The branded 404, inside the site layout. */
 export default function NotFound() {
   return (
     <SiteLayout>

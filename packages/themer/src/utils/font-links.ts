@@ -99,11 +99,6 @@ function buildFontPreviewUrl(family: string, text = family): string {
   return `${buildPlainFontCssUrl(family)}&text=${encodeURIComponent(text)}`
 }
 
-// ---------------------------------------------------------------------------
-// Link registry: one counted entry per family and per preview subset in each
-// document (rationale in the file header).
-// ---------------------------------------------------------------------------
-
 export const FONT_LINK_ATTRIBUTE = "data-themer-font"
 
 /** Releases one reference; calling it again is a no-op. */
@@ -315,7 +310,6 @@ export function acquireFontPreview(
   )
 }
 
-/** The families the theme currently holds per document. */
 const themeFontSlots = new WeakMap<Document, Map<string, FontRelease>>()
 
 /**
@@ -354,7 +348,6 @@ export function setThemeFonts(
   }
 }
 
-/** Release every theme font of a document (override off, unmount). */
 export function clearThemeFonts(doc?: Document): void {
   const target = resolveDocument(doc)
   if (!target) return

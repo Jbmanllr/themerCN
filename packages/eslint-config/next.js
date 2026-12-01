@@ -13,13 +13,7 @@ import { config as reactInternalConfig } from "./react-internal.js"
  */
 export const nextJsConfig = [
   ...reactInternalConfig,
-  globalIgnores([
-    // Default ignores of eslint-config-next:
-    ".next/**",
-    "out/**",
-    "build/**",
-    "next-env.d.ts",
-  ]),
+  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts"]),
   ...scoped([
     {
       plugins: {

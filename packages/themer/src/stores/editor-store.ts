@@ -41,7 +41,7 @@
 // - presetBaseline is the preset's styles as they were when a preset was
 //   last put on the theme (applyThemePreset, resetToCurrentPreset,
 //   adoptDefaultPreset, refreshUntouchedPreset). Nothing else moves it, so an
-//   import, an AI theme, an undo or an edit leaves the theme different from it.
+//   import, an undo or an edit leaves the theme different from it.
 // - A restored theme that is still exactly its baseline (neutral HSL) follows
 //   the preset's current source: refreshUntouchedPreset, run by ThemerProvider
 //   once Host Presets are registered, so a token change in the Host app reaches
@@ -452,7 +452,6 @@ export const useEditorStore = create<EditorStore>()(
         refreshUntouchedPreset: () => {
           const { themeState, presetBaseline } = get()
           if (!hasPreset(themeState.preset)) return
-          // The preset's current source, as applyThemePreset would put it on.
           const fresh = putOnPreset(themeState, themeState.preset)
           const freshStyles = fresh.themeState.styles
           if (!isUntouchedPreset(themeState, presetBaseline, freshStyles))
@@ -464,7 +463,6 @@ export const useEditorStore = create<EditorStore>()(
             set({ presetBaseline: baselineOf(themeState) })
             return
           }
-          // The preset's source has not changed since the baseline.
           if (isDeepEqual(freshStyles, presetBaseline.styles)) return
 
           set(fresh)

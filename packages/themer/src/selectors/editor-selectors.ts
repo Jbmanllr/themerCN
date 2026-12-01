@@ -91,9 +91,8 @@ function onPreset(
 }
 
 /**
- * The "untouched" rule: no edit, import, AI change or undo has moved the
- * Theme off the Preset last put on it, so a Host Preset change may refresh
- * it. Its HSL adjustment is neutral, and its styles equal its Preset
+ * The "untouched" rule: no edit, import or undo has moved the Theme off the
+ * Preset last put on it, so a Host Preset change may refresh it. Its HSL adjustment is neutral, and its styles equal its Preset
  * baseline at its own Preset; with no baseline (the fresh default, then
  * edited), they must equal `presetStyles`, the resolved Preset as it would
  * be put on (Sidebar-synced while Sync is on). A baseline built on the

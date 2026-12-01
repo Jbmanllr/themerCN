@@ -10,7 +10,6 @@ import {
   EmptyMedia,
 } from "@workspace/ui/components/empty"
 
-/** The cart and checkout when nothing is in the cart. */
 export function EmptyCart() {
   return (
     <Empty className="mx-auto max-w-xl py-16">

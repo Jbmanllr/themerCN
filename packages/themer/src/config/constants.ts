@@ -36,8 +36,8 @@ export const Z_INDEX = {
  * @workspace/ui (packages/ui/src/components/sidebar.tsx) to fit the controls.
  */
 export const SIDEBAR_WIDTHS = {
-  expanded: "20rem", // --sidebar-width (320px) - wider for better control layout
-  collapsed: "3rem", // --sidebar-width-icon (48px)
+  expanded: "20rem",
+  collapsed: "3rem",
 } as const
 
 /**
@@ -162,9 +162,6 @@ export const RADIUS_PRESETS = {
   full: "9999px",
 } as const
 
-/**
- * Spacing presets in rem
- */
 export const SPACING_PRESETS = {
   tight: "0.15rem",
   normal: "0.25rem",

@@ -60,9 +60,6 @@ import { ActionButton } from "../ui/action-button"
 
 const PRESET_SWATCH_KEYS = ["primary", "accent", "secondary", "border"] as const
 
-/**
- * Color preview boxes for theme preset
- */
 function ColorBox({ color }: { color: string }) {
   return (
     <div
@@ -73,9 +70,6 @@ function ColorBox({ color }: { color: string }) {
   )
 }
 
-/**
- * Display tweakcn-style theme color swatches
- */
 function ThemeColors({ colors }: { colors: readonly string[] }) {
   return (
     <div data-testid="theme-colors" className="flex gap-0.5">

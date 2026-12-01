@@ -2,7 +2,6 @@ import { formatPrice } from "@/lib/format"
 import type { Product } from "@/lib/mock"
 import { cn } from "@workspace/ui/lib/utils"
 
-/** A product's price, with the struck-through price it replaces on sale. */
 export function Price({
   product,
   className,

@@ -2,10 +2,11 @@
 
 // The Themer UI: the desktop Themer layout in force, or a Drawer below the
 // effective mobileBreakpoint (default md / 768 px; sidebar layouts enforce a
-// 768 px floor). Renders nothing while closed. ThemerRoot mounts it in a portal
-// on document.body inside the Themer's `[data-themer]` scope and passes the
-// resolved open/mobile/layout/zIndex state so idle Host pages bind only one
-// matchMedia listener.
+// 768 px floor). Desktop layouts render nothing while closed; on mobile,
+// MobileDrawer stays mounted while closed so Base UI's exit transition plays.
+// ThemerRoot mounts it in a portal on document.body inside the Themer's
+// `[data-themer]` scope and passes the resolved open/mobile/layout/zIndex
+// state so idle Host pages bind only one matchMedia listener.
 //
 // Contract:
 // - LAYOUT_COMPONENTS is the one map from a layout to its component; the

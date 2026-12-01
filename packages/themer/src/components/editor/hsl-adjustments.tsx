@@ -46,10 +46,6 @@ const isHslPresetLabel = (candidate: unknown): candidate is string =>
 const applyHslAdjustments = (adjustments: HSLAdjustments) =>
   useEditorStore.getState().setHslAdjustments(adjustments)
 
-/**
- * HSL adjustment presets and sliders. Slider ranges: hue shift -180 to 180
- * degrees, saturation multiplier 0 to 2, lightness multiplier 0.2 to 2.
- */
 export function HSLAdjustments() {
   const [isExpanded, setIsExpanded] = React.useState(false)
   const gridId = React.useId()
@@ -240,7 +236,6 @@ const HslPresetButton = React.memo(function HslPresetButton({
           />
         }
       >
-        {/* Two color halves side by side - TweakCN style */}
         <div className="absolute inset-0 flex">
           <div
             className="h-full flex-1 rounded-s-md bg-(--swatch)"

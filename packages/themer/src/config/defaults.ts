@@ -20,9 +20,6 @@ import type {
  */
 export const BUILT_IN_DEFAULT_PRESET_ID = "default"
 
-/**
- * Default HSL adjustments (no changes)
- */
 export const defaultHSLAdjustments: HSLAdjustments = {
   hueShift: 0,
   saturationScale: 1,
@@ -123,17 +120,11 @@ export const defaultDarkStyles: ThemeStyleProps = {
   "sidebar-ring": "oklch(0.439 0 0)",
 }
 
-/**
- * Default theme styles containing both modes
- */
 export const defaultThemeStyles: ThemeStyles = {
   light: defaultLightStyles,
   dark: defaultDarkStyles,
 }
 
-/**
- * Default Themer editor state
- */
 export const defaultThemeState: ThemeEditorState = {
   styles: defaultThemeStyles,
   currentMode: "light",

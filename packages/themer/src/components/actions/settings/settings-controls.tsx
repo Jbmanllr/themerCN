@@ -1,9 +1,5 @@
 "use client"
 
-// Shared layout primitives for SettingsDialog tabs: a labelled row and a
-// single-select non-deselecting segmented control built on @workspace/ui
-// ToggleGroup.
-
 import type * as React from "react"
 import { Label } from "@workspace/ui/components/label"
 import {

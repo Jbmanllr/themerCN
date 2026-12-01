@@ -72,7 +72,6 @@ function generateColorVariables(
   ).join("")
 }
 
-/** Extra colour keys with a value in this mode. */
 function setExtraKeys(
   styles: ThemeStyles,
   mode: ThemeMode,
@@ -81,7 +80,6 @@ function setExtraKeys(
   return extraColorKeys.filter((key) => Boolean(styles[mode][key]?.trim()))
 }
 
-/** Extra colour keys with a value in either mode. */
 function exportedExtraKeys(
   styles: ThemeStyles,
   extraColorKeys: readonly string[]
@@ -92,7 +90,6 @@ function exportedExtraKeys(
   )
 }
 
-/** `--key: value;` lines for the extra colours this mode sets. */
 function generateExtraColorVariables(
   styles: ThemeStyles,
   mode: ThemeMode,
@@ -104,7 +101,6 @@ function generateExtraColorVariables(
     .join("")
 }
 
-/** `--font-heading` falls back to the serif stack when a mode has none. */
 function generateFontVariables(styles: ThemeStyles, mode: ThemeMode): string {
   const modeStyles = styles[mode]
   return THEME_FONT_KEYS.map((key) => {
@@ -116,7 +112,6 @@ function generateFontVariables(styles: ThemeStyles, mode: ThemeMode): string {
   }).join("")
 }
 
-/** The eight per-size shadows computed for this mode (getShadowMap). */
 function generateShadowVariables(
   themeState: ThemeEditorState,
   mode: ThemeMode
@@ -147,7 +142,6 @@ function modeLetterSpacing(styles: ThemeStyles, mode: ThemeMode): string {
   )
 }
 
-/** Whether either mode sets a letter spacing other than zero. */
 function hasLetterSpacing(styles: ThemeStyles): boolean {
   return (["light", "dark"] as const).some((mode) => {
     const value = modeLetterSpacing(styles, mode).trim()
@@ -180,7 +174,6 @@ function indentBlock(value: string): string {
     .join("\n")
 }
 
-/** One `:root` (light) or `.dark` block holding that mode's own values. */
 function generateThemeVariables(
   themeState: ThemeEditorState,
   mode: ThemeMode,

@@ -207,7 +207,6 @@ type IllustrationProps = Omit<ComponentProps<"svg">, "children"> & {
   alt?: string
 }
 
-/** One of Nightjar's illustrations, tinted by the current Theme. */
 export function Illustration({
   seed,
   alt,
@@ -228,7 +227,6 @@ export function Illustration({
   )
 }
 
-/** The illustration an `ImageRef` names, with its alt text (unless `decorative`). */
 export function ImageRefIllustration({
   image,
   decorative = false,

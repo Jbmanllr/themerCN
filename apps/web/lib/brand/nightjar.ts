@@ -101,10 +101,8 @@ const dark = {
   ...shared,
 } satisfies ModeTokens
 
-/** The Preset id the Playground passes as `defaultPreset`. */
 export const NIGHTJAR_PRESET_ID = "nightjar"
 
-/** Nightjar Coffee Co.'s Theme, light and dark. */
 export const nightjarPreset = {
   id: NIGHTJAR_PRESET_ID,
   label: "Nightjar",

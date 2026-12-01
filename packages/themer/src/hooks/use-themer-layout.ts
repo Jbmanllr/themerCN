@@ -53,7 +53,6 @@ export function useSetThemerLayout() {
   )
 }
 
-/** Whether the inspector is on in the layout in force, and its toggle. */
 export function useInspectorMode() {
   const layout = useThemerLayout()
   const active = useThemerUIStore((state) => state.inspectorLayout === layout)

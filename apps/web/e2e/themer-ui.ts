@@ -2,10 +2,9 @@ import { expect, type Page } from "@playwright/test"
 
 import { hydrated } from "./page"
 
-// The Themer UI's helpers, shared by the Themer specs. Hydration, colours and
-// accessible queries live in page.ts.
+// The Themer UI's helpers, shared by the Themer specs. Hydration and colours
+// live in page.ts.
 
-/** The floating button that opens the Themer UI. */
 export const themerTrigger = (page: Page) =>
   page.getByRole("button", { name: "Open Themer" })
 
@@ -23,26 +22,17 @@ export async function openLayout(page: Page, label: string) {
   ).toBeVisible()
 }
 
-/** The Toolbar layout's bar. */
 export const themerToolbar = (page: Page) =>
   page.getByRole("region", { name: "Themer toolbar" })
 
-/** The Toolbar's popup for the panel group `id` (colors, typography, other). */
 export const toolbarPanel = (page: Page, id: string) =>
   page.getByTestId(`themer-toolbar-panel-${id}`)
 
-/**
- * Opens the Themer UI in the default Toolbar layout and waits for the bar.
- */
 export async function openToolbar(page: Page) {
   await themerTrigger(page).click()
   await expect(themerToolbar(page)).toBeVisible()
 }
 
-/**
- * Clicks the panel group `label` ("Colors", "Typography", "Other") on an
- * already-open Toolbar and returns its popup once visible.
- */
 export async function selectToolbarPanel(page: Page, label: string) {
   await themerToolbar(page).getByRole("button", { name: label }).click()
   const popup = toolbarPanel(page, label.toLowerCase())
@@ -50,10 +40,6 @@ export async function selectToolbarPanel(page: Page, label: string) {
   return popup
 }
 
-/**
- * Opens the Toolbar and the popup of its panel group `label` ("Colors",
- * "Typography", "Other"), and returns the popup once it shows.
- */
 export async function openToolbarPanel(page: Page, label: string) {
   await openToolbar(page)
   return selectToolbarPanel(page, label)

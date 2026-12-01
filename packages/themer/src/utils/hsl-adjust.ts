@@ -15,9 +15,7 @@ import { COLOR_STYLE_KEYS } from "../types/theme"
 import type { HSLAdjustments, ThemeModeStyles, ThemeStyles } from "../types"
 import { adjustColorByHsl } from "./color-converter"
 
-/** The quick-pick presets of the HSL adjustment controls. */
 export const hslPresets = [
-  // Hue adjustments
   {
     label: "Hue (-120°)",
     hueShift: -120,
@@ -34,16 +32,13 @@ export const hslPresets = [
   },
   { label: "Hue Invert", hueShift: 180, saturationScale: 1, lightnessScale: 1 },
 
-  // Saturation adjustments
   { label: "Grayscale", hueShift: 0, saturationScale: 0, lightnessScale: 1 },
   { label: "Muted", hueShift: 0, saturationScale: 0.6, lightnessScale: 1 },
   { label: "Vibrant", hueShift: 0, saturationScale: 1.4, lightnessScale: 1 },
 
-  // Lightness adjustments
   { label: "Dimmer", hueShift: 0, saturationScale: 1, lightnessScale: 0.8 },
   { label: "Brighter", hueShift: 0, saturationScale: 1, lightnessScale: 1.2 },
 
-  // Combined adjustments
   {
     label: "Warm Muted",
     hueShift: 30,
@@ -66,7 +61,6 @@ export const hslPresets = [
   { label: "Neon", hueShift: 60, saturationScale: 1.5, lightnessScale: 1.1 },
 ] as const
 
-/** True for the neutral adjustment (no hue shift, both scales 1). */
 export function isIdentityHslAdjustment(adjustments: HSLAdjustments): boolean {
   return (
     adjustments.hueShift === 0 &&
@@ -98,7 +92,6 @@ function adjustMode(
   extraColorKeys: readonly string[]
 ): ThemeModeStyles {
   const next: ThemeModeStyles = { ...styles }
-  // The adjustment touches the per-mode colours (shadow-color included).
   for (const key of COLOR_STYLE_KEYS) {
     const value = styles[key]
     if (value) next[key] = adjustColor(value, adjustments)

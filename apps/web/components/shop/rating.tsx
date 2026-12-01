@@ -3,7 +3,6 @@ import { StarIcon } from "lucide-react"
 import type { Product } from "@/lib/mock"
 import { cn } from "@workspace/ui/lib/utils"
 
-/** A product's average rating and review count. */
 export function Rating({
   product,
   className,

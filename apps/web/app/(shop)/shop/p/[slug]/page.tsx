@@ -36,7 +36,6 @@ export async function generateMetadata({
   return { title: product?.name, description: product?.description }
 }
 
-/** /shop/p/[slug]: one product, its details and the buy box. */
 export default async function ProductPage({
   params,
 }: PageProps<"/shop/p/[slug]">) {
@@ -95,7 +94,6 @@ export default async function ProductPage({
 
             <AddToCart product={product} />
 
-            {/* The bag label: what you would read on the back of the pouch. */}
             <section
               aria-labelledby="product-details"
               className="rounded-3xl border-2 border-dashed border-primary/30 p-6"

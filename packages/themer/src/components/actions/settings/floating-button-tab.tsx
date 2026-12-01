@@ -1,9 +1,5 @@
 "use client"
 
-// Floating Button tab of SettingsDialog: breakpoint-slice visibility matrix
-// (with live viewport highlight) and 2x2 physical screen corner picker.
-// Respects the Host's `showTrigger={false}` hard lock.
-
 import { Info } from "lucide-react"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Badge } from "@workspace/ui/components/badge"

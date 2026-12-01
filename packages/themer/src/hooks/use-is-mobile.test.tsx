@@ -1,9 +1,7 @@
 // @vitest-environment happy-dom
 
-// The editor chooses its desktop layout or mobile drawer from this hook. It
-// must be right on the first render: components that mount while the editor is
-// open used to draw one frame in the desktop layout on a narrow screen and
-// flip after paint.
+// The built-in Dashboard Preview examples read this hook (fixed at 1280 px).
+// It must match on the first client render to avoid a desktop-to-mobile flash.
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { renderToString } from "react-dom/server"

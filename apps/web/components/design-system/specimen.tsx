@@ -73,7 +73,6 @@ export function SpecimenSplit({ children }: { children: ReactNode }) {
   )
 }
 
-/** One state of a component inside a specimen, with a short caption. */
 export function State({
   label,
   className,

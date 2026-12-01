@@ -1,9 +1,5 @@
 "use client"
 
-// Editor & Export tab of SettingsDialog: Tailwind version, color format,
-// package manager, sidebar color sync, contrast warning badge, mode reveal
-// transitions, and undo history tuning.
-
 import {
   Select,
   SelectContent,

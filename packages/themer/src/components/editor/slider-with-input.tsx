@@ -23,9 +23,6 @@ interface SliderWithInputProps {
   unit?: string
 }
 
-/**
- * Slider control with numeric input field
- */
 export function SliderWithInput({
   value,
   onChange,

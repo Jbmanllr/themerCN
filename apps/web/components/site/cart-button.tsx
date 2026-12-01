@@ -7,7 +7,6 @@ import { useCartCount } from "@/lib/stores/cart"
 import { buttonVariants } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
-/** The header's cart link with the live item count. */
 export function CartButton() {
   const count = useCartCount()
 

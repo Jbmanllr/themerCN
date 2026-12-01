@@ -35,7 +35,6 @@ export function AppNavButton({
   )
 }
 
-/** The top bar's title: the label of the matched `appNav` entry. */
 export function AppPageTitle(props: ComponentProps<"h1">) {
   const pathname = usePathname()
   return <h1 {...props}>{appNavEntryFor(pathname)?.label}</h1>

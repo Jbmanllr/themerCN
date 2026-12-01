@@ -21,7 +21,6 @@ import { useColorFocusRequest } from "../../hooks/use-color-focus"
 import { usePreferencesStore } from "../../stores/preferences-store"
 import { SIDEBAR_WIDTHS } from "../../config/constants"
 
-/** The sidebar's current width: SIDEBAR_WIDTHS by the collapse preference. */
 export function useThemerSidebarWidth(): string {
   const sidebarCollapsed = usePreferencesStore(
     (state) => state.sidebarCollapsed

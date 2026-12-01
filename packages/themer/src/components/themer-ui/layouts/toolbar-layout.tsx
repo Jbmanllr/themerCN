@@ -99,7 +99,6 @@ export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
           <ActionButton label="Close Themer" onClick={onClose}>
             <X />
           </ActionButton>
-          {/* The rest of the actions, the Theme override and the layouts. */}
           <ThemerActionsMenu side={popupSide}>
             <ThemerMenuActions />
             <DropdownMenuSeparator />
@@ -111,7 +110,6 @@ export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
   )
 }
 
-/** The layouts, as a submenu of the Toolbar's "More actions" menu. */
 function LayoutSubmenu() {
   const layout = THEMER_LAYOUTS[useThemerLayout()]
   return (

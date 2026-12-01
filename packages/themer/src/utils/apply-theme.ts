@@ -185,7 +185,6 @@ function buildThemeProperties(
     (key) => (styles[key]?.trim() ?? "") !== defaultLightStyles[key]
   )
   if (hasOwnShadows) {
-    // Only the per-size results have a reader; the raw inputs do not.
     for (const [key, value] of Object.entries(shadowScaleFor(themeState, mode)))
       if (value) properties[`--${key}`] = value
   }
@@ -428,7 +427,6 @@ function applyThemeToDocument(doc: Document, themeState: ThemeEditorState) {
   setThemeFonts(doc, getThemeFonts(themeState.styles).families)
 }
 
-/** Undo applyThemeToDocument: variables, override sheet and its fonts. */
 function removeThemeFromDocument(doc: Document): void {
   removeThemeFromElement(doc.documentElement)
   clearThemeFonts(doc)
@@ -442,7 +440,6 @@ function isGone(doc: Document): boolean {
   return doc.defaultView === null || !doc.documentElement.isConnected
 }
 
-/** The part of the editor store a themed document reads. */
 type ThemeStateSource = Pick<
   StoreApi<{ themeState: ThemeEditorState }>,
   "getState" | "subscribe"

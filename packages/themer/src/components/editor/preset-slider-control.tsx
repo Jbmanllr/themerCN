@@ -40,9 +40,6 @@ interface PresetSliderControlProps {
   renderPreview?: (value: string) => React.ReactNode
 }
 
-/**
- * Preset toggles plus a slider for one shared length style.
- */
 export function PresetSliderControl({
   styleKey,
   presets,

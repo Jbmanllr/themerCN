@@ -32,9 +32,6 @@ const SHADOW_LENGTH_CONTROLS: readonly {
   { key: "shadow-offset-y", label: "Offset Y", param: "offsetY" },
 ]
 
-/**
- * Shadow editor controls
- */
 export function ShadowControl() {
   const shadowStyles = useEditorStore(
     useShallow((state) => {

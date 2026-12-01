@@ -30,10 +30,6 @@ interface ControlSectionProps {
   children: React.ReactNode
 }
 
-/**
- * Collapsible section wrapper for editor controls (tweakcn styling: rounded
- * border, background header with hover state).
- */
 export function ControlSection({
   id,
   title,
@@ -45,7 +41,6 @@ export function ControlSection({
   const storedOpen = usePreferencesStore((state) => state.sectionStates[id])
   const setSectionOpen = usePreferencesStore((state) => state.setSectionOpen)
 
-  // Closed until the user opens it.
   const isOpen = forceOpen || (storedOpen ?? false)
 
   const setIsExpanded = React.useCallback(

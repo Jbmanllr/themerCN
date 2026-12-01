@@ -20,7 +20,6 @@ function isBilling(value: unknown): value is Billing {
   return value === "monthly" || value === "yearly"
 }
 
-/** The subscription plans with a monthly / yearly billing switch. */
 export function PlanGrid({ plans }: { plans: Plan[] }) {
   const [billing, setBilling] = useState<Billing>("monthly")
 

@@ -51,9 +51,6 @@ export function formatContrastRatio(ratio: number): string {
  */
 export type WCAGLevel = "AAA" | "AA" | "AA Large" | "Fail"
 
-/**
- * Check WCAG compliance for normal text, or for large text with `isLargeText`.
- */
 export function checkWCAGCompliance(
   foreground: string,
   background: string,
@@ -84,7 +81,7 @@ export function checkWCAGCompliance(
       passes = true
     } else if (ratio >= WCAG_CONTRAST.AA_LARGE) {
       level = "AA Large"
-      passes = false // meets AA for large text only
+      passes = false
     } else {
       level = "Fail"
       passes = false
@@ -106,7 +103,6 @@ interface ContrastPair {
   group?: string
 }
 
-/** The token pairs the contrast dialog rates for each mode. */
 const standardColorPairs: readonly ContrastPair[] = [
   { fg: "foreground", bg: "background", label: "Text on Background" },
   { fg: "primary-foreground", bg: "primary", label: "Primary Button Text" },
@@ -144,7 +140,6 @@ const standardColorPairs: readonly ContrastPair[] = [
   },
 ]
 
-/** One rated pair: the pair's tokens plus their values and WCAG result. */
 export interface ContrastResult extends ContrastPair {
   foreground: string
   background: string

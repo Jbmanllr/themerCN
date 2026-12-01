@@ -6,7 +6,6 @@ import type { ComponentProps } from "react"
 
 import { isActivePath } from "@/lib/site"
 
-/** A nav link that marks itself `aria-current="page"` on its section. */
 export function NavLink({
   href,
   exact = false,

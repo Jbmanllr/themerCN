@@ -4,7 +4,6 @@ import { formatPrice } from "@/lib/format"
 import type { CartSummary } from "@/lib/shop"
 import { Separator } from "@workspace/ui/components/separator"
 
-/** Subtotal, shipping and total, as a definition list. */
 export function OrderSummary({
   summary,
   shippingLabel,

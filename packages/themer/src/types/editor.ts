@@ -335,6 +335,21 @@ export interface PreferencesState {
    */
   toolbarPosition: ThemerToolbarPosition | null
   /**
+   * Whether the mobile drawer is modal (backdrop + scroll lock + Lenis pause).
+   * Off by default so touch users can scroll and interact with the Host page.
+   */
+  mobileDrawerModal: boolean
+  /**
+   * Whether the Themer automatically reopens on page reload when it was left
+   * open (`lastOpen`).
+   */
+  reopenOnLoad: boolean
+  /**
+   * Recorded open state for `reopenOnLoad`; updated when opening or closing
+   * while `reopenOnLoad` is enabled.
+   */
+  lastOpen: boolean
+  /**
    * Whether the editor theme overrides the host application's production
    * theme. Off: nothing is applied to the page, and utils/theme-script.ts
    * skips its pre-hydration apply.
@@ -368,6 +383,9 @@ export interface PreferencesActions {
   setTriggerCorner: (corner: ThemerTriggerCorner) => void
   setSidebarSide: (side: ThemerSidebarSide) => void
   setToolbarPosition: (position: ThemerToolbarPosition) => void
+  setMobileDrawerModal: (modal: boolean) => void
+  setReopenOnLoad: (enabled: boolean, currentlyOpen?: boolean) => void
+  setLastOpen: (open: boolean) => void
   setThemeOverrideEnabled: (enabled: boolean) => void
   setColorSelectorTab: (tab: PreferencesState["colorSelectorTab"]) => void
   setSectionOpen: (id: string, open: boolean) => void

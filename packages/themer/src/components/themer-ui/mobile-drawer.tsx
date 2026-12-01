@@ -28,6 +28,8 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@workspace/ui/components/drawer"
+import { usePreferencesStore } from "../../stores/preferences-store"
+import { useThemerUIStore } from "../../stores/themer-ui-store"
 import { PresetSelect } from "../actions/preset-select"
 import {
   ThemerActionButton,
@@ -63,12 +65,24 @@ export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
   const [snapPoint, setSnapPoint] = React.useState<DrawerSnapPoint | null>(
     DEFAULT_MOBILE_DRAWER_SNAP_POINT
   )
+  const mobileDrawerModal = usePreferencesStore(
+    (state) => state.mobileDrawerModal
+  )
+  const hasOpenDialog = useThemerUIStore((state) => state.dialog !== null)
 
   return (
     <Drawer
+      modal={mobileDrawerModal}
+      // In non-modal mode (and while a sibling action dialog like Settings is
+      // open), outside clicks or focus moves must interact with the page or
+      // dialog without dismissing the drawer.
+      disablePointerDismissal={!mobileDrawerModal || hasOpenDialog}
       open={open}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) onClose()
+      onOpenChange={(nextOpen, eventDetails) => {
+        if (!nextOpen) {
+          if (hasOpenDialog && eventDetails.reason === "escape-key") return
+          onClose()
+        }
       }}
       onOpenChangeComplete={(nextOpen) => {
         if (!nextOpen) setSnapPoint(DEFAULT_MOBILE_DRAWER_SNAP_POINT)

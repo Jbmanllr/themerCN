@@ -172,6 +172,9 @@ describe("stored preferences", () => {
         triggerCorner: "center",
         sidebarSide: "up",
         toolbarPosition: "middle",
+        mobileDrawerModal: "yes",
+        reopenOnLoad: 1,
+        lastOpen: "true",
         themeOverrideEnabled: "no",
         colorSelectorTab: 3,
         removedPreference: 1,
@@ -191,6 +194,9 @@ describe("stored preferences", () => {
     expect(state.triggerCorner).toBeNull()
     expect(state.sidebarSide).toBeNull()
     expect(state.toolbarPosition).toBeNull()
+    expect(state.mobileDrawerModal).toBe(false)
+    expect(state.reopenOnLoad).toBe(false)
+    expect(state.lastOpen).toBe(false)
     expect(state.themeOverrideEnabled).toBe(true)
     expect(state.colorSelectorTab).toBe(defaults.colorSelectorTab)
     expect(Object.keys(state)).toEqual(Object.keys(defaults))

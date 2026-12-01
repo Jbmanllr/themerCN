@@ -10,6 +10,7 @@
 
 import * as React from "react"
 import { createPortal } from "react-dom"
+import { usePreferencesStore } from "../stores/preferences-store"
 import { useThemerUIStore } from "../stores/themer-ui-store"
 import { useThemerContext } from "../hooks/use-themer-context"
 import { useIsMobileDrawer } from "../hooks/use-mobile-drawer"
@@ -29,15 +30,20 @@ import { LenisPause } from "./lenis-pause"
  */
 export function ThemerRoot() {
   const isOpen = useThemerUIStore((state) => state.isOpen)
+  const mobileDrawerModal = usePreferencesStore(
+    (state) => state.mobileDrawerModal
+  )
   const { config } = useThemerContext()
   const isMobile = useIsMobileDrawer()
   const layout = useThemerLayout()
-  const hidesPage = isMobile || THEMER_LAYOUTS[layout].coversPage
+  const hidesPage =
+    (isMobile && mobileDrawerModal) ||
+    (!isMobile && THEMER_LAYOUTS[layout].coversPage)
 
-  // Disable body scroll when open on mobile
-  // Save/restore previous overflow value to avoid conflicts
+  // Disable body scroll when open on mobile in modal mode.
+  // Save/restore previous overflow value to avoid conflicts.
   React.useEffect(() => {
-    if (!isOpen || !isMobile) return
+    if (!isOpen || !isMobile || !mobileDrawerModal) return
 
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = "hidden"
@@ -45,7 +51,7 @@ export function ThemerRoot() {
     return () => {
       document.body.style.overflow = previousOverflow
     }
-  }, [isOpen, isMobile])
+  }, [isOpen, isMobile, mobileDrawerModal])
 
   return (
     <>

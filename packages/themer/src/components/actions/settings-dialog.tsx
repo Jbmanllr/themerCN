@@ -69,6 +69,7 @@ import {
 } from "../../hooks/use-themer-layout"
 import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
+import { useThemerUIStore } from "../../stores/themer-ui-store"
 import type { ThemerBreakpoint, ThemerLayout } from "../../types"
 import { PACKAGE_MANAGERS } from "../../types/editor"
 import { TAILWIND_VERSIONS } from "../../types/theme"
@@ -194,6 +195,14 @@ function LayoutDisplayTab() {
   const setToolbarPosition = usePreferencesStore(
     (state) => state.setToolbarPosition
   )
+  const mobileDrawerModal = usePreferencesStore(
+    (state) => state.mobileDrawerModal
+  )
+  const setMobileDrawerModal = usePreferencesStore(
+    (state) => state.setMobileDrawerModal
+  )
+  const reopenOnLoad = usePreferencesStore((state) => state.reopenOnLoad)
+  const setReopenOnLoad = usePreferencesStore((state) => state.setReopenOnLoad)
   const themeOverrideEnabled = usePreferencesStore(
     (state) => state.themeOverrideEnabled
   )
@@ -355,6 +364,55 @@ function LayoutDisplayTab() {
             )
           })}
         </div>
+      </SettingsRow>
+
+      <SettingsRow
+        title="Mobile drawer interaction"
+        description="Non-modal leaves the Host page scrollable and interactive; Modal adds a backdrop and locks page scroll."
+      >
+        <div
+          role="radiogroup"
+          aria-label="Mobile drawer interaction"
+          className="inline-flex gap-1"
+        >
+          {(
+            [
+              [false, "non-modal", "Non-modal"],
+              [true, "modal", "Modal"],
+            ] as const
+          ).map(([value, slug, label]) => {
+            const selected = mobileDrawerModal === value
+            return (
+              <Button
+                key={slug}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                variant={selected ? "secondary" : "outline"}
+                size="sm"
+                data-testid={`themer-settings-drawer-mode-${slug}`}
+                onClick={() => setMobileDrawerModal(value)}
+              >
+                {label}
+              </Button>
+            )
+          })}
+        </div>
+      </SettingsRow>
+
+      <SettingsRow
+        title="Reopen on page reload"
+        description="Restore the Themer open state automatically when reloading the page."
+        htmlFor="themer-settings-reopen-on-load"
+      >
+        <Switch
+          id="themer-settings-reopen-on-load"
+          checked={reopenOnLoad}
+          onCheckedChange={(checked) =>
+            setReopenOnLoad(checked, useThemerUIStore.getState().isOpen)
+          }
+          data-testid="themer-settings-reopen-on-load-switch"
+        />
       </SettingsRow>
 
       <SettingsRow

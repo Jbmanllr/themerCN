@@ -17,6 +17,7 @@ import { getStorageKeys } from "../config/constants"
 import type { ThemeMode } from "../types"
 import { mergeEditorState, useEditorStore } from "./editor-store"
 import { usePreferencesStore } from "./preferences-store"
+import { useThemerUIStore } from "./themer-ui-store"
 
 let hydratedNamespace: string | null = null
 const listeners = new Set<() => void>()
@@ -41,6 +42,10 @@ export function hydrateThemerStores(namespace: string, mode: ThemeMode): void {
   // preference to put the restored Theme in sync.
   void usePreferencesStore.persist.rehydrate()
   void useEditorStore.persist.rehydrate()
+  const { reopenOnLoad, lastOpen } = usePreferencesStore.getState()
+  if (reopenOnLoad && lastOpen && !useThemerUIStore.getState().isOpen) {
+    useThemerUIStore.setState({ isOpen: true })
+  }
   listeners.forEach((listener) => listener())
 }
 

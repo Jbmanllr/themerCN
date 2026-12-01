@@ -239,6 +239,17 @@ export function restorePreferences(
       isToolbarPositionPreference,
       defaults.toolbarPosition
     ),
+    mobileDrawerModal: restored(
+      entry.mobileDrawerModal,
+      isBoolean,
+      defaults.mobileDrawerModal
+    ),
+    reopenOnLoad: restored(
+      entry.reopenOnLoad,
+      isBoolean,
+      defaults.reopenOnLoad
+    ),
+    lastOpen: restored(entry.lastOpen, isBoolean, defaults.lastOpen),
     themeOverrideEnabled: restored(
       entry.themeOverrideEnabled,
       isBoolean,

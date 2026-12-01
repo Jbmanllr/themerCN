@@ -28,6 +28,7 @@ import { create } from "zustand"
 import type { ThemerUIStore } from "../types"
 import { enterFullscreen, exitFullscreen } from "../utils/fullscreen"
 import { clearColorFocus } from "./color-focus-store"
+import { usePreferencesStore } from "./preferences-store"
 
 export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
   const setFullscreen = (fullscreenPreview: boolean) =>
@@ -40,7 +41,11 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
     fullscreenPreview: false,
     dialog: null,
 
-    open: () => set({ isOpen: true }),
+    open: () => {
+      set({ isOpen: true })
+      const prefs = usePreferencesStore.getState()
+      if (prefs.reopenOnLoad && !prefs.lastOpen) prefs.setLastOpen(true)
+    },
     close: () => {
       const wasOpen = get().isOpen
       set({
@@ -50,6 +55,8 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
         dialog: null,
       })
       if (wasOpen) clearColorFocus()
+      const prefs = usePreferencesStore.getState()
+      if (prefs.reopenOnLoad && prefs.lastOpen) prefs.setLastOpen(false)
     },
     // Closing resets the modes and the dialog: `close` holds that rule.
     toggle: () => {

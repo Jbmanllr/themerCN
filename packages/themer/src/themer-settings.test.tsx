@@ -610,3 +610,98 @@ describe("Sidebar docking and Toolbar anchoring (#192)", () => {
     expect(updatedBar?.className).toContain("top-3")
   })
 })
+
+describe("Mobile drawer modal mode and reopen-on-reload (#193)", () => {
+  afterEach(() => {
+    delete (window as unknown as { lenis?: unknown }).lenis
+    document.body.style.overflow = ""
+  })
+
+  it("defaults mobile drawer to non-modal (no overlay, no body scroll lock, no Lenis pause) and engages them when switched to modal", async () => {
+    const lenis = { stop: vi.fn(), start: vi.fn() }
+    ;(window as unknown as { lenis?: typeof lenis }).lenis = lenis
+    document.body.style.overflow = "auto"
+    setViewport(390)
+
+    await mount()
+    await open()
+
+    expect(query('[data-slot="drawer-overlay"]')).toBeNull()
+    expect(
+      query('[data-slot="drawer-viewport"]')?.getAttribute("data-modal")
+    ).toBe("false")
+    expect(document.body.style.overflow).toBe("auto")
+    expect(lenis.stop).not.toHaveBeenCalled()
+
+    // Switch to Modal in Settings -> overlay appears, body scroll locks, Lenis pauses.
+    await click(
+      query('[data-slot="drawer-header"] [data-testid="themer-settings-trigger"]')
+    )
+    await click(query('[data-testid="themer-settings-drawer-mode-modal"]'))
+    expect(usePreferencesStore.getState().mobileDrawerModal).toBe(true)
+    expect(query('[data-slot="drawer-overlay"]')).not.toBeNull()
+    expect(
+      query('[data-slot="drawer-viewport"]')?.getAttribute("data-modal")
+    ).toBe("true")
+    expect(document.body.style.overflow).toBe("hidden")
+    expect(lenis.stop).toHaveBeenCalledTimes(1)
+
+    // Switch back to Non-modal -> overlay disappears, original overflow restored, Lenis resumes.
+    await click(query('[data-testid="themer-settings-drawer-mode-non-modal"]'))
+    expect(usePreferencesStore.getState().mobileDrawerModal).toBe(false)
+    expect(query('[data-slot="drawer-overlay"]')).toBeNull()
+    expect(document.body.style.overflow).toBe("auto")
+    expect(lenis.start).toHaveBeenCalledTimes(1)
+  })
+
+  it("reopens on reload and namespace switch only when reopenOnLoad && lastOpen are true", async () => {
+    const nsEnabled = `reopen-on-${++namespaceCount}`
+    const nsDisabled = `reopen-off-${++namespaceCount}`
+    namespace = nsEnabled
+
+    await mount()
+    await open()
+    await click(
+      query(
+        '[role="region"][aria-label="Themer toolbar"] button[aria-label="More actions"]'
+      )
+    )
+    await click(findMenuItem("Settings"))
+    await click(query('[data-testid="themer-settings-reopen-on-load-switch"]'))
+
+    expect(usePreferencesStore.getState().reopenOnLoad).toBe(true)
+    expect(usePreferencesStore.getState().lastOpen).toBe(true)
+
+    // Simulate reload: unmount, reset transient UI store, mount on another namespace then switch back.
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ""
+    useThemerUIStore.setState(useThemerUIStore.getInitialState(), true)
+
+    // Disabled namespace starts closed.
+    namespace = nsDisabled
+    await mount()
+    expect(useThemerUIStore.getState().isOpen).toBe(false)
+
+    // Switching into the enabled namespace reopens automatically inside hydration.
+    await act(async () =>
+      root?.render(<Themer storageNamespace={nsEnabled} />)
+    )
+    expect(useThemerUIStore.getState().isOpen).toBe(true)
+
+    // Closing updates lastOpen=false so a subsequent reload starts closed.
+    await act(async () => useThemerUIStore.getState().close())
+    expect(usePreferencesStore.getState().lastOpen).toBe(false)
+
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ""
+    useThemerUIStore.setState(useThemerUIStore.getInitialState(), true)
+    await mount()
+    // Re-switch into nsEnabled (now lastOpen=false) -> stays closed.
+    await act(async () =>
+      root?.render(<Themer storageNamespace={nsEnabled} />)
+    )
+    expect(useThemerUIStore.getState().isOpen).toBe(false)
+  })
+})

@@ -64,6 +64,9 @@ export const usePreferencesStore = create<PreferencesStore>()(
       triggerCorner: null,
       sidebarSide: null,
       toolbarPosition: null,
+      mobileDrawerModal: false,
+      reopenOnLoad: false,
+      lastOpen: false,
       themeOverrideEnabled: true,
       sidebarColorSync: false,
       colorSelectorTab: "list",
@@ -92,6 +95,14 @@ export const usePreferencesStore = create<PreferencesStore>()(
       setTriggerCorner: (triggerCorner) => set({ triggerCorner }),
       setSidebarSide: (sidebarSide) => set({ sidebarSide }),
       setToolbarPosition: (toolbarPosition) => set({ toolbarPosition }),
+      setMobileDrawerModal: (mobileDrawerModal) => set({ mobileDrawerModal }),
+      setReopenOnLoad: (reopenOnLoad, currentlyOpen) =>
+        set(
+          reopenOnLoad && currentlyOpen !== undefined
+            ? { reopenOnLoad, lastOpen: currentlyOpen }
+            : { reopenOnLoad }
+        ),
+      setLastOpen: (lastOpen) => set({ lastOpen }),
       setThemeOverrideEnabled: (enabled) =>
         set({ themeOverrideEnabled: enabled }),
       setColorSelectorTab: (tab) => set({ colorSelectorTab: tab }),

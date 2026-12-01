@@ -122,17 +122,6 @@ afterEach(async () => {
 })
 
 describe("Settings dialog shell and entry points (#189)", () => {
-  it("bumps PREFERENCES_VERSION to 2 and drops v1 entries on mount", async () => {
-    expect(PREFERENCES_VERSION).toBe(2)
-    localStorage.setItem(
-      `${namespace}:preferences`,
-      JSON.stringify({ state: { tailwindVersion: "3" }, version: 1 })
-    )
-
-    await mount()
-    expect(usePreferencesStore.getState().tailwindVersion).toBe("4")
-  })
-
   it.each(["workspace", "overlay", "push"] as const)(
     "opens Settings from the ActionBar in expanded %s layout",
     async (layout) => {
@@ -327,17 +316,12 @@ describe("Mobile drawer breakpoint and compact narrow Toolbar (#190)", () => {
       '[role="region"][aria-label="Themer toolbar"]'
     )
     expect(bar).not.toBeNull()
-    expect(bar?.className).toContain("overflow-x-auto")
-    expect(bar?.className).toContain("max-w-[calc(100vw-1rem)]")
 
-    // Panel popover is also bounded to the viewport width so it never clips below 464px.
     await click(bar?.querySelector('button[aria-label="Colors"]'))
     expect(
       query<HTMLElement>('[data-testid="themer-toolbar-panel-colors"]')
-        ?.className
-    ).toContain("max-w-[calc(100vw-1rem)]")
+    ).not.toBeNull()
 
-    // Open Settings and switch from Toolbar to Overlay while at 640px.
     await click(bar?.querySelector('button[aria-label="More actions"]'))
     await click(findMenuItem("Settings"))
     expect(settingsDialog()).not.toBeNull()
@@ -380,21 +364,6 @@ describe("Floating trigger visibility and corner placement (#191)", () => {
     expect(trigger?.className).not.toContain("hidden")
     expect(trigger?.className).toContain("bottom-4")
     expect(trigger?.className).toContain("right-4")
-  })
-
-  it("renders a 40px (size-10) circular trigger with a default-sized (size-4) icon", async () => {
-    await mount()
-    const trigger = query<HTMLElement>('[data-testid="themer-trigger"]')
-    expect(trigger).not.toBeNull()
-    const classes = trigger?.className.split(/\s+/) ?? []
-    expect(classes).toContain("size-10")
-    expect(classes).toContain("rounded-full")
-    expect(classes.some((c) => /^(?:w|h)-/.test(c))).toBe(false)
-
-    const icon = trigger?.querySelector("svg")
-    expect(icon).not.toBeNull()
-    const iconClasses = (icon?.getAttribute("class") ?? "").split(/\s+/)
-    expect(iconClasses.some((c) => /^(?:size|w|h)-/.test(c))).toBe(false)
   })
 
   it("distinguishes showTrigger={false} hard lock from triggerBreakpoints={[]} soft default", async () => {

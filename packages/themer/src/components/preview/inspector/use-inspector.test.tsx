@@ -195,7 +195,11 @@ describe("useInspector", () => {
     const { exposed, render } = await mount(onPick)
     click()
     await render(false)
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await act(async () => {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+    })
     expect(exposed.state).toMatchObject({ pinned: false, rect: null })
 
     const pageHandler = vi.fn()

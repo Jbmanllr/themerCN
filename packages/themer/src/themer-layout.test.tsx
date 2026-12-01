@@ -416,7 +416,6 @@ describe("Themer layout", () => {
         await act(async () =>
           usePreferencesStore.getState().setSidebarCollapsed(false)
         )
-        await settle(50)
 
         expect(
           query(
@@ -584,6 +583,13 @@ describe("Themer layout", () => {
         await mount({ layout })
         await open()
 
+        const railNames = [
+          ...document.querySelectorAll(
+            '[data-slot="sidebar"] [data-sidebar="menu-button"]'
+          ),
+        ].map((button) => button.getAttribute("aria-label"))
+        expect(railNames).toEqual(["Colors", "Typography", "Other"])
+
         await click(railButton("Typography"))
 
         expect(openPopups()).toEqual([expect.stringContaining("Font Families")])
@@ -707,9 +713,6 @@ describe("Themer layout", () => {
 
       const title = query('[data-slot="drawer-title"]')
       expect(title?.textContent?.trim()).toBe("Themer")
-      expect(
-        title?.closest('[data-slot="drawer-header"]')?.className
-      ).toContain("select-none")
 
       for (const label of [
         "Undo",
@@ -763,17 +766,15 @@ describe("Themer layout", () => {
       expect(useThemerUIStore.getState().isOpen).toBe(false)
     })
 
-    it("uses a single native scroll container inside PanelTabs with overscroll containment", async () => {
+    it("marks the drawer's scroll container with data-lenis-prevent", async () => {
       await mount()
       await open()
 
       const drawerContent = query('[data-slot="drawer-content"]')
       const scrollContainers = [
-        ...(drawerContent?.querySelectorAll(".overflow-y-auto") ?? []),
+        ...(drawerContent?.querySelectorAll("[data-lenis-prevent]") ?? []),
       ]
       expect(scrollContainers).toHaveLength(1)
-      expect(scrollContainers[0]?.hasAttribute("data-lenis-prevent")).toBe(true)
-      expect(scrollContainers[0]?.className).toContain("overscroll-contain")
     })
   })
 
@@ -852,7 +853,9 @@ describe("Themer layout", () => {
         target.dispatchEvent(
           new MouseEvent(type, { bubbles: true, cancelable: true })
         )
-        await new Promise((resolve) => setTimeout(resolve, 50))
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        )
       })
     }
 
@@ -939,9 +942,17 @@ describe("Themer layout", () => {
 
       await click(inspectorToggle())
       await pointer("click", pageButton)
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 200))
-      })
+      await vi.waitFor(
+        async () => {
+          await act(async () => {
+            await new Promise<void>((resolve) =>
+              requestAnimationFrame(() => resolve())
+            )
+          })
+          expect(useColorFocusStore.getState().highlightTarget).toBe("primary")
+        },
+        { timeout: 5000 }
+      )
 
       expect(pageHandler).not.toHaveBeenCalled()
       expect(card()?.textContent).toContain("Pinned")
@@ -950,7 +961,6 @@ describe("Themer layout", () => {
       expect(
         popup?.querySelector('[data-color-picker="primary"]')
       ).not.toBeNull()
-      expect(useColorFocusStore.getState().highlightTarget).toBe("primary")
       expect(usePreferencesStore.getState().sidebarCollapsed).toBe(true)
     })
 

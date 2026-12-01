@@ -317,7 +317,9 @@ test.describe("Themer Settings", () => {
       page.locator('[data-themer-layout="toolbar"]')
     ).toHaveAttribute("data-toolbar-position", "top")
     await dialog.getByRole("button", { name: "Close" }).click()
-    await expect(themerToolbar(page)).toHaveClass(/top-3/)
+    const resetBarBox = await themerToolbar(page).boundingBox()
+    expect(resetBarBox).not.toBeNull()
+    expect(resetBarBox!.y).toBeLessThan(40)
 
     await page.reload()
     await hydrated(page)

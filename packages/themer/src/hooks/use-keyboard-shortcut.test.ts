@@ -1,45 +1,11 @@
-// The editor's provider re-renders on every theme edit and passes a fresh
-// `modifiers` array and inline callbacks each time. These tests pin that the
-// window listener is not re-added for that, that the latest callback still
-// runs, and the matching rules (typing targets, extra modifiers, Cmd on Mac).
-//
-// This file runs in vitest's default node environment (no DOM), so a tiny
-// hook runner stands in for React: it runs effects when their deps change
-// (cleanup first) and gives useEffectEvent the latest function, like React
-// does.
+// @vitest-environment happy-dom
+
+// Verifies that useKeyboardShortcut keeps a single window keydown listener
+// across re-renders with fresh arrays/callbacks, runs the latest callback,
+// cleans up when disabled or changed, and enforces shortcut matching rules.
+import { act, createElement } from "react"
+import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-
-type Cleanup = (() => void) | undefined
-const runner = vi.hoisted(() => {
-  const state = {
-    slot: 0,
-    effects: [] as { deps: unknown[]; cleanup: Cleanup }[],
-    events: [] as { current: (...args: never[]) => unknown }[],
-  }
-  return state
-})
-
-vi.mock("react", () => ({
-  useEffect(effect: () => Cleanup, deps: unknown[]) {
-    const index = runner.slot++
-    const previous = runner.effects[index]
-    if (
-      previous &&
-      previous.deps.length === deps.length &&
-      previous.deps.every((dep, i) => Object.is(dep, deps[i]))
-    ) {
-      return
-    }
-    if (typeof previous?.cleanup === "function") previous.cleanup()
-    runner.effects[index] = { deps, cleanup: effect() ?? undefined }
-  },
-  useEffectEvent<T extends (...args: never[]) => unknown>(fn: T) {
-    const index = runner.slot++
-    const ref = (runner.events[index] ??= { current: fn })
-    ref.current = fn
-    return ((...args: Parameters<T>) => ref.current(...args)) as T
-  },
-}))
 
 import { SHORTCUTS } from "../config/constants"
 import {
@@ -50,102 +16,93 @@ import {
   parseShortcut,
   resolveToggleShortcut,
   shortcutSignature,
-  type ShortcutKeyEvent,
 } from "../utils/shortcuts"
 import { useKeyboardShortcut } from "./use-keyboard-shortcut"
 
-type Listener = (event: KeyboardEvent) => void
-let listeners: Set<Listener>
-let added: number
+;(
+  globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true
 
-// Called outside React on purpose (the runner above plays React's part).
-const callHook = useKeyboardShortcut
+type HookProps = Parameters<typeof useKeyboardShortcut>[0]
 
-function render(props: Parameters<typeof useKeyboardShortcut>[0]) {
-  runner.slot = 0
-  callHook(props)
+function ShortcutHarness({ options }: { options: HookProps }) {
+  useKeyboardShortcut(options)
+  return null
 }
 
-function unmount() {
-  for (const effect of runner.effects) {
-    if (typeof effect?.cleanup === "function") effect.cleanup()
+let root: Root | null = null
+let container: HTMLDivElement | null = null
+
+async function render(options: HookProps) {
+  if (!root) {
+    container = document.createElement("div")
+    document.body.append(container)
+    root = createRoot(container)
   }
-  runner.effects = []
-  runner.events = []
+  await act(async () => {
+    root?.render(createElement(ShortcutHarness, { options }))
+  })
 }
 
-function press(event: Partial<ShortcutKeyEvent>) {
-  const full = {
-    key: "",
-    ctrlKey: false,
-    altKey: false,
-    shiftKey: false,
-    metaKey: false,
-    target: null,
-    preventDefault: vi.fn(),
-    ...event,
-  }
-  for (const listener of listeners) listener(full as unknown as KeyboardEvent)
-  return full
+async function unmount() {
+  await act(async () => {
+    root?.unmount()
+  })
+  root = null
+  container?.remove()
+  container = null
+}
+
+function press(init: KeyboardEventInit) {
+  const event = new KeyboardEvent("keydown", { cancelable: true, ...init })
+  window.dispatchEvent(event)
+  return event
 }
 
 beforeEach(() => {
-  listeners = new Set()
-  added = 0
-  vi.stubGlobal("navigator", { platform: "Linux x86_64" })
-  vi.stubGlobal("window", {
-    addEventListener: (_type: string, listener: Listener) => {
-      added++
-      listeners.add(listener)
-    },
-    removeEventListener: (_type: string, listener: Listener) => {
-      listeners.delete(listener)
-    },
-  })
+  vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64")
 })
 
-afterEach(() => {
-  unmount()
-  vi.unstubAllGlobals()
+afterEach(async () => {
+  await unmount()
+  vi.restoreAllMocks()
 })
 
 describe("useKeyboardShortcut listener", () => {
-  it("adds one listener across re-renders with fresh arrays and callbacks", () => {
+  it("adds one listener across re-renders with fresh arrays and callbacks", async () => {
+    const addSpy = vi.spyOn(window, "addEventListener")
     const calls: string[] = []
     for (let i = 0; i < 5; i++) {
-      render({
+      await render({
         key: "t",
         modifiers: ["ctrl", "shift"],
         callback: () => calls.push(`render ${i}`),
       })
     }
-    expect(added).toBe(1)
-    expect(listeners.size).toBe(1)
+    const keydownAdds = addSpy.mock.calls.filter(([type]) => type === "keydown")
+    expect(keydownAdds).toHaveLength(1)
 
     press({ key: "T", ctrlKey: true, shiftKey: true })
     expect(calls).toEqual(["render 4"])
   })
 
-  it("removes the listener while disabled and re-adds it when enabled", () => {
+  it("removes the listener while disabled and re-adds it when enabled", async () => {
     const callback = vi.fn()
-    render({ key: "z", modifiers: ["ctrl"], callback, enabled: true })
-    render({ key: "z", modifiers: ["ctrl"], callback, enabled: false })
-    expect(listeners.size).toBe(0)
+    await render({ key: "z", modifiers: ["ctrl"], callback, enabled: true })
+    await render({ key: "z", modifiers: ["ctrl"], callback, enabled: false })
     press({ key: "z", ctrlKey: true })
     expect(callback).not.toHaveBeenCalled()
 
-    render({ key: "z", modifiers: ["ctrl"], callback, enabled: true })
-    expect(listeners.size).toBe(1)
+    await render({ key: "z", modifiers: ["ctrl"], callback, enabled: true })
     const event = press({ key: "z", ctrlKey: true })
     expect(callback).toHaveBeenCalledOnce()
-    expect(event.preventDefault).toHaveBeenCalled()
+    expect(event.defaultPrevented).toBe(true)
   })
 
-  it("swaps the listener when the shortcut itself changes", () => {
+  it("swaps the listener when the shortcut itself changes", async () => {
     const callback = vi.fn()
-    render({ key: "t", modifiers: ["ctrl", "shift"], callback })
-    render({ key: "k", modifiers: ["ctrl"], callback })
-    expect(listeners.size).toBe(1)
+    await render({ key: "t", modifiers: ["ctrl", "shift"], callback })
+    await render({ key: "k", modifiers: ["ctrl"], callback })
     press({ key: "t", ctrlKey: true, shiftKey: true })
     expect(callback).not.toHaveBeenCalled()
     press({ key: "k", ctrlKey: true })

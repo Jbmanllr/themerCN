@@ -190,13 +190,13 @@ itself) beside your tree, and put `getThemerHeadScript()` in an inline
 
 ## Entry points
 
-| Import                 | Exports                                                                                                                                                                | Notes                                                                                                                         |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `themercn`             | `Themer`; types `ThemerProps`, `ThemePreset`, `PartialThemeStyles`, `ThemerExtraColorGroup`, `ThemerExtraColor`, `ThemerLayout`, `ThemerColorMode`, `ThemerPreviewTab` | The Themer itself (client only). Usually loaded through the loader.                                                           |
-| `themercn/loader`      | `createThemerLoader`, type `ThemerModule`                                                                                                                              | About 1 kB. Reaches no Themer code; with `null` nothing of the Themer ships. Inside a frame it loads nothing.                 |
-| `themercn/head-script` | `getThemerHeadScript`, type `ThemerHeadScriptOptions`                                                                                                                  | A string generator with no imports: safe in a build config or on a server. Build it once per `storageNamespace` and reuse it. |
-| `themercn/next`        | `ThemerHeadScript`, type `ThemerHeadScriptProps`                                                                                                                       | Client component for the root layout's `<head>`.                                                                              |
-| `themercn/next/server` | `createFontCatalogRoute`, type `FontCatalogRouteOptions`                                                                                                               | Route handler for an App Router `route.ts`.                                                                                   |
+| Import                 | Exports                                                                                                                                                                                                                                                                                   | Notes                                                                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `themercn`             | `Themer`; types `ThemerProps`, `ThemePreset`, `PartialThemeStyles`, `ThemerExtraColorGroup`, `ThemerExtraColor`, `ThemerLayout`, `ThemerMobileBreakpoint`, `ThemerBreakpoint`, `ThemerTriggerCorner`, `ThemerSidebarSide`, `ThemerToolbarPosition`, `ThemerColorMode`, `ThemerPreviewTab` | The Themer itself (client only). Usually loaded through the loader.                                                           |
+| `themercn/loader`      | `createThemerLoader`, type `ThemerModule`                                                                                                                                                                                                                                                 | About 1 kB. Reaches no Themer code; with `null` nothing of the Themer ships. Inside a frame it loads nothing.                 |
+| `themercn/head-script` | `getThemerHeadScript`, type `ThemerHeadScriptOptions`                                                                                                                                                                                                                                     | A string generator with no imports: safe in a build config or on a server. Build it once per `storageNamespace` and reuse it. |
+| `themercn/next`        | `ThemerHeadScript`, type `ThemerHeadScriptProps`                                                                                                                                                                                                                                          | Client component for the root layout's `<head>`.                                                                              |
+| `themercn/next/server` | `createFontCatalogRoute`, type `FontCatalogRouteOptions`                                                                                                                                                                                                                                  | Route handler for an App Router `route.ts`.                                                                                   |
 
 ESM only. Every export carries TSDoc, so your editor shows these docs on
 hover.
@@ -207,21 +207,26 @@ hover.
 Pass `presets`, `extraColors`, `previewTabs` and `previewWrapper` as stable,
 module-level values: a new identity re-registers or rebuilds them.
 
-| Prop                  | Type                                              | Default          | Description                                                                                                                                                                                                                                                    |
-| --------------------- | ------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `defaultPreset`       | `string`                                          | `"default"`      | The Preset a fresh Themer starts on (nothing saved yet). An unknown id falls back to `"default"`.                                                                                                                                                              |
-| `presets`             | `readonly ThemePreset[]`                          | none             | Your Presets, added to the built-in ones. On an id clash yours wins.                                                                                                                                                                                           |
-| `extraColors`         | `readonly ThemerExtraColorGroup[]`                | none             | Colour tokens beyond shadcn's: `{ title, description?, colors: [{ key, label }] }`, `key` a kebab-case custom property name without `--`. Edited, exported and imported like the built-in ones.                                                                |
-| `previewTabs`         | `readonly ThemerPreviewTab[]`                     | none             | Preview tabs of your own: `{ id, label, component, scroll?, order? }`. Use `React.lazy` components. A built-in id replaces that tab.                                                                                                                           |
-| `previewWrapper`      | `ComponentType<{ children: ReactNode }>`          | none             | Wraps your preview tabs (not the built-in ones) with the providers your components need: the Themer renders outside your tree.                                                                                                                                 |
-| `shortcut`            | `string`                                          | `"ctrl+shift+e"` | Toggles the Themer. Modifiers `ctrl` (or `control`), `alt` (or `option`), `shift`, `meta` (or `cmd`, `command`), joined with `+`; `ctrl` also matches Cmd on macOS. An unrecognisable shortcut warns in development and keeps the default.                     |
-| `layout`              | `"workspace" \| "overlay" \| "push" \| "toolbar"` | `"toolbar"`      | The [Themer layout](#themer-layouts) the Themer opens in. The user's own choice, made in the Themer, wins over it.                                                                                                                                             |
-| `showTrigger`         | `boolean`                                         | `true`           | Shows the floating button.                                                                                                                                                                                                                                     |
-| `zIndex`              | `number`                                          | `9990` / `10000` | Layer of the trigger and the Themer UI (by default 9990 and 10000). Popups sit one layer above the Themer UI.                                                                                                                                                  |
-| `storageNamespace`    | `string`                                          | `"themercn"`     | Prefix of the localStorage keys `<ns>:editor`, `<ns>:preferences` and `<ns>:color-mode`. Give the head script the same value.                                                                                                                                  |
-| `colorMode`           | `"light" \| "dark"`                               | none             | Controlled light/dark, for an app with its own mode state. Pass it with `onColorModeChange`; your app keeps the `.dark` class. Unset, the Themer toggles `.dark` on `<html>`, follows changes made by others, and the head script restores the mode on reload. |
-| `onColorModeChange`   | `(mode: "light" \| "dark") => void`               | none             | Called with the mode the user switched to, in controlled mode.                                                                                                                                                                                                 |
-| `fontCatalogEndpoint` | `string`                                          | none             | URL of a [font catalog](#font-catalog). Unset, the font picker searches the bundled list in the browser.                                                                                                                                                       |
+| Prop                  | Type                                                           | Default          | Description                                                                                                                                                                                                                                                    |
+| --------------------- | -------------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defaultPreset`       | `string`                                                       | `"default"`      | The Preset a fresh Themer starts on (nothing saved yet). An unknown id falls back to `"default"`.                                                                                                                                                              |
+| `presets`             | `readonly ThemePreset[]`                                       | none             | Your Presets, added to the built-in ones. On an id clash yours wins.                                                                                                                                                                                           |
+| `extraColors`         | `readonly ThemerExtraColorGroup[]`                             | none             | Colour tokens beyond shadcn's: `{ title, description?, colors: [{ key, label }] }`, `key` a kebab-case custom property name without `--`. Edited, exported and imported like the built-in ones.                                                                |
+| `previewTabs`         | `readonly ThemerPreviewTab[]`                                  | none             | Preview tabs of your own: `{ id, label, component, scroll?, order? }`. Use `React.lazy` components. A built-in id replaces that tab.                                                                                                                           |
+| `previewWrapper`      | `ComponentType<{ children: ReactNode }>`                       | none             | Wraps your preview tabs (not the built-in ones) with the providers your components need: the Themer renders outside your tree.                                                                                                                                 |
+| `shortcut`            | `string`                                                       | `"ctrl+shift+e"` | Toggles the Themer. Modifiers `ctrl` (or `control`), `alt` (or `option`), `shift`, `meta` (or `cmd`, `command`), joined with `+`; `ctrl` also matches Cmd on macOS. An unrecognisable shortcut warns in development and keeps the default.                     |
+| `layout`              | `"workspace" \| "overlay" \| "push" \| "toolbar"`              | `"toolbar"`      | The [Themer layout](#themer-layouts) the Themer opens in. The user's own choice, made in the Themer or Settings, wins over it.                                                                                                                                 |
+| `mobileBreakpoint`    | `"never" \| "sm" \| "md" \| "lg" \| "xl" \| "2xl" \| "always"` | `"md"`           | Viewport width below which the Themer switches to the mobile drawer (768 px by default). Sidebar layouts enforce a 768 px floor; Toolbar honours `"sm"` and `"never"` in a compact responsive bar. User choice in Settings wins over this default.             |
+| `showTrigger`         | `boolean`                                                      | `true`           | Shows the floating button. Setting `false` is a strict Host lock that prevents users from re-enabling the button in Settings (pass `triggerBreakpoints={[]}` for a soft default instead).                                                                      |
+| `triggerBreakpoints`  | `readonly ("xs" \| "sm" \| "md" \| "lg" \| "xl" \| "2xl")[]`   | all six slices   | Viewport slices on which the floating trigger button appears by default. Pass `[]` to hide it by default while letting users re-enable it in Settings. Ignored when `showTrigger={false}`.                                                                     |
+| `triggerCorner`       | `"top-left" \| "top-right" \| "bottom-left" \| "bottom-right"` | `"bottom-right"` | Physical screen corner for the floating trigger button at a 16 px inset. User choice in Settings wins over this default.                                                                                                                                       |
+| `sidebarSide`         | `"left" \| "right"`                                            | `"left"`         | Physical edge where sidebar Themer layouts (`workspace`, `overlay`, `push`) dock by default. User choice in Settings wins over this default.                                                                                                                   |
+| `toolbarPosition`     | `"top" \| "bottom"`                                            | `"top"`          | Viewport edge where the `toolbar` layout anchors by default (`bottom` opens popups upward). User choice in Settings wins over this default.                                                                                                                    |
+| `zIndex`              | `number`                                                       | `9990` / `10000` | Layer of the trigger and the Themer UI (by default 9990 and 10000). Popups sit one layer above the Themer UI.                                                                                                                                                  |
+| `storageNamespace`    | `string`                                                       | `"themercn"`     | Prefix of the localStorage keys `<ns>:editor`, `<ns>:preferences` and `<ns>:color-mode`. Give the head script the same value.                                                                                                                                  |
+| `colorMode`           | `"light" \| "dark"`                                            | none             | Controlled light/dark, for an app with its own mode state. Pass it with `onColorModeChange`; your app keeps the `.dark` class. Unset, the Themer toggles `.dark` on `<html>`, follows changes made by others, and the head script restores the mode on reload. |
+| `onColorModeChange`   | `(mode: "light" \| "dark") => void`                            | none             | Called with the mode the user switched to, in controlled mode.                                                                                                                                                                                                 |
+| `fontCatalogEndpoint` | `string`                                                       | none             | URL of a [font catalog](#font-catalog). Unset, the font picker searches the bundled list in the browser.                                                                                                                                                       |
 
 `<Themer>` takes no children and renders nothing on the server, during
 hydration and inside an iframe (its own Live preview frames your page).
@@ -300,11 +305,12 @@ The font catalog route calls Google from your server, not from the browser.
 
 `Ctrl` also matches `Cmd` on macOS. Shortcuts are ignored while focus is in an
 input, a textarea or a contenteditable element, and an extra modifier rejects a
-match.
+match. Users can disable all global shortcuts or customize the open/close
+shortcut in **Settings → Shortcuts & Reset**.
 
 | Shortcut       | Action                   | When                                                                |
 | -------------- | ------------------------ | ------------------------------------------------------------------- |
-| `Ctrl+Shift+E` | Open or close the Themer | Always (change it with `shortcut`)                                  |
+| `Ctrl+Shift+E` | Open or close the Themer | Always (change default with `shortcut` or customize in Settings)    |
 | `Ctrl+Z`       | Undo                     | Themer open                                                         |
 | `Ctrl+Shift+Z` | Redo                     | Themer open                                                         |
 | `Ctrl+I`       | Toggle the inspector     | Desktop; in Workspace, a Preview shown and a same-origin Live frame |
@@ -365,39 +371,52 @@ and wins over `layout` on the next visit. Switching keeps the Theme, undo
 history and open panel (it turns the inspector off), and the sidebar stays
 collapsed or expanded across layouts. Expanding or collapsing it is instant.
 Collapsed to its icon rail, the sidebar stays usable: each icon opens its
-panel in a popup beside the rail, which behaves like the Toolbar's. Below
-1280 px every layout opens as the same bottom drawer.
+panel in a popup beside the rail, which behaves like the Toolbar's. Sidebar
+layouts can dock on either edge (`sidebarSide`), Toolbar can anchor top or
+bottom (`toolbarPosition`), and below the effective `mobileBreakpoint`
+(default `md` / 768 px; sidebar layouts enforce a 768 px floor while Toolbar
+adapts into a compact bar below 768 px) the Themer opens as the bottom drawer.
 
 ### Push and your page
 
-The Themer never wraps your app, so Push moves your page with
-`margin-left` on `<html>`, set to the sidebar's width (320 px
-expanded, 48 px collapsed). Like the sidebar, it moves at once, with no
-animation. The same width is exposed as the CSS variable
-`--themer-inset-left` on `<html>`. The margin and the variable are
-inline styles on `<html>`. When the Themer closes, switches to another layout, opens as the
-drawer, or unmounts, any inline values your app had set for them come back
-as they were, and the rest are removed.
+The Themer never wraps your app, so Push moves your page with a physical margin
+on `<html>`, set to the sidebar's width (320 px expanded, 48 px collapsed).
+Like the sidebar, it moves at once, with no animation:
+
+- Docked left (`sidebarSide: "left"`, default): sets `margin-left` and
+  `--themer-inset-left` on `<html>`.
+- Docked right (`sidebarSide: "right"`): sets `margin-right` and
+  `--themer-inset-right` on `<html>`.
+
+The margin and the variable are inline styles on `<html>`. When the Themer
+switches sidebar side, closes, switches to another layout, opens as the drawer,
+or unmounts, any inline values your app had set for them come back as they were
+(including `!important` priority), and the rest are removed.
 
 The Themer UI is laid out left-to-right in every Host direction, with its
-sidebar pinned to the left. That is why the margin and the variable are
-physical (left), not logical: in a right-to-left page (`<html dir="rtl">`)
-Push still shifts the page on the left, the side the sidebar covers. Host
-preview tabs keep your page's `dir`.
+sidebar pinned to the chosen physical edge (`left` or `right`). That is why the
+margin and the variable are physical, not logical: in a right-to-left page
+(`<html dir="rtl">`) Push still shifts the page on the exact side the sidebar
+occupies. Host preview tabs keep your page's `dir`.
 
 Two limits, by design:
 
 - **`position: fixed` elements stay on the viewport**, so they sit under the
   sidebar (sticky ones follow the page). Opt one in by offsetting it with the
-  variable, with a fallback for when the Themer is not in Push:
+  matching variable, with a fallback for when the Themer is not in Push:
 
   ```css
-  .my-fixed-sidebar {
+  .my-fixed-left-sidebar {
     left: var(--themer-inset-left, 0px);
+  }
+
+  .my-fixed-right-panel {
+    right: var(--themer-inset-right, 0px);
   }
   ```
 
-  In Tailwind: `left-[var(--themer-inset-left,0px)]`.
+  In Tailwind: `left-[var(--themer-inset-left,0px)]` and
+  `right-[var(--themer-inset-right,0px)]`.
 
 - **The viewport does not shrink**, so your breakpoints, media queries and
   viewport units (`100vw`, `w-screen`) do not react to Push. To see the Theme
@@ -424,9 +443,9 @@ Two limits, by design:
   pages, plus your own tabs; an inspector that shows an element's token
   classes and jumps to the colour; fullscreen.
 
-Below 1280 px wide the Themer opens as a resizable bottom drawer (with drag
-handle, snap points, actions and close button) without the preview, whatever
-the [Themer layout](#themer-layouts).
+Below the effective `mobileBreakpoint` (default `md` / 768 px) the Themer opens
+as a resizable bottom drawer (non-modal by default, with drag handle, snap
+points, actions, Settings, and close button) without the preview.
 
 ## Credits and licences
 

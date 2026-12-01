@@ -4,10 +4,10 @@
 //
 // The editor's theme state and its undo history. Rules the rest of the
 // package relies on:
-// - setThemeState batches changes within HISTORY_DEBOUNCE_MS into one undo
-//   entry, keeps at most MAX_HISTORY_COUNT entries, and records nothing when
-//   only the light/dark mode changed. Any other change clears redo, batched
-//   or not.
+// - setThemeState batches changes within `historyDebounceMs` (preferences
+//   store, default 500 ms; 0 records every edit) into one undo entry, keeps at
+//   most `historyLimit` (default 30) entries, and records nothing when only
+//   the light/dark mode changed. Any other change clears redo, batched or not.
 // - Applying a preset and importing CSS always start a new undo entry and
 //   move the checkpoint; resetting to the preset clears history.
 // - Preset colours always come from resolvePresetStyles (config/presets.ts).
@@ -61,6 +61,7 @@ import type {
   EditorStore,
   EditorStoreState,
   HistoryEntry,
+  HistoryLimit,
   SetThemeStateArg,
   ThemeStyles,
   ThemeStyleProps,
@@ -73,12 +74,7 @@ import {
   hasPreset,
   resolvePresetStyles,
 } from "../config/presets"
-import {
-  MAX_HISTORY_COUNT,
-  HISTORY_DEBOUNCE_MS,
-  EDITOR_STATE_VERSION,
-  getStorageKeys,
-} from "../config/constants"
+import { EDITOR_STATE_VERSION, getStorageKeys } from "../config/constants"
 import { getExtraColorKeys } from "../config/extra-colors"
 import { isDeepEqual } from "../utils/deep-equal"
 import { adjustThemeStyles, isIdentityHslAdjustment } from "../utils/hsl-adjust"
@@ -159,14 +155,15 @@ function copyStyles(styles: ThemeStyles): ThemeStyles {
 
 /**
  * Append `state`, the theme as it was BEFORE the change being recorded, and
- * drop the oldest entry beyond MAX_HISTORY_COUNT.
+ * drop the oldest entries beyond the configured `historyLimit`.
  */
 function pushHistory(
   history: HistoryEntry[],
   state: ThemeEditorState
 ): HistoryEntry[] {
+  const limit = usePreferencesStore.getState().historyLimit
   const next = [...history, { state, timestamp: Date.now() }]
-  return next.length > MAX_HISTORY_COUNT ? next.slice(1) : next
+  return next.length > limit ? next.slice(-limit) : next
 }
 
 /**
@@ -296,10 +293,12 @@ export const useEditorStore = create<EditorStore>()(
           currentHistory.length > 0
             ? currentHistory[currentHistory.length - 1]
             : null
+        const debounceMs = usePreferencesStore.getState().historyDebounceMs
 
         if (
+          debounceMs === 0 ||
           !lastHistoryEntry ||
-          currentTime - lastHistoryEntry.timestamp >= HISTORY_DEBOUNCE_MS
+          currentTime - lastHistoryEntry.timestamp >= debounceMs
         ) {
           currentHistory = pushHistory(currentHistory, oldThemeState)
         }
@@ -507,6 +506,24 @@ export const useEditorStore = create<EditorStore>()(
         const { themeState, setThemeState } = get()
         const synced = withSidebarSync(themeState)
         if (synced !== themeState) setThemeState(synced)
+      },
+
+      setHistoryLimit: (limit: HistoryLimit) => {
+        usePreferencesStore.setState({ historyLimit: limit })
+        const { history } = get()
+        if (history.length > limit) {
+          set({ history: history.slice(-limit) })
+        }
+      },
+
+      resetAllData: () => {
+        const currentThemeState = get().themeState
+        set({
+          ...putOnPreset(currentThemeState, getDefaultPresetId()),
+          history: [],
+          future: [],
+          restoredFromStorage: false,
+        })
       },
     }),
     {

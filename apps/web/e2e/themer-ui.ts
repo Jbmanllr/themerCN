@@ -61,9 +61,31 @@ async function switchFromToolbar(page: Page, label: string) {
 }
 
 /**
- * Opens the mobile drawer on viewports where the floating trigger is hidden
- * (`< sm` / 640px) by waiting for the Themer to mount and toggling its
- * keyboard shortcut. Returns the drawer popup locator once visible.
+ * Opens the Settings dialog from the default Toolbar (opening the Toolbar
+ * first if the Themer UI is closed) and returns the Settings dialog locator.
+ */
+export async function openSettings(page: Page) {
+  const trigger = page.getByTestId("themer-settings-trigger")
+  if (await trigger.isVisible()) {
+    await trigger.click()
+  } else {
+    if (!(await themerToolbar(page).isVisible())) {
+      await openToolbar(page)
+    }
+    await themerToolbar(page)
+      .getByRole("button", { name: "More actions" })
+      .click()
+    await page.getByRole("menuitem", { name: "Settings" }).click()
+  }
+  const dialog = page.getByTestId("themer-settings-dialog")
+  await expect(dialog).toBeVisible()
+  return dialog
+}
+
+/**
+ * Opens the mobile drawer on narrow viewports by waiting for the Themer to
+ * mount and toggling its keyboard shortcut. Returns the drawer popup locator
+ * once visible.
  */
 export async function openMobileDrawer(page: Page) {
   await expect(page.locator("style[data-themer-style]")).toHaveCount(1)

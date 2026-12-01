@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-// Proves the editor store's contract: the undo rules (MAX_HISTORY_COUNT
-// entries, HISTORY_DEBOUNCE_MS batching, mode-only changes not recorded,
+// Proves the editor store's contract: the undo rules (configurable historyLimit
+// defaulting to DEFAULT_HISTORY_LIMIT, historyDebounceMs defaulting to
+// DEFAULT_HISTORY_DEBOUNCE_MS, mode-only changes not recorded,
 // redo dropped on any recorded edit), preset apply and reset, the
 // shared-style and CSS import actions, default-preset adoption,
 // refreshUntouchedPreset, Host extra colours in the theme, and the stored
@@ -8,12 +9,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { defaultHSLAdjustments, defaultThemeState } from "../config/defaults"
+import { EDITOR_STATE_VERSION, getStorageKeys } from "../config/constants"
 import {
-  EDITOR_STATE_VERSION,
-  HISTORY_DEBOUNCE_MS,
-  MAX_HISTORY_COUNT,
-  getStorageKeys,
-} from "../config/constants"
+  DEFAULT_HISTORY_DEBOUNCE_MS,
+  DEFAULT_HISTORY_LIMIT,
+} from "../config/settings"
 import { configurePresets, resolvePresetStyles } from "../config/presets"
 import {
   isOnPreset,
@@ -101,11 +101,11 @@ function countStorageWrites(): () => number {
 describe("undo history", () => {
   it("batches changes within the debounce window into one entry", () => {
     setRadius("1rem")
-    vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS - 100)
+    vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS - 100)
     setRadius("2rem")
     expect(store.getState().history).toHaveLength(1)
 
-    vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS)
+    vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
     setRadius("3rem")
     expect(store.getState().history).toHaveLength(2)
 
@@ -121,28 +121,28 @@ describe("undo history", () => {
 
   it("drops redo on an edit batched into the last entry", () => {
     setRadius("1rem")
-    vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS)
+    vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
     setRadius("2rem")
-    vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS)
+    vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
     store.getState().undo()
     store.getState().undo()
     store.getState().redo()
     expect(store.getState().future).toHaveLength(1)
 
     // Inside the window of the entry redo just recorded: batched, not new.
-    vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS - 100)
+    vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS - 100)
     setRadius("4rem")
     expect(store.getState().history).toHaveLength(1)
     expect(store.getState().future).toEqual([])
     expect(selectCanRedo(store.getState())).toBe(false)
   })
 
-  it(`keeps at most ${MAX_HISTORY_COUNT} entries`, () => {
-    for (let i = 0; i < MAX_HISTORY_COUNT + 5; i++) {
+  it(`keeps at most ${DEFAULT_HISTORY_LIMIT} entries`, () => {
+    for (let i = 0; i < DEFAULT_HISTORY_LIMIT + 5; i++) {
       setRadius(`${i}px`)
-      vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS)
+      vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
     }
-    expect(store.getState().history).toHaveLength(MAX_HISTORY_COUNT)
+    expect(store.getState().history).toHaveLength(DEFAULT_HISTORY_LIMIT)
   })
 
   it("does not record a change of mode only", () => {
@@ -157,7 +157,7 @@ describe("undo history", () => {
   it("records a history-only set without touching the stored entry", () => {
     hydrateEmpty()
     setRadius("1rem")
-    vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS)
+    vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
     setRadius("2rem")
     store.getState().undo()
     const { themeState, history } = store.getState()
@@ -303,7 +303,7 @@ describe("Sidebar Sync", () => {
   it("syncs an undo and a redo to unsynced states, the checkpoint with them", () => {
     usePreferencesStore.setState({ sidebarColorSync: false })
     store.getState().applyThemePreset(PRESET)
-    vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS)
+    vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
     store.getState().updateCommonStyle("radius", "2rem")
     usePreferencesStore.setState({ sidebarColorSync: true })
 
@@ -352,7 +352,7 @@ describe("Sidebar Sync", () => {
   it("turns the preference on with the Theme aligned in one undo entry", () => {
     usePreferencesStore.setState({ sidebarColorSync: false })
     store.getState().applyThemePreset(PRESET)
-    vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS)
+    vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
     const entries = store.getState().history.length
 
     store.getState().setSidebarColorSync(true)
@@ -499,7 +499,7 @@ describe("importThemeStyles", () => {
       },
     })
     setRadius("2rem")
-    vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS)
+    vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
 
     store.getState().importThemeStyles({
       light: { primary: "#111111", "font-sans": "Inter, sans-serif" },
@@ -617,7 +617,7 @@ describe("host extra colours in the theme", () => {
 
   it("undoes an extra edit and counts it as unsaved", () => {
     store.getState().applyThemePreset("plain")
-    vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS)
+    vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
     store.getState().setThemeState((prev) => ({
       ...prev,
       styles: {
@@ -729,7 +729,7 @@ describe("refreshUntouchedPreset", () => {
   it("keeps a state undo restored", () => {
     restoreOn(v1)
     store.getState().importThemeStyles({ light: { primary: "#FF0000" } })
-    vi.advanceTimersByTime(HISTORY_DEBOUNCE_MS)
+    vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
     setRadius("2rem")
     store.getState().undo()
     expect(store.getState().themeState.styles.light.primary).toBe("#FF0000")
@@ -853,6 +853,59 @@ describe("the stored entry", () => {
       store.getState().setThemeState((prev) => prev)
 
       expect(storedKeys(namespace)).toEqual(["themeState"])
+    }
+  })
+})
+
+describe("configurable undo history limit and debounce (#194)", () => {
+  it("caps recorded undo history to historyLimit and trims in-memory history immediately when lowered", () => {
+    vi.useFakeTimers()
+    try {
+      store.getState().setHistoryLimit(50)
+      for (let i = 0; i < 15; i++) {
+        vi.advanceTimersByTime(600)
+        store
+          .getState()
+          .updateModeStyle("primary", `#0000${String(i).padStart(2, "0")}`)
+      }
+      expect(store.getState().history).toHaveLength(15)
+
+      // Lowering historyLimit trims existing history immediately to the most recent 10 entries.
+      store.getState().setHistoryLimit(10)
+      expect(store.getState().history).toHaveLength(10)
+
+      // Subsequent edits stay capped at 10.
+      vi.advanceTimersByTime(600)
+      store.getState().updateModeStyle("primary", "#112233")
+      expect(store.getState().history).toHaveLength(10)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("batches rapid edits using historyDebounceMs and records every edit separately at 0 ms", () => {
+    vi.useFakeTimers()
+    try {
+      // 0 ms: every edit creates its own undo entry, even within the same millisecond.
+      usePreferencesStore.getState().setHistoryDebounceMs(0)
+      store.getState().updateModeStyle("primary", "#111111")
+      store.getState().updateModeStyle("primary", "#222222")
+      store.getState().updateModeStyle("primary", "#333333")
+      expect(store.getState().history).toHaveLength(3)
+
+      // 1500 ms: edits 800 ms apart batch into one entry; 1600 ms apart creates a new entry.
+      store.setState({ history: [], future: [] })
+      usePreferencesStore.getState().setHistoryDebounceMs(1500)
+      store.getState().updateModeStyle("primary", "#444444")
+      vi.advanceTimersByTime(800)
+      store.getState().updateModeStyle("primary", "#555555")
+      expect(store.getState().history).toHaveLength(1)
+
+      vi.advanceTimersByTime(1600)
+      store.getState().updateModeStyle("primary", "#666666")
+      expect(store.getState().history).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
     }
   })
 })

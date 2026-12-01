@@ -16,11 +16,14 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
+import type { ThemerSidebarSide } from "../types"
 import { CollapsedNavigation } from "./sidebar/collapsed-navigation"
 import { ExpandedContent } from "./sidebar/expanded-content"
 
 interface ThemerSidebarProps {
   onClose: () => void
+  /** Physical docking side (`"left"` or `"right"`, default `"left"`). */
+  side?: ThemerSidebarSide
   /**
    * Controls placed before the Close button, for a layout with no header of
    * its own (Overlay). The collapsed rail stacks them above Close.
@@ -42,15 +45,17 @@ interface ThemerSidebarProps {
  */
 export function ThemerSidebar({
   onClose,
+  side = "left",
   headerActions,
   footer,
 }: ThemerSidebarProps) {
   // The tooltip renders in a portal, outside the sidebar's `group`, so it is
   // shown from the sidebar state (as the stock SidebarMenuButton does).
   const { state } = useSidebar()
+  const popupSide = side === "right" ? "left" : "right"
 
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar side={side} collapsible="icon">
       {/* Header - fixed height, matches content header */}
       <SidebarHeader
         className={cn(
@@ -86,7 +91,7 @@ export function ThemerSidebar({
                 </Button>
               }
             />
-            <TooltipContent side="right" hidden={state !== "collapsed"}>
+            <TooltipContent side={popupSide} hidden={state !== "collapsed"}>
               Close Themer
             </TooltipContent>
           </Tooltip>
@@ -94,7 +99,7 @@ export function ThemerSidebar({
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarInnerContent />
+        <SidebarInnerContent side={side} />
       </SidebarContent>
 
       {footer}
@@ -107,12 +112,12 @@ export function ThemerSidebar({
 /**
  * Inner content that switches between expanded and collapsed views
  */
-function SidebarInnerContent() {
+function SidebarInnerContent({ side }: { side: ThemerSidebarSide }) {
   const { state } = useSidebar()
   const isCollapsed = state === "collapsed"
 
   if (isCollapsed) {
-    return <CollapsedNavigation />
+    return <CollapsedNavigation side={side} />
   }
 
   return <ExpandedContent />

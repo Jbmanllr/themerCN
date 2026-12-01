@@ -23,15 +23,52 @@
 
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
-import type { ColorFormat, PreferencesStore, TailwindVersion } from "../types"
+import type {
+  ColorFormat,
+  PreferencesState,
+  PreferencesStore,
+  TailwindVersion,
+} from "../types"
 import { COLOR_FORMATS } from "../types/theme"
 import { PREFERENCES_VERSION, getStorageKeys } from "../config/constants"
+import {
+  DEFAULT_HISTORY_DEBOUNCE_MS,
+  DEFAULT_HISTORY_LIMIT,
+  normalizeTriggerBreakpoints,
+} from "../config/settings"
 import { dropOtherVersion, guardedLocalStorage } from "./persist-options"
 import { restorePreferences } from "./persisted-state"
 
 const colorFormatsByVersion: Record<TailwindVersion, readonly ColorFormat[]> = {
   "3": ["hex", "rgb", "hsl"],
   "4": COLOR_FORMATS,
+}
+
+const INITIAL_PREFERENCES_STATE: PreferencesState = {
+  colorFormat: "oklch",
+  tailwindVersion: "4",
+  packageManager: "pnpm",
+  showContrastWarnings: true,
+  previewTab: "cards",
+  sidebarCollapsed: false,
+  layout: null,
+  mobileBreakpoint: null,
+  triggerBreakpoints: null,
+  triggerCorner: null,
+  sidebarSide: null,
+  toolbarPosition: null,
+  mobileDrawerModal: false,
+  reopenOnLoad: false,
+  lastOpen: false,
+  themeTransitions: true,
+  historyLimit: DEFAULT_HISTORY_LIMIT,
+  historyDebounceMs: DEFAULT_HISTORY_DEBOUNCE_MS,
+  shortcutsEnabled: true,
+  toggleShortcut: null,
+  themeOverrideEnabled: true,
+  sidebarColorSync: false,
+  colorSelectorTab: "list",
+  sectionStates: {},
 }
 
 /**
@@ -51,17 +88,7 @@ function formatFor(version: TailwindVersion, format: ColorFormat): ColorFormat {
 export const usePreferencesStore = create<PreferencesStore>()(
   persist(
     (set, get) => ({
-      colorFormat: "oklch",
-      tailwindVersion: "4",
-      packageManager: "pnpm",
-      showContrastWarnings: true,
-      previewTab: "cards",
-      sidebarCollapsed: false,
-      layout: null,
-      themeOverrideEnabled: true,
-      sidebarColorSync: false,
-      colorSelectorTab: "list",
-      sectionStates: {},
+      ...INITIAL_PREFERENCES_STATE,
 
       setColorFormat: (format) => {
         if (get().getAvailableColorFormats().includes(format)) {
@@ -78,6 +105,27 @@ export const usePreferencesStore = create<PreferencesStore>()(
       setPreviewTab: (tab) => set({ previewTab: tab }),
       setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
       setLayout: (layout) => set({ layout }),
+      setMobileBreakpoint: (mobileBreakpoint) => set({ mobileBreakpoint }),
+      setTriggerBreakpoints: (triggerBreakpoints) =>
+        set({
+          triggerBreakpoints: normalizeTriggerBreakpoints(triggerBreakpoints),
+        }),
+      setTriggerCorner: (triggerCorner) => set({ triggerCorner }),
+      setSidebarSide: (sidebarSide) => set({ sidebarSide }),
+      setToolbarPosition: (toolbarPosition) => set({ toolbarPosition }),
+      setMobileDrawerModal: (mobileDrawerModal) => set({ mobileDrawerModal }),
+      setReopenOnLoad: (reopenOnLoad, currentlyOpen) =>
+        set(
+          reopenOnLoad && currentlyOpen !== undefined
+            ? { reopenOnLoad, lastOpen: currentlyOpen }
+            : { reopenOnLoad }
+        ),
+      setLastOpen: (lastOpen) => set({ lastOpen }),
+      setThemeTransitions: (themeTransitions) => set({ themeTransitions }),
+      setHistoryDebounceMs: (historyDebounceMs) => set({ historyDebounceMs }),
+      setShortcutsEnabled: (shortcutsEnabled) => set({ shortcutsEnabled }),
+      setToggleShortcut: (toggleShortcut) => set({ toggleShortcut }),
+      resetPreferences: () => set({ ...INITIAL_PREFERENCES_STATE }),
       setThemeOverrideEnabled: (enabled) =>
         set({ themeOverrideEnabled: enabled }),
       setColorSelectorTab: (tab) => set({ colorSelectorTab: tab }),

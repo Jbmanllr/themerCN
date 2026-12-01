@@ -17,12 +17,18 @@ import {
 } from "@workspace/ui/components/sidebar"
 import { PopoverTrigger } from "@workspace/ui/components/popover"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
+import type { ThemerSidebarSide } from "../../types"
 import { PanelPopover, usePanelPopovers } from "./panel-popover"
 import { PANELS } from "./panels-config"
 
-export function CollapsedNavigation() {
+export function CollapsedNavigation({
+  side = "left",
+}: {
+  side?: ThemerSidebarSide
+}) {
   const activePanel = useThemerUIStore((state) => state.activePanel)
   const { openPanel, popoverProps } = usePanelPopovers()
+  const popupSide = side === "right" ? "left" : "right"
 
   return (
     <SidebarGroup>
@@ -31,7 +37,7 @@ export function CollapsedNavigation() {
           <SidebarMenuItem key={panel.id}>
             <PanelPopover
               panel={panel.id}
-              side="right"
+              side={popupSide}
               align="start"
               data-testid={`themer-rail-panel-${panel.id}`}
               {...popoverProps(panel.id)}
@@ -45,7 +51,7 @@ export function CollapsedNavigation() {
                           : activePanel === panel.id
                       }
                       aria-label={panel.label}
-                      tooltip={panel.label}
+                      tooltip={{ children: panel.label, side: popupSide }}
                     />
                   }
                 >

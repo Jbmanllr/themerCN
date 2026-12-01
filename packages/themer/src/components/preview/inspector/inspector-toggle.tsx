@@ -4,6 +4,7 @@
 // the in-place Themer layouts' headers (page-inspector.tsx). A disabled
 // toggle keeps a tooltip that says why.
 
+import type * as React from "react"
 import { Inspect } from "lucide-react"
 import { Toggle } from "@workspace/ui/components/toggle"
 import {
@@ -13,6 +14,7 @@ import {
 } from "@workspace/ui/components/tooltip"
 import { SHORTCUTS } from "../../../config/constants"
 import { formatShortcut } from "../../../hooks/use-keyboard-shortcut"
+import { usePreferencesStore } from "../../../stores/preferences-store"
 
 const INSPECTOR_SHORTCUT = formatShortcut(SHORTCUTS.inspector)
 
@@ -22,6 +24,7 @@ export function InspectorToggle({
   blockedReason,
   onToggle,
   size = "sm",
+  tooltipSide,
   "data-testid": testId,
 }: {
   pressed: boolean
@@ -31,8 +34,13 @@ export function InspectorToggle({
   onToggle: () => void
   /** `default` matches icon Buttons, as in the Toolbar's ButtonGroup. */
   size?: "sm" | "default"
+  /** Side where the tooltip opens (e.g. `"left"` on a right-docked rail). */
+  tooltipSide?: React.ComponentProps<typeof TooltipContent>["side"]
   "data-testid"?: string
 }) {
+  const shortcutsEnabled = usePreferencesStore(
+    (state) => state.shortcutsEnabled
+  )
   const toggle = (
     <Toggle
       size={size}
@@ -59,8 +67,12 @@ export function InspectorToggle({
       <TooltipTrigger render={available ? toggle : <span tabIndex={0} />}>
         {available ? undefined : toggle}
       </TooltipTrigger>
-      <TooltipContent>
-        {available ? `Inspector (${INSPECTOR_SHORTCUT})` : blockedReason}
+      <TooltipContent side={tooltipSide}>
+        {available
+          ? shortcutsEnabled
+            ? `Inspector (${INSPECTOR_SHORTCUT})`
+            : "Inspector"
+          : blockedReason}
       </TooltipContent>
     </Tooltip>
   )

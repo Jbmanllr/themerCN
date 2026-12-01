@@ -117,7 +117,11 @@ function CycleButton({
  * Preset selector with search, random, and navigation
  * Styled like tweakcn: full-width button, arrow separators, color preview
  */
-export function PresetSelect() {
+export function PresetSelect({
+  side = "bottom",
+}: {
+  side?: "top" | "bottom"
+} = {}) {
   const value = usePreset()
   const onChange = useApplyThemePreset()
   const [open, setOpen] = React.useState(false)
@@ -185,7 +189,7 @@ export function PresetSelect() {
         <PopoverContent
           className="max-h-(--available-height) w-(--anchor-width) max-w-[calc(100vw-1rem)] min-w-72 gap-0 overflow-hidden p-0"
           align="start"
-          side="bottom"
+          side={side}
         >
           <Command
             shouldFilter={false}

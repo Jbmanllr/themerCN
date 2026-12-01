@@ -35,10 +35,24 @@ export type {
   ColorFocusStore,
   ThemerUIStore,
   ThemerLayout,
+  ThemerMobileBreakpoint,
+  ThemerBreakpoint,
+  ThemerTriggerCorner,
+  ThemerSidebarSide,
+  ThemerToolbarPosition,
+  HistoryLimit,
+  HistoryDebounceMs,
 } from "./editor"
 
 import type { ComponentType, ReactNode } from "react"
-import type { ThemerLayout } from "./editor"
+import type {
+  ThemerBreakpoint,
+  ThemerLayout,
+  ThemerMobileBreakpoint,
+  ThemerSidebarSide,
+  ThemerToolbarPosition,
+  ThemerTriggerCorner,
+} from "./editor"
 import type { ThemePreset } from "./theme"
 
 /**
@@ -144,13 +158,53 @@ export interface ThemerProps {
   shortcut?: string
   /**
    * Themer layout the Themer opens in (default `"toolbar"`). The user can
-   * switch from the Themer UI's header or overflow menu; their choice is
-   * remembered in this browser and wins over this default. Below 1280 px every
-   * layout opens as the same bottom drawer.
+   * switch from the Themer UI's header, overflow menu, or Settings; their
+   * choice is remembered in this browser and wins over this default. Below the
+   * effective `mobileBreakpoint` every layout opens as the same bottom drawer.
    */
   layout?: ThemerLayout
-  /** Show the floating trigger button (default `true`). */
+  /**
+   * Viewport breakpoint below which the Themer opens as the mobile bottom
+   * drawer (default `"md"` / 768 px). Sidebar layouts (`"workspace"`,
+   * `"overlay"`, `"push"`) enforce a 768 px minimum desktop width; `"toolbar"`
+   * honours `"sm"` (640 px) and `"never"` in a compact responsive bar. The
+   * user's choice in Settings wins over this default.
+   */
+  mobileBreakpoint?: ThemerMobileBreakpoint
+  /**
+   * Show the floating trigger button (default `true`). Setting `false` is a
+   * strict Host lock: the floating button never renders and users cannot
+   * re-enable it in Settings. To hide it by default while letting users
+   * re-enable it, pass `triggerBreakpoints={[]}` instead.
+   */
   showTrigger?: boolean
+  /**
+   * Viewport width slices on which the floating trigger button is visible by
+   * default (default: all six slices `["xs", "sm", "md", "lg", "xl", "2xl"]`).
+   * Pass `[]` to hide the button by default while letting users re-enable it
+   * in Settings. Ignored when `showTrigger={false}`.
+   */
+  triggerBreakpoints?: readonly ThemerBreakpoint[]
+  /**
+   * Physical screen corner for the floating trigger button at a 16 px inset
+   * (default `"bottom-right"`). The user's choice in Settings wins over this
+   * default.
+   */
+  triggerCorner?: ThemerTriggerCorner
+  /**
+   * Physical edge where sidebar Themer layouts (`"workspace"`, `"overlay"`,
+   * `"push"`) dock by default (default `"left"`). When `"right"`, Push sets
+   * `margin-right` and `--themer-inset-right` on `<html>`. The user's choice
+   * in Settings wins over this default.
+   */
+  sidebarSide?: ThemerSidebarSide
+  /**
+   * Viewport edge where the `"toolbar"` Themer layout anchors by default
+   * (default `"top"`). When `"bottom"`, panel popups, the Preset picker, and
+   * the overflow menu open upward. The user's choice in Settings wins over
+   * this default.
+   */
+  toolbarPosition?: ThemerToolbarPosition
   /** Z-index of the Themer UI and the trigger (default: the Themer's own layers). */
   zIndex?: number
   /**
@@ -198,4 +252,6 @@ export type ThemerConfig = Omit<
 export interface ThemerContextValue {
   /** Current configuration: the host's `config` merged over the defaults. */
   config: ThemerConfig
+  /** Active localStorage namespace prefix (`ThemerProps.storageNamespace`). */
+  storageNamespace: string
 }

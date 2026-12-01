@@ -1,9 +1,10 @@
 "use client"
 
 // The Themer UI: the desktop Themer layout in force (useThemerLayout), or a
-// Drawer below breakpoints.wide (1280px, hooks/use-is-mobile.ts) whatever the
-// layout. Renders nothing while closed. ThemerRoot mounts it in a portal on
-// document.body, inside the Themer's `[data-themer]` scope (themer-scope.tsx).
+// Drawer below the effective mobileBreakpoint (default md / 768 px,
+// hooks/use-mobile-drawer.ts; sidebar layouts enforce a 768 px floor). Renders
+// nothing while closed. ThemerRoot mounts it in a portal on document.body,
+// inside the Themer's `[data-themer]` scope (themer-scope.tsx).
 //
 // Contract:
 // - LAYOUT_COMPONENTS is the one map from a layout to its component; the
@@ -25,7 +26,7 @@
 import { useLayoutEffect, type ComponentType } from "react"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
 import { useThemerContext } from "../../hooks/use-themer-context"
-import { useIsMobile } from "../../hooks/use-is-mobile"
+import { useIsMobileDrawer } from "../../hooks/use-mobile-drawer"
 import { useThemerLayout } from "../../hooks/use-themer-layout"
 import { Z_INDEX } from "../../config/constants"
 import type { ThemerLayout } from "../../types"
@@ -57,7 +58,7 @@ export function ThemerUI() {
   const close = useThemerUIStore((state) => state.close)
   const isFullscreen = useThemerUIStore((state) => state.fullscreenPreview)
   const { config } = useThemerContext()
-  const isMobile = useIsMobile()
+  const isMobile = useIsMobileDrawer()
   const layout = useThemerLayout()
 
   // Mounted here, not in Workspace (the only layout with a fullscreen
@@ -82,25 +83,17 @@ export function ThemerUI() {
     }
   }, [isOpen, isMobile, layout])
 
-  if (isMobile) {
-    return (
-      <>
-        {/* Kept mounted on mobile so Base UI's Drawer exit transition plays on close. */}
-        <MobileDrawer open={isOpen} onClose={close} />
-        {isOpen ? <ThemerDialogs /> : null}
-      </>
-    )
-  }
-
-  if (!isOpen) {
-    return null
-  }
-
   const Layout = LAYOUT_COMPONENTS[layout]
+
   return (
     <>
-      <Layout onClose={close} zIndex={config.zIndex ?? Z_INDEX.sidebar} />
-      <ThemerDialogs />
+      {isMobile ? (
+        /* Kept mounted on mobile so Base UI's Drawer exit transition plays on close. */
+        <MobileDrawer open={isOpen} onClose={close} />
+      ) : isOpen ? (
+        <Layout onClose={close} zIndex={config.zIndex ?? Z_INDEX.sidebar} />
+      ) : null}
+      {isOpen ? <ThemerDialogs /> : null}
     </>
   )
 }

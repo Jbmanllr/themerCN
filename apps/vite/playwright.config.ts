@@ -26,7 +26,7 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
-      // 1440px wide: below 1280px the Themer opens as a mobile drawer.
+      // 1440px wide: below the mobileBreakpoint (default md / 768px) the Themer opens as a mobile drawer.
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1440, height: 900 },

@@ -103,6 +103,8 @@ export function ActionBar({
             </TooltipTrigger>
             <TooltipContent>{override.description}</TooltipContent>
           </Tooltip>
+
+          <ThemerActionButton action={actions.settings} />
         </div>
       </div>
     </div>

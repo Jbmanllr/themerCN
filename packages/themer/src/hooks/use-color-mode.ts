@@ -14,6 +14,8 @@ import { subscribeToHtmlAttribute } from "./html-attribute-observer"
 export interface ColorModeValue {
   mode: ThemeMode
   setMode: (mode: ThemeMode) => void
+  /** True when the Host app owns light/dark via `colorMode`/`onColorModeChange`. */
+  controlled?: boolean
 }
 
 export const ColorModeContext = React.createContext<ColorModeValue | null>(null)
@@ -48,5 +50,11 @@ export function useRootClassMode(): ThemeMode {
 export function useColorMode(): ColorModeValue {
   const context = React.use(ColorModeContext)
   const rootClassMode = useRootClassMode()
-  return context ?? { mode: rootClassMode, setMode: setRootClassMode }
+  return (
+    context ?? {
+      mode: rootClassMode,
+      setMode: setRootClassMode,
+      controlled: false,
+    }
+  )
 }

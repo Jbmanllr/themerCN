@@ -35,7 +35,6 @@
    classes would ship in every Host page. themer-css.test.ts holds this list
    to the Themer's imports, so add or drop a name when it fails. */
 @source not "../../../ui/src/components/accordion.tsx";
-@source not "../../../ui/src/components/alert-dialog.tsx";
 @source not "../../../ui/src/components/aspect-ratio.tsx";
 @source not "../../../ui/src/components/attachment.tsx";
 @source not "../../../ui/src/components/breadcrumb.tsx";

@@ -3,7 +3,7 @@
 // The editor on a phone-sized viewport: a resizable bottom drawer with snap
 // points, a swipe handle, header actions, the preset select, and the same
 // panel tabs as the desktop sidebar (MobilePanelContent). ThemerUI renders it
-// instead of the desktop layout when useIsMobile() is true; there is no
+// instead of the desktop layout when useIsMobileDrawer() is true; there is no
 // preview pane here.
 //
 // Contract:
@@ -28,6 +28,8 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from "@workspace/ui/components/drawer"
+import { usePreferencesStore } from "../../stores/preferences-store"
+import { useThemerUIStore } from "../../stores/themer-ui-store"
 import { PresetSelect } from "../actions/preset-select"
 import {
   ThemerActionButton,
@@ -63,12 +65,27 @@ export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
   const [snapPoint, setSnapPoint] = React.useState<DrawerSnapPoint | null>(
     DEFAULT_MOBILE_DRAWER_SNAP_POINT
   )
+  const mobileDrawerModal = usePreferencesStore(
+    (state) => state.mobileDrawerModal
+  )
+  const hasOpenDialog = useThemerUIStore((state) => state.dialog !== null)
 
   return (
     <Drawer
+      // Defer Base UI's modal inertness while a sibling action dialog (such as
+      // Settings) is open on top of the drawer, so switching to Modal inside
+      // Settings never marks the open dialog inert.
+      modal={mobileDrawerModal && !hasOpenDialog}
+      // In non-modal mode (and while a sibling action dialog like Settings is
+      // open), outside clicks or focus moves must interact with the page or
+      // dialog without dismissing the drawer.
+      disablePointerDismissal={!mobileDrawerModal || hasOpenDialog}
       open={open}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) onClose()
+      onOpenChange={(nextOpen, eventDetails) => {
+        if (!nextOpen) {
+          if (hasOpenDialog && eventDetails.reason === "escape-key") return
+          onClose()
+        }
       }}
       onOpenChangeComplete={(nextOpen) => {
         if (!nextOpen) setSnapPoint(DEFAULT_MOBILE_DRAWER_SNAP_POINT)
@@ -100,6 +117,7 @@ function MobileDrawerHeader() {
         <ThemerActionButton action={actions.undo} />
         <ThemerActionButton action={actions.redo} />
         <ModeToggle data-testid="themer-mode-toggle" />
+        <ThemerActionButton action={actions.settings} />
         <ThemerActionsMenu>
           <ThemerMenuActions />
         </ThemerActionsMenu>

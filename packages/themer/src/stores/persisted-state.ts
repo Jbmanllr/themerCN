@@ -20,7 +20,18 @@
 // - Hand-written checks, not a zod schema: zod loads today only with the
 //   lazy Dashboard example, and the stores load with the Themer chunk.
 
+import {
+  isHistoryDebounceMs,
+  isHistoryLimit,
+  isThemerBreakpointList,
+  isThemerMobileBreakpoint,
+  isThemerSidebarSide,
+  isThemerToolbarPosition,
+  isThemerTriggerCorner,
+  normalizeTriggerBreakpoints,
+} from "../config/settings"
 import { isThemerLayout } from "../config/themer-layouts"
+import { isValidToggleShortcut } from "../utils/shortcuts"
 import type {
   EditorStoreState,
   HSLAdjustments,
@@ -29,7 +40,12 @@ import type {
   ThemeEditorState,
   ThemeModeStyles,
   ThemeStyles,
+  ThemerBreakpoint,
   ThemerLayout,
+  ThemerMobileBreakpoint,
+  ThemerSidebarSide,
+  ThemerToolbarPosition,
+  ThemerTriggerCorner,
 } from "../types"
 import { COLOR_SELECTOR_TABS, PACKAGE_MANAGERS } from "../types/editor"
 import { COLOR_FORMATS, TAILWIND_VERSIONS } from "../types/theme"
@@ -120,6 +136,38 @@ function oneOf<const Options extends readonly string[]>(...options: Options) {
 const isLayoutPreference = (value: unknown): value is ThemerLayout | null =>
   value === null || isThemerLayout(value)
 
+const isMobileBreakpointPreference = (
+  value: unknown
+): value is ThemerMobileBreakpoint | null =>
+  value === null || isThemerMobileBreakpoint(value)
+
+const isTriggerCornerPreference = (
+  value: unknown
+): value is ThemerTriggerCorner | null =>
+  value === null || isThemerTriggerCorner(value)
+
+const isSidebarSidePreference = (
+  value: unknown
+): value is ThemerSidebarSide | null =>
+  value === null || isThemerSidebarSide(value)
+
+const isToolbarPositionPreference = (
+  value: unknown
+): value is ThemerToolbarPosition | null =>
+  value === null || isThemerToolbarPosition(value)
+
+const isToggleShortcutPreference = (value: unknown): value is string | null =>
+  value === null || isValidToggleShortcut(value)
+
+function restoreTriggerBreakpoints(
+  value: unknown,
+  fallback: ThemerBreakpoint[] | null
+): ThemerBreakpoint[] | null {
+  if (value === null) return null
+  if (isThemerBreakpointList(value)) return normalizeTriggerBreakpoints(value)
+  return fallback
+}
+
 const isSectionStates = (value: unknown): value is Record<string, boolean> =>
   isRecord(value) && Object.values(value).every(isBoolean)
 
@@ -173,6 +221,66 @@ export function restorePreferences(
       defaults.sidebarCollapsed
     ),
     layout: restored(entry.layout, isLayoutPreference, defaults.layout),
+    mobileBreakpoint: restored(
+      entry.mobileBreakpoint,
+      isMobileBreakpointPreference,
+      defaults.mobileBreakpoint
+    ),
+    triggerBreakpoints: restoreTriggerBreakpoints(
+      entry.triggerBreakpoints,
+      defaults.triggerBreakpoints
+    ),
+    triggerCorner: restored(
+      entry.triggerCorner,
+      isTriggerCornerPreference,
+      defaults.triggerCorner
+    ),
+    sidebarSide: restored(
+      entry.sidebarSide,
+      isSidebarSidePreference,
+      defaults.sidebarSide
+    ),
+    toolbarPosition: restored(
+      entry.toolbarPosition,
+      isToolbarPositionPreference,
+      defaults.toolbarPosition
+    ),
+    mobileDrawerModal: restored(
+      entry.mobileDrawerModal,
+      isBoolean,
+      defaults.mobileDrawerModal
+    ),
+    reopenOnLoad: restored(
+      entry.reopenOnLoad,
+      isBoolean,
+      defaults.reopenOnLoad
+    ),
+    lastOpen: restored(entry.lastOpen, isBoolean, defaults.lastOpen),
+    themeTransitions: restored(
+      entry.themeTransitions,
+      isBoolean,
+      defaults.themeTransitions
+    ),
+    historyLimit: restored(
+      entry.historyLimit,
+      isHistoryLimit,
+      defaults.historyLimit
+    ),
+    historyDebounceMs: restored(
+      entry.historyDebounceMs,
+      isHistoryDebounceMs,
+      defaults.historyDebounceMs
+    ),
+    shortcutsEnabled: restored(
+      entry.shortcutsEnabled,
+      isBoolean,
+      defaults.shortcutsEnabled
+    ),
+    toggleShortcut: restored(
+      entry.toggleShortcut,
+      isToggleShortcutPreference,
+      defaults.toggleShortcut
+    ),
     themeOverrideEnabled: restored(
       entry.themeOverrideEnabled,
       isBoolean,

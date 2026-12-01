@@ -28,10 +28,12 @@ import {
   Eye,
   Redo2,
   RotateCcw,
+  Settings,
   Undo2,
   Upload,
   type LucideIcon,
 } from "lucide-react"
+import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   DropdownMenu,
@@ -43,6 +45,7 @@ import {
   DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu"
 import { SHORTCUTS } from "../../config/constants"
+import { useContrastWarningCount } from "../../hooks/use-contrast-warning-count"
 import { useIsOnPreset } from "../../hooks/use-editor-selectors"
 import { selectCanRedo, selectCanUndo } from "../../selectors/editor-selectors"
 import { useEditorStore } from "../../stores/editor-store"
@@ -60,10 +63,12 @@ export interface ThemerAction {
   /** Shortcut string ("ctrl+z") shown in the tooltip. */
   shortcut?: string
   testId?: string
+  /** Mounts the isolated WCAG contrast warning count badge on this action. */
+  contrastBadge?: boolean
 }
 
 export type ThemerActionId =
-  "undo" | "redo" | "reset" | "code" | "importCss" | "contrast"
+  "undo" | "redo" | "reset" | "code" | "importCss" | "contrast" | "settings"
 
 export function useThemerActions() {
   const undo = useEditorStore((state) => state.undo)
@@ -79,20 +84,23 @@ export function useThemerActions() {
   const setThemeOverrideEnabled = usePreferencesStore(
     (state) => state.setThemeOverrideEnabled
   )
+  const shortcutsEnabled = usePreferencesStore(
+    (state) => state.shortcutsEnabled
+  )
   const openDialog = useThemerUIStore((state) => state.openDialog)
 
   const actions: Record<ThemerActionId, ThemerAction> = {
     undo: {
       label: "Undo",
       icon: Undo2,
-      shortcut: SHORTCUTS.undo,
+      shortcut: shortcutsEnabled ? SHORTCUTS.undo : undefined,
       onSelect: undo,
       disabled: !canUndo,
     },
     redo: {
       label: "Redo",
       icon: Redo2,
-      shortcut: SHORTCUTS.redo,
+      shortcut: shortcutsEnabled ? SHORTCUTS.redo : undefined,
       onSelect: redo,
       disabled: !canRedo,
     },
@@ -112,7 +120,14 @@ export function useThemerActions() {
     contrast: {
       label: "Contrast checker",
       icon: Eye,
+      contrastBadge: true,
       onSelect: () => openDialog("contrast"),
+    },
+    settings: {
+      label: "Settings",
+      icon: Settings,
+      testId: "themer-settings-trigger",
+      onSelect: () => openDialog("settings"),
     },
   }
 
@@ -130,6 +145,40 @@ export function useThemerActions() {
   return { actions, override }
 }
 
+/**
+ * Self-contained WCAG contrast warning count badge mounted only on the
+ * Contrast checker button or menu item, so callers of `useThemerActions`
+ * (ToolbarLayout, MobileDrawerHeader, ThemerHistoryMenuGroup) stay narrowly
+ * subscribed and never run duplicate contrast timers.
+ */
+function ContrastWarningBadge({ placement }: { placement: "button" | "menu" }) {
+  const count = useContrastWarningCount()
+  if (count <= 0) return null
+
+  if (placement === "button") {
+    return (
+      <Badge
+        variant="destructive"
+        aria-hidden="true"
+        data-testid="themer-contrast-warning-badge"
+        className="pointer-events-none absolute -top-1 -right-1 tabular-nums"
+      >
+        {count}
+      </Badge>
+    )
+  }
+
+  return (
+    <Badge
+      variant="destructive"
+      data-testid="themer-contrast-warning-badge"
+      className="ms-auto tabular-nums"
+    >
+      {count}
+    </Badge>
+  )
+}
+
 /** An action as an icon button (ActionButton: tooltip with its shortcut). */
 export function ThemerActionButton({ action }: { action: ThemerAction }) {
   return (
@@ -139,14 +188,24 @@ export function ThemerActionButton({ action }: { action: ThemerAction }) {
       data-testid={action.testId}
       onClick={action.onSelect}
       disabled={action.disabled}
+      className={action.contrastBadge ? "relative" : undefined}
     >
       <action.icon />
+      {action.contrastBadge ? (
+        <ContrastWarningBadge placement="button" />
+      ) : null}
     </ActionButton>
   )
 }
 
 /** The actions every menu lists, in order; the override follows them. */
-const MENU_ITEMS: ThemerActionId[] = ["code", "importCss", "contrast", "reset"]
+const MENU_ITEMS: ThemerActionId[] = [
+  "code",
+  "importCss",
+  "contrast",
+  "reset",
+  "settings",
+]
 
 /**
  * A "More actions" menu: its trigger and popup, holding `children` (the
@@ -157,7 +216,7 @@ export function ThemerActionsMenu({
   align = "end",
   children,
 }: {
-  side?: "right" | "bottom"
+  side?: "top" | "right" | "bottom" | "left"
   align?: "start" | "end"
   children: React.ReactNode
 }) {
@@ -224,6 +283,7 @@ function ThemerActionMenuItem({ action }: { action: ThemerAction }) {
     >
       <action.icon />
       {action.label}
+      {action.contrastBadge ? <ContrastWarningBadge placement="menu" /> : null}
     </DropdownMenuItem>
   )
 }

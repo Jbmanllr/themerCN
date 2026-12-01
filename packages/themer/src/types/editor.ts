@@ -22,11 +22,91 @@ import type {
  * - `"overlay"`: the sidebar floats over the Host app's real page, which
  *   stays usable beside it.
  * - `"push"`: the sidebar sits beside the Host app's real page and shifts it
- *   aside (`margin-left` on `<html>`, `--themer-inset-left`).
- * - `"toolbar"`: no sidebar; every control sits in a bar at the top of the
- *   Host app's real page, each group of controls in its own popup.
+ *   aside (`margin-left`/`--themer-inset-left` when left-docked,
+ *   `margin-right`/`--themer-inset-right` when right-docked, on `<html>`).
+ * - `"toolbar"`: no sidebar; every control sits in a bar at the top or bottom
+ *   (`toolbarPosition`) of the Host app's real page, each group of controls in
+ *   its own popup.
  */
 export type ThemerLayout = "workspace" | "overlay" | "push" | "toolbar"
+
+/**
+ * Viewport threshold presets below which the Themer UI switches to the mobile
+ * drawer: the one list its union, Settings control, and stored-state guard
+ * share.
+ */
+export const THEMER_MOBILE_BREAKPOINTS = [
+  "never",
+  "sm",
+  "md",
+  "lg",
+  "xl",
+  "2xl",
+  "always",
+] as const
+
+/**
+ * Named Tailwind-aligned breakpoint below which the Themer UI switches to the
+ * mobile drawer (`ThemerProps.mobileBreakpoint`):
+ * - `"never"`: always desktop (`Toolbar` works at any width; sidebar layouts
+ *   enforce a 768 px floor).
+ * - `"sm"`: 640 px (`Toolbar` stays desktop down to 640 px; sidebar layouts
+ *   enforce a 768 px floor).
+ * - `"md"`: 768 px (default).
+ * - `"lg"`: 1024 px.
+ * - `"xl"`: 1280 px.
+ * - `"2xl"`: 1536 px.
+ * - `"always"`: always mobile drawer regardless of viewport width.
+ */
+export type ThemerMobileBreakpoint = (typeof THEMER_MOBILE_BREAKPOINTS)[number]
+
+/**
+ * Tailwind-aligned viewport width slices for floating trigger visibility:
+ * `xs` (<640 px), `sm` (640–767 px), `md` (768–1023 px), `lg` (1024–1279 px),
+ * `xl` (1280–1535 px), `2xl` (≥1536 px).
+ */
+export const THEMER_BREAKPOINTS = ["xs", "sm", "md", "lg", "xl", "2xl"] as const
+
+/**
+ * One Tailwind viewport width slice used in `ThemerProps.triggerBreakpoints`.
+ */
+export type ThemerBreakpoint = (typeof THEMER_BREAKPOINTS)[number]
+
+/**
+ * Physical screen corners where the floating trigger button can sit at a
+ * 16 px inset (`ThemerProps.triggerCorner`).
+ */
+export const THEMER_TRIGGER_CORNERS = [
+  "top-left",
+  "top-right",
+  "bottom-left",
+  "bottom-right",
+] as const
+
+/** Physical corner position of the floating trigger (`ThemerProps.triggerCorner`). */
+export type ThemerTriggerCorner = (typeof THEMER_TRIGGER_CORNERS)[number]
+
+/** Physical docking sides for sidebar Themer layouts (`ThemerProps.sidebarSide`). */
+export const THEMER_SIDEBAR_SIDES = ["left", "right"] as const
+
+/** Physical side where sidebar Themer layouts dock (`ThemerProps.sidebarSide`). */
+export type ThemerSidebarSide = (typeof THEMER_SIDEBAR_SIDES)[number]
+
+/** Viewport edges where Toolbar can anchor (`ThemerProps.toolbarPosition`). */
+export const THEMER_TOOLBAR_POSITIONS = ["top", "bottom"] as const
+
+/** Viewport edge where the Toolbar layout anchors (`ThemerProps.toolbarPosition`). */
+export type ThemerToolbarPosition = (typeof THEMER_TOOLBAR_POSITIONS)[number]
+
+/** Allowed maximum undo history entry counts. */
+export const HISTORY_LIMITS = [10, 30, 50, 100, 200] as const
+
+export type HistoryLimit = (typeof HISTORY_LIMITS)[number]
+
+/** Allowed undo batching windows in milliseconds (`0` disables batching). */
+export const HISTORY_DEBOUNCE_OPTIONS = [0, 250, 500, 1000, 1500, 2000] as const
+
+export type HistoryDebounceMs = (typeof HISTORY_DEBOUNCE_OPTIONS)[number]
 
 /**
  * The package managers the Code dialog writes commands for, in menu order:
@@ -132,8 +212,8 @@ export interface ImportThemeStylesOptions {
 export interface EditorStoreActions {
   /**
    * Update theme state with undo tracking (supports functional updates).
-   * Edits within HISTORY_DEBOUNCE_MS share one entry; a mode-only change
-   * records nothing.
+   * Edits within `historyDebounceMs` (default 500 ms; 0 records every edit)
+   * share one entry; a mode-only change records nothing.
    */
   setThemeState: (stateOrUpdater: SetThemeStateArg) => void
   /**
@@ -202,6 +282,19 @@ export interface EditorStoreActions {
    * whichever caller flips it; turning it off leaves the Theme as it is.
    */
   setSidebarColorSync: (enabled: boolean) => void
+  /**
+   * Set the maximum undo history depth (preferences store) and immediately
+   * trim existing in-memory `history` when lowered. Keeping trimming in this
+   * explicit user action ensures namespace switches and `resetPreferences`
+   * never mutate `useEditorStore`.
+   */
+  setHistoryLimit: (limit: HistoryLimit) => void
+  /**
+   * Reset the Theme to the Host app's default Preset and clear undo/redo
+   * history (used by "Reset all Themer data" before clearing persisted
+   * storage).
+   */
+  resetAllData: () => void
 }
 
 /**
@@ -234,6 +327,67 @@ export interface PreferencesState {
    */
   layout: ThemerLayout | null
   /**
+   * Breakpoint below which the Themer switches to the mobile drawer; null
+   * follows the Host's `mobileBreakpoint` prop (else `"md"`).
+   */
+  mobileBreakpoint: ThemerMobileBreakpoint | null
+  /**
+   * Viewport slices where the floating trigger button is shown; null follows
+   * the Host's `triggerBreakpoints` prop (else all six slices). Ignored when
+   * the Host sets `showTrigger={false}`.
+   */
+  triggerBreakpoints: ThemerBreakpoint[] | null
+  /**
+   * Physical corner where the floating trigger button sits; null follows the
+   * Host's `triggerCorner` prop (else `"bottom-right"`).
+   */
+  triggerCorner: ThemerTriggerCorner | null
+  /**
+   * Physical docking edge for sidebar Themer layouts (`"left"` or `"right"`);
+   * null follows the Host's `sidebarSide` prop (else `"left"`).
+   */
+  sidebarSide: ThemerSidebarSide | null
+  /**
+   * Viewport edge for the Toolbar layout (`"top"` or `"bottom"`); null follows
+   * the Host's `toolbarPosition` prop (else `"top"`).
+   */
+  toolbarPosition: ThemerToolbarPosition | null
+  /**
+   * Whether the mobile drawer is modal (backdrop + scroll lock + Lenis pause).
+   * Off by default so touch users can scroll and interact with the Host page.
+   */
+  mobileDrawerModal: boolean
+  /**
+   * Whether the Themer automatically reopens on page reload when it was left
+   * open (`lastOpen`).
+   */
+  reopenOnLoad: boolean
+  /**
+   * Recorded open state for `reopenOnLoad`; updated when opening or closing
+   * while `reopenOnLoad` is enabled.
+   */
+  lastOpen: boolean
+  /**
+   * Whether switching light/dark uses the circular View Transition reveal
+   * (respecting OS reduced-motion when on).
+   */
+  themeTransitions: boolean
+  /**
+   * Maximum in-memory undo history entries kept by the editor store. Set
+   * through the editor store's `setHistoryLimit`, which trims existing history
+   * when lowered.
+   */
+  historyLimit: HistoryLimit
+  /** Undo batching window in milliseconds (`0` records every edit separately). */
+  historyDebounceMs: HistoryDebounceMs
+  /** Whether global Themer keyboard shortcuts (`toggle`, `undo`, `redo`, `inspector`) are active. */
+  shortcutsEnabled: boolean
+  /**
+   * User-customized open/close toggle shortcut string; null follows the Host
+   * app's `shortcut` prop (else `SHORTCUTS.toggle`).
+   */
+  toggleShortcut: string | null
+  /**
    * Whether the editor theme overrides the host application's production
    * theme. Off: nothing is applied to the page, and utils/theme-script.ts
    * skips its pre-hydration apply.
@@ -262,6 +416,20 @@ export interface PreferencesActions {
   setPreviewTab: (tab: string) => void
   setSidebarCollapsed: (collapsed: boolean) => void
   setLayout: (layout: ThemerLayout) => void
+  setMobileBreakpoint: (breakpoint: ThemerMobileBreakpoint) => void
+  setTriggerBreakpoints: (breakpoints: ThemerBreakpoint[]) => void
+  setTriggerCorner: (corner: ThemerTriggerCorner) => void
+  setSidebarSide: (side: ThemerSidebarSide) => void
+  setToolbarPosition: (position: ThemerToolbarPosition) => void
+  setMobileDrawerModal: (modal: boolean) => void
+  setReopenOnLoad: (enabled: boolean, currentlyOpen?: boolean) => void
+  setLastOpen: (open: boolean) => void
+  setThemeTransitions: (enabled: boolean) => void
+  setHistoryDebounceMs: (ms: HistoryDebounceMs) => void
+  setShortcutsEnabled: (enabled: boolean) => void
+  setToggleShortcut: (shortcut: string | null) => void
+  /** Reset all preference fields to their initial defaults (restoring Host props). */
+  resetPreferences: () => void
   setThemeOverrideEnabled: (enabled: boolean) => void
   setColorSelectorTab: (tab: PreferencesState["colorSelectorTab"]) => void
   setSectionOpen: (id: string, open: boolean) => void
@@ -305,7 +473,7 @@ export interface ColorFocusActions {
 export type ColorFocusStore = ColorFocusState & ColorFocusActions
 
 /** The dialogs the Themer's actions open (one at a time). */
-export type ThemerDialog = "code" | "importCss" | "contrast"
+export type ThemerDialog = "code" | "importCss" | "contrast" | "settings"
 
 /**
  * Themer UI state

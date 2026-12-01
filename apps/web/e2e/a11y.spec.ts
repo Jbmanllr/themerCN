@@ -8,6 +8,7 @@ import { chatThreads } from "../lib/mock/chat"
 import {
   openLayout,
   openMobileDrawer,
+  openSettings,
   openToolbarPanel,
   settle,
 } from "./themer-ui"
@@ -131,6 +132,28 @@ test("the open Toolbar and its panel popup have no serious or critical axe viola
     colors.getByRole("button", { name: /^Primary & Secondary/ })
   ).toBeVisible()
   expect(await blockingViolations(page)).toEqual([])
+})
+
+test("the Settings dialog has no serious or critical axe violations across all four tabs", async ({
+  page,
+}) => {
+  await page.goto("/")
+  await settlePage(page)
+  const dialog = await openSettings(page)
+
+  for (const tabLabel of [
+    "Layout & Display",
+    "Floating Button",
+    "Editor & Export",
+    "Shortcuts & Reset",
+  ]) {
+    await dialog.getByRole("tab", { name: tabLabel }).click()
+    await expect(dialog.getByRole("tab", { name: tabLabel })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    )
+    expect(await blockingViolations(page), tabLabel).toEqual([])
+  }
 })
 
 // WCAG 2.1.4: no single-letter shortcut. Speech input dictating a "d" must not

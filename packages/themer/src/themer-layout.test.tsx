@@ -238,6 +238,7 @@ describe("Themer layout", () => {
         "Import CSS",
         "Contrast checker",
         "Reset to preset",
+        "Settings",
         "Theme override",
         "Themer layout: Toolbar",
       ])
@@ -282,6 +283,7 @@ describe("Themer layout", () => {
           "Import CSS",
           "Contrast checker",
           "Reset to preset",
+          "Settings",
           "Theme override",
         ])
 
@@ -674,8 +676,8 @@ describe("Themer layout", () => {
     expect(undo?.disabled).toBe(false)
   })
 
-  it("opens the bottom drawer below 1280 px, whatever the layout", async () => {
-    setViewport(1279)
+  it("opens the bottom drawer below 768 px (default md), whatever the layout", async () => {
+    setViewport(767)
     await mount({ layout: "overlay" })
     await open()
 
@@ -707,6 +709,7 @@ describe("Themer layout", () => {
         "Undo",
         "Redo",
         "Switch to dark mode",
+        "Settings",
         "More actions",
         "Close Themer",
       ]) {
@@ -728,6 +731,7 @@ describe("Themer layout", () => {
         "Import CSS",
         "Contrast checker",
         "Reset to preset",
+        "Settings",
         "Theme override",
       ])
     })
@@ -773,7 +777,7 @@ describe("Themer layout", () => {
     await act(async () => useThemerUIStore.getState().openDialog("importCss"))
     expect(query('[role="dialog"]')?.textContent).toContain("Import")
 
-    await act(async () => setViewport(1279))
+    await act(async () => setViewport(767))
 
     expect(query('[data-slot="drawer-content"]')).not.toBeNull()
     const dialogs = [...document.querySelectorAll('[role="dialog"]')]
@@ -1171,8 +1175,8 @@ describe("Themer layout", () => {
       expect(inset()).toBe("")
     })
 
-    it("leaves the page alone below 1280 px, where the drawer opens", async () => {
-      setViewport(1279)
+    it("leaves the page alone below 768 px, where the drawer opens", async () => {
+      setViewport(767)
       await mount({ layout: "push" })
       await open()
 

@@ -13,10 +13,15 @@
 // a setState persists at once, overwriting the new namespace's entry (after
 // repointing) or wiping the old one (before).
 
-import { getStorageKeys } from "../config/constants"
+import {
+  COLOR_MODE_RECORD,
+  colorModeRecordHost,
+  getStorageKeys,
+} from "../config/constants"
 import type { ThemeMode } from "../types"
 import { mergeEditorState, useEditorStore } from "./editor-store"
 import { usePreferencesStore } from "./preferences-store"
+import { useThemerUIStore } from "./themer-ui-store"
 
 let hydratedNamespace: string | null = null
 const listeners = new Set<() => void>()
@@ -41,6 +46,10 @@ export function hydrateThemerStores(namespace: string, mode: ThemeMode): void {
   // preference to put the restored Theme in sync.
   void usePreferencesStore.persist.rehydrate()
   void useEditorStore.persist.rehydrate()
+  const { reopenOnLoad, lastOpen } = usePreferencesStore.getState()
+  if (reopenOnLoad && lastOpen && !useThemerUIStore.getState().isOpen) {
+    useThemerUIStore.setState({ isOpen: true })
+  }
   listeners.forEach((listener) => listener())
 }
 
@@ -56,4 +65,35 @@ export function getHydratedNamespace(): string | null {
 export function subscribeHydratedNamespace(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+/**
+ * Reset all persisted Themer stores and browser storage for `namespace`:
+ * restores preferences to defaults, resets the edited Theme to the Host
+ * default Preset (clearing undo/redo history), clears persisted storage keys,
+ * and removes `<namespace>:color-mode` (plus clears the head script's
+ * colour-mode record) when `clearColorMode` is true.
+ */
+export function resetAllThemerData(
+  namespace: string,
+  { clearColorMode }: { clearColorMode: boolean }
+): void {
+  // Reset both stores first, then clear persisted storage so zustand's
+  // synchronous writes on reset are removed and guardedLocalStorage resets
+  // its last-write cache cleanly.
+  usePreferencesStore.getState().resetPreferences()
+  useEditorStore.getState().resetAllData()
+  usePreferencesStore.persist.clearStorage()
+  useEditorStore.persist.clearStorage()
+
+  if (clearColorMode) {
+    const colorModeKey = getStorageKeys(namespace).colorMode
+    try {
+      localStorage.removeItem(colorModeKey)
+    } catch {
+      // Storage unavailable.
+    }
+    const record = colorModeRecordHost()[COLOR_MODE_RECORD]
+    if (record) record[colorModeKey] = null
+  }
 }

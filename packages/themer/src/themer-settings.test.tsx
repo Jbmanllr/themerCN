@@ -193,7 +193,9 @@ describe("Settings dialog shell and entry points (#189)", () => {
 
     // Switch layout from Settings (or store) and collapse sidebar.
     await act(async () => usePreferencesStore.getState().setLayout("push"))
-    await act(async () => usePreferencesStore.getState().setSidebarCollapsed(true))
+    await act(async () =>
+      usePreferencesStore.getState().setSidebarCollapsed(true)
+    )
     expect(settingsDialog()).not.toBeNull()
     expect(findTab("Editor & Export")?.getAttribute("aria-selected")).toBe(
       "true"
@@ -214,9 +216,7 @@ describe("Settings dialog shell and entry points (#189)", () => {
     await click(query('[data-testid="themer-settings-trigger"]'))
 
     // Layout & Display: layout and themeOverrideEnabled
-    await click(
-      query('[data-testid="themer-settings-layout-option-overlay"]')
-    )
+    await click(query('[data-testid="themer-settings-layout-option-overlay"]'))
     expect(usePreferencesStore.getState().layout).toBe("overlay")
 
     await click(query('[data-testid="themer-settings-override-switch"]'))
@@ -229,7 +229,9 @@ describe("Settings dialog shell and entry points (#189)", () => {
     expect(usePreferencesStore.getState().tailwindVersion).toBe("3")
     // Tailwind v3 excludes oklch and falls back to hsl.
     expect(usePreferencesStore.getState().colorFormat).toBe("hsl")
-    expect(query('[data-testid="themer-settings-color-format-oklch"]')).toBeNull()
+    expect(
+      query('[data-testid="themer-settings-color-format-oklch"]')
+    ).toBeNull()
 
     await click(query('[data-testid="themer-settings-color-format-hex"]'))
     expect(usePreferencesStore.getState().colorFormat).toBe("hex")
@@ -251,9 +253,7 @@ describe("Mobile drawer breakpoint and compact narrow Toolbar (#190)", () => {
     setViewport(768)
     await mount({ layout: "toolbar" })
     await open()
-    expect(
-      query('[role="region"][aria-label="Themer toolbar"]')
-    ).not.toBeNull()
+    expect(query('[role="region"][aria-label="Themer toolbar"]')).not.toBeNull()
     expect(query('[data-slot="drawer-content"]')).toBeNull()
 
     await act(async () => setViewport(767))
@@ -272,7 +272,9 @@ describe("Mobile drawer breakpoint and compact narrow Toolbar (#190)", () => {
       usePreferencesStore.getState().setMobileBreakpoint("md")
     )
     expect(query('[data-slot="drawer-content"]')).toBeNull()
-    expect(query('[data-testid="themer-ui"] [data-slot="sidebar"]')).not.toBeNull()
+    expect(
+      query('[data-testid="themer-ui"] [data-slot="sidebar"]')
+    ).not.toBeNull()
 
     // Invalid runtime Host prop falls back to md (768px).
     await act(async () => root?.unmount())
@@ -284,9 +286,7 @@ describe("Mobile drawer breakpoint and compact narrow Toolbar (#190)", () => {
       mobileBreakpoint: "bogus" as unknown as ThemerProps["mobileBreakpoint"],
     })
     await open()
-    expect(
-      query('[role="region"][aria-label="Themer toolbar"]')
-    ).not.toBeNull()
+    expect(query('[role="region"][aria-label="Themer toolbar"]')).not.toBeNull()
   })
 
   it("allows Toolbar below 768px with compact bar when set to sm or never, and clamps sidebar layouts to 768px with an inline Settings explanation", async () => {
@@ -305,7 +305,9 @@ describe("Mobile drawer breakpoint and compact narrow Toolbar (#190)", () => {
     await click(bar?.querySelector('button[aria-label="More actions"]'))
     await click(findMenuItem("Settings"))
     expect(settingsDialog()).not.toBeNull()
-    expect(query('[data-testid="themer-settings-sidebar-floor-notice"]')).toBeNull()
+    expect(
+      query('[data-testid="themer-settings-sidebar-floor-notice"]')
+    ).toBeNull()
 
     await click(query('[data-testid="themer-settings-layout-option-overlay"]'))
     // Contextual 768px floor kicks in: drawer opens, Settings stays open, notice explains floor.
@@ -352,7 +354,9 @@ describe("Floating trigger visibility and corner placement (#191)", () => {
     await act(async () => useThemerUIStore.getState().open())
     await act(async () => useThemerUIStore.getState().openDialog("settings"))
     await click(findTab("Floating Button"))
-    const notice = query('[data-testid="themer-settings-trigger-host-disabled"]')
+    const notice = query(
+      '[data-testid="themer-settings-trigger-host-disabled"]'
+    )
     expect(notice).not.toBeNull()
     expect(notice?.textContent).toContain("showTrigger={false}")
     expect(query('[data-testid="themer-settings-trigger-bp-xs"]')).toBeNull()
@@ -440,7 +444,9 @@ describe("Floating trigger visibility and corner placement (#191)", () => {
       ["bottom-right", ["bottom-4", "right-4"]],
       ["top-left", ["top-4", "left-4"]],
     ] as const) {
-      await click(query(`[data-testid="themer-settings-trigger-corner-${corner}"]`))
+      await click(
+        query(`[data-testid="themer-settings-trigger-corner-${corner}"]`)
+      )
       expect(usePreferencesStore.getState().triggerCorner).toBe(corner)
       await act(async () => useThemerUIStore.getState().close())
       trigger = query<HTMLElement>('[data-testid="themer-trigger"]')
@@ -512,21 +518,31 @@ describe("Sidebar docking and Toolbar anchoring (#192)", () => {
     expect(panelPopover?.getAttribute("data-side")).toBe("left")
 
     // Collapsed rail overflow menu opens on left side.
-    await click(query('[data-testid="themer-ui"] button[aria-label="More actions"]'))
+    await click(
+      query('[data-testid="themer-ui"] button[aria-label="More actions"]')
+    )
     const menuContent = query('[data-slot="dropdown-menu-content"]')
     expect(menuContent?.getAttribute("data-side")).toBe("left")
   })
 
   it("applies physical margin-right and --themer-inset-right for right-docked Push and restores Host inline styles cleanly", async () => {
-    document.documentElement.style.setProperty("margin-right", "12px", "important")
-    document.documentElement.style.setProperty("margin-left", "6px", "important")
+    document.documentElement.style.setProperty(
+      "margin-right",
+      "12px",
+      "important"
+    )
+    document.documentElement.style.setProperty(
+      "margin-left",
+      "6px",
+      "important"
+    )
 
     await mount({ layout: "push", sidebarSide: "right" })
     await open()
 
-    expect(document.documentElement.style.getPropertyValue("margin-right")).toBe(
-      "20rem"
-    )
+    expect(
+      document.documentElement.style.getPropertyValue("margin-right")
+    ).toBe("20rem")
     expect(
       document.documentElement.style.getPropertyValue("--themer-inset-right")
     ).toBe("20rem")
@@ -541,9 +557,9 @@ describe("Sidebar docking and Toolbar anchoring (#192)", () => {
     await click(query('[data-testid="themer-settings-trigger"]'))
     await click(query('[data-testid="themer-settings-sidebar-side-left"]'))
 
-    expect(document.documentElement.style.getPropertyValue("margin-right")).toBe(
-      "12px"
-    )
+    expect(
+      document.documentElement.style.getPropertyValue("margin-right")
+    ).toBe("12px")
     expect(
       document.documentElement.style.getPropertyPriority("margin-right")
     ).toBe("important")
@@ -633,20 +649,30 @@ describe("Mobile drawer modal mode and reopen-on-reload (#193)", () => {
     expect(document.body.style.overflow).toBe("auto")
     expect(lenis.stop).not.toHaveBeenCalled()
 
-    // Switch to Modal in Settings -> overlay appears, body scroll locks, Lenis pauses.
+    // Switch to Modal in Settings -> body scroll locks & Lenis pauses immediately,
+    // and closing Settings activates the drawer's modal overlay without marking Settings inert.
     await click(
-      query('[data-slot="drawer-header"] [data-testid="themer-settings-trigger"]')
+      query(
+        '[data-slot="drawer-header"] [data-testid="themer-settings-trigger"]'
+      )
     )
     await click(query('[data-testid="themer-settings-drawer-mode-modal"]'))
     expect(usePreferencesStore.getState().mobileDrawerModal).toBe(true)
+    expect(document.body.style.overflow).toBe("hidden")
+    expect(lenis.stop).toHaveBeenCalledTimes(1)
+
+    await act(async () => useThemerUIStore.getState().closeDialog())
     expect(query('[data-slot="drawer-overlay"]')).not.toBeNull()
     expect(
       query('[data-slot="drawer-viewport"]')?.getAttribute("data-modal")
     ).toBe("true")
-    expect(document.body.style.overflow).toBe("hidden")
-    expect(lenis.stop).toHaveBeenCalledTimes(1)
 
     // Switch back to Non-modal -> overlay disappears, original overflow restored, Lenis resumes.
+    await click(
+      query(
+        '[data-slot="drawer-header"] [data-testid="themer-settings-trigger"]'
+      )
+    )
     await click(query('[data-testid="themer-settings-drawer-mode-non-modal"]'))
     expect(usePreferencesStore.getState().mobileDrawerModal).toBe(false)
     expect(query('[data-slot="drawer-overlay"]')).toBeNull()
@@ -684,9 +710,7 @@ describe("Mobile drawer modal mode and reopen-on-reload (#193)", () => {
     expect(useThemerUIStore.getState().isOpen).toBe(false)
 
     // Switching into the enabled namespace reopens automatically inside hydration.
-    await act(async () =>
-      root?.render(<Themer storageNamespace={nsEnabled} />)
-    )
+    await act(async () => root?.render(<Themer storageNamespace={nsEnabled} />))
     expect(useThemerUIStore.getState().isOpen).toBe(true)
 
     // Closing updates lastOpen=false so a subsequent reload starts closed.
@@ -699,9 +723,7 @@ describe("Mobile drawer modal mode and reopen-on-reload (#193)", () => {
     useThemerUIStore.setState(useThemerUIStore.getInitialState(), true)
     await mount()
     // Re-switch into nsEnabled (now lastOpen=false) -> stays closed.
-    await act(async () =>
-      root?.render(<Themer storageNamespace={nsEnabled} />)
-    )
+    await act(async () => root?.render(<Themer storageNamespace={nsEnabled} />))
     expect(useThemerUIStore.getState().isOpen).toBe(false)
   })
 })
@@ -793,7 +815,9 @@ describe("Contrast warning badge, theme transitions, and undo tuning (#194)", ()
     await click(query('[data-testid="themer-settings-history-limit-10"]'))
     expect(usePreferencesStore.getState().historyLimit).toBe(10)
 
-    await click(query('[data-testid="themer-settings-history-debounce-select"]'))
+    await click(
+      query('[data-testid="themer-settings-history-debounce-select"]')
+    )
     await click(query('[data-testid="themer-settings-history-debounce-0"]'))
     expect(usePreferencesStore.getState().historyDebounceMs).toBe(0)
   })
@@ -810,7 +834,9 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
     // Turn global shortcuts off via Settings.
     await click(query('[data-testid="themer-settings-trigger"]'))
     await click(findTab("Shortcuts & Reset"))
-    await click(query('[data-testid="themer-settings-shortcuts-enabled-switch"]'))
+    await click(
+      query('[data-testid="themer-settings-shortcuts-enabled-switch"]')
+    )
     expect(usePreferencesStore.getState().shortcutsEnabled).toBe(false)
 
     // Close Settings dialog so window keydown targets document.body.
@@ -830,7 +856,8 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
     expect(useThemerUIStore.getState().isOpen).toBe(true)
 
     // Undo shortcut does not undo.
-    const primaryBeforeUndo = useEditorStore.getState().themeState.styles.light.primary
+    const primaryBeforeUndo =
+      useEditorStore.getState().themeState.styles.light.primary
     await act(async () => {
       window.dispatchEvent(
         new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })
@@ -865,10 +892,16 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
     // Bare key without modifier is rejected with an inline error.
     await act(async () => {
       input?.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "k", bubbles: true, cancelable: true })
+        new KeyboardEvent("keydown", {
+          key: "k",
+          bubbles: true,
+          cancelable: true,
+        })
       )
     })
-    expect(query('[data-testid="themer-settings-shortcut-error"]')).not.toBeNull()
+    expect(
+      query('[data-testid="themer-settings-shortcut-error"]')
+    ).not.toBeNull()
     expect(usePreferencesStore.getState().toggleShortcut).toBeNull()
 
     // Escape cancels recording without closing SettingsDialog.
@@ -946,7 +979,9 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
     expect(query('[data-testid="themer-settings-lockout-warning"]')).toBeNull()
 
     // Turn shortcuts off -> trigger is hidden at lg and shortcuts are off -> warning appears!
-    await click(query('[data-testid="themer-settings-shortcuts-enabled-switch"]'))
+    await click(
+      query('[data-testid="themer-settings-shortcuts-enabled-switch"]')
+    )
     expect(
       query('[data-testid="themer-settings-lockout-warning"]')
     ).not.toBeNull()

@@ -864,7 +864,9 @@ describe("configurable undo history limit and debounce (#194)", () => {
       usePreferencesStore.getState().setHistoryLimit(50)
       for (let i = 0; i < 15; i++) {
         vi.advanceTimersByTime(600)
-        store.getState().updateModeStyle("primary", `#0000${String(i).padStart(2, "0")}`)
+        store
+          .getState()
+          .updateModeStyle("primary", `#0000${String(i).padStart(2, "0")}`)
       }
       expect(store.getState().history).toHaveLength(15)
 

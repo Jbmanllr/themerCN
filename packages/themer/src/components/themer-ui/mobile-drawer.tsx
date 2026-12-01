@@ -72,7 +72,10 @@ export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
 
   return (
     <Drawer
-      modal={mobileDrawerModal}
+      // Defer Base UI's modal inertness while a sibling action dialog (such as
+      // Settings) is open on top of the drawer, so switching to Modal inside
+      // Settings never marks the open dialog inert.
+      modal={mobileDrawerModal && !hasOpenDialog}
       // In non-modal mode (and while a sibling action dialog like Settings is
       // open), outside clicks or focus moves must interact with the page or
       // dialog without dismissing the drawer.

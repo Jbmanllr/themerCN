@@ -63,14 +63,7 @@ export type ThemerMobileBreakpoint = (typeof THEMER_MOBILE_BREAKPOINTS)[number]
  * `xs` (<640 px), `sm` (640–767 px), `md` (768–1023 px), `lg` (1024–1279 px),
  * `xl` (1280–1535 px), `2xl` (≥1536 px).
  */
-export const THEMER_BREAKPOINTS = [
-  "xs",
-  "sm",
-  "md",
-  "lg",
-  "xl",
-  "2xl",
-] as const
+export const THEMER_BREAKPOINTS = ["xs", "sm", "md", "lg", "xl", "2xl"] as const
 
 /**
  * One Tailwind viewport width slice used in `ThemerProps.triggerBreakpoints`.
@@ -109,9 +102,7 @@ export const HISTORY_LIMITS = [10, 30, 50, 100, 200] as const
 export type HistoryLimit = (typeof HISTORY_LIMITS)[number]
 
 /** Allowed undo batching windows in milliseconds (`0` disables batching). */
-export const HISTORY_DEBOUNCE_OPTIONS = [
-  0, 250, 500, 1000, 1500, 2000,
-] as const
+export const HISTORY_DEBOUNCE_OPTIONS = [0, 250, 500, 1000, 1500, 2000] as const
 
 export type HistoryDebounceMs = (typeof HISTORY_DEBOUNCE_OPTIONS)[number]
 

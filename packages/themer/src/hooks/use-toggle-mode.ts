@@ -51,7 +51,12 @@ export function useToggleMode(): (origin?: ToggleModeOrigin) => void {
     (origin?: ToggleModeOrigin) => {
       const newMode: ThemeMode = mode === "light" ? "dark" : "light"
       const animate = usePreferencesStore.getState().themeTransitions
-      runThemeTransition(() => setMode(newMode), toOrigin(origin), undefined, animate)
+      runThemeTransition(
+        () => setMode(newMode),
+        toOrigin(origin),
+        undefined,
+        animate
+      )
     },
     [mode, setMode]
   )

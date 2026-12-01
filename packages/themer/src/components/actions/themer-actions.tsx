@@ -68,13 +68,7 @@ export interface ThemerAction {
 }
 
 export type ThemerActionId =
-  | "undo"
-  | "redo"
-  | "reset"
-  | "code"
-  | "importCss"
-  | "contrast"
-  | "settings"
+  "undo" | "redo" | "reset" | "code" | "importCss" | "contrast" | "settings"
 
 export function useThemerActions() {
   const undo = useEditorStore((state) => state.undo)
@@ -168,7 +162,7 @@ export function ThemerActionButton({ action }: { action: ThemerAction }) {
         <span
           aria-hidden="true"
           data-testid="themer-contrast-warning-badge"
-          className="pointer-events-none absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold text-destructive-foreground"
+          className="text-destructive-foreground pointer-events-none absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold"
         >
           {action.badge}
         </span>

@@ -16,10 +16,7 @@ import { usePreferencesStore } from "../stores/preferences-store"
 import { useThemerUIStore } from "../stores/themer-ui-store"
 import { useThemerContext } from "./use-themer-context"
 import { resolveThemerLayout } from "../config/themer-layouts"
-import {
-  resolveSidebarSide,
-  resolveToolbarPosition,
-} from "../config/settings"
+import { resolveSidebarSide, resolveToolbarPosition } from "../config/settings"
 import type {
   ThemerLayout,
   ThemerSidebarSide,

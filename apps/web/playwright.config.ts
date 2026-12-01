@@ -4,7 +4,7 @@ import { defineConfig, devices } from "@playwright/test"
 // agents) don't share, or silently reuse, one server.
 const port = Number(process.env.WEB_E2E_PORT ?? 3100)
 
-// 1440px wide: below 1280px the Themer opens as a mobile drawer.
+// 1440px wide: below the mobileBreakpoint (default md / 768px) the Themer opens as a mobile drawer.
 const desktop = {
   ...devices["Desktop Chrome"],
   viewport: { width: 1440, height: 900 },

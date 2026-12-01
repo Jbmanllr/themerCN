@@ -17,7 +17,11 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react"
-import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert"
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@workspace/ui/components/alert"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -161,7 +165,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                     key={tab.id}
                     value={tab.id}
                     data-testid={`themer-settings-tab-${tab.id}`}
-                    className="flex-none justify-start rounded-lg px-3 py-2 text-sm data-active:bg-accent data-active:text-accent-foreground md:w-full"
+                    className="flex-none justify-start rounded-lg px-3 py-2 text-sm md:w-full data-active:bg-accent data-active:text-accent-foreground"
                   >
                     <Icon className="size-4 shrink-0" />
                     <span>{tab.label}</span>

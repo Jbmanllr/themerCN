@@ -262,6 +262,7 @@ test.describe("Themer Settings", () => {
     const dialog = await openSettings(page)
     await dialog.getByTestId("themer-settings-drawer-mode-modal").click()
     await dialog.getByRole("button", { name: "Close" }).click()
+    await expect(dialog).toHaveCount(0)
 
     await expect(page.locator('[data-slot="drawer-overlay"]')).toBeVisible()
     expect(await page.evaluate(() => document.body.style.overflow)).toBe(

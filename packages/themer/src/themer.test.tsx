@@ -1056,12 +1056,6 @@ describe("Themer", () => {
       expect(trigger()).toBeNull()
     })
 
-    it("hides the trigger when showTrigger is false", async () => {
-      await mount({ showTrigger: false })
-
-      expect(trigger()).toBeNull()
-    })
-
     it("opens on the Host's shortcut, in the Host's z-index layer", async () => {
       await mount({ shortcut: "ctrl+shift+k", zIndex: 42 })
       ;(

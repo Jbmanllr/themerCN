@@ -47,6 +47,31 @@ function saveSidebarCollapsed(collapsed: boolean) {
   )
 }
 
+/** Deterministic animation-frame queue so frame-paced jumps don't depend on wall-clock timers. */
+function createFrameQueue() {
+  let nextId = 1
+  const pending = new Map<number, FrameRequestCallback>()
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    const id = nextId++
+    pending.set(id, callback)
+    return id
+  })
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+    pending.delete(id)
+  })
+  return {
+    async flushUntil(predicate: () => boolean, maxFrames = 30) {
+      for (let i = 0; i < maxFrames && !predicate(); i++) {
+        const entries = [...pending.entries()]
+        pending.clear()
+        await act(async () => {
+          for (const [, callback] of entries) callback(performance.now())
+        })
+      }
+    },
+  }
+}
+
 async function mount(props: ThemerProps = {}) {
   const container = document.createElement("div")
   document.body.append(container)
@@ -343,23 +368,6 @@ describe("Themer layout", () => {
       await click(menuItem(label))
     }
 
-    async function settle(ms = 300) {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, ms))
-      })
-    }
-
-    beforeEach(() => {
-      // A browser's frame pace, so focusColor's wait for the picker spans the
-      // dialog closing and the panel rendering (see the inspector tests).
-      vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) =>
-        window.setTimeout(() => callback(performance.now()), 16)
-      )
-      vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) =>
-        window.clearTimeout(id)
-      )
-    })
-
     it.each([
       ["workspace", false],
       ["overlay", false],
@@ -369,6 +377,7 @@ describe("Themer layout", () => {
     ] as const)(
       "closes the contrast checker on a colour row, then focuses and highlights its control (%s, collapsed: %s)",
       async (layout, collapsed) => {
+        const frames = createFrameQueue()
         saveSidebarCollapsed(collapsed)
         await mount({ layout })
         await open()
@@ -383,13 +392,10 @@ describe("Themer layout", () => {
 
         // The jump waits for the picker over a few frames.
         const control = () => query('[data-color-picker="primary"]')
-        await vi.waitFor(
-          async () => {
-            await settle(16)
-            expect(control()?.contains(document.activeElement)).toBe(true)
-          },
-          { timeout: 5000 }
+        await frames.flushUntil(
+          () => control()?.contains(document.activeElement) ?? false
         )
+        expect(control()?.contains(document.activeElement)).toBe(true)
         expect(useColorFocusStore.getState().highlightTarget).toBe("primary")
         expect(dialog()).toBeNull()
       }
@@ -926,14 +932,7 @@ describe("Themer layout", () => {
     )
 
     it("pins a clicked page element in the Toolbar: the Colors popup opens on its control, the sidebar preference untouched", async () => {
-      // happy-dom runs animation frames back to back; give them a browser's
-      // pace so focusColor's wait for the picker spans the popup's render.
-      vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) =>
-        window.setTimeout(() => callback(performance.now()), 16)
-      )
-      vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) =>
-        window.clearTimeout(id)
-      )
+      const frames = createFrameQueue()
       saveSidebarCollapsed(true)
       await mount({ layout: "toolbar" })
       await open()
@@ -941,18 +940,15 @@ describe("Themer layout", () => {
       pageButton.addEventListener("click", pageHandler)
 
       await click(inspectorToggle())
-      await pointer("click", pageButton)
-      await vi.waitFor(
-        async () => {
-          await act(async () => {
-            await new Promise<void>((resolve) =>
-              requestAnimationFrame(() => resolve())
-            )
-          })
-          expect(useColorFocusStore.getState().highlightTarget).toBe("primary")
-        },
-        { timeout: 5000 }
+      await act(async () => {
+        pageButton.dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true })
+        )
+      })
+      await frames.flushUntil(
+        () => useColorFocusStore.getState().highlightTarget === "primary"
       )
+      expect(useColorFocusStore.getState().highlightTarget).toBe("primary")
 
       expect(pageHandler).not.toHaveBeenCalled()
       expect(card()?.textContent).toContain("Pinned")

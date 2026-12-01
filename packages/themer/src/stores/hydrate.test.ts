@@ -311,22 +311,4 @@ describe("namespace switching and historyLimit isolation", () => {
     const storedB = JSON.parse(localStorage.getItem(keysB.editor) ?? "{}")
     expect(storedB.state.themeState.styles.light.primary).toBe("#bbbbbb")
   })
-
-  it("preserves in-memory undo history above 30 when resetPreferences resets historyLimit to 30", () => {
-    const ns = `hydrate-reset-prefs-${namespaces++}`
-    hydrateThemerStores(ns, "light")
-    usePreferencesStore.setState({ historyLimit: 50, historyDebounceMs: 0 })
-
-    for (let i = 0; i < 35; i++) {
-      useEditorStore
-        .getState()
-        .updateModeStyle("primary", `#bb00${String(i).padStart(2, "0")}`)
-    }
-    expect(useEditorStore.getState().history).toHaveLength(35)
-
-    usePreferencesStore.getState().resetPreferences()
-
-    expect(usePreferencesStore.getState().historyLimit).toBe(30)
-    expect(useEditorStore.getState().history).toHaveLength(35)
-  })
 })

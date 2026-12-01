@@ -43,6 +43,11 @@ vi.mock("react", () => ({
 
 import { SHORTCUTS } from "../config/constants"
 import {
+  eventToShortcutString,
+  formatShortcut,
+  isValidToggleShortcut,
+} from "../utils/shortcuts"
+import {
   matchesShortcut,
   parseShortcut,
   shortcutSignature,
@@ -234,6 +239,38 @@ describe("shortcut matching", () => {
   it("rejects an extra Meta off macOS", () => {
     const event = { ...base, key: "z", ctrlKey: true, metaKey: true }
     expect(matchesShortcut(event, undo, false)).toBe(false)
+  })
+
+  it("round-trips Option+<letter>, Shift+<digit>, and Ctrl+Space between recording and matching", () => {
+    // macOS Option+K produces key "˚" with code "KeyK"
+    const optionK = { ...base, key: "˚", code: "KeyK", altKey: true }
+    const recordedOptionK = eventToShortcutString(optionK, true)
+    expect(recordedOptionK).toBe("alt+k")
+    expect(matchesShortcut(optionK, parsed(recordedOptionK!), true)).toBe(true)
+
+    // Ctrl+Shift+1 produces key "!" with code "Digit1"
+    const shiftDigit = {
+      ...base,
+      key: "!",
+      code: "Digit1",
+      ctrlKey: true,
+      shiftKey: true,
+    }
+    const recordedShiftDigit = eventToShortcutString(shiftDigit, false)
+    expect(recordedShiftDigit).toBe("ctrl+shift+1")
+    expect(
+      matchesShortcut(shiftDigit, parsed(recordedShiftDigit!), false)
+    ).toBe(true)
+
+    // Ctrl+Space normalizes to "ctrl+space", formats as readable "Space", and rejects raw whitespace
+    const ctrlSpace = { ...base, key: " ", code: "Space", ctrlKey: true }
+    const recordedSpace = eventToShortcutString(ctrlSpace, false)
+    expect(recordedSpace).toBe("ctrl+space")
+    expect(isValidToggleShortcut("ctrl+space")).toBe(true)
+    expect(isValidToggleShortcut("ctrl+ ")).toBe(false)
+    expect(parseShortcut("ctrl+ ")).toBeNull()
+    expect(matchesShortcut(ctrlSpace, parsed(recordedSpace!), false)).toBe(true)
+    expect(formatShortcut("ctrl+space")).toBe("Ctrl+Space")
   })
 })
 

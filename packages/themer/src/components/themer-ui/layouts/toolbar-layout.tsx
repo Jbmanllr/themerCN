@@ -1,8 +1,8 @@
 "use client"
 
 // Toolbar: the Themer layout with no sidebar. Every control sits in a bar
-// centred at the top of the Host app's real page (ADR 0001: it renders beside
-// the Host tree and never wraps it).
+// centred at the top or bottom (`toolbarPosition`) of the Host app's real page
+// (ADR 0001: it renders beside the Host tree and never wraps it).
 //
 // Contract:
 // - Every control of the sidebar layouts is reachable: the panel groups,

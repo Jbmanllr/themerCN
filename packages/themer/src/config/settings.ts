@@ -59,23 +59,24 @@ export const MOBILE_BREAKPOINT_PX: Record<ThemerMobileBreakpoint, number> = {
   always: Number.POSITIVE_INFINITY,
 }
 
+export const MOBILE_BREAKPOINT_LABELS: Record<ThemerMobileBreakpoint, string> =
+  {
+    never: "Always desktop",
+    sm: "sm · 640 px",
+    md: "md · 768 px",
+    lg: "lg · 1024 px",
+    xl: "xl · 1280 px",
+    "2xl": "2xl · 1536 px",
+    always: "Always mobile",
+  }
+
 export const MOBILE_BREAKPOINT_OPTIONS: readonly {
   value: ThemerMobileBreakpoint
   label: string
-}[] = [
-  { value: "never", label: "Always desktop" },
-  { value: "sm", label: "sm · 640 px" },
-  { value: "md", label: "md · 768 px" },
-  { value: "lg", label: "lg · 1024 px" },
-  { value: "xl", label: "xl · 1280 px" },
-  { value: "2xl", label: "2xl · 1536 px" },
-  { value: "always", label: "Always mobile" },
-]
-
-export const MOBILE_BREAKPOINT_LABELS: Record<ThemerMobileBreakpoint, string> =
-  Object.fromEntries(
-    MOBILE_BREAKPOINT_OPTIONS.map((option) => [option.value, option.label])
-  ) as Record<ThemerMobileBreakpoint, string>
+}[] = THEMER_MOBILE_BREAKPOINTS.map((value) => ({
+  value,
+  label: MOBILE_BREAKPOINT_LABELS[value],
+}))
 
 export function isThemerMobileBreakpoint(
   value: unknown

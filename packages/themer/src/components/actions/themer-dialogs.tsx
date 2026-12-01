@@ -1,9 +1,10 @@
 "use client"
 
 // The dialogs the Themer's actions open (contrast checker, CSS import, code
-// export), rendered once by ThemerUI beside the Themer layout. They read the
-// open dialog from the ThemerUIStore, so the surface that opened one (action
-// bar, Toolbar menu, collapsed rail menu) can unmount without closing it.
+// export, settings), rendered once by ThemerUI beside the Themer layout. They
+// read the open dialog from the ThemerUIStore, so the surface that opened one
+// (action bar, Toolbar menu, collapsed rail menu, mobile drawer) can unmount
+// without closing it.
 
 import { useThemerUIStore } from "../../stores/themer-ui-store"
 import { ContrastCheckerDialog } from "../editor/contrast-checker-dialog"

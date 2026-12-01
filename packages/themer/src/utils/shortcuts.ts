@@ -17,6 +17,7 @@ export interface ParsedShortcut {
 /** The parts of a KeyboardEvent the matcher reads. */
 export interface ShortcutKeyEvent {
   key: string
+  code?: string
   ctrlKey: boolean
   altKey: boolean
   shiftKey: boolean
@@ -63,7 +64,7 @@ export function detectMac(): boolean {
 export function parseShortcut(shortcut: string): ParsedShortcut | null {
   const parts = shortcut.toLowerCase().split("+")
   const key = parts[parts.length - 1] ?? ""
-  if (!key) return null
+  if (!key || !key.trim()) return null
 
   const modifiers: KeyModifier[] = []
   for (const name of parts.slice(0, -1)) {
@@ -107,6 +108,35 @@ export function isModifierOnlyKey(key: string): boolean {
 }
 
 /**
+ * Normalize a KeyboardEvent's key to a canonical shortcut key token, falling
+ * back to physical Key/Digit codes for Option+<letter> / Shift+<digit> and
+ * normalizing Space to `"space"`. Shared by recording and matching.
+ */
+function normalizeEventKey(
+  event: Pick<ShortcutKeyEvent, "key" | "code">
+): string | null {
+  if (event.key === " " || event.code === "Space") return "space"
+
+  let normalizedKey = event.key.toLowerCase()
+  // On macOS, Alt+letter produces a special character (e.g. Option+K -> "˚"),
+  // and Shift+digit produces punctuation (e.g. Shift+1 -> "!"); fall back to
+  // the physical Key/Digit code when available.
+  if (
+    normalizedKey.length === 1 &&
+    !/^[a-z0-9]$/.test(normalizedKey) &&
+    event.code
+  ) {
+    const keyMatch = /^Key([A-Z])$/.exec(event.code)
+    const digitMatch = /^Digit([0-9])$/.exec(event.code)
+    if (keyMatch?.[1]) normalizedKey = keyMatch[1].toLowerCase()
+    else if (digitMatch?.[1]) normalizedKey = digitMatch[1]
+  }
+
+  if (!normalizedKey.trim() || normalizedKey === "+") return null
+  return normalizedKey
+}
+
+/**
  * Convert a KeyboardEvent into a canonical toggle shortcut string (requiring
  * at least one modifier). Returns null for bare keys or non-recordable keys.
  */
@@ -129,21 +159,8 @@ export function eventToShortcutString(
 
   if (modifiers.length === 0) return null
 
-  let normalizedKey = event.key.toLowerCase()
-  // On macOS, Alt+letter produces a special character (e.g. Option+K -> "˚");
-  // fall back to the physical Key/Digit code when available.
-  if (
-    normalizedKey.length === 1 &&
-    !/^[a-z0-9]$/.test(normalizedKey) &&
-    event.code
-  ) {
-    const keyMatch = /^Key([A-Z])$/.exec(event.code)
-    const digitMatch = /^Digit([0-9])$/.exec(event.code)
-    if (keyMatch?.[1]) normalizedKey = keyMatch[1].toLowerCase()
-    else if (digitMatch?.[1]) normalizedKey = digitMatch[1]
-  }
-
-  if (!normalizedKey || normalizedKey === "+") return null
+  const normalizedKey = normalizeEventKey(event)
+  if (!normalizedKey) return null
 
   const signature = shortcutSignature(normalizedKey, modifiers)
   return isValidToggleShortcut(signature) ? signature : null
@@ -170,7 +187,10 @@ export function matchesShortcut(
   isMac: boolean = detectMac()
 ): boolean {
   if (isEditableTarget(event.target)) return false
-  if (event.key.toLowerCase() !== shortcut.key.toLowerCase()) return false
+  const expectedKey = shortcut.key.toLowerCase()
+  const directKey = event.key === " " ? "space" : event.key.toLowerCase()
+  const normalizedKey = normalizeEventKey(event)
+  if (directKey !== expectedKey && normalizedKey !== expectedKey) return false
 
   const ctrlRequired = shortcut.modifiers.includes("ctrl")
   const altRequired = shortcut.modifiers.includes("alt")
@@ -217,7 +237,8 @@ export function formatShortcut(shortcut: string): string {
   const modifierStr = modifiers
     .map((m) => symbols[m] || m)
     .join(isMac ? "" : "+")
-  const keyStr = key.length === 1 ? key.toUpperCase() : key
+  const keyStr =
+    key === "space" ? "Space" : key.length === 1 ? key.toUpperCase() : key
 
   if (!modifierStr) return keyStr
   return isMac ? `${modifierStr}${keyStr}` : `${modifierStr}+${keyStr}`

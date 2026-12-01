@@ -63,7 +63,7 @@ export function PanelPopover({
         data-testid={testId}
         side={side}
         align={align}
-        className="w-md p-0"
+        className="w-md max-w-[calc(100vw-1rem)] p-0"
       >
         {/* Native scrolling in a host running Lenis (see LenisPause). */}
         <ScrollArea

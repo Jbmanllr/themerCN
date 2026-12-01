@@ -10,6 +10,7 @@ import { useEditorStore } from "./stores/editor-store"
 import { useColorFocusStore } from "./stores/color-focus-store"
 import { useThemerUIStore } from "./stores/themer-ui-store"
 import { usePreferencesStore } from "./stores/preferences-store"
+import { formatShortcut } from "./utils/shortcuts"
 import { Themer, type ThemerProps } from "./index"
 
 vi.mock("./generated/themer-css", () => ({
@@ -75,6 +76,30 @@ function findTab(label: string) {
   return queryAll<HTMLElement>(
     '[data-testid="themer-settings-dialog"] [role="tab"]'
   ).find((tab) => tab.textContent?.trim() === label)
+}
+
+async function openTooltipFor(
+  trigger: HTMLElement | null,
+  expectedText: string
+) {
+  if (!trigger) throw new Error("missing tooltip trigger")
+  await act(async () => {
+    trigger.focus()
+    trigger.dispatchEvent(new FocusEvent("focus"))
+    trigger.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))
+  })
+  await vi.waitFor(
+    () =>
+      expect(
+        queryAll('[data-slot="tooltip-content"]').some((popup) =>
+          popup.textContent?.includes(expectedText)
+        )
+      ).toBe(true),
+    { timeout: 3000 }
+  )
+  return queryAll<HTMLElement>('[data-slot="tooltip-content"]').find((popup) =>
+    popup.textContent?.includes(expectedText)
+  )!
 }
 
 beforeEach(() => {
@@ -239,12 +264,16 @@ describe("Settings dialog shell and entry points (#189)", () => {
     await click(query('[data-testid="themer-settings-package-manager-bun"]'))
     expect(usePreferencesStore.getState().packageManager).toBe("bun")
 
+    // Default preset has distinct background and sidebar colors; enabling sync
+    // aligns sidebar to background in a single undo entry.
+    const stylesBefore = useEditorStore.getState().themeState.styles.light
+    expect(stylesBefore.sidebar).not.toBe(stylesBefore.background)
     const historyBefore = useEditorStore.getState().history.length
     await click(query('[data-testid="themer-settings-sidebar-sync-switch"]'))
     expect(usePreferencesStore.getState().sidebarColorSync).toBe(true)
-    expect(useEditorStore.getState().history.length).toBeGreaterThanOrEqual(
-      historyBefore
-    )
+    const stylesAfter = useEditorStore.getState().themeState.styles.light
+    expect(stylesAfter.sidebar).toBe(stylesAfter.background)
+    expect(useEditorStore.getState().history).toHaveLength(historyBefore + 1)
   })
 })
 
@@ -300,6 +329,13 @@ describe("Mobile drawer breakpoint and compact narrow Toolbar (#190)", () => {
     expect(bar).not.toBeNull()
     expect(bar?.className).toContain("overflow-x-auto")
     expect(bar?.className).toContain("max-w-[calc(100vw-1rem)]")
+
+    // Panel popover is also bounded to the viewport width so it never clips below 464px.
+    await click(bar?.querySelector('button[aria-label="Colors"]'))
+    expect(
+      query<HTMLElement>('[data-testid="themer-toolbar-panel-colors"]')
+        ?.className
+    ).toContain("max-w-[calc(100vw-1rem)]")
 
     // Open Settings and switch from Toolbar to Overlay while at 640px.
     await click(bar?.querySelector('button[aria-label="More actions"]'))
@@ -523,6 +559,13 @@ describe("Sidebar docking and Toolbar anchoring (#192)", () => {
     )
     const menuContent = query('[data-slot="dropdown-menu-content"]')
     expect(menuContent?.getAttribute("data-side")).toBe("left")
+
+    // PageInspectorToggle tooltip also flips to left side on right-docked rail.
+    const inspectorTooltip = await openTooltipFor(
+      query<HTMLElement>('[data-testid="themer-page-inspector-toggle"]'),
+      "Inspector"
+    )
+    expect(inspectorTooltip.getAttribute("data-side")).toBe("left")
   })
 
   it("applies physical margin-right and --themer-inset-right for right-docked Push and restores Host inline styles cleanly", async () => {
@@ -765,6 +808,36 @@ describe("Contrast warning badge, theme transitions, and undo tuning (#194)", ()
       )
       expect(usePreferencesStore.getState().showContrastWarnings).toBe(false)
       expect(query('[data-testid="themer-contrast-warning-badge"]')).toBeNull()
+
+      // Fix the failing pair while warnings are off, then re-enable:
+      // must NOT flash the stale count before the debounce timer runs.
+      await act(async () => {
+        useEditorStore.getState().resetToCurrentPreset()
+      })
+      await click(
+        query('[data-testid="themer-settings-contrast-warnings-switch"]')
+      )
+      expect(usePreferencesStore.getState().showContrastWarnings).toBe(true)
+      expect(query('[data-testid="themer-contrast-warning-badge"]')).toBeNull()
+
+      // Create a failing pair again and switch to Toolbar: opening the overflow
+      // menu shows the badge immediately without a 200 ms blank flash.
+      await act(async () => {
+        useThemerUIStore.getState().closeDialog()
+        usePreferencesStore.getState().setLayout("toolbar")
+        useEditorStore.getState().updateModeStyle("primary", "#ffffff")
+        useEditorStore
+          .getState()
+          .updateModeStyle("primary-foreground", "#ffffff")
+      })
+      await click(
+        query(
+          '[role="region"][aria-label="Themer toolbar"] button[aria-label="More actions"]'
+        )
+      )
+      const menuBadge = query('[data-testid="themer-contrast-warning-badge"]')
+      expect(menuBadge).not.toBeNull()
+      expect(Number(menuBadge?.textContent?.trim())).toBeGreaterThanOrEqual(1)
     } finally {
       vi.useRealTimers()
     }
@@ -828,8 +901,14 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
     await mount({ layout: "overlay" })
     await open()
     await act(async () => {
+      usePreferencesStore.getState().setHistoryDebounceMs(0)
       useEditorStore.getState().updateModeStyle("primary", "#112233")
+      useEditorStore.getState().updateModeStyle("primary", "#445566")
+      // Undo once so both history (canUndo) and future (canRedo) are non-empty.
+      useEditorStore.getState().undo()
     })
+    expect(useEditorStore.getState().history.length).toBeGreaterThan(0)
+    expect(useEditorStore.getState().future.length).toBeGreaterThan(0)
 
     // Turn global shortcuts off via Settings.
     await click(query('[data-testid="themer-settings-trigger"]'))
@@ -856,7 +935,7 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
     expect(useThemerUIStore.getState().isOpen).toBe(true)
 
     // Undo shortcut does not undo.
-    const primaryBeforeUndo =
+    const primaryBefore =
       useEditorStore.getState().themeState.styles.light.primary
     await act(async () => {
       window.dispatchEvent(
@@ -864,8 +943,25 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
       )
     })
     expect(useEditorStore.getState().themeState.styles.light.primary).toBe(
-      primaryBeforeUndo
+      primaryBefore
     )
+
+    // Redo shortcut does not redo.
+    const futureBeforeRedo = useEditorStore.getState().future.length
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "z",
+          ctrlKey: true,
+          shiftKey: true,
+          bubbles: true,
+        })
+      )
+    })
+    expect(useEditorStore.getState().themeState.styles.light.primary).toBe(
+      primaryBefore
+    )
+    expect(useEditorStore.getState().future).toHaveLength(futureBeforeRedo)
 
     // Inspector shortcut does not turn on inspector.
     await act(async () => {
@@ -935,7 +1031,8 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
     })
     expect(usePreferencesStore.getState().toggleShortcut).toBe("alt+shift+k")
 
-    // Pressing alt+shift+k toggles the Themer closed and open.
+    // Pressing alt+shift+k toggles the Themer closed and open, and
+    // ThemerTrigger's tooltip reflects the custom toggle shortcut.
     await act(async () => useThemerUIStore.getState().closeDialog())
     await act(async () => {
       window.dispatchEvent(
@@ -948,6 +1045,21 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
       )
     })
     expect(useThemerUIStore.getState().isOpen).toBe(false)
+
+    const triggerTooltip = await openTooltipFor(
+      query<HTMLElement>('[data-testid="themer-trigger"]'),
+      "Open Themer"
+    )
+    expect(triggerTooltip.textContent).toContain(formatShortcut("alt+shift+k"))
+
+    // Disabling shortcuts omits the shortcut keycap from ThemerTrigger's tooltip.
+    await act(async () =>
+      usePreferencesStore.getState().setShortcutsEnabled(false)
+    )
+    expect(triggerTooltip.querySelector("kbd")).toBeNull()
+    await act(async () =>
+      usePreferencesStore.getState().setShortcutsEnabled(true)
+    )
 
     await act(async () => {
       window.dispatchEvent(
@@ -991,18 +1103,45 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
       usePreferencesStore.getState().setTriggerBreakpoints(["lg"])
     )
     expect(query('[data-testid="themer-settings-lockout-warning"]')).toBeNull()
+
+    // Also warns when the Host hard-locks showTrigger={false} and shortcuts are disabled.
+    await act(async () => root?.unmount())
+    root = null
+    document.body.innerHTML = ""
+    namespace = `settings-${++namespaceCount}`
+    usePreferencesStore.setState(usePreferencesStore.getInitialState(), true)
+    useThemerUIStore.setState(useThemerUIStore.getInitialState(), true)
+
+    await mount({ layout: "overlay", showTrigger: false })
+    await act(async () => {
+      useThemerUIStore.getState().open()
+      useThemerUIStore.getState().openDialog("settings")
+    })
+    await click(findTab("Shortcuts & Reset"))
+    expect(query('[data-testid="themer-settings-lockout-warning"]')).toBeNull()
+
+    await click(
+      query('[data-testid="themer-settings-shortcuts-enabled-switch"]')
+    )
+    expect(
+      query('[data-testid="themer-settings-lockout-warning"]')
+    ).not.toBeNull()
   })
 
   it("resets only settings back to Host defaults without altering the Theme or undo history", async () => {
     await mount({ layout: "overlay", sidebarSide: "left" })
     await open()
     await act(async () => {
-      useEditorStore.getState().updateModeStyle("primary", "#abcdef")
       usePreferencesStore.getState().setSidebarSide("right")
-      usePreferencesStore.getState().setHistoryLimit(100)
+      useEditorStore.getState().setHistoryLimit(50)
+      usePreferencesStore.getState().setHistoryDebounceMs(0)
+      for (let i = 0; i < 35; i++) {
+        useEditorStore
+          .getState()
+          .updateModeStyle("primary", `#ab00${String(i).padStart(2, "0")}`)
+      }
     })
-    const historyCount = useEditorStore.getState().history.length
-    expect(historyCount).toBeGreaterThan(0)
+    expect(useEditorStore.getState().history).toHaveLength(35)
 
     await click(query('[data-testid="themer-settings-trigger"]'))
     await click(findTab("Shortcuts & Reset"))
@@ -1011,11 +1150,11 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
     // Preferences reset back to initial defaults (null follows Host prop).
     expect(usePreferencesStore.getState().sidebarSide).toBeNull()
     expect(usePreferencesStore.getState().historyLimit).toBe(30)
-    // Edited Theme and undo history are untouched.
+    // Edited Theme and all 35 in-memory undo entries (> default 30) are untouched.
     expect(useEditorStore.getState().themeState.styles.light.primary).toBe(
-      "#abcdef"
+      "#ab0034"
     )
-    expect(useEditorStore.getState().history).toHaveLength(historyCount)
+    expect(useEditorStore.getState().history).toHaveLength(35)
   })
 
   it("resets all Themer data after confirmation, removing storage keys and skipping color-mode when Host-controlled", async () => {

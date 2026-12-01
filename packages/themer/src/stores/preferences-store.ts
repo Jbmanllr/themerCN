@@ -122,7 +122,6 @@ export const usePreferencesStore = create<PreferencesStore>()(
         ),
       setLastOpen: (lastOpen) => set({ lastOpen }),
       setThemeTransitions: (themeTransitions) => set({ themeTransitions }),
-      setHistoryLimit: (historyLimit) => set({ historyLimit }),
       setHistoryDebounceMs: (historyDebounceMs) => set({ historyDebounceMs }),
       setShortcutsEnabled: (shortcutsEnabled) => set({ shortcutsEnabled }),
       setToggleShortcut: (toggleShortcut) => set({ toggleShortcut }),

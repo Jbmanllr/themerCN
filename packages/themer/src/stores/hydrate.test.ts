@@ -238,3 +238,92 @@ describe("stored preferences", () => {
     expect(usePreferencesStore.getState()).toEqual(defaults)
   })
 })
+
+describe("namespace switching and historyLimit isolation", () => {
+  it("does not overwrite incoming namespace storage or write to localStorage when historyLimit drops on switch", () => {
+    const nsA = `hydrate-ns-a-${namespaces++}`
+    const nsB = `hydrate-ns-b-${namespaces++}`
+    const keysA = getStorageKeys(nsA)
+    const keysB = getStorageKeys(nsB)
+
+    const themeA: ThemeEditorState = {
+      ...defaultThemeState,
+      styles: {
+        light: { ...defaultThemeState.styles.light, primary: "#aaaaaa" },
+        dark: { ...defaultThemeState.styles.dark },
+      },
+    }
+    const themeB: ThemeEditorState = {
+      ...defaultThemeState,
+      styles: {
+        light: { ...defaultThemeState.styles.light, primary: "#bbbbbb" },
+        dark: { ...defaultThemeState.styles.dark },
+      },
+    }
+
+    localStorage.setItem(
+      keysA.editor,
+      JSON.stringify({
+        state: { themeState: themeA },
+        version: EDITOR_STATE_VERSION,
+      })
+    )
+    localStorage.setItem(
+      keysA.preferences,
+      JSON.stringify({
+        state: { historyLimit: 50, historyDebounceMs: 0 },
+        version: PREFERENCES_VERSION,
+      })
+    )
+    localStorage.setItem(
+      keysB.editor,
+      JSON.stringify({
+        state: { themeState: themeB },
+        version: EDITOR_STATE_VERSION,
+      })
+    )
+    localStorage.setItem(
+      keysB.preferences,
+      JSON.stringify({
+        state: { historyLimit: 10 },
+        version: PREFERENCES_VERSION,
+      })
+    )
+
+    hydrateThemerStores(nsA, "light")
+    for (let i = 0; i < 15; i++) {
+      useEditorStore
+        .getState()
+        .updateModeStyle("primary", `#aa00${String(i).padStart(2, "0")}`)
+    }
+    expect(useEditorStore.getState().history).toHaveLength(15)
+
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem")
+    hydrateThemerStores(nsB, "light")
+
+    expect(setItemSpy).not.toHaveBeenCalled()
+    expect(useEditorStore.getState().themeState.styles.light.primary).toBe(
+      "#bbbbbb"
+    )
+    const storedB = JSON.parse(localStorage.getItem(keysB.editor) ?? "{}")
+    expect(storedB.state.themeState.styles.light.primary).toBe("#bbbbbb")
+  })
+
+  it("preserves in-memory undo history above 30 when resetPreferences resets historyLimit to 30", () => {
+    const ns = `hydrate-reset-prefs-${namespaces++}`
+    hydrateThemerStores(ns, "light")
+    usePreferencesStore.setState({ historyLimit: 50, historyDebounceMs: 0 })
+
+    for (let i = 0; i < 35; i++) {
+      useEditorStore
+        .getState()
+        .updateModeStyle("primary", `#bb00${String(i).padStart(2, "0")}`)
+    }
+    expect(useEditorStore.getState().history).toHaveLength(35)
+
+    usePreferencesStore.getState().resetPreferences()
+
+    expect(usePreferencesStore.getState().historyLimit).toBe(30)
+    expect(useEditorStore.getState().history).toHaveLength(35)
+  })
+})

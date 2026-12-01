@@ -3,19 +3,6 @@
 // package entry exports them.
 
 /**
- * Most undo entries editor-store keeps; the oldest is dropped first. History
- * lives in memory only (the store does not persist it).
- */
-export const MAX_HISTORY_COUNT = 30
-
-/**
- * An edit less than this long after the last undo entry was recorded joins
- * that entry instead of recording a new one (editor-store.ts). The window
- * runs from the entry, not from the latest edit.
- */
-export const HISTORY_DEBOUNCE_MS = 500
-
-/**
  * Delay before a native or typed colour edit commits to the theme
  * (components/editor/color-picker.tsx).
  */

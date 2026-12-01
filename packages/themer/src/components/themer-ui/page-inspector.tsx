@@ -56,7 +56,13 @@ export function PageInspector() {
   )
 }
 
-export function PageInspectorToggle({ size }: { size?: "sm" | "default" }) {
+export function PageInspectorToggle({
+  size,
+  tooltipSide,
+}: {
+  size?: "sm" | "default"
+  tooltipSide?: React.ComponentProps<typeof InspectorToggle>["tooltipSide"]
+}) {
   const { active: inspectorMode, toggle: toggleInspector } = useInspectorMode()
 
   return (
@@ -64,6 +70,7 @@ export function PageInspectorToggle({ size }: { size?: "sm" | "default" }) {
       pressed={inspectorMode}
       onToggle={toggleInspector}
       size={size}
+      tooltipSide={tooltipSide}
       data-testid="themer-page-inspector-toggle"
     />
   )

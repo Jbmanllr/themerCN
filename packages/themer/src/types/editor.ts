@@ -22,9 +22,11 @@ import type {
  * - `"overlay"`: the sidebar floats over the Host app's real page, which
  *   stays usable beside it.
  * - `"push"`: the sidebar sits beside the Host app's real page and shifts it
- *   aside (`margin-left` on `<html>`, `--themer-inset-left`).
- * - `"toolbar"`: no sidebar; every control sits in a bar at the top of the
- *   Host app's real page, each group of controls in its own popup.
+ *   aside (`margin-left`/`--themer-inset-left` when left-docked,
+ *   `margin-right`/`--themer-inset-right` when right-docked, on `<html>`).
+ * - `"toolbar"`: no sidebar; every control sits in a bar at the top or bottom
+ *   (`toolbarPosition`) of the Host app's real page, each group of controls in
+ *   its own popup.
  */
 export type ThemerLayout = "workspace" | "overlay" | "push" | "toolbar"
 
@@ -210,8 +212,8 @@ export interface ImportThemeStylesOptions {
 export interface EditorStoreActions {
   /**
    * Update theme state with undo tracking (supports functional updates).
-   * Edits within HISTORY_DEBOUNCE_MS share one entry; a mode-only change
-   * records nothing.
+   * Edits within `historyDebounceMs` (default 500 ms; 0 records every edit)
+   * share one entry; a mode-only change records nothing.
    */
   setThemeState: (stateOrUpdater: SetThemeStateArg) => void
   /**
@@ -280,6 +282,13 @@ export interface EditorStoreActions {
    * whichever caller flips it; turning it off leaves the Theme as it is.
    */
   setSidebarColorSync: (enabled: boolean) => void
+  /**
+   * Set the maximum undo history depth (preferences store) and immediately
+   * trim existing in-memory `history` when lowered. Keeping trimming in this
+   * explicit user action ensures namespace switches and `resetPreferences`
+   * never mutate `useEditorStore`.
+   */
+  setHistoryLimit: (limit: HistoryLimit) => void
   /**
    * Reset the Theme to the Host app's default Preset and clear undo/redo
    * history (used by "Reset all Themer data" before clearing persisted
@@ -363,7 +372,11 @@ export interface PreferencesState {
    * (respecting OS reduced-motion when on).
    */
   themeTransitions: boolean
-  /** Maximum in-memory undo history entries kept by the editor store. */
+  /**
+   * Maximum in-memory undo history entries kept by the editor store. Set
+   * through the editor store's `setHistoryLimit`, which trims existing history
+   * when lowered.
+   */
   historyLimit: HistoryLimit
   /** Undo batching window in milliseconds (`0` records every edit separately). */
   historyDebounceMs: HistoryDebounceMs
@@ -412,7 +425,6 @@ export interface PreferencesActions {
   setReopenOnLoad: (enabled: boolean, currentlyOpen?: boolean) => void
   setLastOpen: (open: boolean) => void
   setThemeTransitions: (enabled: boolean) => void
-  setHistoryLimit: (limit: HistoryLimit) => void
   setHistoryDebounceMs: (ms: HistoryDebounceMs) => void
   setShortcutsEnabled: (enabled: boolean) => void
   setToggleShortcut: (shortcut: string | null) => void

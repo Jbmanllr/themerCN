@@ -63,8 +63,8 @@ export interface ThemerAction {
   /** Shortcut string ("ctrl+z") shown in the tooltip. */
   shortcut?: string
   testId?: string
-  /** Subtle numeric warning badge (e.g., failing WCAG contrast count). */
-  badge?: number
+  /** Mounts the isolated WCAG contrast warning count badge on this action. */
+  contrastBadge?: boolean
 }
 
 export type ThemerActionId =
@@ -88,7 +88,6 @@ export function useThemerActions() {
     (state) => state.shortcutsEnabled
   )
   const openDialog = useThemerUIStore((state) => state.openDialog)
-  const contrastWarningCount = useContrastWarningCount()
 
   const actions: Record<ThemerActionId, ThemerAction> = {
     undo: {
@@ -121,7 +120,7 @@ export function useThemerActions() {
     contrast: {
       label: "Contrast checker",
       icon: Eye,
-      badge: contrastWarningCount > 0 ? contrastWarningCount : undefined,
+      contrastBadge: true,
       onSelect: () => openDialog("contrast"),
     },
     settings: {
@@ -146,6 +145,40 @@ export function useThemerActions() {
   return { actions, override }
 }
 
+/**
+ * Self-contained WCAG contrast warning count badge mounted only on the
+ * Contrast checker button or menu item, so callers of `useThemerActions`
+ * (ToolbarLayout, MobileDrawerHeader, ThemerHistoryMenuGroup) stay narrowly
+ * subscribed and never run duplicate contrast timers.
+ */
+function ContrastWarningBadge({ placement }: { placement: "button" | "menu" }) {
+  const count = useContrastWarningCount()
+  if (count <= 0) return null
+
+  if (placement === "button") {
+    return (
+      <Badge
+        variant="destructive"
+        aria-hidden="true"
+        data-testid="themer-contrast-warning-badge"
+        className="pointer-events-none absolute -top-1 -right-1 tabular-nums"
+      >
+        {count}
+      </Badge>
+    )
+  }
+
+  return (
+    <Badge
+      variant="destructive"
+      data-testid="themer-contrast-warning-badge"
+      className="ms-auto tabular-nums"
+    >
+      {count}
+    </Badge>
+  )
+}
+
 /** An action as an icon button (ActionButton: tooltip with its shortcut). */
 export function ThemerActionButton({ action }: { action: ThemerAction }) {
   return (
@@ -155,17 +188,11 @@ export function ThemerActionButton({ action }: { action: ThemerAction }) {
       data-testid={action.testId}
       onClick={action.onSelect}
       disabled={action.disabled}
-      className={action.badge ? "relative" : undefined}
+      className={action.contrastBadge ? "relative" : undefined}
     >
       <action.icon />
-      {action.badge ? (
-        <span
-          aria-hidden="true"
-          data-testid="themer-contrast-warning-badge"
-          className="text-destructive-foreground pointer-events-none absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold"
-        >
-          {action.badge}
-        </span>
+      {action.contrastBadge ? (
+        <ContrastWarningBadge placement="button" />
       ) : null}
     </ActionButton>
   )
@@ -256,15 +283,7 @@ function ThemerActionMenuItem({ action }: { action: ThemerAction }) {
     >
       <action.icon />
       {action.label}
-      {action.badge ? (
-        <Badge
-          variant="destructive"
-          data-testid="themer-contrast-warning-badge"
-          className="ms-auto h-4 min-w-4 px-1 text-[10px] leading-none"
-        >
-          {action.badge}
-        </Badge>
-      ) : null}
+      {action.contrastBadge ? <ContrastWarningBadge placement="menu" /> : null}
     </DropdownMenuItem>
   )
 }

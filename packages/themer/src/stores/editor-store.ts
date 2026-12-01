@@ -4,10 +4,10 @@
 //
 // The editor's theme state and its undo history. Rules the rest of the
 // package relies on:
-// - setThemeState batches changes within HISTORY_DEBOUNCE_MS into one undo
-//   entry, keeps at most MAX_HISTORY_COUNT entries, and records nothing when
-//   only the light/dark mode changed. Any other change clears redo, batched
-//   or not.
+// - setThemeState batches changes within `historyDebounceMs` (preferences
+//   store, default 500 ms; 0 records every edit) into one undo entry, keeps at
+//   most `historyLimit` (default 30) entries, and records nothing when only
+//   the light/dark mode changed. Any other change clears redo, batched or not.
 // - Applying a preset and importing CSS always start a new undo entry and
 //   move the checkpoint; resetting to the preset clears history.
 // - Preset colours always come from resolvePresetStyles (config/presets.ts).
@@ -61,6 +61,7 @@ import type {
   EditorStore,
   EditorStoreState,
   HistoryEntry,
+  HistoryLimit,
   SetThemeStateArg,
   ThemeStyles,
   ThemeStyleProps,
@@ -507,6 +508,14 @@ export const useEditorStore = create<EditorStore>()(
         if (synced !== themeState) setThemeState(synced)
       },
 
+      setHistoryLimit: (limit: HistoryLimit) => {
+        usePreferencesStore.setState({ historyLimit: limit })
+        const { history } = get()
+        if (history.length > limit) {
+          set({ history: history.slice(-limit) })
+        }
+      },
+
       resetAllData: () => {
         const currentThemeState = get().themeState
         set({
@@ -589,12 +598,3 @@ export function mergeEditorState(
     restoredFromStorage: true,
   }
 }
-
-// Immediately trim in-memory undo history whenever historyLimit is lowered.
-usePreferencesStore.subscribe((state, prev) => {
-  if (state.historyLimit >= prev.historyLimit) return
-  const { history } = useEditorStore.getState()
-  if (history.length > state.historyLimit) {
-    useEditorStore.setState({ history: history.slice(-state.historyLimit) })
-  }
-})

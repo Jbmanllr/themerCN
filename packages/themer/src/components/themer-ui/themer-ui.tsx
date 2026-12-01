@@ -1,9 +1,10 @@
 "use client"
 
 // The Themer UI: the desktop Themer layout in force (useThemerLayout), or a
-// Drawer below breakpoints.wide (1280px, hooks/use-is-mobile.ts) whatever the
-// layout. Renders nothing while closed. ThemerRoot mounts it in a portal on
-// document.body, inside the Themer's `[data-themer]` scope (themer-scope.tsx).
+// Drawer below the effective mobileBreakpoint (default md / 768 px,
+// hooks/use-mobile-drawer.ts; sidebar layouts enforce a 768 px floor). Renders
+// nothing while closed. ThemerRoot mounts it in a portal on document.body,
+// inside the Themer's `[data-themer]` scope (themer-scope.tsx).
 //
 // Contract:
 // - LAYOUT_COMPONENTS is the one map from a layout to its component; the

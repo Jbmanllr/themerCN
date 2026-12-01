@@ -41,12 +41,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@workspace/ui/components/dialog"
+import { FieldError } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import { Kbd } from "@workspace/ui/components/kbd"
 import { Label } from "@workspace/ui/components/label"
 import {
+  RadioGroup,
+  RadioGroupItem,
+} from "@workspace/ui/components/radio-group"
+import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
@@ -59,14 +65,13 @@ import {
   TabsList,
   TabsTrigger,
 } from "@workspace/ui/components/tabs"
+import {
+  ToggleGroup,
+  ToggleGroupItem,
+} from "@workspace/ui/components/toggle-group"
 import { cn } from "@workspace/ui/lib/utils"
 import { useShallow } from "zustand/react/shallow"
-import {
-  COLOR_MODE_RECORD,
-  SHORTCUTS,
-  colorModeRecordHost,
-  getStorageKeys,
-} from "../../config/constants"
+import { SHORTCUTS } from "../../config/constants"
 import {
   HISTORY_DEBOUNCE_LABELS,
   HISTORY_LIMIT_LABELS,
@@ -80,7 +85,11 @@ import {
   isHistoryLimit,
   isSettingsTabId,
   isSidebarBreakpointClamped,
+  isThemerBreakpoint,
   isThemerMobileBreakpoint,
+  isThemerSidebarSide,
+  isThemerToolbarPosition,
+  isThemerTriggerCorner,
   type SettingsTabId,
 } from "../../config/settings"
 import { THEMER_LAYOUTS } from "../../config/themer-layouts"
@@ -99,15 +108,22 @@ import {
   useToolbarPosition,
 } from "../../hooks/use-themer-layout"
 import { useEditorStore } from "../../stores/editor-store"
+import { resetAllThemerData } from "../../stores/hydrate"
 import { usePreferencesStore } from "../../stores/preferences-store"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
-import type { ThemerBreakpoint, ThemerLayout } from "../../types"
+import type {
+  ColorFormat,
+  PackageManager,
+  TailwindVersion,
+  ThemerBreakpoint,
+  ThemerLayout,
+} from "../../types"
 import {
   HISTORY_DEBOUNCE_OPTIONS,
   HISTORY_LIMITS,
   PACKAGE_MANAGERS,
 } from "../../types/editor"
-import { TAILWIND_VERSIONS } from "../../types/theme"
+import { COLOR_FORMATS, TAILWIND_VERSIONS } from "../../types/theme"
 import {
   eventToShortcutString,
   formatShortcut,
@@ -129,13 +145,38 @@ const TAB_ICONS: Record<SettingsTabId, LucideIcon> = {
 
 const THEMER_LAYOUT_IDS = Object.keys(THEMER_LAYOUTS) as ThemerLayout[]
 
+function isThemerLayout(value: unknown): value is ThemerLayout {
+  return typeof value === "string" && Object.hasOwn(THEMER_LAYOUTS, value)
+}
+
+function isTailwindVersion(value: unknown): value is TailwindVersion {
+  return (
+    typeof value === "string" &&
+    (TAILWIND_VERSIONS as readonly string[]).includes(value)
+  )
+}
+
+function isColorFormat(value: unknown): value is ColorFormat {
+  return (
+    typeof value === "string" &&
+    (COLOR_FORMATS as readonly string[]).includes(value)
+  )
+}
+
+function isPackageManager(value: unknown): value is PackageManager {
+  return (
+    typeof value === "string" &&
+    (PACKAGE_MANAGERS as readonly string[]).includes(value)
+  )
+}
+
 export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const [activeTab, setActiveTab] = React.useState<SettingsTabId>("layout")
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex h-[min(85dvh,42rem)] max-h-[85dvh] w-[min(calc(100vw-2rem),48rem)] max-w-3xl flex-col gap-0 overflow-hidden rounded-2xl bg-background p-0 text-foreground sm:max-w-3xl"
+        className="flex h-[min(85dvh,42rem)] max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
         data-testid="themer-settings-dialog"
       >
         <DialogHeader className="shrink-0 border-b px-6 py-4">
@@ -155,8 +196,9 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
         >
           <div className="shrink-0 overflow-x-auto border-b px-4 py-2 md:w-52 md:overflow-visible md:border-e md:border-b-0 md:p-3">
             <TabsList
+              variant="line"
               aria-label="Settings categories"
-              className="flex h-auto w-max gap-1 bg-transparent p-0 md:w-full md:flex-col md:items-stretch"
+              className="flex w-max gap-1 p-0 md:h-fit md:w-full md:flex-col md:items-stretch"
             >
               {SETTINGS_TABS.map((tab) => {
                 const Icon = TAB_ICONS[tab.id]
@@ -165,9 +207,9 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                     key={tab.id}
                     value={tab.id}
                     data-testid={`themer-settings-tab-${tab.id}`}
-                    className="flex-none justify-start rounded-lg px-3 py-2 text-sm md:w-full data-active:bg-accent data-active:text-accent-foreground"
+                    className="flex-none justify-start rounded-lg px-3 py-2 text-sm md:w-full"
                   >
-                    <Icon className="size-4 shrink-0" />
+                    <Icon />
                     <span>{tab.label}</span>
                   </TabsTrigger>
                 )
@@ -176,16 +218,16 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 md:p-6">
-            <TabsContent value="layout" className="mt-0 space-y-6">
+            <TabsContent value="layout" className="mt-0">
               <LayoutDisplayTab />
             </TabsContent>
-            <TabsContent value="trigger" className="mt-0 space-y-6">
+            <TabsContent value="trigger" className="mt-0">
               <FloatingButtonTab />
             </TabsContent>
-            <TabsContent value="editor" className="mt-0 space-y-6">
+            <TabsContent value="editor" className="mt-0">
               <EditorExportTab />
             </TabsContent>
-            <TabsContent value="shortcuts" className="mt-0 space-y-6">
+            <TabsContent value="shortcuts" className="mt-0">
               <ShortcutsResetTab />
             </TabsContent>
           </div>
@@ -208,7 +250,7 @@ function SettingsRow({
 }) {
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="space-y-0.5">
+      <div className="flex flex-col gap-0.5">
         {htmlFor ? (
           <Label htmlFor={htmlFor} className="text-sm font-medium">
             {title}
@@ -253,46 +295,43 @@ function LayoutDisplayTab() {
   const clamped = isSidebarBreakpointClamped(mobileBreakpoint, layout)
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-2.5">
-        <div className="space-y-0.5">
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-0.5">
           <div className="text-sm font-medium">Themer layout</div>
           <p className="text-xs text-muted-foreground">
             Choose how the Themer UI sits alongside the Host page.
           </p>
         </div>
-        <div
-          role="radiogroup"
+        <ToggleGroup
           aria-label="Themer layout"
-          className="grid grid-cols-2 gap-2"
+          variant="outline"
+          size="lg"
+          value={[layout]}
+          onValueChange={(values) => {
+            const next = values[0]
+            if (isThemerLayout(next)) setLayout(next)
+          }}
+          className="grid w-full grid-cols-2 gap-2"
         >
           {THEMER_LAYOUT_IDS.map((id) => {
             const { label, icon: Icon } = THEMER_LAYOUTS[id]
-            const selected = layout === id
             return (
-              <Button
+              <ToggleGroupItem
                 key={id}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                variant={selected ? "secondary" : "outline"}
-                size="sm"
+                value={id}
                 data-testid={`themer-settings-layout-option-${id}`}
-                className={cn(
-                  "h-10 justify-start gap-2 rounded-lg px-3",
-                  selected && "border-primary/40 ring-1 ring-primary/30"
-                )}
-                onClick={() => setLayout(id)}
+                className="flex justify-start gap-2 rounded-lg px-3"
               >
-                <Icon className="size-4 shrink-0" />
+                <Icon />
                 <span>{label}</span>
-              </Button>
+              </ToggleGroupItem>
             )
           })}
-        </div>
+        </ToggleGroup>
       </div>
 
-      <div className="space-y-2.5">
+      <div className="flex flex-col gap-2.5">
         <SettingsRow
           title="Mobile drawer breakpoint"
           description="Viewport width below which the Themer switches to the mobile bottom drawer."
@@ -314,15 +353,17 @@ function LayoutDisplayTab() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {MOBILE_BREAKPOINT_OPTIONS.map((option) => (
-                <SelectItem
-                  key={option.value}
-                  value={option.value}
-                  data-testid={`themer-settings-mobile-breakpoint-${option.value}`}
-                >
-                  {option.label}
-                </SelectItem>
-              ))}
+              <SelectGroup>
+                {MOBILE_BREAKPOINT_OPTIONS.map((option) => (
+                  <SelectItem
+                    key={option.value}
+                    value={option.value}
+                    data-testid={`themer-settings-mobile-breakpoint-${option.value}`}
+                  >
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
             </SelectContent>
           </Select>
         </SettingsRow>
@@ -343,102 +384,91 @@ function LayoutDisplayTab() {
         title="Sidebar side"
         description="Edge where Workspace, Overlay, and Push dock their sidebar."
       >
-        <div
-          role="radiogroup"
+        <ToggleGroup
           aria-label="Sidebar side"
-          className="inline-flex gap-1"
+          variant="outline"
+          size="sm"
+          spacing={0}
+          value={[sidebarSide]}
+          onValueChange={(values) => {
+            const next = values[0]
+            if (isThemerSidebarSide(next)) setSidebarSide(next)
+          }}
         >
-          {(
-            [
-              ["left", "Left"],
-              ["right", "Right"],
-            ] as const
-          ).map(([value, label]) => {
-            const selected = sidebarSide === value
-            return (
-              <Button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                variant={selected ? "secondary" : "outline"}
-                size="sm"
-                data-testid={`themer-settings-sidebar-side-${value}`}
-                onClick={() => setSidebarSide(value)}
-              >
-                {label}
-              </Button>
-            )
-          })}
-        </div>
+          <ToggleGroupItem
+            value="left"
+            data-testid="themer-settings-sidebar-side-left"
+          >
+            Left
+          </ToggleGroupItem>
+          <ToggleGroupItem
+            value="right"
+            data-testid="themer-settings-sidebar-side-right"
+          >
+            Right
+          </ToggleGroupItem>
+        </ToggleGroup>
       </SettingsRow>
 
       <SettingsRow
         title="Toolbar position"
         description="Edge where the floating Toolbar anchors on screen."
       >
-        <div
-          role="radiogroup"
+        <ToggleGroup
           aria-label="Toolbar position"
-          className="inline-flex gap-1"
+          variant="outline"
+          size="sm"
+          spacing={0}
+          value={[toolbarPosition]}
+          onValueChange={(values) => {
+            const next = values[0]
+            if (isThemerToolbarPosition(next)) setToolbarPosition(next)
+          }}
         >
-          {(
-            [
-              ["top", "Top"],
-              ["bottom", "Bottom"],
-            ] as const
-          ).map(([value, label]) => {
-            const selected = toolbarPosition === value
-            return (
-              <Button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                variant={selected ? "secondary" : "outline"}
-                size="sm"
-                data-testid={`themer-settings-toolbar-position-${value}`}
-                onClick={() => setToolbarPosition(value)}
-              >
-                {label}
-              </Button>
-            )
-          })}
-        </div>
+          <ToggleGroupItem
+            value="top"
+            data-testid="themer-settings-toolbar-position-top"
+          >
+            Top
+          </ToggleGroupItem>
+          <ToggleGroupItem
+            value="bottom"
+            data-testid="themer-settings-toolbar-position-bottom"
+          >
+            Bottom
+          </ToggleGroupItem>
+        </ToggleGroup>
       </SettingsRow>
 
       <SettingsRow
         title="Mobile drawer interaction"
         description="Non-modal leaves the Host page scrollable and interactive; Modal adds a backdrop and locks page scroll."
       >
-        <div
-          role="radiogroup"
+        <ToggleGroup
           aria-label="Mobile drawer interaction"
-          className="inline-flex gap-1"
+          variant="outline"
+          size="sm"
+          spacing={0}
+          value={[mobileDrawerModal ? "modal" : "non-modal"]}
+          onValueChange={(values) => {
+            const next = values[0]
+            if (next === "modal") setMobileDrawerModal(true)
+            else if (next === "non-modal") setMobileDrawerModal(false)
+          }}
         >
-          {(
-            [
-              [false, "non-modal", "Non-modal"],
-              [true, "modal", "Modal"],
-            ] as const
-          ).map(([value, slug, label]) => {
-            const selected = mobileDrawerModal === value
-            return (
-              <Button
-                key={slug}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                variant={selected ? "secondary" : "outline"}
-                size="sm"
-                data-testid={`themer-settings-drawer-mode-${slug}`}
-                onClick={() => setMobileDrawerModal(value)}
-              >
-                {label}
-              </Button>
-            )
-          })}
-        </div>
+          <ToggleGroupItem
+            value="non-modal"
+            data-testid="themer-settings-drawer-mode-non-modal"
+          >
+            Non-modal
+          </ToggleGroupItem>
+          <ToggleGroupItem
+            value="modal"
+            data-testid="themer-settings-drawer-mode-modal"
+          >
+            Modal
+          </ToggleGroupItem>
+        </ToggleGroup>
       </SettingsRow>
 
       <SettingsRow
@@ -496,22 +526,14 @@ function FloatingButtonTab() {
     )
   }
 
-  const activeSet = new Set<ThemerBreakpoint>(triggerBreakpoints)
-  const toggleSlice = (slice: ThemerBreakpoint) => {
-    const next = activeSet.has(slice)
-      ? triggerBreakpoints.filter((bp) => bp !== slice)
-      : [...triggerBreakpoints, slice]
-    setTriggerBreakpoints(next)
-  }
-
   const matchesPreset = (preset: readonly ThemerBreakpoint[]) =>
     preset.length === triggerBreakpoints.length &&
     preset.every((bp, index) => triggerBreakpoints[index] === bp)
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-3">
-        <div className="space-y-0.5">
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-0.5">
           <div className="text-sm font-medium">Visible breakpoints</div>
           <p className="text-xs text-muted-foreground">
             Choose which viewport widths show the floating button while the
@@ -537,49 +559,46 @@ function FloatingButtonTab() {
           })}
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <ToggleGroup
+          multiple
+          aria-label="Visible breakpoints"
+          variant="outline"
+          value={triggerBreakpoints}
+          onValueChange={(values) => {
+            setTriggerBreakpoints(values.filter(isThemerBreakpoint))
+          }}
+          className="grid w-full grid-cols-2 gap-2 sm:grid-cols-3"
+        >
           {THEMER_BREAKPOINT_META.map((slice) => {
-            const enabled = activeSet.has(slice.id)
             const isCurrent = currentBreakpoint === slice.id
             return (
-              <Button
+              <ToggleGroupItem
                 key={slice.id}
-                type="button"
-                variant={enabled ? "secondary" : "outline"}
-                aria-pressed={enabled}
+                value={slice.id}
                 data-current-viewport={isCurrent ? "true" : undefined}
                 data-testid={`themer-settings-trigger-bp-${slice.id}`}
                 className={cn(
-                  "h-auto flex-col items-start gap-1 rounded-lg px-3 py-2 text-left",
-                  enabled && "border-primary/40",
-                  isCurrent && "ring-2 ring-primary/50"
+                  "flex h-auto flex-col items-start gap-1 rounded-lg px-3 py-2 text-left",
+                  isCurrent && "ring-2 ring-ring"
                 )}
-                onClick={() => toggleSlice(slice.id)}
               >
                 <div className="flex w-full items-center justify-between gap-1">
                   <span className="font-mono text-xs font-semibold">
                     {slice.label}
                   </span>
-                  {isCurrent ? (
-                    <Badge
-                      variant="default"
-                      className="h-4 px-1.5 text-[10px] leading-none"
-                    >
-                      Current
-                    </Badge>
-                  ) : null}
+                  {isCurrent ? <Badge variant="default">Current</Badge> : null}
                 </div>
                 <span className="text-[11px] font-normal text-muted-foreground">
                   {slice.range}
                 </span>
-              </Button>
+              </ToggleGroupItem>
             )
           })}
-        </div>
+        </ToggleGroup>
       </div>
 
-      <div className="space-y-3">
-        <div className="space-y-0.5">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-0.5">
           <div className="text-sm font-medium">Screen corner</div>
           <p className="text-xs text-muted-foreground">
             Pick which physical corner the floating button sits in (16 px
@@ -587,53 +606,40 @@ function FloatingButtonTab() {
           </p>
         </div>
 
-        <div
-          role="radiogroup"
+        <RadioGroup
           aria-label="Floating button corner"
+          value={triggerCorner}
+          onValueChange={(value) => {
+            if (isThemerTriggerCorner(value)) setTriggerCorner(value)
+          }}
           className="grid max-w-xs grid-cols-2 gap-2 rounded-xl border bg-muted/30 p-3"
         >
           {TRIGGER_CORNER_META.map((corner) => {
-            const selected = triggerCorner === corner.id
             const dotAlignment =
               corner.id === "top-left"
                 ? "items-start justify-start"
                 : corner.id === "top-right"
-                  ? "items-start justify-end"
+                  ? "items-end justify-start"
                   : corner.id === "bottom-left"
-                    ? "items-end justify-start"
+                    ? "items-start justify-end"
                     : "items-end justify-end"
             return (
-              <Button
+              <Label
                 key={corner.id}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                aria-label={corner.label}
-                variant={selected ? "secondary" : "outline"}
                 data-testid={`themer-settings-trigger-corner-${corner.id}`}
                 className={cn(
-                  "flex h-16 flex-col gap-1 rounded-lg p-2.5",
-                  dotAlignment,
-                  selected && "border-primary/40 ring-1 ring-primary/40"
+                  "flex h-16 cursor-pointer flex-col gap-1.5 rounded-lg border bg-background p-2.5 transition-colors hover:bg-muted/50 has-data-checked:border-ring has-data-checked:bg-secondary",
+                  dotAlignment
                 )}
-                onClick={() => setTriggerCorner(corner.id)}
               >
-                <span
-                  aria-hidden
-                  className={cn(
-                    "size-3 rounded-full border",
-                    selected
-                      ? "border-primary bg-primary"
-                      : "border-muted-foreground/40 bg-background"
-                  )}
-                />
+                <RadioGroupItem value={corner.id} aria-label={corner.label} />
                 <span className="text-[11px] font-medium text-muted-foreground">
                   {corner.label}
                 </span>
-              </Button>
+              </Label>
             )
           })}
-        </div>
+        </RadioGroup>
       </div>
     </div>
   )
@@ -654,7 +660,6 @@ function EditorExportTab() {
     setPackageManager,
     setShowContrastWarnings,
     setThemeTransitions,
-    setHistoryLimit,
     setHistoryDebounceMs,
     getAvailableColorFormats,
   } = usePreferencesStore(
@@ -672,7 +677,6 @@ function EditorExportTab() {
       setPackageManager: state.setPackageManager,
       setShowContrastWarnings: state.setShowContrastWarnings,
       setThemeTransitions: state.setThemeTransitions,
-      setHistoryLimit: state.setHistoryLimit,
       setHistoryDebounceMs: state.setHistoryDebounceMs,
       getAvailableColorFormats: state.getAvailableColorFormats,
     }))
@@ -680,95 +684,90 @@ function EditorExportTab() {
   const setSidebarColorSync = useEditorStore(
     (state) => state.setSidebarColorSync
   )
+  const setHistoryLimit = useEditorStore((state) => state.setHistoryLimit)
   const availableFormats = getAvailableColorFormats()
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       <SettingsRow
         title="Tailwind version"
         description="Target syntax used in the Code export dialog."
       >
-        <div
-          role="radiogroup"
+        <ToggleGroup
           aria-label="Tailwind version"
-          className="inline-flex gap-1"
+          variant="outline"
+          size="sm"
+          spacing={0}
+          value={[tailwindVersion]}
+          onValueChange={(values) => {
+            const next = values[0]
+            if (isTailwindVersion(next)) setTailwindVersion(next)
+          }}
         >
-          {TAILWIND_VERSIONS.map((version) => {
-            const selected = tailwindVersion === version
-            return (
-              <Button
-                key={version}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                variant={selected ? "secondary" : "outline"}
-                size="sm"
-                data-testid={`themer-settings-tailwind-${version}`}
-                onClick={() => setTailwindVersion(version)}
-              >
-                v{version}
-              </Button>
-            )
-          })}
-        </div>
+          {TAILWIND_VERSIONS.map((version) => (
+            <ToggleGroupItem
+              key={version}
+              value={version}
+              data-testid={`themer-settings-tailwind-${version}`}
+            >
+              v{version}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
       </SettingsRow>
 
       <SettingsRow
         title="Color format"
         description="Preferred color syntax for display and Code export."
       >
-        <div
-          role="radiogroup"
+        <ToggleGroup
           aria-label="Color format"
-          className="inline-flex flex-wrap gap-1"
+          variant="outline"
+          size="sm"
+          spacing={0}
+          value={[colorFormat]}
+          onValueChange={(values) => {
+            const next = values[0]
+            if (isColorFormat(next)) setColorFormat(next)
+          }}
         >
-          {availableFormats.map((format) => {
-            const selected = colorFormat === format
-            return (
-              <Button
-                key={format}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                variant={selected ? "secondary" : "outline"}
-                size="sm"
-                data-testid={`themer-settings-color-format-${format}`}
-                onClick={() => setColorFormat(format)}
-              >
-                {format}
-              </Button>
-            )
-          })}
-        </div>
+          {availableFormats.map((format) => (
+            <ToggleGroupItem
+              key={format}
+              value={format}
+              data-testid={`themer-settings-color-format-${format}`}
+            >
+              {format}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
       </SettingsRow>
 
       <SettingsRow
         title="Package manager"
         description="CLI tool used for registry install commands."
       >
-        <div
-          role="radiogroup"
+        <ToggleGroup
           aria-label="Package manager"
-          className="inline-flex flex-wrap gap-1"
+          variant="outline"
+          size="sm"
+          spacing={0}
+          value={[packageManager]}
+          onValueChange={(values) => {
+            const next = values[0]
+            if (isPackageManager(next)) setPackageManager(next)
+          }}
         >
-          {PACKAGE_MANAGERS.map((manager) => {
-            const selected = packageManager === manager
-            return (
-              <Button
-                key={manager}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                variant={selected ? "secondary" : "outline"}
-                size="sm"
-                data-testid={`themer-settings-package-manager-${manager}`}
-                onClick={() => setPackageManager(manager)}
-              >
-                {manager}
-              </Button>
-            )
-          })}
-        </div>
+          {PACKAGE_MANAGERS.map((manager) => (
+            <ToggleGroupItem
+              key={manager}
+              value={manager}
+              data-testid={`themer-settings-package-manager-${manager}`}
+            >
+              {manager}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
       </SettingsRow>
 
       <SettingsRow
@@ -832,15 +831,17 @@ function EditorExportTab() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {HISTORY_LIMITS.map((limit) => (
-              <SelectItem
-                key={limit}
-                value={String(limit)}
-                data-testid={`themer-settings-history-limit-${limit}`}
-              >
-                {HISTORY_LIMIT_LABELS[String(limit)]}
-              </SelectItem>
-            ))}
+            <SelectGroup>
+              {HISTORY_LIMITS.map((limit) => (
+                <SelectItem
+                  key={limit}
+                  value={String(limit)}
+                  data-testid={`themer-settings-history-limit-${limit}`}
+                >
+                  {HISTORY_LIMIT_LABELS[String(limit)]}
+                </SelectItem>
+              ))}
+            </SelectGroup>
           </SelectContent>
         </Select>
       </SettingsRow>
@@ -867,15 +868,17 @@ function EditorExportTab() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {HISTORY_DEBOUNCE_OPTIONS.map((ms) => (
-              <SelectItem
-                key={ms}
-                value={String(ms)}
-                data-testid={`themer-settings-history-debounce-${ms}`}
-              >
-                {HISTORY_DEBOUNCE_LABELS[String(ms)]}
-              </SelectItem>
-            ))}
+            <SelectGroup>
+              {HISTORY_DEBOUNCE_OPTIONS.map((ms) => (
+                <SelectItem
+                  key={ms}
+                  value={String(ms)}
+                  data-testid={`themer-settings-history-debounce-${ms}`}
+                >
+                  {HISTORY_DEBOUNCE_LABELS[String(ms)]}
+                </SelectItem>
+              ))}
+            </SelectGroup>
           </SelectContent>
         </Select>
       </SettingsRow>
@@ -903,7 +906,6 @@ function ShortcutsResetTab() {
       resetPreferences: state.resetPreferences,
     }))
   )
-  const resetAllData = useEditorStore((state) => state.resetAllData)
 
   const [recording, setRecording] = React.useState(false)
   const [recordError, setRecordError] = React.useState<string | null>(null)
@@ -953,30 +955,14 @@ function ShortcutsResetTab() {
   }
 
   const handleConfirmResetAll = () => {
-    // Reset both stores first, then clear persisted storage so zustand's
-    // synchronous writes on reset are removed and guardedLocalStorage resets
-    // its last-write cache cleanly.
-    resetPreferences()
-    resetAllData()
-    usePreferencesStore.persist.clearStorage()
-    useEditorStore.persist.clearStorage()
-
-    if (!isColorModeControlled) {
-      const colorModeKey = getStorageKeys(storageNamespace).colorMode
-      try {
-        localStorage.removeItem(colorModeKey)
-      } catch {
-        // Storage unavailable.
-      }
-      const record = colorModeRecordHost()[COLOR_MODE_RECORD]
-      if (record) record[colorModeKey] = null
-    }
-
+    resetAllThemerData(storageNamespace, {
+      clearColorMode: !isColorModeControlled,
+    })
     setConfirmResetOpen(false)
   }
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       <SettingsRow
         title="Enable keyboard shortcuts"
         description="Toggle global Themer shortcuts (open/close, undo, redo, inspector)."
@@ -1005,7 +991,7 @@ function ShortcutsResetTab() {
         </Alert>
       ) : null}
 
-      <div className="space-y-2.5">
+      <div className="flex flex-col gap-2.5">
         <SettingsRow
           title="Open / close shortcut"
           description={`Press a key combination with at least one modifier. Host default: ${formatShortcut(hostDefaultShortcut)}.`}
@@ -1018,8 +1004,9 @@ function ShortcutsResetTab() {
                 value=""
                 placeholder="Press keys… (Esc to cancel)"
                 aria-label="Press new toggle shortcut"
+                aria-invalid={Boolean(recordError)}
                 data-testid="themer-settings-shortcut-input"
-                className="h-8 w-52 font-mono text-xs"
+                className="w-52 font-mono text-xs md:text-xs"
                 onKeyDown={handleRecordKeyDown}
                 onBlur={() => {
                   setRecording(false)
@@ -1061,13 +1048,12 @@ function ShortcutsResetTab() {
         </SettingsRow>
 
         {recordError ? (
-          <p
-            role="alert"
+          <FieldError
             data-testid="themer-settings-shortcut-error"
-            className="text-xs text-destructive"
+            className="text-xs"
           >
             {recordError}
-          </p>
+          </FieldError>
         ) : null}
       </div>
 
@@ -1093,7 +1079,7 @@ function ShortcutsResetTab() {
 
       <Separator />
 
-      <div className="space-y-4">
+      <div className="flex flex-col gap-4">
         <SettingsRow
           title="Reset settings to defaults"
           description="Restore all UI preferences back to Host app defaults without altering your edited Theme or undo history."

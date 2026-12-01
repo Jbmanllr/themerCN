@@ -57,18 +57,6 @@ type CodeTab = "index.css" | "tailwind.config.ts" | "layout.tsx"
 const CODE_TOKEN_REGEX =
   /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|--[A-Za-z0-9-]+|@[A-Za-z-]+|\b(?:children|className|colors|const|darkMode|default|description|export|extend|from|function|import|interface|module|return|subsets|theme|title|type|variable)\b|\b\d+(?:\.\d+)?(?:%|px|rem|em)?\b)/g
 
-const THEME_CODE_DIALOG_CONTENT_STYLE = {
-  display: "flex",
-  flexDirection: "column",
-  gap: 0,
-  width: "min(calc(100vw - 2rem), 92rem)",
-  height: "min(90dvh, 64rem)",
-  maxWidth: "92rem",
-  maxHeight: "90dvh",
-  padding: 0,
-  overflow: "hidden",
-} satisfies React.CSSProperties
-
 function getRegistryCommand(
   packageManager: PackageManager,
   id: string
@@ -181,9 +169,8 @@ export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="rounded-lg bg-background text-foreground"
+        className="flex h-[min(90dvh,64rem)] max-h-[90dvh] w-[min(calc(100vw-2rem),92rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[92rem]"
         data-testid="themer-theme-code-dialog"
-        style={THEME_CODE_DIALOG_CONTENT_STYLE}
       >
         <DialogHeader className="shrink-0 px-6 pt-6 pb-4">
           <DialogTitle className="text-2xl font-semibold tracking-normal">
@@ -206,7 +193,7 @@ export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
               }
             >
               <SelectTrigger
-                className="h-11 min-w-36 border-none bg-muted/50 px-4 text-base shadow-none"
+                className="min-w-36"
                 data-testid="themer-code-tailwind-select"
               >
                 <SelectValue>
@@ -224,7 +211,7 @@ export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
               onValueChange={(value) => setColorFormat(value as ColorFormat)}
             >
               <SelectTrigger
-                className="h-11 min-w-24 border-none bg-muted/50 px-4 text-base shadow-none"
+                className="min-w-24"
                 data-testid="themer-code-format-select"
               >
                 <SelectValue />
@@ -239,62 +226,66 @@ export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
             </Select>
           </div>
 
-          <Tabs
-            className="min-h-0 flex-1 overflow-hidden rounded-lg border"
-            onValueChange={(value) => setActiveTab(value as CodeTab)}
-            value={visibleActiveTab}
-          >
-            <div className="flex flex-none items-center justify-between gap-3 border-b bg-muted/50 px-4 py-3">
-              <TabsList className="h-8 bg-transparent p-0">
-                <TabsTrigger
-                  className="h-7 px-4 text-base font-medium"
-                  value="index.css"
-                >
-                  index.css
-                </TabsTrigger>
-                {tailwindVersion === "3" ? (
-                  <TabsTrigger
-                    className="h-7 px-4 text-base font-medium"
-                    value="tailwind.config.ts"
-                  >
-                    tailwind.config.ts
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
+            <Tabs
+              className="min-h-0 flex-1 overflow-hidden"
+              onValueChange={(value) => setActiveTab(value as CodeTab)}
+              value={visibleActiveTab}
+            >
+              <div className="flex flex-none items-center justify-between gap-3 border-b bg-muted/50 px-4 py-3">
+                <TabsList variant="line" className="h-8 p-0">
+                  <TabsTrigger className="h-7 px-4" value="index.css">
+                    <span className="text-base font-medium">index.css</span>
                   </TabsTrigger>
-                ) : null}
-                <TabsTrigger
-                  className="h-7 px-4 text-base font-medium"
-                  value="layout.tsx"
+                  {tailwindVersion === "3" ? (
+                    <TabsTrigger
+                      className="h-7 px-4"
+                      value="tailwind.config.ts"
+                    >
+                      <span className="text-base font-medium">
+                        tailwind.config.ts
+                      </span>
+                    </TabsTrigger>
+                  ) : null}
+                  <TabsTrigger className="h-7 px-4" value="layout.tsx">
+                    <span className="text-base font-medium">
+                      layout.tsx (Next.js)
+                    </span>
+                  </TabsTrigger>
+                </TabsList>
+
+                <Button
+                  aria-label={copied ? "Code copied" : "Copy code"}
+                  onClick={() => copyCode(activeCode)}
+                  size="sm"
+                  variant="outline"
                 >
-                  layout.tsx (Next.js)
-                </TabsTrigger>
-              </TabsList>
+                  {copied ? (
+                    <Check data-icon="inline-start" />
+                  ) : (
+                    <Copy data-icon="inline-start" />
+                  )}
+                  <span>{copied ? "Copied" : "Copy"}</span>
+                </Button>
+              </div>
 
-              <Button
-                aria-label={copied ? "Code copied" : "Copy code"}
-                onClick={() => copyCode(activeCode)}
-                size="sm"
-                variant="outline"
-              >
-                {copied ? (
-                  <Check data-icon="inline-start" />
-                ) : (
-                  <Copy data-icon="inline-start" />
-                )}
-                <span>{copied ? "Copied" : "Copy"}</span>
-              </Button>
-            </div>
+              <CodeTabPanel code={code} language="css" value="index.css" />
 
-            <CodeTabPanel code={code} language="css" value="index.css" />
+              {tailwindVersion === "3" ? (
+                <CodeTabPanel
+                  code={configCode}
+                  language="typescript"
+                  value="tailwind.config.ts"
+                />
+              ) : null}
 
-            {tailwindVersion === "3" ? (
               <CodeTabPanel
-                code={configCode}
-                language="typescript"
-                value="tailwind.config.ts"
+                code={layoutCode}
+                language="tsx"
+                value="layout.tsx"
               />
-            ) : null}
-
-            <CodeTabPanel code={layoutCode} language="tsx" value="layout.tsx" />
-          </Tabs>
+            </Tabs>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

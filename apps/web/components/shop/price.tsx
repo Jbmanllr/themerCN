@@ -16,7 +16,7 @@ export function Price({
     <span id={id} className={cn("inline-flex items-baseline gap-2", className)}>
       <span className="tabular-nums">{formatPrice(product.price)}</span>
       {product.compareAt ? (
-        <s className="text-[0.8em] text-muted-foreground tabular-nums">
+        <s className="text-sm text-muted-foreground tabular-nums">
           <span className="sr-only">was </span>
           {formatPrice(product.compareAt)}
         </s>

@@ -326,27 +326,29 @@ export function LivePreview() {
           </div>
 
           <div className="hidden items-center justify-between lg:group-has-data-[slot=block-viewer-display]/block-viewer:flex">
-            <ToggleGroup
-              aria-label="Preview width"
-              size="sm"
-              className="flex gap-0.5 rounded-lg border bg-background p-0.5"
-              value={[viewportSize]}
-              onValueChange={handleViewportChange}
-            >
-              {LIVE_PREVIEW_VIEWPORTS.map((preview) => {
-                const Icon = preview.icon
+            <div className="rounded-lg border bg-background p-0.5">
+              <ToggleGroup
+                aria-label="Preview width"
+                size="sm"
+                className="flex gap-0.5"
+                value={[viewportSize]}
+                onValueChange={handleViewportChange}
+              >
+                {LIVE_PREVIEW_VIEWPORTS.map((preview) => {
+                  const Icon = preview.icon
 
-                return (
-                  <ToggleGroupItem
-                    key={preview.value}
-                    value={preview.value}
-                    aria-label={preview.label}
-                  >
-                    <Icon className="size-4" />
-                  </ToggleGroupItem>
-                )
-              })}
-            </ToggleGroup>
+                  return (
+                    <ToggleGroupItem
+                      key={preview.value}
+                      value={preview.value}
+                      aria-label={preview.label}
+                    >
+                      <Icon className="size-4" />
+                    </ToggleGroupItem>
+                  )
+                })}
+              </ToggleGroup>
+            </div>
           </div>
         </div>
       </div>
@@ -363,7 +365,7 @@ export function LivePreview() {
 
           <ResizablePanel
             panelRef={resizablePanelRef}
-            className="relative min-w-[350px] bg-background lg:aspect-auto"
+            className="relative min-w-[350px] lg:aspect-auto"
             defaultSize="100%"
             minSize="30%"
           >
@@ -372,7 +374,7 @@ export function LivePreview() {
               ref={iframeRef}
               data-testid="themer-live-preview-frame"
               src={initialSrc}
-              className="size-full border-0"
+              className="size-full border-0 bg-background"
               title="Live Site Preview"
             />
           </ResizablePanel>

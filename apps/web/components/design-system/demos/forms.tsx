@@ -474,24 +474,26 @@ export function CalendarDemo() {
   return (
     <>
       <State label="One day">
-        <Calendar
-          labels={calendarLabels}
-          mode="single"
-          defaultMonth={MONTH}
-          selected={day}
-          onSelect={setDay}
-          className="rounded-2xl border"
-        />
+        <div className="w-fit overflow-hidden rounded-2xl border">
+          <Calendar
+            labels={calendarLabels}
+            mode="single"
+            defaultMonth={MONTH}
+            selected={day}
+            onSelect={setDay}
+          />
+        </div>
       </State>
       <State label="A range">
-        <Calendar
-          labels={calendarLabels}
-          mode="range"
-          defaultMonth={MONTH}
-          selected={range}
-          onSelect={setRange}
-          className="rounded-2xl border"
-        />
+        <div className="w-fit overflow-hidden rounded-2xl border">
+          <Calendar
+            labels={calendarLabels}
+            mode="range"
+            defaultMonth={MONTH}
+            selected={range}
+            onSelect={setRange}
+          />
+        </div>
       </State>
     </>
   )

@@ -216,11 +216,15 @@ export function TabsDemo() {
               Brew guide
             </TabsTrigger>
           </TabsList>
-          <TabsContent value="notes" className="text-sm text-muted-foreground">
-            Blueberry, jasmine, milk chocolate.
+          <TabsContent value="notes">
+            <p className="text-sm text-muted-foreground">
+              Blueberry, jasmine, milk chocolate.
+            </p>
           </TabsContent>
-          <TabsContent value="farm" className="text-sm text-muted-foreground">
-            Smallholders around Shakiso, at 2,100 m.
+          <TabsContent value="farm">
+            <p className="text-sm text-muted-foreground">
+              Smallholders around Shakiso, at 2,100 m.
+            </p>
           </TabsContent>
         </Tabs>
       </State>
@@ -230,11 +234,11 @@ export function TabsDemo() {
             <TabsTrigger value="week">This week</TabsTrigger>
             <TabsTrigger value="month">This month</TabsTrigger>
           </TabsList>
-          <TabsContent value="week" className="text-sm text-muted-foreground">
-            4 orders shipped.
+          <TabsContent value="week">
+            <p className="text-sm text-muted-foreground">4 orders shipped.</p>
           </TabsContent>
-          <TabsContent value="month" className="text-sm text-muted-foreground">
-            19 orders shipped.
+          <TabsContent value="month">
+            <p className="text-sm text-muted-foreground">19 orders shipped.</p>
           </TabsContent>
         </Tabs>
       </State>
@@ -254,26 +258,28 @@ export function SidebarDemo() {
   return (
     <State label="Expanded, one item active" className="grid">
       <SidebarProvider className="min-h-0" keyboardShortcut={false}>
-        <Sidebar collapsible="none" className="h-72 w-full rounded-2xl border">
-          <SidebarContent>
-            <SidebarGroup>
-              <SidebarGroupLabel>Nightjar</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {sidebarLinks.map(({ label, Icon, active, badge }) => (
-                    <SidebarMenuItem key={label}>
-                      <SidebarMenuButton isActive={active}>
-                        <Icon />
-                        <span>{label}</span>
-                      </SidebarMenuButton>
-                      {badge && <SidebarMenuBadge>{badge}</SidebarMenuBadge>}
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          </SidebarContent>
-        </Sidebar>
+        <div className="w-full overflow-hidden rounded-2xl border">
+          <Sidebar collapsible="none" className="h-72 w-full">
+            <SidebarContent>
+              <SidebarGroup>
+                <SidebarGroupLabel>Nightjar</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {sidebarLinks.map(({ label, Icon, active, badge }) => (
+                      <SidebarMenuItem key={label}>
+                        <SidebarMenuButton isActive={active}>
+                          <Icon />
+                          <span>{label}</span>
+                        </SidebarMenuButton>
+                        {badge && <SidebarMenuBadge>{badge}</SidebarMenuBadge>}
+                      </SidebarMenuItem>
+                    ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            </SidebarContent>
+          </Sidebar>
+        </div>
       </SidebarProvider>
     </State>
   )

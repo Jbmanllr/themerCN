@@ -307,17 +307,20 @@ export function OrdersTable({ orders }: { orders: Order[] }) {
                     {statusLabel[order.status]}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {formatDate(order.date)}
+                <TableCell>
+                  <span className="text-muted-foreground">
+                    {formatDate(order.date)}
+                  </span>
                 </TableCell>
-                <TableCell
-                  className={cn(
-                    "text-right tabular-nums",
-                    order.status === "refunded" &&
-                      "text-muted-foreground line-through"
-                  )}
-                >
-                  {formatPrice(order.total)}
+                <TableCell className="text-right tabular-nums">
+                  <span
+                    className={cn(
+                      order.status === "refunded" &&
+                        "text-muted-foreground line-through"
+                    )}
+                  >
+                    {formatPrice(order.total)}
+                  </span>
                 </TableCell>
               </TableRow>
             ))}

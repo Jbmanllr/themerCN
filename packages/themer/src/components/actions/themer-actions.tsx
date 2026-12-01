@@ -161,9 +161,9 @@ function ContrastWarningBadge({ placement }: { placement: "button" | "menu" }) {
         variant="destructive"
         aria-hidden="true"
         data-testid="themer-contrast-warning-badge"
-        className="pointer-events-none absolute -top-1 -right-1 tabular-nums"
+        className="pointer-events-none absolute -top-1 -right-1"
       >
-        {count}
+        <span className="tabular-nums">{count}</span>
       </Badge>
     )
   }
@@ -172,9 +172,9 @@ function ContrastWarningBadge({ placement }: { placement: "button" | "menu" }) {
     <Badge
       variant="destructive"
       data-testid="themer-contrast-warning-badge"
-      className="ms-auto tabular-nums"
+      className="ms-auto"
     >
-      {count}
+      <span className="tabular-nums">{count}</span>
     </Badge>
   )
 }

@@ -1,5 +1,6 @@
 import { importLayers } from "@workspace/eslint-config/base"
 import { config } from "@workspace/eslint-config/react-internal"
+import { shadcnLint } from "@workspace/eslint-config/shadcn"
 import globals from "globals"
 
 const NO_MODULE_SUBSCRIBE_MESSAGE =
@@ -57,6 +58,210 @@ const shadcnGuardrails = [
 /** @type {import("eslint").Linter.Config} */
 export default [
   ...config,
+  ...shadcnLint({
+    // Vendored shadcn example pages stay as upstream wrote them.
+    ignores: ["src/components/preview/examples/**"],
+    settings: {
+      css: "src/styles/themer.css",
+    },
+    restyleContracts: [
+      // Compact/code editor inputs (CSS import, shortcut recorder, sliders, URL bar)
+      // need monospace or compact text sizing on stock @workspace/ui Input/Textarea.
+      { pattern: "^(Input|Textarea)$", allow: ["layout", "typography"] },
+      // Collapsible section trigger/content add Base UI height animation and focus underline.
+      {
+        pattern: "^CollapsibleTrigger$",
+        allow: ["layout", "spacing", "outline-none", "underline"],
+      },
+      {
+        pattern: "^CollapsibleContent$",
+        allow: ["layout", "spacing", "motion"],
+      },
+      // Workspace preview split-pane handle.
+      {
+        pattern: "^ResizableHandle$",
+        allow: ["layout", "shape", "color", "motion"],
+      },
+      // Disable SidebarProvider slide animation on initial mount.
+      {
+        pattern: "^SidebarProvider$",
+        allow: [
+          "layout",
+          "[&_[data-slot=sidebar-container]]:transition-none",
+          "[&_[data-slot=sidebar-gap]]:transition-none",
+        ],
+      },
+    ],
+    allowArbitraryValues: [
+      // Official Tailwind CSS brand mark color on TailwindIcon.
+      "text-[#38bdf8]",
+      // No Tailwind scale token exists for height-only transition or dynamic
+      // drawer/safe-area CSS calc() expressions.
+      "transition-[height]",
+      "pb-[max(0px,calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y,0px)))]",
+      "pb-[calc(1rem+env(safe-area-inset-bottom,0px))]",
+    ],
+    // Host-configurable zIndex layer (config.zIndex) is asserted on .style.zIndex.
+    allowInlineStyles: ["z-index"],
+  }),
+  {
+    // Compact uppercase 11px label on the pixel-baselined Sidebar Sync Toggle.
+    files: ["src/components/editor/color-controls.tsx"],
+    rules: {
+      "shadcn/no-restyle": [
+        "error",
+        {
+          allow: ["layout"],
+          contracts: [
+            { pattern: "^Toggle$", allow: ["layout", "spacing", "typography"] },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // ColorPicker's unit test asserts swatch.style.backgroundColor directly, and
+    // its compact square-cornered Input matches the pixel-baselined colour row.
+    files: ["src/components/editor/color-picker.tsx"],
+    rules: {
+      "shadcn/no-inline-styles": ["error", { allow: ["background-color"] }],
+      "shadcn/no-restyle": [
+        "error",
+        {
+          allow: ["layout"],
+          contracts: [
+            { pattern: "^Label$", allow: ["layout", "typography"] },
+            { pattern: "^Input$", allow: ["layout", "typography", "rounded"] },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Square-cornered Tailwind palette swatch trigger button (pixel-baselined).
+    files: ["src/components/editor/color-selector-popover.tsx"],
+    rules: {
+      "shadcn/no-restyle": [
+        "error",
+        {
+          allow: ["layout", "spacing"],
+          contracts: [{ pattern: "^Button$", allow: ["layout", "rounded"] }],
+        },
+      ],
+    },
+  },
+  {
+    // Dual-colour swatch tiles rendered as ToggleGroup items for HSL presets.
+    files: ["src/components/editor/hsl-adjustments.tsx"],
+    rules: {
+      "shadcn/no-restyle": [
+        "error",
+        {
+          allow: ["layout"],
+          contracts: [
+            {
+              pattern: "^ToggleGroup$",
+              allow: ["layout", "spacing", "rounded-none", "motion"],
+            },
+            {
+              pattern: "^ToggleGroupItem$",
+              allow: [
+                "layout",
+                "spacing",
+                "shape",
+                "color",
+                "effects",
+                "motion",
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Floating glass-pill FAB for opening the Themer.
+    files: ["src/components/themer-trigger.tsx"],
+    rules: {
+      "shadcn/no-restyle": [
+        "error",
+        {
+          allow: ["layout"],
+          contracts: [
+            {
+              pattern: "^ActionButton$",
+              allow: [
+                "layout",
+                "rounded-full",
+                "shadow-lg",
+                "bg-background/80",
+                "backdrop-blur-sm",
+                "transition-transform",
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Live preview URL bar Input sits on a muted toolbar, so it sets bg-background.
+    files: ["src/components/preview/live-preview.tsx"],
+    rules: {
+      "shadcn/no-restyle": [
+        "error",
+        {
+          allow: ["layout"],
+          contracts: [
+            {
+              pattern: "^Input$",
+              allow: ["layout", "typography", "bg-background"],
+            },
+            { pattern: "^ToggleGroup$", allow: ["layout", "spacing"] },
+            {
+              pattern: "^ResizableHandle$",
+              allow: ["layout", "shape", "color", "motion"],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // [data-themer-host] is the lower boundary of the Themer's @scope, so
+    // scoped Tailwind utilities cannot style it; display: contents must stay inline.
+    // Fullscreen Tabs backdrop and pill TabsList are pixel-baselined in Workspace.
+    files: ["src/components/preview/preview-tabs.tsx"],
+    rules: {
+      "shadcn/no-inline-styles": ["error", { allow: ["display"] }],
+      "shadcn/no-restyle": [
+        "error",
+        {
+          allow: ["layout"],
+          contracts: [
+            { pattern: "^Tabs$", allow: ["layout", "bg-background"] },
+            {
+              pattern: "^TabsList$",
+              allow: [
+                "layout",
+                "spacing",
+                "rounded-full",
+                "bg-background",
+                "text-muted-foreground",
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Dedicated pill-tab wrapper around stock @workspace/ui TabsTrigger.
+    files: ["src/components/preview/theme-preview/tabs-trigger-pill.tsx"],
+    rules: {
+      "shadcn/no-restyle": "off",
+    },
+  },
   // The import layers of src/ (ARCHITECTURE.md, "File Structure"): imports
   // point down, and only the Next Adapter reaches an entry (the head script).
   ...importLayers({

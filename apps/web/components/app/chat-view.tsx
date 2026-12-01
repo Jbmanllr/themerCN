@@ -185,8 +185,10 @@ function ChatMessageView({
   }
   return (
     <Message>
-      <MessageAvatar className="size-8 self-start bg-primary/10 text-primary">
-        <LogoMark className="size-5" />
+      <MessageAvatar className="size-8 self-start">
+        <span className="flex size-full items-center justify-center rounded-full bg-primary/10 text-primary">
+          <LogoMark className="size-5" />
+        </span>
       </MessageAvatar>
       <MessageContent className="pt-1">
         <span className="sr-only">Brew Assistant: </span>
@@ -195,8 +197,8 @@ function ChatMessageView({
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
             <span className="flex gap-1" aria-hidden>
               <span className="size-1.5 animate-pulse rounded-full bg-primary" />
-              <span className="size-1.5 animate-pulse rounded-full bg-primary [animation-delay:150ms]" />
-              <span className="size-1.5 animate-pulse rounded-full bg-primary [animation-delay:300ms]" />
+              <span className="animate-delay-150 size-1.5 animate-pulse rounded-full bg-primary" />
+              <span className="animate-delay-300 size-1.5 animate-pulse rounded-full bg-primary" />
             </span>
             Brewing a reply…
           </p>

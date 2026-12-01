@@ -8,7 +8,7 @@
 // button (keyboard reachable), and the swatch reads the live CSS variable
 // instead of subscribing to the editor store.
 
-import { memo, useMemo } from "react"
+import { memo, useMemo, type CSSProperties } from "react"
 import { SquarePen } from "lucide-react"
 import { segmentClassName } from "./segment-classname"
 
@@ -34,8 +34,12 @@ export const InspectorClassItem = memo(function InspectorClassItem({
       <span className="flex min-w-0 items-center gap-1.5">
         <span
           aria-hidden
-          style={value ? { backgroundColor: `var(--${value})` } : undefined}
-          className="block size-4 shrink-0 rounded-md border border-foreground ring-1 ring-border"
+          style={
+            value
+              ? ({ "--swatch": `var(--${value})` } as CSSProperties)
+              : undefined
+          }
+          className="block size-4 shrink-0 rounded-md border border-foreground bg-(--swatch) ring-1 ring-border"
         />
         <span className="truncate font-mono text-xs">
           {segments.selector && (

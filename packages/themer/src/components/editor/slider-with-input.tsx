@@ -109,15 +109,17 @@ export function SliderWithInput({
           )}
         </div>
       </div>
-      <Slider
-        value={[sliderValue]}
-        onValueChange={handleSliderChange}
-        min={min}
-        max={max}
-        step={step}
-        aria-labelledby={labelId}
-        className="w-full py-1"
-      />
+      <div className="py-1">
+        <Slider
+          value={[sliderValue]}
+          onValueChange={handleSliderChange}
+          min={min}
+          max={max}
+          step={step}
+          aria-labelledby={labelId}
+          className="w-full"
+        />
+      </div>
     </div>
   )
 }

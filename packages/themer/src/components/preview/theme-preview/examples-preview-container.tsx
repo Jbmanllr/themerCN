@@ -7,12 +7,12 @@ import { Spinner } from "@workspace/ui/components/spinner"
 
 const LoadingSkeleton = () => (
   <div className="absolute inset-0 flex flex-col">
-    <div className="flex flex-1 flex-col">
-      <Skeleton className="w-full flex-1 opacity-50" />
+    <div className="flex flex-1 flex-col opacity-50">
+      <Skeleton className="w-full flex-1" />
     </div>
 
-    <div className="absolute inset-0 flex items-center justify-center">
-      <Spinner className="size-6 text-foreground/50" />
+    <div className="absolute inset-0 flex items-center justify-center text-foreground/50">
+      <Spinner className="size-6" />
     </div>
   </div>
 )

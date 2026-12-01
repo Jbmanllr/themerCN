@@ -69,9 +69,6 @@ type PaletteGroup = {
   entries: readonly TailwindPaletteEntry[]
 }
 
-const COLOR_SELECTOR_BODY_HEIGHT =
-  "min(calc(var(--spacing, 0.25rem) * 84), calc(var(--available-height) - 2.75rem))"
-const COLOR_SELECTOR_WIDTH = "min(18.75rem, calc(100vw - 1rem))"
 const SCROLL_AREA_VIEWPORT = '[data-slot="scroll-area-viewport"]'
 
 export function ColorSelectorPopover({
@@ -106,13 +103,9 @@ export function ColorSelectorPopover({
       </PopoverTrigger>
 
       <PopoverContent
-        className="max-h-(--available-height) gap-0 overflow-hidden p-0"
+        className="max-h-(--available-height) w-[min(18.75rem,calc(100vw-1rem))] gap-0 overflow-hidden p-0"
         align="start"
         side="bottom"
-        style={{
-          maxHeight: "var(--available-height)",
-          width: COLOR_SELECTOR_WIDTH,
-        }}
       >
         <ColorSelectorPanel
           currentColor={currentColor}
@@ -176,8 +169,7 @@ function ColorSelectorPanel({
       onValueChange={(value) => {
         if (isViewMode(value)) setViewMode(value)
       }}
-      className="max-h-(--available-height) min-h-0 gap-0"
-      style={{ maxHeight: "var(--available-height)", width: "100%" }}
+      className="max-h-(--available-height) min-h-0 w-full gap-0"
     >
       <div
         data-color-selector-header
@@ -190,18 +182,12 @@ function ColorSelectorPanel({
           </span>
         </div>
 
-        <TabsList className="h-8 gap-1 bg-transparent p-0">
-          <TabsTrigger
-            value="list"
-            className="size-8 p-0 data-active:bg-input/25 data-active:shadow-none! dark:data-active:bg-input/25"
-          >
+        <TabsList className="h-8 gap-1">
+          <TabsTrigger value="list" className="size-8 p-0">
             <List className="size-4" />
             <span className="sr-only">List view</span>
           </TabsTrigger>
-          <TabsTrigger
-            value="palette"
-            className="size-8 p-0 data-active:bg-input/25 data-active:shadow-none! dark:data-active:bg-input/25"
-          >
+          <TabsTrigger value="palette" className="size-8 p-0">
             <LayoutGrid className="size-4" />
             <span className="sr-only">Palette view</span>
           </TabsTrigger>
@@ -212,11 +198,7 @@ function ColorSelectorPanel({
       <TabsContent value="list" className="my-0 min-h-0 w-full overflow-hidden">
         <Command
           shouldFilter={false}
-          className="flex h-84 max-h-[calc(var(--available-height)-2.75rem)] flex-col rounded-none! p-0"
-          style={{
-            height: COLOR_SELECTOR_BODY_HEIGHT,
-            maxHeight: COLOR_SELECTOR_BODY_HEIGHT,
-          }}
+          className="flex h-[min(calc(var(--spacing,0.25rem)*84),calc(var(--available-height)-2.75rem))] max-h-[min(calc(var(--spacing,0.25rem)*84),calc(var(--available-height)-2.75rem))] flex-col p-0"
         >
           <CommandInput
             className="h-10"
@@ -228,8 +210,10 @@ function ColorSelectorPanel({
             <ScrollArea className="h-full overflow-hidden">
               <CommandList className="max-h-none overflow-visible p-1">
                 {filteredPaletteGroups.length === 0 ? (
-                  <CommandEmpty className="p-4 text-center text-muted-foreground">
-                    No Tailwind color found.
+                  <CommandEmpty className="p-4 text-center">
+                    <span className="text-muted-foreground">
+                      No Tailwind color found.
+                    </span>
                   </CommandEmpty>
                 ) : (
                   filteredPaletteGroups.map((group) => (
@@ -271,13 +255,7 @@ function ColorSelectorPanel({
         className="my-0 min-h-0 w-full overflow-hidden"
       >
         <div ref={paletteScrollAreaRef}>
-          <ScrollArea
-            className="h-84 max-h-[calc(var(--available-height)-2.75rem)] w-full"
-            style={{
-              height: COLOR_SELECTOR_BODY_HEIGHT,
-              maxHeight: COLOR_SELECTOR_BODY_HEIGHT,
-            }}
-          >
+          <ScrollArea className="h-[min(calc(var(--spacing,0.25rem)*84),calc(var(--available-height)-2.75rem))] max-h-[min(calc(var(--spacing,0.25rem)*84),calc(var(--available-height)-2.75rem))] w-full">
             <div className="flex flex-col gap-0.5 p-1">
               {paletteGridRows.map((entries) => (
                 <div
@@ -437,7 +415,7 @@ function TailwindIcon({ className, ...props }: React.SVGProps<SVGSVGElement>) {
       </g>
       <defs>
         <clipPath id={clipId}>
-          <path fill="#fff" d="M0 0h54v32.4H0z" />
+          <path d="M0 0h54v32.4H0z" />
         </clipPath>
       </defs>
     </svg>

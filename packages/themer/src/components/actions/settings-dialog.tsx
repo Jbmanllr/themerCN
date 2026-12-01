@@ -207,10 +207,10 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                     key={tab.id}
                     value={tab.id}
                     data-testid={`themer-settings-tab-${tab.id}`}
-                    className="flex-none justify-start rounded-lg px-3 py-2 text-sm md:w-full"
+                    className="flex-none justify-start px-3 py-2 md:w-full"
                   >
                     <Icon />
-                    <span>{tab.label}</span>
+                    <span className="text-sm">{tab.label}</span>
                   </TabsTrigger>
                 )
               })}
@@ -321,7 +321,7 @@ function LayoutDisplayTab() {
                 key={id}
                 value={id}
                 data-testid={`themer-settings-layout-option-${id}`}
-                className="flex justify-start gap-2 rounded-lg px-3"
+                className="flex justify-start gap-2 px-3"
               >
                 <Icon />
                 <span>{label}</span>
@@ -577,10 +577,7 @@ function FloatingButtonTab() {
                 value={slice.id}
                 data-current-viewport={isCurrent ? "true" : undefined}
                 data-testid={`themer-settings-trigger-bp-${slice.id}`}
-                className={cn(
-                  "flex h-auto flex-col items-start gap-1 rounded-lg px-3 py-2 text-left",
-                  isCurrent && "ring-2 ring-ring"
-                )}
+                className="flex h-auto flex-col items-start gap-1 px-3 py-2 text-left"
               >
                 <div className="flex w-full items-center justify-between gap-1">
                   <span className="font-mono text-xs font-semibold">
@@ -588,7 +585,7 @@ function FloatingButtonTab() {
                   </span>
                   {isCurrent ? <Badge variant="default">Current</Badge> : null}
                 </div>
-                <span className="text-[11px] font-normal text-muted-foreground">
+                <span className="text-xs font-normal text-muted-foreground">
                   {slice.range}
                 </span>
               </ToggleGroupItem>
@@ -606,40 +603,49 @@ function FloatingButtonTab() {
           </p>
         </div>
 
-        <RadioGroup
-          aria-label="Floating button corner"
-          value={triggerCorner}
-          onValueChange={(value) => {
-            if (isThemerTriggerCorner(value)) setTriggerCorner(value)
-          }}
-          className="grid max-w-xs grid-cols-2 gap-2 rounded-xl border bg-muted/30 p-3"
-        >
-          {TRIGGER_CORNER_META.map((corner) => {
-            const dotAlignment =
-              corner.id === "top-left"
-                ? "items-start justify-start"
-                : corner.id === "top-right"
-                  ? "items-end justify-start"
-                  : corner.id === "bottom-left"
-                    ? "items-start justify-end"
-                    : "items-end justify-end"
-            return (
-              <Label
-                key={corner.id}
-                data-testid={`themer-settings-trigger-corner-${corner.id}`}
-                className={cn(
-                  "flex h-16 cursor-pointer flex-col gap-1.5 rounded-lg border bg-background p-2.5 transition-colors hover:bg-muted/50 has-data-checked:border-ring has-data-checked:bg-secondary",
-                  dotAlignment
-                )}
-              >
-                <RadioGroupItem value={corner.id} aria-label={corner.label} />
-                <span className="text-[11px] font-medium text-muted-foreground">
-                  {corner.label}
-                </span>
-              </Label>
-            )
-          })}
-        </RadioGroup>
+        <div className="max-w-xs rounded-xl border bg-muted/30 p-3">
+          <RadioGroup
+            aria-label="Floating button corner"
+            value={triggerCorner}
+            onValueChange={(value) => {
+              if (isThemerTriggerCorner(value)) setTriggerCorner(value)
+            }}
+            className="grid grid-cols-2 gap-2"
+          >
+            {TRIGGER_CORNER_META.map((corner) => {
+              const dotAlignment =
+                corner.id === "top-left"
+                  ? "items-start justify-start"
+                  : corner.id === "top-right"
+                    ? "items-end justify-start"
+                    : corner.id === "bottom-left"
+                      ? "items-start justify-end"
+                      : "items-end justify-end"
+              return (
+                <div
+                  key={corner.id}
+                  className="flex h-16 flex-col rounded-lg border bg-background transition-colors hover:bg-muted/50 has-data-checked:border-ring has-data-checked:bg-secondary"
+                >
+                  <Label
+                    data-testid={`themer-settings-trigger-corner-${corner.id}`}
+                    className={cn(
+                      "flex size-full cursor-pointer flex-col gap-1.5 p-2.5",
+                      dotAlignment
+                    )}
+                  >
+                    <RadioGroupItem
+                      value={corner.id}
+                      aria-label={corner.label}
+                    />
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {corner.label}
+                    </span>
+                  </Label>
+                </div>
+              )
+            })}
+          </RadioGroup>
+        </div>
       </div>
     </div>
   )

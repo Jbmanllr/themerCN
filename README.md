@@ -37,18 +37,18 @@ plus a CSS-build watcher), so Themer edits reach the apps without a restart.
 The Playground's font picker uses Google's public catalog; set
 `GOOGLE_FONTS_API_KEY` (server-only) to use the Fonts Developer API instead.
 
-| Command              | Runs                                                                                                                                                    |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm format`        | Prettier writes the whole repo (one root config and ignore file).                                                                                       |
-| `pnpm format:check`  | Prettier checks the whole repo, as CI does first.                                                                                                       |
-| `pnpm lint`          | ESLint in every workspace, and on the root's own tests and configs (`lint:repo`).                                                                       |
-| `pnpm typecheck`     | `tsc` (and `next typegen` for the Playground).                                                                                                          |
-| `pnpm test`          | Vitest: the package's unit and DOM tests (TSDoc and README-recipe checks included), the apps' tests, and the root's repo-wide config checks.            |
-| `pnpm build`         | The package (`tsdown`, after its CSS build), the Playground and the Vite app.                                                                           |
-| `pnpm check:package` | After the build: publint, attw, the tarball and entry checks, and the Vite app's off-build check.                                                       |
-| `pnpm e2e`           | Playwright (Chromium) for both apps, after a build, without the visual baselines. First run: `pnpm --filter vite-app exec playwright install chromium`. |
-| `pnpm e2e:smoke`     | One `@smoke` test per Themer journey plus `a11y`, two workers, stopping at the first failure, after a build. Ports: `WEB_E2E_PORT`, `VITE_E2E_PORT`.    |
-| `pnpm e2e:visual`    | The Themer UI's visual baselines, compared in the pinned Playwright image (Docker). `pnpm e2e:update-snapshots` regenerates them.                       |
+| Command              | Runs                                                                                                                                                           |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm format`        | Prettier writes the whole repo (one root config and ignore file).                                                                                              |
+| `pnpm format:check`  | Prettier checks the whole repo, as CI does first.                                                                                                              |
+| `pnpm lint`          | ESLint (including `@shadcn/lint` design-system rules for `@workspace/ui` consumers) in every workspace, and on the root's own tests and configs (`lint:repo`). |
+| `pnpm typecheck`     | `tsc` (and `next typegen` for the Playground).                                                                                                                 |
+| `pnpm test`          | Vitest: the package's unit and DOM tests (TSDoc and README-recipe checks included), the apps' tests, and the root's repo-wide config checks.                   |
+| `pnpm build`         | The package (`tsdown`, after its CSS build), the Playground and the Vite app.                                                                                  |
+| `pnpm check:package` | After the build: publint, attw, the tarball and entry checks, and the Vite app's off-build check.                                                              |
+| `pnpm e2e`           | Playwright (Chromium) for both apps, after a build, without the visual baselines. First run: `pnpm --filter vite-app exec playwright install chromium`.        |
+| `pnpm e2e:smoke`     | One `@smoke` test per Themer journey plus `a11y`, two workers, stopping at the first failure, after a build. Ports: `WEB_E2E_PORT`, `VITE_E2E_PORT`.           |
+| `pnpm e2e:visual`    | The Themer UI's visual baselines, compared in the pinned Playwright image (Docker). `pnpm e2e:update-snapshots` regenerates them.                              |
 
 CI ([`ci.yml`](.github/workflows/ci.yml)) runs `pnpm format:check`,
 `pnpm turbo lint lint:repo typecheck test test:repo build` (`lint:repo` and

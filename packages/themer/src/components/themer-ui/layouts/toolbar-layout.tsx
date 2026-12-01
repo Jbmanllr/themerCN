@@ -47,7 +47,6 @@ import {
   ThemerActionButton,
   ThemerActionsMenu,
   ThemerMenuActions,
-  useThemerActions,
 } from "../../actions/themer-actions"
 import { LayoutRadioGroup } from "../layout-switcher"
 import { PageInspector, PageInspectorToggle } from "../page-inspector"
@@ -59,7 +58,6 @@ import { PANELS, type Panel } from "../../sidebar/panels-config"
 import type { ThemerLayoutProps } from "./types"
 
 export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
-  const { actions } = useThemerActions()
   const toolbarPosition = useToolbarPosition()
   const popupSide = toolbarPosition === "bottom" ? "top" : "bottom"
 
@@ -94,8 +92,8 @@ export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
         <Separator orientation="vertical" className="h-6.5 shrink-0" />
 
         <ButtonGroup aria-label="Themer actions" className="shrink-0">
-          <ThemerActionButton action={actions.undo} />
-          <ThemerActionButton action={actions.redo} />
+          <ThemerActionButton id="undo" />
+          <ThemerActionButton id="redo" />
           <PageInspectorToggle size="default" />
           <ModeToggle data-testid="themer-mode-toggle" />
           <ActionButton label="Close Themer" onClick={onClose}>

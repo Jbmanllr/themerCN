@@ -92,6 +92,20 @@ function getActiveCode(
 }
 
 export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="flex h-[min(90dvh,64rem)] max-h-[90dvh] w-[min(calc(100vw-2rem),92rem)] flex-col gap-0 overflow-hidden rounded-lg bg-background p-0 text-foreground sm:max-w-[92rem]"
+        data-testid="themer-theme-code-dialog"
+      >
+        <CodePanelDialogBody />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Mounted inside DialogContent so exports compute only while open. */
+function CodePanelDialogBody() {
   const themeState = useEditorStore((state) => state.themeState)
   const hasUnsavedChanges = !useIsOnPreset()
   const {
@@ -157,126 +171,121 @@ export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
   )
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="flex h-[min(90dvh,64rem)] max-h-[90dvh] w-[min(calc(100vw-2rem),92rem)] flex-col gap-0 overflow-hidden rounded-lg bg-background p-0 text-foreground sm:max-w-[92rem]"
-        data-testid="themer-theme-code-dialog"
-      >
-        <DialogHeader className="shrink-0 px-6 pt-6 pb-4">
-          <DialogTitle className="text-2xl font-semibold tracking-normal">
-            Theme Code
-          </DialogTitle>
-        </DialogHeader>
+    <>
+      <DialogHeader className="shrink-0 px-6 pt-6 pb-4">
+        <DialogTitle className="text-2xl font-semibold tracking-normal">
+          Theme Code
+        </DialogTitle>
+      </DialogHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col px-6 pb-6">
-          <RegistryCommandPanel
-            registryCommand={registryCommand}
-            packageManager={packageManager}
-            onPackageManagerChange={setPackageManager}
-          />
+      <div className="flex min-h-0 flex-1 flex-col px-6 pb-6">
+        <RegistryCommandPanel
+          registryCommand={registryCommand}
+          packageManager={packageManager}
+          onPackageManagerChange={setPackageManager}
+        />
 
-          <div className="mb-4 flex flex-none items-center gap-2">
-            <Select
-              value={tailwindVersion}
-              onValueChange={(value) => {
-                if (isTailwindVersion(value)) setTailwindVersion(value)
-              }}
+        <div className="mb-4 flex flex-none items-center gap-2">
+          <Select
+            value={tailwindVersion}
+            onValueChange={(value) => {
+              if (isTailwindVersion(value)) setTailwindVersion(value)
+            }}
+          >
+            <SelectTrigger
+              className="h-11 min-w-36 border-none bg-muted/50 px-4 text-base shadow-none"
+              data-testid="themer-code-tailwind-select"
             >
-              <SelectTrigger
-                className="h-11 min-w-36 border-none bg-muted/50 px-4 text-base shadow-none"
-                data-testid="themer-code-tailwind-select"
-              >
-                <SelectValue>
-                  {tailwindVersion === "4" ? "Tailwind v4" : "Tailwind v3"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="3">Tailwind v3</SelectItem>
-                <SelectItem value="4">Tailwind v4</SelectItem>
-              </SelectContent>
-            </Select>
+              <SelectValue>
+                {tailwindVersion === "4" ? "Tailwind v4" : "Tailwind v3"}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="3">Tailwind v3</SelectItem>
+              <SelectItem value="4">Tailwind v4</SelectItem>
+            </SelectContent>
+          </Select>
 
-            <Select
-              value={colorFormat}
-              onValueChange={(value) => {
-                if (isColorFormat(value)) setColorFormat(value)
-              }}
+          <Select
+            value={colorFormat}
+            onValueChange={(value) => {
+              if (isColorFormat(value)) setColorFormat(value)
+            }}
+          >
+            <SelectTrigger
+              className="h-11 min-w-24 border-none bg-muted/50 px-4 text-base shadow-none"
+              data-testid="themer-code-format-select"
             >
-              <SelectTrigger
-                className="h-11 min-w-24 border-none bg-muted/50 px-4 text-base shadow-none"
-                data-testid="themer-code-format-select"
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {colorFormats.map((format) => (
+                <SelectItem key={format} value={format}>
+                  {format}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <Tabs
+          className="min-h-0 flex-1 overflow-hidden rounded-lg border"
+          onValueChange={(value) => setActiveTab(value as CodeTab)}
+          value={visibleActiveTab}
+        >
+          <div className="flex flex-none items-center justify-between gap-3 border-b bg-muted/50 px-4 py-3">
+            <TabsList className="h-8 bg-transparent p-0">
+              <TabsTrigger
+                className="h-7 px-4 text-base font-medium"
+                value="index.css"
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {colorFormats.map((format) => (
-                  <SelectItem key={format} value={format}>
-                    {format}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+                index.css
+              </TabsTrigger>
+              {tailwindVersion === "3" ? (
+                <TabsTrigger
+                  className="h-7 px-4 text-base font-medium"
+                  value="tailwind.config.ts"
+                >
+                  tailwind.config.ts
+                </TabsTrigger>
+              ) : null}
+              <TabsTrigger
+                className="h-7 px-4 text-base font-medium"
+                value="layout.tsx"
+              >
+                layout.tsx (Next.js)
+              </TabsTrigger>
+            </TabsList>
+
+            <Button
+              aria-label={copied ? "Code copied" : "Copy code"}
+              onClick={() => copyCode(activeCode)}
+              size="sm"
+              variant="outline"
+            >
+              {copied ? (
+                <Check data-icon="inline-start" />
+              ) : (
+                <Copy data-icon="inline-start" />
+              )}
+              <span>{copied ? "Copied" : "Copy"}</span>
+            </Button>
           </div>
 
-          <Tabs
-            className="min-h-0 flex-1 overflow-hidden rounded-lg border"
-            onValueChange={(value) => setActiveTab(value as CodeTab)}
-            value={visibleActiveTab}
-          >
-            <div className="flex flex-none items-center justify-between gap-3 border-b bg-muted/50 px-4 py-3">
-              <TabsList className="h-8 bg-transparent p-0">
-                <TabsTrigger
-                  className="h-7 px-4 text-base font-medium"
-                  value="index.css"
-                >
-                  index.css
-                </TabsTrigger>
-                {tailwindVersion === "3" ? (
-                  <TabsTrigger
-                    className="h-7 px-4 text-base font-medium"
-                    value="tailwind.config.ts"
-                  >
-                    tailwind.config.ts
-                  </TabsTrigger>
-                ) : null}
-                <TabsTrigger
-                  className="h-7 px-4 text-base font-medium"
-                  value="layout.tsx"
-                >
-                  layout.tsx (Next.js)
-                </TabsTrigger>
-              </TabsList>
+          <CodeTabPanel code={code} language="css" value="index.css" />
 
-              <Button
-                aria-label={copied ? "Code copied" : "Copy code"}
-                onClick={() => copyCode(activeCode)}
-                size="sm"
-                variant="outline"
-              >
-                {copied ? (
-                  <Check data-icon="inline-start" />
-                ) : (
-                  <Copy data-icon="inline-start" />
-                )}
-                <span>{copied ? "Copied" : "Copy"}</span>
-              </Button>
-            </div>
+          {tailwindVersion === "3" ? (
+            <CodeTabPanel
+              code={configCode}
+              language="typescript"
+              value="tailwind.config.ts"
+            />
+          ) : null}
 
-            <CodeTabPanel code={code} language="css" value="index.css" />
-
-            {tailwindVersion === "3" ? (
-              <CodeTabPanel
-                code={configCode}
-                language="typescript"
-                value="tailwind.config.ts"
-              />
-            ) : null}
-
-            <CodeTabPanel code={layoutCode} language="tsx" value="layout.tsx" />
-          </Tabs>
-        </div>
-      </DialogContent>
-    </Dialog>
+          <CodeTabPanel code={layoutCode} language="tsx" value="layout.tsx" />
+        </Tabs>
+      </div>
+    </>
   )
 }
 

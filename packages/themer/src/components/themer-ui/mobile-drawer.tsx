@@ -35,7 +35,6 @@ import {
   ThemerActionButton,
   ThemerActionsMenu,
   ThemerMenuActions,
-  useThemerActions,
 } from "../actions/themer-actions"
 import { ModeToggle } from "../ui/mode-toggle"
 import { MobilePanelContent } from "./mobile-panel-content"
@@ -108,16 +107,14 @@ export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
 
 /** Header rendered inside DrawerContent so store subscriptions mount only while open. */
 function MobileDrawerHeader() {
-  const { actions } = useThemerActions()
-
   return (
     <DrawerHeader className="flex-row items-center justify-between gap-2 border-b px-4 py-2.5 select-none group-data-[swipe-axis=y]/drawer-popup:text-left md:gap-2">
       <DrawerTitle>Themer</DrawerTitle>
       <div className="flex items-center gap-0.5" data-base-ui-swipe-ignore>
-        <ThemerActionButton action={actions.undo} />
-        <ThemerActionButton action={actions.redo} />
+        <ThemerActionButton id="undo" />
+        <ThemerActionButton id="redo" />
         <ModeToggle data-testid="themer-mode-toggle" />
-        <ThemerActionButton action={actions.settings} />
+        <ThemerActionButton id="settings" />
         <ThemerActionsMenu>
           <ThemerMenuActions />
         </ThemerActionsMenu>

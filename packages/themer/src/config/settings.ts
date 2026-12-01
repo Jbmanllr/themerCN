@@ -52,17 +52,6 @@ export function resolvePreference<T>(
   return fallback
 }
 
-export const SETTINGS_TABS = [
-  { id: "layout", label: "Layout & Display" },
-  { id: "trigger", label: "Floating Button" },
-  { id: "editor", label: "Editor & Export" },
-  { id: "shortcuts", label: "Shortcuts & Reset" },
-] as const
-
-export type SettingsTabId = (typeof SETTINGS_TABS)[number]["id"]
-
-export const isSettingsTabId = isOneOf(SETTINGS_TABS.map((tab) => tab.id))
-
 /**
  * Canonical Tailwind v4 minimum viewport widths (in px) for every breakpoint
  * above `xs`. Every label, range description, drawer threshold, and media query

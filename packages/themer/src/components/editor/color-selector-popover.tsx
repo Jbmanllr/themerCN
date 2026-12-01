@@ -46,8 +46,8 @@ import {
   tailwindPaletteFamilies,
   type TailwindPaletteEntry,
 } from "../../config/tailwind-palette"
+import { isColorSelectorTab } from "../../config/settings"
 import { usePreferencesStore } from "../../stores/preferences-store"
-import { COLOR_SELECTOR_TABS, type ColorSelectorTab } from "../../types/editor"
 import { normalizeColorForCompare } from "../../utils/color-converter"
 import { useScrollBoundary } from "./scroll-boundary"
 
@@ -55,12 +55,6 @@ interface ColorSelectorPopoverProps {
   currentColor: string
   onChange: (color: string) => void
   disabled?: boolean
-}
-
-type ViewMode = ColorSelectorTab
-
-function isViewMode(value: unknown): value is ViewMode {
-  return COLOR_SELECTOR_TABS.some((tab) => tab === value)
 }
 
 type PaletteGroup = {
@@ -167,7 +161,7 @@ function ColorSelectorPanel({
     <Tabs
       value={viewMode}
       onValueChange={(value) => {
-        if (isViewMode(value)) setViewMode(value)
+        if (isColorSelectorTab(value)) setViewMode(value)
       }}
       className="max-h-(--available-height) min-h-0 w-full gap-0"
     >
@@ -198,7 +192,7 @@ function ColorSelectorPanel({
       <TabsContent value="list" className="my-0 min-h-0 w-full overflow-hidden">
         <Command
           shouldFilter={false}
-          className="flex h-[min(calc(var(--spacing,0.25rem)*84),calc(var(--available-height)-2.75rem))] max-h-[min(calc(var(--spacing,0.25rem)*84),calc(var(--available-height)-2.75rem))] flex-col p-0"
+          className="flex h-[min(calc(var(--spacing,0.25rem)*84),calc(var(--available-height)-3rem))] flex-col p-0"
         >
           <CommandInput
             className="h-10"
@@ -207,7 +201,7 @@ function ColorSelectorPanel({
             onValueChange={setSearchValue}
           />
           <div ref={listScrollAreaRef} className="min-h-0 flex-1">
-            <ScrollArea className="h-full overflow-hidden">
+            <ScrollArea data-lenis-prevent className="h-full overflow-hidden">
               <CommandList className="max-h-none overflow-visible p-1">
                 {filteredPaletteGroups.length === 0 ? (
                   <CommandEmpty className="p-4 text-center">
@@ -255,7 +249,10 @@ function ColorSelectorPanel({
         className="my-0 min-h-0 w-full overflow-hidden"
       >
         <div ref={paletteScrollAreaRef}>
-          <ScrollArea className="h-[min(calc(var(--spacing,0.25rem)*84),calc(var(--available-height)-2.75rem))] max-h-[min(calc(var(--spacing,0.25rem)*84),calc(var(--available-height)-2.75rem))] w-full">
+          <ScrollArea
+            data-lenis-prevent
+            className="h-[min(calc(var(--spacing,0.25rem)*84),calc(var(--available-height)-3rem))] w-full"
+          >
             <div className="flex flex-col gap-0.5 p-1">
               {paletteGridRows.map((entries) => (
                 <div

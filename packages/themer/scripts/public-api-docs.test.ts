@@ -4,6 +4,7 @@
 // plus the members of the exported interfaces (the props a Host passes).
 // Fails when a new export, or a new member of an exported interface, lands
 // without a doc comment.
+import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import ts from "typescript"
@@ -59,6 +60,21 @@ function undocumented(): string[] {
   }
   return missing
 }
+
+it("checks every public subpath declared in package.json exports", () => {
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+    name: string
+    exports: Record<string, unknown>
+  }
+  const declared = Object.keys(pkg.exports)
+    .filter((subpath) => subpath !== "./package.json")
+    .map((subpath) =>
+      subpath === "." ? pkg.name : `${pkg.name}/${subpath.slice(2)}`
+    )
+    .sort()
+
+  expect(Object.keys(ENTRIES).sort()).toEqual(declared)
+})
 
 // Type-checks the whole package (several seconds alone); under a loaded,
 // parallel run it overran the 20s default.

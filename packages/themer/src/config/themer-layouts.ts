@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import type { ThemerLayout } from "../types"
+import { resolvePreference } from "./settings"
 
 export interface ThemerLayoutDefinition {
   /** Name in the layout switcher. */
@@ -52,7 +53,10 @@ export function resolveThemerLayout(
   userChoice: unknown,
   hostDefault: unknown
 ): ThemerLayout {
-  if (isThemerLayout(userChoice)) return userChoice
-  if (isThemerLayout(hostDefault)) return hostDefault
-  return DEFAULT_THEMER_LAYOUT
+  return resolvePreference(
+    userChoice,
+    hostDefault,
+    DEFAULT_THEMER_LAYOUT,
+    isThemerLayout
+  )
 }

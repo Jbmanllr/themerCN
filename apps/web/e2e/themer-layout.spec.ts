@@ -4,8 +4,9 @@ import {
   openLayout,
   openMobileDrawer,
   openToolbarPanel,
-  themerToolbar,
+  selectToolbarPanel,
   toolbarPanel,
+  waitForAnimations,
 } from "./themer-ui"
 import { hydrated } from "./page"
 
@@ -78,12 +79,8 @@ test.describe("the Toolbar", () => {
     await expect(colors).toHaveCount(0)
 
     // Reopening and switching groups swaps the popup; Escape closes it.
-    await themerToolbar(page).getByRole("button", { name: "Colors" }).click()
-    await expect(colors).toBeVisible()
-    await themerToolbar(page)
-      .getByRole("button", { name: "Typography" })
-      .click()
-    await expect(toolbarPanel(page, "typography")).toBeVisible()
+    await selectToolbarPanel(page, "Colors")
+    await selectToolbarPanel(page, "Typography")
     await expect(colors).toHaveCount(0)
 
     await page.keyboard.press("Escape")
@@ -125,10 +122,7 @@ test.describe("the Toolbar", () => {
     await expect(colors).toBeVisible()
 
     // Nested FontPicker + its category Select inside Typography panel popup.
-    await themerToolbar(page)
-      .getByRole("button", { name: "Typography" })
-      .click()
-    const typography = toolbarPanel(page, "typography")
+    const typography = await selectToolbarPanel(page, "Typography")
     await typography.getByRole("button", { name: /^Font Families/ }).click()
     await typography.getByRole("combobox", { name: "Sans-serif" }).click()
     const fonts = page.locator('[data-slot="popover-content"]').last()
@@ -268,16 +262,7 @@ test.describe("the mobile drawer", () => {
     await expect(title).toHaveText("Themer")
 
     // Wait for the drawer's open transition to finish before measuring/dragging.
-    const waitSettled = () =>
-      page.waitForFunction(() =>
-        document
-          .getAnimations()
-          .every(
-            (animation) =>
-              animation.playState !== "running" ||
-              animation.effect?.getTiming().iterations === Infinity
-          )
-      )
+    const waitSettled = () => waitForAnimations(page)
     await waitSettled()
 
     // The header title must not select even when double-clicked.

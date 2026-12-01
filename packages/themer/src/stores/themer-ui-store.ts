@@ -44,7 +44,9 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
     open: () => {
       set({ isOpen: true })
       const prefs = usePreferencesStore.getState()
-      if (prefs.reopenOnLoad && !prefs.lastOpen) prefs.setLastOpen(true)
+      if (prefs.reopenOnLoad && !prefs.lastOpen) {
+        usePreferencesStore.setState({ lastOpen: true })
+      }
     },
     close: () => {
       const wasOpen = get().isOpen
@@ -56,7 +58,9 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
       })
       if (wasOpen) clearColorFocus()
       const prefs = usePreferencesStore.getState()
-      if (prefs.reopenOnLoad && prefs.lastOpen) prefs.setLastOpen(false)
+      if (prefs.reopenOnLoad && prefs.lastOpen) {
+        usePreferencesStore.setState({ lastOpen: false })
+      }
     },
     // Closing resets the modes and the dialog: `close` holds that rule.
     toggle: () => {
@@ -79,5 +83,12 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
     },
     openDialog: (dialog) => set({ dialog }),
     closeDialog: () => set({ dialog: null }),
+    setReopenOnLoad: (reopenOnLoad) => {
+      usePreferencesStore.setState(
+        reopenOnLoad
+          ? { reopenOnLoad, lastOpen: get().isOpen }
+          : { reopenOnLoad }
+      )
+    },
   }
 })

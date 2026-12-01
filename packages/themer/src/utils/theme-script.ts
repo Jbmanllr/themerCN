@@ -14,6 +14,11 @@
 // declaration. The string is the same for one namespace, so callers build it
 // once and reuse it (head-script.ts).
 
+import type {
+  EditorStoreState,
+  PreferencesState,
+  ThemeEditorState,
+} from "../types"
 import { THEME_FONT_KEYS } from "../types/theme"
 import {
   COLOR_MODE_RECORD,
@@ -29,6 +34,12 @@ import {
   GOOGLE_FONTS_CSS_URL,
   LOCAL_FONT_FAMILY_NAMES,
 } from "./font-names"
+
+// Compile-time anchors to persisted store fields (0 runtime bytes).
+const EDITOR_THEME_KEY = "themeState" satisfies keyof EditorStoreState
+const THEME_STYLES_KEY = "styles" satisfies keyof ThemeEditorState
+const THEME_OVERRIDE_KEY =
+  "themeOverrideEnabled" satisfies keyof PreferencesState
 
 /**
  * The script that runs before hydration so the first paint already shows the saved Theme
@@ -109,12 +120,12 @@ export function generateThemeScript({
         // An entry saved at another version is ignored: the store drops it.
         var persisted = JSON.parse(localStorage.getItem(storageKey));
         if (persisted && persisted.version === editorVersion) {
-          themeState = persisted.state && persisted.state.themeState;
+          themeState = persisted.state && persisted.state.${EDITOR_THEME_KEY};
         }
 
         var persistedPreferences = JSON.parse(localStorage.getItem(preferencesStorageKey));
         if (persistedPreferences && persistedPreferences.version === preferencesVersion) {
-          themeOverrideEnabled = !persistedPreferences.state || persistedPreferences.state.themeOverrideEnabled !== false;
+          themeOverrideEnabled = !persistedPreferences.state || persistedPreferences.state.${THEME_OVERRIDE_KEY} !== false;
         }
 
         colorMode = localStorage.getItem(colorModeStorageKey);
@@ -128,7 +139,7 @@ export function generateThemeScript({
         root.classList.toggle("dark", colorMode === "dark");
       }
 
-      var styles = themeState && themeState.styles;
+      var styles = themeState && themeState.${THEME_STYLES_KEY};
       if (!styles || !themeOverrideEnabled) {
         return;
       }

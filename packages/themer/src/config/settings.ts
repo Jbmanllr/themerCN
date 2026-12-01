@@ -3,8 +3,11 @@
 // never bundle settings metadata, UI icons, or lookup tables.
 
 import type {
+  ColorFormat,
   HistoryDebounceMs,
   HistoryLimit,
+  PackageManager,
+  TailwindVersion,
   ThemerBreakpoint,
   ThemerLayout,
   ThemerMobileBreakpoint,
@@ -13,60 +16,89 @@ import type {
   ThemerTriggerCorner,
 } from "../types"
 import {
+  COLOR_SELECTOR_TABS,
   HISTORY_DEBOUNCE_OPTIONS,
   HISTORY_LIMITS,
+  PACKAGE_MANAGERS,
   THEMER_BREAKPOINTS,
   THEMER_MOBILE_BREAKPOINTS,
   THEMER_SIDEBAR_SIDES,
   THEMER_TOOLBAR_POSITIONS,
   THEMER_TRIGGER_CORNERS,
+  type ColorSelectorTab,
 } from "../types/editor"
+import { COLOR_FORMATS, TAILWIND_VERSIONS } from "../types/theme"
 
-export const SETTINGS_TABS = [
-  { id: "layout", label: "Layout & Display" },
-  { id: "trigger", label: "Floating Button" },
-  { id: "editor", label: "Editor & Export" },
-  { id: "shortcuts", label: "Shortcuts & Reset" },
-] as const
-
-export type SettingsTabId = (typeof SETTINGS_TABS)[number]["id"]
-
-export function isSettingsTabId(value: unknown): value is SettingsTabId {
-  return (
-    typeof value === "string" && SETTINGS_TABS.some((tab) => tab.id === value)
-  )
+/** Builds a runtime union type guard backed by a Set for O(1) lookups. */
+export function isOneOf<const T extends readonly (string | number)[]>(
+  values: T
+): (value: unknown) => value is T[number] {
+  const allowed: ReadonlySet<unknown> = new Set(values)
+  return (value: unknown): value is T[number] => allowed.has(value)
 }
 
 /**
- * Default mobile drawer breakpoint: `md` (768 px), so tablets and smaller
- * laptops stay in desktop layouts instead of switching to the mobile drawer.
+ * Resolves a Host-overridable preference: valid user override over valid Host
+ * default over the library fallback.
  */
-export const DEFAULT_MOBILE_BREAKPOINT: ThemerMobileBreakpoint = "md"
+export function resolvePreference<T>(
+  userChoice: unknown,
+  hostDefault: unknown,
+  fallback: T,
+  guard: (value: unknown) => value is T
+): T {
+  if (guard(userChoice)) return userChoice
+  if (guard(hostDefault)) return hostDefault
+  return fallback
+}
 
 /**
- * Stock @workspace/ui Sidebar turns into a Sheet below 768 px, so sidebar
- * Themer layouts (workspace, overlay, push) cannot run below 768 px.
+ * Canonical Tailwind v4 minimum viewport widths (in px) for every breakpoint
+ * above `xs`. Every label, range description, drawer threshold, and media query
+ * derives from this table.
  */
-export const SIDEBAR_MIN_DESKTOP_PX = 768
-
-export const MOBILE_BREAKPOINT_PX: Record<ThemerMobileBreakpoint, number> = {
-  never: 0,
+const BREAKPOINT_MIN_PX = {
   sm: 640,
   md: 768,
   lg: 1024,
   xl: 1280,
   "2xl": 1536,
+} as const satisfies Record<Exclude<ThemerBreakpoint, "xs">, number>
+
+/** Ordered largest-to-smallest `(min-width)` queries for live slice detection. */
+export const BREAKPOINT_MIN_QUERIES: readonly (readonly [
+  Exclude<ThemerBreakpoint, "xs">,
+  string,
+])[] = (["2xl", "xl", "lg", "md", "sm"] as const).map(
+  (bp) => [bp, `(min-width: ${BREAKPOINT_MIN_PX[bp]}px)`] as const
+)
+
+/**
+ * Default mobile drawer breakpoint: `md` (768 px), so tablets and smaller
+ * laptops stay in desktop layouts instead of switching to the mobile drawer.
+ */
+const DEFAULT_MOBILE_BREAKPOINT: ThemerMobileBreakpoint = "md"
+
+/**
+ * Stock @workspace/ui Sidebar turns into a Sheet below 768 px, so sidebar
+ * Themer layouts (workspace, overlay, push) cannot run below 768 px.
+ */
+export const SIDEBAR_MIN_DESKTOP_PX = BREAKPOINT_MIN_PX.md
+
+const MOBILE_BREAKPOINT_PX: Record<ThemerMobileBreakpoint, number> = {
+  never: 0,
+  ...BREAKPOINT_MIN_PX,
   always: Number.POSITIVE_INFINITY,
 }
 
 export const MOBILE_BREAKPOINT_LABELS: Record<ThemerMobileBreakpoint, string> =
   {
     never: "Always desktop",
-    sm: "sm · 640 px",
-    md: "md · 768 px",
-    lg: "lg · 1024 px",
-    xl: "xl · 1280 px",
-    "2xl": "2xl · 1536 px",
+    sm: `sm · ${BREAKPOINT_MIN_PX.sm} px`,
+    md: `md · ${BREAKPOINT_MIN_PX.md} px`,
+    lg: `lg · ${BREAKPOINT_MIN_PX.lg} px`,
+    xl: `xl · ${BREAKPOINT_MIN_PX.xl} px`,
+    "2xl": `2xl · ${BREAKPOINT_MIN_PX["2xl"]} px`,
     always: "Always mobile",
   }
 
@@ -78,22 +110,18 @@ export const MOBILE_BREAKPOINT_OPTIONS: readonly {
   label: MOBILE_BREAKPOINT_LABELS[value],
 }))
 
-export function isThemerMobileBreakpoint(
-  value: unknown
-): value is ThemerMobileBreakpoint {
-  return (
-    typeof value === "string" &&
-    (THEMER_MOBILE_BREAKPOINTS as readonly string[]).includes(value)
-  )
-}
+export const isThemerMobileBreakpoint = isOneOf(THEMER_MOBILE_BREAKPOINTS)
 
 export function resolveMobileBreakpoint(
   userChoice: unknown,
   hostDefault: unknown
 ): ThemerMobileBreakpoint {
-  if (isThemerMobileBreakpoint(userChoice)) return userChoice
-  if (isThemerMobileBreakpoint(hostDefault)) return hostDefault
-  return DEFAULT_MOBILE_BREAKPOINT
+  return resolvePreference(
+    userChoice,
+    hostDefault,
+    DEFAULT_MOBILE_BREAKPOINT,
+    isThemerMobileBreakpoint
+  )
 }
 
 /**
@@ -104,8 +132,10 @@ export function isSidebarBreakpointClamped(
   breakpoint: ThemerMobileBreakpoint,
   layout: ThemerLayout
 ): boolean {
-  if (layout === "toolbar") return false
-  return MOBILE_BREAKPOINT_PX[breakpoint] < SIDEBAR_MIN_DESKTOP_PX
+  return (
+    getEffectiveMobileBreakpointPx(breakpoint, layout) !==
+    MOBILE_BREAKPOINT_PX[breakpoint]
+  )
 }
 
 /**
@@ -130,22 +160,38 @@ export function getEffectiveMobileBreakpointPx(
  * (including phones so touch users can open the mobile drawer) in the
  * bottom-right physical corner.
  */
-export const DEFAULT_TRIGGER_BREAKPOINTS: readonly ThemerBreakpoint[] =
+const DEFAULT_TRIGGER_BREAKPOINTS: readonly ThemerBreakpoint[] =
   THEMER_BREAKPOINTS
 
-export const DEFAULT_TRIGGER_CORNER: ThemerTriggerCorner = "bottom-right"
+const DEFAULT_TRIGGER_CORNER: ThemerTriggerCorner = "bottom-right"
 
 export const THEMER_BREAKPOINT_META: readonly {
   id: ThemerBreakpoint
   label: string
   range: string
 }[] = [
-  { id: "xs", label: "xs", range: "< 640 px" },
-  { id: "sm", label: "sm", range: "640–767 px" },
-  { id: "md", label: "md", range: "768–1023 px" },
-  { id: "lg", label: "lg", range: "1024–1279 px" },
-  { id: "xl", label: "xl", range: "1280–1535 px" },
-  { id: "2xl", label: "2xl", range: "≥ 1536 px" },
+  { id: "xs", label: "xs", range: `< ${BREAKPOINT_MIN_PX.sm} px` },
+  {
+    id: "sm",
+    label: "sm",
+    range: `${BREAKPOINT_MIN_PX.sm}–${BREAKPOINT_MIN_PX.md - 1} px`,
+  },
+  {
+    id: "md",
+    label: "md",
+    range: `${BREAKPOINT_MIN_PX.md}–${BREAKPOINT_MIN_PX.lg - 1} px`,
+  },
+  {
+    id: "lg",
+    label: "lg",
+    range: `${BREAKPOINT_MIN_PX.lg}–${BREAKPOINT_MIN_PX.xl - 1} px`,
+  },
+  {
+    id: "xl",
+    label: "xl",
+    range: `${BREAKPOINT_MIN_PX.xl}–${BREAKPOINT_MIN_PX["2xl"] - 1} px`,
+  },
+  { id: "2xl", label: "2xl", range: `≥ ${BREAKPOINT_MIN_PX["2xl"]} px` },
 ]
 
 export const TRIGGER_BREAKPOINT_PRESETS: readonly {
@@ -225,12 +271,7 @@ const TRIGGER_VISIBILITY_HIDE: Record<ThemerBreakpoint, string> = {
   "2xl": "2xl:hidden",
 }
 
-export function isThemerBreakpoint(value: unknown): value is ThemerBreakpoint {
-  return (
-    typeof value === "string" &&
-    (THEMER_BREAKPOINTS as readonly string[]).includes(value)
-  )
-}
+export const isThemerBreakpoint = isOneOf(THEMER_BREAKPOINTS)
 
 export function isThemerBreakpointList(
   value: unknown
@@ -246,14 +287,7 @@ export function normalizeTriggerBreakpoints(
   return THEMER_BREAKPOINTS.filter((bp) => set.has(bp))
 }
 
-export function isThemerTriggerCorner(
-  value: unknown
-): value is ThemerTriggerCorner {
-  return (
-    typeof value === "string" &&
-    (THEMER_TRIGGER_CORNERS as readonly string[]).includes(value)
-  )
-}
+export const isThemerTriggerCorner = isOneOf(THEMER_TRIGGER_CORNERS)
 
 export function resolveTriggerBreakpoints(
   userChoice: unknown,
@@ -272,9 +306,12 @@ export function resolveTriggerCorner(
   userChoice: unknown,
   hostDefault: unknown
 ): ThemerTriggerCorner {
-  if (isThemerTriggerCorner(userChoice)) return userChoice
-  if (isThemerTriggerCorner(hostDefault)) return hostDefault
-  return DEFAULT_TRIGGER_CORNER
+  return resolvePreference(
+    userChoice,
+    hostDefault,
+    DEFAULT_TRIGGER_CORNER,
+    isThemerTriggerCorner
+  )
 }
 
 /**
@@ -316,43 +353,42 @@ export function getTriggerVisibilityClasses(
   }).join(" ")
 }
 
-export const DEFAULT_SIDEBAR_SIDE: ThemerSidebarSide = "left"
-export const DEFAULT_TOOLBAR_POSITION: ThemerToolbarPosition = "top"
+const DEFAULT_SIDEBAR_SIDE: ThemerSidebarSide = "left"
+const DEFAULT_TOOLBAR_POSITION: ThemerToolbarPosition = "top"
 
-export function isThemerSidebarSide(
-  value: unknown
-): value is ThemerSidebarSide {
-  return (
-    typeof value === "string" &&
-    (THEMER_SIDEBAR_SIDES as readonly string[]).includes(value)
-  )
+/** Physical edge opposite to the docked sidebar (where popups/tooltips open). */
+export function getOppositeSidebarSide(
+  side: ThemerSidebarSide
+): ThemerSidebarSide {
+  return side === "right" ? "left" : "right"
 }
+
+export const isThemerSidebarSide = isOneOf(THEMER_SIDEBAR_SIDES)
 
 export function resolveSidebarSide(
   userChoice: unknown,
   hostDefault: unknown
 ): ThemerSidebarSide {
-  if (isThemerSidebarSide(userChoice)) return userChoice
-  if (isThemerSidebarSide(hostDefault)) return hostDefault
-  return DEFAULT_SIDEBAR_SIDE
-}
-
-export function isThemerToolbarPosition(
-  value: unknown
-): value is ThemerToolbarPosition {
-  return (
-    typeof value === "string" &&
-    (THEMER_TOOLBAR_POSITIONS as readonly string[]).includes(value)
+  return resolvePreference(
+    userChoice,
+    hostDefault,
+    DEFAULT_SIDEBAR_SIDE,
+    isThemerSidebarSide
   )
 }
+
+export const isThemerToolbarPosition = isOneOf(THEMER_TOOLBAR_POSITIONS)
 
 export function resolveToolbarPosition(
   userChoice: unknown,
   hostDefault: unknown
 ): ThemerToolbarPosition {
-  if (isThemerToolbarPosition(userChoice)) return userChoice
-  if (isThemerToolbarPosition(hostDefault)) return hostDefault
-  return DEFAULT_TOOLBAR_POSITION
+  return resolvePreference(
+    userChoice,
+    hostDefault,
+    DEFAULT_TOOLBAR_POSITION,
+    isThemerToolbarPosition
+  )
 }
 
 export const DEFAULT_HISTORY_LIMIT: HistoryLimit = 30
@@ -370,18 +406,33 @@ export const HISTORY_DEBOUNCE_LABELS: Record<string, string> =
     ])
   )
 
-export function isHistoryLimit(value: unknown): value is HistoryLimit {
-  return (
-    typeof value === "number" &&
-    (HISTORY_LIMITS as readonly number[]).includes(value)
-  )
+export const isHistoryLimit = isOneOf(HISTORY_LIMITS)
+export const isHistoryDebounceMs = isOneOf(HISTORY_DEBOUNCE_OPTIONS)
+export const isColorFormat: (value: unknown) => value is ColorFormat =
+  isOneOf(COLOR_FORMATS)
+export const isTailwindVersion: (value: unknown) => value is TailwindVersion =
+  isOneOf(TAILWIND_VERSIONS)
+export const isPackageManager: (value: unknown) => value is PackageManager =
+  isOneOf(PACKAGE_MANAGERS)
+export const isColorSelectorTab: (value: unknown) => value is ColorSelectorTab =
+  isOneOf(COLOR_SELECTOR_TABS)
+
+/** Color export formats supported by each Tailwind CSS version. */
+export const COLOR_FORMATS_BY_TAILWIND: Record<
+  TailwindVersion,
+  readonly ColorFormat[]
+> = {
+  "3": ["hex", "rgb", "hsl"],
+  "4": COLOR_FORMATS,
 }
 
-export function isHistoryDebounceMs(
-  value: unknown
-): value is HistoryDebounceMs {
-  return (
-    typeof value === "number" &&
-    (HISTORY_DEBOUNCE_OPTIONS as readonly number[]).includes(value)
-  )
+/**
+ * `format` when Tailwind `version` supports it, else `"hsl"` (Tailwind v3
+ * wraps variables in `hsl()` and has no oklch colour tokens).
+ */
+export function resolveColorFormatForTailwind(
+  version: TailwindVersion,
+  format: ColorFormat
+): ColorFormat {
+  return COLOR_FORMATS_BY_TAILWIND[version].includes(format) ? format : "hsl"
 }

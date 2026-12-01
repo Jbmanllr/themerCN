@@ -3,6 +3,9 @@
 // popup in the PortalContainerContext container: the Themer's CSS is scoped
 // to its own root, so a popup portalled to <body> renders unstyled. A
 // `shadcn add -o` reinstall drops the container prop; this test catches it.
+import { readdirSync, readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -235,4 +238,41 @@ describe("portalled @workspace/ui components", () => {
       )
     }
   )
+
+  // Every reached @workspace/ui component that opens a Base UI Portal must be
+  // covered above so a new portalling primitive cannot bypass PortalContainerContext.
+  it("covers every reached @workspace/ui component that uses a Portal", () => {
+    const here = dirname(fileURLToPath(import.meta.url))
+    const uiComponentsDir = join(here, "../../../ui/src/components")
+    const themerCss = readFileSync(join(here, "../styles/themer.css"), "utf8")
+    const excluded = new Set(
+      Array.from(
+        themerCss.matchAll(
+          /@source not "[./]+\/ui\/src\/components\/([\w-]+)\.tsx";/g
+        ),
+        ([, slug = ""]) => slug
+      )
+    )
+    const toPascalCase = (slug: string) =>
+      slug
+        .split("-")
+        .map((part) => part[0]!.toUpperCase() + part.slice(1))
+        .join("")
+
+    const reachedPortalling = readdirSync(uiComponentsDir)
+      .filter((file) => file.endsWith(".tsx"))
+      .map((file) => file.replace(/\.tsx$/, ""))
+      .filter((slug) => !excluded.has(slug))
+      .filter((slug) =>
+        /\.Portal\b/.test(
+          readFileSync(join(uiComponentsDir, `${slug}.tsx`), "utf8")
+        )
+      )
+      .map(toPascalCase)
+      .sort()
+
+    expect(Object.keys(portalled)).toEqual(
+      expect.arrayContaining(reachedPortalling)
+    )
+  })
 })

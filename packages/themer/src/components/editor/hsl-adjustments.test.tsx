@@ -11,7 +11,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { defaultThemeState } from "../../config/defaults"
-import { hslPresets } from "../../config/presets"
+import { hslPresets } from "../../utils/hsl-adjust"
 import { useEditorStore } from "../../stores/editor-store"
 import { HSLAdjustments } from "./hsl-adjustments"
 

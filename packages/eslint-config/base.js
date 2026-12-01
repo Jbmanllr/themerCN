@@ -1,6 +1,7 @@
 import js from "@eslint/js"
 import eslintConfigPrettier from "eslint-config-prettier"
 import turboPlugin from "eslint-plugin-turbo"
+import globals from "globals"
 import tseslint from "typescript-eslint"
 
 /** Every source file ESLint checks: JS and TS, with or without JSX. */
@@ -84,4 +85,9 @@ export const config = [
     },
     eslintConfigPrettier,
   ]),
+  {
+    // Workspace build, packaging and verification scripts run in Node.
+    files: ["scripts/**/*.mjs"],
+    languageOptions: { globals: globals.node },
+  },
 ]

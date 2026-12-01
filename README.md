@@ -144,7 +144,7 @@ private and ignored.
 
 Every action in `release.yml` is pinned to a commit SHA with its release in
 a comment; update both together.
-`packages/themer/scripts/release-workflow.test.ts` asserts the pins, the App
+`tests/release-workflow.test.ts` asserts the pins, the App
 token and the CI gate.
 
 The first release is `0.1.0` (`.changeset/first-release.md`).

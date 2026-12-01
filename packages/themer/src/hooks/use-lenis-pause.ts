@@ -1,9 +1,9 @@
 "use client"
 
-// Keeps the editor's native scrolling working in a host that uses Lenis smooth
-// scroll. Mounted by ThemerRoot, active while a Themer UI that hides the page
-// is open (Workspace, the mobile drawer); the in-place layouts leave the
-// page's scrolling alone. In a Host app without Lenis it does nothing.
+// Keeps the editor's native scrolling working in a Host app that uses Lenis
+// smooth scroll. Called by ThemerRoot while a Themer UI that hides the page
+// is open (Workspace, modal mobile drawer); in-place layouts leave the page's
+// scrolling alone. In a Host app without Lenis it does nothing.
 
 import { useEffect } from "react"
 
@@ -27,13 +27,11 @@ function findLenis(): LenisLike | null {
 
 /**
  * Pauses Lenis smooth scroll while `active`, so native scroll works inside
- * the Themer UI.
- *
- * Looks for the Lenis instance on window.lenis or window.__lenis; without
- * one there is nothing to pause. Exactly one stop per open and one start per
- * close (or unmount), on the instance that was stopped.
+ * the Themer UI. Looks for the Lenis instance on `window.lenis` or
+ * `window.__lenis`; calls `stop()` once per open and `start()` once per close
+ * (or unmount) on the exact instance that was stopped.
  */
-export function LenisPause({ active }: { active: boolean }) {
+export function useLenisPause(active: boolean): void {
   useEffect(() => {
     if (!active) return undefined
 
@@ -42,6 +40,4 @@ export function LenisPause({ active }: { active: boolean }) {
     lenis.stop()
     return () => lenis.start()
   }, [active])
-
-  return null
 }

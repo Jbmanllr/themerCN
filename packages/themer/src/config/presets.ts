@@ -13,8 +13,9 @@
 // picker's order is not this one: getPresetIds lists "default" first, then
 // sorts by label.
 //
-// Contract: configurePresets mutates `themePresets` in place and clears the
-// resolved-styles cache; no other code may write to either.
+// Contract: configurePresets mutates the private `themePresets` map in place
+// and clears the resolved-styles and sorted-id caches; no other code may write
+// to them or read `preset.styles` directly.
 //
 // See: packages/themer/ARCHITECTURE.md (EditorStore)
 
@@ -25,6 +26,9 @@ import {
   defaultDarkStyles,
 } from "./defaults"
 import { tweakcnThemePresets } from "./tweakcn-presets"
+
+/** Read-only preset metadata exposed outside the registry (no raw `styles`). */
+export type ThemePresetMeta = Readonly<Omit<ThemePreset, "styles">>
 
 /** The registry's "default" preset: tweakcn's default theme (defaults.ts). */
 const tweakcnDefaultThemePreset: ThemePreset = {
@@ -61,11 +65,10 @@ const builtInThemePresets: Readonly<Record<string, ThemePreset>> = {
 }
 
 /**
- * Live preset registry: built-ins plus registered Host Presets. The object
- * identity is stable (callers may hold it); `configurePresets` adds and
- * removes host entries in place.
+ * Live preset registry: built-ins plus registered Host Presets. Module-private
+ * so callers cannot mutate it or read unresolved `preset.styles` directly.
  */
-export const themePresets: Record<string, ThemePreset> = {
+const themePresets: Record<string, ThemePreset> = {
   ...builtInThemePresets,
 }
 
@@ -73,8 +76,9 @@ const NO_HOST_PRESETS: readonly ThemePreset[] = []
 let registeredHostPresets: readonly ThemePreset[] = NO_HOST_PRESETS
 let configuredDefaultPresetId: string = BUILT_IN_DEFAULT_PRESET_ID
 const resolvedStylesCache = new Map<string, ThemeStyles>()
+let cachedPresetIds: readonly string[] | null = null
 
-export interface PresetRegistryConfig {
+interface PresetRegistryConfig {
   /** Host presets (ThemerConfig.presets). Host wins on an id clash. */
   presets?: readonly ThemePreset[]
   /** Host default preset id (ThemerConfig.defaultPreset). */
@@ -105,6 +109,7 @@ export function configurePresets({
     }
     registeredHostPresets = presets
     resolvedStylesCache.clear()
+    cachedPresetIds = null
   }
 
   configuredDefaultPresetId =
@@ -116,6 +121,20 @@ export function configurePresets({
 /** Whether a preset id is registered (built-in or host). */
 export function hasPreset(presetId: string): boolean {
   return Object.hasOwn(themePresets, presetId)
+}
+
+/** Read-only metadata (label, description, createdAt, source) for a preset id. */
+export function getPresetMeta(presetId: string): ThemePresetMeta | undefined {
+  if (!hasPreset(presetId)) return undefined
+  const preset = themePresets[presetId]
+  if (!preset) return undefined
+  return {
+    id: preset.id,
+    label: preset.label,
+    description: preset.description,
+    createdAt: preset.createdAt,
+    source: preset.source,
+  }
 }
 
 /**
@@ -180,60 +199,13 @@ export function resolvePresetStyles(presetId: string): ThemeStyles {
   return resolved
 }
 
-/** The quick-pick presets of the HSL adjustment controls. */
-export const hslPresets = [
-  // Hue adjustments
-  {
-    label: "Hue (-120°)",
-    hueShift: -120,
-    saturationScale: 1,
-    lightnessScale: 1,
-  },
-  { label: "Hue (-60°)", hueShift: -60, saturationScale: 1, lightnessScale: 1 },
-  { label: "Hue (+60°)", hueShift: 60, saturationScale: 1, lightnessScale: 1 },
-  {
-    label: "Hue (+120°)",
-    hueShift: 120,
-    saturationScale: 1,
-    lightnessScale: 1,
-  },
-  { label: "Hue Invert", hueShift: 180, saturationScale: 1, lightnessScale: 1 },
-
-  // Saturation adjustments
-  { label: "Grayscale", hueShift: 0, saturationScale: 0, lightnessScale: 1 },
-  { label: "Muted", hueShift: 0, saturationScale: 0.6, lightnessScale: 1 },
-  { label: "Vibrant", hueShift: 0, saturationScale: 1.4, lightnessScale: 1 },
-
-  // Lightness adjustments
-  { label: "Dimmer", hueShift: 0, saturationScale: 1, lightnessScale: 0.8 },
-  { label: "Brighter", hueShift: 0, saturationScale: 1, lightnessScale: 1.2 },
-
-  // Combined adjustments
-  {
-    label: "Warm Muted",
-    hueShift: 30,
-    saturationScale: 0.5,
-    lightnessScale: 0.95,
-  },
-  {
-    label: "Cool Vivid",
-    hueShift: -20,
-    saturationScale: 1.2,
-    lightnessScale: 1.05,
-  },
-  { label: "Pastel", hueShift: 20, saturationScale: 0.7, lightnessScale: 1.1 },
-  {
-    label: "Vintage",
-    hueShift: -10,
-    saturationScale: 0.75,
-    lightnessScale: 0.95,
-  },
-  { label: "Neon", hueShift: 60, saturationScale: 1.5, lightnessScale: 1.1 },
-] as const
-
-/** Every registered preset id: "default" first, then by label. */
-export function getPresetIds(): string[] {
-  return Object.keys(themePresets).sort((a, b) => {
+/**
+ * Every registered preset id: `"default"` first, then sorted by label.
+ * Built once per registry configuration (cleared by `configurePresets`).
+ */
+export function getPresetIds(): readonly string[] {
+  if (cachedPresetIds) return cachedPresetIds
+  cachedPresetIds = Object.keys(themePresets).sort((a, b) => {
     if (a === BUILT_IN_DEFAULT_PRESET_ID) {
       return -1
     }
@@ -242,6 +214,7 @@ export function getPresetIds(): string[] {
     }
     return getPresetLabel(a).localeCompare(getPresetLabel(b))
   })
+  return cachedPresetIds
 }
 
 /**

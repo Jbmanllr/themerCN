@@ -61,7 +61,7 @@ export function getShadowMap(
   // Same offset X and colour as the first layer, a fixed offset Y and blur
   // per size, and the first layer's spread minus one pixel.
   const secondLayer = (fixedOffsetY: string, fixedBlur: string): string => {
-    const spread2 = `${parseFloat(spread.replace("px", "")) - 1}px`
+    const spread2 = `${parseLength(spread, "px", 0) - 1}px`
     return `${offsetX} ${fixedOffsetY} ${fixedBlur} ${spread2} ${color(1.0)}`
   }
 

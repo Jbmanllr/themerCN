@@ -28,7 +28,6 @@ import * as React from "react"
 import type { ThemerConfig, ThemerContextValue } from "../types"
 import {
   useKeyboardShortcut,
-  parseShortcut,
   themerShortcuts,
 } from "../hooks/use-keyboard-shortcut"
 import { useThemerUIStore } from "../stores/themer-ui-store"
@@ -45,7 +44,7 @@ import {
 import { configurePresets, getDefaultPresetId } from "../config/presets"
 import { configureExtraColors } from "../config/extra-colors"
 import { isProduction } from "../utils/is-production"
-import { isValidToggleShortcut } from "../utils/shortcuts"
+import { parseShortcut, resolveParsedToggleShortcut } from "../utils/shortcuts"
 
 interface ThemerProviderProps {
   children: React.ReactNode
@@ -185,12 +184,12 @@ export function ThemerProvider({
   const userToggleShortcut = usePreferencesStore(
     (state) => state.toggleShortcut
   )
-  const userToggle =
-    userToggleShortcut && isValidToggleShortcut(userToggleShortcut)
-      ? parseShortcut(userToggleShortcut)
-      : null
-  const { key, modifiers } =
-    userToggle ?? requestedToggle ?? themerShortcuts.toggle
+  const { parsed: activeToggle } = resolveParsedToggleShortcut(
+    userToggleShortcut,
+    config.shortcut,
+    requestedToggle
+  )
+  const { key, modifiers } = activeToggle
 
   useKeyboardShortcut({
     key,

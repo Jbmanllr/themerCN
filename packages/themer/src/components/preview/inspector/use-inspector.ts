@@ -31,7 +31,7 @@
 // component unmounts. A cross-origin frame cannot be read: `frameBlocked`
 // tells the toggle to disable itself.
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useEffectEvent, useState } from "react"
 import { findThemeClasses, type ElementLike } from "./theme-class-regex"
 
 /** Attribute on the overlay card: pointer events there are the editor's. */
@@ -122,10 +122,7 @@ export function useInspector({
 }): { state: InspectorState; frameBlocked: boolean } {
   const [state, setState] = useState<InspectorState>(EMPTY_INSPECTOR_STATE)
   const [frameBlocked, setFrameBlocked] = useState(false)
-  const onPickRef = useRef(onPick)
-  useEffect(() => {
-    onPickRef.current = onPick
-  }, [onPick])
+  const handlePick = useEffectEvent((className: string) => onPick(className))
 
   const update = useCallback((next: InspectorState) => {
     setState((prev) => (sameState(prev, next) ? prev : next))
@@ -244,7 +241,7 @@ export function useInspector({
       pinned = true
       const first = classes[0]
       measure()
-      if (first) onPickRef.current(first)
+      if (first) handlePick(first)
     }
 
     // Pointer elsewhere in the editor: hide unless pinned or on the card.

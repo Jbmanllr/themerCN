@@ -17,7 +17,7 @@ export default defineConfig({
     // source file counts, whether a test loads it or not.
     coverage: {
       provider: "v8",
-      include: ["{app,components,hooks,lib}/**/*.{ts,tsx}"],
+      include: ["{app,components,lib}/**/*.{ts,tsx}"],
       exclude: ["**/*.test.{ts,tsx}", "**/*.d.ts"],
       reporter: ["text-summary", "json-summary"],
     },

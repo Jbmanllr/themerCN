@@ -27,7 +27,7 @@ export type Category = {
 
 export type ProductBadge = "new" | "sale" | "bestseller"
 
-export type ProductOption = { name: string; values: string[] }
+type ProductOption = { name: string; values: string[] }
 
 export type Product = {
   slug: string

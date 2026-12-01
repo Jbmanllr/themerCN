@@ -46,14 +46,13 @@ import {
   eventToShortcutString,
   formatShortcut,
   isValidToggleShortcut,
-} from "../utils/shortcuts"
-import {
   matchesShortcut,
   parseShortcut,
+  resolveToggleShortcut,
   shortcutSignature,
-  useKeyboardShortcut,
   type ShortcutKeyEvent,
-} from "./use-keyboard-shortcut"
+} from "../utils/shortcuts"
+import { useKeyboardShortcut } from "./use-keyboard-shortcut"
 
 type Listener = (event: KeyboardEvent) => void
 let listeners: Set<Listener>
@@ -298,5 +297,13 @@ describe("the default toggle shortcut", () => {
     )
     expect(toggle.modifiers).not.toContain("alt")
     expect(toggle.modifiers.length).toBeGreaterThan(0)
+  })
+
+  it("resolves user override over Host default over library default", () => {
+    expect(resolveToggleShortcut("ctrl+k", "alt+t")).toBe("ctrl+k")
+    expect(resolveToggleShortcut("k", "alt+t")).toBe("alt+t")
+    expect(resolveToggleShortcut(null, "alt+t")).toBe("alt+t")
+    expect(resolveToggleShortcut(null, "hyper+t")).toBe(SHORTCUTS.toggle)
+    expect(resolveToggleShortcut(null, undefined)).toBe(SHORTCUTS.toggle)
   })
 })

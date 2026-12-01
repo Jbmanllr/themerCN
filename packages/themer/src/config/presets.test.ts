@@ -12,10 +12,10 @@ import {
   configurePresets,
   getDefaultPresetId,
   getPresetIds,
+  getPresetMeta,
   hasPreset,
   isTweakcnPreset,
   resolvePresetStyles,
-  themePresets,
 } from "./presets"
 import { tweakcnThemePresets } from "./tweakcn-presets"
 
@@ -84,8 +84,24 @@ describe("preset catalog", () => {
     expect(ids.filter((id) => !isTweakcnPreset(id))).toEqual(["default"])
   })
 
-  it("lists default first", () => {
-    expect(getPresetIds()[0]).toBe("default")
+  it("lists default first and caches the sorted list until presets change", () => {
+    const first = getPresetIds()
+    expect(first[0]).toBe("default")
+    expect(getPresetIds()).toBe(first)
+
+    configurePresets({
+      presets: [
+        {
+          id: "aaa-custom",
+          label: "AAA Custom",
+          styles: { light: {}, dark: {} },
+        },
+      ],
+    })
+    const updated = getPresetIds()
+    expect(updated).not.toBe(first)
+    expect(updated[0]).toBe("default")
+    expect(updated[1]).toBe("aaa-custom")
   })
 })
 
@@ -109,19 +125,21 @@ describe("host presets", () => {
   })
 
   it("lets a host preset replace a built-in, and restores it after", () => {
-    const original = themePresets["neo-brutalism"]
+    const originalMeta = getPresetMeta("neo-brutalism")
+    const originalPrimary = resolvePresetStyles("neo-brutalism").light.primary
     const replacement: ThemePreset = {
       id: "neo-brutalism",
       label: "Host neo",
       styles: { light: { primary: "#00ff00" }, dark: {} },
     }
     configurePresets({ presets: [replacement] })
+    expect(getPresetMeta("neo-brutalism")?.label).toBe("Host neo")
     expect(resolvePresetStyles("neo-brutalism").light.primary).toBe("#00ff00")
 
     configurePresets({ presets: [host] })
-    expect(themePresets["neo-brutalism"]).toBe(original)
-    expect(resolvePresetStyles("neo-brutalism").light.primary).not.toBe(
-      "#00ff00"
+    expect(getPresetMeta("neo-brutalism")).toEqual(originalMeta)
+    expect(resolvePresetStyles("neo-brutalism").light.primary).toBe(
+      originalPrimary
     )
   })
 

@@ -9,7 +9,7 @@ export const SHIPPING_IDS = ["standard", "express"] as const
 
 export type ShippingId = (typeof SHIPPING_IDS)[number]
 
-export type ShippingOption = {
+type ShippingOption = {
   id: ShippingId
   label: string
   description: string

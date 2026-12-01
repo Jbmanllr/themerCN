@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { parse } from "yaml"
 
+import { evaluate } from "./github-expression.ts"
+
 // release.yml publishes themercn with a token that can write to npm `latest`
 // (README "Releasing"). These assertions keep its safety properties from
 // drifting: only a commit CI verified on `main` is versioned or published,
@@ -27,7 +29,7 @@ type Workflow = {
   jobs: Record<string, Job>
 }
 
-const workflowsDir = new URL("../../../.github/workflows/", import.meta.url)
+const workflowsDir = new URL("../.github/workflows/", import.meta.url)
 const readText = (file: string) =>
   readFileSync(new URL(file, workflowsDir), "utf8")
 const readWorkflow = (file: string) => parse(readText(file)) as Workflow
@@ -126,67 +128,13 @@ describe("release.yml", () => {
   })
 })
 
-// Evaluates the subset of GitHub Actions expressions the workflows use:
-// `${{ }}` interpolation, string literals, `github.*` context paths, `==`,
-// `!=`, `&&` and `||` (which, as on GitHub, return an operand, not a
-// boolean), and parentheses.
-function evaluate(template: string, github: Record<string, string>): unknown {
-  const evalExpression = (source: string): unknown => {
-    const tokens = source.match(/'[^']*'|==|!=|&&|\|\||[()]|[\w.]+/g) ?? []
-    let at = 0
-    const primary = (): unknown => {
-      const token = tokens[at++]
-      if (token === "(") {
-        const value = or()
-        at++
-        return value
-      }
-      if (token?.startsWith("'")) return token.slice(1, -1)
-      if (token?.startsWith("github.")) return github[token.slice(7)] ?? ""
-      throw new Error(`unsupported expression token: ${token}`)
-    }
-    const comparison = (): unknown => {
-      const left = primary()
-      const op = tokens[at]
-      if (op !== "==" && op !== "!=") return left
-      at++
-      const equal = left === primary()
-      return op === "==" ? equal : !equal
-    }
-    const and = (): unknown => {
-      let value = comparison()
-      while (tokens[at] === "&&") {
-        at++
-        const right = comparison()
-        value = value ? right : value
-      }
-      return value
-    }
-    const or = (): unknown => {
-      let value = and()
-      while (tokens[at] === "||") {
-        at++
-        const right = and()
-        value = value ? value : right
-      }
-      return value
-    }
-    return or()
-  }
-  const whole = template.match(/^\$\{\{(.*)\}\}$/s)
-  if (whole) return evalExpression(whole[1]!)
-  return template.replace(/\$\{\{(.*?)\}\}/gs, (_, source: string) =>
-    String(evalExpression(source))
-  )
-}
-
 describe("ci.yml", () => {
   const { concurrency } = ci as unknown as {
     concurrency: { group: string; "cancel-in-progress": string }
   }
-  const runFor = (github: Record<string, string>) => ({
-    group: evaluate(concurrency.group, github),
-    cancels: evaluate(concurrency["cancel-in-progress"], github),
+  const runFor = (github: Record<string, unknown>) => ({
+    group: evaluate(concurrency.group, { github }),
+    cancels: evaluate(concurrency["cancel-in-progress"], { github }),
   })
 
   it("cancels a pull request's superseded run", () => {
@@ -285,16 +233,18 @@ describe("CI's Turbo cache", () => {
     const keys = turboJobs.map(
       ([, job]) => cacheSteps(job, "save")[0]?.with?.key
     )
-    const resolved = keys.map((key) => evaluate(String(key), { sha: "a1" }))
+    const resolved = keys.map((key) =>
+      evaluate(String(key), { github: { sha: "a1" } })
+    )
     expect(new Set(resolved).size).toBe(keys.length)
   })
 
-  const saveRuns = (github: Record<string, string>) =>
+  const saveRuns = (github: Record<string, unknown>) =>
     turboJobs.map(([, job]) => {
       const condition = cacheSteps(job, "save")[0]?.if
       return condition === undefined
         ? true
-        : evaluate(`\${{ ${condition} }}`, github)
+        : evaluate(`\${{ ${condition} }}`, { github })
     })
 
   it("is saved by a push to main", () => {
@@ -352,12 +302,18 @@ describe("release.yml for CI's backstop runs", () => {
   // A successful CI run of main's current commit, from this repository.
   const releasesFrom = (event: string) =>
     evaluate(`\${{ ${selectMode.if} }}`, {
-      "event.workflow_run.conclusion": "success",
-      "event.workflow_run.event": event,
-      "event.workflow_run.head_sha": "a1",
-      sha: "a1",
-      "event.workflow_run.head_repository.full_name": "Jbmanllr/themerCN",
-      repository: "Jbmanllr/themerCN",
+      github: {
+        sha: "a1",
+        repository: "Jbmanllr/themerCN",
+        event: {
+          workflow_run: {
+            conclusion: "success",
+            event,
+            head_sha: "a1",
+            head_repository: { full_name: "Jbmanllr/themerCN" },
+          },
+        },
+      },
     })
 
   it("releases from a push run", () => {

@@ -1,7 +1,6 @@
 import { importLayers } from "@workspace/eslint-config/base"
 import { config } from "@workspace/eslint-config/react-internal"
 import { shadcnLint } from "@workspace/eslint-config/shadcn"
-import globals from "globals"
 
 const NO_MODULE_SUBSCRIBE_MESSAGE =
   'No module-level .subscribe() calls: package declares "sideEffects": false and stores must not subscribe at import time (ARCHITECTURE.md).'
@@ -35,6 +34,22 @@ const DIALOG_MAX_W_PATTERN =
 
 const DIALOG_MAX_W_MESSAGE =
   "Prefix max-w-* on DialogContent/AlertDialogContent with a breakpoint (e.g. sm:max-w-lg) so it does not override the stock mobile max-w-[calc(100%-2rem)] limit."
+
+const POSITIONER_INVARIANT_MESSAGE =
+  "Do not set collisionBoundary, positionMethod, or container on popup Content/Positioner elements: popups inherit viewport positioning and [data-themer-portals] via PortalContainerContext (ARCHITECTURE.md)."
+
+const positionerGuardrails = [
+  {
+    selector:
+      "JSXOpeningElement[name.name=/(?:Content|Positioner)$/] > JSXAttribute[name.name=/^(collisionBoundary|positionMethod|container)$/]",
+    message: POSITIONER_INVARIANT_MESSAGE,
+  },
+  {
+    selector:
+      "JSXOpeningElement[name.property.name=/(?:Content|Positioner)$/] > JSXAttribute[name.name=/^(collisionBoundary|positionMethod|container)$/]",
+    message: POSITIONER_INVARIANT_MESSAGE,
+  },
+]
 
 const shadcnGuardrails = [
   {
@@ -301,13 +316,9 @@ export default [
         "error",
         ...noModuleSubscribe,
         ...shadcnGuardrails,
+        ...positionerGuardrails,
       ],
     },
-  },
-  {
-    // Build, packaging and release scripts run in Node.
-    files: ["scripts/**/*.mjs"],
-    languageOptions: { globals: globals.node },
   },
   {
     // release.yml runs this script directly, never through a turbo task, so

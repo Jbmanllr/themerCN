@@ -33,12 +33,17 @@ import {
   ThemerMenuActions,
 } from "../../actions/themer-actions"
 import { ThemerSidebar } from "../../themer-sidebar"
+import { getOppositeSidebarSide } from "../../../config/settings"
 import { useSidebarSide } from "../../../hooks/use-themer-layout"
 import type { ThemerSidebarSide } from "../../../types"
 import { LayoutSwitcher } from "../layout-switcher"
 import { PageInspector, PageInspectorToggle } from "../page-inspector"
 import { ThemerSidebarProvider } from "../themer-sidebar-provider"
 import type { ThemerLayoutProps } from "./types"
+
+export function OverlayLayout(props: ThemerLayoutProps) {
+  return <InPlaceSidebarLayout layout="overlay" {...props} />
+}
 
 export function InPlaceSidebarLayout({
   layout,
@@ -94,7 +99,7 @@ function CollapsedRailActions({ side }: { side: ThemerSidebarSide }) {
   const { state } = useSidebar()
   if (state !== "collapsed") return null
   return (
-    <ThemerActionsMenu side={side === "right" ? "left" : "right"} align="start">
+    <ThemerActionsMenu side={getOppositeSidebarSide(side)} align="start">
       <ThemerHistoryMenuGroup />
       <DropdownMenuSeparator />
       <ThemerMenuActions />

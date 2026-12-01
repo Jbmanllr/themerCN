@@ -7,7 +7,9 @@ import { config } from "./packages/eslint-config/base.js"
 /** @type {import("eslint").Linter.Config[]} */
 export default [
   ...config,
-  { ignores: ["apps/**", "packages/**"] },
+  {
+    ignores: ["apps/**", "packages/*", "!packages/eslint-config"],
+  },
   {
     // The repo tests put stand-in tools first on PATH for the scripts they
     // run. PATH is an input of no task, so it stays out of turbo.json.

@@ -13,10 +13,8 @@ import {
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
 import { SHORTCUTS } from "../../../config/constants"
-import { formatShortcut } from "../../../hooks/use-keyboard-shortcut"
+import { formatShortcut } from "../../../utils/shortcuts"
 import { usePreferencesStore } from "../../../stores/preferences-store"
-
-const INSPECTOR_SHORTCUT = formatShortcut(SHORTCUTS.inspector)
 
 export function InspectorToggle({
   pressed,
@@ -70,7 +68,7 @@ export function InspectorToggle({
       <TooltipContent side={tooltipSide}>
         {available
           ? shortcutsEnabled
-            ? `Inspector (${INSPECTOR_SHORTCUT})`
+            ? `Inspector (${formatShortcut(SHORTCUTS.inspector)})`
             : "Inspector"
           : blockedReason}
       </TooltipContent>

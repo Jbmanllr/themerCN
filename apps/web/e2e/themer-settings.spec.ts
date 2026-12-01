@@ -4,6 +4,7 @@ import { hydrated, resolveColor } from "./page"
 import {
   openMobileDrawer,
   openSettings,
+  openToolbarPanel,
   themerToolbar,
   themerTrigger,
   toolbarPanel,
@@ -261,6 +262,7 @@ test.describe("Themer Settings", () => {
     const dialog = await openSettings(page)
     await dialog.getByTestId("themer-settings-drawer-mode-modal").click()
     await dialog.getByRole("button", { name: "Close" }).click()
+    await expect(dialog).toHaveCount(0)
 
     await expect(page.locator('[data-slot="drawer-overlay"]')).toBeVisible()
     expect(await page.evaluate(() => document.body.style.overflow)).toBe(
@@ -284,9 +286,7 @@ test.describe("Themer Settings", () => {
     const initialPrimary = await resolveColor(page, "var(--primary)")
 
     // Edit primary color via Toolbar -> Colors so the Theme diverges from Nightjar.
-    await themerTrigger(page).click()
-    await themerToolbar(page).getByRole("button", { name: "Colors" }).click()
-    const colors = toolbarPanel(page, "colors")
+    const colors = await openToolbarPanel(page, "Colors")
     await colors.getByRole("button", { name: /^Primary & Secondary/ }).click()
     await colors.getByLabel("Primary", { exact: true }).fill("#22c55e")
     const editedPrimary = await resolveColor(page, "#22c55e")

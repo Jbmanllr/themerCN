@@ -123,7 +123,7 @@ function SidebarSyncToggle() {
 }
 
 /**
- * The Colors panel body (ColorsPanel): a search box and one ControlSection
+ * The Colors panel body: a search box and one ControlSection
  * per colour group, built-in groups first, then the host's extra groups.
  * A search match opens its section without changing the stored layout.
  */

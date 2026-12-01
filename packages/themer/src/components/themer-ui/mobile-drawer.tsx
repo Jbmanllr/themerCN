@@ -2,7 +2,7 @@
 
 // The editor on a phone-sized viewport: a resizable bottom drawer with snap
 // points, a swipe handle, header actions, the preset select, and the same
-// panel tabs as the desktop sidebar (MobilePanelContent). ThemerUI renders it
+// PanelTabs as the desktop sidebar. ThemerUI renders it
 // instead of the desktop layout when useIsMobileDrawer() is true; there is no
 // preview pane here.
 //
@@ -35,10 +35,9 @@ import {
   ThemerActionButton,
   ThemerActionsMenu,
   ThemerMenuActions,
-  useThemerActions,
 } from "../actions/themer-actions"
+import { PanelTabs } from "../sidebar/panel-tabs"
 import { ModeToggle } from "../ui/mode-toggle"
-import { MobilePanelContent } from "./mobile-panel-content"
 
 type DrawerSnapPoint = NonNullable<
   React.ComponentProps<typeof Drawer>["snapPoints"]
@@ -100,7 +99,11 @@ export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
         <div className="shrink-0 border-b px-4 py-2" data-base-ui-swipe-ignore>
           <PresetSelect />
         </div>
-        <MobilePanelContent />
+        <PanelTabs
+          className="min-h-0 flex-1"
+          listClassName="shrink-0 px-4 pt-3 pb-2"
+          contentClassName="overflow-y-auto overscroll-contain px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
+        />
       </DrawerContent>
     </Drawer>
   )
@@ -108,16 +111,14 @@ export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
 
 /** Header rendered inside DrawerContent so store subscriptions mount only while open. */
 function MobileDrawerHeader() {
-  const { actions } = useThemerActions()
-
   return (
     <DrawerHeader className="flex-row items-center justify-between gap-2 border-b px-4 py-2.5 select-none group-data-[swipe-axis=y]/drawer-popup:text-left md:gap-2">
       <DrawerTitle>Themer</DrawerTitle>
       <div className="flex items-center gap-0.5" data-base-ui-swipe-ignore>
-        <ThemerActionButton action={actions.undo} />
-        <ThemerActionButton action={actions.redo} />
+        <ThemerActionButton id="undo" />
+        <ThemerActionButton id="redo" />
         <ModeToggle data-testid="themer-mode-toggle" />
-        <ThemerActionButton action={actions.settings} />
+        <ThemerActionButton id="settings" />
         <ThemerActionsMenu>
           <ThemerMenuActions />
         </ThemerActionsMenu>

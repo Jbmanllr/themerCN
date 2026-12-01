@@ -21,8 +21,12 @@
 //   lazy Dashboard example, and the stores load with the Themer chunk.
 
 import {
+  isColorFormat,
+  isColorSelectorTab,
   isHistoryDebounceMs,
   isHistoryLimit,
+  isPackageManager,
+  isTailwindVersion,
   isThemerBreakpointList,
   isThemerMobileBreakpoint,
   isThemerSidebarSide,
@@ -41,14 +45,7 @@ import type {
   ThemeModeStyles,
   ThemeStyles,
   ThemerBreakpoint,
-  ThemerLayout,
-  ThemerMobileBreakpoint,
-  ThemerSidebarSide,
-  ThemerToolbarPosition,
-  ThemerTriggerCorner,
 } from "../types"
-import { COLOR_SELECTOR_TABS, PACKAGE_MANAGERS } from "../types/editor"
-import { COLOR_FORMATS, TAILWIND_VERSIONS } from "../types/theme"
 
 /**
  * The stored editor entry. The checkpoint and the baseline are left out
@@ -127,37 +124,20 @@ export function isPersistedEditorState(
   )
 }
 
-/** A check that `value` is one of `options`. */
-function oneOf<const Options extends readonly string[]>(...options: Options) {
-  return (value: unknown): value is Options[number] =>
-    isString(value) && options.includes(value)
+/** Accepts `null` ("follow Host default") or a value passing `check`. */
+function nullable<Value>(
+  check: (value: unknown) => value is Value
+): (value: unknown) => value is Value | null {
+  return (value: unknown): value is Value | null =>
+    value === null || check(value)
 }
 
-const isLayoutPreference = (value: unknown): value is ThemerLayout | null =>
-  value === null || isThemerLayout(value)
-
-const isMobileBreakpointPreference = (
-  value: unknown
-): value is ThemerMobileBreakpoint | null =>
-  value === null || isThemerMobileBreakpoint(value)
-
-const isTriggerCornerPreference = (
-  value: unknown
-): value is ThemerTriggerCorner | null =>
-  value === null || isThemerTriggerCorner(value)
-
-const isSidebarSidePreference = (
-  value: unknown
-): value is ThemerSidebarSide | null =>
-  value === null || isThemerSidebarSide(value)
-
-const isToolbarPositionPreference = (
-  value: unknown
-): value is ThemerToolbarPosition | null =>
-  value === null || isThemerToolbarPosition(value)
-
-const isToggleShortcutPreference = (value: unknown): value is string | null =>
-  value === null || isValidToggleShortcut(value)
+const isLayoutPreference = nullable(isThemerLayout)
+const isMobileBreakpointPreference = nullable(isThemerMobileBreakpoint)
+const isTriggerCornerPreference = nullable(isThemerTriggerCorner)
+const isSidebarSidePreference = nullable(isThemerSidebarSide)
+const isToolbarPositionPreference = nullable(isThemerToolbarPosition)
+const isToggleShortcutPreference = nullable(isValidToggleShortcut)
 
 function restoreTriggerBreakpoints(
   value: unknown,
@@ -195,17 +175,17 @@ export function restorePreferences(
   return {
     colorFormat: restored(
       entry.colorFormat,
-      oneOf(...COLOR_FORMATS),
+      isColorFormat,
       defaults.colorFormat
     ),
     tailwindVersion: restored(
       entry.tailwindVersion,
-      oneOf(...TAILWIND_VERSIONS),
+      isTailwindVersion,
       defaults.tailwindVersion
     ),
     packageManager: restored(
       entry.packageManager,
-      oneOf(...PACKAGE_MANAGERS),
+      isPackageManager,
       defaults.packageManager
     ),
     showContrastWarnings: restored(
@@ -293,7 +273,7 @@ export function restorePreferences(
     ),
     colorSelectorTab: restored(
       entry.colorSelectorTab,
-      oneOf(...COLOR_SELECTOR_TABS),
+      isColorSelectorTab,
       defaults.colorSelectorTab
     ),
     sectionStates: restored(

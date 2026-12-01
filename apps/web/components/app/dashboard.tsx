@@ -4,7 +4,7 @@
 import Link from "next/link"
 
 import { Illustration } from "@/components/illustrations/illustration"
-import { formatDate, formatPrice } from "@/lib/format"
+import { formatDate, formatDelta, formatPrice, weekLabels } from "@/lib/format"
 import type { Metric, Order, OrderStatus, Product } from "@/lib/mock"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -26,32 +26,6 @@ import {
   TableRow,
 } from "@workspace/ui/components/table"
 import { cn } from "@workspace/ui/lib/utils"
-
-const percent = new Intl.NumberFormat("en-US", {
-  style: "percent",
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-  signDisplay: "exceptZero",
-})
-
-/** `0.081` → `+8.1%`, `-0.022` → `-2.2%`. */
-function formatDelta(delta: number): string {
-  return percent.format(delta)
-}
-
-const weekFormat = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-})
-
-/** Labels for a weekly series whose last point is the week ending `end`. */
-function weekLabels(count: number, end: string): string[] {
-  const last = Date.parse(`${end}T00:00:00Z`)
-  return Array.from({ length: count }, (_, index) =>
-    weekFormat.format(new Date(last - (count - 1 - index) * 7 * 86_400_000))
-  )
-}
 
 function Sparkline({ series }: { series: number[] }) {
   const min = Math.min(...series)

@@ -12,7 +12,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { ESLint } from "eslint"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
@@ -135,9 +135,15 @@ describe("linting", () => {
     const { scripts } = JSON.parse(read("../package.json"))
     expect(scripts["lint:repo"]).toMatch(/^eslint .*--max-warnings[ =]0\b/)
     const eslint = new ESLint({ cwd: ROOT })
-    const files = ["tests/repo-config.test.ts", "vitest.config.ts"].map(
-      (file) => join(ROOT, file)
-    )
+    const files = [
+      "tests/repo-config.test.ts",
+      "vitest.config.ts",
+      "eslint.config.mjs",
+      "packages/eslint-config/base.js",
+      "packages/eslint-config/next.js",
+      "packages/eslint-config/react-internal.js",
+      "packages/eslint-config/shadcn.js",
+    ].map((file) => join(ROOT, file))
     for (const file of files) {
       expect(await eslint.isPathIgnored(file), file).toBe(false)
       const config = await eslint.calculateConfigForFile(file)
@@ -206,6 +212,120 @@ describe("linting", () => {
     },
     30_000
   )
+
+  // ADR 0003's table is the human-readable record of each workspace's ESLint
+  // layer config, and every source directory must belong to a declared layer.
+  it("keeps docs/adr/0003-import-layers.md in sync with ESLint configs and source directories", async () => {
+    const { importLayers } = await import("../packages/eslint-config/base.js")
+    const loadConfig = async (rel: string) =>
+      (await import(pathToFileURL(join(ROOT, rel)).href)).default as Array<{
+        rules?: Record<string, unknown>
+      }>
+    const themerConfig = await loadConfig("packages/themer/eslint.config.js")
+    const webConfig = await loadConfig("apps/web/eslint.config.js")
+
+    const adr = read("../docs/adr/0003-import-layers.md")
+    const parsed: Record<"Themer" | "Playground", Record<string, string[]>> = {
+      Themer: {},
+      Playground: {},
+    }
+    for (const match of adr.matchAll(
+      /^\|\s*(Themer|Playground)\s*\|\s*`([^`]+)`\s*\|\s*([^|]+)\|/gm
+    )) {
+      const workspace = match[1] as "Themer" | "Playground"
+      const layer = match[2]!
+      const allowed = Array.from(match[3]!.matchAll(/`([^`]+)`/g), (m) => m[1]!)
+      parsed[workspace][layer] = allowed
+    }
+
+    const layerRules = (blocks: Array<{ rules?: Record<string, unknown> }>) =>
+      blocks.filter((b) => Boolean(b.rules?.["no-restricted-imports"]))
+
+    expect(layerRules(themerConfig)).toEqual(
+      importLayers({
+        root: "src/",
+        entries: ["index", "loader", "head-script"],
+        layers: parsed.Themer,
+      })
+    )
+    expect(layerRules(webConfig)).toEqual(
+      importLayers({
+        root: "",
+        alias: "@",
+        layers: parsed.Playground,
+      })
+    )
+
+    const dirs = (rel: string, skip: Set<string>) =>
+      readdirSync(join(ROOT, rel), { withFileTypes: true })
+        .filter(
+          (entry) =>
+            entry.isDirectory() &&
+            !entry.name.startsWith(".") &&
+            !skip.has(entry.name)
+        )
+        .map((entry) => entry.name)
+        .sort()
+
+    expect(
+      dirs("packages/themer/src", new Set(["generated", "styles"]))
+    ).toEqual(Object.keys(parsed.Themer).sort())
+    expect(
+      dirs(
+        "apps/web",
+        new Set([
+          "coverage",
+          "e2e",
+          "node_modules",
+          "playwright-report",
+          "test-results",
+          "public",
+        ])
+      )
+    ).toEqual(Object.keys(parsed.Playground).sort())
+  })
+
+  // ARCHITECTURE.md Positioner invariant: Themer popups inherit viewport
+  // positioning and [data-themer-portals]; never override collisionBoundary,
+  // positionMethod, or container.
+  it("enforces the Themer Positioner invariant in ESLint", async () => {
+    const cwd = fileURLToPath(new URL("../packages/themer/", import.meta.url))
+    const linter = new ESLint({ cwd })
+    const hasRestrictedSyntax = async (code: string) => {
+      const [result] = await linter.lintText(code, {
+        filePath: join(cwd, "src/components/probe.tsx"),
+      })
+      return (result?.messages ?? []).some(
+        (m) => m.ruleId === "no-restricted-syntax"
+      )
+    }
+
+    expect(
+      await hasRestrictedSyntax(
+        "export const P = () => <PopoverContent container={el} />\n"
+      )
+    ).toBe(true)
+    expect(
+      await hasRestrictedSyntax(
+        "export const P = () => <PopoverContent collisionBoundary={el} />\n"
+      )
+    ).toBe(true)
+    expect(
+      await hasRestrictedSyntax(
+        'export const P = () => <SelectPositioner positionMethod="fixed" />\n'
+      )
+    ).toBe(true)
+    expect(
+      await hasRestrictedSyntax(
+        "export const P = () => <PopoverPrimitive.Positioner container={el} />\n"
+      )
+    ).toBe(true)
+    expect(
+      await hasRestrictedSyntax(
+        'export const P = () => <PopoverContent side="bottom" align="start" />\n'
+      )
+    ).toBe(false)
+  }, 30_000)
 
   it("no shared ESLint config downgrades errors to warnings", async () => {
     const configs = await Promise.all([
@@ -527,7 +647,12 @@ describe("task hashes", () => {
       {
         file: ".github/workflows/ci.yml",
         changes: ["//#test:repo"],
-        keeps: ["web#test", "web#build", "web#e2e"],
+        keeps: ["themercn#test", "web#test", "web#build", "web#e2e"],
+      },
+      {
+        file: ".github/workflows/release.yml",
+        changes: ["//#test:repo"],
+        keeps: ["themercn#test", "web#test", "web#build", "web#e2e"],
       },
       {
         file: "apps/vite/eslint.config.js",
@@ -782,8 +907,17 @@ describe("toolchain", () => {
     const { engines } = JSON.parse(read("../package.json"))
     expect(engines.node).toBe(`>=${required?.[1]}.${required?.[2]}.0`)
   })
-  // CI's concurrency (S57) is evaluated per event in themercn's
-  // scripts/release-workflow.test.ts, beside the release gate it protects.
+  // CI's concurrency (S57) is evaluated per event in tests/release-workflow.test.ts,
+  // beside the release gate it protects.
+})
+
+describe("workspace turbo overrides", () => {
+  it("packages/themer/turbo.json hashes the same inputs for test and test:coverage", () => {
+    const { tasks } = JSON.parse(read("../packages/themer/turbo.json")) as {
+      tasks: Record<string, { inputs?: string[] }>
+    }
+    expect(tasks["test:coverage"]?.inputs).toEqual(tasks.test?.inputs)
+  })
 })
 
 // `ci-gate` is the single required check (README "Protect `main`"): it

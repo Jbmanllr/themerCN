@@ -13,13 +13,10 @@
 // a setState persists at once, overwriting the new namespace's entry (after
 // repointing) or wiping the old one (before).
 
-import {
-  COLOR_MODE_RECORD,
-  colorModeRecordHost,
-  getStorageKeys,
-} from "../config/constants"
+import { getStorageKeys } from "../config/constants"
 import type { ThemeMode } from "../types"
 import { mergeEditorState, useEditorStore } from "./editor-store"
+import { syncStoredColorMode } from "./persist-options"
 import { usePreferencesStore } from "./preferences-store"
 import { useThemerUIStore } from "./themer-ui-store"
 
@@ -87,13 +84,8 @@ export function resetAllThemerData(
   useEditorStore.persist.clearStorage()
 
   if (clearColorMode) {
-    const colorModeKey = getStorageKeys(namespace).colorMode
-    try {
-      localStorage.removeItem(colorModeKey)
-    } catch {
-      // Storage unavailable.
-    }
-    const record = colorModeRecordHost()[COLOR_MODE_RECORD]
-    if (record) record[colorModeKey] = null
+    syncStoredColorMode(getStorageKeys(namespace).colorMode, null, {
+      force: true,
+    })
   }
 }

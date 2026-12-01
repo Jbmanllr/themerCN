@@ -8,6 +8,7 @@ import viteConfig from "./vite.config"
 export default defineConfig((env) =>
   mergeConfig(viteConfig(env), {
     test: {
+      include: ["src/**/*.test.{ts,tsx}"],
       // The clone's test slots (tests/test-slot.ts, TESTING.md): two runs at
       // a time, each on half the cores.
       globalSetup: ["../../tests/test-slot.ts"],

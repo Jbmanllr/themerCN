@@ -15,34 +15,26 @@
 //   (stores/persist-options.ts).
 // - utils/theme-script.ts reads `state.themeOverrideEnabled` from this entry
 //   before hydration (absent means on): keep that path and the storage key.
-// - colorFormat is always one of getAvailableColorFormats(): Tailwind 3 has
-//   no oklch, so setColorFormat ignores a format the current version lacks
-//   and setTailwindVersion("3") turns oklch into hsl.
+// - colorFormat is always one of COLOR_FORMATS_BY_TAILWIND[tailwindVersion]:
+//   Tailwind 3 has no oklch, so setColorFormat ignores unsupported formats,
+//   setTailwindVersion("3") turns oklch into hsl, and switching from v3's
+//   default hsl back to v4 upgrades it to oklch atomically in one store write.
 //
 // See: packages/themer/ARCHITECTURE.md (PreferencesStore)
 
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
-import type {
-  ColorFormat,
-  PreferencesState,
-  PreferencesStore,
-  TailwindVersion,
-} from "../types"
-import { COLOR_FORMATS } from "../types/theme"
+import type { PreferencesState, PreferencesStore } from "../types"
 import { PREFERENCES_VERSION, getStorageKeys } from "../config/constants"
 import {
+  COLOR_FORMATS_BY_TAILWIND,
   DEFAULT_HISTORY_DEBOUNCE_MS,
   DEFAULT_HISTORY_LIMIT,
   normalizeTriggerBreakpoints,
+  resolveColorFormatForTailwind,
 } from "../config/settings"
 import { dropOtherVersion, guardedLocalStorage } from "./persist-options"
 import { restorePreferences } from "./persisted-state"
-
-const colorFormatsByVersion: Record<TailwindVersion, readonly ColorFormat[]> = {
-  "3": ["hex", "rgb", "hsl"],
-  "4": COLOR_FORMATS,
-}
 
 const INITIAL_PREFERENCES_STATE: PreferencesState = {
   colorFormat: "oklch",
@@ -72,15 +64,6 @@ const INITIAL_PREFERENCES_STATE: PreferencesState = {
 }
 
 /**
- * `format` when Tailwind `version` has it, else hsl (Tailwind 3 has no
- * oklch): the one rule that ties the two preferences, applied when the
- * version is set and when a stored pair is restored.
- */
-function formatFor(version: TailwindVersion, format: ColorFormat): ColorFormat {
-  return colorFormatsByVersion[version].includes(format) ? format : "hsl"
-}
-
-/**
  * User preferences store. `sectionStates` holds each ControlSection's open
  * state by section id; `setSectionOpen` leaves the state untouched when the
  * value is already set, so nothing re-renders.
@@ -91,15 +74,20 @@ export const usePreferencesStore = create<PreferencesStore>()(
       ...INITIAL_PREFERENCES_STATE,
 
       setColorFormat: (format) => {
-        if (get().getAvailableColorFormats().includes(format)) {
+        if (COLOR_FORMATS_BY_TAILWIND[get().tailwindVersion].includes(format)) {
           set({ colorFormat: format })
         }
       },
       setTailwindVersion: (version) =>
-        set({
+        set((state) => ({
           tailwindVersion: version,
-          colorFormat: formatFor(version, get().colorFormat),
-        }),
+          colorFormat:
+            version === "4" &&
+            state.tailwindVersion === "3" &&
+            state.colorFormat === "hsl"
+              ? "oklch"
+              : resolveColorFormatForTailwind(version, state.colorFormat),
+        })),
       setPackageManager: (packageManager) => set({ packageManager }),
       setShowContrastWarnings: (show) => set({ showContrastWarnings: show }),
       setPreviewTab: (tab) => set({ previewTab: tab }),
@@ -114,13 +102,6 @@ export const usePreferencesStore = create<PreferencesStore>()(
       setSidebarSide: (sidebarSide) => set({ sidebarSide }),
       setToolbarPosition: (toolbarPosition) => set({ toolbarPosition }),
       setMobileDrawerModal: (mobileDrawerModal) => set({ mobileDrawerModal }),
-      setReopenOnLoad: (reopenOnLoad, currentlyOpen) =>
-        set(
-          reopenOnLoad && currentlyOpen !== undefined
-            ? { reopenOnLoad, lastOpen: currentlyOpen }
-            : { reopenOnLoad }
-        ),
-      setLastOpen: (lastOpen) => set({ lastOpen }),
       setThemeTransitions: (themeTransitions) => set({ themeTransitions }),
       setHistoryDebounceMs: (historyDebounceMs) => set({ historyDebounceMs }),
       setShortcutsEnabled: (shortcutsEnabled) => set({ shortcutsEnabled }),
@@ -135,8 +116,6 @@ export const usePreferencesStore = create<PreferencesStore>()(
             ? state
             : { sectionStates: { ...state.sectionStates, [id]: open } }
         ),
-      getAvailableColorFormats: () =>
-        colorFormatsByVersion[get().tailwindVersion],
     }),
     {
       name: getStorageKeys().preferences,
@@ -154,7 +133,7 @@ export const usePreferencesStore = create<PreferencesStore>()(
         return {
           ...initial,
           ...restored,
-          colorFormat: formatFor(
+          colorFormat: resolveColorFormatForTailwind(
             restored.tailwindVersion,
             restored.colorFormat
           ),

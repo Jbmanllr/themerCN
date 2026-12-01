@@ -2,6 +2,11 @@
 // names, and the ranges and presets of the style controls. Internal: no
 // package entry exports them.
 
+import type { ThemeShadowKey, ThemeSpacingKey } from "../types/theme"
+
+type NumericStyleControlKey =
+  ThemeSpacingKey | Exclude<ThemeShadowKey, "shadow-color">
+
 /**
  * Delay before a native or typed colour edit commits to the theme
  * (components/editor/color-picker.tsx).
@@ -140,7 +145,7 @@ export const CONTROL_RANGES = {
   "shadow-offset-x": { min: -50, max: 50, step: 0.5, unit: "px" },
   "shadow-offset-y": { min: -50, max: 50, step: 0.5, unit: "px" },
 } as const satisfies Record<
-  string,
+  NumericStyleControlKey,
   { min: number; max: number; step: number; unit: "" | "px" | "rem" | "em" }
 >
 

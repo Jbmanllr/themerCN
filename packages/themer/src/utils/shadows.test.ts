@@ -57,6 +57,19 @@ describe("getShadowMap", () => {
     expect(getShadowMap(dark, "dark").shadow.startsWith("7px ")).toBe(true)
     expect(getShadowMap(dark, "light").shadow.startsWith("0 ")).toBe(true)
   })
+
+  it("converts non-px shadow-spread units via parseLength for the second layer", () => {
+    const base = stateFor("default")
+    const remSpread = {
+      ...base,
+      styles: {
+        ...base.styles,
+        light: { ...base.styles.light, "shadow-spread": "0.125rem" },
+      },
+    }
+    // 0.125rem = 2px -> second layer spread is 2 - 1 = 1px
+    expect(getShadowMap(remSpread, "light").shadow).toContain(" 1px 2px 1px ")
+  })
 })
 
 // The shadow controls take their starting values from getShadowParams, so what

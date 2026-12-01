@@ -3,6 +3,8 @@
 // stores/persisted-state.ts, hooks/use-keyboard-shortcut.ts, ThemerProvider,
 // and SettingsDialog all share one canonical implementation.
 
+import { SHORTCUTS } from "../config/constants"
+
 export type KeyModifier = "ctrl" | "alt" | "shift" | "meta"
 
 const MODIFIER_ORDER: readonly KeyModifier[] = ["ctrl", "alt", "shift", "meta"]
@@ -86,6 +88,50 @@ export function isValidToggleShortcut(value: unknown): value is string {
   if (typeof value !== "string") return false
   const parsed = parseShortcut(value)
   return parsed !== null && parsed.modifiers.length > 0 && parsed.key.length > 0
+}
+
+/**
+ * Resolved toggle shortcut string and its parsed representation: valid user
+ * override (requires a modifier) over valid Host default over `SHORTCUTS.toggle`.
+ * Parses at most once per candidate so callers avoid re-parsing.
+ */
+export function resolveParsedToggleShortcut(
+  userChoice: unknown,
+  hostDefault?: unknown,
+  parsedHostDefault?: ParsedShortcut | null
+): { shortcut: string; parsed: ParsedShortcut } {
+  if (typeof userChoice === "string") {
+    const parsed = parseShortcut(userChoice)
+    if (
+      parsed !== null &&
+      parsed.modifiers.length > 0 &&
+      parsed.key.length > 0
+    ) {
+      return { shortcut: userChoice, parsed }
+    }
+  }
+  if (typeof hostDefault === "string") {
+    const parsed =
+      parsedHostDefault !== undefined
+        ? parsedHostDefault
+        : parseShortcut(hostDefault)
+    if (parsed !== null) {
+      return { shortcut: hostDefault, parsed }
+    }
+  }
+  const fallback = parseShortcut(SHORTCUTS.toggle)!
+  return { shortcut: SHORTCUTS.toggle, parsed: fallback }
+}
+
+/**
+ * Resolved toggle shortcut string: valid user override (requires a modifier)
+ * over valid Host default over `SHORTCUTS.toggle`.
+ */
+export function resolveToggleShortcut(
+  userChoice: unknown,
+  hostDefault?: unknown
+): string {
+  return resolveParsedToggleShortcut(userChoice, hostDefault).shortcut
 }
 
 /**

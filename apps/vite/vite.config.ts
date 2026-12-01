@@ -1,4 +1,3 @@
-/// <reference types="vitest/config" />
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { getThemerHeadScript } from "themercn/head-script"
@@ -24,6 +23,5 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss(), themer && themerHeadScript()],
-    test: { include: ["src/**/*.test.{ts,tsx}"] },
   }
 })

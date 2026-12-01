@@ -1,16 +1,15 @@
 "use client"
 
-// The Themer UI: the desktop Themer layout in force (useThemerLayout), or a
-// Drawer below the effective mobileBreakpoint (default md / 768 px,
-// hooks/use-mobile-drawer.ts; sidebar layouts enforce a 768 px floor). Renders
-// nothing while closed. ThemerRoot mounts it in a portal on document.body,
-// inside the Themer's `[data-themer]` scope (themer-scope.tsx).
+// The Themer UI: the desktop Themer layout in force, or a Drawer below the
+// effective mobileBreakpoint (default md / 768 px; sidebar layouts enforce a
+// 768 px floor). Renders nothing while closed. ThemerRoot mounts it in a portal
+// on document.body inside the Themer's `[data-themer]` scope and passes the
+// resolved open/mobile/layout/zIndex state so idle Host pages bind only one
+// matchMedia listener.
 //
 // Contract:
 // - LAYOUT_COMPONENTS is the one map from a layout to its component; the
 //   rest of what a layout is lives in config/themer-layouts.ts.
-// - The layer is `config.zIndex`, else Z_INDEX.sidebar (config/constants.ts).
-//   Popups portal into ThemerScope's container one layer above.
 // - Layouts read every editing state from the stores, so switching layout
 //   keeps the Theme, undo history and active panel. The inspector is the
 //   exception: each layout inspects its own surface (Preview tabs or the
@@ -24,20 +23,16 @@
 // See: packages/themer/ARCHITECTURE.md ("Themer layouts").
 
 import { useLayoutEffect, type ComponentType } from "react"
-import { useThemerUIStore } from "../../stores/themer-ui-store"
-import { useThemerContext } from "../../hooks/use-themer-context"
-import { useIsMobileDrawer } from "../../hooks/use-mobile-drawer"
-import { useThemerLayout } from "../../hooks/use-themer-layout"
-import { Z_INDEX } from "../../config/constants"
-import type { ThemerLayout } from "../../types"
-import { MobileDrawer } from "./mobile-drawer"
-import { ThemerDialogs } from "../actions/themer-dialogs"
 import { useFullscreenSync } from "../../hooks/use-fullscreen"
-import { OverlayLayout } from "./layouts/overlay-layout"
+import { useThemerUIStore } from "../../stores/themer-ui-store"
+import type { ThemerLayout } from "../../types"
+import { ThemerDialogs } from "../actions/themer-dialogs"
+import { OverlayLayout } from "./layouts/in-place-sidebar-layout"
 import { PushLayout } from "./layouts/push-layout"
 import { ToolbarLayout } from "./layouts/toolbar-layout"
-import { WorkspaceLayout } from "./layouts/workspace-layout"
 import type { ThemerLayoutProps } from "./layouts/types"
+import { WorkspaceLayout } from "./layouts/workspace-layout"
+import { MobileDrawer } from "./mobile-drawer"
 
 const LAYOUT_COMPONENTS: Record<
   ThemerLayout,
@@ -53,13 +48,16 @@ const getFullscreen = () => useThemerUIStore.getState().fullscreenPreview
 const setFullscreen = (fullscreenPreview: boolean) =>
   useThemerUIStore.setState({ fullscreenPreview })
 
-export function ThemerUI() {
-  const isOpen = useThemerUIStore((state) => state.isOpen)
+interface ThemerUIProps {
+  isOpen: boolean
+  isMobile: boolean
+  layout: ThemerLayout
+  zIndex: number
+}
+
+export function ThemerUI({ isOpen, isMobile, layout, zIndex }: ThemerUIProps) {
   const close = useThemerUIStore((state) => state.close)
   const isFullscreen = useThemerUIStore((state) => state.fullscreenPreview)
-  const { config } = useThemerContext()
-  const isMobile = useIsMobileDrawer()
-  const layout = useThemerLayout()
 
   // Mounted here, not in Workspace (the only layout with a fullscreen
   // preview): closing unmounts the layout, and leaving native fullscreen on
@@ -91,7 +89,7 @@ export function ThemerUI() {
         /* Kept mounted on mobile so Base UI's Drawer exit transition plays on close. */
         <MobileDrawer open={isOpen} onClose={close} />
       ) : isOpen ? (
-        <Layout onClose={close} zIndex={config.zIndex ?? Z_INDEX.sidebar} />
+        <Layout onClose={close} zIndex={zIndex} />
       ) : null}
       {isOpen ? <ThemerDialogs /> : null}
     </>

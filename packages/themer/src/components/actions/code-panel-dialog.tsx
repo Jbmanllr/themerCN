@@ -4,8 +4,9 @@
 // tweakcn catalogue theme, the only themes tweakcn's registry serves) and the
 // generated index.css / tailwind.config.ts / layout.tsx.
 //
-// ThemerDialogs (themer-dialogs.tsx) owns it and mounts it only while it is
-// open, so the three exports are generated for an open dialog only. Copy feedback is useCopyFeedback
+// ThemerDialogs (themer-dialogs.tsx) owns it and keeps the Dialog shell
+// mounted; CodePanelDialogBody mounts inside DialogContent only while open so
+// the three exports compute only when shown. Copy feedback is useCopyFeedback
 // (hooks/use-copy-feedback.ts), one per copy button. Code colours use theme
 // token roles (muted, chart-*) rather than a fixed palette, so the block
 // follows the host theme.
@@ -43,8 +44,15 @@ import {
   generateThemeCode,
 } from "../../utils/theme-generator"
 import { getExtraColorKeys } from "../../config/extra-colors"
+import {
+  COLOR_FORMATS_BY_TAILWIND,
+  isColorFormat,
+  isOneOf,
+  isPackageManager,
+  isTailwindVersion,
+} from "../../config/settings"
 import { useCopyFeedback } from "../../hooks/use-copy-feedback"
-import type { ColorFormat, PackageManager, TailwindVersion } from "../../types"
+import type { PackageManager } from "../../types"
 import { PACKAGE_MANAGERS } from "../../types/editor"
 
 interface CodePanelDialogProps {
@@ -52,7 +60,9 @@ interface CodePanelDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
-type CodeTab = "index.css" | "tailwind.config.ts" | "layout.tsx"
+const CODE_TABS = ["index.css", "tailwind.config.ts", "layout.tsx"] as const
+type CodeTab = (typeof CODE_TABS)[number]
+const isCodeTab = isOneOf(CODE_TABS)
 
 const CODE_TOKEN_REGEX =
   /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|--[A-Za-z0-9-]+|@[A-Za-z-]+|\b(?:children|className|colors|const|darkMode|default|description|export|extend|from|function|import|interface|module|return|subsets|theme|title|type|variable)\b|\b\d+(?:\.\d+)?(?:%|px|rem|em)?\b)/g
@@ -87,6 +97,20 @@ function getActiveCode(
 }
 
 export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="flex h-[min(90dvh,64rem)] max-h-[90dvh] w-[min(calc(100vw-2rem),92rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[92rem]"
+        data-testid="themer-theme-code-dialog"
+      >
+        <CodePanelDialogBody />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Mounted inside DialogContent so exports compute only while open. */
+function CodePanelDialogBody() {
   const themeState = useEditorStore((state) => state.themeState)
   const hasUnsavedChanges = !useIsOnPreset()
   const {
@@ -96,7 +120,6 @@ export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
     setColorFormat,
     setTailwindVersion,
     setPackageManager,
-    getAvailableColorFormats,
   } = usePreferencesStore(
     useShallow((state) => ({
       colorFormat: state.colorFormat,
@@ -105,7 +128,6 @@ export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
       setColorFormat: state.setColorFormat,
       setTailwindVersion: state.setTailwindVersion,
       setPackageManager: state.setPackageManager,
-      getAvailableColorFormats: state.getAvailableColorFormats,
     }))
   )
 
@@ -131,7 +153,7 @@ export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
     () => generateLayoutCode(themeState),
     [themeState]
   )
-  const colorFormats = getAvailableColorFormats()
+  const colorFormats = COLOR_FORMATS_BY_TAILWIND[tailwindVersion]
 
   // tweakcn's registry serves its own catalogue only, and the published JSON
   // is the preset as shipped: an edited theme would install something else.
@@ -151,144 +173,121 @@ export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
     layoutCode
   )
 
-  const handleTailwindVersionChange = React.useCallback(
-    (value: TailwindVersion) => {
-      setTailwindVersion(value)
-
-      if (value === "4" && colorFormat === "hsl") {
-        setColorFormat("oklch")
-      }
-
-      if (value === "4" && activeTab === "tailwind.config.ts") {
-        setActiveTab("index.css")
-      }
-    },
-    [activeTab, colorFormat, setColorFormat, setTailwindVersion]
-  )
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="flex h-[min(90dvh,64rem)] max-h-[90dvh] w-[min(calc(100vw-2rem),92rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[92rem]"
-        data-testid="themer-theme-code-dialog"
-      >
-        <DialogHeader className="shrink-0 px-6 pt-6 pb-4">
-          <DialogTitle className="text-2xl font-semibold tracking-normal">
-            Theme Code
-          </DialogTitle>
-        </DialogHeader>
+    <>
+      <DialogHeader className="shrink-0 px-6 pt-6 pb-4">
+        <DialogTitle className="text-2xl font-semibold tracking-normal">
+          Theme Code
+        </DialogTitle>
+      </DialogHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col px-6 pb-6">
-          <RegistryCommandPanel
-            registryCommand={registryCommand}
-            packageManager={packageManager}
-            onPackageManagerChange={setPackageManager}
-          />
+      <div className="flex min-h-0 flex-1 flex-col px-6 pb-6">
+        <RegistryCommandPanel
+          registryCommand={registryCommand}
+          packageManager={packageManager}
+          onPackageManagerChange={setPackageManager}
+        />
 
-          <div className="mb-4 flex flex-none items-center gap-2">
-            <Select
-              value={tailwindVersion}
-              onValueChange={(value) =>
-                handleTailwindVersionChange(value as TailwindVersion)
-              }
+        <div className="mb-4 flex flex-none items-center gap-2">
+          <Select
+            value={tailwindVersion}
+            onValueChange={(value) => {
+              if (isTailwindVersion(value)) setTailwindVersion(value)
+            }}
+          >
+            <SelectTrigger
+              className="min-w-36"
+              data-testid="themer-code-tailwind-select"
             >
-              <SelectTrigger
-                className="min-w-36"
-                data-testid="themer-code-tailwind-select"
-              >
-                <SelectValue>
-                  {tailwindVersion === "4" ? "Tailwind v4" : "Tailwind v3"}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="3">Tailwind v3</SelectItem>
-                <SelectItem value="4">Tailwind v4</SelectItem>
-              </SelectContent>
-            </Select>
+              <SelectValue>
+                {tailwindVersion === "4" ? "Tailwind v4" : "Tailwind v3"}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="3">Tailwind v3</SelectItem>
+              <SelectItem value="4">Tailwind v4</SelectItem>
+            </SelectContent>
+          </Select>
 
-            <Select
-              value={colorFormat}
-              onValueChange={(value) => setColorFormat(value as ColorFormat)}
+          <Select
+            value={colorFormat}
+            onValueChange={(value) => {
+              if (isColorFormat(value)) setColorFormat(value)
+            }}
+          >
+            <SelectTrigger
+              className="min-w-24"
+              data-testid="themer-code-format-select"
             >
-              <SelectTrigger
-                className="min-w-24"
-                data-testid="themer-code-format-select"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {colorFormats.map((format) => (
-                  <SelectItem key={format} value={format}>
-                    {format}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {colorFormats.map((format) => (
+                <SelectItem key={format} value={format}>
+                  {format}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
 
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
-            <Tabs
-              className="min-h-0 flex-1 overflow-hidden"
-              onValueChange={(value) => setActiveTab(value as CodeTab)}
-              value={visibleActiveTab}
-            >
-              <div className="flex flex-none items-center justify-between gap-3 border-b bg-muted/50 px-4 py-3">
-                <TabsList variant="line" className="h-8 p-0">
-                  <TabsTrigger className="h-7 px-4" value="index.css">
-                    <span className="text-base font-medium">index.css</span>
-                  </TabsTrigger>
-                  {tailwindVersion === "3" ? (
-                    <TabsTrigger
-                      className="h-7 px-4"
-                      value="tailwind.config.ts"
-                    >
-                      <span className="text-base font-medium">
-                        tailwind.config.ts
-                      </span>
-                    </TabsTrigger>
-                  ) : null}
-                  <TabsTrigger className="h-7 px-4" value="layout.tsx">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
+          <Tabs
+            className="min-h-0 flex-1 overflow-hidden"
+            onValueChange={(value) => {
+              if (isCodeTab(value)) setActiveTab(value)
+            }}
+            value={visibleActiveTab}
+          >
+            <div className="flex flex-none items-center justify-between gap-3 border-b bg-muted/50 px-4 py-3">
+              <TabsList variant="line" className="h-8 p-0">
+                <TabsTrigger className="h-7 px-4" value="index.css">
+                  <span className="text-base font-medium">index.css</span>
+                </TabsTrigger>
+                {tailwindVersion === "3" ? (
+                  <TabsTrigger className="h-7 px-4" value="tailwind.config.ts">
                     <span className="text-base font-medium">
-                      layout.tsx (Next.js)
+                      tailwind.config.ts
                     </span>
                   </TabsTrigger>
-                </TabsList>
+                ) : null}
+                <TabsTrigger className="h-7 px-4" value="layout.tsx">
+                  <span className="text-base font-medium">
+                    layout.tsx (Next.js)
+                  </span>
+                </TabsTrigger>
+              </TabsList>
 
-                <Button
-                  aria-label={copied ? "Code copied" : "Copy code"}
-                  onClick={() => copyCode(activeCode)}
-                  size="sm"
-                  variant="outline"
-                >
-                  {copied ? (
-                    <Check data-icon="inline-start" />
-                  ) : (
-                    <Copy data-icon="inline-start" />
-                  )}
-                  <span>{copied ? "Copied" : "Copy"}</span>
-                </Button>
-              </div>
+              <Button
+                aria-label={copied ? "Code copied" : "Copy code"}
+                onClick={() => copyCode(activeCode)}
+                size="sm"
+                variant="outline"
+              >
+                {copied ? (
+                  <Check data-icon="inline-start" />
+                ) : (
+                  <Copy data-icon="inline-start" />
+                )}
+                <span>{copied ? "Copied" : "Copy"}</span>
+              </Button>
+            </div>
 
-              <CodeTabPanel code={code} language="css" value="index.css" />
+            <CodeTabPanel code={code} language="css" value="index.css" />
 
-              {tailwindVersion === "3" ? (
-                <CodeTabPanel
-                  code={configCode}
-                  language="typescript"
-                  value="tailwind.config.ts"
-                />
-              ) : null}
-
+            {tailwindVersion === "3" ? (
               <CodeTabPanel
-                code={layoutCode}
-                language="tsx"
-                value="layout.tsx"
+                code={configCode}
+                language="typescript"
+                value="tailwind.config.ts"
               />
-            </Tabs>
-          </div>
+            ) : null}
+
+            <CodeTabPanel code={layoutCode} language="tsx" value="layout.tsx" />
+          </Tabs>
         </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </>
   )
 }
 
@@ -313,9 +312,9 @@ function RegistryCommandPanel({
         <Tabs
           aria-label="Package manager"
           value={packageManager}
-          onValueChange={(value) =>
-            onPackageManagerChange(value as PackageManager)
-          }
+          onValueChange={(value) => {
+            if (isPackageManager(value)) onPackageManagerChange(value)
+          }}
         >
           <TabsList variant="line">
             {PACKAGE_MANAGERS.map((item) => (

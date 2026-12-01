@@ -16,6 +16,7 @@ import {
   SidebarMenuButton,
 } from "@workspace/ui/components/sidebar"
 import { PopoverTrigger } from "@workspace/ui/components/popover"
+import { getOppositeSidebarSide } from "../../config/settings"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
 import type { ThemerSidebarSide } from "../../types"
 import { PanelPopover, usePanelPopovers } from "./panel-popover"
@@ -28,7 +29,7 @@ export function CollapsedNavigation({
 }) {
   const activePanel = useThemerUIStore((state) => state.activePanel)
   const { openPanel, popoverProps } = usePanelPopovers()
-  const popupSide = side === "right" ? "left" : "right"
+  const popupSide = getOppositeSidebarSide(side)
 
   return (
     <SidebarGroup>

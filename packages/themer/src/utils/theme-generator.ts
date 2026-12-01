@@ -32,7 +32,12 @@ import { colorFormatter } from "./color-converter"
 import { SHADOW_SCALE_KEYS, getShadowMap } from "./shadows"
 import { TRACKING_OFFSETS } from "../config/constants"
 import { defaultThemeState } from "../config/defaults"
-import { THEME_COLOR_KEYS, THEME_FONT_KEYS } from "../types/theme"
+import { resolveColorFormatForTailwind } from "../config/settings"
+import {
+  THEME_COLOR_KEYS,
+  THEME_FONT_KEYS,
+  type ThemeColorKey,
+} from "../types/theme"
 import { getThemeFonts } from "./font-names"
 
 /** The theme colours a mode block and `@theme inline` export, in order. */
@@ -105,11 +110,13 @@ function generateExtraColorVariables(
 /** `--font-heading` falls back to the serif stack when a mode has none. */
 function generateFontVariables(styles: ThemeStyles, mode: ThemeMode): string {
   const modeStyles = styles[mode]
-  return `
-  --font-sans: ${modeStyles["font-sans"]};
-  --font-heading: ${modeStyles["font-heading"] ?? modeStyles["font-serif"]};
-  --font-serif: ${modeStyles["font-serif"]};
-  --font-mono: ${modeStyles["font-mono"]};`
+  return THEME_FONT_KEYS.map((key) => {
+    const value =
+      key === "font-heading"
+        ? (modeStyles["font-heading"] ?? modeStyles["font-serif"])
+        : modeStyles[key]
+    return `\n  --${key}: ${value};`
+  }).join("")
 }
 
 /** The eight per-size shadows computed for this mode (getShadowMap). */
@@ -224,6 +231,9 @@ function generateTailwindV4ThemeInline(
   const colorMapping = EXPORT_COLOR_KEYS.map(
     (key) => `  --color-${key}: var(--${key});`
   ).join("\n")
+  const fontMapping = THEME_FONT_KEYS.map(
+    (key) => `  --${key}: var(--${key});`
+  ).join("\n")
   const radiusMapping = RADIUS_SCALE.map(
     ([size, factor]) => `  --radius-${size}: ${radiusValue(factor)};`
   ).join("\n")
@@ -233,10 +243,7 @@ function generateTailwindV4ThemeInline(
   return `@theme inline {
 ${colorMapping}${extraColorMapping}
 
-  --font-sans: var(--font-sans);
-  --font-heading: var(--font-heading);
-  --font-mono: var(--font-mono);
-  --font-serif: var(--font-serif);
+${fontMapping}
 
 ${radiusMapping}
 
@@ -244,13 +251,85 @@ ${shadowMapping}${generateTrackingVariables(styles)}
 }`
 }
 
+/**
+ * Exhaustive Tailwind v3 `theme.extend.colors` path for every built-in
+ * `ThemeColorKey`: adding a token in `types/theme.ts` fails typecheck here
+ * until its v3 export placement is declared.
+ */
+const TAILWIND_V3_COLOR_PATHS = {
+  border: ["border"],
+  input: ["input"],
+  ring: ["ring"],
+  background: ["background"],
+  foreground: ["foreground"],
+  primary: ["primary", "DEFAULT"],
+  "primary-foreground": ["primary", "foreground"],
+  secondary: ["secondary", "DEFAULT"],
+  "secondary-foreground": ["secondary", "foreground"],
+  destructive: ["destructive", "DEFAULT"],
+  "destructive-foreground": ["destructive", "foreground"],
+  muted: ["muted", "DEFAULT"],
+  "muted-foreground": ["muted", "foreground"],
+  accent: ["accent", "DEFAULT"],
+  "accent-foreground": ["accent", "foreground"],
+  popover: ["popover", "DEFAULT"],
+  "popover-foreground": ["popover", "foreground"],
+  card: ["card", "DEFAULT"],
+  "card-foreground": ["card", "foreground"],
+  sidebar: ["sidebar", "DEFAULT"],
+  "sidebar-foreground": ["sidebar", "foreground"],
+  "sidebar-primary": ["sidebar", "primary"],
+  "sidebar-primary-foreground": ["sidebar", "primary-foreground"],
+  "sidebar-accent": ["sidebar", "accent"],
+  "sidebar-accent-foreground": ["sidebar", "accent-foreground"],
+  "sidebar-border": ["sidebar", "border"],
+  "sidebar-ring": ["sidebar", "ring"],
+  "chart-1": ["chart", "1"],
+  "chart-2": ["chart", "2"],
+  "chart-3": ["chart", "3"],
+  "chart-4": ["chart", "4"],
+  "chart-5": ["chart", "5"],
+} as const satisfies Record<
+  ThemeColorKey,
+  readonly [string] | readonly [string, string]
+>
+
+function formatObjectKey(key: string): string {
+  return /^[A-Za-z_$][A-Za-z0-9_$]*$|^\d+$/.test(key) ? key : `"${key}"`
+}
+
 function generateTailwindV3Config(
   colorFormat: ColorFormat = "hsl",
   extraKeys: readonly string[] = []
 ): string {
-  const colorToken = (key: string) => {
-    return colorFormat === "hsl" ? `"hsl(var(--${key}))"` : `"var(--${key})"`
+  const colorToken = (key: string) =>
+    colorFormat === "hsl" ? `"hsl(var(--${key}))"` : `"var(--${key})"`
+
+  const groups = new Map<string, string | [string, string][]>()
+  for (const [token, path] of Object.entries(TAILWIND_V3_COLOR_PATHS)) {
+    if (path.length === 1) {
+      groups.set(path[0], colorToken(token))
+    } else {
+      const [group, subkey] = path
+      const existing = groups.get(group)
+      if (Array.isArray(existing)) {
+        existing.push([subkey, colorToken(token)])
+      } else {
+        groups.set(group, [[subkey, colorToken(token)]])
+      }
+    }
   }
+
+  const builtInColors = Array.from(groups, ([group, entry]) => {
+    if (typeof entry === "string") {
+      return `        ${formatObjectKey(group)}: ${entry},`
+    }
+    const nested = entry
+      .map(([sub, val]) => `          ${formatObjectKey(sub)}: ${val},`)
+      .join("\n")
+    return `        ${formatObjectKey(group)}: {\n${nested}\n        },`
+  }).join("\n")
+
   const extraColors = extraKeys
     .map((key) => `\n        "${key}": ${colorToken(key)},`)
     .join("")
@@ -258,6 +337,9 @@ function generateTailwindV3Config(
     ([size, factor]) =>
       `\n        ${/^\d/.test(size) ? `"${size}"` : size}: "${radiusValue(factor)}",`
   ).join("")
+  const fontFamily = THEME_FONT_KEYS.map(
+    (key) => `        ${key.replace("font-", "")}: ["var(--${key})"],`
+  ).join("\n")
 
   return `/** @type {import('tailwindcss').Config} */
 module.exports = {
@@ -265,81 +347,16 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        border: ${colorToken("border")},
-        input: ${colorToken("input")},
-        ring: ${colorToken("ring")},
-        background: ${colorToken("background")},
-        foreground: ${colorToken("foreground")},
-        primary: {
-          DEFAULT: ${colorToken("primary")},
-          foreground: ${colorToken("primary-foreground")},
-        },
-        secondary: {
-          DEFAULT: ${colorToken("secondary")},
-          foreground: ${colorToken("secondary-foreground")},
-        },
-        destructive: {
-          DEFAULT: ${colorToken("destructive")},
-          foreground: ${colorToken("destructive-foreground")},
-        },
-        muted: {
-          DEFAULT: ${colorToken("muted")},
-          foreground: ${colorToken("muted-foreground")},
-        },
-        accent: {
-          DEFAULT: ${colorToken("accent")},
-          foreground: ${colorToken("accent-foreground")},
-        },
-        popover: {
-          DEFAULT: ${colorToken("popover")},
-          foreground: ${colorToken("popover-foreground")},
-        },
-        card: {
-          DEFAULT: ${colorToken("card")},
-          foreground: ${colorToken("card-foreground")},
-        },
-        sidebar: {
-          DEFAULT: ${colorToken("sidebar")},
-          foreground: ${colorToken("sidebar-foreground")},
-          primary: ${colorToken("sidebar-primary")},
-          "primary-foreground": ${colorToken("sidebar-primary-foreground")},
-          accent: ${colorToken("sidebar-accent")},
-          "accent-foreground": ${colorToken("sidebar-accent-foreground")},
-          border: ${colorToken("sidebar-border")},
-          ring: ${colorToken("sidebar-ring")},
-        },
-        chart: {
-          1: ${colorToken("chart-1")},
-          2: ${colorToken("chart-2")},
-          3: ${colorToken("chart-3")},
-          4: ${colorToken("chart-4")},
-          5: ${colorToken("chart-5")},
-        },${extraColors}
+${builtInColors}${extraColors}
       },
       borderRadius: {${borderRadius}
       },
       fontFamily: {
-        sans: ["var(--font-sans)"],
-        heading: ["var(--font-heading)"],
-        serif: ["var(--font-serif)"],
-        mono: ["var(--font-mono)"],
+${fontFamily}
       },
     },
   },
 }`
-}
-
-/**
- * Tailwind v3 has no oklch colour tokens (its config wraps variables in
- * `hsl()`), so an oklch choice exports as hsl there.
- */
-function toExportColorFormat(
-  colorFormat: ColorFormat,
-  tailwindVersion: TailwindVersion
-): ColorFormat {
-  return tailwindVersion === "3" && colorFormat === "oklch"
-    ? "hsl"
-    : colorFormat
 }
 
 /**
@@ -355,7 +372,10 @@ export function generateThemeCode(
   tailwindVersion: TailwindVersion = "4",
   extraColorKeys: readonly string[] = []
 ): string {
-  const exportFormat = toExportColorFormat(colorFormat, tailwindVersion)
+  const exportFormat = resolveColorFormatForTailwind(
+    tailwindVersion,
+    colorFormat
+  )
   const formatColor = (color: string) =>
     colorFormatter(color, exportFormat, tailwindVersion)
 
@@ -431,7 +451,7 @@ export function generateTailwindConfigCode(
   extraColorKeys: readonly string[] = []
 ): string {
   return generateTailwindV3Config(
-    toExportColorFormat(colorFormat, "3"),
+    resolveColorFormatForTailwind("3", colorFormat),
     exportedExtraKeys(themeState.styles, extraColorKeys)
   )
 }

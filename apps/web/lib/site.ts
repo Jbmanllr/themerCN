@@ -77,7 +77,7 @@ export function isActivePath(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 
-export type AppNavEntry = NavLink & { icon: LucideIcon }
+type AppNavEntry = NavLink & { icon: LucideIcon }
 
 /**
  * The AppShell sidebar. The matched entry is the active one and names the

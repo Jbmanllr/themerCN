@@ -2,6 +2,15 @@
   "$schema": "https://turbo.build/schema.json",
   "extends": ["//"],
   "tasks": {
+    "check:package": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.test.{ts,tsx}",
+        "!e2e/**",
+        "!vitest.config.*",
+        "!playwright.config.*"
+      ]
+    },
     "dev": {
       "with": ["themercn#dev"]
     }

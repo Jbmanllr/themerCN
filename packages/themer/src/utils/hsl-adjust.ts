@@ -15,6 +15,57 @@ import { COLOR_STYLE_KEYS } from "../types/theme"
 import type { HSLAdjustments, ThemeModeStyles, ThemeStyles } from "../types"
 import { adjustColorByHsl } from "./color-converter"
 
+/** The quick-pick presets of the HSL adjustment controls. */
+export const hslPresets = [
+  // Hue adjustments
+  {
+    label: "Hue (-120°)",
+    hueShift: -120,
+    saturationScale: 1,
+    lightnessScale: 1,
+  },
+  { label: "Hue (-60°)", hueShift: -60, saturationScale: 1, lightnessScale: 1 },
+  { label: "Hue (+60°)", hueShift: 60, saturationScale: 1, lightnessScale: 1 },
+  {
+    label: "Hue (+120°)",
+    hueShift: 120,
+    saturationScale: 1,
+    lightnessScale: 1,
+  },
+  { label: "Hue Invert", hueShift: 180, saturationScale: 1, lightnessScale: 1 },
+
+  // Saturation adjustments
+  { label: "Grayscale", hueShift: 0, saturationScale: 0, lightnessScale: 1 },
+  { label: "Muted", hueShift: 0, saturationScale: 0.6, lightnessScale: 1 },
+  { label: "Vibrant", hueShift: 0, saturationScale: 1.4, lightnessScale: 1 },
+
+  // Lightness adjustments
+  { label: "Dimmer", hueShift: 0, saturationScale: 1, lightnessScale: 0.8 },
+  { label: "Brighter", hueShift: 0, saturationScale: 1, lightnessScale: 1.2 },
+
+  // Combined adjustments
+  {
+    label: "Warm Muted",
+    hueShift: 30,
+    saturationScale: 0.5,
+    lightnessScale: 0.95,
+  },
+  {
+    label: "Cool Vivid",
+    hueShift: -20,
+    saturationScale: 1.2,
+    lightnessScale: 1.05,
+  },
+  { label: "Pastel", hueShift: 20, saturationScale: 0.7, lightnessScale: 1.1 },
+  {
+    label: "Vintage",
+    hueShift: -10,
+    saturationScale: 0.75,
+    lightnessScale: 0.95,
+  },
+  { label: "Neon", hueShift: 60, saturationScale: 1.5, lightnessScale: 1.1 },
+] as const
+
 /** True for the neutral adjustment (no hue shift, both scales 1). */
 export function isIdentityHslAdjustment(adjustments: HSLAdjustments): boolean {
   return (

@@ -36,18 +36,18 @@ import {
 } from "@workspace/ui/components/popover"
 import { Separator } from "@workspace/ui/components/separator"
 import {
-  themePresets,
   getPresetIds,
   getPresetLabel,
+  getPresetMeta,
   resolvePresetStyles,
 } from "../../config/presets"
-import { useEditorStore } from "../../stores/editor-store"
 import { useColorMode } from "../../hooks/use-color-mode"
+import { useIsOnPreset } from "../../hooks/use-editor-selectors"
 import {
-  useApplyThemePreset,
-  useIsOnPreset,
-  usePreset,
-} from "../../hooks/use-editor-selectors"
+  selectApplyThemePreset,
+  selectPreset,
+} from "../../selectors/editor-selectors"
+import { useEditorStore } from "../../stores/editor-store"
 import type { ThemeMode } from "../../types"
 import {
   cyclePresetId,
@@ -122,8 +122,8 @@ export function PresetSelect({
 }: {
   side?: "top" | "bottom"
 } = {}) {
-  const value = usePreset()
-  const onChange = useApplyThemePreset()
+  const value = useEditorStore(selectPreset)
+  const onChange = useEditorStore(selectApplyThemePreset)
   const [open, setOpen] = React.useState(false)
   const [searchValue, setSearchValue] = React.useState("")
   // Host presets are registered before the first render (ThemerProvider) and
@@ -218,13 +218,16 @@ export function PresetSelect({
               </ActionButton>
             </div>
             <Separator />
-            <CommandList className="max-h-[min(400px,calc(var(--available-height)-6rem))]">
+            <CommandList
+              data-lenis-prevent
+              className="max-h-[min(400px,calc(var(--available-height)-6rem))]"
+            >
               {filteredPresetIds.length === 0 ? (
                 <CommandEmpty>No theme found.</CommandEmpty>
               ) : (
                 <CommandGroup heading="Built-in Themes">
                   {filteredPresetIds.map((presetId) => {
-                    const preset = themePresets[presetId]
+                    const preset = getPresetMeta(presetId)
                     if (!preset) return null
                     return (
                       <CommandItem

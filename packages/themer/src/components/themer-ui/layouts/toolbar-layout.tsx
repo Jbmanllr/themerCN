@@ -47,7 +47,6 @@ import {
   ThemerActionButton,
   ThemerActionsMenu,
   ThemerMenuActions,
-  useThemerActions,
 } from "../../actions/themer-actions"
 import { LayoutRadioGroup } from "../layout-switcher"
 import { PageInspector, PageInspectorToggle } from "../page-inspector"
@@ -59,7 +58,6 @@ import { PANELS, type Panel } from "../../sidebar/panels-config"
 import type { ThemerLayoutProps } from "./types"
 
 export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
-  const { actions } = useThemerActions()
   const toolbarPosition = useToolbarPosition()
   const popupSide = toolbarPosition === "bottom" ? "top" : "bottom"
 
@@ -94,8 +92,8 @@ export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
         <Separator orientation="vertical" className="h-6.5 shrink-0" />
 
         <ButtonGroup aria-label="Themer actions" className="shrink-0">
-          <ThemerActionButton action={actions.undo} />
-          <ThemerActionButton action={actions.redo} />
+          <ThemerActionButton id="undo" />
+          <ThemerActionButton id="redo" />
           <PageInspectorToggle size="default" />
           <ModeToggle data-testid="themer-mode-toggle" />
           <ActionButton label="Close Themer" onClick={onClose}>
@@ -132,9 +130,14 @@ function LayoutSubmenu() {
   )
 }
 
-const PANEL_POPOVERS = Object.fromEntries(
-  PANELS.map((panel) => [panel.id, PopoverPrimitive.createHandle()])
-) as Record<Panel, PopoverPrimitive.Handle<unknown>>
+function createPanelPopoverHandles(): Record<
+  Panel,
+  PopoverPrimitive.Handle<unknown>
+> {
+  return Object.fromEntries(
+    PANELS.map((panel) => [panel.id, PopoverPrimitive.createHandle()])
+  ) as Record<Panel, PopoverPrimitive.Handle<unknown>>
+}
 
 /**
  * Colors, Typography, Other: popover triggers drawn as a ToggleGroup, the
@@ -143,12 +146,15 @@ const PANEL_POPOVERS = Object.fromEntries(
  * picker can mount.
  */
 function PanelGroups({ popupSide }: { popupSide: "top" | "bottom" }) {
-  const focusRequest = useColorFocusStore((state) => state.focusRequest)
+  const [panelPopovers] = React.useState(createPanelPopoverHandles)
   const { openPanel, setOpenPanel, popoverProps } = usePanelPopovers()
 
   React.useEffect(() => {
-    if (focusRequest) setOpenPanel("colors")
-  }, [focusRequest, setOpenPanel])
+    if (useColorFocusStore.getState().focusRequest) setOpenPanel("colors")
+    return useColorFocusStore.subscribe((state) => {
+      if (state.focusRequest) setOpenPanel("colors")
+    })
+  }, [setOpenPanel])
 
   return (
     <>
@@ -160,7 +166,7 @@ function PanelGroups({ popupSide }: { popupSide: "top" | "bottom" }) {
         {PANELS.map((panel) => (
           <PopoverTrigger
             key={panel.id}
-            handle={PANEL_POPOVERS[panel.id]}
+            handle={panelPopovers[panel.id]}
             render={
               <ToggleGroupItem value={panel.id} aria-label={panel.label} />
             }
@@ -178,7 +184,7 @@ function PanelGroups({ popupSide }: { popupSide: "top" | "bottom" }) {
           key={panel.id}
           panel={panel.id}
           side={popupSide}
-          handle={PANEL_POPOVERS[panel.id]}
+          handle={panelPopovers[panel.id]}
           data-testid={`themer-toolbar-panel-${panel.id}`}
           {...popoverProps(panel.id)}
         />

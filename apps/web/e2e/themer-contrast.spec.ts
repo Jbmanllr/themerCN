@@ -1,7 +1,12 @@
 import { expect, test, type Page } from "@playwright/test"
 
 import { hydrated } from "./page"
-import { openLayout, openToolbar, themerToolbar } from "./themer-ui"
+import {
+  openLayout,
+  openToolbar,
+  themerToolbar,
+  waitForAnimations,
+} from "./themer-ui"
 
 // A contrast row's token button closes the Contrast checker and moves focus
 // to that token's colour control. The dialog animates out after the store
@@ -25,15 +30,7 @@ async function jumpToPrimary(page: Page) {
   // Once the dialog has unmounted and every finite animation (its exit, the
   // highlight) has ended, nothing pulled focus back.
   await expect(contrastDialog(page)).toHaveCount(0)
-  await page.waitForFunction(() =>
-    document
-      .getAnimations()
-      .every(
-        (animation) =>
-          animation.playState !== "running" ||
-          animation.effect?.getTiming().iterations === Infinity
-      )
-  )
+  await waitForAnimations(page)
   await expect(primary).toBeFocused()
 }
 

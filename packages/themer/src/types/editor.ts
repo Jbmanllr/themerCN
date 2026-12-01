@@ -422,8 +422,6 @@ export interface PreferencesActions {
   setSidebarSide: (side: ThemerSidebarSide) => void
   setToolbarPosition: (position: ThemerToolbarPosition) => void
   setMobileDrawerModal: (modal: boolean) => void
-  setReopenOnLoad: (enabled: boolean, currentlyOpen?: boolean) => void
-  setLastOpen: (open: boolean) => void
   setThemeTransitions: (enabled: boolean) => void
   setHistoryDebounceMs: (ms: HistoryDebounceMs) => void
   setShortcutsEnabled: (enabled: boolean) => void
@@ -433,7 +431,6 @@ export interface PreferencesActions {
   setThemeOverrideEnabled: (enabled: boolean) => void
   setColorSelectorTab: (tab: PreferencesState["colorSelectorTab"]) => void
   setSectionOpen: (id: string, open: boolean) => void
-  getAvailableColorFormats: () => readonly PreferencesState["colorFormat"][]
 }
 
 /**
@@ -508,6 +505,8 @@ export interface ThemerUIActions {
   /** Open an action's dialog, closing any other */
   openDialog: (dialog: ThemerDialog) => void
   closeDialog: () => void
+  /** Enable/disable reopen-on-load and sync `lastOpen` with the current `isOpen` state. */
+  setReopenOnLoad: (enabled: boolean) => void
 }
 
 /**

@@ -21,6 +21,8 @@
 //   lazy Dashboard example, and the stores load with the Themer chunk.
 
 import {
+  isHistoryDebounceMs,
+  isHistoryLimit,
   isThemerBreakpointList,
   isThemerMobileBreakpoint,
   isThemerSidebarSide,
@@ -250,6 +252,21 @@ export function restorePreferences(
       defaults.reopenOnLoad
     ),
     lastOpen: restored(entry.lastOpen, isBoolean, defaults.lastOpen),
+    themeTransitions: restored(
+      entry.themeTransitions,
+      isBoolean,
+      defaults.themeTransitions
+    ),
+    historyLimit: restored(
+      entry.historyLimit,
+      isHistoryLimit,
+      defaults.historyLimit
+    ),
+    historyDebounceMs: restored(
+      entry.historyDebounceMs,
+      isHistoryDebounceMs,
+      defaults.historyDebounceMs
+    ),
     themeOverrideEnabled: restored(
       entry.themeOverrideEnabled,
       isBoolean,

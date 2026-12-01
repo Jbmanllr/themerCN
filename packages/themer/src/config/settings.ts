@@ -3,6 +3,8 @@
 // never bundle settings metadata, UI icons, or lookup tables.
 
 import type {
+  HistoryDebounceMs,
+  HistoryLimit,
   ThemerBreakpoint,
   ThemerLayout,
   ThemerMobileBreakpoint,
@@ -11,6 +13,8 @@ import type {
   ThemerTriggerCorner,
 } from "../types"
 import {
+  HISTORY_DEBOUNCE_OPTIONS,
+  HISTORY_LIMITS,
   THEMER_BREAKPOINTS,
   THEMER_MOBILE_BREAKPOINTS,
   THEMER_SIDEBAR_SIDES,
@@ -335,4 +339,35 @@ export function resolveToolbarPosition(
   if (isThemerToolbarPosition(userChoice)) return userChoice
   if (isThemerToolbarPosition(hostDefault)) return hostDefault
   return DEFAULT_TOOLBAR_POSITION
+}
+
+export const DEFAULT_HISTORY_LIMIT: HistoryLimit = 30
+export const DEFAULT_HISTORY_DEBOUNCE_MS: HistoryDebounceMs = 500
+
+export const HISTORY_LIMIT_LABELS: Record<string, string> = Object.fromEntries(
+  HISTORY_LIMITS.map((limit) => [String(limit), `${limit} entries`])
+)
+
+export const HISTORY_DEBOUNCE_LABELS: Record<string, string> =
+  Object.fromEntries(
+    HISTORY_DEBOUNCE_OPTIONS.map((ms) => [
+      String(ms),
+      ms === 0 ? "0 ms (every edit)" : `${ms} ms`,
+    ])
+  )
+
+export function isHistoryLimit(value: unknown): value is HistoryLimit {
+  return (
+    typeof value === "number" &&
+    (HISTORY_LIMITS as readonly number[]).includes(value)
+  )
+}
+
+export function isHistoryDebounceMs(
+  value: unknown
+): value is HistoryDebounceMs {
+  return (
+    typeof value === "number" &&
+    (HISTORY_DEBOUNCE_OPTIONS as readonly number[]).includes(value)
+  )
 }

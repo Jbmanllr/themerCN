@@ -705,3 +705,96 @@ describe("Mobile drawer modal mode and reopen-on-reload (#193)", () => {
     expect(useThemerUIStore.getState().isOpen).toBe(false)
   })
 })
+
+describe("Contrast warning badge, theme transitions, and undo tuning (#194)", () => {
+  it("shows a debounced failing contrast count badge on Contrast checker and hides it when showContrastWarnings is off", async () => {
+    vi.useFakeTimers()
+    try {
+      await mount({ layout: "overlay" })
+      await open()
+
+      // Default preset has 0 Fail pairs.
+      await act(async () => {
+        vi.advanceTimersByTime(300)
+      })
+      expect(query('[data-testid="themer-contrast-warning-badge"]')).toBeNull()
+
+      // Create a failing contrast pair (white text on white background for primary).
+      await act(async () => {
+        useEditorStore.getState().updateModeStyle("primary", "#ffffff")
+        useEditorStore
+          .getState()
+          .updateModeStyle("primary-foreground", "#ffffff")
+      })
+
+      // Not computed synchronously — appears after debounce window.
+      await act(async () => {
+        vi.advanceTimersByTime(300)
+      })
+      const badge = query('[data-testid="themer-contrast-warning-badge"]')
+      expect(badge).not.toBeNull()
+      expect(Number(badge?.textContent?.trim())).toBeGreaterThanOrEqual(1)
+
+      // Turn showContrastWarnings off via Settings -> badge hides immediately.
+      await click(query('[data-testid="themer-settings-trigger"]'))
+      await click(findTab("Editor & Export"))
+      await click(
+        query('[data-testid="themer-settings-contrast-warnings-switch"]')
+      )
+      expect(usePreferencesStore.getState().showContrastWarnings).toBe(false)
+      expect(query('[data-testid="themer-contrast-warning-badge"]')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("suppresses document.startViewTransition when themeTransitions is toggled off in Settings", async () => {
+    const startViewTransition = vi.fn((cb: () => void) => {
+      cb()
+      return { finished: Promise.resolve() }
+    })
+    const doc = document as unknown as {
+      startViewTransition?: typeof startViewTransition
+    }
+    const previous = doc.startViewTransition
+    doc.startViewTransition = startViewTransition
+
+    try {
+      await mount({ layout: "overlay" })
+      await open()
+
+      // Enabled by default -> calls startViewTransition.
+      await click(query('[data-testid="themer-mode-toggle"]'))
+      expect(startViewTransition).toHaveBeenCalledTimes(1)
+
+      // Turn themeTransitions off in Settings -> commits synchronously without startViewTransition.
+      await click(query('[data-testid="themer-settings-trigger"]'))
+      await click(findTab("Editor & Export"))
+      await click(
+        query('[data-testid="themer-settings-theme-transitions-switch"]')
+      )
+      expect(usePreferencesStore.getState().themeTransitions).toBe(false)
+
+      await click(query('[data-testid="themer-mode-toggle"]'))
+      expect(startViewTransition).toHaveBeenCalledTimes(1)
+      expect(document.documentElement.classList.contains("dark")).toBe(false)
+    } finally {
+      doc.startViewTransition = previous
+    }
+  })
+
+  it("exposes historyLimit and historyDebounceMs in Settings -> Editor & Export", async () => {
+    await mount({ layout: "overlay" })
+    await open()
+    await click(query('[data-testid="themer-settings-trigger"]'))
+    await click(findTab("Editor & Export"))
+
+    await click(query('[data-testid="themer-settings-history-limit-select"]'))
+    await click(query('[data-testid="themer-settings-history-limit-10"]'))
+    expect(usePreferencesStore.getState().historyLimit).toBe(10)
+
+    await click(query('[data-testid="themer-settings-history-debounce-select"]'))
+    await click(query('[data-testid="themer-settings-history-debounce-0"]'))
+    expect(usePreferencesStore.getState().historyDebounceMs).toBe(0)
+  })
+})

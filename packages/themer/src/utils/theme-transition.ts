@@ -101,10 +101,12 @@ export function transitionOriginPercent(
 export function runThemeTransition(
   update: () => void,
   origin?: TransitionOrigin,
-  environment: ThemeTransitionEnvironment | null = browserEnvironment()
+  environment: ThemeTransitionEnvironment | null = browserEnvironment(),
+  animate = true
 ): boolean {
   const startViewTransition = environment?.document.startViewTransition
   if (
+    !animate ||
     !environment ||
     typeof startViewTransition !== "function" ||
     environment.window.matchMedia(REDUCED_MOTION_QUERY).matches

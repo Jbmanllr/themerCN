@@ -40,6 +40,8 @@ export type {
   ThemerTriggerCorner,
   ThemerSidebarSide,
   ThemerToolbarPosition,
+  HistoryLimit,
+  HistoryDebounceMs,
 } from "./editor"
 
 import type { ComponentType, ReactNode } from "react"

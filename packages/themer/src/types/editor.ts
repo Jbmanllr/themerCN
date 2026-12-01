@@ -103,6 +103,18 @@ export const THEMER_TOOLBAR_POSITIONS = ["top", "bottom"] as const
 /** Viewport edge where the Toolbar layout anchors (`ThemerProps.toolbarPosition`). */
 export type ThemerToolbarPosition = (typeof THEMER_TOOLBAR_POSITIONS)[number]
 
+/** Allowed maximum undo history entry counts. */
+export const HISTORY_LIMITS = [10, 30, 50, 100, 200] as const
+
+export type HistoryLimit = (typeof HISTORY_LIMITS)[number]
+
+/** Allowed undo batching windows in milliseconds (`0` disables batching). */
+export const HISTORY_DEBOUNCE_OPTIONS = [
+  0, 250, 500, 1000, 1500, 2000,
+] as const
+
+export type HistoryDebounceMs = (typeof HISTORY_DEBOUNCE_OPTIONS)[number]
+
 /**
  * The package managers the Code dialog writes commands for, in menu order:
  * the one list its union, the menu and the stored preference's check share.
@@ -350,6 +362,15 @@ export interface PreferencesState {
    */
   lastOpen: boolean
   /**
+   * Whether switching light/dark uses the circular View Transition reveal
+   * (respecting OS reduced-motion when on).
+   */
+  themeTransitions: boolean
+  /** Maximum in-memory undo history entries kept by the editor store. */
+  historyLimit: HistoryLimit
+  /** Undo batching window in milliseconds (`0` records every edit separately). */
+  historyDebounceMs: HistoryDebounceMs
+  /**
    * Whether the editor theme overrides the host application's production
    * theme. Off: nothing is applied to the page, and utils/theme-script.ts
    * skips its pre-hydration apply.
@@ -386,6 +407,9 @@ export interface PreferencesActions {
   setMobileDrawerModal: (modal: boolean) => void
   setReopenOnLoad: (enabled: boolean, currentlyOpen?: boolean) => void
   setLastOpen: (open: boolean) => void
+  setThemeTransitions: (enabled: boolean) => void
+  setHistoryLimit: (limit: HistoryLimit) => void
+  setHistoryDebounceMs: (ms: HistoryDebounceMs) => void
   setThemeOverrideEnabled: (enabled: boolean) => void
   setColorSelectorTab: (tab: PreferencesState["colorSelectorTab"]) => void
   setSectionOpen: (id: string, open: boolean) => void

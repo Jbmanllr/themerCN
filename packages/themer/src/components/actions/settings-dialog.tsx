@@ -42,12 +42,16 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 import { useShallow } from "zustand/react/shallow"
 import {
+  HISTORY_DEBOUNCE_LABELS,
+  HISTORY_LIMIT_LABELS,
   MOBILE_BREAKPOINT_LABELS,
   MOBILE_BREAKPOINT_OPTIONS,
   SETTINGS_TABS,
   THEMER_BREAKPOINT_META,
   TRIGGER_BREAKPOINT_PRESETS,
   TRIGGER_CORNER_META,
+  isHistoryDebounceMs,
+  isHistoryLimit,
   isSettingsTabId,
   isSidebarBreakpointClamped,
   isThemerMobileBreakpoint,
@@ -71,7 +75,11 @@ import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
 import type { ThemerBreakpoint, ThemerLayout } from "../../types"
-import { PACKAGE_MANAGERS } from "../../types/editor"
+import {
+  HISTORY_DEBOUNCE_OPTIONS,
+  HISTORY_LIMITS,
+  PACKAGE_MANAGERS,
+} from "../../types/editor"
 import { TAILWIND_VERSIONS } from "../../types/theme"
 
 interface SettingsDialogProps {
@@ -604,9 +612,17 @@ function EditorExportTab() {
     colorFormat,
     packageManager,
     sidebarColorSync,
+    showContrastWarnings,
+    themeTransitions,
+    historyLimit,
+    historyDebounceMs,
     setTailwindVersion,
     setColorFormat,
     setPackageManager,
+    setShowContrastWarnings,
+    setThemeTransitions,
+    setHistoryLimit,
+    setHistoryDebounceMs,
     getAvailableColorFormats,
   } = usePreferencesStore(
     useShallow((state) => ({
@@ -614,9 +630,17 @@ function EditorExportTab() {
       colorFormat: state.colorFormat,
       packageManager: state.packageManager,
       sidebarColorSync: state.sidebarColorSync,
+      showContrastWarnings: state.showContrastWarnings,
+      themeTransitions: state.themeTransitions,
+      historyLimit: state.historyLimit,
+      historyDebounceMs: state.historyDebounceMs,
       setTailwindVersion: state.setTailwindVersion,
       setColorFormat: state.setColorFormat,
       setPackageManager: state.setPackageManager,
+      setShowContrastWarnings: state.setShowContrastWarnings,
+      setThemeTransitions: state.setThemeTransitions,
+      setHistoryLimit: state.setHistoryLimit,
+      setHistoryDebounceMs: state.setHistoryDebounceMs,
       getAvailableColorFormats: state.getAvailableColorFormats,
     }))
   )
@@ -725,6 +749,102 @@ function EditorExportTab() {
           onCheckedChange={setSidebarColorSync}
           data-testid="themer-settings-sidebar-sync-switch"
         />
+      </SettingsRow>
+
+      <SettingsRow
+        title="Show contrast warnings"
+        description="Display a badge on Contrast checker with the count of failing WCAG pairs."
+        htmlFor="themer-settings-contrast-warnings"
+      >
+        <Switch
+          id="themer-settings-contrast-warnings"
+          checked={showContrastWarnings}
+          onCheckedChange={setShowContrastWarnings}
+          data-testid="themer-settings-contrast-warnings-switch"
+        />
+      </SettingsRow>
+
+      <SettingsRow
+        title="Light/dark reveal transition"
+        description="Animate light/dark mode switches with a circular View Transition reveal."
+        htmlFor="themer-settings-theme-transitions"
+      >
+        <Switch
+          id="themer-settings-theme-transitions"
+          checked={themeTransitions}
+          onCheckedChange={setThemeTransitions}
+          data-testid="themer-settings-theme-transitions-switch"
+        />
+      </SettingsRow>
+
+      <SettingsRow
+        title="Undo history limit"
+        description="Maximum number of undo entries kept in memory."
+        htmlFor="themer-settings-history-limit"
+      >
+        <Select
+          items={HISTORY_LIMIT_LABELS}
+          value={String(historyLimit)}
+          onValueChange={(value) => {
+            const num = Number(value)
+            if (isHistoryLimit(num)) setHistoryLimit(num)
+          }}
+        >
+          <SelectTrigger
+            id="themer-settings-history-limit"
+            size="sm"
+            className="min-w-36"
+            data-testid="themer-settings-history-limit-select"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {HISTORY_LIMITS.map((limit) => (
+              <SelectItem
+                key={limit}
+                value={String(limit)}
+                data-testid={`themer-settings-history-limit-${limit}`}
+              >
+                {HISTORY_LIMIT_LABELS[String(limit)]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </SettingsRow>
+
+      <SettingsRow
+        title="Undo batching window"
+        description="Merge rapid edits within this window into one undo entry (0 ms records every edit)."
+        htmlFor="themer-settings-history-debounce"
+      >
+        <Select
+          items={HISTORY_DEBOUNCE_LABELS}
+          value={String(historyDebounceMs)}
+          onValueChange={(value) => {
+            const num = Number(value)
+            if (isHistoryDebounceMs(num)) setHistoryDebounceMs(num)
+          }}
+        >
+          <SelectTrigger
+            id="themer-settings-history-debounce"
+            size="sm"
+            className="min-w-40"
+            data-testid="themer-settings-history-debounce-select"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {HISTORY_DEBOUNCE_OPTIONS.map((ms) => (
+              <SelectItem
+                key={ms}
+                value={String(ms)}
+                data-testid={`themer-settings-history-debounce-${ms}`}
+              >
+                {HISTORY_DEBOUNCE_LABELS[String(ms)]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </SettingsRow>
     </div>
   )

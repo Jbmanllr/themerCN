@@ -73,12 +73,7 @@ import {
   hasPreset,
   resolvePresetStyles,
 } from "../config/presets"
-import {
-  MAX_HISTORY_COUNT,
-  HISTORY_DEBOUNCE_MS,
-  EDITOR_STATE_VERSION,
-  getStorageKeys,
-} from "../config/constants"
+import { EDITOR_STATE_VERSION, getStorageKeys } from "../config/constants"
 import { getExtraColorKeys } from "../config/extra-colors"
 import { isDeepEqual } from "../utils/deep-equal"
 import { adjustThemeStyles, isIdentityHslAdjustment } from "../utils/hsl-adjust"
@@ -159,14 +154,15 @@ function copyStyles(styles: ThemeStyles): ThemeStyles {
 
 /**
  * Append `state`, the theme as it was BEFORE the change being recorded, and
- * drop the oldest entry beyond MAX_HISTORY_COUNT.
+ * drop the oldest entries beyond the configured `historyLimit`.
  */
 function pushHistory(
   history: HistoryEntry[],
   state: ThemeEditorState
 ): HistoryEntry[] {
+  const limit = usePreferencesStore.getState().historyLimit
   const next = [...history, { state, timestamp: Date.now() }]
-  return next.length > MAX_HISTORY_COUNT ? next.slice(1) : next
+  return next.length > limit ? next.slice(-limit) : next
 }
 
 /**
@@ -296,10 +292,12 @@ export const useEditorStore = create<EditorStore>()(
           currentHistory.length > 0
             ? currentHistory[currentHistory.length - 1]
             : null
+        const debounceMs = usePreferencesStore.getState().historyDebounceMs
 
         if (
+          debounceMs === 0 ||
           !lastHistoryEntry ||
-          currentTime - lastHistoryEntry.timestamp >= HISTORY_DEBOUNCE_MS
+          currentTime - lastHistoryEntry.timestamp >= debounceMs
         ) {
           currentHistory = pushHistory(currentHistory, oldThemeState)
         }
@@ -581,3 +579,12 @@ export function mergeEditorState(
     restoredFromStorage: true,
   }
 }
+
+// Immediately trim in-memory undo history whenever historyLimit is lowered.
+usePreferencesStore.subscribe((state, prev) => {
+  if (state.historyLimit >= prev.historyLimit) return
+  const { history } = useEditorStore.getState()
+  if (history.length > state.historyLimit) {
+    useEditorStore.setState({ history: history.slice(-state.historyLimit) })
+  }
+})

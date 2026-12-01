@@ -12,6 +12,7 @@
 // its new mode; a declined one changes nothing.
 
 import { useCallback } from "react"
+import { usePreferencesStore } from "../stores/preferences-store"
 import { useColorMode } from "./use-color-mode"
 import {
   runThemeTransition,
@@ -49,7 +50,8 @@ export function useToggleMode(): (origin?: ToggleModeOrigin) => void {
   return useCallback(
     (origin?: ToggleModeOrigin) => {
       const newMode: ThemeMode = mode === "light" ? "dark" : "light"
-      runThemeTransition(() => setMode(newMode), toOrigin(origin))
+      const animate = usePreferencesStore.getState().themeTransitions
+      runThemeTransition(() => setMode(newMode), toOrigin(origin), undefined, animate)
     },
     [mode, setMode]
   )

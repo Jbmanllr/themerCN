@@ -33,6 +33,7 @@ import {
   Upload,
   type LucideIcon,
 } from "lucide-react"
+import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   DropdownMenu,
@@ -44,6 +45,7 @@ import {
   DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu"
 import { SHORTCUTS } from "../../config/constants"
+import { useContrastWarningCount } from "../../hooks/use-contrast-warning-count"
 import { useIsOnPreset } from "../../hooks/use-editor-selectors"
 import { selectCanRedo, selectCanUndo } from "../../selectors/editor-selectors"
 import { useEditorStore } from "../../stores/editor-store"
@@ -61,6 +63,8 @@ export interface ThemerAction {
   /** Shortcut string ("ctrl+z") shown in the tooltip. */
   shortcut?: string
   testId?: string
+  /** Subtle numeric warning badge (e.g., failing WCAG contrast count). */
+  badge?: number
 }
 
 export type ThemerActionId =
@@ -87,6 +91,7 @@ export function useThemerActions() {
     (state) => state.setThemeOverrideEnabled
   )
   const openDialog = useThemerUIStore((state) => state.openDialog)
+  const contrastWarningCount = useContrastWarningCount()
 
   const actions: Record<ThemerActionId, ThemerAction> = {
     undo: {
@@ -119,6 +124,7 @@ export function useThemerActions() {
     contrast: {
       label: "Contrast checker",
       icon: Eye,
+      badge: contrastWarningCount > 0 ? contrastWarningCount : undefined,
       onSelect: () => openDialog("contrast"),
     },
     settings: {
@@ -152,8 +158,18 @@ export function ThemerActionButton({ action }: { action: ThemerAction }) {
       data-testid={action.testId}
       onClick={action.onSelect}
       disabled={action.disabled}
+      className={action.badge ? "relative" : undefined}
     >
       <action.icon />
+      {action.badge ? (
+        <span
+          aria-hidden="true"
+          data-testid="themer-contrast-warning-badge"
+          className="pointer-events-none absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold text-destructive-foreground"
+        >
+          {action.badge}
+        </span>
+      ) : null}
     </ActionButton>
   )
 }
@@ -243,6 +259,15 @@ function ThemerActionMenuItem({ action }: { action: ThemerAction }) {
     >
       <action.icon />
       {action.label}
+      {action.badge ? (
+        <Badge
+          variant="destructive"
+          data-testid="themer-contrast-warning-badge"
+          className="ms-auto h-4 min-w-4 px-1 text-[10px] leading-none"
+        >
+          {action.badge}
+        </Badge>
+      ) : null}
     </DropdownMenuItem>
   )
 }

@@ -26,7 +26,11 @@ import { persist } from "zustand/middleware"
 import type { ColorFormat, PreferencesStore, TailwindVersion } from "../types"
 import { COLOR_FORMATS } from "../types/theme"
 import { PREFERENCES_VERSION, getStorageKeys } from "../config/constants"
-import { normalizeTriggerBreakpoints } from "../config/settings"
+import {
+  DEFAULT_HISTORY_DEBOUNCE_MS,
+  DEFAULT_HISTORY_LIMIT,
+  normalizeTriggerBreakpoints,
+} from "../config/settings"
 import { dropOtherVersion, guardedLocalStorage } from "./persist-options"
 import { restorePreferences } from "./persisted-state"
 
@@ -67,6 +71,9 @@ export const usePreferencesStore = create<PreferencesStore>()(
       mobileDrawerModal: false,
       reopenOnLoad: false,
       lastOpen: false,
+      themeTransitions: true,
+      historyLimit: DEFAULT_HISTORY_LIMIT,
+      historyDebounceMs: DEFAULT_HISTORY_DEBOUNCE_MS,
       themeOverrideEnabled: true,
       sidebarColorSync: false,
       colorSelectorTab: "list",
@@ -103,6 +110,9 @@ export const usePreferencesStore = create<PreferencesStore>()(
             : { reopenOnLoad }
         ),
       setLastOpen: (lastOpen) => set({ lastOpen }),
+      setThemeTransitions: (themeTransitions) => set({ themeTransitions }),
+      setHistoryLimit: (historyLimit) => set({ historyLimit }),
+      setHistoryDebounceMs: (historyDebounceMs) => set({ historyDebounceMs }),
       setThemeOverrideEnabled: (enabled) =>
         set({ themeOverrideEnabled: enabled }),
       setColorSelectorTab: (tab) => set({ colorSelectorTab: tab }),

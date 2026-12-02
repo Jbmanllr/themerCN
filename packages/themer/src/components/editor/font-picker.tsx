@@ -7,11 +7,11 @@
 // bundled list searched in the browser (useFontSearch).
 //
 // Contract:
-// - A pick loads the family first (acquireGoogleFont + waitForFont, up to 3 s)
-//   and only then calls `onChange`, also when the wait timed out; the popover
-//   stays open meanwhile. Only the latest pick may commit (`selectionRef`): a
-//   superseded load gives its stylesheet hold back and leaves the state to the
-//   newer pick.
+// - A pick loads the family first through `createFontSelectionController`
+//   (acquireGoogleFont + waitForFont, up to 3 s) and only then calls
+//   `onChange`, also when the wait timed out; the popover stays open
+//   meanwhile. Only the latest pick may commit: a superseded load gives its
+//   stylesheet hold back and leaves the state to the newer pick.
 // - After a commit the picker releases its stylesheet hold at once: the
 //   Theme's font slot (the Host page's Theme apply) takes its reference in
 //   the same store commit, so the link stays continuously.

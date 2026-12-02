@@ -85,20 +85,17 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
     close: () => {
       stopPendingFocus()
       const wasFullscreen = get().fullscreenPreview
-      const applyClose = () =>
-        set({
-          isOpen: false,
-          inspectorLayout: null,
-          fullscreenPreview: false,
-          dialog: null,
-          colorSearch: "",
-          highlightTarget: null,
-          focusRequest: null,
-        })
+      set({
+        isOpen: false,
+        inspectorLayout: null,
+        fullscreenPreview: false,
+        dialog: null,
+        colorSearch: "",
+        highlightTarget: null,
+        focusRequest: null,
+      })
       if (wasFullscreen) {
-        void exitFullscreen(() => applyClose())
-      } else {
-        applyClose()
+        void exitFullscreen(setFullscreen)
       }
       const prefs = usePreferencesStore.getState()
       if (prefs.reopenOnLoad && prefs.lastOpen) {
@@ -150,17 +147,14 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
         colorSearch && !colorMatchesSearch(token, colorSearch)
           ? ""
           : colorSearch
-      const applyFocus = () =>
-        set({
-          activePanel: "colors",
-          fullscreenPreview: false,
-          focusRequest: token,
-          colorSearch: nextSearch,
-        })
+      set({
+        activePanel: "colors",
+        fullscreenPreview: false,
+        focusRequest: token,
+        colorSearch: nextSearch,
+      })
       if (fullscreenPreview) {
-        void exitFullscreen(() => applyFocus())
-      } else {
-        applyFocus()
+        void exitFullscreen(setFullscreen)
       }
     },
     completeColorFocus: (token) =>

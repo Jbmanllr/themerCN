@@ -403,12 +403,12 @@ export async function waitForFont(
   }
 }
 
-export type FontSelectionTarget = {
+type FontSelectionTarget = {
   family: string
   variants: readonly string[]
 }
 
-export type FontSelectionResult =
+type FontSelectionResult =
   { status: "committed"; loaded: boolean } | { status: "superseded" }
 
 export type FontSelectionController = {

@@ -16,9 +16,9 @@ import { usePreferencesStore } from "../stores/preferences-store"
 import { resolveToggleShortcut } from "../utils/shortcuts"
 import { useThemerContext } from "./use-themer-context"
 
-export type ResolvedSettingKey = HostSettingKey | ExternalPreferenceKey
+type ResolvedSettingKey = HostSettingKey | ExternalPreferenceKey
 
-export type ResolvedSettingValue<K extends ResolvedSettingKey> =
+type ResolvedSettingValue<K extends ResolvedSettingKey> =
   K extends HostSettingKey ? HostSettingValue<K> : string
 
 /**

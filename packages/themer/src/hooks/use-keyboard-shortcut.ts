@@ -19,7 +19,7 @@ import {
   type ParsedShortcut,
 } from "../utils/shortcuts"
 
-export type ThemerShortcutRole = keyof typeof SHORTCUTS
+type ThemerShortcutRole = keyof typeof SHORTCUTS
 
 type KeyboardShortcutOptions =
   | {

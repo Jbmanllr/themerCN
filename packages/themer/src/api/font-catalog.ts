@@ -63,12 +63,12 @@ export type FontCatalogFetch = (
   init?: FontFetchOptions
 ) => Promise<Response>
 
-export type FontCatalogOptions = {
+type FontCatalogOptions = {
   fetch?: FontCatalogFetch
   now?: () => number
 }
 
-export type FontCatalog = {
+type FontCatalog = {
   response: (
     url: URL,
     googleFontsApiKey: string | undefined

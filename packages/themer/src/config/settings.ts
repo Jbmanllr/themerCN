@@ -46,9 +46,10 @@ export function isOneOf<const T extends readonly (string | number)[]>(
 const isBoolean = (value: unknown): value is boolean =>
   typeof value === "boolean"
 
-const isString = (value: unknown): value is string => typeof value === "string"
+export const isString = (value: unknown): value is string =>
+  typeof value === "string"
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
 const isSectionStates = (value: unknown): value is Record<string, boolean> =>

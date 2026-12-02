@@ -41,8 +41,8 @@ export const SIDEBAR_WIDTHS = {
 } as const
 
 /**
- * The editor's shortcuts, defined once. Bindings read them parsed, as
- * `themerShortcuts` (hooks/use-keyboard-shortcut.ts); tooltips format these
+ * The editor's shortcuts, defined once. Role bindings parse them inside
+ * `useKeyboardShortcut` (hooks/use-keyboard-shortcut.ts); tooltips format these
  * strings. `toggle` is the default of ThemerConfig.shortcut. It must stay out
  * of the browsers' reserved set (Cmd/Ctrl+Shift+T reopens a closed tab, +N
  * and +W open and close windows, +Q quits, +Tab switches tabs) and use no

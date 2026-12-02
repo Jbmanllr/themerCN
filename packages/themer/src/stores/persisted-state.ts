@@ -36,6 +36,8 @@ import type {
 } from "zustand/middleware"
 import { shallow } from "zustand/shallow"
 import {
+  isRecord,
+  isString,
   PREFERENCE_KEYS,
   PREFERENCE_SCHEMA,
   type ExternalPreferenceKey,
@@ -200,7 +202,7 @@ function guardedLocalStorage<
   }
 }
 
-export interface ThemerPersistConfig<StoreState, PersistedState = StoreState> {
+interface ThemerPersistConfig<StoreState, PersistedState = StoreState> {
   name: string
   version: number
   merge: (persistedState: unknown) => StoreState
@@ -302,12 +304,6 @@ function fromPersisted({
       presetBaseline === undefined ? baselineOf(themeState) : presetBaseline,
   }
 }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-const isString = (value: unknown): value is string => typeof value === "string"
 
 /**
  * An object whose every value is a string: JSON drops an unset style, so

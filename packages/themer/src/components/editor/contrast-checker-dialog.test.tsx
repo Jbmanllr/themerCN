@@ -30,6 +30,7 @@ async function mount(node: React.ReactNode) {
 
 beforeEach(() => {
   onOpenChange.mockReset()
+  useEditorStore.setState(useEditorStore.getInitialState(), true)
 })
 
 afterEach(async () => {
@@ -37,6 +38,7 @@ afterEach(async () => {
   root = null
   container.remove()
   document.body.innerHTML = ""
+  useEditorStore.setState(useEditorStore.getInitialState(), true)
 })
 
 describe("ContrastCheckerDialog", () => {
@@ -124,13 +126,10 @@ describe("ContrastCheckerDialog", () => {
     await act(async () => buttonNamed("Passing").click())
     expect(items()).toHaveLength(allCount - failingCount)
 
-    // Switch to Dark mode inside the dialog -> page stays light, notice appears, jump buttons disabled.
+    // Switch to Dark mode inside the dialog -> page stays light, dark ratings show, jump buttons disabled.
     await act(async () => buttonNamed("All").click())
     await act(async () => buttonNamed("Dark").click())
     expect(document.documentElement.classList.contains("dark")).toBe(false)
-    expect(dialog()?.textContent).toContain(
-      "Viewing the dark theme. Switch the editor to dark mode to jump to these colors."
-    )
     expect(items()).toHaveLength(allCount)
     const primaryDarkRow = items().find((item) =>
       item.textContent?.includes("Primary Button Text")

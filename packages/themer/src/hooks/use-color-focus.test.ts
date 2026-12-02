@@ -67,31 +67,8 @@ describe("focusColor", () => {
     usePreferencesStore.setState({ sidebarCollapsed: true, sectionStates: {} })
   })
 
-  const originalFullscreenElement = Object.getOwnPropertyDescriptor(
-    document,
-    "fullscreenElement"
-  )
-  const originalExitFullscreen = Object.getOwnPropertyDescriptor(
-    document,
-    "exitFullscreen"
-  )
-
   afterEach(async () => {
     while (cleanups.length) await cleanups.pop()?.()
-    if (originalFullscreenElement) {
-      Object.defineProperty(
-        document,
-        "fullscreenElement",
-        originalFullscreenElement
-      )
-    } else {
-      Reflect.deleteProperty(document, "fullscreenElement")
-    }
-    if (originalExitFullscreen) {
-      Object.defineProperty(document, "exitFullscreen", originalExitFullscreen)
-    } else {
-      Reflect.deleteProperty(document, "exitFullscreen")
-    }
     vi.restoreAllMocks()
   })
 

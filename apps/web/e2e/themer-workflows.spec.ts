@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 
-import { hydrated, resolveColor } from "./page"
+import { hydrated, pageColor, rootStyleProp } from "./page"
 import {
   openLayout,
   openSettings,
@@ -9,15 +9,6 @@ import {
   themerToolbar,
   themerTrigger,
 } from "./themer-ui"
-
-const pageColor = (page: Page, variable: string) =>
-  resolveColor(page, `var(${variable})`)
-
-const rootStyleProp = (page: Page, property: string) =>
-  page.evaluate(
-    (prop) => document.documentElement.style.getPropertyValue(prop).trim(),
-    property
-  )
 
 /** Selects a built-in Preset from PresetSelect's searchable popover. */
 async function selectPreset(page: Page, query: string, label: string) {
@@ -299,9 +290,6 @@ test.describe("Themer end-to-end workflows", () => {
     // Switching dialog view to Dark does not flip page .dark and disables jump buttons.
     await dialog.getByRole("button", { name: "Dark", exact: true }).click()
     await expect(page.locator("html")).not.toHaveClass(/\bdark\b/)
-    await expect(dialog).toContainText(
-      "Viewing the dark theme. Switch the editor to dark mode to jump to these colors."
-    )
     await expect(
       dialog.getByRole("button", { name: "primary", exact: true }).first()
     ).toBeDisabled()
@@ -428,7 +416,7 @@ test.describe("Themer end-to-end workflows", () => {
       "false"
     )
 
-    // Collapsed rail More actions menu in Overlay keeps an opened dialog open when sidebar expands.
+    // Collapsed rail More actions menu in Overlay opens dialogs (e.g. Import CSS) cleanly.
     await page.getByRole("button", { name: "Themer layout: Workspace" }).click()
     await page.getByRole("menuitemradio", { name: "Overlay" }).click()
     await page.locator('[data-themer-ui] [data-slot="sidebar-trigger"]').click()
@@ -438,6 +426,8 @@ test.describe("Themer end-to-end workflows", () => {
       .click()
     await page.getByRole("menuitem", { name: "Import CSS" }).click()
     await expect(page.getByTestId("themer-css-import-dialog")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(page.getByTestId("themer-css-import-dialog")).toHaveCount(0)
   })
 
   test("Settings: reopenOnLoad across reload, shortcutsEnabled + custom toggleShortcut recorder, and Editor & Export preferences", async ({

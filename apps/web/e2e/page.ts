@@ -45,3 +45,14 @@ export function resolveColor(page: Page, color: string, selector?: string) {
     [color, selector ?? null] as const
   )
 }
+
+/** Resolves a CSS custom property on `document.body` to sRGB `rgb(r, g, b)`. */
+export const pageColor = (page: Page, variable: string) =>
+  resolveColor(page, `var(${variable})`)
+
+/** Reads an inline style property value written on `<html>`. */
+export const rootStyleProp = (page: Page, property: string) =>
+  page.evaluate(
+    (prop) => document.documentElement.style.getPropertyValue(prop).trim(),
+    property
+  )

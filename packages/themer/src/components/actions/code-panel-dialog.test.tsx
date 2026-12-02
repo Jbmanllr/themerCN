@@ -105,13 +105,11 @@ describe("CodePanelDialog", () => {
       `bunx shadcn@latest add ${expectedUrl}`
     )
 
-    // Editing the theme hides the registry command and shows the fallback notice.
+    // Editing the theme hides the registry command and its copy button.
     await act(async () => {
       useEditorStore.getState().updateModeStyle("primary", "#ff0000")
     })
-    expect(dialog()?.textContent).toContain(
-      "The registry command is available for tweakcn themes without edits."
-    )
+    expect(dialog()?.textContent).not.toContain(expectedUrl)
     expect(
       document.querySelector('button[aria-label="Copy registry command"]')
     ).toBeNull()

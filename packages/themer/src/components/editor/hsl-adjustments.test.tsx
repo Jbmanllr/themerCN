@@ -30,6 +30,28 @@ const showMore = () =>
     button.textContent?.includes("presets")
   )!
 
+function numericInput(label: string): HTMLInputElement {
+  const labelEl = [...container.querySelectorAll("label")].find(
+    (el) => el.textContent?.trim() === label
+  )
+  const input = labelEl ? document.getElementById(labelEl.htmlFor) : null
+  if (!(input instanceof HTMLInputElement)) {
+    throw new Error(`missing numeric input for "${label}"`)
+  }
+  return input
+}
+
+async function setNumeric(label: string, value: string) {
+  const input = numericInput(label)
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )?.set?.call(input, value)
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+}
+
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
   useEditorStore.setState({
@@ -113,20 +135,6 @@ describe("HSLAdjustments presets", () => {
   })
 
   it("updates hue, saturation, and lightness through their numeric inputs and cancels pending debounces on unmount", async () => {
-    const setNumeric = async (label: string, value: string) => {
-      const labelEl = [...container.querySelectorAll("label")].find(
-        (el) => el.textContent?.trim() === label
-      )!
-      const input = document.getElementById(labelEl.htmlFor) as HTMLInputElement
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(
-          HTMLInputElement.prototype,
-          "value"
-        )?.set?.call(input, value)
-        input.dispatchEvent(new Event("input", { bubbles: true }))
-      })
-    }
-
     await setNumeric("Hue Shift", "45")
     await act(async () => vi.advanceTimersByTime(10))
     expect(useEditorStore.getState().themeState.hslAdjustments?.hueShift).toBe(
@@ -155,22 +163,8 @@ describe("HSLAdjustments presets", () => {
     )
   })
 
-  it("merges rapid edits across different sliders within the debounce window without dropping earlier fields", async () => {
-    const setNumeric = async (label: string, value: string) => {
-      const labelEl = [...container.querySelectorAll("label")].find(
-        (el) => el.textContent?.trim() === label
-      )!
-      const input = document.getElementById(labelEl.htmlFor) as HTMLInputElement
-      await act(async () => {
-        Object.getOwnPropertyDescriptor(
-          HTMLInputElement.prototype,
-          "value"
-        )?.set?.call(input, value)
-        input.dispatchEvent(new Event("input", { bubbles: true }))
-      })
-    }
-
-    // Start from Grayscale (saturationScale: 0), then rapidly change both saturation and hue within 10ms.
+  it("merges rapid edits across different sliders and blur within the debounce window, and cancels on external Theme changes", async () => {
+    // Start from Grayscale (saturationScale: 0), then rapidly edit saturation, blur, and edit hue within 10ms.
     await act(async () => preset("Grayscale").click())
     await act(async () => vi.advanceTimersByTime(10))
     expect(
@@ -178,6 +172,11 @@ describe("HSLAdjustments presets", () => {
     ).toBe(0)
 
     await setNumeric("Saturation Multiplier", "1")
+    await act(async () => {
+      numericInput("Saturation Multiplier").dispatchEvent(
+        new FocusEvent("focusout", { bubbles: true })
+      )
+    })
     await setNumeric("Hue Shift", "120")
     await act(async () => vi.advanceTimersByTime(10))
 
@@ -186,5 +185,19 @@ describe("HSLAdjustments presets", () => {
       saturationScale: 1,
       lightnessScale: 1,
     })
+
+    // An external Theme change (Reset to preset) within the 10ms debounce cancels the pending commit and resets displayed inputs.
+    await setNumeric("Hue Shift", "-60")
+    expect(numericInput("Hue Shift").value).toBe("-60")
+    await act(async () => {
+      useEditorStore.getState().resetToCurrentPreset()
+    })
+    await act(async () => vi.advanceTimersByTime(20))
+    expect(useEditorStore.getState().themeState.hslAdjustments).toEqual({
+      hueShift: 0,
+      saturationScale: 1,
+      lightnessScale: 1,
+    })
+    expect(numericInput("Hue Shift").value).toBe("0")
   })
 })

@@ -1,16 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 
-import { hydrated, resolveColor } from "./page"
+import { hydrated, pageColor, resolveColor, rootStyleProp } from "./page"
 import { openToolbarPanel, selectToolbarPanel } from "./themer-ui"
-
-const rootStyleProp = (page: Page, property: string) =>
-  page.evaluate(
-    (prop) => document.documentElement.style.getPropertyValue(prop).trim(),
-    property
-  )
-
-const pageColor = (page: Page, variable: string) =>
-  resolveColor(page, `var(${variable})`)
 
 /** Sets a SliderWithInput's numeric input and commits the change. */
 async function fillSliderInput(panel: Locator, label: string, value: string) {

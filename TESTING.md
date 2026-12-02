@@ -55,7 +55,7 @@ First measured on 2026-11-06 (spec #119) on one machine: an Apple M3 Max under m
 | Dimension        | Rule    | Direction     | Checked by                 | Runs at          |
 | ---------------- | ------- | ------------- | -------------------------- | ---------------- |
 | Type errors      | 0       | must not grow | `pnpm turbo run typecheck` | implementer done |
-| project coverage | 83.10 % | must not fall | `pnpm coverage`            | merge gate       |
+| project coverage | 83.13 % | must not fall | `pnpm coverage`            | merge gate       |
 
 **Store action** (per `set`)
 

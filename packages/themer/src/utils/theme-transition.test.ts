@@ -181,11 +181,10 @@ describe("runThemeTransition", () => {
   })
 
   it("cleans up attributes and still runs update when startViewTransition throws", () => {
-    stubTransitionDom()
-    const doc = document as unknown as { startViewTransition?: () => never }
-    doc.startViewTransition = () => {
+    const dom = stubTransitionDom()
+    dom.startViewTransition.mockImplementationOnce(() => {
       throw new Error("transition aborted")
-    }
+    })
     const update = vi.fn()
 
     expect(runThemeTransition(update, { x: 200, y: 100 })).toBe(false)

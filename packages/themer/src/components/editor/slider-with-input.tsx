@@ -34,25 +34,17 @@ export function SliderWithInput({
 }: SliderWithInputProps) {
   const inputId = React.useId()
   const labelId = React.useId()
-  const [prevProp, setPrevProp] = React.useState(value)
   const [draft, setDraft] = React.useState({
-    committed: value,
+    propValue: value,
     inputValue: value.toString(),
   })
-  // A new value from outside (undo, preset, other mode) replaces the draft;
-  // while `value` stays at `prevProp` (debounced onChange) or catches up to
-  // our own committed value, the user's draft stays intact.
-  if (prevProp !== value) {
-    setPrevProp(value)
-    if (value !== draft.committed) {
-      setDraft({ committed: value, inputValue: value.toString() })
-    }
-  }
-  const inputValue = draft.inputValue
+  // A new value from outside (undo, preset, other mode) replaces the draft.
+  const inputValue =
+    draft.propValue === value ? draft.inputValue : value.toString()
 
   const setInputValue = React.useCallback(
     (input: string, committed: number = value) =>
-      setDraft({ committed, inputValue: input }),
+      setDraft({ propValue: committed, inputValue: input }),
     [value]
   )
 

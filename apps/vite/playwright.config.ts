@@ -8,6 +8,7 @@ const port = Number(process.env.VITE_E2E_PORT ?? 4173)
 // (VITE_THEMER=1), written to dist-e2e so `dist` stays the off build.
 export default defineConfig({
   testDir: "e2e",
+  fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   // A test that passes only on its retry fails a CI run: flakes are fixed or

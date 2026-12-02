@@ -14,6 +14,7 @@ const desktop = {
 // on in production too. Run `pnpm build` before `pnpm e2e` locally.
 export default defineConfig({
   testDir: "e2e",
+  fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   // A test that passes only on its retry fails a CI run: flakes are fixed or

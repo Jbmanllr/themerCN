@@ -131,4 +131,39 @@ describe("SliderWithInput", () => {
     expect(field().value).toBe("1.7")
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  it("keeps a typed value through blur when onChange is debounced and updates when undone back to the prior value", async () => {
+    const external: { current: StoredHandle | null } = { current: null }
+    function DebouncedHost({ ref }: { ref: Ref<StoredHandle> }) {
+      const [value, setValue] = useState(0)
+      useImperativeHandle(ref, () => ({ set: setValue }))
+      return (
+        <SliderWithInput
+          label="Saturation"
+          value={value}
+          onChange={onChange}
+          min={0}
+          max={2}
+          step={0.01}
+        />
+      )
+    }
+
+    container = document.createElement("div")
+    document.body.append(container)
+    root = createRoot(container)
+    await act(async () => root?.render(<DebouncedHost ref={external} />))
+
+    // Type "1" while parent prop is still 0 (debounced): field keeps "1" and blur commits 1, not 0.
+    await type("1")
+    expect(field().value).toBe("1")
+    await leaveField()
+    expect(onChange).toHaveBeenLastCalledWith(1)
+
+    // Once the debounced commit lands (1) and is later undone back to 0, the field follows 0.
+    await act(async () => external.current?.set(1))
+    expect(field().value).toBe("1")
+    await act(async () => external.current?.set(0))
+    expect(field().value).toBe("0")
+  })
 })

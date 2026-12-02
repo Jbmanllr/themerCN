@@ -111,4 +111,80 @@ describe("HSLAdjustments presets", () => {
       lightnessScale: 1,
     })
   })
+
+  it("updates hue, saturation, and lightness through their numeric inputs and cancels pending debounces on unmount", async () => {
+    const setNumeric = async (label: string, value: string) => {
+      const labelEl = [...container.querySelectorAll("label")].find(
+        (el) => el.textContent?.trim() === label
+      )!
+      const input = document.getElementById(labelEl.htmlFor) as HTMLInputElement
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value"
+        )?.set?.call(input, value)
+        input.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+    }
+
+    await setNumeric("Hue Shift", "45")
+    await act(async () => vi.advanceTimersByTime(10))
+    expect(useEditorStore.getState().themeState.hslAdjustments?.hueShift).toBe(
+      45
+    )
+
+    await setNumeric("Saturation Multiplier", "1.5")
+    await act(async () => vi.advanceTimersByTime(10))
+    expect(
+      useEditorStore.getState().themeState.hslAdjustments?.saturationScale
+    ).toBe(1.5)
+
+    await setNumeric("Lightness Multiplier", "0.8")
+    await act(async () => vi.advanceTimersByTime(10))
+    expect(
+      useEditorStore.getState().themeState.hslAdjustments?.lightnessScale
+    ).toBe(0.8)
+
+    // Unmounting before the 10ms debounce fires cancels the pending commit.
+    await setNumeric("Hue Shift", "-90")
+    await act(async () => root?.unmount())
+    root = null
+    await act(async () => vi.advanceTimersByTime(20))
+    expect(useEditorStore.getState().themeState.hslAdjustments?.hueShift).toBe(
+      45
+    )
+  })
+
+  it("merges rapid edits across different sliders within the debounce window without dropping earlier fields", async () => {
+    const setNumeric = async (label: string, value: string) => {
+      const labelEl = [...container.querySelectorAll("label")].find(
+        (el) => el.textContent?.trim() === label
+      )!
+      const input = document.getElementById(labelEl.htmlFor) as HTMLInputElement
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value"
+        )?.set?.call(input, value)
+        input.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+    }
+
+    // Start from Grayscale (saturationScale: 0), then rapidly change both saturation and hue within 10ms.
+    await act(async () => preset("Grayscale").click())
+    await act(async () => vi.advanceTimersByTime(10))
+    expect(
+      useEditorStore.getState().themeState.hslAdjustments?.saturationScale
+    ).toBe(0)
+
+    await setNumeric("Saturation Multiplier", "1")
+    await setNumeric("Hue Shift", "120")
+    await act(async () => vi.advanceTimersByTime(10))
+
+    expect(useEditorStore.getState().themeState.hslAdjustments).toEqual({
+      hueShift: 120,
+      saturationScale: 1,
+      lightnessScale: 1,
+    })
+  })
 })

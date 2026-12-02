@@ -46,6 +46,34 @@ const isHslPresetLabel = (candidate: unknown): candidate is string =>
 const applyHslAdjustments = (adjustments: HSLAdjustments) =>
   useEditorStore.getState().setHslAdjustments(adjustments)
 
+/** Debounces HSL commits while merging rapid edits across different sliders. */
+function createDebouncedHslUpdater() {
+  let pending: HSLAdjustments | null = null
+  const flush = debounce((adjustments: HSLAdjustments) => {
+    pending = null
+    applyHslAdjustments(adjustments)
+  }, HSL_UPDATE_DEBOUNCE_MS)
+
+  return {
+    update(current: HSLAdjustments, key: keyof HSLAdjustments, value: number) {
+      pending = { ...(pending ?? current), [key]: value }
+      flush(pending)
+    },
+    applyPreset(preset: HSLAdjustments) {
+      pending = {
+        hueShift: preset.hueShift,
+        saturationScale: preset.saturationScale,
+        lightnessScale: preset.lightnessScale,
+      }
+      flush(pending)
+    },
+    cancel() {
+      pending = null
+      flush.cancel()
+    },
+  }
+}
+
 export function HSLAdjustments() {
   const [isExpanded, setIsExpanded] = React.useState(false)
   const gridId = React.useId()
@@ -64,23 +92,16 @@ export function HSLAdjustments() {
     })
   )
 
-  const debouncedUpdate = React.useMemo(
-    () => debounce(applyHslAdjustments, HSL_UPDATE_DEBOUNCE_MS),
-    []
-  )
+  const updater = React.useMemo(() => createDebouncedHslUpdater(), [])
 
-  React.useEffect(() => () => debouncedUpdate.cancel(), [debouncedUpdate])
+  React.useEffect(() => () => updater.cancel(), [updater])
 
   const handleAdjustmentChange = (key: keyof HSLAdjustments, value: number) => {
-    debouncedUpdate({ ...currentAdjustments, [key]: value })
+    updater.update(currentAdjustments, key, value)
   }
 
   const handlePresetClick = (preset: (typeof hslPresets)[number]) => {
-    debouncedUpdate({
-      hueShift: preset.hueShift,
-      saturationScale: preset.saturationScale,
-      lightnessScale: preset.lightnessScale,
-    })
+    updater.applyPreset(preset)
   }
 
   const selectedLabel = hslPresets.find(

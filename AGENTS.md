@@ -6,35 +6,42 @@ The home of [`themercn`](packages/themer), a live editor for a shadcn Theme's de
 
 `pre-release`
 
-## Shipping
-
-The owner authorizes finished work to ship without asking. Commit, push and open the pull request as ready (not draft). Set it to auto-merge into `main` with a merge commit once `ci-gate` is green. After the merge, check its commits are in `origin/main`, remove the worktree, delete its local and remote branch and fast-forward local `main`. When a change deletes tests, regenerates visual baselines or changes behaviour inside a refactor, run the `code-review` skill on its range (with the disprove pass) and ship the fixes the same way.
-
-The owner keeps: the Changesets "Version Packages" pull request, loosening a Quality register row, force-pushes, and `packages/ui` (vendored shadcn components: leave every file there as it is, and fix from the consuming side).
-
 ## Architecture
 
 Before changing code under `packages/themer/src`, read the part of [`packages/themer/ARCHITECTURE.md`](packages/themer/ARCHITECTURE.md) that covers the module you touch: it maps the modules and states their contracts.
 
+## Boundaries
+
+The owner keeps:
+
+- `packages/ui` (vendored shadcn components: leave every file there as it is, and fix from the consuming side).
+- Loosening a Quality register row (tighten in the same pull request; loosen with the owner).
+- The Changesets "Version Packages" pull request and force-pushes.
+
 ## Testing standard
 
-Read [`TESTING.md`](TESTING.md) before you verify or hand off a change: its "Verification tiers" say which checks run at each moment (T0 to T3), and describe the Stop hook that runs T1.
+Before verifying or handing off a change, read [`TESTING.md`](TESTING.md): its "Verification tiers" say which checks run at each moment (T0 to T3), and describe the Stop hook that runs T1.
 
-Before writing code on a shared path, read the paths ADR, [`docs/adr/0002-shared-paths-and-cost-contracts.md`](docs/adr/0002-shared-paths-and-cost-contracts.md), which lists the paths and their caps, and the Quality register in `TESTING.md`, which holds the limits; the project has no `CONSTRAINTS.md`. Change a limit only by the register's rules: tighten it in the same pull request, loosen it with the owner.
+Before writing code on a shared path, read the paths ADR, [`docs/adr/0002-shared-paths-and-cost-contracts.md`](docs/adr/0002-shared-paths-and-cost-contracts.md), which lists the paths and their caps, and the Quality register in `TESTING.md`, which holds the limits; the project has no `CONSTRAINTS.md`.
+
+## Shipping
+
+- The owner authorizes finished work to ship without asking: commit, push and open the pull request as ready (not draft), set it to auto-merge into `main` with a merge commit once `ci-gate` is green, then check its commits are in `origin/main`, remove the worktree, delete its local and remote branch and fast-forward local `main`.
+- When a change deletes tests, regenerates visual baselines or changes behaviour inside a refactor, run the `code-review` skill on its range and ship the fixes the same way.
 
 ## Agent skills
 
 ### Issue tracker
 
-Issues live in GitHub Issues on `Jbmanllr/themerCN`, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues on `Jbmanllr/themerCN`, managed with the `gh` CLI. See [issue-tracker.md](docs/agents/issue-tracker.md).
 
 ### Triage labels
 
-Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See [triage-labels.md](docs/agents/triage-labels.md).
 
 ### Domain docs
 
-Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See [domain.md](docs/agents/domain.md).
 
 ## TypeScript
 
@@ -64,13 +71,3 @@ Read `docs/README.md` inside that installed package first, then read the relevan
 
 This block is written and re-added by `turbo` before repository-scoped commands when an AI agent is detected. In the Turborepo source repository, its template is defined in `crates/turborepo-cli/src/cli/agent_guidance.rs`. Removing the managed block while updates are enabled means a later qualifying invocation will add it again. Set `"agentGuidance": false` in the root `turbo.json` or `turbo.jsonc` to opt out; this does not remove an existing block. Keep the block committed with your work to avoid an uncommitted change on the next agent invocation.
 <!-- END:turborepo-agent-rules -->
-
-<!-- BEGIN:nextjs-agent-rules -->
-
-# This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->

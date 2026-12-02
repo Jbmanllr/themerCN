@@ -48,7 +48,7 @@ import { FontPicker } from "../components/editor/font-picker"
 import { useFontSearch } from "../hooks/use-font-search"
 import type { FontCategory, FontInfo } from "../types/fonts"
 import { FALLBACK_FONTS } from "../utils/font-catalog-data"
-import { GOOGLE_FONTS_API_URL, GOOGLE_FONTS_METADATA_URL } from "./google-fonts"
+import { GOOGLE_FONTS_API_URL, GOOGLE_FONTS_METADATA_URL } from "./font-catalog"
 
 // The picker's font previews and loads are not catalog work, and stay off
 // the network.
@@ -217,14 +217,17 @@ const badgeLowerCase = (self: unknown) =>
   calledFrom(/\bFontValueLabel\b/) &&
   !madeBy(/utils\/font-names/)
 // A family lower-cased by a request: the route, or useFontSearch's query
-// over the bundled list in the browser (the picker's rows and its label are
-// not requests). Per request only: a catalog's names, built once per load
+// over the bundled list in the browser (the picker's rows, its label, and
+// useCatalogLacksFamily's once-per-response badge match are not requests).
+// Per request only: a catalog's names, built once per load
 // (prepareFontCatalog), and the request's own query (normalizeFontQuery,
 // which a family-named query such as the badge's passes) are not counted.
 const familyLowerCase = (self: unknown) =>
   isFamily(self) &&
   notAlongside() &&
-  (onServer() || calledFrom(/hooks\/use-font-search/)) &&
+  (onServer() ||
+    (calledFrom(/hooks\/use-font-search/) &&
+      !calledFrom(/\bcatalogNamesFamily\b/))) &&
   !madeBy(/\b(?:prepareFontCatalog|normalizeFontQuery)\b/)
 // A pass over the whole served catalog (FontInfo entries, as many as the
 // catalog has); a page of it is not one.

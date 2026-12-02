@@ -24,17 +24,14 @@ import {
 } from "../../../config/settings"
 import { useCurrentBreakpoint } from "../../../hooks/use-mobile-drawer"
 import { useThemerContext } from "../../../hooks/use-themer-context"
-import {
-  useTriggerBreakpoints,
-  useTriggerCorner,
-} from "../../../hooks/use-themer-settings"
+import { useThemerSetting } from "../../../hooks/use-themer-settings"
 import { usePreferencesStore } from "../../../stores/preferences-store"
 import type { ThemerBreakpoint } from "../../../types"
 
 export function FloatingButtonTab() {
   const { config } = useThemerContext()
-  const triggerBreakpoints = useTriggerBreakpoints()
-  const triggerCorner = useTriggerCorner()
+  const triggerBreakpoints = useThemerSetting("triggerBreakpoints")
+  const triggerCorner = useThemerSetting("triggerCorner")
   const currentBreakpoint = useCurrentBreakpoint()
   const { setTriggerBreakpoints, setTriggerCorner } = usePreferencesStore(
     useShallow((state) => ({

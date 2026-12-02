@@ -1,15 +1,14 @@
 // What the Themer knows about each Themer layout, apart from its component
-// (components/themer-ui/themer-ui.tsx maps a layout to its component): its name and icon in the
-// layout switcher, whether it covers the Host page, and which layout is in
-// force. Adding a layout means adding it to `ThemerLayout` (types/index.ts),
-// here, and to `LAYOUT_COMPONENTS`; both records are typed by the union, so
-// the compiler lists what is missing.
+// (components/themer-ui/themer-ui.tsx maps a layout to its component): its name
+// and icon in the layout switcher, whether it covers the Host page, and its
+// minimum desktop width. Adding a layout means adding it to `ThemerLayout`
+// (types/editor.ts), here, and to `LAYOUT_COMPONENTS`; both records are typed
+// by the union, so the compiler lists what is missing.
 //
 // Contract:
 // - The switcher lists THEMER_LAYOUTS in key order: only implemented layouts.
-// - The layout in force is the user's choice, else the Host's default, else
-//   Toolbar. A value that names no layout here (a stale or hand-edited
-//   preference, an untyped Host) is skipped, never rendered.
+// - Layout resolution (user over Host over Toolbar) lives in
+//   PREFERENCE_SCHEMA / resolveSetting (config/settings.ts).
 //
 // See: packages/themer/ARCHITECTURE.md ("Themer layouts").
 
@@ -21,13 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import type { ThemerLayout, ThemerMobileBreakpoint } from "../types"
-import { THEMER_LAYOUT_IDS } from "../types/editor"
-import {
-  isOneOf,
-  MOBILE_BREAKPOINT_PX,
-  resolvePreference,
-  SIDEBAR_MIN_DESKTOP_PX,
-} from "./settings"
+import { MOBILE_BREAKPOINT_PX, SIDEBAR_MIN_DESKTOP_PX } from "./settings"
 
 interface ThemerLayoutDefinition {
   /** Name in the layout switcher. */
@@ -70,10 +63,6 @@ export const THEMER_LAYOUTS: Record<ThemerLayout, ThemerLayoutDefinition> = {
   },
 }
 
-const DEFAULT_THEMER_LAYOUT: ThemerLayout = "toolbar"
-
-export const isThemerLayout = isOneOf(THEMER_LAYOUT_IDS)
-
 /**
  * Effective pixel threshold below which the mobile drawer opens:
  * - `0`: never mobile (only reachable for layouts with `minDesktopPx === 0` and `"never"`).
@@ -100,18 +89,5 @@ export function isSidebarBreakpointClamped(
   return (
     getEffectiveMobileBreakpointPx(breakpoint, layout) !==
     MOBILE_BREAKPOINT_PX[breakpoint]
-  )
-}
-
-/** The layout in force: the user's choice, else the Host's, else Toolbar. */
-export function resolveThemerLayout(
-  userChoice: unknown,
-  hostDefault: unknown
-): ThemerLayout {
-  return resolvePreference(
-    userChoice,
-    hostDefault,
-    DEFAULT_THEMER_LAYOUT,
-    isThemerLayout
   )
 }

@@ -1,15 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { FALLBACK_FONTS } from "../utils/font-catalog-data"
-
-// Each test loads the module anew, as a new server process would, so its
-// memory (cached catalogs, back-offs, downloads in flight) starts empty.
-let fontCatalogResponse: (typeof import("./font-catalog"))["fontCatalogResponse"]
-
-beforeEach(async () => {
-  vi.resetModules()
-  ;({ fontCatalogResponse } = await import("./font-catalog"))
-})
+import {
+  createFontCatalog,
+  GOOGLE_FONTS_METADATA_URL,
+  type FontCatalogFetch,
+} from "./font-catalog"
 
 // The font picker must stay usable offline and when Google misbehaves: the
 // key is optional local configuration, never a reason for the editor to break.
@@ -46,7 +42,6 @@ const googleMetadata = {
 
 afterEach(() => {
   vi.useRealTimers()
-  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -55,7 +50,7 @@ const familiesOf = async (response: Response) =>
     (font) => font.family
   )
 
-// What Google answers for each mode, as the fetch stub returns it.
+// What Google answers for each mode, as the fetch adapter returns it.
 const googleAnswer = (key: string | undefined) =>
   key
     ? Response.json(googleCatalog)
@@ -66,8 +61,8 @@ const googleFamily = (key: string | undefined) =>
 // A Google that never answers: like the real fetch, it rejects only when
 // its request is aborted.
 const hangingFetch = () =>
-  vi.fn(
-    (_input: RequestInfo | URL, init?: RequestInit) =>
+  vi.fn<FontCatalogFetch>(
+    (_input, init) =>
       new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener("abort", () =>
           reject(init.signal?.reason)
@@ -80,14 +75,14 @@ const DAY_MS = 24 * 60 * 60 * 1000
 describe.each([
   ["without a key", undefined],
   ["with a key", "key"],
-])("fontCatalogResponse resilience %s", (_mode, key) => {
+])("createFontCatalog resilience %s", (_mode, key) => {
   it("gives up on a hanging Google after 5 seconds and serves the bundled list", async () => {
     vi.useFakeTimers()
     vi.spyOn(console, "warn").mockImplementation(() => undefined)
-    vi.stubGlobal("fetch", hangingFetch())
+    const catalog = createFontCatalog({ fetch: hangingFetch() })
 
     let settled = false
-    const pending = fontCatalogResponse(url("q=inter"), key).finally(() => {
+    const pending = catalog.response(url("q=inter"), key).finally(() => {
       settled = true
     })
 
@@ -101,60 +96,60 @@ describe.each([
   })
 
   it("holds Google's catalog in memory for a day", async () => {
-    vi.useFakeTimers()
-    const fetch = vi.fn(async () => googleAnswer(key))
-    vi.stubGlobal("fetch", fetch)
+    let time = 1_000
+    const fetch = vi.fn<FontCatalogFetch>(async () => googleAnswer(key))
+    const catalog = createFontCatalog({ fetch, now: () => time })
 
-    await fontCatalogResponse(url(""), key)
-    await vi.advanceTimersByTimeAsync(DAY_MS - 1_000)
-    const cached = await fontCatalogResponse(url(""), key)
+    await catalog.response(url(""), key)
+    time += DAY_MS - 1_000
+    const cached = await catalog.response(url(""), key)
 
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(await familiesOf(cached)).toEqual([googleFamily(key)])
 
-    await vi.advanceTimersByTimeAsync(2_000)
-    await fontCatalogResponse(url(""), key)
+    time += 2_000
+    await catalog.response(url(""), key)
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 
   it("serves the bundled list for 60 seconds after a failure without calling Google", async () => {
-    vi.useFakeTimers()
+    let time = 1_000
     vi.spyOn(console, "warn").mockImplementation(() => undefined)
-    const fetch = vi.fn().mockRejectedValue(new TypeError("offline"))
-    vi.stubGlobal("fetch", fetch)
+    const fetch = vi
+      .fn<FontCatalogFetch>()
+      .mockRejectedValue(new TypeError("offline"))
+    const catalog = createFontCatalog({ fetch, now: () => time })
 
-    await fontCatalogResponse(url("q=inter"), key)
+    await catalog.response(url("q=inter"), key)
     expect(fetch).toHaveBeenCalledTimes(1)
 
     fetch.mockImplementation(async () => googleAnswer(key))
-    await vi.advanceTimersByTimeAsync(59_000)
-    const backedOff = await fontCatalogResponse(url("q=inter"), key)
+    time += 59_000
+    const backedOff = await catalog.response(url("q=inter"), key)
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(await familiesOf(backedOff)).toContain("Inter")
 
-    await vi.advanceTimersByTimeAsync(1_000)
-    const retried = await fontCatalogResponse(url(""), key)
+    time += 1_000
+    const retried = await catalog.response(url(""), key)
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(await familiesOf(retried)).toEqual([googleFamily(key)])
   })
 })
 
-describe("fontCatalogResponse", () => {
+describe("createFontCatalog", () => {
   it("uses the public catalog without a key, sending no key", async () => {
     const fetch = vi
-      .fn()
+      .fn<FontCatalogFetch>()
       .mockResolvedValue(
         new Response(`)]}'\n${JSON.stringify(googleMetadata)}`)
       )
-    vi.stubGlobal("fetch", fetch)
+    const catalog = createFontCatalog({ fetch })
 
     const body = await (
-      await fontCatalogResponse(url("q=public"), undefined)
+      await catalog.response(url("q=public"), undefined)
     ).json()
 
-    expect(String(fetch.mock.calls[0]?.[0])).toBe(
-      "https://fonts.google.com/metadata/fonts"
-    )
+    expect(fetch.mock.calls[0]?.[0]).toBe(GOOGLE_FONTS_METADATA_URL)
     expect(body.fonts).toEqual([
       {
         family: "Public Catalog Sans",
@@ -165,19 +160,19 @@ describe("fontCatalogResponse", () => {
     ])
 
     // Held in memory: a second request does not fetch again.
-    await fontCatalogResponse(url("q=public"), undefined)
+    await catalog.response(url("q=public"), undefined)
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
   it("shares one public catalog download between requests that arrive together", async () => {
-    const fetch = vi.fn(
+    const fetch = vi.fn<FontCatalogFetch>(
       async () => new Response(`)]}'\n${JSON.stringify(googleMetadata)}`)
     )
-    vi.stubGlobal("fetch", fetch)
+    const catalog = createFontCatalog({ fetch })
 
     const [first, second] = await Promise.all([
-      fontCatalogResponse(url("q=public"), undefined),
-      fontCatalogResponse(url("q=public"), undefined),
+      catalog.response(url("q=public"), undefined),
+      catalog.response(url("q=public"), undefined),
     ])
 
     expect(fetch).toHaveBeenCalledTimes(1)
@@ -185,11 +180,15 @@ describe("fontCatalogResponse", () => {
   })
 
   it("serves the bundled catalog offline without a key", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")))
     vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    const catalog = createFontCatalog({
+      fetch: vi
+        .fn<FontCatalogFetch>()
+        .mockRejectedValue(new TypeError("offline")),
+    })
 
     const body = await (
-      await fontCatalogResponse(url("q=inter&category=all"), undefined)
+      await catalog.response(url("q=inter&category=all"), undefined)
     ).json()
 
     expect(body.fonts.map((font: { family: string }) => font.family)).toContain(
@@ -199,11 +198,15 @@ describe("fontCatalogResponse", () => {
   })
 
   it("filters by query, whatever its case, and category together, paging the matches", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")))
     vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    const catalog = createFontCatalog({
+      fetch: vi
+        .fn<FontCatalogFetch>()
+        .mockRejectedValue(new TypeError("offline")),
+    })
 
     const body = await (
-      await fontCatalogResponse(
+      await catalog.response(
         url("q=%20MONO%20&category=monospace&limit=2&offset=1"),
         undefined
       )
@@ -226,14 +229,16 @@ describe("fontCatalogResponse", () => {
   })
 
   it("uses Google's catalog when the key works, sending the key only to Google", async () => {
-    const fetch = vi.fn().mockResolvedValue(Response.json(googleCatalog))
-    vi.stubGlobal("fetch", fetch)
+    const fetch = vi
+      .fn<FontCatalogFetch>()
+      .mockResolvedValue(Response.json(googleCatalog))
+    const catalog = createFontCatalog({ fetch })
 
     const body = await (
-      await fontCatalogResponse(url("category=serif"), "secret key")
+      await catalog.response(url("category=serif"), "secret key")
     ).json()
 
-    expect(String(fetch.mock.calls[0]?.[0])).toMatch(
+    expect(fetch.mock.calls[0]?.[0]).toMatch(
       /^https:\/\/www\.googleapis\.com\/.*key=secret%20key/u
     )
     expect(body.fonts).toEqual([
@@ -243,13 +248,14 @@ describe("fontCatalogResponse", () => {
   })
 
   it("falls back to the bundled catalog when Google fails", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(new Response("quota", { status: 429 }))
-    )
     vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    const catalog = createFontCatalog({
+      fetch: vi
+        .fn<FontCatalogFetch>()
+        .mockResolvedValue(new Response("quota", { status: 429 })),
+    })
 
-    const response = await fontCatalogResponse(url("q=inter"), "key")
+    const response = await catalog.response(url("q=inter"), "key")
 
     expect(response.status).toBe(200)
     expect(

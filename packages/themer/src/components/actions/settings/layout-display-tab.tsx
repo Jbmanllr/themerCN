@@ -22,6 +22,7 @@ import {
   MOBILE_BREAKPOINT_OPTIONS,
   SIDEBAR_MIN_DESKTOP_PX,
   isOneOf,
+  isThemerLayout,
   isThemerMobileBreakpoint,
   isThemerSidebarSide,
   isThemerTheme,
@@ -29,17 +30,9 @@ import {
 } from "../../../config/settings"
 import {
   isSidebarBreakpointClamped,
-  isThemerLayout,
   THEMER_LAYOUTS,
 } from "../../../config/themer-layouts"
-import { useMobileBreakpoint } from "../../../hooks/use-mobile-drawer"
-import {
-  useSetThemerLayout,
-  useSidebarSide,
-  useThemerLayout,
-  useToolbarPosition,
-} from "../../../hooks/use-themer-layout"
-import { useThemerTheme } from "../../../hooks/use-themer-settings"
+import { useThemerSetting } from "../../../hooks/use-themer-settings"
 import { usePreferencesStore } from "../../../stores/preferences-store"
 import { useThemerUIStore } from "../../../stores/themer-ui-store"
 import type {
@@ -108,12 +101,12 @@ const DRAWER_MODE_OPTIONS: readonly SegmentedOption<DrawerMode>[] = [
 ]
 
 export function LayoutDisplayTab() {
-  const layout = useThemerLayout()
-  const setLayout = useSetThemerLayout()
-  const mobileBreakpoint = useMobileBreakpoint()
-  const sidebarSide = useSidebarSide()
-  const toolbarPosition = useToolbarPosition()
-  const themerTheme = useThemerTheme()
+  const layout = useThemerSetting("layout")
+  const setLayout = useThemerUIStore((state) => state.setThemerLayout)
+  const mobileBreakpoint = useThemerSetting("mobileBreakpoint")
+  const sidebarSide = useThemerSetting("sidebarSide")
+  const toolbarPosition = useThemerSetting("toolbarPosition")
+  const themerTheme = useThemerSetting("themerTheme")
   const setReopenOnLoad = useThemerUIStore((state) => state.setReopenOnLoad)
   const {
     mobileDrawerModal,

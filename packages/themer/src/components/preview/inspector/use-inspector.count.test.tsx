@@ -48,7 +48,6 @@ import {
 } from "../../../../../../tests/counting"
 import { configurePresets } from "../../../config/presets"
 import { Themer } from "../../../index"
-import { useColorFocusStore } from "../../../stores/color-focus-store"
 import { useEditorStore } from "../../../stores/editor-store"
 import { usePreferencesStore } from "../../../stores/preferences-store"
 import { useThemerUIStore } from "../../../stores/themer-ui-store"
@@ -262,7 +261,6 @@ function counters({ realms, container, iframe, ignore }: Surface): Counter[] {
     countStoreSets(useEditorStore),
     countStoreSets(usePreferencesStore),
     countStoreSets(useThemerUIStore),
-    countStoreSets(useColorFocusStore),
     countExport("ancestor walks", "ancestor walk"),
     countClassTests(),
     ...[...elements].flatMap((element) => [

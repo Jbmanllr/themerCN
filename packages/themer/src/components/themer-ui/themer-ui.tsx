@@ -55,9 +55,8 @@ interface ThemerUIProps {
 export function ThemerUI({ isOpen, isMobile, layout, zIndex }: ThemerUIProps) {
   const close = useThemerUIStore((state) => state.close)
 
-  // Mounted here, not in Workspace (the only layout with a fullscreen
-  // preview): closing unmounts the layout, and leaving native fullscreen on
-  // close must still run.
+  // Syncs browser fullscreen events (`fullscreenchange` / `Escape`) and
+  // dispatches post-transition `resize` while the desktop Themer UI is open.
   useFullscreenSync(isOpen && !isMobile)
 
   // A Host-driven switch has no event to turn the inspector off in, and the

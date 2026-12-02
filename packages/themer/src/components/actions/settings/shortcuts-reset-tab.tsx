@@ -28,16 +28,14 @@ import { SHORTCUTS } from "../../../config/constants"
 import { useColorMode } from "../../../hooks/use-color-mode"
 import { useCurrentBreakpoint } from "../../../hooks/use-mobile-drawer"
 import { useThemerContext } from "../../../hooks/use-themer-context"
-import {
-  useToggleShortcut,
-  useTriggerBreakpoints,
-} from "../../../hooks/use-themer-settings"
+import { useThemerSetting } from "../../../hooks/use-themer-settings"
 import { resetAllThemerData } from "../../../stores/hydrate"
 import { usePreferencesStore } from "../../../stores/preferences-store"
 import {
   eventToShortcutString,
   formatShortcut,
   isModifierOnlyKey,
+  resolveToggleShortcut,
 } from "../../../utils/shortcuts"
 import { SettingsRow } from "./settings-controls"
 
@@ -49,8 +47,8 @@ export function ShortcutsResetTab() {
   const { config, storageNamespace } = useThemerContext()
   const { controlled: isColorModeControlled } = useColorMode()
   const currentBreakpoint = useCurrentBreakpoint()
-  const triggerBreakpoints = useTriggerBreakpoints()
-  const activeToggleShortcut = useToggleShortcut()
+  const triggerBreakpoints = useThemerSetting("triggerBreakpoints")
+  const activeToggleShortcut = useThemerSetting("toggleShortcut")
   const {
     shortcutsEnabled,
     toggleShortcut,
@@ -71,7 +69,7 @@ export function ShortcutsResetTab() {
   const [recordError, setRecordError] = React.useState<string | null>(null)
   const [confirmResetOpen, setConfirmResetOpen] = React.useState(false)
 
-  const hostDefaultShortcut = config.shortcut ?? SHORTCUTS.toggle
+  const hostDefaultShortcut = resolveToggleShortcut(null, config.shortcut)
   const triggerHiddenHere =
     !config.showTrigger || !triggerBreakpoints.includes(currentBreakpoint)
   const showLockoutWarning = !shortcutsEnabled && triggerHiddenHere

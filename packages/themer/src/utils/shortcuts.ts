@@ -1,7 +1,8 @@
 // Pure keyboard shortcut parsing, canonicalization, matching, formatting, and
 // key-event recording. Kept in utils/ (below stores/ per ADR 0003) so
-// stores/persisted-state.ts, hooks/use-keyboard-shortcut.ts, ThemerProvider,
-// and SettingsDialog all share one canonical implementation.
+// stores/persisted-state.ts, hooks/use-keyboard-shortcut.ts,
+// hooks/use-themer-settings.ts, and ShortcutsResetTab share one canonical
+// implementation.
 
 import { SHORTCUTS } from "../config/constants"
 
@@ -80,41 +81,21 @@ export function parseShortcut(shortcut: string): ParsedShortcut | null {
 }
 
 /**
+ * Parse a user-configured toggle shortcut string (requires at least one
+ * modifier key). Returns null for non-strings, bare keys, or invalid syntax.
+ */
+export function parseUserToggleShortcut(value: unknown): ParsedShortcut | null {
+  if (typeof value !== "string") return null
+  const parsed = parseShortcut(value)
+  return parsed !== null && parsed.modifiers.length > 0 ? parsed : null
+}
+
+/**
  * Whether `value` is a valid user-configured toggle shortcut string: must
  * parse cleanly and include at least one modifier key.
  */
 export function isValidToggleShortcut(value: unknown): value is string {
-  if (typeof value !== "string") return false
-  const parsed = parseShortcut(value)
-  return parsed !== null && parsed.modifiers.length > 0 && parsed.key.length > 0
-}
-
-/**
- * Resolved toggle shortcut string and its parsed representation: valid user
- * override (requires a modifier) over valid Host default over `SHORTCUTS.toggle`.
- */
-export function resolveParsedToggleShortcut(
-  userChoice: unknown,
-  hostDefault?: unknown
-): { shortcut: string; parsed: ParsedShortcut } {
-  if (typeof userChoice === "string") {
-    const parsed = parseShortcut(userChoice)
-    if (
-      parsed !== null &&
-      parsed.modifiers.length > 0 &&
-      parsed.key.length > 0
-    ) {
-      return { shortcut: userChoice, parsed }
-    }
-  }
-  if (typeof hostDefault === "string") {
-    const parsed = parseShortcut(hostDefault)
-    if (parsed !== null) {
-      return { shortcut: hostDefault, parsed }
-    }
-  }
-  const fallback = parseShortcut(SHORTCUTS.toggle)!
-  return { shortcut: SHORTCUTS.toggle, parsed: fallback }
+  return parseUserToggleShortcut(value) !== null
 }
 
 /**
@@ -125,7 +106,11 @@ export function resolveToggleShortcut(
   userChoice: unknown,
   hostDefault?: unknown
 ): string {
-  return resolveParsedToggleShortcut(userChoice, hostDefault).shortcut
+  if (isValidToggleShortcut(userChoice)) return userChoice
+  if (typeof hostDefault === "string" && parseShortcut(hostDefault) !== null) {
+    return hostDefault
+  }
+  return SHORTCUTS.toggle
 }
 
 /**

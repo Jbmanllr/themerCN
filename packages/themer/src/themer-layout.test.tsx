@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { PREFERENCES_VERSION } from "./config/constants"
 import { useEditorStore } from "./stores/editor-store"
-import { useColorFocusStore } from "./stores/color-focus-store"
 import { useThemerUIStore } from "./stores/themer-ui-store"
 import { usePreferencesStore } from "./stores/preferences-store"
 import { createFrameQueue } from "./utils/frame-queue.test-helper"
@@ -372,7 +371,7 @@ describe("Themer layout", () => {
           () => control()?.contains(document.activeElement) ?? false
         )
         expect(control()?.contains(document.activeElement)).toBe(true)
-        expect(useColorFocusStore.getState().highlightTarget).toBe("primary")
+        expect(useThemerUIStore.getState().highlightTarget).toBe("primary")
         expect(dialog()).toBeNull()
       }
     )
@@ -922,9 +921,9 @@ describe("Themer layout", () => {
         )
       })
       await frames.flushUntil(
-        () => useColorFocusStore.getState().highlightTarget === "primary"
+        () => useThemerUIStore.getState().highlightTarget === "primary"
       )
-      expect(useColorFocusStore.getState().highlightTarget).toBe("primary")
+      expect(useThemerUIStore.getState().highlightTarget).toBe("primary")
 
       expect(pageHandler).not.toHaveBeenCalled()
       expect(card()?.textContent).toContain("Pinned")

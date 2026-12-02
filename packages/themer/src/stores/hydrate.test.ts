@@ -11,11 +11,13 @@ import {
   getStorageKeys,
 } from "../config/constants"
 import { defaultThemeState } from "../config/defaults"
-import { COLOR_FORMATS_BY_TAILWIND } from "../config/settings"
-import type { ThemeEditorState } from "../types"
+import { COLOR_FORMATS_BY_TAILWIND, PREFERENCE_KEYS } from "../config/settings"
+import type { PreferencesState, ThemeEditorState } from "../types"
 import { useEditorStore } from "./editor-store"
-import { hydrateThemerStores } from "./hydrate"
+import { hydrateThemerStores, resetAllThemerData } from "./hydrate"
 import { usePreferencesStore } from "./preferences-store"
+import { configurePresets } from "../config/presets"
+import { applySidebarSync } from "../utils/sidebar-sync"
 
 let namespaces = 0
 
@@ -53,10 +55,36 @@ function savedTheme(): ThemeEditorState {
 }
 
 afterEach(() => {
+  configurePresets({})
   localStorage.clear()
   vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
+
+/**
+ * Counts localStorage.setItem calls through a stand-in for localStorage
+ * (in happy-dom, spying on Storage.prototype does not intercept localStorage
+ * calls, and spying on the instance stores the spy as an item).
+ */
+function countStorageWrites(): () => number {
+  const real = globalThis.localStorage
+  let count = 0
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => real.getItem(key),
+    setItem: (key: string, value: string) => {
+      count++
+      real.setItem(key, value)
+    },
+    removeItem: (key: string) => real.removeItem(key),
+    clear: () => real.clear(),
+    key: (index: number) => real.key(index),
+    get length() {
+      return real.length
+    },
+  })
+  return () => count
+}
 
 describe("a stored editor entry", () => {
   it("is restored when its shape is right", () => {
@@ -240,6 +268,138 @@ describe("stored preferences", () => {
 
     expect(usePreferencesStore.getState()).toEqual(defaults)
   })
+
+  const PREFERENCE_CASES: readonly {
+    key: keyof PreferencesState
+    valid: unknown
+    expected: unknown
+    invalid: unknown
+    nullable?: boolean
+  }[] = [
+    { key: "colorFormat", valid: "hex", expected: "hex", invalid: "cmyk" },
+    { key: "tailwindVersion", valid: "3", expected: "3", invalid: "5" },
+    { key: "packageManager", valid: "bun", expected: "bun", invalid: "deno" },
+    {
+      key: "showContrastWarnings",
+      valid: false,
+      expected: false,
+      invalid: "no",
+    },
+    {
+      key: "previewTab",
+      valid: "host-tab",
+      expected: "host-tab",
+      invalid: 123,
+    },
+    { key: "sidebarCollapsed", valid: true, expected: true, invalid: 1 },
+    {
+      key: "layout",
+      valid: "push",
+      expected: "push",
+      invalid: "floating",
+      nullable: true,
+    },
+    {
+      key: "mobileBreakpoint",
+      valid: "lg",
+      expected: "lg",
+      invalid: "giant",
+      nullable: true,
+    },
+    {
+      key: "triggerBreakpoints",
+      valid: ["lg", "xs", "lg"],
+      expected: ["xs", "lg"],
+      invalid: ["xs", "nope"],
+      nullable: true,
+    },
+    {
+      key: "triggerCorner",
+      valid: "top-left",
+      expected: "top-left",
+      invalid: "center",
+      nullable: true,
+    },
+    {
+      key: "sidebarSide",
+      valid: "right",
+      expected: "right",
+      invalid: "up",
+      nullable: true,
+    },
+    {
+      key: "toolbarPosition",
+      valid: "bottom",
+      expected: "bottom",
+      invalid: "middle",
+      nullable: true,
+    },
+    {
+      key: "themerTheme",
+      valid: "active",
+      expected: "active",
+      invalid: "custom",
+      nullable: true,
+    },
+    { key: "mobileDrawerModal", valid: true, expected: true, invalid: "yes" },
+    { key: "reopenOnLoad", valid: true, expected: true, invalid: 1 },
+    { key: "lastOpen", valid: true, expected: true, invalid: "true" },
+    { key: "themeTransitions", valid: false, expected: false, invalid: "no" },
+    { key: "historyLimit", valid: 50, expected: 50, invalid: 42 },
+    { key: "historyDebounceMs", valid: 0, expected: 0, invalid: 123 },
+    {
+      key: "shortcutsEnabled",
+      valid: false,
+      expected: false,
+      invalid: "false",
+    },
+    {
+      key: "toggleShortcut",
+      valid: "alt+shift+k",
+      expected: "alt+shift+k",
+      invalid: "k",
+      nullable: true,
+    },
+    {
+      key: "themeOverrideEnabled",
+      valid: false,
+      expected: false,
+      invalid: "no",
+    },
+    { key: "sidebarColorSync", valid: true, expected: true, invalid: "yes" },
+    {
+      key: "colorSelectorTab",
+      valid: "palette",
+      expected: "palette",
+      invalid: 3,
+    },
+    {
+      key: "sectionStates",
+      valid: { colors: true },
+      expected: { colors: true },
+      invalid: { colors: "open" },
+    },
+  ]
+
+  it("table-tests every key in PREFERENCE_KEYS", () => {
+    expect(PREFERENCE_CASES.map((entry) => entry.key)).toEqual(PREFERENCE_KEYS)
+  })
+
+  it.each(PREFERENCE_CASES)(
+    "restores valid $key, preserves null when Host-overridable, and rejects invalid storage",
+    ({ key, valid, expected, invalid, nullable }) => {
+      hydrate({ preferences: { [key]: valid } })
+      expect(usePreferencesStore.getState()[key]).toEqual(expected)
+
+      if (nullable) {
+        hydrate({ preferences: { [key]: null } })
+        expect(usePreferencesStore.getState()[key]).toBeNull()
+      }
+
+      hydrate({ preferences: { [key]: invalid } })
+      expect(usePreferencesStore.getState()[key]).toEqual(defaults[key])
+    }
+  )
 })
 
 describe("namespace switching and historyLimit isolation", () => {
@@ -301,14 +461,187 @@ describe("namespace switching and historyLimit isolation", () => {
     }
     expect(useEditorStore.getState().history).toHaveLength(15)
 
-    const setItemSpy = vi.spyOn(Storage.prototype, "setItem")
+    const writes = countStorageWrites()
     hydrateThemerStores(nsB, "light")
 
-    expect(setItemSpy).not.toHaveBeenCalled()
+    expect(writes()).toBe(0)
     expect(useEditorStore.getState().themeState.styles.light.primary).toBe(
       "#bbbbbb"
     )
     const storedB = JSON.parse(localStorage.getItem(keysB.editor) ?? "{}")
     expect(storedB.state.themeState.styles.light.primary).toBe("#bbbbbb")
+  })
+})
+
+describe("coordinator persistence lifecycle", () => {
+  it("drops entries saved at another version silently and rewrites at current version", () => {
+    const namespace = `hydrate-version-${namespaces++}`
+    const keys = getStorageKeys(namespace)
+    localStorage.setItem(
+      keys.editor,
+      JSON.stringify({
+        state: { themeState: savedTheme() },
+        version: EDITOR_STATE_VERSION - 1,
+      })
+    )
+    localStorage.setItem(
+      keys.preferences,
+      JSON.stringify({
+        state: { sidebarCollapsed: true },
+        version: PREFERENCES_VERSION - 1,
+      })
+    )
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    hydrateThemerStores(namespace, "dark")
+
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
+    expect(useEditorStore.getState().restoredFromStorage).toBe(false)
+    expect(useEditorStore.getState().themeState.styles).toEqual(
+      defaultThemeState.styles
+    )
+    expect(useEditorStore.getState().themeState.currentMode).toBe("dark")
+    expect(usePreferencesStore.getState().sidebarCollapsed).toBe(false)
+
+    const rewrittenEditor = JSON.parse(
+      localStorage.getItem(keys.editor) ?? "{}"
+    )
+    const rewrittenPrefs = JSON.parse(
+      localStorage.getItem(keys.preferences) ?? "{}"
+    )
+    expect(rewrittenEditor.version).toBe(EDITOR_STATE_VERSION)
+    expect(rewrittenPrefs.version).toBe(PREFERENCES_VERSION)
+  })
+
+  it("hydrates preferences before editor so Sidebar Sync aligns a restored Theme on the active mode", () => {
+    const namespace = `hydrate-sync-${namespaces++}`
+    const keys = getStorageKeys(namespace)
+    const unsyncedTheme: ThemeEditorState = {
+      ...defaultThemeState,
+      currentMode: "light",
+      styles: {
+        light: {
+          ...defaultThemeState.styles.light,
+          primary: "#112233",
+          "sidebar-primary": "#998877",
+        },
+        dark: {
+          ...defaultThemeState.styles.dark,
+          primary: "#445566",
+          "sidebar-primary": "#776655",
+        },
+      },
+    }
+    localStorage.setItem(
+      keys.editor,
+      JSON.stringify({
+        state: { themeState: unsyncedTheme },
+        version: EDITOR_STATE_VERSION,
+      })
+    )
+    localStorage.setItem(
+      keys.preferences,
+      JSON.stringify({
+        state: { sidebarColorSync: true },
+        version: PREFERENCES_VERSION,
+      })
+    )
+
+    const writes = countStorageWrites()
+    hydrateThemerStores(namespace, "dark")
+
+    expect(writes()).toBe(0)
+    const state = useEditorStore.getState()
+    expect(usePreferencesStore.getState().sidebarColorSync).toBe(true)
+    expect(state.restoredFromStorage).toBe(true)
+    expect(state.themeState.currentMode).toBe("dark")
+    expect(state.themeState.styles).toEqual(
+      applySidebarSync(unsyncedTheme.styles)
+    )
+    expect(state.themeState.styles.light["sidebar-primary"]).toBe("#112233")
+    expect(state.themeState.styles.dark["sidebar-primary"]).toBe("#445566")
+  })
+
+  it("deduplicates unchanged persisted writes and forgets the cache on rehydration", () => {
+    const nsA = `hydrate-dedupe-a-${namespaces++}`
+    const nsB = `hydrate-dedupe-b-${namespaces++}`
+    hydrateThemerStores(nsA, "light")
+
+    usePreferencesStore.getState().setSectionOpen("colors", true)
+    useEditorStore.getState().updateModeStyle("primary", "#123456")
+
+    const writes = countStorageWrites()
+    // Unchanged preference slice and history-only editor set write nothing.
+    usePreferencesStore.getState().setSectionOpen("colors", true)
+    useEditorStore.getState().setThemeState((prev) => prev)
+    expect(writes()).toBe(0)
+
+    // Switching namespaces clears per-key write memory so the next write lands.
+    hydrateThemerStores(nsB, "light")
+    expect(writes()).toBe(0)
+    usePreferencesStore.getState().setSidebarCollapsed(true)
+    useEditorStore.getState().setThemeState((prev) => prev)
+    expect(writes()).toBe(2)
+  })
+
+  it("resetAllThemerData clears storage with zero localStorage.setItem writes, resets stores, and flushes dedupe cache", () => {
+    const namespace = `hydrate-reset-${namespaces++}`
+    const keys = getStorageKeys(namespace)
+    configurePresets({ defaultPreset: "neo-brutalism" })
+    hydrateThemerStores(namespace, "light")
+
+    usePreferencesStore.getState().setSidebarSide("right")
+    useEditorStore.getState().setSidebarColorSync(true)
+    useEditorStore.getState().updateModeStyle("primary", "#123456")
+    localStorage.setItem(keys.colorMode, "dark")
+
+    expect(localStorage.getItem(keys.editor)).not.toBeNull()
+    expect(localStorage.getItem(keys.preferences)).not.toBeNull()
+    expect(localStorage.getItem(keys.colorMode)).toBe("dark")
+    expect(useEditorStore.getState().history.length).toBeGreaterThan(0)
+
+    const writes = countStorageWrites()
+    const stringifySpy = vi.spyOn(JSON, "stringify")
+
+    resetAllThemerData(namespace, { clearColorMode: true })
+
+    expect(writes()).toBe(0)
+    expect(stringifySpy).not.toHaveBeenCalled()
+    expect(localStorage.getItem(keys.editor)).toBeNull()
+    expect(localStorage.getItem(keys.preferences)).toBeNull()
+    expect(localStorage.getItem(keys.colorMode)).toBeNull()
+    expect(usePreferencesStore.getState().sidebarSide).toBeNull()
+    expect(usePreferencesStore.getState().sidebarColorSync).toBe(false)
+    expect(useEditorStore.getState().themeState.preset).toBe("neo-brutalism")
+    expect(useEditorStore.getState().history).toEqual([])
+    expect(useEditorStore.getState().future).toEqual([])
+    expect(useEditorStore.getState().restoredFromStorage).toBe(false)
+
+    // Dedupe cache was flushed: a subsequent edit — even one repeating the
+    // reset slice or a pre-reset value — persists back to localStorage.
+    useEditorStore.getState().setThemeState((prev) => prev)
+    usePreferencesStore.getState().setSidebarSide("right")
+    expect(writes()).toBe(2)
+    expect(localStorage.getItem(keys.editor)).not.toBeNull()
+    expect(localStorage.getItem(keys.preferences)).not.toBeNull()
+  })
+
+  it("resetAllThemerData preserves color-mode when clearColorMode is false", () => {
+    const namespace = `hydrate-reset-controlled-${namespaces++}`
+    const keys = getStorageKeys(namespace)
+    hydrateThemerStores(namespace, "light")
+
+    useEditorStore.getState().updateModeStyle("primary", "#654321")
+    localStorage.setItem(keys.colorMode, "dark")
+
+    const writes = countStorageWrites()
+    resetAllThemerData(namespace, { clearColorMode: false })
+
+    expect(writes()).toBe(0)
+    expect(localStorage.getItem(keys.editor)).toBeNull()
+    expect(localStorage.getItem(keys.preferences)).toBeNull()
+    expect(localStorage.getItem(keys.colorMode)).toBe("dark")
   })
 })

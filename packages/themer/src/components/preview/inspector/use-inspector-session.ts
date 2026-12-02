@@ -14,12 +14,8 @@
 
 import * as React from "react"
 import { focusColor } from "../../../hooks/use-color-focus"
-import {
-  themerShortcuts,
-  useKeyboardShortcut,
-} from "../../../hooks/use-keyboard-shortcut"
+import { useKeyboardShortcut } from "../../../hooks/use-keyboard-shortcut"
 import { useInspectorMode } from "../../../hooks/use-themer-layout"
-import { usePreferencesStore } from "../../../stores/preferences-store"
 import { segmentClassName } from "./segment-classname"
 import { useInspector, type InspectorState } from "./use-inspector"
 
@@ -63,15 +59,11 @@ export function useInspectorSession({
     onPick: handlePick,
   })
   const available = !(frame && frameBlocked)
-  const shortcutsEnabled = usePreferencesStore(
-    (state) => state.shortcutsEnabled
-  )
 
   useKeyboardShortcut({
-    key: themerShortcuts.inspector.key,
-    modifiers: themerShortcuts.inspector.modifiers,
+    role: "inspector",
     callback: toggle,
-    enabled: available && shortcutsEnabled,
+    enabled: available,
   })
 
   return { state, active, toggle, available }

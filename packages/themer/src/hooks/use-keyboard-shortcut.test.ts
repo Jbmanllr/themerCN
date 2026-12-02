@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
 
-// Verifies that useKeyboardShortcut keeps a single window keydown listener
-// across re-renders with fresh arrays/callbacks, runs the latest callback,
-// cleans up when disabled or changed, and enforces shortcut matching rules.
-import { act, createElement } from "react"
+// Verifies that useKeyboardShortcut binds Themer shortcut roles with a single
+// window keydown listener, gates on shortcutsEnabled and enabled, resolves
+// toggle precedence (user > Host > default) with a once-only invalid-Host
+// dev warning, ignores editable targets, and enforces shortcut matching rules.
+import { StrictMode, act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SHORTCUTS } from "../config/constants"
+import { usePreferencesStore } from "../stores/preferences-store"
 import {
   eventToShortcutString,
   formatShortcut,
@@ -32,14 +34,15 @@ function ShortcutHarness({ options }: { options: HookProps }) {
 let root: Root | null = null
 let container: HTMLDivElement | null = null
 
-async function render(options: HookProps) {
+async function render(options: HookProps, strict = false) {
   if (!root) {
     container = document.createElement("div")
     document.body.append(container)
     root = createRoot(container)
   }
+  const element = createElement(ShortcutHarness, { options })
   await act(async () => {
-    root?.render(createElement(ShortcutHarness, { options }))
+    root?.render(strict ? createElement(StrictMode, null, element) : element)
   })
 }
 
@@ -52,29 +55,42 @@ async function unmount() {
   container = null
 }
 
-function press(init: KeyboardEventInit) {
-  const event = new KeyboardEvent("keydown", { cancelable: true, ...init })
-  window.dispatchEvent(event)
+function press(init: KeyboardEventInit, target: EventTarget = window) {
+  const event = new KeyboardEvent("keydown", {
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  })
+  target.dispatchEvent(event)
   return event
 }
 
 beforeEach(() => {
   vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64")
+  usePreferencesStore.setState({
+    shortcutsEnabled: true,
+    toggleShortcut: null,
+  })
 })
 
 afterEach(async () => {
   await unmount()
+  usePreferencesStore.setState({
+    shortcutsEnabled: true,
+    toggleShortcut: null,
+  })
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
 
 describe("useKeyboardShortcut listener", () => {
-  it("adds one listener across re-renders with fresh arrays and callbacks", async () => {
+  it("adds one listener across re-renders with fresh callbacks", async () => {
     const addSpy = vi.spyOn(window, "addEventListener")
     const calls: string[] = []
     for (let i = 0; i < 5; i++) {
       await render({
-        key: "t",
-        modifiers: ["ctrl", "shift"],
+        role: "toggle",
+        hostShortcut: "ctrl+shift+t",
         callback: () => calls.push(`render ${i}`),
       })
     }
@@ -85,27 +101,161 @@ describe("useKeyboardShortcut listener", () => {
     expect(calls).toEqual(["render 4"])
   })
 
+  it("binds all four Themer roles to their built-in shortcuts", async () => {
+    const cases: Array<{
+      role: HookProps["role"]
+      init: KeyboardEventInit
+    }> = [
+      { role: "toggle", init: { key: "e", ctrlKey: true, shiftKey: true } },
+      { role: "undo", init: { key: "z", ctrlKey: true } },
+      { role: "redo", init: { key: "z", ctrlKey: true, shiftKey: true } },
+      { role: "inspector", init: { key: "i", ctrlKey: true } },
+    ]
+
+    for (const { role, init } of cases) {
+      const callback = vi.fn()
+      await render({ role, callback })
+      const event = press(init)
+      expect(callback).toHaveBeenCalledOnce()
+      expect(event.defaultPrevented).toBe(true)
+    }
+  })
+
   it("removes the listener while disabled and re-adds it when enabled", async () => {
     const callback = vi.fn()
-    await render({ key: "z", modifiers: ["ctrl"], callback, enabled: true })
-    await render({ key: "z", modifiers: ["ctrl"], callback, enabled: false })
+    await render({ role: "undo", callback, enabled: true })
+    await render({ role: "undo", callback, enabled: false })
     press({ key: "z", ctrlKey: true })
     expect(callback).not.toHaveBeenCalled()
 
-    await render({ key: "z", modifiers: ["ctrl"], callback, enabled: true })
+    await render({ role: "undo", callback, enabled: true })
     const event = press({ key: "z", ctrlKey: true })
     expect(callback).toHaveBeenCalledOnce()
     expect(event.defaultPrevented).toBe(true)
   })
 
-  it("swaps the listener when the shortcut itself changes", async () => {
+  it("gates every role automatically on the shortcutsEnabled preference", async () => {
     const callback = vi.fn()
-    await render({ key: "t", modifiers: ["ctrl", "shift"], callback })
-    await render({ key: "k", modifiers: ["ctrl"], callback })
-    press({ key: "t", ctrlKey: true, shiftKey: true })
+    await render({ role: "inspector", callback })
+
+    await act(async () => {
+      usePreferencesStore.getState().setShortcutsEnabled(false)
+    })
+    const blocked = press({ key: "i", ctrlKey: true })
+    expect(callback).not.toHaveBeenCalled()
+    expect(blocked.defaultPrevented).toBe(false)
+
+    await act(async () => {
+      usePreferencesStore.getState().setShortcutsEnabled(true)
+    })
+    const fired = press({ key: "i", ctrlKey: true })
+    expect(callback).toHaveBeenCalledOnce()
+    expect(fired.defaultPrevented).toBe(true)
+  })
+
+  it("swaps the listener when the role or active toggle shortcut changes", async () => {
+    const callback = vi.fn()
+    await render({ role: "undo", callback })
+    await render({ role: "redo", callback })
+    press({ key: "z", ctrlKey: true })
+    expect(callback).not.toHaveBeenCalled()
+    press({ key: "z", ctrlKey: true, shiftKey: true })
+    expect(callback).toHaveBeenCalledOnce()
+
+    callback.mockClear()
+    await render({ role: "toggle", hostShortcut: "alt+t", callback })
+    await render({ role: "toggle", hostShortcut: "ctrl+k", callback })
+    press({ key: "t", altKey: true })
     expect(callback).not.toHaveBeenCalled()
     press({ key: "k", ctrlKey: true })
     expect(callback).toHaveBeenCalledOnce()
+  })
+
+  it("resolves toggle precedence: valid user toggleShortcut > valid Host shortcut > default", async () => {
+    const callback = vi.fn()
+    await render({ role: "toggle", hostShortcut: "alt+t", callback })
+
+    // Host shortcut wins over library default.
+    press({ key: "e", ctrlKey: true, shiftKey: true })
+    expect(callback).not.toHaveBeenCalled()
+    press({ key: "t", altKey: true })
+    expect(callback).toHaveBeenCalledTimes(1)
+
+    // Valid user override wins over Host shortcut.
+    await act(async () => {
+      usePreferencesStore.getState().setToggleShortcut("alt+shift+k")
+    })
+    press({ key: "t", altKey: true })
+    expect(callback).toHaveBeenCalledTimes(1)
+    press({ key: "k", altKey: true, shiftKey: true })
+    expect(callback).toHaveBeenCalledTimes(2)
+
+    // Invalid bare-key user override falls back to Host shortcut.
+    await act(async () => {
+      usePreferencesStore.setState({ toggleShortcut: "k" })
+    })
+    press({ key: "k" })
+    expect(callback).toHaveBeenCalledTimes(2)
+    press({ key: "t", altKey: true })
+    expect(callback).toHaveBeenCalledTimes(3)
+
+    // Clearing user override and passing no Host shortcut falls back to default.
+    await act(async () => {
+      usePreferencesStore.getState().setToggleShortcut(null)
+    })
+    await render({ role: "toggle", callback })
+    press({ key: "e", ctrlKey: true, shiftKey: true })
+    expect(callback).toHaveBeenCalledTimes(4)
+  })
+
+  it("warns once in development for an invalid Host shortcut, stays silent in production, and falls back to default", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const callback = vi.fn()
+
+    await render({ role: "toggle", hostShortcut: "hyper+unit-1", callback })
+    await unmount()
+    await render(
+      { role: "toggle", hostShortcut: "hyper+unit-1", callback },
+      true
+    )
+
+    const warnings = warn.mock.calls.filter((args) =>
+      String(args[0]).includes("hyper+unit-1")
+    )
+    expect(warnings).toHaveLength(1)
+
+    press({ key: "e", ctrlKey: true, shiftKey: true })
+    expect(callback).toHaveBeenCalledOnce()
+
+    // Silent in production.
+    await unmount()
+    warn.mockClear()
+    vi.stubEnv("NODE_ENV", "production")
+    await render({ role: "toggle", hostShortcut: "hyper+prod-only", callback })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it("ignores keydown events originating from editable targets", async () => {
+    const callback = vi.fn()
+    await render({ role: "undo", callback })
+
+    const input = document.createElement("input")
+    const textarea = document.createElement("textarea")
+    const editable = document.createElement("div")
+    editable.contentEditable = "true"
+    document.body.append(input, textarea, editable)
+
+    try {
+      for (const target of [input, textarea, editable]) {
+        const event = press({ key: "z", ctrlKey: true }, target)
+        expect(event.defaultPrevented).toBe(false)
+      }
+      expect(callback).not.toHaveBeenCalled()
+    } finally {
+      input.remove()
+      textarea.remove()
+      editable.remove()
+    }
   })
 })
 

@@ -10,9 +10,9 @@
 // - The whole state persists (no partialize), versioned by
 //   PREFERENCES_VERSION (config/constants.ts) with no migrations
 //   (pre-release): stored preferences of another version are dropped without
-//   an error and the key rewritten (dropOtherVersion), and the head script
-//   ignores them. Writes go through guardedLocalStorage
-//   (stores/persist-options.ts).
+//   an error and the key rewritten, and the head script ignores them.
+//   Persistence options and guarded localStorage live in
+//   stores/persisted-state.ts.
 // - utils/theme-script.ts reads `state.themeOverrideEnabled` from this entry
 //   before hydration (absent means on): keep that path and the storage key.
 // - colorFormat is always one of COLOR_FORMATS_BY_TAILWIND[tailwindVersion]:
@@ -28,41 +28,13 @@ import type { PreferencesState, PreferencesStore } from "../types"
 import { PREFERENCES_VERSION, getStorageKeys } from "../config/constants"
 import {
   COLOR_FORMATS_BY_TAILWIND,
-  DEFAULT_HISTORY_DEBOUNCE_MS,
-  DEFAULT_HISTORY_LIMIT,
+  createInitialPreferences,
   normalizeTriggerBreakpoints,
   resolveColorFormatForTailwind,
 } from "../config/settings"
-import { dropOtherVersion, guardedLocalStorage } from "./persist-options"
-import { restorePreferences } from "./persisted-state"
+import { createPersistOptions, restorePreferences } from "./persisted-state"
 
-const INITIAL_PREFERENCES_STATE: PreferencesState = {
-  colorFormat: "oklch",
-  tailwindVersion: "4",
-  packageManager: "pnpm",
-  showContrastWarnings: true,
-  previewTab: "cards",
-  sidebarCollapsed: false,
-  layout: null,
-  mobileBreakpoint: null,
-  triggerBreakpoints: null,
-  triggerCorner: null,
-  sidebarSide: null,
-  toolbarPosition: null,
-  themerTheme: null,
-  mobileDrawerModal: false,
-  reopenOnLoad: false,
-  lastOpen: false,
-  themeTransitions: true,
-  historyLimit: DEFAULT_HISTORY_LIMIT,
-  historyDebounceMs: DEFAULT_HISTORY_DEBOUNCE_MS,
-  shortcutsEnabled: true,
-  toggleShortcut: null,
-  themeOverrideEnabled: true,
-  sidebarColorSync: false,
-  colorSelectorTab: "list",
-  sectionStates: {},
-}
+const INITIAL_PREFERENCES_STATE: PreferencesState = createInitialPreferences()
 
 /**
  * User preferences store. `sectionStates` holds each ControlSection's open
@@ -93,7 +65,6 @@ export const usePreferencesStore = create<PreferencesStore>()(
       setShowContrastWarnings: (show) => set({ showContrastWarnings: show }),
       setPreviewTab: (tab) => set({ previewTab: tab }),
       setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
-      setLayout: (layout) => set({ layout }),
       setMobileBreakpoint: (mobileBreakpoint) => set({ mobileBreakpoint }),
       setTriggerBreakpoints: (triggerBreakpoints) =>
         set({
@@ -119,12 +90,9 @@ export const usePreferencesStore = create<PreferencesStore>()(
             : { sectionStates: { ...state.sectionStates, [id]: open } }
         ),
     }),
-    {
+    createPersistOptions({
       name: getStorageKeys().preferences,
-      // <Themer> names the namespace and hydrates (stores/hydrate.ts).
-      skipHydration: true,
       version: PREFERENCES_VERSION,
-      migrate: dropOtherVersion,
       // On the initial state, never the current one, so a namespace switch
       // (stores/hydrate.ts) keeps no preference of the previous namespace.
       // Only the stored fields that pass their check are laid over it, and
@@ -141,9 +109,6 @@ export const usePreferencesStore = create<PreferencesStore>()(
           ),
         }
       },
-      // Guarded writes, skipped when nothing changed (setSectionOpen with
-      // the value already set).
-      storage: guardedLocalStorage(),
-    }
+    })
   )
 )

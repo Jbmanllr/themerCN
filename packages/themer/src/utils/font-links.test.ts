@@ -13,6 +13,7 @@ import {
   acquireFontPreview,
   acquireGoogleFont,
   clearThemeFonts,
+  createFontSelectionController,
   setThemeFonts,
   waitForFont,
 } from "./font-links"
@@ -340,5 +341,196 @@ describe("waitForFont", () => {
     const result = waitForFont("Lora", "400", 50, doc.asDocument)
     await vi.advanceTimersByTimeAsync(50)
     await expect(result).resolves.toBe(false)
+  })
+})
+
+describe("createFontSelectionController", () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function docWithFonts(loaded = true) {
+    const doc = new FakeDocument()
+    doc.fonts = {
+      check: () => loaded,
+      load: () => Promise.resolve([]),
+    }
+    return doc
+  }
+
+  function linkFor(doc: FakeDocument, family: string) {
+    const found = links(doc).find(
+      (link) => link.getAttribute(FONT_LINK_ATTRIBUTE) === family
+    )
+    if (!found) throw new Error(`no link for ${family}`)
+    return found
+  }
+
+  it("loads catalogue weights, commits when ready, and hands the link off continuously to setThemeFonts", async () => {
+    const doc = docWithFonts(true)
+    const controller = createFontSelectionController({ doc: doc.asDocument })
+    const onCommit = vi.fn(() => {
+      setThemeFonts(doc.asDocument, ["Lora"])
+    })
+
+    const pending = controller.select(
+      { family: "Lora", variants: ["300", "400", "500", "600", "700", "800"] },
+      onCommit
+    )
+
+    const link = linkFor(doc, "Lora")
+    expect(link.getAttribute("href")).toContain(":wght@400;500;600;700")
+    expect(onCommit).not.toHaveBeenCalled()
+
+    link.dispatch("load")
+    await expect(pending).resolves.toEqual({
+      status: "committed",
+      loaded: true,
+    })
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith(true)
+    // The Theme's font slot took its reference during onCommit before the
+    // controller released its hold, so the exact same <link> stayed mounted.
+    expect(links(doc)).toEqual([link])
+
+    // Clearing theme fonts removes it, proving the controller dropped its hold.
+    clearThemeFonts(doc.asDocument)
+    expect(links(doc)).toHaveLength(0)
+  })
+
+  it("releases its stylesheet hold after commit when nothing else adopts the family", async () => {
+    const doc = docWithFonts(true)
+    const controller = createFontSelectionController({ doc: doc.asDocument })
+    const onCommit = vi.fn()
+
+    const pending = controller.select(
+      { family: "Inter", variants: ["400"] },
+      onCommit
+    )
+    linkFor(doc, "Inter").dispatch("load")
+
+    await expect(pending).resolves.toEqual({
+      status: "committed",
+      loaded: true,
+    })
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith(true)
+    expect(links(doc)).toHaveLength(0)
+  })
+
+  it("still commits with loaded=false and releases its hold on timeout", async () => {
+    vi.useFakeTimers()
+    const doc = new FakeDocument()
+    doc.fonts = {
+      check: () => false,
+      load: () => new Promise(() => {}),
+    }
+    const controller = createFontSelectionController({
+      doc: doc.asDocument,
+      timeout: 50,
+    })
+    const onCommit = vi.fn()
+
+    const pending = controller.select(
+      { family: "Lora", variants: ["400"] },
+      onCommit
+    )
+    await vi.advanceTimersByTimeAsync(49)
+    expect(onCommit).not.toHaveBeenCalled()
+    expect(links(doc)).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(pending).resolves.toEqual({
+      status: "committed",
+      loaded: false,
+    })
+    expect(onCommit).toHaveBeenCalledExactlyOnceWith(false)
+    expect(links(doc)).toHaveLength(0)
+  })
+
+  it("lets the last pick win when an earlier, slower load finishes after it", async () => {
+    const doc = docWithFonts(true)
+    const controller = createFontSelectionController({ doc: doc.asDocument })
+    const commitFirst = vi.fn()
+    const commitSecond = vi.fn(() => {
+      setThemeFonts(doc.asDocument, ["Lora"])
+    })
+
+    const first = controller.select(
+      { family: "Inter", variants: ["400"] },
+      commitFirst
+    )
+    const second = controller.select(
+      { family: "Lora", variants: ["400"] },
+      commitSecond
+    )
+
+    linkFor(doc, "Lora").dispatch("load")
+    await expect(second).resolves.toEqual({ status: "committed", loaded: true })
+
+    linkFor(doc, "Inter").dispatch("load")
+    await expect(first).resolves.toEqual({ status: "superseded" })
+
+    expect(commitFirst).not.toHaveBeenCalled()
+    expect(commitSecond).toHaveBeenCalledExactlyOnceWith(true)
+    expect(familiesIn(doc)).toEqual(["Lora"])
+  })
+
+  it("drops an earlier pick without disturbing a newer pick still loading", async () => {
+    const doc = docWithFonts(true)
+    const controller = createFontSelectionController({ doc: doc.asDocument })
+    const commitFirst = vi.fn()
+    const commitSecond = vi.fn()
+
+    const first = controller.select(
+      { family: "Inter", variants: ["400"] },
+      commitFirst
+    )
+    const second = controller.select(
+      { family: "Lora", variants: ["400"] },
+      commitSecond
+    )
+
+    linkFor(doc, "Inter").dispatch("load")
+    await expect(first).resolves.toEqual({ status: "superseded" })
+    expect(commitFirst).not.toHaveBeenCalled()
+    expect(commitSecond).not.toHaveBeenCalled()
+    expect(familiesIn(doc)).toEqual(["Lora"])
+
+    linkFor(doc, "Lora").dispatch("load")
+    await expect(second).resolves.toEqual({ status: "committed", loaded: true })
+    expect(commitSecond).toHaveBeenCalledExactlyOnceWith(true)
+    expect(links(doc)).toHaveLength(0)
+  })
+
+  it("cancels an in-flight pick so it drops its hold without committing", async () => {
+    const doc = docWithFonts(true)
+    const controller = createFontSelectionController({ doc: doc.asDocument })
+    const onCommit = vi.fn()
+
+    const pending = controller.select(
+      { family: "Inter", variants: ["400"] },
+      onCommit
+    )
+    controller.cancel()
+    linkFor(doc, "Inter").dispatch("load")
+
+    await expect(pending).resolves.toEqual({ status: "superseded" })
+    expect(onCommit).not.toHaveBeenCalled()
+    expect(links(doc)).toHaveLength(0)
+  })
+
+  it("releases its stylesheet hold even when onCommit throws", async () => {
+    const doc = docWithFonts(true)
+    const controller = createFontSelectionController({ doc: doc.asDocument })
+
+    const pending = controller.select(
+      { family: "Inter", variants: ["400"] },
+      () => {
+        throw new Error("commit failed")
+      }
+    )
+    linkFor(doc, "Inter").dispatch("load")
+
+    await expect(pending).rejects.toThrow("commit failed")
+    expect(links(doc)).toHaveLength(0)
   })
 })

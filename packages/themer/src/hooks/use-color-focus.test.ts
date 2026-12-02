@@ -11,7 +11,6 @@ import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { useColorFocusStore } from "../stores/color-focus-store"
 import { useThemerUIStore } from "../stores/themer-ui-store"
 import { usePreferencesStore } from "../stores/preferences-store"
 import {
@@ -56,13 +55,12 @@ describe("focusColor", () => {
 
   beforeEach(() => {
     frames = createFrameQueue()
-    useThemerUIStore.setState({ activePanel: "other", isOpen: true })
-    usePreferencesStore.setState({ sidebarCollapsed: true, sectionStates: {} })
-    useColorFocusStore.setState({
-      highlightTarget: null,
-      colorSearch: "",
-      focusRequest: null,
+    useThemerUIStore.setState({
+      ...useThemerUIStore.getInitialState(),
+      activePanel: "other",
+      isOpen: true,
     })
+    usePreferencesStore.setState({ sidebarCollapsed: true, sectionStates: {} })
   })
 
   afterEach(async () => {
@@ -73,11 +71,11 @@ describe("focusColor", () => {
   it("opens the Colors panel and the token's section, and requests the token's control, first", () => {
     cleanups.push(focusColor("sidebar-ring"))
     expect(useThemerUIStore.getState().activePanel).toBe("colors")
-    expect(useColorFocusStore.getState().focusRequest).toBe("sidebar-ring")
+    expect(useThemerUIStore.getState().focusRequest).toBe("sidebar-ring")
     expect(usePreferencesStore.getState().sectionStates).toEqual({
       "colors-sidebar": true,
     })
-    expect(useColorFocusStore.getState().highlightTarget).toBeNull()
+    expect(useThemerUIStore.getState().highlightTarget).toBeNull()
   })
 
   it("withdraws the request once the control is highlighted, or the jump gives up", async () => {
@@ -88,12 +86,12 @@ describe("focusColor", () => {
       frames.flush()
       frames.flush()
     })
-    expect(useColorFocusStore.getState().highlightTarget).toBe("primary")
-    expect(useColorFocusStore.getState().focusRequest).toBeNull()
+    expect(useThemerUIStore.getState().highlightTarget).toBe("primary")
+    expect(useThemerUIStore.getState().focusRequest).toBeNull()
 
     cleanups.push(focusColor("ring"))
     for (let i = 0; i < 30; i += 1) frames.flush()
-    expect(useColorFocusStore.getState().focusRequest).toBeNull()
+    expect(useThemerUIStore.getState().focusRequest).toBeNull()
   })
 
   it("leaves fullscreen preview so the picker can mount", () => {
@@ -106,7 +104,7 @@ describe("focusColor", () => {
   it("waits for the picker to mount, then scrolls and highlights a frame later", async () => {
     cleanups.push(focusColor("primary"))
     frames.flush()
-    expect(useColorFocusStore.getState().highlightTarget).toBeNull()
+    expect(useThemerUIStore.getState().highlightTarget).toBeNull()
 
     const mounted = await mountPicker("primary")
     cleanups.push(mounted.unmount)
@@ -114,18 +112,18 @@ describe("focusColor", () => {
     expect(mounted.calls).toHaveLength(0)
     await act(async () => frames.flush())
     expect(mounted.calls).toEqual([{ behavior: "smooth", block: "center" }])
-    expect(useColorFocusStore.getState().highlightTarget).toBe("primary")
+    expect(useThemerUIStore.getState().highlightTarget).toBe("primary")
     expect(frames.pending).toBe(0)
   })
 
   it("clears a search that hides the token, keeps one that shows it", () => {
-    useColorFocusStore.setState({ colorSearch: "chart" })
+    useThemerUIStore.setState({ colorSearch: "chart" })
     cleanups.push(focusColor("border"))
-    expect(useColorFocusStore.getState().colorSearch).toBe("")
+    expect(useThemerUIStore.getState().colorSearch).toBe("")
 
-    useColorFocusStore.setState({ colorSearch: "bord" })
+    useThemerUIStore.setState({ colorSearch: "bord" })
     cleanups.push(focusColor("border"))
-    expect(useColorFocusStore.getState().colorSearch).toBe("bord")
+    expect(useThemerUIStore.getState().colorSearch).toBe("bord")
   })
 
   it("cancels the previous jump and gives up when no picker mounts", () => {
@@ -134,7 +132,7 @@ describe("focusColor", () => {
     expect(frames.pending).toBe(1)
     for (let i = 0; i < 30; i += 1) frames.flush()
     expect(frames.pending).toBe(0)
-    expect(useColorFocusStore.getState().highlightTarget).toBeNull()
+    expect(useThemerUIStore.getState().highlightTarget).toBeNull()
   })
 
   it("unregisters only the element it registered when remounted", async () => {
@@ -152,19 +150,98 @@ describe("focusColor", () => {
     expect(second.calls).toHaveLength(1)
 
     await second.unmount()
-    useColorFocusStore.setState({ highlightTarget: null })
+    useThemerUIStore.setState({ highlightTarget: null })
     cleanups.push(focusColor("accent"))
     for (let i = 0; i < 30; i += 1) frames.flush()
     expect(second.calls).toHaveLength(1)
-    expect(useColorFocusStore.getState().highlightTarget).toBeNull()
+    expect(useThemerUIStore.getState().highlightTarget).toBeNull()
   })
 })
 
 describe("colour search lifetime", () => {
+  let frames: FrameQueue
+  const cleanups: Array<() => void | Promise<void>> = []
+
+  beforeEach(() => {
+    frames = createFrameQueue()
+    useThemerUIStore.setState(useThemerUIStore.getInitialState(), true)
+    usePreferencesStore.setState(usePreferencesStore.getInitialState(), true)
+  })
+
+  afterEach(async () => {
+    while (cleanups.length) await cleanups.pop()?.()
+    vi.restoreAllMocks()
+  })
+
   it("resets the search when the editor closes", () => {
     useThemerUIStore.setState({ isOpen: true })
-    useColorFocusStore.setState({ colorSearch: "chart" })
+    useThemerUIStore.setState({ colorSearch: "chart" })
     useThemerUIStore.getState().close()
-    expect(useColorFocusStore.getState().colorSearch).toBe("")
+    expect(useThemerUIStore.getState().colorSearch).toBe("")
+  })
+
+  it("cancels a pending focusColor rAF loop on close even if a picker mounts next frame", async () => {
+    useThemerUIStore.setState({ isOpen: true })
+    cleanups.push(focusColor("primary"))
+    expect(frames.pending).toBe(1)
+
+    useThemerUIStore.getState().close()
+    expect(frames.pending).toBe(0)
+    expect(useThemerUIStore.getState().focusRequest).toBeNull()
+    expect(useThemerUIStore.getState().highlightTarget).toBeNull()
+
+    const mounted = await mountPicker("primary")
+    cleanups.push(mounted.unmount)
+    await act(async () => {
+      frames.flush()
+      frames.flush()
+    })
+    expect(mounted.calls).toHaveLength(0)
+    expect(useThemerUIStore.getState().highlightTarget).toBeNull()
+    expect(useThemerUIStore.getState().focusRequest).toBeNull()
+  })
+
+  it("exits native fullscreen directly on close and focusColor without useFullscreenSync mounted", async () => {
+    let fullscreenEl: Element | null = document.documentElement
+    const exitSpy = vi.fn(async () => {
+      fullscreenEl = null
+    })
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      get: () => fullscreenEl,
+    })
+    Object.defineProperty(document, "exitFullscreen", {
+      configurable: true,
+      value: exitSpy,
+    })
+
+    // focusColor leaves native fullscreen directly
+    useThemerUIStore.setState({ isOpen: true, fullscreenPreview: true })
+    cleanups.push(focusColor("primary"))
+    expect(useThemerUIStore.getState().fullscreenPreview).toBe(false)
+    expect(exitSpy).toHaveBeenCalledTimes(1)
+    expect(document.fullscreenElement).toBeNull()
+
+    // close() leaves native fullscreen directly when fullscreenPreview is active
+    fullscreenEl = document.documentElement
+    useThemerUIStore.setState({ isOpen: true, fullscreenPreview: true })
+    useThemerUIStore.getState().close()
+    expect(useThemerUIStore.getState().fullscreenPreview).toBe(false)
+    expect(exitSpy).toHaveBeenCalledTimes(2)
+    expect(document.fullscreenElement).toBeNull()
+
+    // close() does not exit native fullscreen owned by the Host page
+    fullscreenEl = document.documentElement
+    useThemerUIStore.setState({ isOpen: true, fullscreenPreview: false })
+    useThemerUIStore.getState().close()
+    expect(exitSpy).toHaveBeenCalledTimes(2)
+    expect(document.fullscreenElement).toBe(document.documentElement)
+  })
+
+  it("atomically persists the layout and clears inspectorLayout via setThemerLayout", () => {
+    useThemerUIStore.setState({ isOpen: true, inspectorLayout: "workspace" })
+    useThemerUIStore.getState().setThemerLayout("overlay")
+    expect(usePreferencesStore.getState().layout).toBe("overlay")
+    expect(useThemerUIStore.getState().inspectorLayout).toBeNull()
   })
 })

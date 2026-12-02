@@ -7,11 +7,11 @@
 // bundled list searched in the browser (useFontSearch).
 //
 // Contract:
-// - A pick loads the family first (acquireGoogleFont + waitForFont, up to 3 s)
-//   and only then calls `onChange`, also when the wait timed out; the popover
-//   stays open meanwhile. Only the latest pick may commit (`selectionRef`): a
-//   superseded load gives its stylesheet hold back and leaves the state to the
-//   newer pick.
+// - A pick loads the family first through `createFontSelectionController`
+//   (acquireGoogleFont + waitForFont, up to 3 s) and only then calls
+//   `onChange`, also when the wait timed out; the popover stays open
+//   meanwhile. Only the latest pick may commit: a superseded load gives its
+//   stylesheet hold back and leaves the state to the newer pick.
 // - After a commit the picker releases its stylesheet hold at once: the
 //   Theme's font slot (the Host page's Theme apply) takes its reference in
 //   the same store commit, so the link stays continuously.
@@ -54,9 +54,11 @@ import {
 import { Separator } from "@workspace/ui/components/separator"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { isOneOf } from "../../config/settings"
-import { useCatalogLacksFamily } from "../../hooks/use-catalog-lacks-family"
-import { useFontSearch } from "../../hooks/use-font-search"
-import { subscribeToHtmlAttribute } from "../../hooks/html-attribute-observer"
+import {
+  useCatalogLacksFamily,
+  useFontSearch,
+} from "../../hooks/use-font-search"
+import { useRootComputedStyle } from "../../hooks/html-attribute-observer"
 import { useEditorStore } from "../../stores/editor-store"
 import { useOptionalThemerContext } from "../../hooks/use-themer-context"
 import { useScrollBoundary } from "./scroll-boundary"
@@ -65,9 +67,8 @@ import { THEME_FONT_KEYS, type ThemeFontKey } from "../../types/theme"
 import { getPopularFonts } from "../../utils/font-catalog-data"
 import {
   acquireFontPreview,
-  acquireGoogleFont,
-  getDefaultWeights,
-  waitForFont,
+  createFontSelectionController,
+  type FontSelectionController,
 } from "../../utils/font-links"
 import {
   buildFontFamily,
@@ -187,19 +188,6 @@ function useDebouncedValue(value: string, delay: number) {
   return debouncedValue
 }
 
-// The root font variables are the Host's (and the Themer's own CSS
-// variables): they change through <html>'s class (a Host theme or mode
-// class) and inline style, so the label follows both through the shared
-// <html> observer, as an external store.
-function subscribeToRootStyle(onChange: () => void) {
-  const unsubscribeClass = subscribeToHtmlAttribute("class", onChange)
-  const unsubscribeStyle = subscribeToHtmlAttribute("style", onChange)
-  return () => {
-    unsubscribeClass()
-    unsubscribeStyle()
-  }
-}
-
 function sameDescription(
   a: FontValueDescription,
   b: FontValueDescription
@@ -220,52 +208,25 @@ function sameDescription(
   }
 }
 
-/**
- * The label's snapshot of describeFontValue for one value, cached against
- * the <html> `class` and `style` it was described under. React reads the
- * snapshot several times per apply (more under its development build), so a
- * read for the same attributes returns the cached description with no layout
- * read. New attributes are described once, every `var()` hop read from one
- * computed style, and a description equal to the previous one returns the
- * previous object, so the label does not re-render.
- */
-function createFontValueSnapshot(value: string) {
-  let classValue: string | null | undefined
-  let styleValue: string | null | undefined
-  let description: FontValueDescription | undefined
-  return () => {
-    const html = document.documentElement
-    const nextClass = html.getAttribute("class")
-    const nextStyle = html.getAttribute("style")
-    if (description && nextClass === classValue && nextStyle === styleValue) {
-      return description
-    }
-    classValue = nextClass
-    styleValue = nextStyle
-    const computed = getComputedStyle(html)
-    const next = describeFontValue(value, (name) =>
-      computed.getPropertyValue(name)
-    )
-    if (!description || !sameDescription(description, next)) {
-      description = next
-    }
-    return description
-  }
-}
-
 /** describeFontValue with any `var()` resolved against <html>'s current
- *  variables; on the server, the value's own description. */
+ *  variables through the shared root observer; static values attach no
+ *  listener and perform no layout read. */
 function useFontValueDescription(value: string): FontValueDescription {
-  const getSnapshot = React.useMemo(
-    () => createFontValueSnapshot(value),
+  const staticDescription = React.useMemo(
+    () => describeFontValue(value),
     [value]
   )
-  const serverSnapshot = React.useMemo(() => describeFontValue(value), [value])
-  return React.useSyncExternalStore(
-    subscribeToRootStyle,
-    getSnapshot,
-    () => serverSnapshot
+  const select = React.useCallback(
+    (computed: CSSStyleDeclaration) =>
+      describeFontValue(value, (name) => computed.getPropertyValue(name)),
+    [value]
   )
+  return useRootComputedStyle({
+    select,
+    fallback: staticDescription,
+    equals: sameDescription,
+    enabled: staticDescription.kind === "variable",
+  })
 }
 
 /**
@@ -491,9 +452,8 @@ export function FontPicker({
   const [selectedCategory, setSelectedCategory] =
     React.useState<FilterFontCategory>(defaultCategory)
   const [loadingFont, setLoadingFont] = React.useState<string | null>(null)
-  // Only the latest pick may commit: an earlier, slower load must not
-  // overwrite it or clear its spinner.
-  const selectionRef = React.useRef(0)
+  const fontSelectionRef = React.useRef<FontSelectionController | null>(null)
+  React.useEffect(() => () => fontSelectionRef.current?.cancel(), [])
 
   const currentFontFamily = React.useMemo(
     () => extractFontFamily(value) ?? "",
@@ -502,31 +462,14 @@ export function FontPicker({
 
   const handleFontSelect = React.useCallback(
     async (font: FontInfo) => {
-      const ticket = ++selectionRef.current
+      const controller = (fontSelectionRef.current ??=
+        createFontSelectionController())
       setLoadingFont(font.family)
-      // The picker loads the family first, with the weights the catalogue
-      // says it has, so the theme slot reuses this link instead of guessing.
-      const weights = getDefaultWeights(font.variants)
-      const release = acquireGoogleFont(font.family, { weights })
-
-      try {
-        await waitForFont(font.family, weights[0])
-      } catch (error) {
-        console.warn(`[themercn] Failed to load font ${font.family}:`, error)
-      }
-
-      // A later pick superseded this one: drop our hold and leave the state
-      // to it.
-      if (ticket !== selectionRef.current) {
-        release()
-        return
-      }
-
-      setLoadingFont(null)
-      onChange(buildFontFamily(font.family, font.category))
-      setOpen(false)
-      // The Theme's font slot took its reference in onChange's store commit.
-      release()
+      await controller.select(font, () => {
+        setLoadingFont(null)
+        onChange(buildFontFamily(font.family, font.category))
+        setOpen(false)
+      })
     },
     [onChange]
   )

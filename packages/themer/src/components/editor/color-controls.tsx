@@ -19,8 +19,8 @@
 //
 // Host extra colours (ThemerConfig.extraColors) follow the built-in groups.
 // An extra the theme does not set shows the host's computed value (read from
-// <html> one frame after the theme changed, so the provider has already
-// removed a value the theme dropped); editing it writes it into the theme.
+// <html> through the shared root observer as the theme applies or removes
+// variables); editing it writes it into the theme.
 //
 // See: packages/themer/ARCHITECTURE.md (Sidebar Sync).
 
@@ -40,9 +40,10 @@ import {
 } from "@workspace/ui/components/tooltip"
 import { ColorPicker } from "./color-picker"
 import { ControlSection } from "./control-section"
+import { useRootComputedStyle } from "../../hooks/html-attribute-observer"
 import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
-import { useColorFocusStore } from "../../stores/color-focus-store"
+import { useThemerUIStore } from "../../stores/themer-ui-store"
 import {
   filterColorGroups,
   getColorListGroups,
@@ -66,30 +67,36 @@ function sameValues(
 
 /**
  * The page's computed value of each extra colour the current theme leaves
- * unset. Read in a frame after `styles` changes: the provider applies (and
- * removes) variables in a parent effect, after this component's effects.
+ * unset, read through the shared `<html>` observer. When all extra colours are
+ * set (or none are registered), attaches no listener and performs no layout
+ * read.
  */
 function useHostExtraColorValues(
   extraKeys: readonly string[],
   styles: ThemeModeStyles
 ): Readonly<Record<string, string>> {
-  const [values, setValues] = React.useState(NO_HOST_VALUES)
-
-  React.useEffect(() => {
-    const unset = extraKeys.filter((key) => !styles[key]?.trim())
-    if (unset.length === 0) return undefined
-    const frame = requestAnimationFrame(() => {
-      const computed = getComputedStyle(document.documentElement)
+  const unsetKey = extraKeys.filter((key) => !styles[key]?.trim()).join("\0")
+  const unsetKeys = React.useMemo(
+    () => (unsetKey ? unsetKey.split("\0") : []),
+    [unsetKey]
+  )
+  const select = React.useCallback(
+    (computed: CSSStyleDeclaration) => {
       const next: Record<string, string> = {}
-      for (const key of unset) {
+      for (const key of unsetKeys) {
         next[key] = computed.getPropertyValue(`--${key}`).trim()
       }
-      setValues((previous) => (sameValues(previous, next) ? previous : next))
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [extraKeys, styles])
+      return next
+    },
+    [unsetKeys]
+  )
 
-  return values
+  return useRootComputedStyle({
+    select,
+    fallback: NO_HOST_VALUES,
+    equals: sameValues,
+    enabled: unsetKeys.length > 0,
+  })
 }
 
 function SidebarSyncToggle() {
@@ -133,8 +140,8 @@ export function ColorControls() {
   )
   const updateModeStyle = useEditorStore((state) => state.updateModeStyle)
   const sidebarSync = usePreferencesStore((state) => state.sidebarColorSync)
-  const search = useColorFocusStore((state) => state.colorSearch)
-  const setSearch = useColorFocusStore((state) => state.setColorSearch)
+  const search = useThemerUIStore((state) => state.colorSearch)
+  const setSearch = useThemerUIStore((state) => state.setColorSearch)
 
   // The store writes the sidebar twin while Sidebar Sync is on.
   const handleColorChange = React.useCallback(

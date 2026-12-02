@@ -9,7 +9,7 @@
 
 import { X } from "lucide-react"
 import { SidebarInset, SidebarTrigger } from "@workspace/ui/components/sidebar"
-import { useSidebarSide } from "../../../hooks/use-themer-layout"
+import { useThemerSetting } from "../../../hooks/use-themer-settings"
 import { useThemerUIStore } from "../../../stores/themer-ui-store"
 import { ActionBar } from "../../action-bar"
 import { PreviewTabs } from "../../preview/preview-tabs"
@@ -28,7 +28,7 @@ import type { ThemerLayoutProps } from "./types"
  */
 export function WorkspaceLayout({ onClose, zIndex }: ThemerLayoutProps) {
   const isFullscreen = useThemerUIStore((state) => state.fullscreenPreview)
-  const sidebarSide = useSidebarSide()
+  const sidebarSide = useThemerSetting("sidebarSide")
   const sidebar = !isFullscreen ? (
     <ThemerSidebar onClose={onClose} side={sidebarSide} />
   ) : null

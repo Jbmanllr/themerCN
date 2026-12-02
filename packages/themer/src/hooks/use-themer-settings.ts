@@ -1,67 +1,49 @@
 "use client"
 
-// Resolved Host-overridable preferences for the floating trigger and toggle
-// shortcut (user override over Host prop over library default).
+// Resolved Host-overridable preferences (user store choice over Host config
+// prop over library default), driven by PREFERENCE_SCHEMA (config/settings.ts)
+// with shortcut resolution delegated to utils/shortcuts.ts (ADR 0003).
 
 import { useMemo } from "react"
 import {
-  resolveThemerTheme,
-  resolveTriggerBreakpoints,
-  resolveTriggerCorner,
+  PREFERENCE_SCHEMA,
+  resolveSetting,
+  type ExternalPreferenceKey,
+  type HostSettingKey,
+  type HostSettingValue,
 } from "../config/settings"
 import { usePreferencesStore } from "../stores/preferences-store"
-import type {
-  PreferencesState,
-  ThemerBreakpoint,
-  ThemerConfig,
-  ThemerTheme,
-  ThemerTriggerCorner,
-} from "../types"
 import { resolveToggleShortcut } from "../utils/shortcuts"
 import { useThemerContext } from "./use-themer-context"
 
+type ResolvedSettingKey = HostSettingKey | ExternalPreferenceKey
+
+type ResolvedSettingValue<K extends ResolvedSettingKey> =
+  K extends HostSettingKey ? HostSettingValue<K> : string
+
 /**
- * Resolve one Host-overridable preference: user store choice over Host prop
- * over library default. Shared by layout, drawer, trigger, and shortcut hooks.
+ * Resolves one Host-overridable preference: valid user override over valid
+ * Host prop over library default, memoized on the setting's inputs so
+ * normalized values (e.g. `triggerBreakpoints`) keep referential stability.
  */
-export function useResolvedSetting<
-  PrefKey extends keyof PreferencesState,
-  ConfigKey extends keyof ThemerConfig,
-  Result,
->(
-  prefKey: PrefKey,
-  configKey: ConfigKey,
-  resolve: (
-    userChoice: PreferencesState[PrefKey],
-    hostDefault: ThemerConfig[ConfigKey]
-  ) => Result
-): Result {
+export function useThemerSetting<K extends ResolvedSettingKey>(
+  key: K
+): ResolvedSettingValue<K> {
   const { config } = useThemerContext()
-  const userChoice = usePreferencesStore((state) => state[prefKey])
-  return resolve(userChoice, config[configKey])
-}
+  const userChoice = usePreferencesStore((state) => state[key])
+  const hostDefault = config[PREFERENCE_SCHEMA[key].hostKey]
 
-export function useTriggerBreakpoints(): ThemerBreakpoint[] {
-  const { config } = useThemerContext()
-  const userChoice = usePreferencesStore((state) => state.triggerBreakpoints)
-  return useMemo(
-    () => resolveTriggerBreakpoints(userChoice, config.triggerBreakpoints),
-    [userChoice, config.triggerBreakpoints]
-  )
-}
-
-export function useTriggerCorner(): ThemerTriggerCorner {
-  return useResolvedSetting(
-    "triggerCorner",
-    "triggerCorner",
-    resolveTriggerCorner
-  )
-}
-
-export function useToggleShortcut(): string {
-  return useResolvedSetting("toggleShortcut", "shortcut", resolveToggleShortcut)
-}
-
-export function useThemerTheme(): ThemerTheme {
-  return useResolvedSetting("themerTheme", "themerTheme", resolveThemerTheme)
+  return useMemo(() => {
+    if (key === "toggleShortcut") {
+      return resolveToggleShortcut(
+        userChoice,
+        hostDefault
+      ) as ResolvedSettingValue<K>
+    }
+    return resolveSetting(
+      key,
+      userChoice,
+      hostDefault
+    ) as ResolvedSettingValue<K>
+  }, [key, userChoice, hostDefault])
 }

@@ -22,13 +22,13 @@
 //   are not the Theme's own objects (PersistedEditorState): persistence
 //   decides by identity, never by a deep compare. A set whose updater
 //   returns the stored Theme keeps that object, so it writes nothing.
-//   Writes go through guardedLocalStorage (stores/persist-options.ts): a
+//   Writes and hydration options go through stores/persisted-state.ts: a
 //   storage error never reaches an action, and an unchanged slice is not
 //   written.
 //   The persisted shape is versioned by EDITOR_STATE_VERSION
 //   (config/constants.ts) with no migrations (pre-release): a stored state of
-//   another version is dropped without an error and the key rewritten
-//   (dropOtherVersion), and the head script ignores it.
+//   another version is dropped without an error and the key rewritten, and
+//   the head script ignores it.
 //   utils/theme-script.ts reads `state.themeState.styles` straight from this
 //   localStorage entry before hydration: keep that path and
 //   getStorageKeys().editor when the shape or key changes.
@@ -56,7 +56,6 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import type {
-  PresetBaseline,
   ThemeEditorState,
   EditorStore,
   EditorStoreState,
@@ -78,70 +77,20 @@ import { EDITOR_STATE_VERSION, getStorageKeys } from "../config/constants"
 import { getExtraColorKeys } from "../config/extra-colors"
 import { isDeepEqual } from "../utils/deep-equal"
 import { adjustThemeStyles, isIdentityHslAdjustment } from "../utils/hsl-adjust"
-import { isProduction } from "../utils/is-production"
 import { applySidebarSync } from "../utils/sidebar-sync"
 import {
   isUntouchedPreset,
   shouldAdoptPreset,
 } from "../selectors/editor-selectors"
 import { usePreferencesStore } from "./preferences-store"
-import { dropOtherVersion, guardedLocalStorage } from "./persist-options"
 import {
-  isPersistedEditorState,
+  baselineOf,
+  createPersistOptions,
+  getActiveHydrationMode,
+  mergeEditorState,
+  toPersistedEditorState,
   type PersistedEditorState,
 } from "./persisted-state"
-
-/**
- * Whether `baseline` is the Theme's own: its Preset, on the Theme's styles
- * object. Decided by identity, never by a deep compare: every action that
- * puts a Preset on the Theme builds the baseline on the new Theme's styles
- * (putOnPreset), and styles are never mutated in place. A baseline equal to
- * the Theme but a separate object is stored; restoring it gives the same
- * state.
- */
-function isBaselineOf(
-  baseline: PresetBaseline | null,
-  themeState: ThemeEditorState
-): boolean {
-  return (
-    baseline !== null &&
-    baseline.preset === themeState.preset &&
-    baseline.styles === themeState.styles
-  )
-}
-
-function toPersisted({
-  themeState,
-  themeCheckpoint,
-  presetBaseline,
-}: EditorStoreState): PersistedEditorState {
-  const persisted: PersistedEditorState = { themeState }
-  // By identity too: the checkpoint is left out when it is the Theme itself.
-  if (themeCheckpoint !== themeState) {
-    persisted.themeCheckpoint = themeCheckpoint
-  }
-  if (!isBaselineOf(presetBaseline, themeState)) {
-    persisted.presetBaseline = presetBaseline
-  }
-  return persisted
-}
-
-function fromPersisted({
-  themeState,
-  themeCheckpoint,
-  presetBaseline,
-}: PersistedEditorState): Pick<
-  EditorStoreState,
-  "themeState" | "themeCheckpoint" | "presetBaseline"
-> {
-  return {
-    themeState,
-    themeCheckpoint:
-      themeCheckpoint === undefined ? themeState : themeCheckpoint,
-    presetBaseline:
-      presetBaseline === undefined ? baselineOf(themeState) : presetBaseline,
-  }
-}
 
 function copyStyles(styles: ThemeStyles): ThemeStyles {
   const dark = { ...styles.dark }
@@ -192,15 +141,6 @@ function presetThemeState(
     styles: copyStyles(resolvePresetStyles(presetId)),
     hslAdjustments: defaultHSLAdjustments,
   })
-}
-
-/**
- * The baseline of a Theme that is its Preset: built on that Theme state's
- * own styles object, not a copy, so the stored entry leaves it out
- * (isBaselineOf).
- */
-function baselineOf(themeState: ThemeEditorState): PresetBaseline {
-  return { preset: themeState.preset, styles: themeState.styles }
 }
 
 /** The store fields every action that sets the Theme's Preset moves. */
@@ -534,75 +474,19 @@ export const useEditorStore = create<EditorStore>()(
         },
       }
     },
-    {
+    createPersistOptions<EditorStore, PersistedEditorState>({
       name: getStorageKeys().editor,
-      // <Themer> names the namespace and hydrates (stores/hydrate.ts).
-      skipHydration: true,
       version: EDITOR_STATE_VERSION,
-      migrate: dropOtherVersion,
-      // No merge here: hydration is the only rehydrate, and it sets the
-      // merge (mergeEditorState) for the page's colour mode
-      // (stores/hydrate.ts).
+      merge: (persistedState): EditorStore => {
+        const initialState = useEditorStore.getInitialState()
+        return mergeEditorState(persistedState, initialState, {
+          mode: getActiveHydrationMode(initialState.themeState.currentMode),
+          sidebarColorSync: usePreferencesStore.getState().sidebarColorSync,
+        })
+      },
       // history and future stay out of localStorage (quota): undo and redo
-      // start empty after a reload. A change to them alone writes nothing
-      // (guardedLocalStorage skips a slice equal to the last write).
-      partialize: (state: EditorStore) => toPersisted(state),
-      storage: guardedLocalStorage(),
-    }
+      // start empty after a reload. A change to them alone writes nothing.
+      partialize: toPersistedEditorState,
+    })
   )
 )
-
-/**
- * The editor state hydrated from `persistedState`, on the page's colour
- * `mode`. Nothing stored, an entry at another version (both undefined here)
- * and an entry of the wrong shape (isPersistedEditorState) start fresh:
- * the hydrated Theme already holds the mode the mount renders with, so the
- * mode sync has nothing to set. A fresh store keeps its default Theme's
- * baseline (in sync, as the Theme), so the refresh sets nothing. Writes
- * nothing.
- *
- * Built on the initial state, never the current one, so a namespace switch
- * carries no Theme or undo history over; `restoredFromStorage` lets
- * adoptDefaultPreset tell a fresh store from a restored one. The Theme is
- * put in sync with the preference, already restored (stores/hydrate.ts), so
- * a Theme saved with Sync off (another tab) holds the rule too.
- */
-export function mergeEditorState(
-  persistedState: unknown,
-  mode: ThemeMode
-): EditorStore {
-  const initialState = useEditorStore.getInitialState()
-  const persisted = isPersistedEditorState(persistedState)
-    ? persistedState
-    : undefined
-  if (!persisted) {
-    // Something is stored and is not an entry: the Theme the user saved is
-    // not coming back, which the developer should not have to guess.
-    if (persistedState !== undefined && !isProduction()) {
-      console.warn(
-        "[themercn] The saved Theme is not a valid entry and was ignored: " +
-          "the Themer starts on its default Preset."
-      )
-    }
-    const themeState = withSidebarSync({
-      ...initialState.themeState,
-      currentMode: mode,
-    })
-    const presetBaseline =
-      themeState.styles === initialState.themeState.styles
-        ? initialState.presetBaseline
-        : baselineOf(themeState)
-    return { ...initialState, themeState, presetBaseline }
-  }
-  return {
-    ...initialState,
-    ...fromPersisted({
-      ...persisted,
-      themeState: withSidebarSync({
-        ...persisted.themeState,
-        currentMode: mode,
-      }),
-    }),
-    restoredFromStorage: true,
-  }
-}

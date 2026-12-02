@@ -10,40 +10,12 @@
 // override is off or the token is an unset Host extra) so `[data-themer-surface]`
 // neutral defaults never shadow the inspected token's colour.
 
-import { memo, useMemo, useSyncExternalStore, type CSSProperties } from "react"
+import { memo, useCallback, useMemo, type CSSProperties } from "react"
 import { SquarePen } from "lucide-react"
-import { subscribeToHtmlAttribute } from "../../../hooks/html-attribute-observer"
+import { useRootComputedStyle } from "../../../hooks/html-attribute-observer"
 import { useEditorStore } from "../../../stores/editor-store"
 import { usePreferencesStore } from "../../../stores/preferences-store"
 import { segmentClassName } from "./segment-classname"
-
-const NOOP_SUBSCRIBE = () => () => {}
-const EMPTY_SNAPSHOT = () => ""
-
-function subscribeToRootStyle(onChange: () => void) {
-  const unsubscribeClass = subscribeToHtmlAttribute("class", onChange)
-  const unsubscribeStyle = subscribeToHtmlAttribute("style", onChange)
-  return () => {
-    unsubscribeClass()
-    unsubscribeStyle()
-  }
-}
-
-function createHostColorSnapshot(token: string) {
-  let classValue: string | null | undefined
-  let styleValue: string | null | undefined
-  let cached = ""
-  return () => {
-    const html = document.documentElement
-    const nextClass = html.getAttribute("class")
-    const nextStyle = html.getAttribute("style")
-    if (nextClass === classValue && nextStyle === styleValue) return cached
-    classValue = nextClass
-    styleValue = nextStyle
-    cached = getComputedStyle(html).getPropertyValue(`--${token}`).trim()
-    return cached
-  }
-}
 
 /**
  * Reads `--<token>` from `<html>` only when needed (`enabled`), updating
@@ -51,15 +23,16 @@ function createHostColorSnapshot(token: string) {
  * removes inline overrides or toggles `.dark`.
  */
 function useHostRootColor(token: string | null, enabled: boolean): string {
-  const getSnapshot = useMemo(
-    () => (token && enabled ? createHostColorSnapshot(token) : EMPTY_SNAPSHOT),
-    [token, enabled]
+  const select = useCallback(
+    (computed: CSSStyleDeclaration) =>
+      token ? computed.getPropertyValue(`--${token}`).trim() : "",
+    [token]
   )
-  return useSyncExternalStore(
-    token && enabled ? subscribeToRootStyle : NOOP_SUBSCRIBE,
-    getSnapshot,
-    EMPTY_SNAPSHOT
-  )
+  return useRootComputedStyle({
+    select,
+    fallback: "",
+    enabled: Boolean(token) && enabled,
+  })
 }
 
 export const InspectorClassItem = memo(function InspectorClassItem({

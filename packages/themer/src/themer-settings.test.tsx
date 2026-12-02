@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { PREFERENCES_VERSION } from "./config/constants"
 import { useEditorStore } from "./stores/editor-store"
-import { useColorFocusStore } from "./stores/color-focus-store"
 import { useThemerUIStore } from "./stores/themer-ui-store"
 import { usePreferencesStore } from "./stores/preferences-store"
 import { formatShortcut } from "./utils/shortcuts"
@@ -111,7 +110,6 @@ beforeEach(() => {
   useEditorStore.setState(useEditorStore.getInitialState(), true)
   usePreferencesStore.setState(usePreferencesStore.getInitialState(), true)
   useThemerUIStore.setState(useThemerUIStore.getInitialState(), true)
-  useColorFocusStore.setState(useColorFocusStore.getInitialState(), true)
 })
 
 afterEach(async () => {
@@ -206,7 +204,7 @@ describe("Settings dialog shell and entry points (#189)", () => {
     )
 
     // Switch layout from Settings (or store) and collapse sidebar.
-    await act(async () => usePreferencesStore.getState().setLayout("push"))
+    await act(async () => useThemerUIStore.getState().setThemerLayout("push"))
     await act(async () =>
       usePreferencesStore.getState().setSidebarCollapsed(true)
     )
@@ -804,7 +802,7 @@ describe("Contrast warning badge, theme transitions, and undo tuning (#194)", ()
       // menu shows the badge immediately without a 200 ms blank flash.
       await act(async () => {
         useThemerUIStore.getState().closeDialog()
-        usePreferencesStore.getState().setLayout("toolbar")
+        useThemerUIStore.getState().setThemerLayout("toolbar")
         useEditorStore.getState().updateModeStyle("primary", "#ffffff")
         useEditorStore
           .getState()
@@ -1357,7 +1355,9 @@ describe("Themer UI theme option", () => {
     expect(hostTabBody?.closest("[data-themer-host]")).not.toBeNull()
 
     // Toolbar layout: bar itself is a Themer UI surface.
-    await act(async () => usePreferencesStore.getState().setLayout("toolbar"))
+    await act(async () =>
+      useThemerUIStore.getState().setThemerLayout("toolbar")
+    )
     expect(
       query('[role="region"][aria-label="Themer toolbar"]')?.closest(
         "[data-themer-surface]"

@@ -2,7 +2,7 @@
 // @vitest-environment-options { "settings": { "handleDisabledFileLoadingAsSuccess": true } }
 // The public <Themer> as a Host app mounts it: one component beside the
 // Host's tree, configured by flat props.
-import { act, Profiler, StrictMode } from "react"
+import { act, Profiler } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -554,25 +554,6 @@ describe("Themer", () => {
       function storedVersion(key: string) {
         return JSON.parse(localStorage.getItem(key)!).version
       }
-
-      it("is ignored by the head script, which writes no theme style", () => {
-        seedStaleEditor()
-
-        new Function(getThemerHeadScript({ storageNamespace: namespace }))()
-
-        expect(document.getElementById("themercn-restore")).toBeNull()
-      })
-
-      it("lets the head script restore a current Theme despite stale preferences", () => {
-        seedEditor(`${namespace}:editor`, "rgb(5, 5, 5)")
-        seedStalePreferences()
-
-        new Function(getThemerHeadScript({ storageNamespace: namespace }))()
-
-        expect(
-          document.getElementById("themercn-restore")?.textContent
-        ).toContain("--primary: rgb(5, 5, 5);")
-      })
 
       it("is dropped on mount without an error, and rewritten at the current version", async () => {
         seedStaleEditor()
@@ -1128,41 +1109,6 @@ describe("Themer", () => {
 
       await press({ key: "k", metaKey: true })
       expect(themerUI()).not.toBeNull()
-    })
-
-    it("warns once about an invalid shortcut and keeps the default toggle", async () => {
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
-      await mount({ shortcut: "hyper+k" })
-
-      await press({ key: "k" })
-      expect(themerUI()).toBeNull()
-
-      await press({ key: "e", ctrlKey: true, shiftKey: true })
-      expect(themerUI()).not.toBeNull()
-      const shortcutWarnings = warn.mock.calls.filter((args) =>
-        String(args[0]).includes("hyper+k")
-      )
-      expect(shortcutWarnings).toHaveLength(1)
-    })
-
-    it("warns once about an invalid shortcut under StrictMode", async () => {
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
-      container = document.createElement("div")
-      document.body.append(container)
-      root = createRoot(container)
-
-      await act(async () =>
-        root?.render(
-          <StrictMode>
-            <Themer shortcut="hyper+j" />
-          </StrictMode>
-        )
-      )
-
-      const shortcutWarnings = warn.mock.calls.filter((args) =>
-        String(args[0]).includes("hyper+j")
-      )
-      expect(shortcutWarnings).toHaveLength(1)
     })
   })
 

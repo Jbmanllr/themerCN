@@ -167,4 +167,33 @@ describe("runThemeTransition", () => {
       document.documentElement.style.getPropertyValue(THEME_TRANSITION_Y)
     ).toBe("100%")
   })
+
+  it("skips the View Transition when animate is false", () => {
+    const dom = stubTransitionDom()
+    const update = vi.fn()
+
+    expect(runThemeTransition(update, { x: 100, y: 100 }, false)).toBe(false)
+    expect(update).toHaveBeenCalledOnce()
+    expect(dom.startViewTransition).not.toHaveBeenCalled()
+    expect(
+      document.documentElement.hasAttribute(THEME_TRANSITION_ATTRIBUTE)
+    ).toBe(false)
+  })
+
+  it("cleans up attributes and still runs update when startViewTransition throws", () => {
+    const dom = stubTransitionDom()
+    dom.startViewTransition.mockImplementationOnce(() => {
+      throw new Error("transition aborted")
+    })
+    const update = vi.fn()
+
+    expect(runThemeTransition(update, { x: 200, y: 100 })).toBe(false)
+    expect(update).toHaveBeenCalledOnce()
+    expect(
+      document.documentElement.hasAttribute(THEME_TRANSITION_ATTRIBUTE)
+    ).toBe(false)
+    expect(
+      document.documentElement.style.getPropertyValue(THEME_TRANSITION_X)
+    ).toBe("")
+  })
 })

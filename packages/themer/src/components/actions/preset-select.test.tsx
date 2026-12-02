@@ -5,7 +5,7 @@
 // swatches and a label that changes), and the arrows step through the list.
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { getPresetIds } from "../../config/presets"
 import { useEditorStore } from "../../stores/editor-store"
@@ -63,5 +63,63 @@ describe("PresetSelect", () => {
     expect(appliedPreset()).toBe(ids[0])
     await act(async () => byTestId("themer-preset-previous").click())
     expect(appliedPreset()).toBe(ids.at(-1))
+  })
+
+  it("opens the popover, searches presets, selects one, clears search, and marks unsaved edits with *", async () => {
+    await act(async () => byTestId("themer-preset-trigger").click())
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('input[placeholder="Search themes..."]')
+      ).not.toBeNull()
+    )
+
+    const search = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Search themes..."]'
+    )!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(search, "brutalism")
+      search.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    expect(
+      document.querySelector('[data-testid="themer-preset-count"]')?.textContent
+    ).toBe("1 theme")
+
+    const option = document.querySelector<HTMLElement>('[role="option"]')!
+    await act(async () => option.click())
+    expect(appliedPreset()).toBe("neo-brutalism")
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('input[placeholder="Search themes..."]')
+      ).toBeNull()
+    )
+
+    // Editing a colour marks the preset trigger with *.
+    await act(async () => {
+      useEditorStore.getState().updateModeStyle("primary", "#ff0000")
+    })
+    expect(byTestId("themer-preset-trigger").textContent).toContain("*")
+
+    // Searching with no match renders empty state.
+    await act(async () => byTestId("themer-preset-trigger").click())
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('input[placeholder="Search themes..."]')
+      ).not.toBeNull()
+    )
+    const search2 = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Search themes..."]'
+    )!
+    expect(search2.value).toBe("")
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(search2, "zzz-no-preset")
+      search2.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    expect(document.body.textContent).toContain("No theme found.")
   })
 })

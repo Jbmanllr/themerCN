@@ -12,7 +12,7 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react"
 
-export type HtmlAttribute = "class" | "style" | "dir"
+type HtmlAttribute = "class" | "style" | "dir"
 
 const OBSERVED_ATTRIBUTES: HtmlAttribute[] = ["class", "style", "dir"]
 const NOOP_SUBSCRIBE = () => () => {}

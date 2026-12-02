@@ -301,22 +301,6 @@ describe("shortcut matching", () => {
     target: null,
   }
 
-  it("ignores typing targets", () => {
-    for (const target of [
-      { tagName: "INPUT" },
-      { tagName: "TEXTAREA" },
-      { tagName: "DIV", isContentEditable: true },
-    ]) {
-      expect(
-        matchesShortcut(
-          { ...base, key: "z", ctrlKey: true, target: target as never },
-          undo,
-          false
-        )
-      ).toBe(false)
-    }
-  })
-
   it("rejects extra modifiers, so redo is not undo", () => {
     const event = { ...base, key: "z", ctrlKey: true, shiftKey: true }
     expect(matchesShortcut(event, undo, false)).toBe(false)

@@ -27,6 +27,9 @@ describe("adjustColor", () => {
     expect(adjustColor("#ff0000", { ...identity, saturationScale: 0 })).toBe(
       "#808080"
     )
+    expect(adjustColor("#808080", { ...identity, lightnessScale: 1.5 })).toBe(
+      "#c0c0c0"
+    )
   })
 
   it("keeps alpha when adjusting", () => {

@@ -1,14 +1,23 @@
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { describe, expect, it } from "vitest"
+import { afterAll, describe, expect, it } from "vitest"
 
 import { publishPacked } from "./publish-packed.mjs"
 
 type Call = { cmd: string; args: string[] }
 
+const tempDirs: string[] = []
+
+afterAll(() => {
+  for (const dir of tempDirs) {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 function packDirWith(plan: unknown) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "publish-packed-"))
+  tempDirs.push(dir)
   fs.writeFileSync(
     path.join(dir, "publish-plan.json"),
     JSON.stringify({ version: 1, plan })

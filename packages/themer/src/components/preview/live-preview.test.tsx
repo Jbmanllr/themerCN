@@ -186,6 +186,34 @@ describe("LivePreview address bar", () => {
     await submit("   ")
     expect(writes).toEqual(["/"])
   })
+
+  it("reloads the frame on Refresh and opens the current URL in a new tab with noopener,noreferrer", async () => {
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(null)
+    const openButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Open in a new tab"]'
+    )!
+    await act(async () => openButton.click())
+    expect(openSpy).toHaveBeenCalledExactlyOnceWith(
+      "/start?tab=1",
+      "_blank",
+      "noopener,noreferrer"
+    )
+    openSpy.mockRestore()
+
+    const iframe = frame()
+    await vi.waitFor(() =>
+      expect(iframe.contentDocument?.defaultView?.location).toBeTruthy()
+    )
+    const reloadSpy = vi
+      .spyOn(iframe.contentDocument!.defaultView!.location, "reload")
+      .mockImplementation(() => {})
+    const refreshButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Refresh"]'
+    )!
+    await act(async () => refreshButton.click())
+    expect(reloadSpy).toHaveBeenCalledOnce()
+    reloadSpy.mockRestore()
+  })
 })
 
 describe("LivePreview width presets", () => {

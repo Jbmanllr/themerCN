@@ -24,7 +24,10 @@ type Search = ReturnType<typeof useFontSearch>
 
 const roots: Root[] = []
 
-async function search(params: Parameters<typeof useFontSearch>[0]) {
+async function mountSearch(
+  params: Parameters<typeof useFontSearch>[0],
+  { retry = false }: { retry?: boolean } = {}
+) {
   const seen: { current: Search | null } = { current: null }
   function Probe() {
     seen.current = useFontSearch(params)
@@ -33,7 +36,9 @@ async function search(params: Parameters<typeof useFontSearch>[0]) {
   const root = createRoot(document.createElement("div"))
   roots.push(root)
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: {
+      queries: { retry: retry ? undefined : false, retryDelay: 0 },
+    },
   })
   await act(async () =>
     root.render(
@@ -42,6 +47,11 @@ async function search(params: Parameters<typeof useFontSearch>[0]) {
       </QueryClientProvider>
     )
   )
+  return seen
+}
+
+async function search(params: Parameters<typeof useFontSearch>[0]) {
+  const seen = await mountSearch(params)
   await vi.waitFor(() => expect(seen.current?.isSuccess).toBe(true))
   return seen.current!.data!.pages
 }
@@ -95,11 +105,23 @@ describe("useFontSearch", () => {
   it("pages through the bundled list", async () => {
     vi.stubGlobal("fetch", vi.fn())
 
-    const [page] = await search({ query: "", limit: 10 })
+    const seen = await mountSearch({ query: "", limit: 10 })
+    await vi.waitFor(() => expect(seen.current?.isSuccess).toBe(true))
 
-    expect(page?.fonts).toHaveLength(10)
-    expect(page?.hasMore).toBe(true)
-    expect(page?.total).toBeGreaterThan(10)
+    const first = seen.current!.data!.pages[0]
+    expect(first?.fonts).toHaveLength(10)
+    expect(first?.offset).toBe(0)
+    expect(first?.hasMore).toBe(true)
+    expect(first?.total).toBeGreaterThan(10)
+
+    await act(async () => {
+      await seen.current!.fetchNextPage()
+    })
+    await vi.waitFor(() => expect(seen.current?.data?.pages).toHaveLength(2))
+    const second = seen.current!.data!.pages[1]
+    expect(second?.offset).toBe(10)
+    expect(second?.fonts).toHaveLength(10)
+    expect(second?.fonts[0]?.family).not.toBe(first?.fonts[0]?.family)
   })
 
   it("queries the Host's endpoint with the documented parameters", async () => {
@@ -138,6 +160,30 @@ describe("useFontSearch", () => {
       offset: "0",
     })
     expect(page).toEqual(body)
+  })
+
+  it("does not retry 4xx responses and retries 5xx responses once", async () => {
+    const fetch404 = vi.fn(
+      async () => new Response("not found", { status: 404 })
+    )
+    vi.stubGlobal("fetch", fetch404)
+    const seen404 = await mountSearch(
+      { endpoint: "/fonts-404", query: "a" },
+      { retry: true }
+    )
+    await vi.waitFor(() => expect(seen404.current?.isError).toBe(true))
+    expect(fetch404).toHaveBeenCalledTimes(1)
+
+    const fetch500 = vi.fn(
+      async () => new Response("server error", { status: 500 })
+    )
+    vi.stubGlobal("fetch", fetch500)
+    const seen500 = await mountSearch(
+      { endpoint: "/fonts-500", query: "b" },
+      { retry: true }
+    )
+    await vi.waitFor(() => expect(seen500.current?.isError).toBe(true))
+    expect(fetch500).toHaveBeenCalledTimes(2)
   })
 })
 

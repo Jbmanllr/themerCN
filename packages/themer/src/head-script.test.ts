@@ -27,6 +27,7 @@ beforeEach(() => {
   localStorage.clear()
   document.head.innerHTML = ""
   document.documentElement.className = ""
+  delete colorModeRecordHost()[COLOR_MODE_RECORD]
 })
 
 it("restores the Theme saved under the Host's storage namespace", () => {

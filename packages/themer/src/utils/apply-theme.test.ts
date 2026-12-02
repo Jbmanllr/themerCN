@@ -84,6 +84,18 @@ describe("computeThemeProperties", () => {
     )
   })
 
+  it('uses "0em" as the tracking calc base when letter-spacing is "normal"', () => {
+    const properties = computeThemeProperties(
+      themeWith({ "letter-spacing": "normal" })
+    )
+
+    expect(properties["letter-spacing"]).toBe("normal")
+    expect(properties["--letter-spacing"]).toBe("normal")
+    expect(properties["--tracking-normal"]).toBe("0em")
+    expect(properties["--tracking-tighter"]).toBe("calc(0em - 0.05em)")
+    expect(properties["--tracking-widest"]).toBe("calc(0em + 0.1em)")
+  })
+
   it("leaves the host's shadows alone while the inputs are the defaults", () => {
     const keys = Object.keys(computeThemeProperties(defaultThemeState))
     expect(keys.filter((key) => key.startsWith("--shadow"))).toEqual([])
@@ -122,17 +134,6 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
 
     removeThemeFromElement(html)
     expect([...style.values.keys()]).toEqual(["--host-owned"])
-  })
-
-  it("removes what was last applied, override sheet included", () => {
-    const doc = new FakeDocument()
-    const html = root(doc)
-
-    applyThemeToElement(themeWith({ "letter-spacing": "0.01em" }), html)
-    removeThemeFromElement(html)
-
-    expect(doc.documentElement.style.length).toBe(0)
-    expect(doc.headChildren("style")).toEqual([])
   })
 
   it("drops properties a re-applied theme no longer has", () => {

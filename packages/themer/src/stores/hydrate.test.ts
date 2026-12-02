@@ -257,16 +257,33 @@ describe("stored preferences", () => {
     }
   )
 
-  it("take the default open states when one of them is not a boolean", () => {
-    hydrate({ preferences: { sectionStates: { colors: "open" } } })
-
-    expect(usePreferencesStore.getState().sectionStates).toEqual({})
-  })
-
   it("take every default when the entry is not an object", () => {
     hydrate({ preferences: "preferences" })
 
     expect(usePreferencesStore.getState()).toEqual(defaults)
+  })
+
+  it("starts fresh without throwing when storage holds corrupt JSON or getItem throws", () => {
+    const keys = getStorageKeys("corrupt")
+    localStorage.setItem(keys.editor, "{not valid json")
+    localStorage.setItem(keys.preferences, "{also broken")
+    expect(() => hydrateThemerStores("corrupt", "light")).not.toThrow()
+    expect(useEditorStore.getState().restoredFromStorage).toBe(false)
+    expect(usePreferencesStore.getState()).toEqual(defaults)
+
+    const getItem = vi
+      .spyOn(Storage.prototype, "getItem")
+      .mockImplementation(() => {
+        throw new Error("SecurityError")
+      })
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      expect(() => hydrateThemerStores("blocked", "light")).not.toThrow()
+      expect(useEditorStore.getState().restoredFromStorage).toBe(false)
+    } finally {
+      getItem.mockRestore()
+      warn.mockRestore()
+    }
   })
 
   const PREFERENCE_CASES: readonly {

@@ -46,12 +46,42 @@ const isHslPresetLabel = (candidate: unknown): candidate is string =>
 const applyHslAdjustments = (adjustments: HSLAdjustments) =>
   useEditorStore.getState().setHslAdjustments(adjustments)
 
+/** Debounces HSL store commits while tracking whether a store change came from itself. */
+function createDebouncedHslCommitter() {
+  let flushing = false
+  const flush = debounce((adjustments: HSLAdjustments) => {
+    flushing = true
+    try {
+      applyHslAdjustments(adjustments)
+    } finally {
+      flushing = false
+    }
+  }, HSL_UPDATE_DEBOUNCE_MS)
+
+  return {
+    schedule: flush,
+    cancel: () => flush.cancel(),
+    isFlushing: () => flushing,
+  }
+}
+
 export function HSLAdjustments() {
   const [isExpanded, setIsExpanded] = React.useState(false)
   const gridId = React.useId()
-  const currentAdjustments = useEditorStore(
+  const storeAdjustments = useEditorStore(
     (state) => state.themeState.hslAdjustments ?? defaultHSLAdjustments
   )
+  // Optimistic adjustments while the 10ms store commit is pending: keeps
+  // sliders/inputs in sync across blur and merges rapid multi-slider edits.
+  const [pending, setPending] = React.useState<{
+    base: HSLAdjustments
+    next: HSLAdjustments
+  } | null>(null)
+  const currentAdjustments =
+    pending && pending.base === storeAdjustments
+      ? pending.next
+      : storeAdjustments
+
   // Preset previews start from the same base the adjustment uses.
   const baseColors = useEditorStore(
     useShallow((state) => {
@@ -64,19 +94,37 @@ export function HSLAdjustments() {
     })
   )
 
-  const debouncedUpdate = React.useMemo(
-    () => debounce(applyHslAdjustments, HSL_UPDATE_DEBOUNCE_MS),
-    []
-  )
+  const committer = React.useMemo(() => createDebouncedHslCommitter(), [])
 
-  React.useEffect(() => () => debouncedUpdate.cancel(), [debouncedUpdate])
+  // Cancel any pending debounced commit when the Theme changes externally
+  // (Undo, Reset, Preset switch) so a stale timer cannot clobber it.
+  React.useEffect(() => {
+    let prevThemeState = useEditorStore.getState().themeState
+    const unsubscribe = useEditorStore.subscribe((state) => {
+      if (state.themeState === prevThemeState) return
+      prevThemeState = state.themeState
+      if (!committer.isFlushing()) {
+        committer.cancel()
+        setPending(null)
+      }
+    })
+    return () => {
+      unsubscribe()
+      committer.cancel()
+    }
+  }, [committer])
+
+  const commitAdjustments = (next: HSLAdjustments) => {
+    setPending({ base: storeAdjustments, next })
+    committer.schedule(next)
+  }
 
   const handleAdjustmentChange = (key: keyof HSLAdjustments, value: number) => {
-    debouncedUpdate({ ...currentAdjustments, [key]: value })
+    commitAdjustments({ ...currentAdjustments, [key]: value })
   }
 
   const handlePresetClick = (preset: (typeof hslPresets)[number]) => {
-    debouncedUpdate({
+    commitAdjustments({
       hueShift: preset.hueShift,
       saturationScale: preset.saturationScale,
       lightnessScale: preset.lightnessScale,

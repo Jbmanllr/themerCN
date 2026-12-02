@@ -9,8 +9,10 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-vi.mock("./sidebar", () => ({
+vi.mock("./sidebar/collapsed-navigation", () => ({
   CollapsedNavigation: () => <nav>collapsed</nav>,
+}))
+vi.mock("./sidebar/expanded-content", () => ({
   ExpandedContent: () => <div>expanded</div>,
 }))
 

@@ -1,5 +1,5 @@
 // LocalStorage warning guard and `<ns>:color-mode` persistence shared by
-// persisted stores (stores/persist-options.ts), ColorModeProvider
+// persisted stores (stores/persisted-state.ts), ColorModeProvider
 // (components/color-mode.tsx), and full data reset (stores/hydrate.ts).
 
 import { COLOR_MODE_RECORD, colorModeRecordHost } from "../config/constants"

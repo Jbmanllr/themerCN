@@ -32,7 +32,6 @@ import {
   isSidebarBreakpointClamped,
   THEMER_LAYOUTS,
 } from "../../../config/themer-layouts"
-import { useSetThemerLayout } from "../../../hooks/use-themer-layout"
 import { useThemerSetting } from "../../../hooks/use-themer-settings"
 import { usePreferencesStore } from "../../../stores/preferences-store"
 import { useThemerUIStore } from "../../../stores/themer-ui-store"
@@ -103,7 +102,7 @@ const DRAWER_MODE_OPTIONS: readonly SegmentedOption<DrawerMode>[] = [
 
 export function LayoutDisplayTab() {
   const layout = useThemerSetting("layout")
-  const setLayout = useSetThemerLayout()
+  const setLayout = useThemerUIStore((state) => state.setThemerLayout)
   const mobileBreakpoint = useThemerSetting("mobileBreakpoint")
   const sidebarSide = useThemerSetting("sidebarSide")
   const toolbarPosition = useThemerSetting("toolbarPosition")

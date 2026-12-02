@@ -1,9 +1,9 @@
-// State and action shapes of the editor, preferences, colour focus and
-// Themer UI stores in src/stores/, and ThemerLayout, the Themer layout the
-// preferences and the Themer UI state hold (public: it is also the value of
-// `ThemerProps.layout`). Imports only ./theme; ./index re-exports this file.
-// Behaviour rules (undo batching, persistence versions, what resets on close)
-// are written in the store files.
+// State and action shapes of the editor, preferences and Themer UI stores in
+// src/stores/, and ThemerLayout, the Themer layout the preferences and the
+// Themer UI state hold (public: it is also the value of `ThemerProps.layout`).
+// Imports only ./theme; ./index re-exports this file. Behaviour rules (undo
+// batching, persistence versions, what resets on close) are written in the
+// store files.
 
 import type {
   ColorFormat,
@@ -322,7 +322,8 @@ export interface PreferencesState {
   /**
    * The Themer layout the user switched to; null follows the Host's
    * `layout` prop. A value that names no implemented layout is ignored at
-   * render (resolveSetting).
+   * render (resolveSetting). Set through the Themer UI store's
+   * `setThemerLayout`, which turns the inspector off in the same action.
    */
   layout: ThemerLayout | null
   /**
@@ -417,7 +418,6 @@ interface PreferencesActions {
   setShowContrastWarnings: (show: boolean) => void
   setPreviewTab: (tab: string) => void
   setSidebarCollapsed: (collapsed: boolean) => void
-  setLayout: (layout: ThemerLayout) => void
   setMobileBreakpoint: (breakpoint: ThemerMobileBreakpoint) => void
   setTriggerBreakpoints: (breakpoints: ThemerBreakpoint[]) => void
   setTriggerCorner: (corner: ThemerTriggerCorner) => void
@@ -438,32 +438,6 @@ interface PreferencesActions {
 
 export type PreferencesStore = PreferencesState & PreferencesActions
 
-/**
- * Color focus store: which colour control is highlighted and the colour list
- * search. Elements are not stored here (they live in a module-level registry
- * in hooks/use-color-focus.ts), so no DOM node ends up in reactive state.
- */
-interface ColorFocusState {
-  highlightTarget: string | null
-  /** Colour list search query; kept across panel switches, reset on close. */
-  colorSearch: string
-  /**
-   * The token a focusColor jump is opening, until its picker is highlighted
-   * or the jump ends. Each Themer layout shows the Colors panel while it is
-   * set: the sidebar layouts expand their sidebar, the Toolbar opens its
-   * Colors popup.
-   */
-  focusRequest: string | null
-}
-
-interface ColorFocusActions {
-  setHighlightTarget: (target: string | null) => void
-  setColorSearch: (query: string) => void
-  setFocusRequest: (request: string | null) => void
-}
-
-export type ColorFocusStore = ColorFocusState & ColorFocusActions
-
 /** The dialogs the Themer's actions open (one at a time). */
 export type ThemerDialog = "code" | "importCss" | "contrast" | "settings"
 
@@ -480,6 +454,21 @@ interface ThemerUIState {
   fullscreenPreview: boolean
   /** The open action dialog, whichever surface opened it. */
   dialog: ThemerDialog | null
+  /**
+   * Token name of the colour picker currently highlighted after a `focusColor`
+   * jump. Picker DOM elements stay in a module-level registry in
+   * `hooks/use-color-focus.ts`, never in reactive state.
+   */
+  highlightTarget: string | null
+  /** Colour list search query; kept across panel switches, reset on close. */
+  colorSearch: string
+  /**
+   * The token a `focusColor` jump is opening, until its picker is highlighted
+   * or the jump ends. Each Themer layout shows the Colors panel while it is
+   * set: the sidebar layouts expand their sidebar, the Toolbar opens its
+   * Colors popup.
+   */
+  focusRequest: string | null
 }
 
 interface ThemerUIActions {
@@ -487,6 +476,11 @@ interface ThemerUIActions {
   close: () => void
   toggle: () => void
   setActivePanel: (panel: ThemerUIState["activePanel"]) => void
+  /**
+   * Persist the user's chosen Themer layout in `usePreferencesStore` and turn
+   * the inspector off atomically so callers cannot bypass inspector cleanup.
+   */
+  setThemerLayout: (layout: ThemerLayout) => void
   toggleInspector: (layout: ThemerLayout) => void
   turnOffInspector: () => void
   toggleFullscreen: () => void
@@ -494,6 +488,17 @@ interface ThemerUIActions {
   closeDialog: () => void
   /** Enable/disable reopen-on-load and sync `lastOpen` with the current `isOpen` state. */
   setReopenOnLoad: (enabled: boolean) => void
+  setHighlightTarget: (target: string | null) => void
+  setColorSearch: (query: string) => void
+  setFocusRequest: (request: string | null) => void
+  /**
+   * Prepare the UI session for a `focusColor` jump: switch to the Colors
+   * panel, exit fullscreen preview (including native fullscreen), post
+   * `focusRequest`, and clear a `colorSearch` that hides the token.
+   */
+  requestColorFocus: (token: string) => void
+  /** Highlight a colour token and withdraw its `focusRequest` atomically. */
+  completeColorFocus: (token: string) => void
 }
 
 export type ThemerUIStore = ThemerUIState & ThemerUIActions

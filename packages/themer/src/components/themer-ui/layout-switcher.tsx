@@ -16,8 +16,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/dropdown-menu"
-import { useSetThemerLayout } from "../../hooks/use-themer-layout"
 import { useThemerSetting } from "../../hooks/use-themer-settings"
+import { useThemerUIStore } from "../../stores/themer-ui-store"
 import { isThemerLayout } from "../../config/settings"
 import { THEMER_LAYOUTS } from "../../config/themer-layouts"
 import { THEMER_LAYOUT_IDS } from "../../types/editor"
@@ -51,12 +51,12 @@ export function LayoutSwitcher() {
 
 /**
  * The layouts as radio items, the current one checked; picking one saves it
- * and turns the inspector off (useSetThemerLayout).
+ * and turns the inspector off (`useThemerUIStore.setThemerLayout`).
  * The switcher's menu draws it, and Toolbar's overflow menu in a submenu.
  */
 export function LayoutRadioGroup() {
   const layout = useThemerSetting("layout")
-  const setLayout = useSetThemerLayout()
+  const setLayout = useThemerUIStore((state) => state.setThemerLayout)
 
   return (
     <DropdownMenuRadioGroup

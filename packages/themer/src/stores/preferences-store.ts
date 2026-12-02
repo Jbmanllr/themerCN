@@ -66,7 +66,6 @@ export const usePreferencesStore = create<PreferencesStore>()(
       setShowContrastWarnings: (show) => set({ showContrastWarnings: show }),
       setPreviewTab: (tab) => set({ previewTab: tab }),
       setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
-      setLayout: (layout) => set({ layout }),
       setMobileBreakpoint: (mobileBreakpoint) => set({ mobileBreakpoint }),
       setTriggerBreakpoints: (triggerBreakpoints) =>
         set({

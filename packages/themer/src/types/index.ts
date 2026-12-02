@@ -32,7 +32,6 @@ export type {
   PreferencesState,
   PreferencesStore,
   PackageManager,
-  ColorFocusStore,
   ThemerUIStore,
   ThemerLayout,
   ThemerMobileBreakpoint,

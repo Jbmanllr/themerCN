@@ -15,15 +15,13 @@
 // `highlightTarget === name`, so a highlight re-renders two pickers at most.
 
 import { useEffect, useEffectEvent, useRef } from "react"
-import { useColorFocusStore } from "../stores/color-focus-store"
-import { useThemerUIStore } from "../stores/themer-ui-store"
+import {
+  registerPendingFocusStop,
+  useThemerUIStore,
+} from "../stores/themer-ui-store"
 import { usePreferencesStore } from "../stores/preferences-store"
 import { HIGHLIGHT_ANIMATION_MS } from "../config/constants"
-import {
-  colorMatchesSearch,
-  findColorGroup,
-  getColorSectionId,
-} from "../utils/color-groups"
+import { findColorGroup, getColorSectionId } from "../utils/color-groups"
 
 const colorRegistry = new Map<string, HTMLElement>()
 
@@ -52,52 +50,58 @@ function labelledControl(element: HTMLElement): HTMLElement | null {
 
 /**
  * Open the Colors panel on a token's control, then scroll to and highlight
- * it. Calling again cancels a jump still waiting for its picker. Returns a
- * cancel function.
+ * it. Calling again cancels a jump still waiting for its picker, and
+ * `useThemerUIStore.getState().close()` cancels any pending frame loop.
+ * Returns a cancel function.
  */
 export function focusColor(name: string): () => void {
   cancelPendingFocus?.()
 
-  // The picker lives in the sidebar, which fullscreen preview covers: leave it
-  // (useFullscreenSync then leaves native fullscreen too).
-  useThemerUIStore.setState({ activePanel: "colors", fullscreenPreview: false })
-  const focusStore = useColorFocusStore.getState()
-  focusStore.setFocusRequest(name)
-  const preferences = usePreferencesStore.getState()
+  // Opens Colors, exits fullscreen preview (including native fullscreen),
+  // posts focusRequest, and clears a search that hides this token.
+  useThemerUIStore.getState().requestColorFocus(name)
 
   const group = findColorGroup(name)
-  if (group) preferences.setSectionOpen(getColorSectionId(group), true)
-
-  if (
-    focusStore.colorSearch &&
-    !colorMatchesSearch(name, focusStore.colorSearch)
-  ) {
-    focusStore.setColorSearch("")
+  if (group) {
+    usePreferencesStore
+      .getState()
+      .setSectionOpen(getColorSectionId(group), true)
   }
 
   let frameId: number | null = null
+  let cancelled = false
   let framesLeft = MAX_FOCUS_FRAMES
   // Wait one frame after the picker exists too, so the section has opened
   // (no `hidden` panel) before scrolling.
   let seenElement = false
 
-  const cancel = () => {
+  const stopFrame = () => {
+    cancelled = true
     if (frameId !== null) cancelAnimationFrame(frameId)
     frameId = null
     if (cancelPendingFocus === cancel) {
       cancelPendingFocus = null
-      useColorFocusStore.getState().setFocusRequest(null)
+      registerPendingFocusStop(null)
+    }
+  }
+
+  const cancel = () => {
+    const wasActive = cancelPendingFocus === cancel
+    stopFrame()
+    if (wasActive) {
+      useThemerUIStore.getState().setFocusRequest(null)
     }
   }
 
   const tick = () => {
     frameId = null
+    if (cancelled) return
     const element = colorRegistry.get(name)
     if (element && seenElement) {
       element.scrollIntoView({ behavior: "smooth", block: "center" })
       labelledControl(element)?.focus({ preventScroll: true })
-      useColorFocusStore.getState().setHighlightTarget(name)
-      cancel()
+      stopFrame()
+      useThemerUIStore.getState().completeColorFocus(name)
       return
     }
     if (element) seenElement = true
@@ -111,6 +115,7 @@ export function focusColor(name: string): () => void {
 
   frameId = requestAnimationFrame(tick)
   cancelPendingFocus = cancel
+  registerPendingFocusStop(stopFrame)
   return cancel
 }
 
@@ -122,8 +127,8 @@ export function focusColor(name: string): () => void {
 export function useColorFocusRequest(onFocus: () => void): void {
   const handleFocus = useEffectEvent(onFocus)
   useEffect(() => {
-    if (useColorFocusStore.getState().focusRequest) handleFocus()
-    return useColorFocusStore.subscribe((state, prev) => {
+    if (useThemerUIStore.getState().focusRequest) handleFocus()
+    return useThemerUIStore.subscribe((state, prev) => {
       if (state.focusRequest && state.focusRequest !== prev.focusRequest) {
         handleFocus()
       }
@@ -137,7 +142,7 @@ export function useColorFocusRequest(onFocus: () => void): void {
  */
 export function useColorFocus(name: string | undefined) {
   const ref = useRef<HTMLDivElement>(null)
-  const isHighlighted = useColorFocusStore(
+  const isHighlighted = useThemerUIStore(
     (state) => name !== undefined && state.highlightTarget === name
   )
 
@@ -150,7 +155,7 @@ export function useColorFocus(name: string | undefined) {
   useEffect(() => {
     if (!isHighlighted) return undefined
     const timer = setTimeout(() => {
-      const store = useColorFocusStore.getState()
+      const store = useThemerUIStore.getState()
       if (store.highlightTarget === name) store.setHighlightTarget(null)
     }, HIGHLIGHT_ANIMATION_MS)
     return () => clearTimeout(timer)

@@ -43,7 +43,7 @@ import { ControlSection } from "./control-section"
 import { useRootComputedStyle } from "../../hooks/html-attribute-observer"
 import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
-import { useColorFocusStore } from "../../stores/color-focus-store"
+import { useThemerUIStore } from "../../stores/themer-ui-store"
 import {
   filterColorGroups,
   getColorListGroups,
@@ -140,8 +140,8 @@ export function ColorControls() {
   )
   const updateModeStyle = useEditorStore((state) => state.updateModeStyle)
   const sidebarSync = usePreferencesStore((state) => state.sidebarColorSync)
-  const search = useColorFocusStore((state) => state.colorSearch)
-  const setSearch = useColorFocusStore((state) => state.setColorSearch)
+  const search = useThemerUIStore((state) => state.colorSearch)
+  const setSearch = useThemerUIStore((state) => state.setColorSearch)
 
   // The store writes the sidebar twin while Sidebar Sync is on.
   const handleColorChange = React.useCallback(

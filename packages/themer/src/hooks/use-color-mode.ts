@@ -9,7 +9,7 @@
 import * as React from "react"
 
 import type { ThemeMode } from "../types"
-import { subscribeToHtmlAttribute } from "./html-attribute-observer"
+import { useHtmlAttribute } from "./html-attribute-observer"
 
 interface ColorModeValue {
   mode: ThemeMode
@@ -20,17 +20,11 @@ interface ColorModeValue {
 
 export const ColorModeContext = React.createContext<ColorModeValue | null>(null)
 
-const noopSubscribe = () => () => {}
-
-const subscribeToRootClass = (onChange: () => void) =>
-  subscribeToHtmlAttribute("class", onChange)
+const readRootClassMode = (root: HTMLElement): ThemeMode =>
+  root.classList.contains("dark") ? "dark" : "light"
 
 export function getRootClassMode(): ThemeMode {
-  return document.documentElement.classList.contains("dark") ? "dark" : "light"
-}
-
-function getServerMode(): ThemeMode {
-  return "light"
+  return readRootClassMode(document.documentElement)
 }
 
 export function setRootClassMode(mode: ThemeMode) {
@@ -38,20 +32,21 @@ export function setRootClassMode(mode: ThemeMode) {
 }
 
 export function useRootClassMode(): ThemeMode {
-  return React.useSyncExternalStore(
-    subscribeToRootClass,
-    getRootClassMode,
-    getServerMode
-  )
+  return useHtmlAttribute({
+    attribute: "class",
+    read: readRootClassMode,
+    fallback: "light",
+  })
 }
 
 export function useColorMode(): ColorModeValue {
   const context = React.use(ColorModeContext)
-  const rootClassMode = React.useSyncExternalStore(
-    context ? noopSubscribe : subscribeToRootClass,
-    context ? getServerMode : getRootClassMode,
-    getServerMode
-  )
+  const rootClassMode = useHtmlAttribute<ThemeMode>({
+    attribute: "class",
+    read: readRootClassMode,
+    fallback: "light",
+    enabled: !context,
+  })
   return (
     context ?? {
       mode: rootClassMode,

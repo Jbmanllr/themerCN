@@ -150,10 +150,11 @@ const MODE_TOGGLE = {
   "shadow colour parses": "mode toggle",
 } as const
 
-// Stacks that tell the work apart: the apply-theme module itself and a font
-// label.
+// Stacks that tell the work apart: the apply-theme module itself, a font
+// label, and the shared <html> observer that performs the label's layout read.
 const APPLY_THEME = /\/utils\/apply-theme\.ts/
 const FONT_LABEL = /\/components\/editor\/font-picker\.tsx/
+const ROOT_OBSERVER = /\/hooks\/html-attribute-observer\.ts/
 // The colour mode's own switch of the `.dark` class (setRootClassMode).
 const COLOUR_MODE_SWITCH = /\/hooks\/use-color-mode\.ts/
 const DOM_TOKEN_LIST = /\/happy-dom\/lib\/dom\/DOMTokenList\.js/
@@ -290,6 +291,8 @@ const switchedBy = (pattern: RegExp) =>
 function counters({ doc, marks, outcomeToggle, labels }: Unit): Counter[] {
   const inUnit = () => !marks || marks()
   const inLabel = () => labels && calledFrom(FONT_LABEL)
+  const inLabelRead = () =>
+    labels && (calledFrom(FONT_LABEL) || calledFrom(ROOT_OBSERVER))
   const root = doc.documentElement
   const classList = root.classList
   return [
@@ -330,10 +333,10 @@ function counters({ doc, marks, outcomeToggle, labels }: Unit): Counter[] {
       "font label layout reads",
       globalThis,
       "getComputedStyle",
-      inLabel
+      inLabelRead
     ),
     countCalls("font label stringifies", JSON, "stringify", inLabel),
-    countCalls("font label parses", JSON, "parse", inLabel),
+    countCalls("font label parses", JSON, "parse", inLabelRead),
   ]
 }
 
@@ -873,8 +876,28 @@ describe("Theme apply failing seeds", () => {
     }
   }
 
-  it("catches a second font label's layout read", () =>
-    expectLabelSeedCaught("font label layout reads"))
+  // Mounted labels share one root getComputedStyle per mutation batch, so a
+  // second label adds no layout read: the seed performs an extra unshared
+  // getComputedStyle during the read, as private per-label caches once did.
+  it("catches an extra font label layout read", () =>
+    expectLabelSeedCaught("font label layout reads", async () => {
+      const read = globalThis.getComputedStyle
+      let seeding = false
+      globalThis.getComputedStyle = (...args) => {
+        if (!seeding) {
+          seeding = true
+          try {
+            globalThis.getComputedStyle(...args)
+          } finally {
+            seeding = false
+          }
+        }
+        return read(...args)
+      }
+      return () => {
+        globalThis.getComputedStyle = read
+      }
+    }))
 
   it("catches a second font label's stringify", () =>
     expectLabelSeedCaught("font label stringifies"))

@@ -58,7 +58,7 @@ import {
   useCatalogLacksFamily,
   useFontSearch,
 } from "../../hooks/use-font-search"
-import { subscribeToHtmlAttribute } from "../../hooks/html-attribute-observer"
+import { useRootComputedStyle } from "../../hooks/html-attribute-observer"
 import { useEditorStore } from "../../stores/editor-store"
 import { useOptionalThemerContext } from "../../hooks/use-themer-context"
 import { useScrollBoundary } from "./scroll-boundary"
@@ -188,19 +188,6 @@ function useDebouncedValue(value: string, delay: number) {
   return debouncedValue
 }
 
-// The root font variables are the Host's (and the Themer's own CSS
-// variables): they change through <html>'s class (a Host theme or mode
-// class) and inline style, so the label follows both through the shared
-// <html> observer, as an external store.
-function subscribeToRootStyle(onChange: () => void) {
-  const unsubscribeClass = subscribeToHtmlAttribute("class", onChange)
-  const unsubscribeStyle = subscribeToHtmlAttribute("style", onChange)
-  return () => {
-    unsubscribeClass()
-    unsubscribeStyle()
-  }
-}
-
 function sameDescription(
   a: FontValueDescription,
   b: FontValueDescription
@@ -221,52 +208,25 @@ function sameDescription(
   }
 }
 
-/**
- * The label's snapshot of describeFontValue for one value, cached against
- * the <html> `class` and `style` it was described under. React reads the
- * snapshot several times per apply (more under its development build), so a
- * read for the same attributes returns the cached description with no layout
- * read. New attributes are described once, every `var()` hop read from one
- * computed style, and a description equal to the previous one returns the
- * previous object, so the label does not re-render.
- */
-function createFontValueSnapshot(value: string) {
-  let classValue: string | null | undefined
-  let styleValue: string | null | undefined
-  let description: FontValueDescription | undefined
-  return () => {
-    const html = document.documentElement
-    const nextClass = html.getAttribute("class")
-    const nextStyle = html.getAttribute("style")
-    if (description && nextClass === classValue && nextStyle === styleValue) {
-      return description
-    }
-    classValue = nextClass
-    styleValue = nextStyle
-    const computed = getComputedStyle(html)
-    const next = describeFontValue(value, (name) =>
-      computed.getPropertyValue(name)
-    )
-    if (!description || !sameDescription(description, next)) {
-      description = next
-    }
-    return description
-  }
-}
-
 /** describeFontValue with any `var()` resolved against <html>'s current
- *  variables; on the server, the value's own description. */
+ *  variables through the shared root observer; static values attach no
+ *  listener and perform no layout read. */
 function useFontValueDescription(value: string): FontValueDescription {
-  const getSnapshot = React.useMemo(
-    () => createFontValueSnapshot(value),
+  const staticDescription = React.useMemo(
+    () => describeFontValue(value),
     [value]
   )
-  const serverSnapshot = React.useMemo(() => describeFontValue(value), [value])
-  return React.useSyncExternalStore(
-    subscribeToRootStyle,
-    getSnapshot,
-    () => serverSnapshot
+  const select = React.useCallback(
+    (computed: CSSStyleDeclaration) =>
+      describeFontValue(value, (name) => computed.getPropertyValue(name)),
+    [value]
   )
+  return useRootComputedStyle({
+    select,
+    fallback: staticDescription,
+    equals: sameDescription,
+    enabled: staticDescription.kind === "variable",
+  })
 }
 
 /**

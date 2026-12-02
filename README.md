@@ -22,7 +22,7 @@ Only `themercn` is published; everything else is private.
 
 ## Develop
 
-Requires Node 22.13 or later (pnpm 11) and the pnpm version pinned in
+Requires Node 22.13 or later (pnpm 12) and the pnpm version pinned in
 `package.json` (`corepack enable` picks it up).
 
 ```sh
@@ -44,6 +44,8 @@ The Playground's font picker uses Google's public catalog; set
 | `pnpm lint`          | ESLint (including `@shadcn/lint` design-system rules for `@workspace/ui` consumers) in every workspace, and on the root's own tests and configs (`lint:repo`). |
 | `pnpm typecheck`     | `tsc` (and `next typegen` for the Playground).                                                                                                                 |
 | `pnpm test`          | Vitest: the package's unit and DOM tests (TSDoc and README-recipe checks included), the apps' tests, and the root's repo-wide config checks.                   |
+| `pnpm coverage`      | Runs `test:coverage` across every workspace and checks the pooled line coverage against the Quality register in [`TESTING.md`](TESTING.md).                    |
+| `pnpm floor-guard`   | Checks a diff against a base ref (`--base <ref>`) for removed tests, weakened assertions or unregistered Quality-register changes.                             |
 | `pnpm build`         | The package (`tsdown`, after its CSS build), the Playground and the Vite app.                                                                                  |
 | `pnpm check:package` | After the build: publint, attw, the tarball and entry checks, and the Vite app's off-build check.                                                              |
 | `pnpm e2e`           | Playwright (Chromium) for both apps, after a build, without the visual baselines. First run: `pnpm --filter vite-app exec playwright install chromium`.        |
@@ -51,10 +53,11 @@ The Playground's font picker uses Google's public catalog; set
 | `pnpm e2e:visual`    | The Themer UI's visual baselines, compared in the pinned Playwright image (Docker). `pnpm e2e:update-snapshots` regenerates them.                              |
 
 CI ([`ci.yml`](.github/workflows/ci.yml)) runs `pnpm format:check`,
-`pnpm turbo lint lint:repo typecheck test test:repo build` (`lint:repo` and
-`test:repo` are root tasks, linting and running
-the repo-wide config checks in [`tests/`](tests)), then
-`pnpm turbo check:package`, and the e2e job: `pnpm turbo e2e`, then
+`pnpm turbo lint lint:repo typecheck test test:repo build check:package`
+(`lint:repo` and `test:repo` are root tasks, linting and running the repo-wide
+config checks in [`tests/`](tests)), `pnpm coverage`,
+`tests/register-check.test.ts`, and `pnpm floor-guard --base HEAD^1` (on pull
+requests), followed by the e2e job: `pnpm turbo e2e`, then
 `pnpm turbo visual` (the visual baselines, in the pinned Playwright image).
 On a pull request, the Turbo tasks run with `--affected`: only those whose
 inputs the change touches, compared with the base branch. The e2e job runs on

@@ -39,7 +39,7 @@ vi.mock("../../utils/font-links", async (importOriginal) => ({
   }),
 }))
 
-import { POPULAR_FONTS } from "../../utils/font-catalog-data"
+import { getPopularFonts } from "../../utils/font-catalog-data"
 import { buildFontFamily } from "../../utils/font-names"
 import { FontPicker } from "./font-picker"
 
@@ -47,7 +47,7 @@ import { FontPicker } from "./font-picker"
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true
 
-const [first, second] = POPULAR_FONTS["sans-serif"]
+const [first, second] = getPopularFonts("sans-serif")
 if (!first || !second) throw new Error("the picker needs two popular fonts")
 
 let root: Root | null = null

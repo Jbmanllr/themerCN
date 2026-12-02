@@ -120,7 +120,7 @@ export const defaultDarkStyles: ThemeStyleProps = {
   "sidebar-ring": "oklch(0.439 0 0)",
 }
 
-export const defaultThemeStyles: ThemeStyles = {
+const defaultThemeStyles: ThemeStyles = {
   light: defaultLightStyles,
   dark: defaultDarkStyles,
 }

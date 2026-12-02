@@ -161,4 +161,41 @@ describe("CssImportDialog", () => {
     expect(useEditorStore.getState().history).toEqual([])
     expect(footerButton()?.textContent).toBe("Cancel")
   })
+
+  it("disables Import when blank, supports replace mode, and surfaces ignored variables", async () => {
+    const submitButton = () =>
+      document.querySelector<HTMLButtonElement>(
+        '[role="dialog"] button[type="submit"]'
+      )
+    expect(submitButton()?.disabled).toBe(true)
+
+    // Modify secondary first so we can verify replace mode resets unmentioned tokens.
+    useEditorStore.getState().updateModeStyle("secondary", "#123456")
+    expect(useEditorStore.getState().themeState.styles.light.secondary).toBe(
+      "#123456"
+    )
+
+    const replaceSwitch = document.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-css-import-replace"]'
+    )!
+    await act(async () => replaceSwitch.click())
+    await paste(":root { --primary: #abcdef; --unknown-var: 42px; }")
+    expect(submitButton()?.disabled).toBe(false)
+
+    await act(async () => {
+      document
+        .querySelector("[role=dialog] form")
+        ?.dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true })
+        )
+    })
+
+    const { light } = useEditorStore.getState().themeState.styles
+    expect(light.primary).toBe("#abcdef")
+    expect(light.secondary).toBe(defaultThemeState.styles.light.secondary)
+    const result = document.querySelector(
+      '[data-testid="themer-css-import-result"]'
+    )
+    expect(result?.textContent).toContain("--unknown-var")
+  })
 })

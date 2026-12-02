@@ -38,7 +38,7 @@ export const COLOR_UTILITY_PREFIXES = [
 ] as const
 
 /** The editor's colour tokens that appear in utilities (not shadow-color). */
-export const INSPECTABLE_COLOR_KEYS: readonly string[] = THEME_COLOR_KEYS
+const INSPECTABLE_COLOR_KEYS: readonly string[] = THEME_COLOR_KEYS
 
 const escapeRegex = (value: string) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")

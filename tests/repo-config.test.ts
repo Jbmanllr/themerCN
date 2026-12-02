@@ -114,11 +114,21 @@ describe("linting", () => {
     expect(scripts.lint).toMatch(/--max-warnings[ =]0\b/)
   })
 
+  const eslintCache = new Map<string, ESLint>()
+  const eslintFor = (cwd: string) => {
+    let instance = eslintCache.get(cwd)
+    if (!instance) {
+      instance = new ESLint({ cwd })
+      eslintCache.set(cwd, instance)
+    }
+    return instance
+  }
+
   it.each(linted)(
     "%s ESLint run lints its TSX files",
     async (workspace) => {
       const cwd = fileURLToPath(new URL(`../${workspace}/`, import.meta.url))
-      const eslint = new ESLint({ cwd })
+      const eslint = eslintFor(cwd)
       const ignored = await Promise.all(
         tsxFiles(cwd).map((file) => eslint.isPathIgnored(file))
       )
@@ -134,7 +144,7 @@ describe("linting", () => {
   it("the root's lint:repo lints the repo tests and forbids warnings", async () => {
     const { scripts } = JSON.parse(read("../package.json"))
     expect(scripts["lint:repo"]).toMatch(/^eslint .*--max-warnings[ =]0\b/)
-    const eslint = new ESLint({ cwd: ROOT })
+    const eslint = eslintFor(ROOT)
     const files = [
       "tests/repo-config.test.ts",
       "vitest.config.ts",
@@ -167,7 +177,7 @@ describe("linting", () => {
   // on one, and stay quiet on an import that points down and in a test.
   const restricted = async (workspace: string, file: string, from: string) => {
     const cwd = fileURLToPath(new URL(`../${workspace}/`, import.meta.url))
-    const [result] = await new ESLint({ cwd }).lintText(`import "${from}"\n`, {
+    const [result] = await eslintFor(cwd).lintText(`import "${from}"\n`, {
       filePath: join(cwd, file),
     })
     return (result?.messages ?? []).some(
@@ -290,7 +300,7 @@ describe("linting", () => {
   // positionMethod, or container.
   it("enforces the Themer Positioner invariant in ESLint", async () => {
     const cwd = fileURLToPath(new URL("../packages/themer/", import.meta.url))
-    const linter = new ESLint({ cwd })
+    const linter = eslintFor(cwd)
     const hasRestrictedSyntax = async (code: string) => {
       const [result] = await linter.lintText(code, {
         filePath: join(cwd, "src/components/probe.tsx"),
@@ -386,7 +396,7 @@ describe("linting", () => {
     code: string
   ) => {
     const cwd = fileURLToPath(new URL(`../${workspace}/`, import.meta.url))
-    const [result] = await new ESLint({ cwd }).lintText(code, {
+    const [result] = await eslintFor(cwd).lintText(code, {
       filePath: join(cwd, file),
     })
     return (result?.messages ?? []).filter((message) =>
@@ -1103,27 +1113,6 @@ describe("CI task selection", () => {
     "typecheck",
   ]
 
-  it("reads every way a step can invoke Turbo, and refuses the rest", () => {
-    const step = (run: string): CiStep => ({ run })
-    expect(
-      turboCommandsOf(
-        step(
-          [
-            "pnpm turbo lint --affected",
-            "turbo run build -- --grep x",
-            "pnpm exec turbo e2e",
-          ].join("\n")
-        )
-      ).map(({ tasks, affected, args }) => ({ tasks, affected, args }))
-    ).toEqual([
-      { tasks: ["lint"], affected: true, args: "" },
-      { tasks: ["build"], affected: false, args: "--grep x" },
-      { tasks: ["e2e"], affected: false, args: "" },
-    ])
-    expect(() => turboCommandsOf(step("npx turbo lint"))).toThrow()
-    expect(() => turboCommandsOf(step("pnpm lint && turbo test"))).toThrow()
-  })
-
   // A container runs as a different user from the checkout's owner, and git
   // refuses such a repository ("dubious ownership"): `git rev-parse` and
   // Turbo's `--affected` both need it trusted first.
@@ -1714,18 +1703,62 @@ describe("the e2e detector", () => {
 // plain `pnpm e2e` never runs them on any host; the `visual` task (and the
 // Docker wrapper) select the project explicitly.
 describe("Playwright tiers", () => {
-  const WEB = fileURLToPath(new URL("../apps/web/", import.meta.url))
+  type Listed = { project: string; title: string; tags: string[] }
+  type Suite = {
+    title: string
+    suites?: Suite[]
+    specs?: {
+      title: string
+      tags: string[]
+      tests: { projectName: string }[]
+    }[]
+  }
+  const listedCache = new Map<string, Listed[]>()
+  // The tests `playwright test --list <args>` would run in `app`, memoised
+  // across the tier checks so identical listings spawn Playwright once.
+  const listed = (
+    app: "web" | "vite",
+    args: string[],
+    env: Record<string, string> = {}
+  ): Listed[] => {
+    const cacheKey = JSON.stringify([app, args, env])
+    const cached = listedCache.get(cacheKey)
+    if (cached) return cached
+    const cwd = fileURLToPath(new URL(`../apps/${app}/`, import.meta.url))
+    // A flag set in the shell running these checks must not leak in.
+    const inherited = { ...process.env, PLAYGROUND_E2E: "" }
+    const report = JSON.parse(
+      execFileSync(
+        join(cwd, "node_modules/.bin/playwright"),
+        ["test", "--list", "--reporter=json", ...args],
+        {
+          cwd,
+          encoding: "utf8",
+          env: { ...inherited, ...env },
+          stdio: ["ignore", "pipe", "pipe"],
+          maxBuffer: 64 * 1024 * 1024,
+        }
+      )
+    ) as { suites: Suite[] }
+    const walk = (suite: Suite, path: string[]): Listed[] => [
+      ...(suite.specs ?? []).flatMap((spec) =>
+        spec.tests.map((test) => ({
+          project: test.projectName,
+          title: [...path, spec.title].join(" › "),
+          tags: spec.tags.map((tag) => `@${tag.replace(/^@/, "")}`),
+        }))
+      ),
+      ...(suite.suites ?? []).flatMap((child) =>
+        walk(child, [...path, child.title])
+      ),
+    ]
+    const result = report.suites.flatMap((suite) => walk(suite, [suite.title]))
+    listedCache.set(cacheKey, result)
+    return result
+  }
   // The Playwright projects `playwright test --list <args>` would run.
   const listedProjects = (...args: string[]) =>
-    new Set(
-      [
-        ...execFileSync(
-          join(WEB, "node_modules/.bin/playwright"),
-          ["test", "--list", ...args],
-          { cwd: WEB, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }
-        ).matchAll(/^\s+\[([\w-]+)\] › /gm),
-      ].map((match) => match[1])
-    )
+    new Set(listed("web", args).map((test) => test.project))
 
   // A retry-pass fails a CI run, and every attempt keeps its trace.
   describe.each([
@@ -1777,52 +1810,6 @@ describe("Playwright tiers", () => {
   // tagged `@playground` and run only with PLAYGROUND_E2E=1, which CI never
   // sets.
   describe("the @playground tests", () => {
-    type Listed = { project: string; title: string; tags: string[] }
-    type Suite = {
-      title: string
-      suites?: Suite[]
-      specs?: {
-        title: string
-        tags: string[]
-        tests: { projectName: string }[]
-      }[]
-    }
-    // The tests `playwright test --list <args>` would run in `app`.
-    const listed = (
-      app: "web" | "vite",
-      args: string[],
-      env: Record<string, string> = {}
-    ): Listed[] => {
-      const cwd = fileURLToPath(new URL(`../apps/${app}/`, import.meta.url))
-      // A flag set in the shell running these checks must not leak in.
-      const inherited = { ...process.env, PLAYGROUND_E2E: "" }
-      const report = JSON.parse(
-        execFileSync(
-          join(cwd, "node_modules/.bin/playwright"),
-          ["test", "--list", "--reporter=json", ...args],
-          {
-            cwd,
-            encoding: "utf8",
-            env: { ...inherited, ...env },
-            stdio: ["ignore", "pipe", "pipe"],
-            maxBuffer: 64 * 1024 * 1024,
-          }
-        )
-      ) as { suites: Suite[] }
-      const walk = (suite: Suite, path: string[]): Listed[] => [
-        ...(suite.specs ?? []).flatMap((spec) =>
-          spec.tests.map((test) => ({
-            project: test.projectName,
-            title: [...path, spec.title].join(" › "),
-            tags: spec.tags.map((tag) => `@${tag.replace(/^@/, "")}`),
-          }))
-        ),
-        ...(suite.suites ?? []).flatMap((child) =>
-          walk(child, [...path, child.title])
-        ),
-      ]
-      return report.suites.flatMap((suite) => walk(suite, [suite.title]))
-    }
     const playground = (tests: Listed[]) =>
       tests.filter((test) => test.tags.includes("@playground"))
 

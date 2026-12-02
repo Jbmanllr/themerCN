@@ -29,6 +29,11 @@ describe("useFullscreenSync", () => {
     useThemerUIStore.setState(useThemerUIStore.getInitialState(), true)
   })
 
+  const originalFullscreenElement = Object.getOwnPropertyDescriptor(
+    document,
+    "fullscreenElement"
+  )
+
   afterEach(async () => {
     if (root) {
       await act(async () => root?.unmount())
@@ -36,6 +41,15 @@ describe("useFullscreenSync", () => {
     }
     container?.remove()
     container = null
+    if (originalFullscreenElement) {
+      Object.defineProperty(
+        document,
+        "fullscreenElement",
+        originalFullscreenElement
+      )
+    } else {
+      Reflect.deleteProperty(document, "fullscreenElement")
+    }
     vi.restoreAllMocks()
   })
 

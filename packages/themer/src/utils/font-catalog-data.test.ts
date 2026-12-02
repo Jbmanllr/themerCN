@@ -1,6 +1,11 @@
 // Proves the bundled font list is real Google data.
 import { describe, expect, it } from "vitest"
-import { FALLBACK_FONTS } from "./font-catalog-data"
+import {
+  FALLBACK_CATALOG,
+  FALLBACK_FONTS,
+  filterAndPaginateFonts,
+  getPopularFonts,
+} from "./font-catalog-data"
 
 describe("bundled font list", () => {
   const categories = [
@@ -43,5 +48,40 @@ describe("bundled font list", () => {
       variants: ["100", "200", "300", "400", "500", "600", "700", "800", "900"],
       variable: true,
     })
+  })
+})
+
+describe("filterAndPaginateFonts and getPopularFonts", () => {
+  it("clamps limit to 1..100, floors floats, and clamps offset to >= 0", () => {
+    const clampedHigh = filterAndPaginateFonts(FALLBACK_CATALOG, {
+      limit: 500,
+      offset: -10,
+    })
+    expect(clampedHigh.limit).toBe(100)
+    expect(clampedHigh.offset).toBe(0)
+    expect(clampedHigh.fonts).toHaveLength(100)
+    expect(clampedHigh.hasMore).toBe(true)
+
+    const clampedLow = filterAndPaginateFonts(FALLBACK_CATALOG, {
+      limit: 0,
+      offset: 2.9,
+    })
+    expect(clampedLow.limit).toBe(1)
+    expect(clampedLow.offset).toBe(2)
+    expect(clampedLow.fonts).toHaveLength(1)
+
+    const invalidNumbers = filterAndPaginateFonts(FALLBACK_CATALOG, {
+      limit: Number.NaN,
+      offset: Number.POSITIVE_INFINITY,
+    })
+    expect(invalidNumbers.limit).toBe(50)
+    expect(invalidNumbers.offset).toBe(0)
+  })
+
+  it("returns popular fonts by category and mixed defaults for all", () => {
+    expect(getPopularFonts("all")).toHaveLength(4)
+    expect(getPopularFonts("sans-serif").length).toBeGreaterThan(0)
+    expect(getPopularFonts("serif").length).toBeGreaterThan(0)
+    expect(getPopularFonts("monospace").length).toBeGreaterThan(0)
   })
 })

@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it } from "vitest"
 import { configureExtraColors } from "../../../config/extra-colors"
 import { segmentClassName } from "./segment-classname"
 import {
-  INSPECTABLE_COLOR_KEYS,
   createThemeClassRegex,
   findThemeClasses,
   matchThemeClasses,
@@ -16,8 +15,10 @@ import {
 
 describe("theme class regex", () => {
   it("is built from the editor's colour keys, without shadow-color", () => {
-    expect(INSPECTABLE_COLOR_KEYS).toContain("sidebar-primary-foreground")
-    expect(INSPECTABLE_COLOR_KEYS).not.toContain("shadow-color")
+    expect(matchThemeClasses("bg-sidebar-primary-foreground")).toEqual([
+      "bg-sidebar-primary-foreground",
+    ])
+    expect(matchThemeClasses("bg-shadow-color")).toEqual([])
     const regex = createThemeClassRegex(["brand"])
     expect(regex.test("bg-brand")).toBe(true)
     expect(regex.test("bg-primary")).toBe(false)

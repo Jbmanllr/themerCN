@@ -6,10 +6,9 @@ import { describe, expect, it } from "vitest"
 import type { PreferencesState } from "../types"
 import { THEMER_BREAKPOINTS } from "../types/editor"
 import {
-  DEFAULT_HISTORY_DEBOUNCE_MS,
-  DEFAULT_HISTORY_LIMIT,
   PREFERENCE_SCHEMA,
   createInitialPreferences,
+  getTriggerVisibilityTransitions,
   resolveSetting,
   type HostSettingKey,
   type HostSettingValue,
@@ -176,8 +175,8 @@ describe("createInitialPreferences", () => {
       reopenOnLoad: false,
       lastOpen: false,
       themeTransitions: true,
-      historyLimit: DEFAULT_HISTORY_LIMIT,
-      historyDebounceMs: DEFAULT_HISTORY_DEBOUNCE_MS,
+      historyLimit: 30,
+      historyDebounceMs: 500,
       shortcutsEnabled: true,
       toggleShortcut: null,
       themeOverrideEnabled: true,
@@ -192,5 +191,25 @@ describe("createInitialPreferences", () => {
     expect(first).toEqual(expected)
     expect(Object.keys(first)).toEqual(Object.keys(expected))
     expect(first.sectionStates).not.toBe(second.sectionStates)
+  })
+})
+
+describe("getTriggerVisibilityTransitions", () => {
+  it("computes minimal show/hide transitions across breakpoint slices", () => {
+    expect(getTriggerVisibilityTransitions([])).toEqual({ xs: "hide" })
+    expect(getTriggerVisibilityTransitions([...THEMER_BREAKPOINTS])).toEqual({
+      xs: "show",
+    })
+    expect(getTriggerVisibilityTransitions(["lg", "xl", "2xl"])).toEqual({
+      xs: "hide",
+      lg: "show",
+    })
+    expect(getTriggerVisibilityTransitions(["xs", "md", "2xl"])).toEqual({
+      xs: "show",
+      sm: "hide",
+      md: "show",
+      lg: "hide",
+      "2xl": "show",
+    })
   })
 })

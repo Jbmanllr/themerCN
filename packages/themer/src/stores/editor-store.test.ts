@@ -795,6 +795,7 @@ describe("the stored entry", () => {
   afterEach(() => {
     usePreferencesStore.setState({ sidebarColorSync: false })
     localStorage.clear()
+    hydrateThemerStores("themercn", "light")
   })
 
   it("stores the Theme alone after each action that puts a Preset on it", () => {

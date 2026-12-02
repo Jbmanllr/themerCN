@@ -3,7 +3,12 @@
 // else, and that clampToRange pins a pill radius to a slider's maximum.
 import { describe, expect, it } from "vitest"
 
-import { clampToRange, parseLength } from "./length"
+import {
+  clampToRange,
+  convertLength,
+  formatCssNumber,
+  parseLength,
+} from "./length"
 
 describe("parseLength", () => {
   it("reads `normal` letter spacing as zero", () => {
@@ -35,5 +40,24 @@ describe("parseLength", () => {
 describe("clampToRange", () => {
   it("keeps a pill radius on the slider's maximum", () => {
     expect(clampToRange(parseLength("9999px", "rem"), 0, 5)).toBe(5)
+  })
+})
+
+describe("convertLength and formatCssNumber", () => {
+  it("rejects non-zero unitless strings when requireUnitForNonZero is true while allowing 0", () => {
+    expect(
+      convertLength("5", "rem", { requireUnitForNonZero: true })
+    ).toBeNull()
+    expect(convertLength("0", "rem", { requireUnitForNonZero: true })).toBe(0)
+    expect(convertLength("16px", "rem", { requireUnitForNonZero: true })).toBe(
+      1
+    )
+  })
+
+  it("normalizes -0, integers, and trailing zeros in formatCssNumber", () => {
+    expect(formatCssNumber(-0)).toBe("0")
+    expect(formatCssNumber(2)).toBe("2")
+    expect(formatCssNumber(1.5)).toBe("1.5")
+    expect(formatCssNumber(0.123456)).toBe("0.1235")
   })
 })

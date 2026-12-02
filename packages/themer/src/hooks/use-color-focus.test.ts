@@ -17,7 +17,11 @@ import {
   createFrameQueue,
   type FrameQueue,
 } from "../utils/frame-queue.test-helper"
-import { focusColor, useColorFocus } from "./use-color-focus"
+import {
+  focusColor,
+  useColorFocus,
+  useColorFocusRequest,
+} from "./use-color-focus"
 
 ;(
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -63,8 +67,31 @@ describe("focusColor", () => {
     usePreferencesStore.setState({ sidebarCollapsed: true, sectionStates: {} })
   })
 
+  const originalFullscreenElement = Object.getOwnPropertyDescriptor(
+    document,
+    "fullscreenElement"
+  )
+  const originalExitFullscreen = Object.getOwnPropertyDescriptor(
+    document,
+    "exitFullscreen"
+  )
+
   afterEach(async () => {
     while (cleanups.length) await cleanups.pop()?.()
+    if (originalFullscreenElement) {
+      Object.defineProperty(
+        document,
+        "fullscreenElement",
+        originalFullscreenElement
+      )
+    } else {
+      Reflect.deleteProperty(document, "fullscreenElement")
+    }
+    if (originalExitFullscreen) {
+      Object.defineProperty(document, "exitFullscreen", originalExitFullscreen)
+    } else {
+      Reflect.deleteProperty(document, "exitFullscreen")
+    }
     vi.restoreAllMocks()
   })
 
@@ -156,6 +183,50 @@ describe("focusColor", () => {
     expect(second.calls).toHaveLength(1)
     expect(useThemerUIStore.getState().highlightTarget).toBeNull()
   })
+
+  it("clears highlightTarget after the highlight animation timeout", async () => {
+    vi.useFakeTimers()
+    try {
+      const mounted = await mountPicker("primary")
+      cleanups.push(mounted.unmount)
+      cleanups.push(focusColor("primary"))
+      await act(async () => {
+        frames.flush()
+        frames.flush()
+      })
+      expect(useThemerUIStore.getState().highlightTarget).toBe("primary")
+
+      await act(async () => {
+        vi.advanceTimersByTime(1500)
+      })
+      expect(useThemerUIStore.getState().highlightTarget).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("invokes useColorFocusRequest callback only when a focusRequest arrives", async () => {
+    const onRequest = vi.fn()
+    function RequestProbe() {
+      useColorFocusRequest(onRequest)
+      return null
+    }
+    const container = document.createElement("div")
+    document.body.append(container)
+    const root = createRoot(container)
+    cleanups.push(async () => {
+      await act(async () => root.unmount())
+      container.remove()
+    })
+
+    await act(async () => root.render(createElement(RequestProbe)))
+    expect(onRequest).not.toHaveBeenCalled()
+
+    await act(async () => {
+      cleanups.push(focusColor("primary"))
+    })
+    expect(onRequest).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe("colour search lifetime", () => {
@@ -168,8 +239,31 @@ describe("colour search lifetime", () => {
     usePreferencesStore.setState(usePreferencesStore.getInitialState(), true)
   })
 
+  const originalFullscreenElement = Object.getOwnPropertyDescriptor(
+    document,
+    "fullscreenElement"
+  )
+  const originalExitFullscreen = Object.getOwnPropertyDescriptor(
+    document,
+    "exitFullscreen"
+  )
+
   afterEach(async () => {
     while (cleanups.length) await cleanups.pop()?.()
+    if (originalFullscreenElement) {
+      Object.defineProperty(
+        document,
+        "fullscreenElement",
+        originalFullscreenElement
+      )
+    } else {
+      Reflect.deleteProperty(document, "fullscreenElement")
+    }
+    if (originalExitFullscreen) {
+      Object.defineProperty(document, "exitFullscreen", originalExitFullscreen)
+    } else {
+      Reflect.deleteProperty(document, "exitFullscreen")
+    }
     vi.restoreAllMocks()
   })
 

@@ -18,4 +18,14 @@ describe("isDeepEqual", () => {
       )
     ).toBe(true)
   })
+
+  it("handles null, arrays vs objects, nested structures, and NaN", () => {
+    expect(isDeepEqual(null, {})).toBe(false)
+    expect(isDeepEqual({}, null)).toBe(false)
+    expect(isDeepEqual([1, 2], { 0: 1, 1: 2 })).toBe(false)
+    expect(isDeepEqual([1, 2], [1, 2, 3])).toBe(false)
+    expect(isDeepEqual([1, { a: 2 }], [1, { a: 2 }])).toBe(true)
+    expect(isDeepEqual([1, { a: 2 }], [1, { a: 3 }])).toBe(false)
+    expect(isDeepEqual(Number.NaN, Number.NaN)).toBe(false)
+  })
 })

@@ -25,7 +25,7 @@ type ButtonClickEvent = Parameters<
   NonNullable<React.ComponentProps<typeof Button>["onClick"]>
 >[0]
 
-export interface CopyButtonProps extends React.ComponentProps<typeof Button> {
+interface CopyButtonProps extends React.ComponentProps<typeof Button> {
   textToCopy: string
   /** Custom children to render. If not provided, shows "Copy" / "Copied" */
   children?: React.ReactNode

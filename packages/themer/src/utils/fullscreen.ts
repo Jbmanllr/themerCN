@@ -18,7 +18,7 @@
 type FullscreenKind = "native" | "fallback"
 
 /** Whether <html> itself is natively fullscreen (another element is not ours). */
-export function isNativeFullscreen(): boolean {
+function isNativeFullscreen(): boolean {
   return (
     typeof document !== "undefined" &&
     document.fullscreenElement != null &&

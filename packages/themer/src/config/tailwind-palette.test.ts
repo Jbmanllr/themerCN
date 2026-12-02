@@ -66,6 +66,8 @@ describe("palette list", () => {
 
     expect(names("red 500")).toEqual(["red-500"])
     expect(names("RED-5")).toEqual(["red-50", "red-500"])
+    expect(names("#ffffff")).toEqual(["white"])
+    expect(names("oklch(63.7% 0.237")).toEqual(["red-500"])
     expect(names("zzz")).toEqual([])
     expect(names("   ")).toHaveLength(tailwindPaletteEntries.length)
   })

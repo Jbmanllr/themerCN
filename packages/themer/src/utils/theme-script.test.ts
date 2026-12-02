@@ -210,6 +210,36 @@ describe("generateThemeScript", () => {
     expect(document.documentElement.className).toBe("")
   })
 
+  it("ignores a stored editor entry at another version and still restores a current Theme despite stale preferences", () => {
+    localStorage.setItem(
+      STORAGE_KEYS.editor,
+      JSON.stringify({
+        state: {
+          themeState: {
+            currentMode: "light",
+            styles: { light: { primary: "rgb(5, 5, 5)" }, dark: {} },
+          },
+        },
+        version: EDITOR_STATE_VERSION + 1,
+      })
+    )
+    runScript()
+    expect(document.getElementById("themercn-restore")).toBeNull()
+
+    saveTheme({ light: { primary: "rgb(5, 5, 5)" }, dark: {} })
+    localStorage.setItem(
+      STORAGE_KEYS.preferences,
+      JSON.stringify({
+        state: { themeOverrideEnabled: false },
+        version: PREFERENCES_VERSION + 1,
+      })
+    )
+    runScript()
+    expect(document.getElementById("themercn-restore")?.textContent).toContain(
+      "--primary: rgb(5, 5, 5);"
+    )
+  })
+
   it("switches a font link to the family's default weight once, on error", () => {
     saveTheme(styles)
     runScript()

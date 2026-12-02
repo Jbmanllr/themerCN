@@ -5,11 +5,11 @@
 // acts on a copy that did not reach the clipboard. A
 // caller's own name ("Copy Primary") labels the idle button; the copied state
 // still replaces it, which a name set before the spread used to lose.
-import { act } from "react"
+import { act, type ComponentProps } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { CopyButton, type CopyButtonProps } from "./copy-button"
+import { CopyButton } from "./copy-button"
 
 ;(
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -20,7 +20,7 @@ let container: HTMLDivElement
 const writeText = vi.fn<(text: string) => Promise<void>>()
 
 async function mount(
-  props: Partial<CopyButtonProps> = {},
+  props: Partial<ComponentProps<typeof CopyButton>> = {},
   parentClick = vi.fn()
 ) {
   container = document.createElement("div")

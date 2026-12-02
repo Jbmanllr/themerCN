@@ -56,9 +56,12 @@ async function mount() {
   return rendered
 }
 
+const originalMatchMedia = window.matchMedia
+
 afterEach(async () => {
   await act(async () => root?.unmount())
   root = null
+  window.matchMedia = originalMatchMedia
 })
 
 describe("useIsMobile", () => {

@@ -185,4 +185,17 @@ describe("the Themer loader", () => {
 
     expect(error).toHaveBeenCalledTimes(1)
   })
+
+  it("ignores a load that resolves after unmount", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+    const themer = deferredLoad()
+    await mount(themer.load)
+
+    await act(async () => root?.unmount())
+    root = null
+    await themer.arrive()
+
+    expect(container.querySelector('[data-testid="themer"]')).toBeNull()
+    expect(error).not.toHaveBeenCalled()
+  })
 })

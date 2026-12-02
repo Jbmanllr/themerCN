@@ -4,7 +4,12 @@
 import * as culori from "culori"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { colorFormatter } from "./color-converter"
+import {
+  colorFormatter,
+  isValidColor,
+  normalizeColorForCompare,
+  toColorInputValue,
+} from "./color-converter"
 
 const FORMATS = ["hsl", "rgb", "hex", "oklch"] as const
 
@@ -21,6 +26,45 @@ describe("colorFormatter", () => {
   it.each(FORMATS)("adds no alpha to an opaque colour (%s)", (format) => {
     const exported = colorFormatter("#ff0000", format)
     expect(culori.parse(exported)?.alpha).toBeUndefined()
+  })
+
+  it("formats concrete values and Tailwind v3 bare HSL channels", () => {
+    expect(colorFormatter("#ff0000", "hex")).toBe("#ff0000")
+    expect(colorFormatter("#ff0000", "rgb")).toBe("rgb(255, 0, 0)")
+    expect(colorFormatter("#ff0000", "hsl", "4")).toBe("hsl(0 100% 50%)")
+    expect(colorFormatter("#ff0000", "hsl", "3")).toBe("0 100% 50%")
+    expect(colorFormatter("#ff0000", "oklch")).toMatch(/^oklch\(/)
+  })
+})
+
+describe("isValidColor, normalizeColorForCompare, toColorInputValue", () => {
+  it("validates CSS colours and rejects blank or garbage strings", () => {
+    expect(isValidColor("#ff0000")).toBe(true)
+    expect(isValidColor("oklch(0.6 0.2 25)")).toBe(true)
+    expect(isValidColor("transparent")).toBe(true)
+    expect(isValidColor("")).toBe(false)
+    expect(isValidColor("   ")).toBe(false)
+    expect(isValidColor("not-a-color")).toBe(false)
+  })
+
+  it("normalises equivalent colours across syntaxes and keeps transparent distinct", () => {
+    expect(normalizeColorForCompare("#FFF")).toBe(
+      normalizeColorForCompare("rgb(255 255 255)")
+    )
+    expect(normalizeColorForCompare("#fb2c36")).toBe(
+      normalizeColorForCompare("oklch(63.7% 0.237 25.331)")
+    )
+    expect(normalizeColorForCompare("transparent")).toBe("transparent")
+    expect(normalizeColorForCompare("transparent")).not.toBe(
+      normalizeColorForCompare("#000000")
+    )
+    expect(normalizeColorForCompare("var(--Brand)")).toBe("var(--brand)")
+  })
+
+  it("converts valid colours to #rrggbb for <input type=color> and falls back to #000000", () => {
+    expect(toColorInputValue("rgb(255 0 0)")).toBe("#ff0000")
+    expect(toColorInputValue("oklch(63.7% 0.237 25.331)")).toBe("#fb2c36")
+    expect(toColorInputValue("not-a-color")).toBe("#000000")
   })
 })
 

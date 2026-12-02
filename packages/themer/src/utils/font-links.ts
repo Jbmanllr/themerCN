@@ -49,7 +49,7 @@ const NUMERIC_FONT_WEIGHTS: ReadonlySet<string> = new Set([
  * numeric weights to at most four; a family with none of those gets its first
  * two numeric weights, and one with no numeric weight gets `["400"]`.
  */
-export function getDefaultWeights(variants: string[]): string[] {
+function getDefaultWeights(variants: readonly string[]): string[] {
   const availableWeights = variants.filter((variant) =>
     NUMERIC_FONT_WEIGHTS.has(variant)
   )
@@ -400,5 +400,75 @@ export async function waitForFont(
     return false
   } finally {
     clearTimeout(timer)
+  }
+}
+
+export type FontSelectionTarget = {
+  family: string
+  variants: readonly string[]
+}
+
+export type FontSelectionResult =
+  { status: "committed"; loaded: boolean } | { status: "superseded" }
+
+export type FontSelectionController = {
+  /**
+   * Acquires `font`'s stylesheet at its catalogue weights and waits for the
+   * face to load (up to `timeout` ms). If no later `select` or `cancel`
+   * superseded this pick, runs `onCommit(loaded)` while the stylesheet is
+   * still held (so a Theme apply inside `onCommit` shares the same `<link>`
+   * continuously) and then releases the temporary hold. A superseded pick
+   * drops its hold without committing.
+   */
+  select: (
+    font: FontSelectionTarget,
+    onCommit: (loaded: boolean) => void
+  ) => Promise<FontSelectionResult>
+  /**
+   * Invalidates any in-flight selection so it drops its hold without
+   * committing when its wait settles.
+   */
+  cancel: () => void
+}
+
+/**
+ * Coordinates last-pick-wins font loading and stylesheet reference handoff
+ * for a picker slot.
+ */
+export function createFontSelectionController(
+  options: { doc?: Document; timeout?: number } = {}
+): FontSelectionController {
+  let latestTicket = 0
+
+  return {
+    async select(font, onCommit) {
+      const ticket = ++latestTicket
+      // Load the family with the weights the catalogue says it has, so the
+      // theme slot reuses this link instead of guessing.
+      const weights = getDefaultWeights(font.variants)
+      const release = acquireGoogleFont(font.family, {
+        weights,
+        doc: options.doc,
+      })
+
+      try {
+        const loaded = await waitForFont(
+          font.family,
+          weights[0],
+          options.timeout,
+          options.doc
+        )
+        if (ticket !== latestTicket) {
+          return { status: "superseded" }
+        }
+        onCommit(loaded)
+        return { status: "committed", loaded }
+      } finally {
+        release()
+      }
+    },
+    cancel() {
+      latestTicket += 1
+    },
   }
 }

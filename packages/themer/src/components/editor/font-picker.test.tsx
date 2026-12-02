@@ -1,56 +1,42 @@
 // @vitest-environment happy-dom
 
-// A font pick waits for the family to load (up to 3 s) while the popover stays
-// open and the other rows stay clickable. The last pick must win: an earlier,
-// slower load that finishes after a newer pick used to overwrite it and clear
-// its spinner. A superseded pick must also drop its own hold on the family's
-// stylesheet, and an applied pick drops its hold right after committing: the
-// Theme's font slot takes its own reference in that same store commit.
+// FontPicker UI wiring: trigger accessibility, Host CSS variable resolution,
+// and delegating selection loading/cancellation to createFontSelectionController
+// (whose ticket, timeout, and stylesheet ref-count handoff invariants are
+// tested directly in utils/font-links.test.ts).
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const loads = vi.hoisted(() => ({
-  held: [] as { family: string; release: ReturnType<typeof vi.fn> }[],
-  waits: [] as { family: string; settle: (loaded: boolean) => void }[],
+const selections = vi.hoisted(() => ({
+  pending: [] as {
+    family: string
+    commit: () => void
+    supersede: () => void
+  }[],
+  cancelled: 0,
 }))
 
 vi.mock("../../utils/font-links", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../utils/font-links")>()),
-  acquireGoogleFont: (family: string) => {
-    const release = vi.fn()
-    loads.held.push({ family, release })
-    return release
-  },
   acquireFontPreview: () => () => {},
-  waitForFont: (family: string) =>
-    new Promise<boolean>((resolve) => {
-      loads.waits.push({ family, settle: resolve })
-    }),
-}))
-
-// The catalogue query is the host's; the picker only reads its pages.
-vi.mock("../../hooks/use-font-search", async () => {
-  const { POPULAR_FONTS: popular } =
-    await import("../../utils/font-catalog-data")
-  const fonts = popular["sans-serif"].slice(0, 2)
-  return {
-    useFontSearch: () => ({
-      data: { pages: [{ fonts }] },
-      isLoading: false,
-      isError: false,
-      isSuccess: true,
-      hasNextPage: false,
-      isFetchingNextPage: false,
-      fetchNextPage: () => Promise.resolve(),
-      refetch: () => Promise.resolve(),
-    }),
-  }
-})
-
-// The trigger's "Custom font" badge asks the catalog too; not under test here.
-vi.mock("../../hooks/use-catalog-lacks-family", () => ({
-  useCatalogLacksFamily: () => false,
+  createFontSelectionController: () => ({
+    select: (font: { family: string }, onCommit: (loaded: boolean) => void) =>
+      new Promise((resolve) => {
+        selections.pending.push({
+          family: font.family,
+          commit: () => {
+            onCommit(true)
+            resolve({ status: "committed", loaded: true })
+          },
+          supersede: () => resolve({ status: "superseded" }),
+        })
+      }),
+    cancel: () => {
+      selections.cancelled += 1
+    },
+  }),
 }))
 
 import { POPULAR_FONTS } from "../../utils/font-catalog-data"
@@ -68,20 +54,29 @@ let root: Root | null = null
 let container: HTMLDivElement
 const onChange = vi.fn<(font: string) => void>()
 
-async function openPicker() {
+async function mountPicker(value = "Lora, serif") {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
   await act(async () =>
     root?.render(
-      <FontPicker
-        value="Lora, serif"
-        onChange={onChange}
-        category="sans"
-        label="Sans-serif"
-      />
+      <QueryClientProvider client={client}>
+        <FontPicker
+          value={value}
+          onChange={onChange}
+          category="sans"
+          label="Sans-serif"
+        />
+      </QueryClientProvider>
     )
   )
+}
+
+async function openPicker() {
+  await mountPicker()
   const trigger =
     container.querySelector<HTMLButtonElement>('[role="combobox"]')
   if (!trigger) throw new Error("no picker trigger")
@@ -101,20 +96,15 @@ async function pick(family: string) {
   await act(async () => item.click())
 }
 
-const waitFor = (family: string) => {
-  const wait = loads.waits.find((entry) => entry.family === family)
-  if (!wait) throw new Error(`no load was waited for ${family}`)
-  return wait
-}
-const holdOf = (family: string) => {
-  const hold = loads.held.find((entry) => entry.family === family)
-  if (!hold) throw new Error(`no hold was taken on ${family}`)
-  return hold
+const pendingFor = (family: string) => {
+  const entry = selections.pending.find((item) => item.family === family)
+  if (!entry) throw new Error(`no selection started for ${family}`)
+  return entry
 }
 
 beforeEach(() => {
-  loads.held.length = 0
-  loads.waits.length = 0
+  selections.pending.length = 0
+  selections.cancelled = 0
   onChange.mockReset()
 })
 
@@ -148,19 +138,7 @@ describe("FontPicker trigger", () => {
     `
     document.head.append(hostSheet)
     try {
-      container = document.createElement("div")
-      document.body.append(container)
-      root = createRoot(container)
-      await act(async () =>
-        root?.render(
-          <FontPicker
-            value="var(--font-host), sans-serif"
-            onChange={onChange}
-            category="sans"
-            label="Sans-serif"
-          />
-        )
-      )
+      await mountPicker("var(--font-host), sans-serif")
       const label = () =>
         container.querySelector('[role="combobox"]')?.textContent
       const previewFont = () =>
@@ -182,55 +160,31 @@ describe("FontPicker trigger", () => {
 })
 
 describe("FontPicker selection", () => {
-  it("applies a pick once its family has loaded, releases its hold, and closes", async () => {
+  it("shows loading while a pick is in flight, applies the full stack on commit, and closes", async () => {
     await openPicker()
     await pick(first.family)
     expect(onChange).not.toHaveBeenCalled()
-    expect(holdOf(first.family).release).not.toHaveBeenCalled()
+    expect(row(first.family)?.getAttribute("aria-disabled")).toBe("true")
 
-    await act(async () => waitFor(first.family).settle(true))
+    await act(async () => pendingFor(first.family).commit())
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith(
       buildFontFamily(first.family, first.category)
     )
-    expect(holdOf(first.family).release).toHaveBeenCalledOnce()
     await vi.waitFor(() => expect(row(first.family)).toBeNull())
   })
 
-  it("lets the last pick win when the earlier, slower load finishes after it", async () => {
+  it("keeps the newer pick loading when an earlier pick is superseded and cancels on unmount", async () => {
     await openPicker()
     await pick(first.family)
     await pick(second.family)
 
-    await act(async () => waitFor(second.family).settle(true))
-    await act(async () => waitFor(first.family).settle(true))
-
-    expect(onChange).toHaveBeenCalledExactlyOnceWith(
-      buildFontFamily(second.family, second.category)
-    )
-    // The overtaken pick gives its hold back at once, and the applied one
-    // right after its commit.
-    expect(holdOf(first.family).release).toHaveBeenCalledOnce()
-    expect(holdOf(second.family).release).toHaveBeenCalledOnce()
-  })
-
-  it("does not let an earlier load clear the newer pick's wait when it finishes first", async () => {
-    await openPicker()
-    await pick(first.family)
-    await pick(second.family)
-
-    await act(async () => waitFor(first.family).settle(true))
-
-    // The newer pick is still loading: nothing was applied, and its row still
-    // shows the wait (a disabled row).
+    await act(async () => pendingFor(first.family).supersede())
     expect(onChange).not.toHaveBeenCalled()
     expect(row(second.family)?.getAttribute("aria-disabled")).toBe("true")
-    expect(holdOf(first.family).release).toHaveBeenCalledOnce()
-    expect(holdOf(second.family).release).not.toHaveBeenCalled()
 
-    await act(async () => waitFor(second.family).settle(true))
-    expect(onChange).toHaveBeenCalledExactlyOnceWith(
-      buildFontFamily(second.family, second.category)
-    )
+    await act(async () => root?.unmount())
+    root = null
+    expect(selections.cancelled).toBe(1)
   })
 })

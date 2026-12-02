@@ -54,8 +54,10 @@ import {
 import { Separator } from "@workspace/ui/components/separator"
 import { Spinner } from "@workspace/ui/components/spinner"
 import { isOneOf } from "../../config/settings"
-import { useCatalogLacksFamily } from "../../hooks/use-catalog-lacks-family"
-import { useFontSearch } from "../../hooks/use-font-search"
+import {
+  useCatalogLacksFamily,
+  useFontSearch,
+} from "../../hooks/use-font-search"
 import { subscribeToHtmlAttribute } from "../../hooks/html-attribute-observer"
 import { useEditorStore } from "../../stores/editor-store"
 import { useOptionalThemerContext } from "../../hooks/use-themer-context"
@@ -65,9 +67,8 @@ import { THEME_FONT_KEYS, type ThemeFontKey } from "../../types/theme"
 import { getPopularFonts } from "../../utils/font-catalog-data"
 import {
   acquireFontPreview,
-  acquireGoogleFont,
-  getDefaultWeights,
-  waitForFont,
+  createFontSelectionController,
+  type FontSelectionController,
 } from "../../utils/font-links"
 import {
   buildFontFamily,
@@ -491,9 +492,8 @@ export function FontPicker({
   const [selectedCategory, setSelectedCategory] =
     React.useState<FilterFontCategory>(defaultCategory)
   const [loadingFont, setLoadingFont] = React.useState<string | null>(null)
-  // Only the latest pick may commit: an earlier, slower load must not
-  // overwrite it or clear its spinner.
-  const selectionRef = React.useRef(0)
+  const fontSelectionRef = React.useRef<FontSelectionController | null>(null)
+  React.useEffect(() => () => fontSelectionRef.current?.cancel(), [])
 
   const currentFontFamily = React.useMemo(
     () => extractFontFamily(value) ?? "",
@@ -502,31 +502,14 @@ export function FontPicker({
 
   const handleFontSelect = React.useCallback(
     async (font: FontInfo) => {
-      const ticket = ++selectionRef.current
+      const controller = (fontSelectionRef.current ??=
+        createFontSelectionController())
       setLoadingFont(font.family)
-      // The picker loads the family first, with the weights the catalogue
-      // says it has, so the theme slot reuses this link instead of guessing.
-      const weights = getDefaultWeights(font.variants)
-      const release = acquireGoogleFont(font.family, { weights })
-
-      try {
-        await waitForFont(font.family, weights[0])
-      } catch (error) {
-        console.warn(`[themercn] Failed to load font ${font.family}:`, error)
-      }
-
-      // A later pick superseded this one: drop our hold and leave the state
-      // to it.
-      if (ticket !== selectionRef.current) {
-        release()
-        return
-      }
-
-      setLoadingFont(null)
-      onChange(buildFontFamily(font.family, font.category))
-      setOpen(false)
-      // The Theme's font slot took its reference in onChange's store commit.
-      release()
+      await controller.select(font, () => {
+        setLoadingFont(null)
+        onChange(buildFontFamily(font.family, font.category))
+        setOpen(false)
+      })
     },
     [onChange]
   )

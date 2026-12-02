@@ -27,7 +27,7 @@ interface ColorGroup<K extends string = string> {
 }
 
 /** The built-in shadcn colour groups. */
-export const COLOR_LIST_GROUPS: readonly ColorGroup<ThemeColorKey>[] = [
+const COLOR_LIST_GROUPS: readonly ColorGroup<ThemeColorKey>[] = [
   {
     title: "Base",
     description: "Background and text colors",

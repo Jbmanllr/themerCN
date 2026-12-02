@@ -3,9 +3,11 @@
 // comes back as the same object.
 import { describe, expect, it } from "vitest"
 
-import { defaultThemeStyles } from "../config/defaults"
+import { defaultThemeState } from "../config/defaults"
 import type { ThemeStyles } from "../types"
 import { SIDEBAR_SYNC_MAP, applySidebarSync } from "./sidebar-sync"
+
+const defaultThemeStyles = defaultThemeState.styles
 
 function unsynced(): ThemeStyles {
   return {

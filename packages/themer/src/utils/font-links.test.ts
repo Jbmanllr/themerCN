@@ -9,7 +9,6 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { HEAD_FONT_LINK_ATTRIBUTE } from "../config/constants"
 import { FakeDocument } from "./fake-document.test-helper"
 import {
-  FONT_LINK_ATTRIBUTE,
   acquireFontPreview,
   acquireGoogleFont,
   clearThemeFonts,
@@ -17,6 +16,8 @@ import {
   setThemeFonts,
   waitForFont,
 } from "./font-links"
+
+const FONT_LINK_ATTRIBUTE = "data-themer-font"
 
 function links(doc: FakeDocument) {
   return doc.headChildren("link")

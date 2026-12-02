@@ -9,7 +9,6 @@ import { configureExtraColors, getExtraColorKeys } from "../config/extra-colors"
 import { THEME_COLOR_KEYS } from "../types/theme"
 
 import {
-  COLOR_LIST_GROUPS,
   colorMatchesSearch,
   getColorListGroups,
   filterColorGroups,
@@ -22,18 +21,19 @@ const keys = (query: string) =>
     group.colors.map((color) => color.key)
   )
 
-describe("COLOR_LIST_GROUPS", () => {
+describe("built-in colour groups", () => {
   it("lists every built-in colour exactly once, in the colour family's order", () => {
     expect(
-      COLOR_LIST_GROUPS.flatMap((group) => group.colors.map((c) => c.key))
+      getColorListGroups().flatMap((group) => group.colors.map((c) => c.key))
     ).toEqual(THEME_COLOR_KEYS)
   })
 })
 
 describe("filterColorGroups", () => {
   it("returns every group for an empty or blank query", () => {
-    expect(filterColorGroups("")).toBe(COLOR_LIST_GROUPS)
-    expect(filterColorGroups("   ")).toBe(COLOR_LIST_GROUPS)
+    const builtIn = getColorListGroups()
+    expect(filterColorGroups("")).toBe(builtIn)
+    expect(filterColorGroups("   ")).toBe(builtIn)
   })
 
   it("matches labels case-insensitively and drops empty groups", () => {
@@ -92,9 +92,10 @@ describe("host extra colour groups", () => {
   afterEach(() => configureExtraColors())
 
   it("lists host groups after the built-in ones, without built-in keys", () => {
+    const builtIn = getColorListGroups()
     configureExtraColors(HOST)
     const groups = getColorListGroups()
-    expect(groups.slice(0, COLOR_LIST_GROUPS.length)).toEqual(COLOR_LIST_GROUPS)
+    expect(groups.slice(0, builtIn.length)).toEqual(builtIn)
     expect(groups.map((group) => group.title).at(-1)).toBe("Status")
     expect(getExtraColorKeys()).toEqual(["success", "success-foreground"])
     // Stable until the registration changes.
@@ -112,7 +113,10 @@ describe("host extra colour groups", () => {
   })
 
   it("is the built-in list when the host has none", () => {
-    expect(getColorListGroups()).toBe(COLOR_LIST_GROUPS)
+    const builtIn = getColorListGroups()
+    configureExtraColors(HOST)
+    configureExtraColors()
+    expect(getColorListGroups()).toBe(builtIn)
     expect(findColorGroup("success")).toBeUndefined()
   })
 })

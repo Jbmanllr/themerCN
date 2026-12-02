@@ -273,7 +273,7 @@ properties Preflight does not reset. Required browsers: `@scope` with a lower
 boundary (Chrome 118, Safari 17.4, Firefox 146).
 
 `build-css` output covers every class of the Themer UI and the preview
-examples (about 175 kB minified). The scan leaves out the UI components no
+examples (about 180 kB minified). The scan leaves out the UI components no
 Themer module reaches (the Playground's own): `themer.css` lists them, and
 [themer-css.test.ts](src/styles/themer-css.test.ts) holds the list to the
 Themer's imports. DOM tests that mount `<Themer>` mock `./generated/themer-css`:
@@ -809,8 +809,9 @@ on export and rated as black by the contrast checker.
   when a README recipe (a block after `<!-- recipe: <path> -->`) is no longer
   an excerpt of the app file it names.
 - The apps add end-to-end checks: `apps/vite` (Playwright smoke and an
-  off-build check that no `data-themer` ships) and `apps/web` (Playwright,
-  the Playground's Theme).
+  off-build check that no `data-themer` ships) and `apps/web` (Playwright
+  suites covering Themer journeys, controls, workflows, accessibility and
+  visual baselines, plus `@playground`-tagged Playground screens).
 
 ## File Structure
 

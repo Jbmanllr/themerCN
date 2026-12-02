@@ -17,7 +17,7 @@ import { toFontCategory, type ThemeFontRole } from "./font-names"
  * produce for it (upright weights; variable when it has axes), so the picker
  * never requests a weight Google does not serve.
  */
-export const POPULAR_FONTS: Record<FontCategory, FontInfo[]> = {
+const POPULAR_FONTS: Record<FontCategory, FontInfo[]> = {
   "sans-serif": [
     {
       family: "Inter",

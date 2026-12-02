@@ -6,7 +6,7 @@
 
 import { SHORTCUTS } from "../config/constants"
 
-export type KeyModifier = "ctrl" | "alt" | "shift" | "meta"
+type KeyModifier = "ctrl" | "alt" | "shift" | "meta"
 
 const MODIFIER_ORDER: readonly KeyModifier[] = ["ctrl", "alt", "shift", "meta"]
 

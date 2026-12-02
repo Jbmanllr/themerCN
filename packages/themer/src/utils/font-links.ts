@@ -99,7 +99,7 @@ function buildFontPreviewUrl(family: string, text = family): string {
   return `${buildPlainFontCssUrl(family)}&text=${encodeURIComponent(text)}`
 }
 
-export const FONT_LINK_ATTRIBUTE = "data-themer-font"
+const FONT_LINK_ATTRIBUTE = "data-themer-font"
 
 /** Releases one reference; calling it again is a no-op. */
 type FontRelease = () => void

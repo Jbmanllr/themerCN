@@ -7,9 +7,11 @@
 import * as culori from "culori"
 import { describe, expect, it } from "vitest"
 
-import { defaultThemeStyles } from "../config/defaults"
+import { defaultThemeState } from "../config/defaults"
 import { adjustColorByHsl } from "./color-converter"
 import { adjustColor, adjustThemeStyles } from "./hsl-adjust"
+
+const defaultThemeStyles = defaultThemeState.styles
 
 const identity = { hueShift: 0, saturationScale: 1, lightnessScale: 1 }
 

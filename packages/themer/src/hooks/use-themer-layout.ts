@@ -1,7 +1,6 @@
 "use client"
 
-// The Themer layout in force: the user's choice (the `layout` preference),
-// else the Host's `layout` prop, else Toolbar (resolveThemerLayout).
+// Layout switching and layout-scoped inspector state.
 //
 // Each layout inspects its own surface (Preview tabs or the Host page), so
 // the inspector belongs to the layout it was turned on in:
@@ -14,30 +13,8 @@
 import { useCallback } from "react"
 import { usePreferencesStore } from "../stores/preferences-store"
 import { useThemerUIStore } from "../stores/themer-ui-store"
-import { resolveThemerLayout } from "../config/themer-layouts"
-import { resolveSidebarSide, resolveToolbarPosition } from "../config/settings"
-import type {
-  ThemerLayout,
-  ThemerSidebarSide,
-  ThemerToolbarPosition,
-} from "../types"
-import { useResolvedSetting } from "./use-themer-settings"
-
-export function useThemerLayout(): ThemerLayout {
-  return useResolvedSetting("layout", "layout", resolveThemerLayout)
-}
-
-export function useSidebarSide(): ThemerSidebarSide {
-  return useResolvedSetting("sidebarSide", "sidebarSide", resolveSidebarSide)
-}
-
-export function useToolbarPosition(): ThemerToolbarPosition {
-  return useResolvedSetting(
-    "toolbarPosition",
-    "toolbarPosition",
-    resolveToolbarPosition
-  )
-}
+import type { ThemerLayout } from "../types"
+import { useThemerSetting } from "./use-themer-settings"
 
 /** The user's switch: saves the layout and turns the inspector off. */
 export function useSetThemerLayout() {
@@ -54,7 +31,7 @@ export function useSetThemerLayout() {
 }
 
 export function useInspectorMode() {
-  const layout = useThemerLayout()
+  const layout = useThemerSetting("layout")
   const active = useThemerUIStore((state) => state.inspectorLayout === layout)
   const toggleInspector = useThemerUIStore((state) => state.toggleInspector)
   const toggle = useCallback(

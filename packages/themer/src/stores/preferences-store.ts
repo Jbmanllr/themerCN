@@ -28,41 +28,14 @@ import type { PreferencesState, PreferencesStore } from "../types"
 import { PREFERENCES_VERSION, getStorageKeys } from "../config/constants"
 import {
   COLOR_FORMATS_BY_TAILWIND,
-  DEFAULT_HISTORY_DEBOUNCE_MS,
-  DEFAULT_HISTORY_LIMIT,
+  createInitialPreferences,
   normalizeTriggerBreakpoints,
   resolveColorFormatForTailwind,
 } from "../config/settings"
 import { dropOtherVersion, guardedLocalStorage } from "./persist-options"
 import { restorePreferences } from "./persisted-state"
 
-const INITIAL_PREFERENCES_STATE: PreferencesState = {
-  colorFormat: "oklch",
-  tailwindVersion: "4",
-  packageManager: "pnpm",
-  showContrastWarnings: true,
-  previewTab: "cards",
-  sidebarCollapsed: false,
-  layout: null,
-  mobileBreakpoint: null,
-  triggerBreakpoints: null,
-  triggerCorner: null,
-  sidebarSide: null,
-  toolbarPosition: null,
-  themerTheme: null,
-  mobileDrawerModal: false,
-  reopenOnLoad: false,
-  lastOpen: false,
-  themeTransitions: true,
-  historyLimit: DEFAULT_HISTORY_LIMIT,
-  historyDebounceMs: DEFAULT_HISTORY_DEBOUNCE_MS,
-  shortcutsEnabled: true,
-  toggleShortcut: null,
-  themeOverrideEnabled: true,
-  sidebarColorSync: false,
-  colorSelectorTab: "list",
-  sectionStates: {},
-}
+const INITIAL_PREFERENCES_STATE: PreferencesState = createInitialPreferences()
 
 /**
  * User preferences store. `sectionStates` holds each ControlSection's open

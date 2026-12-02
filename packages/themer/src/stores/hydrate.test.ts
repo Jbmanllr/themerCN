@@ -11,8 +11,8 @@ import {
   getStorageKeys,
 } from "../config/constants"
 import { defaultThemeState } from "../config/defaults"
-import { COLOR_FORMATS_BY_TAILWIND } from "../config/settings"
-import type { ThemeEditorState } from "../types"
+import { COLOR_FORMATS_BY_TAILWIND, PREFERENCE_KEYS } from "../config/settings"
+import type { PreferencesState, ThemeEditorState } from "../types"
 import { useEditorStore } from "./editor-store"
 import { hydrateThemerStores } from "./hydrate"
 import { usePreferencesStore } from "./preferences-store"
@@ -240,6 +240,138 @@ describe("stored preferences", () => {
 
     expect(usePreferencesStore.getState()).toEqual(defaults)
   })
+
+  const PREFERENCE_CASES: readonly {
+    key: keyof PreferencesState
+    valid: unknown
+    expected: unknown
+    invalid: unknown
+    nullable?: boolean
+  }[] = [
+    { key: "colorFormat", valid: "hex", expected: "hex", invalid: "cmyk" },
+    { key: "tailwindVersion", valid: "3", expected: "3", invalid: "5" },
+    { key: "packageManager", valid: "bun", expected: "bun", invalid: "deno" },
+    {
+      key: "showContrastWarnings",
+      valid: false,
+      expected: false,
+      invalid: "no",
+    },
+    {
+      key: "previewTab",
+      valid: "host-tab",
+      expected: "host-tab",
+      invalid: 123,
+    },
+    { key: "sidebarCollapsed", valid: true, expected: true, invalid: 1 },
+    {
+      key: "layout",
+      valid: "push",
+      expected: "push",
+      invalid: "floating",
+      nullable: true,
+    },
+    {
+      key: "mobileBreakpoint",
+      valid: "lg",
+      expected: "lg",
+      invalid: "giant",
+      nullable: true,
+    },
+    {
+      key: "triggerBreakpoints",
+      valid: ["lg", "xs", "lg"],
+      expected: ["xs", "lg"],
+      invalid: ["xs", "nope"],
+      nullable: true,
+    },
+    {
+      key: "triggerCorner",
+      valid: "top-left",
+      expected: "top-left",
+      invalid: "center",
+      nullable: true,
+    },
+    {
+      key: "sidebarSide",
+      valid: "right",
+      expected: "right",
+      invalid: "up",
+      nullable: true,
+    },
+    {
+      key: "toolbarPosition",
+      valid: "bottom",
+      expected: "bottom",
+      invalid: "middle",
+      nullable: true,
+    },
+    {
+      key: "themerTheme",
+      valid: "active",
+      expected: "active",
+      invalid: "custom",
+      nullable: true,
+    },
+    { key: "mobileDrawerModal", valid: true, expected: true, invalid: "yes" },
+    { key: "reopenOnLoad", valid: true, expected: true, invalid: 1 },
+    { key: "lastOpen", valid: true, expected: true, invalid: "true" },
+    { key: "themeTransitions", valid: false, expected: false, invalid: "no" },
+    { key: "historyLimit", valid: 50, expected: 50, invalid: 42 },
+    { key: "historyDebounceMs", valid: 0, expected: 0, invalid: 123 },
+    {
+      key: "shortcutsEnabled",
+      valid: false,
+      expected: false,
+      invalid: "false",
+    },
+    {
+      key: "toggleShortcut",
+      valid: "alt+shift+k",
+      expected: "alt+shift+k",
+      invalid: "k",
+      nullable: true,
+    },
+    {
+      key: "themeOverrideEnabled",
+      valid: false,
+      expected: false,
+      invalid: "no",
+    },
+    { key: "sidebarColorSync", valid: true, expected: true, invalid: "yes" },
+    {
+      key: "colorSelectorTab",
+      valid: "palette",
+      expected: "palette",
+      invalid: 3,
+    },
+    {
+      key: "sectionStates",
+      valid: { colors: true },
+      expected: { colors: true },
+      invalid: { colors: "open" },
+    },
+  ]
+
+  it("table-tests every key in PREFERENCE_KEYS", () => {
+    expect(PREFERENCE_CASES.map((entry) => entry.key)).toEqual(PREFERENCE_KEYS)
+  })
+
+  it.each(PREFERENCE_CASES)(
+    "restores valid $key, preserves null when Host-overridable, and rejects invalid storage",
+    ({ key, valid, expected, invalid, nullable }) => {
+      hydrate({ preferences: { [key]: valid } })
+      expect(usePreferencesStore.getState()[key]).toEqual(expected)
+
+      if (nullable) {
+        hydrate({ preferences: { [key]: null } })
+        expect(usePreferencesStore.getState()[key]).toBeNull()
+      }
+
+      hydrate({ preferences: { [key]: invalid } })
+      expect(usePreferencesStore.getState()[key]).toEqual(defaults[key])
+    }
+  )
 })
 
 describe("namespace switching and historyLimit isolation", () => {

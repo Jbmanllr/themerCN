@@ -322,7 +322,7 @@ export interface PreferencesState {
   /**
    * The Themer layout the user switched to; null follows the Host's
    * `layout` prop. A value that names no implemented layout is ignored at
-   * render (resolveThemerLayout).
+   * render (resolveSetting).
    */
   layout: ThemerLayout | null
   /**

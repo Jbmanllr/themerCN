@@ -36,10 +36,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
-import {
-  useThemerLayout,
-  useToolbarPosition,
-} from "../../../hooks/use-themer-layout"
+import { useThemerSetting } from "../../../hooks/use-themer-settings"
 import { cn } from "@workspace/ui/lib/utils"
 import { useColorFocusRequest } from "../../../hooks/use-color-focus"
 import { PresetSelect } from "../../actions/preset-select"
@@ -58,7 +55,7 @@ import { PANELS, type Panel } from "../../sidebar/panels-config"
 import type { ThemerLayoutProps } from "./types"
 
 export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
-  const toolbarPosition = useToolbarPosition()
+  const toolbarPosition = useThemerSetting("toolbarPosition")
   const popupSide = toolbarPosition === "bottom" ? "top" : "bottom"
 
   return (
@@ -112,7 +109,7 @@ export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
 }
 
 function LayoutSubmenu() {
-  const layout = THEMER_LAYOUTS[useThemerLayout()]
+  const layout = THEMER_LAYOUTS[useThemerSetting("layout")]
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>

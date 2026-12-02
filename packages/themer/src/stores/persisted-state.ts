@@ -21,21 +21,10 @@
 //   lazy Dashboard example, and the stores load with the Themer chunk.
 
 import {
-  isColorFormat,
-  isColorSelectorTab,
-  isHistoryDebounceMs,
-  isHistoryLimit,
-  isPackageManager,
-  isTailwindVersion,
-  isThemerBreakpointList,
-  isThemerMobileBreakpoint,
-  isThemerSidebarSide,
-  isThemerTheme,
-  isThemerToolbarPosition,
-  isThemerTriggerCorner,
-  normalizeTriggerBreakpoints,
+  PREFERENCE_KEYS,
+  PREFERENCE_SCHEMA,
+  type ExternalPreferenceKey,
 } from "../config/settings"
-import { isThemerLayout } from "../config/themer-layouts"
 import { isValidToggleShortcut } from "../utils/shortcuts"
 import type {
   EditorStoreState,
@@ -45,7 +34,6 @@ import type {
   ThemeEditorState,
   ThemeModeStyles,
   ThemeStyles,
-  ThemerBreakpoint,
 } from "../types"
 
 /**
@@ -60,9 +48,6 @@ export type PersistedEditorState = Pick<EditorStoreState, "themeState"> &
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
-
-const isBoolean = (value: unknown): value is boolean =>
-  typeof value === "boolean"
 
 const isString = (value: unknown): value is string => typeof value === "string"
 
@@ -124,166 +109,45 @@ export function isPersistedEditorState(
   )
 }
 
-function nullable<Value>(
-  check: (value: unknown) => value is Value
-): (value: unknown) => value is Value | null {
-  return (value: unknown): value is Value | null =>
-    value === null || check(value)
+const EXTERNAL_PREFERENCE_VALIDATORS: {
+  [K in ExternalPreferenceKey]: (
+    value: unknown
+  ) => value is NonNullable<PreferencesState[K]>
+} = {
+  toggleShortcut: isValidToggleShortcut,
 }
 
-const isLayoutPreference = nullable(isThemerLayout)
-const isMobileBreakpointPreference = nullable(isThemerMobileBreakpoint)
-const isTriggerCornerPreference = nullable(isThemerTriggerCorner)
-const isSidebarSidePreference = nullable(isThemerSidebarSide)
-const isToolbarPositionPreference = nullable(isThemerToolbarPosition)
-const isThemerThemePreference = nullable(isThemerTheme)
-const isToggleShortcutPreference = nullable(isValidToggleShortcut)
-
-function restoreTriggerBreakpoints(
-  value: unknown,
-  fallback: ThemerBreakpoint[] | null
-): ThemerBreakpoint[] | null {
-  if (value === null) return null
-  if (isThemerBreakpointList(value)) return normalizeTriggerBreakpoints(value)
-  return fallback
-}
-
-const isSectionStates = (value: unknown): value is Record<string, boolean> =>
-  isRecord(value) && Object.values(value).every(isBoolean)
-
-function restored<Value>(
-  value: unknown,
-  check: (value: unknown) => value is Value,
-  fallback: Value
-): Value {
-  return check(value) ? value : fallback
+function isExternalPreferenceKey(
+  key: keyof PreferencesState
+): key is ExternalPreferenceKey {
+  return PREFERENCE_SCHEMA[key].kind === "host-external"
 }
 
 /**
- * The preferences a stored entry restores: each field that passes its check,
- * and `defaults` for every other, so one bad field costs only itself. A
- * `stored` that is not an object restores nothing. The result holds the
- * preferences alone: a new preference is a compile error here until it is
- * listed with its check, and a stored key that is no preference is left out.
+ * The preferences a stored entry restores: each field that passes its check in
+ * `PREFERENCE_SCHEMA`, and `defaults` for every other, so one bad field costs
+ * only itself. A `stored` that is not an object restores nothing. The result
+ * holds the preferences alone: a new preference is a compile error in
+ * `PREFERENCE_SCHEMA` until it is declared, and a stored key that is no
+ * preference is left out.
  */
 export function restorePreferences(
   stored: unknown,
   defaults: PreferencesState
 ): PreferencesState {
   const entry = isRecord(stored) ? stored : {}
-  return {
-    colorFormat: restored(
-      entry.colorFormat,
-      isColorFormat,
-      defaults.colorFormat
-    ),
-    tailwindVersion: restored(
-      entry.tailwindVersion,
-      isTailwindVersion,
-      defaults.tailwindVersion
-    ),
-    packageManager: restored(
-      entry.packageManager,
-      isPackageManager,
-      defaults.packageManager
-    ),
-    showContrastWarnings: restored(
-      entry.showContrastWarnings,
-      isBoolean,
-      defaults.showContrastWarnings
-    ),
-    // Any id: one that names no tab falls back to the first tab at render.
-    previewTab: restored(entry.previewTab, isString, defaults.previewTab),
-    sidebarCollapsed: restored(
-      entry.sidebarCollapsed,
-      isBoolean,
-      defaults.sidebarCollapsed
-    ),
-    layout: restored(entry.layout, isLayoutPreference, defaults.layout),
-    mobileBreakpoint: restored(
-      entry.mobileBreakpoint,
-      isMobileBreakpointPreference,
-      defaults.mobileBreakpoint
-    ),
-    triggerBreakpoints: restoreTriggerBreakpoints(
-      entry.triggerBreakpoints,
-      defaults.triggerBreakpoints
-    ),
-    triggerCorner: restored(
-      entry.triggerCorner,
-      isTriggerCornerPreference,
-      defaults.triggerCorner
-    ),
-    sidebarSide: restored(
-      entry.sidebarSide,
-      isSidebarSidePreference,
-      defaults.sidebarSide
-    ),
-    toolbarPosition: restored(
-      entry.toolbarPosition,
-      isToolbarPositionPreference,
-      defaults.toolbarPosition
-    ),
-    themerTheme: restored(
-      entry.themerTheme,
-      isThemerThemePreference,
-      defaults.themerTheme
-    ),
-    mobileDrawerModal: restored(
-      entry.mobileDrawerModal,
-      isBoolean,
-      defaults.mobileDrawerModal
-    ),
-    reopenOnLoad: restored(
-      entry.reopenOnLoad,
-      isBoolean,
-      defaults.reopenOnLoad
-    ),
-    lastOpen: restored(entry.lastOpen, isBoolean, defaults.lastOpen),
-    themeTransitions: restored(
-      entry.themeTransitions,
-      isBoolean,
-      defaults.themeTransitions
-    ),
-    historyLimit: restored(
-      entry.historyLimit,
-      isHistoryLimit,
-      defaults.historyLimit
-    ),
-    historyDebounceMs: restored(
-      entry.historyDebounceMs,
-      isHistoryDebounceMs,
-      defaults.historyDebounceMs
-    ),
-    shortcutsEnabled: restored(
-      entry.shortcutsEnabled,
-      isBoolean,
-      defaults.shortcutsEnabled
-    ),
-    toggleShortcut: restored(
-      entry.toggleShortcut,
-      isToggleShortcutPreference,
-      defaults.toggleShortcut
-    ),
-    themeOverrideEnabled: restored(
-      entry.themeOverrideEnabled,
-      isBoolean,
-      defaults.themeOverrideEnabled
-    ),
-    sidebarColorSync: restored(
-      entry.sidebarColorSync,
-      isBoolean,
-      defaults.sidebarColorSync
-    ),
-    colorSelectorTab: restored(
-      entry.colorSelectorTab,
-      isColorSelectorTab,
-      defaults.colorSelectorTab
-    ),
-    sectionStates: restored(
-      entry.sectionStates,
-      isSectionStates,
-      defaults.sectionStates
-    ),
+  const restored: Record<string, unknown> = {}
+
+  for (const key of PREFERENCE_KEYS) {
+    const raw = entry[key]
+    if (isExternalPreferenceKey(key)) {
+      const validate = EXTERNAL_PREFERENCE_VALIDATORS[key]
+      restored[key] = raw === null ? null : validate(raw) ? raw : defaults[key]
+    } else {
+      const descriptor = PREFERENCE_SCHEMA[key]
+      restored[key] = descriptor.restore(raw, defaults[key] as never)
+    }
   }
+
+  return restored as unknown as PreferencesState
 }

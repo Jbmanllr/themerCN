@@ -12,11 +12,7 @@ import { cn } from "@workspace/ui/lib/utils"
 import { usePreferencesStore } from "../stores/preferences-store"
 import { useThemerUIStore } from "../stores/themer-ui-store"
 import { useThemerContext } from "../hooks/use-themer-context"
-import {
-  useToggleShortcut,
-  useTriggerBreakpoints,
-  useTriggerCorner,
-} from "../hooks/use-themer-settings"
+import { useThemerSetting } from "../hooks/use-themer-settings"
 import { Z_INDEX } from "../config/constants"
 import { getTriggerVisibilityTransitions } from "../config/settings"
 import { ActionButton } from "./ui/action-button"
@@ -33,9 +29,9 @@ export function ThemerTrigger() {
   const shortcutsEnabled = usePreferencesStore(
     (state) => state.shortcutsEnabled
   )
-  const activeShortcut = useToggleShortcut()
-  const triggerBreakpoints = useTriggerBreakpoints()
-  const triggerCorner = useTriggerCorner()
+  const activeShortcut = useThemerSetting("toggleShortcut")
+  const triggerBreakpoints = useThemerSetting("triggerBreakpoints")
+  const triggerCorner = useThemerSetting("triggerCorner")
 
   if (!config.showTrigger || isOpen || triggerBreakpoints.length === 0) {
     return null

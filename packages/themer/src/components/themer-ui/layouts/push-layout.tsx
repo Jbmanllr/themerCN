@@ -25,7 +25,7 @@
 //   breakpoints and viewport units do not react.
 
 import * as React from "react"
-import { useSidebarSide } from "../../../hooks/use-themer-layout"
+import { useThemerSetting } from "../../../hooks/use-themer-settings"
 import type { ThemerSidebarSide } from "../../../types"
 import { overrideInlineStyles } from "../../../utils/inline-style"
 import { useThemerSidebarWidth } from "../themer-sidebar-provider"
@@ -51,7 +51,7 @@ function usePageInset(width: string, side: ThemerSidebarSide) {
 }
 
 export function PushLayout(props: ThemerLayoutProps) {
-  const sidebarSide = useSidebarSide()
+  const sidebarSide = useThemerSetting("sidebarSide")
   usePageInset(useThemerSidebarWidth(), sidebarSide)
   return <InPlaceSidebarLayout layout="push" {...props} />
 }

@@ -35,7 +35,7 @@ import {
 } from "../../actions/themer-actions"
 import { ThemerSidebar } from "../../themer-sidebar"
 import { getOppositeSidebarSide } from "../../../config/settings"
-import { useSidebarSide } from "../../../hooks/use-themer-layout"
+import { useThemerSetting } from "../../../hooks/use-themer-settings"
 import type { ThemerSidebarSide } from "../../../types"
 import { LayoutSwitcher } from "../layout-switcher"
 import { PageInspector, PageInspectorToggle } from "../page-inspector"
@@ -51,7 +51,7 @@ export function InPlaceSidebarLayout({
   onClose,
   zIndex,
 }: ThemerLayoutProps & { layout: "overlay" | "push" }) {
-  const sidebarSide = useSidebarSide()
+  const sidebarSide = useThemerSetting("sidebarSide")
 
   return (
     <div

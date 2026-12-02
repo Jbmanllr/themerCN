@@ -15,8 +15,7 @@ import { THEMER_LAYOUTS } from "../config/themer-layouts"
 import { useLenisPause } from "../hooks/use-lenis-pause"
 import { useIsMobileDrawer } from "../hooks/use-mobile-drawer"
 import { useThemerContext } from "../hooks/use-themer-context"
-import { useThemerLayout } from "../hooks/use-themer-layout"
-import { useThemerTheme } from "../hooks/use-themer-settings"
+import { useThemerSetting } from "../hooks/use-themer-settings"
 import { usePreferencesStore } from "../stores/preferences-store"
 import { useThemerUIStore } from "../stores/themer-ui-store"
 import { overrideInlineStyles } from "../utils/inline-style"
@@ -37,8 +36,8 @@ export function ThemerRoot() {
   )
   const { config } = useThemerContext()
   const isMobile = useIsMobileDrawer()
-  const layout = useThemerLayout()
-  const themerTheme = useThemerTheme()
+  const layout = useThemerSetting("layout")
+  const themerTheme = useThemerSetting("themerTheme")
   const zIndex = config.zIndex ?? Z_INDEX.sidebar
   const hidesPage =
     (isMobile && mobileDrawerModal) ||

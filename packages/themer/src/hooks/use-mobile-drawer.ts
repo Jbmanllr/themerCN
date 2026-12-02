@@ -5,14 +5,10 @@
 // Dashboard Preview examples.
 
 import { useCallback, useSyncExternalStore } from "react"
-import {
-  BREAKPOINT_MIN_QUERIES,
-  resolveMobileBreakpoint,
-} from "../config/settings"
+import { BREAKPOINT_MIN_QUERIES } from "../config/settings"
 import { getEffectiveMobileBreakpointPx } from "../config/themer-layouts"
-import type { ThemerBreakpoint, ThemerMobileBreakpoint } from "../types"
-import { useThemerLayout } from "./use-themer-layout"
-import { useResolvedSetting } from "./use-themer-settings"
+import type { ThemerBreakpoint } from "../types"
+import { useThemerSetting } from "./use-themer-settings"
 
 function subscribeNoop() {
   return () => {}
@@ -22,23 +18,14 @@ function getServerSnapshot() {
   return false
 }
 
-/** Resolved mobile drawer breakpoint: user override over Host prop over `"md"`. */
-export function useMobileBreakpoint(): ThemerMobileBreakpoint {
-  return useResolvedSetting(
-    "mobileBreakpoint",
-    "mobileBreakpoint",
-    resolveMobileBreakpoint
-  )
-}
-
 /**
  * Whether the Themer UI should render as the mobile bottom drawer at the
  * current viewport width, respecting the contextual 768 px floor on sidebar
  * Themer layouts (Workspace, Overlay, Push).
  */
 export function useIsMobileDrawer(): boolean {
-  const breakpoint = useMobileBreakpoint()
-  const layout = useThemerLayout()
+  const breakpoint = useThemerSetting("mobileBreakpoint")
+  const layout = useThemerSetting("layout")
   const effectivePx = getEffectiveMobileBreakpointPx(breakpoint, layout)
 
   const query =

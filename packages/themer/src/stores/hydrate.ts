@@ -3,9 +3,9 @@
 // children that read the stores; the stores themselves skip hydration at
 // module load, so nothing is read from a key the Host did not choose.
 //
-// Hydration takes the colour mode the mount renders with and puts it on the
-// hydrated Theme (mergeEditorState), so the mount's mode sync has nothing to
-// set and nothing is written.
+// Hydration records the colour mode the mount renders with (withHydrationMode)
+// so the editor store's declarative `merge` puts it on the hydrated Theme and
+// the mount's mode sync has nothing to set and nothing is written.
 //
 // A namespace switch only repoints the keys and rehydrates: each store's
 // `merge` falls back to its initial state when the key holds nothing, so the
@@ -16,12 +16,37 @@
 import { getStorageKeys } from "../config/constants"
 import type { ThemeMode } from "../types"
 import { syncStoredColorMode } from "../utils/storage"
-import { mergeEditorState, useEditorStore } from "./editor-store"
+import { useEditorStore } from "./editor-store"
+import {
+  clearPersistCaches,
+  withHydrationMode,
+  withoutPersisting,
+} from "./persisted-state"
 import { usePreferencesStore } from "./preferences-store"
 import { useThemerUIStore } from "./themer-ui-store"
 
 let hydratedNamespace: string | null = null
 const listeners = new Set<() => void>()
+
+function clearStoreKey(
+  store: {
+    persist: {
+      getOptions: () => {
+        name?: string
+        storage?: { removeItem: (name: string) => unknown }
+      }
+      clearStorage: () => void
+    }
+  },
+  key: string
+): void {
+  const options = store.persist.getOptions()
+  if (options.name === key) {
+    store.persist.clearStorage()
+  } else {
+    options.storage?.removeItem(key)
+  }
+}
 
 /**
  * Hydrate the editor and preferences stores from
@@ -34,15 +59,14 @@ export function hydrateThemerStores(namespace: string, mode: ThemeMode): void {
   if (hydratedNamespace === namespace) return
   hydratedNamespace = namespace
   const keys = getStorageKeys(namespace)
-  useEditorStore.persist.setOptions({
-    name: keys.editor,
-    merge: (persistedState) => mergeEditorState(persistedState, mode),
-  })
   usePreferencesStore.persist.setOptions({ name: keys.preferences })
+  useEditorStore.persist.setOptions({ name: keys.editor })
   // Preferences first: the editor's merge reads the restored Sidebar Sync
   // preference to put the restored Theme in sync.
-  void usePreferencesStore.persist.rehydrate()
-  void useEditorStore.persist.rehydrate()
+  withHydrationMode(mode, () => {
+    void usePreferencesStore.persist.rehydrate()
+    void useEditorStore.persist.rehydrate()
+  })
   const { reopenOnLoad, lastOpen } = usePreferencesStore.getState()
   if (reopenOnLoad && lastOpen && !useThemerUIStore.getState().isOpen) {
     useThemerUIStore.setState({ isOpen: true })
@@ -67,24 +91,28 @@ export function subscribeHydratedNamespace(listener: () => void): () => void {
 /**
  * Reset all persisted Themer stores and browser storage for `namespace`:
  * restores preferences to defaults, resets the edited Theme to the Host
- * default Preset (clearing undo/redo history), clears persisted storage keys,
- * and removes `<namespace>:color-mode` (plus clears the head script's
- * colour-mode record) when `clearColorMode` is true.
+ * default Preset (clearing undo/redo history), clears persisted storage keys
+ * without writing throwaway blobs first, flushes the write-dedupe cache, and
+ * removes `<namespace>:color-mode` (plus clears the head script's colour-mode
+ * record) when `clearColorMode` is true.
  */
 export function resetAllThemerData(
   namespace: string,
   { clearColorMode }: { clearColorMode: boolean }
 ): void {
-  // Reset both stores first, then clear persisted storage so zustand's
-  // synchronous writes on reset are removed and guardedLocalStorage resets
-  // its last-write cache cleanly.
-  usePreferencesStore.getState().resetPreferences()
-  useEditorStore.getState().resetAllData()
-  usePreferencesStore.persist.clearStorage()
-  useEditorStore.persist.clearStorage()
+  const keys = getStorageKeys(namespace)
+  // Reset both stores in memory with persistence writes suppressed so zustand
+  // does not serialize and write throwaway JSON blobs only to delete them.
+  withoutPersisting(() => {
+    usePreferencesStore.getState().resetPreferences()
+    useEditorStore.getState().resetAllData()
+  })
+  clearStoreKey(usePreferencesStore, keys.preferences)
+  clearStoreKey(useEditorStore, keys.editor)
+  clearPersistCaches()
 
   if (clearColorMode) {
-    syncStoredColorMode(getStorageKeys(namespace).colorMode, null, {
+    syncStoredColorMode(keys.colorMode, null, {
       force: true,
     })
   }

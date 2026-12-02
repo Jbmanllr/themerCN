@@ -1,39 +1,94 @@
 "use client"
 
-// Global keyboard shortcuts for the editor (the toggle, undo, redo; the
-// preview area registers its inspector shortcut through the same hook).
-// Pure parsing, matching, formatting, and resolution live in utils/shortcuts.ts.
+// Role-driven global keyboard shortcuts for the Themer (`toggle`, `undo`,
+// `redo`, `inspector`): owns the `shortcutsEnabled` preference gate, the
+// toggle precedence (user `toggleShortcut` > Host `shortcut` > default),
+// the once-only development warning for an invalid Host `shortcut`, and the
+// single `keydown` listener per binding. Pure parsing, matching, formatting,
+// and recording live in utils/shortcuts.ts.
 
-import { useEffect, useEffectEvent } from "react"
+import { useEffect, useEffectEvent, useMemo } from "react"
 import { SHORTCUTS } from "../config/constants"
+import { usePreferencesStore } from "../stores/preferences-store"
+import { isProduction } from "../utils/is-production"
 import {
   detectMac,
   matchesShortcut,
   parseShortcut,
-  type KeyModifier,
+  parseUserToggleShortcut,
   type ParsedShortcut,
 } from "../utils/shortcuts"
 
-const EMPTY_MODIFIERS: KeyModifier[] = []
+export type ThemerShortcutRole = keyof typeof SHORTCUTS
 
-interface ShortcutOptions {
-  key: string
-  modifiers?: readonly KeyModifier[]
-  callback: () => void
-  enabled?: boolean
-}
+type KeyboardShortcutOptions =
+  | {
+      role: "toggle"
+      callback: () => void
+      hostShortcut?: string
+      enabled?: boolean
+    }
+  | {
+      role: Exclude<ThemerShortcutRole, "toggle">
+      callback: () => void
+      enabled?: boolean
+    }
 
-export function useKeyboardShortcut({
-  key,
-  modifiers = EMPTY_MODIFIERS,
-  callback,
-  enabled = true,
-}: ShortcutOptions): void {
-  const normalizedKey = key.trim().toLowerCase()
-  const ctrl = modifiers.includes("ctrl")
-  const alt = modifiers.includes("alt")
-  const shift = modifiers.includes("shift")
-  const meta = modifiers.includes("meta")
+/**
+ * Pre-parsed definitions of every built-in shortcut in SHORTCUTS
+ * (config/constants.ts). Private to this module so callers bind by role
+ * without unpacking key/modifiers or re-normalizing on render.
+ */
+const themerShortcuts = parseDefinitions(SHORTCUTS)
+
+/**
+ * Invalid Host shortcuts already warned about, so StrictMode's second mount
+ * (or a remount) does not repeat the warning.
+ */
+const warnedShortcuts = new Set<string>()
+
+export function useKeyboardShortcut(options: KeyboardShortcutOptions): void {
+  const { role, callback, enabled = true } = options
+  const isToggle = role === "toggle"
+  const hostShortcut =
+    options.role === "toggle" ? options.hostShortcut : undefined
+
+  const shortcutsEnabled = usePreferencesStore(
+    (state) => state.shortcutsEnabled
+  )
+  const userToggleShortcut = usePreferencesStore((state) =>
+    isToggle ? state.toggleShortcut : null
+  )
+
+  const parsedHostShortcut = useMemo(
+    () => (hostShortcut === undefined ? null : parseShortcut(hostShortcut)),
+    [hostShortcut]
+  )
+  const parsedUserToggle = useMemo(
+    () => (isToggle ? parseUserToggleShortcut(userToggleShortcut) : null),
+    [isToggle, userToggleShortcut]
+  )
+
+  const invalidHostShortcut =
+    hostShortcut !== undefined && parsedHostShortcut === null
+      ? hostShortcut
+      : null
+
+  useEffect(() => {
+    if (invalidHostShortcut === null || isProduction()) return
+    if (warnedShortcuts.has(invalidHostShortcut)) return
+    warnedShortcuts.add(invalidHostShortcut)
+    console.warn(
+      `[themercn] shortcut "${invalidHostShortcut}" is not a valid shortcut ` +
+        `(modifiers: ctrl/control, alt/option, shift, meta/cmd/command). ` +
+        `Using the default "${SHORTCUTS.toggle}".`
+    )
+  }, [invalidHostShortcut])
+
+  const shortcut: ParsedShortcut = isToggle
+    ? (parsedUserToggle ?? parsedHostShortcut ?? themerShortcuts.toggle)
+    : themerShortcuts[role]
+  const active = shortcutsEnabled && enabled
 
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
     event.preventDefault()
@@ -41,16 +96,7 @@ export function useKeyboardShortcut({
   })
 
   useEffect(() => {
-    if (!enabled || !normalizedKey) return undefined
-    const orderedModifiers: KeyModifier[] = []
-    if (ctrl) orderedModifiers.push("ctrl")
-    if (alt) orderedModifiers.push("alt")
-    if (shift) orderedModifiers.push("shift")
-    if (meta) orderedModifiers.push("meta")
-    const shortcut: ParsedShortcut = {
-      key: normalizedKey,
-      modifiers: orderedModifiers,
-    }
+    if (!active) return undefined
 
     const isMac = detectMac()
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -59,17 +105,8 @@ export function useKeyboardShortcut({
 
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [normalizedKey, ctrl, alt, shift, meta, enabled])
+  }, [shortcut, active])
 }
-
-/**
- * Key and modifiers of every shortcut in SHORTCUTS (config/constants.ts),
- * the single definition. The provider registers `undo` and `redo` from here
- * and the preview registers `inspector`; the toggle the provider binds is
- * the user's `toggleShortcut` over `ThemerConfig.shortcut`, whose default is
- * `toggle`.
- */
-export const themerShortcuts = parseDefinitions(SHORTCUTS)
 
 function parseDefinitions<T extends Record<string, string>>(
   definitions: T

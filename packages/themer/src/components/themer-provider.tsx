@@ -26,10 +26,7 @@
 
 import * as React from "react"
 import type { ThemerConfig, ThemerContextValue } from "../types"
-import {
-  useKeyboardShortcut,
-  themerShortcuts,
-} from "../hooks/use-keyboard-shortcut"
+import { useKeyboardShortcut } from "../hooks/use-keyboard-shortcut"
 import { useThemerUIStore } from "../stores/themer-ui-store"
 import { useEditorStore } from "../stores/editor-store"
 import { usePreferencesStore } from "../stores/preferences-store"
@@ -39,12 +36,9 @@ import { ThemerContext } from "../hooks/use-themer-context"
 import {
   DEFAULT_STORAGE_NAMESPACE,
   RESTORE_STYLE_ID,
-  SHORTCUTS,
 } from "../config/constants"
 import { configurePresets, getDefaultPresetId } from "../config/presets"
 import { configureExtraColors } from "../config/extra-colors"
-import { isProduction } from "../utils/is-production"
-import { parseShortcut, resolveParsedToggleShortcut } from "../utils/shortcuts"
 
 interface ThemerProviderProps {
   children: React.ReactNode
@@ -52,51 +46,23 @@ interface ThemerProviderProps {
   storageNamespace?: string
 }
 
-/**
- * Invalid shortcuts already warned about, so StrictMode's second mount (or a
- * remount) does not repeat the warning.
- */
-const warnedShortcuts = new Set<string>()
-
 export function ThemerProvider({
   children,
   config: userConfig,
   storageNamespace = DEFAULT_STORAGE_NAMESPACE,
 }: ThemerProviderProps) {
-  // Merge user config with defaults
-  // Unset (undefined) props keep the defaults. No zIndex default: the
-  // Themer UI and the trigger fall back to their own Z_INDEX layers
-  // (config/constants.ts); a Host value applies to both. No font endpoint
-  // default: without one the picker searches the bundled list.
-  // An unrecognisable shortcut falls back to the default toggle (warned
-  // below), so config.shortcut always parses.
-  const requestedShortcut = userConfig?.shortcut
-  const requestedToggle =
-    requestedShortcut === undefined ? null : parseShortcut(requestedShortcut)
-  const shortcutInvalid =
-    requestedShortcut !== undefined && requestedToggle === null
+  // Merge user config with defaults. Unset (undefined) props keep the
+  // defaults: no zIndex default (Themer UI and trigger fall back to Z_INDEX
+  // layers in config/constants.ts); no font endpoint default (without one
+  // the picker searches the bundled list); Host `shortcut` is resolved and
+  // validated inside useKeyboardShortcut / useThemerSetting.
   const config = React.useMemo<ThemerConfig>(
     () => ({
       ...userConfig,
       showTrigger: userConfig?.showTrigger ?? true,
-      shortcut:
-        requestedShortcut === undefined || shortcutInvalid
-          ? SHORTCUTS.toggle
-          : requestedShortcut,
     }),
-    [userConfig, requestedShortcut, shortcutInvalid]
+    [userConfig]
   )
-
-  React.useEffect(() => {
-    if (!shortcutInvalid || isProduction()) return
-    if (warnedShortcuts.has(requestedShortcut)) return
-    warnedShortcuts.add(requestedShortcut)
-    console.warn(
-      `[themercn] shortcut "${requestedShortcut}" is not a valid shortcut ` +
-        `(modifiers: ctrl/control, alt/option, shift, meta/cmd/command). ` +
-        `Using the default "${SHORTCUTS.toggle}".`
-    )
-  }, [requestedShortcut, shortcutInvalid])
 
   // Host presets must be in the registry before any child (preset picker,
   // store actions) reads it, so register during render. Idempotent for the
@@ -171,38 +137,14 @@ export function ThemerProvider({
 
   const toggle = useThemerUIStore((state) => state.toggle)
   const isOpen = useThemerUIStore((state) => state.isOpen)
-  const shortcutsEnabled = usePreferencesStore(
-    (state) => state.shortcutsEnabled
-  )
-  const userToggleShortcut = usePreferencesStore(
-    (state) => state.toggleShortcut
-  )
-  const { parsed: activeToggle } = resolveParsedToggleShortcut(
-    userToggleShortcut,
-    config.shortcut
-  )
-  const { key, modifiers } = activeToggle
 
   useKeyboardShortcut({
-    key,
-    modifiers,
+    role: "toggle",
     callback: toggle,
-    enabled: shortcutsEnabled,
+    hostShortcut: config.shortcut,
   })
-
-  useKeyboardShortcut({
-    key: themerShortcuts.undo.key,
-    modifiers: themerShortcuts.undo.modifiers,
-    callback: undo,
-    enabled: isOpen && shortcutsEnabled,
-  })
-
-  useKeyboardShortcut({
-    key: themerShortcuts.redo.key,
-    modifiers: themerShortcuts.redo.modifiers,
-    callback: redo,
-    enabled: isOpen && shortcutsEnabled,
-  })
+  useKeyboardShortcut({ role: "undo", callback: undo, enabled: isOpen })
+  useKeyboardShortcut({ role: "redo", callback: redo, enabled: isOpen })
 
   const contextValue = React.useMemo<ThemerContextValue>(
     () => ({ config, storageNamespace }),

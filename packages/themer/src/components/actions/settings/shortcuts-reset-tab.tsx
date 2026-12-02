@@ -35,6 +35,7 @@ import {
   eventToShortcutString,
   formatShortcut,
   isModifierOnlyKey,
+  resolveToggleShortcut,
 } from "../../../utils/shortcuts"
 import { SettingsRow } from "./settings-controls"
 
@@ -68,7 +69,7 @@ export function ShortcutsResetTab() {
   const [recordError, setRecordError] = React.useState<string | null>(null)
   const [confirmResetOpen, setConfirmResetOpen] = React.useState(false)
 
-  const hostDefaultShortcut = config.shortcut ?? SHORTCUTS.toggle
+  const hostDefaultShortcut = resolveToggleShortcut(null, config.shortcut)
   const triggerHiddenHere =
     !config.showTrigger || !triggerBreakpoints.includes(currentBreakpoint)
   const showLockoutWarning = !shortcutsEnabled && triggerHiddenHere

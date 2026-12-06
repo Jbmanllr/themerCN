@@ -12,3 +12,7 @@ dist-e2e/
 test-results/
 playwright-report/
 packages/themer/src/generated/
+# Vendored upstream agent skills (managed by `npx skills` / `skills-lock.json`).
+.agents/skills/
+.claude/skills/
+skills-lock.json

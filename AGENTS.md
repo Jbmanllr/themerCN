@@ -4,7 +4,7 @@ The home of [`themercn`](packages/themer), a live editor for a shadcn Theme's de
 
 ## Release status
 
-`released`
+`pre-release`
 
 ## Architecture
 

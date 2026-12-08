@@ -21,88 +21,65 @@ const heading = (page: Page, name: string, level = 1) =>
 const screens: {
   name: string
   show: (page: Page) => Promise<void>
-  // The Themer UI is fixed to the viewport, so its screen is the viewport only.
+  // The Themer UI and scrolled Playground frames capture the viewport only.
   fullPage?: false
   // A screen of the Playground's own pages, not of the Themer UI: it runs
   // only with PLAYGROUND_E2E=1 (see the README).
   tag?: "@playground"
 }[] = [
   {
-    name: "home",
+    name: "playground-hero-framing",
     tag: "@playground",
+    fullPage: false,
     show: async (page) => {
       await page.goto("/")
-      await expect(heading(page, "Good coffee, slowly.")).toBeVisible()
+      await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
     },
   },
   {
-    name: "pricing",
+    name: "playground-ai-workspace",
     tag: "@playground",
+    fullPage: false,
     show: async (page) => {
-      await page.goto("/pricing")
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+      await page.goto("/")
+      await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
+      await page.locator("section#sec-ai").scrollIntoViewIfNeeded()
+      await expect(page.locator("section#sec-ai")).toBeVisible()
     },
   },
   {
-    name: "product",
+    name: "playground-split-specimen",
     tag: "@playground",
+    fullPage: false,
     show: async (page) => {
-      await page.goto("/shop/p/night-owl-blend")
-      await expect(heading(page, "Night Owl Blend")).toBeVisible()
-    },
-  },
-  {
-    // The cart lives in memory, so it is filled in-app: a page.goto would
-    // empty it.
-    name: "cart",
-    tag: "@playground",
-    show: async (page) => {
-      await page.goto("/shop/p/night-owl-blend")
-      await expect(heading(page, "Night Owl Blend")).toBeVisible()
+      await page.goto("/")
+      await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
       await hydrated(page)
-      await page.getByRole("button", { name: "Add to cart" }).click()
-      await page.getByRole("link", { name: "Cart, 1 item" }).click()
-      await expect(page).toHaveURL(/\/cart$/)
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
-      await expect(heading(page, "Your cart is empty")).toHaveCount(0)
+      await page
+        .getByTestId("playground-topbar")
+        .getByRole("button", { name: "Split L/D" })
+        .click()
+      await expect(page.getByTestId("playground-split-specimen")).toBeVisible()
     },
   },
   {
-    name: "app-dashboard",
+    name: "playground-sidebar-inset",
     tag: "@playground",
+    fullPage: false,
     show: async (page) => {
-      await page.goto("/app")
-      await expect(heading(page, "Good evening, Ada", 2)).toBeVisible()
-    },
-  },
-  {
-    // Saved messages are server-rendered, so the load is the final state.
-    name: "chat-thread",
-    tag: "@playground",
-    show: async (page) => {
-      await page.goto("/app/chat/espresso-too-sour")
+      await page.goto("/")
+      await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
+      await hydrated(page)
+      await page
+        .getByRole("group", { name: "Sidebar variant" })
+        .getByRole("button", { name: "Inset" })
+        .click()
+      await page.keyboard.press("Control+b")
       await expect(
-        page.getByRole("log", { name: "Espresso too sour" })
-      ).toContainText("Sour usually means under-extracted.")
-    },
-  },
-  {
-    // Token values are read client-side after hydration.
-    name: "design-system-tokens",
-    tag: "@playground",
-    show: async (page) => {
-      await page.goto("/design-system/tokens")
-      await expect(
-        page.getByRole("row", { name: /^--background\s+\S/ }).first()
+        page.locator(
+          '[data-slot="sidebar"][data-variant="inset"][data-state="collapsed"]'
+        )
       ).toBeVisible()
-    },
-  },
-  {
-    name: "login",
-    tag: "@playground",
-    show: async (page) => {
-      await page.goto("/login")
-      await expect(heading(page, "Welcome back")).toBeVisible()
     },
   },
   {
@@ -110,7 +87,7 @@ const screens: {
     tag: "@playground",
     show: async (page) => {
       await page.goto("/this-page-does-not-exist")
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+      await expect(heading(page, "Surface not found")).toBeVisible()
     },
   },
   {
@@ -118,7 +95,7 @@ const screens: {
     fullPage: false,
     show: async (page) => {
       await page.goto("/")
-      await expect(heading(page, "Good coffee, slowly.")).toBeVisible()
+      await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
       await hydrated(page)
       await openLayout(page, "Workspace")
       await expect(page.getByTestId("themer-preview")).toBeVisible()
@@ -129,7 +106,7 @@ const screens: {
     fullPage: false,
     show: async (page) => {
       await page.goto("/")
-      await expect(heading(page, "Good coffee, slowly.")).toBeVisible()
+      await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
       await hydrated(page)
       await openLayout(page, "Overlay")
     },
@@ -139,7 +116,7 @@ const screens: {
     fullPage: false,
     show: async (page) => {
       await page.goto("/")
-      await expect(heading(page, "Good coffee, slowly.")).toBeVisible()
+      await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
       await hydrated(page)
       await openLayout(page, "Push")
     },
@@ -149,7 +126,7 @@ const screens: {
     fullPage: false,
     show: async (page) => {
       await page.goto("/")
-      await expect(heading(page, "Good coffee, slowly.")).toBeVisible()
+      await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
       await hydrated(page)
       const colors = await openToolbarPanel(page, "Colors")
       await expect(

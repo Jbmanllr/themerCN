@@ -9,7 +9,7 @@
 import { useTheme } from "next-themes"
 import { createThemerLoader } from "themercn/loader"
 
-import { NIGHTJAR_PRESET_ID, playgroundPresets } from "@/lib/brand/nightjar"
+import { CLEAN_PRESET_ID } from "@/lib/brand/clean"
 import { FONT_CATALOG_ENDPOINT } from "@/lib/themer"
 
 // Unconditional: the Playground always ships the Themer. A Host app that
@@ -21,8 +21,7 @@ export function PlaygroundThemer() {
 
   return (
     <ThemerLoader
-      presets={playgroundPresets}
-      defaultPreset={NIGHTJAR_PRESET_ID}
+      defaultPreset={CLEAN_PRESET_ID}
       colorMode={resolvedTheme === "dark" ? "dark" : "light"}
       onColorModeChange={setTheme}
       fontCatalogEndpoint={FONT_CATALOG_ENDPOINT}

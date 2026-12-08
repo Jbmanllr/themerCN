@@ -1,127 +1,523 @@
-// Every packages/ui component, as the design-system DocsShell lists them.
-// `slug` is the file name in packages/ui/src/components and the
-// /design-system/[component] segment. design-system.test.ts keeps this list
-// in step with the directory, and the demo registry
-// (components/design-system/demos) must have a specimen for every slug.
+// Authoritative 9-section Curated Canvas Playground catalog covering all 63
+// files in `packages/ui/src/components/` (62 visual components + `direction`).
+// `lib/design-system.test.ts` fails CI if a vendored component is added without
+// being placed into a Playground section.
 
-/** The groups, in the order the DocsShell lists them. */
-export const componentGroups = [
-  "Actions",
-  "Forms",
-  "Overlays",
-  "Navigation",
-  "Display",
-  "Layout",
-  "Feedback",
-  "Chat",
-] as const
+export type PlaygroundSectionId =
+  | "sec-framing"
+  | "sec-ai"
+  | "sec-actions"
+  | "sec-forms"
+  | "sec-nav"
+  | "sec-data"
+  | "sec-overlays"
+  | "sec-media"
+  | "sec-feedback"
 
-type ComponentGroup = (typeof componentGroups)[number]
+export type PlaygroundFamilyId =
+  | "cards"
+  | "buttons"
+  | "fields"
+  | "overlays"
+  | "navigation"
+  | "shell"
+  | "data"
+  | "badges"
+  | "feedback"
+  | "conversation"
 
-type Entry = readonly [
-  slug: string,
-  group: ComponentGroup,
-  description: string,
-  name?: string,
-]
+export type ContainerFramingId =
+  | "unified"
+  | "nested"
+  | "segmented"
+  | "outboard"
+  | "detached"
+  | "open"
+  | "sleeve"
+  | "immersive"
 
-const entries = [
-  ["button", "Actions", "The thing you press: six variants and eight sizes."],
-  ["button-group", "Actions", "Related buttons joined into one control."],
-  ["toggle", "Actions", "A button that stays pressed until pressed again."],
-  ["toggle-group", "Actions", "A row of toggles, one or many pressed."],
-  ["kbd", "Actions", "A key, or a chord of keys, to press."],
-  ["input", "Forms", "A single line of text."],
-  ["input-group", "Forms", "An input with addons, text and buttons inside."],
-  ["input-otp", "Forms", "One box per digit of a one-time code.", "Input OTP"],
-  ["textarea", "Forms", "Several lines of text."],
-  ["label", "Forms", "The name of a form control."],
-  ["field", "Forms", "A label, control, description and error together."],
-  ["checkbox", "Forms", "On or off, on its own or in a list."],
-  ["radio-group", "Forms", "Exactly one choice from a short list."],
-  ["switch", "Forms", "A setting that applies as soon as it flips."],
-  ["slider", "Forms", "A value, or a range, along a track."],
-  ["select", "Forms", "One choice from a list in a popup."],
-  ["native-select", "Forms", "The browser's own select, styled."],
-  ["combobox", "Forms", "A select you can type into to filter."],
-  ["calendar", "Forms", "A month grid to pick a day or a range."],
-  ["questionnaire", "Forms", "A form asked one question at a time."],
-
-  ["dialog", "Overlays", "A window over the page that waits for you."],
-  ["alert-dialog", "Overlays", "A dialog that asks before something final."],
-  ["sheet", "Overlays", "A panel that slides in from an edge."],
-  ["drawer", "Overlays", "A panel you can swipe away."],
-  ["popover", "Overlays", "Rich content anchored to a trigger."],
-  ["hover-card", "Overlays", "A preview shown while hovering a link."],
-  ["tooltip", "Overlays", "A short label on hover or focus."],
-  ["dropdown-menu", "Overlays", "Actions in a menu under a button."],
-  ["context-menu", "Overlays", "Actions on right-click."],
-  ["command", "Overlays", "A searchable list of commands."],
-
-  ["navigation-menu", "Navigation", "Site navigation with flyout panels."],
-  ["menubar", "Navigation", "An application menu bar."],
-  ["breadcrumb", "Navigation", "Where this page sits in the site."],
-  ["pagination", "Navigation", "Moves between pages of results."],
-  ["tabs", "Navigation", "Switches between views in place."],
-  ["sidebar", "Navigation", "An app's side navigation."],
-
-  ["card", "Display", "A titled container for one subject."],
-  ["badge", "Display", "A short status or count."],
-  ["avatar", "Display", "A person, as a photo or initials."],
-  ["table", "Display", "Rows and columns of data."],
-  ["chart", "Display", "Recharts, coloured by the chart tokens."],
-  ["carousel", "Display", "Slides you scroll through one at a time."],
-  ["item", "Display", "A row with media, text and actions."],
-  ["marker", "Display", "A labelled point in a list or timeline."],
-  ["code-block", "Display", "Code, with lines that can be marked."],
-  ["empty", "Display", "What to show when there is nothing yet."],
-  ["accordion", "Display", "Sections that open one at a time."],
-  ["collapsible", "Display", "One section that shows and hides."],
-
-  ["aspect-ratio", "Layout", "Keeps media at a fixed shape."],
-  ["separator", "Layout", "A line between groups of content."],
-  ["scroll-area", "Layout", "A scrolling region with themed scrollbars."],
-  ["resizable", "Layout", "Panels you resize by dragging a handle."],
-  ["direction", "Layout", "Sets left-to-right or right-to-left."],
-
-  ["alert", "Feedback", "A message that stays on the page."],
-  ["toast", "Feedback", "A message that comes and goes."],
-  ["progress", "Feedback", "How far along a task is."],
-  ["skeleton", "Feedback", "The shape of content still loading."],
-  ["spinner", "Feedback", "Work in progress, length unknown."],
-
-  ["message", "Chat", "One turn in a conversation."],
-  ["message-scroller", "Chat", "A conversation that keeps to the latest."],
-  ["bubble", "Chat", "The speech bubble around a message."],
-  ["attachment", "Chat", "A file sent with a message."],
-  ["trace", "Chat", "The steps an assistant took."],
-] as const satisfies readonly Entry[]
-
-/** A packages/ui component file name, e.g. `"button"`. */
-export type UiComponentSlug = (typeof entries)[number][0]
-
-type UiComponent = {
-  slug: UiComponentSlug
-  name: string
-  group: ComponentGroup
-  description: string
+export interface ContainerFramingSpec {
+  readonly id: ContainerFramingId
+  readonly label: string
+  readonly summary: string
+  readonly usesCardSurface: boolean
 }
 
-const titleCase = (slug: string) =>
+/** All 8 Container Framings showcased in Section 01. */
+export const CONTAINER_FRAMINGS: readonly ContainerFramingSpec[] = [
+  {
+    id: "unified",
+    label: "Unified",
+    summary: "Single plane housing header, body, and footer.",
+    usesCardSurface: false,
+  },
+  {
+    id: "nested",
+    label: "Nested",
+    summary: "Recessed tray cradling an elevated inner CardSurface.",
+    usesCardSurface: true,
+  },
+  {
+    id: "segmented",
+    label: "Segmented",
+    summary: "Header, body, and footer split into reveal tiles.",
+    usesCardSurface: false,
+  },
+  {
+    id: "outboard",
+    label: "Outboard",
+    summary: "Frameless header and footer flanking one elevated body.",
+    usesCardSurface: false,
+  },
+  {
+    id: "detached",
+    label: "Detached",
+    summary: "Elevated CardSurface above a floating action dock.",
+    usesCardSurface: true,
+  },
+  {
+    id: "open",
+    label: "Open",
+    summary: "Frameless editorial block anchored by a margin rule.",
+    usesCardSurface: false,
+  },
+  {
+    id: "sleeve",
+    label: "Sleeve",
+    summary: "Front CardSurface overlapping a tucked recessed lip.",
+    usesCardSurface: true,
+  },
+  {
+    id: "immersive",
+    label: "Immersive",
+    summary: "Full-bleed canvas with translucent floating pills.",
+    usesCardSurface: false,
+  },
+] as const
+
+export interface PlaygroundComponentMeta {
+  readonly slug: string
+  readonly name: string
+  readonly sectionId: PlaygroundSectionId | "shell"
+  readonly family: PlaygroundFamilyId | "context"
+  readonly description: string
+}
+
+export interface PlaygroundSectionMeta {
+  readonly id: PlaygroundSectionId
+  readonly number: string
+  readonly title: string
+  readonly shortLabel: string
+  readonly eyebrow: string
+  readonly description: string
+  readonly components: readonly PlaygroundComponentMeta[]
+  readonly count: number
+}
+
+interface RawSection {
+  readonly id: PlaygroundSectionId
+  readonly number: string
+  readonly title: string
+  readonly shortLabel: string
+  readonly eyebrow: string
+  readonly description: string
+  readonly entries: readonly (readonly [
+    slug: string,
+    family: PlaygroundFamilyId,
+    description: string,
+    name?: string,
+  ])[]
+}
+
+const titleCase = (slug: string): string =>
   slug
     .split("-")
-    .map((word, i) => (i === 0 ? word[0]!.toUpperCase() + word.slice(1) : word))
+    .map((word) => word[0]!.toUpperCase() + word.slice(1))
     .join(" ")
 
-export const uiComponents: UiComponent[] = entries.map(
-  ([slug, group, description, name]: Entry) => ({
-    slug: slug as UiComponentSlug,
-    group,
-    description,
-    name: name ?? titleCase(slug),
-  })
-)
+const RAW_SECTIONS: readonly RawSection[] = [
+  {
+    id: "sec-framing",
+    number: "01",
+    title: "Framing & Surface Primitives",
+    shortLabel: "Framing & Surfaces",
+    eyebrow: "Section 01 · Cards & Local Primitives",
+    description:
+      "All 8 Container Framings side-by-side plus consumer-side CardSurface, BentoGrid (seamless + marks), Well (sunken), AspectRatio, Accordion, Collapsible, Empty, and Separator.",
+    entries: [
+      [
+        "card",
+        "cards",
+        "Titled surface container across all 8 Container Framings.",
+      ],
+      ["aspect-ratio", "cards", "Fixed-proportion media and surface frame."],
+      ["accordion", "cards", "Disclosure list opening one or many panels."],
+      ["collapsible", "cards", "Single expandable audit summary block."],
+      ["empty", "cards", "Structured zero-state prompt with action."],
+      ["separator", "shell", "Horizontal and vertical hairline divider."],
+    ],
+  },
+  {
+    id: "sec-ai",
+    number: "02",
+    title: "AI & Agent Workspace",
+    shortLabel: "AI & Agent Workspace",
+    eyebrow: "Section 02 · Conversational & Agentic Primitives",
+    description:
+      "Interactive Design System Assistant exercising all 8 AI/Agent elements together: Message, MessageScroller, Bubble, Trace, Attachment, Questionnaire, CodeBlock, and Marker.",
+    entries: [
+      [
+        "message",
+        "conversation",
+        "Aligned user and assistant conversation turns.",
+      ],
+      [
+        "message-scroller",
+        "conversation",
+        "Stick-to-bottom conversation viewport with jump button.",
+      ],
+      [
+        "bubble",
+        "conversation",
+        "All 7 stock CVA bubble variants and reactions.",
+      ],
+      [
+        "trace",
+        "conversation",
+        "Collapsible assistant execution steps with running and error states.",
+      ],
+      [
+        "attachment",
+        "conversation",
+        "Done, uploading, retryable error, and idle file attachments.",
+      ],
+      [
+        "questionnaire",
+        "conversation",
+        "Multi-step agent clarification form with shortcuts and validation.",
+      ],
+      [
+        "code-block",
+        "data",
+        "Syntax-ready diff block with line numbers, copy action, and destructive variant.",
+      ],
+      ["marker", "badges", "Timeline separator and bordered status markers."],
+    ],
+  },
+  {
+    id: "sec-actions",
+    number: "03",
+    title: "Actions & Toggles",
+    shortLabel: "Actions & Toggles",
+    eyebrow: "Section 03 · Buttons, Toggles & State Strip",
+    description:
+      "All 6 Button variants, sizes, loading/disabled states, joined ButtonGroups, Toggle/ToggleGroup, Kbd shortcut chords, and a static interactive state strip.",
+    entries: [
+      [
+        "button",
+        "buttons",
+        "Six variants, four sizes, icon and loading states.",
+      ],
+      [
+        "button-group",
+        "buttons",
+        "Joined horizontal and vertical button groups.",
+      ],
+      ["toggle", "buttons", "Stateful pressed/unpressed action toggle."],
+      [
+        "toggle-group",
+        "buttons",
+        "Single and multi-select segmented toggle bars.",
+      ],
+      ["kbd", "badges", "Keyboard shortcut keys and multi-key chords."],
+    ],
+  },
+  {
+    id: "sec-forms",
+    number: "04",
+    title: "Forms & Inputs",
+    shortLabel: "Forms & Inputs",
+    eyebrow: "Section 04 · All 13 Fields Components",
+    description:
+      "All 4 Field Fill treatments (outlined, filled, underlined, ghost), Law 3 Textarea 16px pill cap, OTP, Combobox, Select, NativeSelect, validation errors, and static state strip.",
+    entries: [
+      [
+        "field",
+        "fields",
+        "Structured FieldGroup, FieldSet, label, description, and error.",
+      ],
+      ["label", "fields", "Accessible form control label binding."],
+      [
+        "input",
+        "fields",
+        "Single-line text, email, invalid, and disabled inputs.",
+      ],
+      [
+        "input-group",
+        "fields",
+        "Inputs composed with inline addons and buttons.",
+      ],
+      [
+        "input-otp",
+        "fields",
+        "Six-slot one-time verification code input.",
+        "Input OTP",
+      ],
+      [
+        "textarea",
+        "fields",
+        "Multi-line text input obeying Law 3 16px pill cap.",
+      ],
+      ["select", "fields", "Base UI popup select with groups and validation."],
+      ["native-select", "fields", "Styled native browser select control."],
+      ["combobox", "fields", "Filterable autocomplete selection control."],
+      [
+        "checkbox",
+        "fields",
+        "Unchecked, checked, indeterminate, and invalid checkboxes.",
+      ],
+      ["radio-group", "fields", "Mutually exclusive radio option group."],
+      ["switch", "fields", "Immediate on/off boolean preference toggle."],
+      ["slider", "fields", "Continuous numeric value and range track slider."],
+    ],
+  },
+  {
+    id: "sec-nav",
+    number: "05",
+    title: "Navigation & App Shell Chrome",
+    shortLabel: "Navigation & Chrome",
+    eyebrow: "Section 05 · Navigation & Shell",
+    description:
+      "Live App Shell Sidebar controls alongside Tabs, Breadcrumb, NavigationMenu flyout, Menubar, interactive Pagination, draggable Resizable split pane, and ScrollArea.",
+    entries: [
+      [
+        "tabs",
+        "navigation",
+        "Default pill/matched and line-variant view tabs.",
+      ],
+      [
+        "breadcrumb",
+        "navigation",
+        "Hierarchical trail with ellipsis truncation.",
+      ],
+      [
+        "navigation-menu",
+        "navigation",
+        "Top-level navigation bar with flyout panel.",
+      ],
+      ["menubar", "navigation", "Application command menubar with checkboxes."],
+      ["pagination", "navigation", "Interactive page navigation strip."],
+      [
+        "sidebar",
+        "shell",
+        "Live App Shell sidebar wrapping the Playground canvas.",
+      ],
+      ["resizable", "shell", "Draggable split-pane layout panels."],
+      [
+        "scroll-area",
+        "shell",
+        "Themed vertical and horizontal scroll container.",
+      ],
+    ],
+  },
+  {
+    id: "sec-data",
+    number: "06",
+    title: "Data & Schedules",
+    shortLabel: "Data & Schedules",
+    eyebrow: "Section 06 · Tables, Charts & Calendars",
+    description:
+      "Sortable Token Contrast Audit Table with tabular numerals, Recharts multi-series Chart reading --chart-1..--chart-5, and interactive date-range Calendar.",
+    entries: [
+      ["table", "data", "Sortable contrast audit table with tabular numerals."],
+      [
+        "chart",
+        "data",
+        "Recharts multi-series visualization mapped to chart tokens.",
+      ],
+      [
+        "calendar",
+        "data",
+        "Interactive single-day and date-range month picker.",
+      ],
+    ],
+  },
+  {
+    id: "sec-overlays",
+    number: "07",
+    title: "Overlays & Portals",
+    shortLabel: "Overlays & Portals",
+    eyebrow: "Section 07 · Floating Surfaces (Z = +2)",
+    description:
+      "Launchpad for all 11 floating portals proving --surface-floating, --shadow-floating, frosted backdrop blur, and Law 2 sunken-portal blocking.",
+    entries: [
+      ["dialog", "overlays", "Modal dialog with form input and close actions."],
+      [
+        "alert-dialog",
+        "overlays",
+        "Destructive confirmation modal requiring action.",
+      ],
+      ["sheet", "overlays", "Edge-anchored slide-over detail sheet."],
+      ["drawer", "overlays", "Swipeable bottom drawer panel with drag handle."],
+      ["popover", "overlays", "Origin-aware floating popover panel."],
+      [
+        "hover-card",
+        "overlays",
+        "Rich preview card triggered on hover or focus.",
+      ],
+      ["tooltip", "overlays", "Short contextual label on hover or focus."],
+      [
+        "dropdown-menu",
+        "overlays",
+        "Grouped action menu with checkboxes and shortcuts.",
+      ],
+      ["context-menu", "overlays", "Right-click contextual action canvas."],
+      [
+        "command",
+        "overlays",
+        "Searchable command palette (inline and Cmd/Ctrl+K).",
+      ],
+      [
+        "toast",
+        "overlays",
+        "Stacked floating notification toasts above backdrops.",
+      ],
+    ],
+  },
+  {
+    id: "sec-media",
+    number: "08",
+    title: "Media & Lists",
+    shortLabel: "Media & Lists",
+    eyebrow: "Section 08 · Carousel & Dense Rows",
+    description:
+      "Interactive Flagship showcase Carousel and dense ItemGroup release-activity list with media icons and actions.",
+    entries: [
+      [
+        "carousel",
+        "cards",
+        "Keyboard and arrow-controlled Flagship slide deck.",
+      ],
+      ["item", "cards", "Dense structured list rows with media and actions."],
+    ],
+  },
+  {
+    id: "sec-feedback",
+    number: "09",
+    title: "Feedback & Indicators",
+    shortLabel: "Feedback & Indicators",
+    eyebrow: "Section 09 · Alerts, Status & Loading",
+    description:
+      "Default and destructive tint-contrast Alerts, Badges, Avatar groups, interactive Progress bar, motion-aware Skeleton, and Spinner.",
+    entries: [
+      ["alert", "feedback", "Default and destructive inline callout banners."],
+      ["badge", "badges", "All stock Badge variants, icons, and counters."],
+      ["avatar", "badges", "Avatar sizes, status badges, and stacked groups."],
+      [
+        "progress",
+        "feedback",
+        "Interactive progress bar with percentage value.",
+      ],
+      ["skeleton", "feedback", "Motion-aware loading placeholder geometry."],
+      [
+        "spinner",
+        "feedback",
+        "Indeterminate activity spinner in standalone and button uses.",
+      ],
+    ],
+  },
+] as const
 
-export function getUiComponent(slug: string): UiComponent | undefined {
-  return uiComponents.find((component) => component.slug === slug)
+/** The 9 Curated Canvas sections in display order. */
+export const playgroundSections: readonly PlaygroundSectionMeta[] =
+  RAW_SECTIONS.map((section) => {
+    const components: PlaygroundComponentMeta[] = section.entries.map(
+      ([slug, family, description, name]) => ({
+        slug,
+        name: name ?? titleCase(slug),
+        sectionId: section.id,
+        family,
+        description,
+      })
+    )
+    return {
+      id: section.id,
+      number: section.number,
+      title: section.title,
+      shortLabel: section.shortLabel,
+      eyebrow: section.eyebrow,
+      description: section.description,
+      components,
+      count: components.length,
+    }
+  })
+
+/** Non-visual direction context provider exercised by the live LTR/RTL shell switch. */
+export const directionComponent: PlaygroundComponentMeta = {
+  slug: "direction",
+  name: "Direction",
+  sectionId: "shell",
+  family: "context",
+  description:
+    "DirectionProvider context toggled live between LTR and RTL in the App Shell top bar.",
+}
+
+/** All 62 visual vendored components displayed on `/`. */
+export const visualPlaygroundComponents: readonly PlaygroundComponentMeta[] =
+  playgroundSections.flatMap((section) => section.components)
+
+/** All 63 vendored components in `packages/ui/src/components` (`62` visual + `direction`). */
+export const playgroundComponents: readonly PlaygroundComponentMeta[] = [
+  ...visualPlaygroundComponents,
+  directionComponent,
+]
+
+export interface PlaygroundFilterResult {
+  readonly query: string
+  readonly isFiltering: boolean
+  readonly matchedSlugs: ReadonlySet<string>
+  readonly matchedSectionIds: ReadonlySet<PlaygroundSectionId>
+  readonly matchCount: number
+}
+
+/**
+ * Case-insensitive search across component slugs, names, families, and
+ * descriptions. Returns matched slugs plus parent section IDs so nested
+ * containers stay visible (ancestor-safe filtering).
+ */
+export function filterPlaygroundCatalog(
+  rawQuery: string
+): PlaygroundFilterResult {
+  const query = rawQuery.trim().toLowerCase()
+  if (!query) {
+    return {
+      query: "",
+      isFiltering: false,
+      matchedSlugs: new Set(visualPlaygroundComponents.map((c) => c.slug)),
+      matchedSectionIds: new Set(playgroundSections.map((s) => s.id)),
+      matchCount: visualPlaygroundComponents.length,
+    }
+  }
+
+  const matchedSlugs = new Set<string>()
+  const matchedSectionIds = new Set<PlaygroundSectionId>()
+
+  for (const section of playgroundSections) {
+    for (const component of section.components) {
+      const haystack =
+        `${component.slug} ${component.name} ${component.family} ${component.description} ${section.title}`.toLowerCase()
+      if (haystack.includes(query)) {
+        matchedSlugs.add(component.slug)
+        matchedSectionIds.add(section.id)
+      }
+    }
+  }
+
+  return {
+    query,
+    isFiltering: true,
+    matchedSlugs,
+    matchedSectionIds,
+    matchCount: matchedSlugs.size,
+  }
 }

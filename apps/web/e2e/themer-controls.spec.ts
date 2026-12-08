@@ -9,7 +9,7 @@ async function fillSliderInput(panel: Locator, label: string, value: string) {
   await input.fill(value)
 }
 
-/** Picks a Google font family in a FontPicker combobox inside the Typography panel. */
+/** Picks a Google font family in a FontPicker combobox inside the Type & Motion panel. */
 async function pickGoogleFont(
   page: Page,
   panel: Locator,
@@ -31,12 +31,12 @@ async function pickGoogleFont(
   const option = popover.getByRole("option", { name: family }).first()
   await expect(option).toBeVisible()
   await option.click()
-  // Only the parent Toolbar Typography panel popover stays open.
+  // Only the parent Toolbar Type & Motion panel popover stays open.
   await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(1)
 }
 
 test.describe("Themer panel controls", () => {
-  test("Colors panel: search, validation, text & swatch inputs, and Tailwind palette list & grid", async ({
+  test("Colors panel: search, validation, text & swatch inputs, Tailwind palette, and HSL Adjustments", async ({
     page,
   }) => {
     await page.goto("/")
@@ -106,9 +106,30 @@ test.describe("Themer panel controls", () => {
     await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(1)
     const emerald500 = await resolveColor(page, "oklch(69.6% 0.17 162.48)")
     await expect.poll(() => pageColor(page, "--primary")).toBe(emerald500)
+
+    // HSL Adjustments inside Colors panel: seed red primary, apply Grayscale, then adjust all 3 sliders.
+    await primaryInput.fill("#ff0000")
+    await expect.poll(() => pageColor(page, "--primary")).toBe("rgb(255, 0, 0)")
+    await colors.getByRole("button", { name: /^HSL Adjustments/ }).click()
+    await colors.getByRole("button", { name: "Show more presets" }).click()
+    await expect(
+      colors.getByRole("button", { name: "Hide presets" })
+    ).toBeVisible()
+
+    await colors.getByRole("button", { name: "Grayscale", exact: true }).click()
+    await expect
+      .poll(() => pageColor(page, "--primary"))
+      .toBe("rgb(128, 128, 128)")
+
+    await fillSliderInput(colors, "Saturation Multiplier", "1")
+    await fillSliderInput(colors, "Hue Shift", "120")
+    await expect.poll(() => pageColor(page, "--primary")).toBe("rgb(0, 255, 0)")
+
+    await fillSliderInput(colors, "Lightness Multiplier", "0.5")
+    await expect.poll(() => pageColor(page, "--primary")).toBe("rgb(0, 128, 0)")
   })
 
-  test("Typography panel: all four Google Font pickers and Letter Spacing presets + slider/input", async ({
+  test("Type & Motion panel: all four Google Font pickers and Letter Spacing presets + slider/input", async ({
     page,
   }) => {
     // Fulfill Google Fonts CSS instantly so font selection never waits on external network.
@@ -117,11 +138,11 @@ test.describe("Themer panel controls", () => {
     )
     await page.goto("/")
     await hydrated(page)
-    const typography = await openToolbarPanel(page, "Typography")
+    const typePanel = await openToolbarPanel(page, "Type & Motion")
 
     // Font Families section: pick a Google font for each of the four slots.
-    await typography.getByRole("button", { name: /^Font Families/ }).click()
-    await pickGoogleFont(page, typography, "Monospace", "JetBrains Mono")
+    await typePanel.getByRole("button", { name: /^Font Families/ }).click()
+    await pickGoogleFont(page, typePanel, "Monospace", "JetBrains Mono")
     await expect
       .poll(() => rootStyleProp(page, "--font-mono"))
       .toContain("JetBrains Mono")
@@ -129,24 +150,24 @@ test.describe("Themer panel controls", () => {
       page.locator('link[data-themer-font="JetBrains Mono"]')
     ).toHaveCount(1)
 
-    await pickGoogleFont(page, typography, "Serif", "Lora", "Serif Fonts")
+    await pickGoogleFont(page, typePanel, "Serif", "Lora", "Serif Fonts")
     await expect
       .poll(() => rootStyleProp(page, "--font-serif"))
       .toContain("Lora")
 
-    await pickGoogleFont(page, typography, "Sans-serif", "Inter")
+    await pickGoogleFont(page, typePanel, "Sans-serif", "Inter")
     await expect
       .poll(() => rootStyleProp(page, "--font-sans"))
       .toContain("Inter")
 
-    await pickGoogleFont(page, typography, "Heading", "Playfair Display")
+    await pickGoogleFont(page, typePanel, "Heading", "Playfair Display")
     await expect
       .poll(() => rootStyleProp(page, "--font-heading"))
       .toContain("Playfair Display")
 
     // Letter Spacing section: presets + numeric input + keyboard slider step.
-    await typography.getByRole("button", { name: /^Letter Spacing/ }).click()
-    const presets = typography.getByRole("group", {
+    await typePanel.getByRole("button", { name: /^Letter Spacing/ }).click()
+    const presets = typePanel.getByRole("group", {
       name: "Letter spacing presets",
     })
     await presets.getByRole("button", { name: "wider", exact: true }).click()
@@ -162,12 +183,12 @@ test.describe("Themer panel controls", () => {
       .poll(() => rootStyleProp(page, "letter-spacing"))
       .toBe("-0.05em")
 
-    await fillSliderInput(typography, "Custom Letter Spacing", "0.08")
+    await fillSliderInput(typePanel, "Custom Letter Spacing", "0.08")
     await expect
       .poll(() => rootStyleProp(page, "letter-spacing"))
       .toBe("0.08em")
 
-    const letterSlider = typography.getByRole("slider", {
+    const letterSlider = typePanel.getByRole("slider", {
       name: "Custom Letter Spacing",
       exact: true,
     })
@@ -178,45 +199,17 @@ test.describe("Themer panel controls", () => {
       .toBe("0.085em")
   })
 
-  test("Other panel: HSL presets & sliders, Border Radius, Base Spacing, and all Shadow controls", async ({
+  test("Framing and Finish & Depth panels: Border Radius, Base Spacing, and all Shadow controls", async ({
     page,
   }) => {
     await page.goto("/")
     await hydrated(page)
 
-    // Seed a saturated primary so HSL hue/saturation/lightness shifts are unambiguous.
-    const colors = await openToolbarPanel(page, "Colors")
-    await colors.getByRole("button", { name: /^Primary & Secondary/ }).click()
-    await colors.getByLabel("Primary", { exact: true }).fill("#ff0000")
-    await expect.poll(() => pageColor(page, "--primary")).toBe("rgb(255, 0, 0)")
+    const framing = await openToolbarPanel(page, "Framing")
 
-    const other = await selectToolbarPanel(page, "Other")
-
-    // 1. HSL Adjustments: expand preset grid, apply Grayscale, then adjust all 3 sliders/inputs.
-    await other.getByRole("button", { name: /^HSL Adjustments/ }).click()
-    await other.getByRole("button", { name: "Show more presets" }).click()
-    await expect(
-      other.getByRole("button", { name: "Hide presets" })
-    ).toBeVisible()
-
-    await other.getByRole("button", { name: "Grayscale", exact: true }).click()
-    await expect
-      .poll(() => pageColor(page, "--primary"))
-      .toBe("rgb(128, 128, 128)")
-
-    await fillSliderInput(other, "Saturation Multiplier", "1")
-    await fillSliderInput(other, "Hue Shift", "120")
-    await expect.poll(() => pageColor(page, "--primary")).toBe("rgb(0, 255, 0)")
-
-    await fillSliderInput(other, "Lightness Multiplier", "0.5")
-    await expect.poll(() => pageColor(page, "--primary")).toBe("rgb(0, 128, 0)")
-
-    // Collapse HSL so lower sections stay cleanly in view.
-    await other.getByRole("button", { name: /^HSL Adjustments/ }).click()
-
-    // 2. Border Radius: presets + numeric input + slider step.
-    await other.getByRole("button", { name: /^Border Radius/ }).click()
-    const radiusPresets = other.getByRole("group", { name: "Radius presets" })
+    // 1. Border Radius: presets + numeric input + slider step.
+    await framing.getByRole("button", { name: /^Border Radius/ }).click()
+    const radiusPresets = framing.getByRole("group", { name: "Radius presets" })
     await radiusPresets
       .getByRole("button", { name: "none", exact: true })
       .click()
@@ -226,20 +219,22 @@ test.describe("Themer panel controls", () => {
       .click()
     await expect.poll(() => rootStyleProp(page, "--radius")).toBe("9999px")
 
-    await fillSliderInput(other, "Custom", "1.25")
+    await fillSliderInput(framing, "Custom", "1.25")
     await expect.poll(() => rootStyleProp(page, "--radius")).toBe("1.25rem")
-    const radiusSlider = other.getByRole("slider", {
+    const radiusSlider = framing.getByRole("slider", {
       name: "Custom",
       exact: true,
     })
     await radiusSlider.focus()
     await page.keyboard.press("ArrowRight")
     await expect.poll(() => rootStyleProp(page, "--radius")).toBe("1.275rem")
-    await other.getByRole("button", { name: /^Border Radius/ }).click()
+    await framing.getByRole("button", { name: /^Border Radius/ }).click()
 
-    // 3. Base Spacing: presets + numeric input + slider step.
-    await other.getByRole("button", { name: /^Base Spacing/ }).click()
-    const spacingPresets = other.getByRole("group", { name: "Spacing presets" })
+    // 2. Base Spacing: presets + numeric input + slider step.
+    await framing.getByRole("button", { name: /^Base Spacing/ }).click()
+    const spacingPresets = framing.getByRole("group", {
+      name: "Spacing presets",
+    })
     await spacingPresets
       .getByRole("button", { name: "tight", exact: true })
       .click()
@@ -249,25 +244,25 @@ test.describe("Themer panel controls", () => {
       .click()
     await expect.poll(() => rootStyleProp(page, "--spacing")).toBe("0.35rem")
 
-    await fillSliderInput(other, "Custom", "0.3")
+    await fillSliderInput(framing, "Custom", "0.3")
     await expect.poll(() => rootStyleProp(page, "--spacing")).toBe("0.3rem")
-    const spacingSlider = other.getByRole("slider", {
+    const spacingSlider = framing.getByRole("slider", {
       name: "Custom",
       exact: true,
     })
     await spacingSlider.focus()
     await page.keyboard.press("ArrowLeft")
     await expect.poll(() => rootStyleProp(page, "--spacing")).toBe("0.29rem")
-    await other.getByRole("button", { name: /^Base Spacing/ }).click()
 
-    // 4. Shadows: color + all five sliders/inputs + override stylesheet injection.
-    await other.getByRole("button", { name: /^Shadows/ }).click()
-    await other.getByLabel("Shadow Color", { exact: true }).fill("#ff0000")
-    await fillSliderInput(other, "Opacity", "0.4")
-    await fillSliderInput(other, "Blur", "12")
-    await fillSliderInput(other, "Spread", "4")
-    await fillSliderInput(other, "Offset X", "6")
-    await fillSliderInput(other, "Offset Y", "8")
+    // 3. Shadows in Finish & Depth panel: color + all five sliders/inputs + override stylesheet injection.
+    const finish = await selectToolbarPanel(page, "Finish & Depth")
+    await finish.getByRole("button", { name: /^Shadows/ }).click()
+    await finish.getByLabel("Shadow Color", { exact: true }).fill("#ff0000")
+    await fillSliderInput(finish, "Opacity", "0.4")
+    await fillSliderInput(finish, "Blur", "12")
+    await fillSliderInput(finish, "Spread", "4")
+    await fillSliderInput(finish, "Offset X", "6")
+    await fillSliderInput(finish, "Offset Y", "8")
 
     await expect(page.locator("style[data-themer-overrides]")).toHaveCount(1)
     await expect

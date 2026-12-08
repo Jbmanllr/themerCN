@@ -652,7 +652,7 @@ function GuardrailsPhysicsTab({
         <div className="flex flex-col gap-1.5">
           <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-muted">
             <div
-              className="h-full w-(--meter-pct) rounded-full bg-primary transition-all duration-200 motion-reduce:transition-none"
+              className="h-full w-(--meter-pct) rounded-full bg-primary transition-[width] duration-200 motion-reduce:transition-none"
               style={{ "--meter-pct": `${meterPct}%` } as React.CSSProperties}
             />
           </div>

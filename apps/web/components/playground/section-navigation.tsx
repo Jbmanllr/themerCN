@@ -9,7 +9,13 @@ import {
 import { useState } from "react"
 
 import { ComponentSlot } from "@/components/playground/component-slot"
-import type { PlaygroundFilterResult } from "@/lib/design-system"
+import {
+  isShellSidebarCollapsible,
+  isShellSidebarVariant,
+  type PlaygroundFilterResult,
+  type ShellSidebarCollapsible,
+  type ShellSidebarVariant,
+} from "@/lib/design-system"
 import { Badge } from "@workspace/ui/components/badge"
 import {
   Breadcrumb,
@@ -83,21 +89,6 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
-
-export type ShellSidebarVariant = "sidebar" | "floating" | "inset"
-export type ShellSidebarCollapsible = "icon" | "offcanvas"
-
-export function isShellSidebarVariant(
-  value: unknown
-): value is ShellSidebarVariant {
-  return value === "sidebar" || value === "floating" || value === "inset"
-}
-
-export function isShellSidebarCollapsible(
-  value: unknown
-): value is ShellSidebarCollapsible {
-  return value === "icon" || value === "offcanvas"
-}
 
 const SCROLL_TOKENS = [
   "--background",

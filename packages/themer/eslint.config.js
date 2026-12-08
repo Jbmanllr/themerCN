@@ -110,9 +110,11 @@ export default [
     allowArbitraryValues: [
       // Official Tailwind CSS brand mark color on TailwindIcon.
       "text-[#38bdf8]",
-      // No Tailwind scale token exists for height-only transition or dynamic
+      // No Tailwind scale token exists for geometry-only transitions or dynamic
       // drawer/safe-area CSS calc() expressions.
       "transition-[height]",
+      "transition-[width]",
+      "transition-[top,left,width,height]",
       "pb-[max(0px,calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y,0px)))]",
       "pb-[calc(1rem+env(safe-area-inset-bottom,0px))]",
     ],

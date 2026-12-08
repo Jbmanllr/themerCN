@@ -26,19 +26,17 @@ import {
   SectionFeedback,
   SectionMedia,
 } from "@/components/playground/section-media-feedback"
-import {
-  isShellSidebarVariant,
-  SectionNavigation,
-  type ShellSidebarCollapsible,
-  type ShellSidebarVariant,
-} from "@/components/playground/section-navigation"
+import { SectionNavigation } from "@/components/playground/section-navigation"
 import { SectionOverlays } from "@/components/playground/section-overlays"
 import { SpecimenSplitStrip } from "@/components/playground/specimen-split"
 import {
   filterPlaygroundCatalog,
+  isShellSidebarVariant,
   playgroundSections,
   type PlaygroundSectionId,
   type PlaygroundSectionMeta,
+  type ShellSidebarCollapsible,
+  type ShellSidebarVariant,
 } from "@/lib/design-system"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"

@@ -442,7 +442,7 @@ export function LivePreview() {
             />
           </ResizablePanel>
 
-          <ResizableHandle className="relative inset-x-0 mx-auto hidden w-3 border-l bg-transparent after:absolute after:top-1/2 after:h-8 after:w-[4px] after:-translate-y-1/2 after:rounded-full after:bg-border after:transition-all hover:after:h-12 active:after:h-12 lg:block" />
+          <ResizableHandle className="relative inset-x-0 mx-auto hidden w-3 border-l bg-transparent after:absolute after:top-1/2 after:h-8 after:w-[4px] after:-translate-y-1/2 after:rounded-full after:bg-border after:transition-[height] hover:after:h-12 active:after:h-12 lg:block" />
           <ResizablePanel defaultSize="0%" minSize="0%" />
         </ResizablePanelGroup>
       </div>

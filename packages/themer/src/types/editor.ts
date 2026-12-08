@@ -546,11 +546,8 @@ interface PreferencesActions {
 
 export type PreferencesStore = PreferencesState & PreferencesActions
 
-/** Allowed panel tabs of the 4-panel Themer UI. */
-export const THEMER_PANELS = ["colors", "framing", "finish", "type"] as const
-
 /** One of the 4 panels in the Themer UI (`Colors`, `Framing`, `Finish & Depth`, `Type & Motion`). */
-export type ThemerPanel = (typeof THEMER_PANELS)[number]
+export type ThemerPanel = "colors" | "framing" | "finish" | "type"
 
 /** The dialogs the Themer's actions open (one at a time). */
 export type ThemerDialog = "code" | "importCss" | "guardrails" | "settings"

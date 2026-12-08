@@ -267,7 +267,7 @@ export const COLOR_STYLE_KEYS = /* @__PURE__ */ joinKeys(THEME_COLOR_KEYS, [
  * Style keys each mode holds independently: the 33 colour keys plus
  * `shadow-opacity` (dark mode carries its own shadow opacity).
  */
-export const PER_MODE_STYLE_KEYS = /* @__PURE__ */ joinKeys(COLOR_STYLE_KEYS, [
+const PER_MODE_STYLE_KEYS = /* @__PURE__ */ joinKeys(COLOR_STYLE_KEYS, [
   "shadow-opacity",
 ] as const satisfies readonly ThemeShadowKey[])
 

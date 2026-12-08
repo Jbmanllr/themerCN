@@ -274,7 +274,7 @@ const HslPresetButton = React.memo(function HslPresetButton({
             className={cn(
               // min-w-0: a preset narrows with its column, as before the
               // stock toggle's min-w-8.
-              "relative h-8 w-full min-w-0 overflow-hidden rounded-md p-0 shadow-sm transition-all duration-200",
+              "relative h-8 w-full min-w-0 overflow-hidden rounded-md p-0 shadow-sm transition duration-200",
               "hover:scale-105 hover:shadow-md",
               isSelected
                 ? "ring-1 ring-primary ring-offset-1"

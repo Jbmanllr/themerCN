@@ -38,6 +38,7 @@ import type {
 } from "../types"
 import {
   BORDER_STYLES,
+  CONTINUOUS_OVERRIDE_BOUNDS,
   CONTAINER_FRAMINGS,
   CONTRAST_LEVELS,
   CONTROL_BEVELS,
@@ -852,6 +853,18 @@ function recoverLayer3FromDerivedDecls(
   if (bevelRaw) {
     const m = /^([\d.]+)%$/.exec(bevelRaw)
     if (m) layer3Overrides.bevelDepthPct = Number.parseFloat(m[1]!)
+  }
+
+  const borderOpacityRaw = lightMap.get("--ui-border-opacity")?.trim()
+  if (borderOpacityRaw) {
+    const m = /^(\d+(?:\.\d+)?)%$/.exec(borderOpacityRaw)
+    if (m?.[1]) {
+      const value = Number.parseFloat(m[1])
+      const [min, max] = CONTINUOUS_OVERRIDE_BOUNDS.borderOpacityPct
+      if (Number.isFinite(value) && value >= min && value <= max) {
+        layer3Overrides.borderOpacityPct = value
+      }
+    }
   }
 }
 

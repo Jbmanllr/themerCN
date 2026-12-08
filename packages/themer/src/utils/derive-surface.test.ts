@@ -316,6 +316,7 @@ describe("deriveSurfaceProperties formulas", () => {
     expect(properties["--surface-hairline"]).toBe(
       "color-mix(in oklab, var(--border) 60%, transparent)"
     )
+    expect(properties["--ui-border-opacity"]).toBe("60%")
     expect(properties["--shadow-surface"]).toContain("14px")
     expect(properties["--ui-contour-strength"]).toBe("45%")
     expect(properties["--ui-bevel-depth"]).toBe("35%")
@@ -326,6 +327,75 @@ describe("deriveSurfaceProperties formulas", () => {
     expect(properties["--radius-outer"]).toBe("20px")
     expect(properties["--radius-inner"]).toBe("12px")
     expect(properties["--segment-gap"]).toBe("6px")
+  })
+
+  it("scales elevation and floating rim shadows with borderOpacityPct and omits --ui-border-opacity when unset", () => {
+    const cleanDefault = makeTheme({
+      axes: { finish: "hairline" },
+      overrides: { borderStyle: "hairline-ring", borderWidth: "0px" },
+    })
+    expect(
+      deriveSurfaceProperties(cleanDefault, "dark").properties[
+        "--ui-border-opacity"
+      ]
+    ).toBeUndefined()
+    expect(
+      deriveSurfaceProperties(cleanDefault, "dark").properties[
+        "--shadow-surface"
+      ]
+    ).toContain("0 0 0 0.5px oklch(1 0 0 / 0.12)")
+
+    const cleanZero = makeTheme({
+      axes: { finish: "hairline" },
+      overrides: {
+        borderStyle: "hairline-ring",
+        borderWidth: "0px",
+        borderOpacityPct: 0,
+      },
+    })
+    const darkZero = deriveSurfaceProperties(cleanZero, "dark").properties
+    const lightZero = deriveSurfaceProperties(cleanZero, "light").properties
+    expect(darkZero["--ui-border-opacity"]).toBe("0%")
+    expect(darkZero["--shadow-surface"]).not.toContain("0 0 0 0.5px")
+    expect(darkZero["--shadow-floating"]).not.toContain("0 0 0 1px")
+    expect(lightZero["--shadow-surface"]).not.toContain("0 0 0 0.5px")
+
+    const cleanHalf = makeTheme({
+      axes: { finish: "hairline" },
+      overrides: {
+        borderStyle: "hairline-ring",
+        borderWidth: "0px",
+        borderOpacityPct: 50,
+      },
+    })
+    expect(
+      deriveSurfaceProperties(cleanHalf, "dark").properties["--shadow-surface"]
+    ).toContain("0 0 0 0.5px oklch(1 0 0 / 0.06)")
+    expect(
+      deriveSurfaceProperties(cleanHalf, "dark").properties["--shadow-floating"]
+    ).toContain("0 0 0 1px oklch(1 0 0 / 0.06)")
+
+    const softTheme = makeTheme({
+      axes: { finish: "soft" },
+      overrides: { elevation: "soft", borderOpacityPct: 25 },
+    })
+    expect(
+      deriveSurfaceProperties(softTheme, "light").properties["--shadow-surface"]
+    ).toContain("0 0 0 1px var(--surface-hairline)")
+
+    const noneRimZero = makeTheme({
+      axes: { finish: "flat" },
+      overrides: {
+        elevation: "none",
+        darkElevation: "border-rim",
+        borderOpacityPct: 0,
+      },
+    })
+    expect(
+      deriveSurfaceProperties(noneRimZero, "dark").properties[
+        "--shadow-surface"
+      ]
+    ).toBe("0 0 #0000")
   })
 
   it("emits --ui-link-color in light mode for high-lightness yellow-band primaries only", () => {

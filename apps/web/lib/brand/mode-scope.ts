@@ -1,7 +1,7 @@
 // The CSS behind a specimen's light and dark halves (`data-mode`).
 //
 // The page's own mode needs nothing: that half inherits the tokens on <html>,
-// including the Themer's live edits. The other half re-declares the Nightjar
+// including the Themer's live edits. The other half re-declares the Clean
 // Preset's colours for its mode, and only the colours, so radius, fonts,
 // spacing, tracking and shadows still follow the Themer in both halves.
 // `dark:` utilities follow the half through the `dark` variant in
@@ -33,8 +33,8 @@ export function renderModeScopeCss(styles: {
   dark: TokenMap
 }): string {
   return [
-    '[data-mode="light"] { color-scheme: light; }',
-    '[data-mode="dark"] { color-scheme: dark; }',
+    '[data-mode="light"] {\n  color-scheme: light;\n}',
+    '[data-mode="dark"] {\n  color-scheme: dark;\n}',
     formatTokenBlock('.dark [data-mode="light"]', colourTokens(styles.light)),
     formatTokenBlock(
       ':root:not(.dark) [data-mode="dark"]',

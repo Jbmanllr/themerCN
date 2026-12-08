@@ -111,6 +111,14 @@ const sidebar = () => query('[data-testid="themer-ui"] [data-slot="sidebar"]')
 const TOOLBAR = '[role="region"][aria-label="Themer toolbar"]'
 const toolbar = () => query(`[data-testid="themer-ui"] ${TOOLBAR}`)
 
+const menuItemLabel = (item: Element) => {
+  const badgeText =
+    item.querySelector('[data-testid="themer-contrast-warning-badge"]')
+      ?.textContent ?? ""
+  const text = item.textContent ?? ""
+  return (badgeText ? text.replace(badgeText, "") : text).trim()
+}
+
 const layoutSwitcher = () => query<HTMLElement>('[aria-label^="Themer layout"]')
 
 async function switchLayout(label: string) {
@@ -239,10 +247,11 @@ describe("Themer layout", () => {
 
       await click(inBar("More actions"))
       const items = [...document.querySelectorAll('[role^="menuitem"]')]
-      expect(items.map((item) => item.textContent?.trim())).toEqual([
+      expect(items.map(menuItemLabel)).toEqual([
+        "Component Families…",
         "Code",
         "Import CSS",
-        "Contrast checker",
+        "Guardrails",
         "Reset to preset",
         "Settings",
         "Theme override",
@@ -281,13 +290,13 @@ describe("Themer layout", () => {
         await open()
 
         await click(moreActions())
-        expect(menuItems().map((item) => item.textContent?.trim())).toEqual([
+        expect(menuItems().map(menuItemLabel)).toEqual([
           "Undo",
           "Redo",
           "Switch to dark mode",
           "Code",
           "Import CSS",
-          "Contrast checker",
+          "Guardrails",
           "Reset to preset",
           "Settings",
           "Theme override",
@@ -323,7 +332,7 @@ describe("Themer layout", () => {
     const dialog = () => query('[data-slot="dialog-content"]')
     const menuItem = (label: string) =>
       [...document.querySelectorAll('[role="menuitem"]')].find(
-        (item) => item.textContent?.trim() === label
+        (item) => menuItemLabel(item) === label
       )
 
     /**
@@ -335,6 +344,13 @@ describe("Themer layout", () => {
         '[data-testid="themer-ui"] button[aria-label="More actions"]'
       )
       if (!menu) {
+        if (label === "Guardrails") {
+          return click(
+            query(
+              '[data-testid="themer-ui"] [data-testid="themer-guardrails-pill"]'
+            )
+          )
+        }
         return click(
           query(`[data-testid="themer-ui"] button[aria-label="${label}"]`)
         )
@@ -350,15 +366,15 @@ describe("Themer layout", () => {
       ["push", true],
       ["toolbar", false],
     ] as const)(
-      "closes the contrast checker on a colour row, then focuses and highlights its control (%s, collapsed: %s)",
+      "closes the Guardrails dialog on a colour row, then focuses and highlights its control (%s, collapsed: %s)",
       async (layout, collapsed) => {
         const frames = createFrameQueue()
         saveSidebarCollapsed(collapsed)
         await mount({ layout })
         await open()
 
-        await runAction("Contrast checker")
-        expect(dialog()?.textContent).toContain("WCAG Contrast Checker")
+        await runAction("Guardrails")
+        expect(dialog()?.textContent).toContain("Guardrails")
 
         const row = [...(dialog()?.querySelectorAll("button") ?? [])].find(
           (button) => button.textContent?.trim() === "primary"
@@ -421,20 +437,58 @@ describe("Themer layout", () => {
       await mount({ layout: "toolbar" })
       await open()
 
-      await click(group("Typography"))
+      await click(group("Type & Motion"))
       expect(openPopups()).toEqual([expect.stringContaining("Font Families")])
 
-      await click(group("Other"))
+      await click(group("Framing"))
       expect(openPopups()).toEqual([expect.stringContaining("Border Radius")])
-      expect(group("Other")?.getAttribute("aria-pressed")).toBe("true")
-      expect(group("Typography")?.getAttribute("aria-pressed")).toBe("false")
+      expect(group("Framing")?.getAttribute("aria-pressed")).toBe("true")
+      expect(group("Type & Motion")?.getAttribute("aria-pressed")).toBe("false")
+    })
+
+    it("swaps PopoverContent in-place for Contextual Drawer Family Overrides with zero nested popovers", async () => {
+      await mount({ layout: "toolbar" })
+      await open()
+
+      await click(group("Framing"))
+      expect(openPopups()).toHaveLength(1)
+
+      await click(query('[data-testid="themer-family-chip-cards"]'))
+      expect(openPopups()).toHaveLength(1)
+      expect(openPopups()[0]).toContain("Cards & Containers")
+      expect(
+        query('[data-testid="themer-family-drawer-back"]')?.textContent
+      ).toContain("Back")
+
+      await click(query('[data-testid="themer-family-drawer-back"]'))
+      expect(openPopups()).toHaveLength(1)
+      expect(openPopups()[0]).toContain("Container Framing")
+
+      // FamilyOverrideFooter inside PanelPopover opens all 10 families in-place with zero nested popovers.
+      await click(query('[data-testid="themer-family-browse-trigger"]'))
+      expect(openPopups()).toHaveLength(1)
+      expect(openPopups()[0]).toContain("Component Families")
+      expect(openPopups()[0]).toContain("Alerts & Loading")
+      await click(query('[data-testid="themer-family-browse-feedback"]'))
+      expect(openPopups()).toHaveLength(1)
+      expect(openPopups()[0]).toContain("Alerts & Loading")
+      await click(query('[data-testid="themer-family-drawer-back"]'))
+      expect(openPopups()).toHaveLength(1)
+      expect(openPopups()[0]).toContain("Container Framing")
+
+      // Imperative requestFamilyFocus opens the matching PanelPopover directly on FamilyOverrideView.
+      await act(async () => {
+        useThemerUIStore.getState().requestFamilyFocus("overlays")
+      })
+      expect(openPopups()).toHaveLength(1)
+      expect(openPopups()[0]).toContain("Dialogs, Popovers & Menus")
     })
 
     it("keeps a toggle inside a popup out of the groups' toggle group", async () => {
       const errors = vi.spyOn(console, "error").mockImplementation(() => {})
       await mount({ layout: "toolbar" })
       await open()
-      await click(group("Other"))
+      await click(group("Framing"))
       const radiusTrigger = [
         ...document.querySelectorAll<HTMLElement>("h3 button[aria-expanded]"),
       ].find((button) => button.textContent?.includes("Border Radius"))
@@ -452,7 +506,7 @@ describe("Themer layout", () => {
       expect(useEditorStore.getState().themeState.styles.light.radius).toBe(
         "1rem"
       )
-      expect(group("Other")?.getAttribute("aria-pressed")).toBe("true")
+      expect(group("Framing")?.getAttribute("aria-pressed")).toBe("true")
       expect(openPopups()).toHaveLength(1)
       expect(errors.mock.calls.flat().join(" ")).not.toContain("<ToggleGroup>")
     })
@@ -509,10 +563,9 @@ describe("Themer layout", () => {
       expect(colorsPopup()).not.toBeNull()
       expect(openPopups()).toHaveLength(1)
 
-      // Nested FontPicker + Select inside Typography panel popup.
-      await click(group("Typography"))
-      const typoPopup = () =>
-        query('[data-testid="themer-toolbar-panel-typography"]')
+      // Nested FontPicker + Select inside Type & Motion panel popup.
+      await click(group("Type & Motion"))
+      const typoPopup = () => query('[data-testid="themer-toolbar-panel-type"]')
       const fontFamiliesBtn = [
         ...(typoPopup()?.querySelectorAll("button") ?? []),
       ].find((b) => b.textContent?.includes("Font Families"))
@@ -580,26 +633,57 @@ describe("Themer layout", () => {
             '[data-slot="sidebar"] [data-sidebar="menu-button"]'
           ),
         ].map((button) => button.getAttribute("aria-label"))
-        expect(railNames).toEqual(["Colors", "Typography", "Other"])
+        expect(railNames).toEqual([
+          "Colors",
+          "Framing",
+          "Finish & Depth",
+          "Type & Motion",
+        ])
 
-        await click(railButton("Typography"))
+        await click(railButton("Type & Motion"))
 
         expect(openPopups()).toEqual([expect.stringContaining("Font Families")])
-        expect(useThemerUIStore.getState().activePanel).toBe("typography")
+        expect(useThemerUIStore.getState().activePanel).toBe("type")
+        expect(usePreferencesStore.getState().sidebarCollapsed).toBe(true)
+
+        // Swaps in-place for Contextual Drawer while rail stays collapsed.
+        await click(query('[data-testid="themer-family-chip-buttons"]'))
+        expect(openPopups()).toHaveLength(1)
+        expect(openPopups()[0]).toContain("Buttons & Toggles")
+        expect(usePreferencesStore.getState().sidebarCollapsed).toBe(true)
+
+        // Returns to panel and opens 10-family browser via FamilyOverrideFooter in-place.
+        await click(query('[data-testid="themer-family-drawer-back"]'))
+        await click(query('[data-testid="themer-family-browse-trigger"]'))
+        expect(openPopups()).toHaveLength(1)
+        expect(openPopups()[0]).toContain("Component Families")
         expect(usePreferencesStore.getState().sidebarCollapsed).toBe(true)
       }
     )
+
+    it("expands the collapsed sidebar when requestFamilyFocus arrives", async () => {
+      saveSidebarCollapsed(true)
+      await mount({ layout: "overlay" })
+      await open()
+
+      await act(async () => {
+        useThemerUIStore.getState().requestFamilyFocus("cards")
+      })
+
+      expect(usePreferencesStore.getState().sidebarCollapsed).toBe(false)
+      expect(query('[data-testid="themer-family-drawer-cards"]')).not.toBeNull()
+    })
 
     it("swaps the popup for another panel, and closes it on its button", async () => {
       saveSidebarCollapsed(true)
       await mount({ layout: "overlay" })
       await open()
 
-      await click(railButton("Typography"))
-      await click(railButton("Other"))
+      await click(railButton("Type & Motion"))
+      await click(railButton("Framing"))
       expect(openPopups()).toEqual([expect.stringContaining("Border Radius")])
 
-      await click(railButton("Other"))
+      await click(railButton("Framing"))
       expect(openPopups()).toEqual([])
     })
 
@@ -608,7 +692,7 @@ describe("Themer layout", () => {
       await mount({ layout: "overlay" })
       await open()
 
-      await click(railButton("Typography"))
+      await click(railButton("Type & Motion"))
       expect(openPopups()).toHaveLength(1)
 
       await pressOutside()
@@ -660,7 +744,7 @@ describe("Themer layout", () => {
   it("keeps the Theme, undo history and active panel across a switch", async () => {
     await mount({ layout: "workspace" })
     await open()
-    await click(query('[role="tab"][aria-label="Typography"]'))
+    await click(query('[role="tab"][aria-label="Type & Motion"]'))
     await click(query('[data-testid="themer-preset-trigger"]'))
     await click(query('[data-testid="themer-preset-random"]'))
     const editedPrimary =
@@ -672,7 +756,7 @@ describe("Themer layout", () => {
       editedPrimary
     )
     expect(
-      query('[role="tab"][aria-label="Typography"]')?.getAttribute(
+      query('[role="tab"][aria-label="Type & Motion"]')?.getAttribute(
         "aria-selected"
       )
     ).toBe("true")
@@ -725,16 +809,32 @@ describe("Themer layout", () => {
         query('[data-slot="drawer-header"] [aria-label="More actions"]')
       )
       const items = [...document.querySelectorAll('[role^="menuitem"]')].map(
-        (item) => item.textContent?.trim()
+        menuItemLabel
       )
       expect(items).toEqual([
         "Code",
         "Import CSS",
-        "Contrast checker",
+        "Guardrails",
         "Reset to preset",
         "Settings",
         "Theme override",
       ])
+    })
+
+    it("pushes Contextual Drawer in-sheet inside MobileDrawer without losing snap points", async () => {
+      await mount()
+      await open()
+
+      await click(query('[data-testid="themer-family-browse-trigger"]'))
+      expect(query('[data-testid="themer-family-browser"]')).not.toBeNull()
+      await click(query('[data-testid="themer-family-browse-cards"]'))
+      expect(query('[data-testid="themer-family-drawer-cards"]')).not.toBeNull()
+      expect(
+        query('[data-slot="drawer-popup"]')?.hasAttribute("data-snap-points")
+      ).toBe(true)
+
+      await click(query('[data-testid="themer-family-drawer-back"]'))
+      expect(query('[data-testid="themer-family-drawer-cards"]')).toBeNull()
     })
 
     it("closes via its close button and via Escape", async () => {
@@ -881,7 +981,7 @@ describe("Themer layout", () => {
       async (layout) => {
         await mount({ layout })
         await open()
-        await click(query('[role="tab"][aria-label="Typography"]'))
+        await click(query('[role="tab"][aria-label="Type & Motion"]'))
         const pageHandler = vi.fn()
         pageButton.addEventListener("click", pageHandler)
 
@@ -946,6 +1046,64 @@ describe("Themer layout", () => {
       expect(usePreferencesStore.getState().sidebarCollapsed).toBe(true)
     })
 
+    it.each(["overlay", "push", "toolbar"] as const)(
+      "dual-jumps from InspectorOverlay to the hovered Component Family's Contextual Drawer in %s",
+      async (layout) => {
+        pageButton.setAttribute("data-slot", "button")
+
+        await mount({ layout })
+        await open()
+        await act(async () => {
+          useEditorStore
+            .getState()
+            .setFamilyOverride("buttons", "radius", "9999px")
+        })
+        await click(inspectorToggle())
+        await pointer("click", pageButton)
+
+        const familyCta = card()?.querySelector<HTMLButtonElement>(
+          '[data-testid="themer-inspector-family-buttons"]'
+        )
+        expect(familyCta).not.toBeNull()
+        expect(familyCta?.textContent).toContain("Override Buttons & Toggles")
+        expect(familyCta?.textContent).toContain("1")
+
+        await click(familyCta)
+        expect(useThemerUIStore.getState().activeFamilyDrawer).toBe("buttons")
+        expect(
+          query('[data-testid="themer-family-drawer-buttons"]')
+        ).not.toBeNull()
+
+        // Clicking a colour token button clears the family drawer and returns to Colors.
+        const colorTokenBtn = [
+          ...(card()?.querySelectorAll<HTMLButtonElement>("button") ?? []),
+        ].find((button) => button.textContent?.includes("bg-primary"))
+        await click(colorTokenBtn)
+        expect(useThemerUIStore.getState().activeFamilyDrawer).toBeNull()
+        expect(useThemerUIStore.getState().activePanel).toBe("colors")
+      }
+    )
+
+    it("expands a collapsed rail and lands on the family drawer when clicking Override <Family>", async () => {
+      pageButton.setAttribute("data-slot", "button")
+      saveSidebarCollapsed(true)
+      await mount({ layout: "overlay" })
+      await open()
+      await click(inspectorToggle())
+      await pointer("click", pageButton)
+
+      const familyCta = card()?.querySelector<HTMLButtonElement>(
+        '[data-testid="themer-inspector-family-buttons"]'
+      )
+      await click(familyCta)
+
+      expect(usePreferencesStore.getState().sidebarCollapsed).toBe(false)
+      expect(useThemerUIStore.getState().activeFamilyDrawer).toBe("buttons")
+      expect(
+        query('[data-testid="themer-family-drawer-buttons"]')
+      ).not.toBeNull()
+    })
+
     it("leaves the Themer UI alone: nothing shows on hover, and its clicks act", async () => {
       await mount({ layout: "overlay" })
       await open()
@@ -958,9 +1116,9 @@ describe("Themer layout", () => {
       await pointer("mousemove", themerSurface!)
       expect(card()).toBeNull()
 
-      await click(query('[role="tab"][aria-label="Typography"]'))
+      await click(query('[role="tab"][aria-label="Type & Motion"]'))
       expect(
-        query('[role="tab"][aria-label="Typography"]')?.getAttribute(
+        query('[role="tab"][aria-label="Type & Motion"]')?.getAttribute(
           "aria-selected"
         )
       ).toBe("true")
@@ -1227,7 +1385,7 @@ describe("Themer layout", () => {
         query<HTMLButtonElement>(`${TOOLBAR} button[aria-label="Undo"]`)
           ?.disabled
       ).toBe(false)
-      await click(query(`${TOOLBAR} button[aria-label="Typography"]`))
+      await click(query(`${TOOLBAR} button[aria-label="Type & Motion"]`))
 
       await click(query(`${TOOLBAR} [aria-label="More actions"]`))
       await click(
@@ -1247,7 +1405,7 @@ describe("Themer layout", () => {
         editedPrimary
       )
       expect(
-        query('[role="tab"][aria-label="Typography"]')?.getAttribute(
+        query('[role="tab"][aria-label="Type & Motion"]')?.getAttribute(
           "aria-selected"
         )
       ).toBe("true")

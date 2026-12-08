@@ -40,6 +40,7 @@ export const usePreferencesStore = create<PreferencesStore>()(
       ...INITIAL_PREFERENCES_STATE,
 
       setColorFormat: (format) => set({ colorFormat: format }),
+      setCssExportMode: (cssExportMode) => set({ cssExportMode }),
       setPackageManager: (packageManager) => set({ packageManager }),
       setShowContrastWarnings: (show) => set({ showContrastWarnings: show }),
       setPreviewTab: (tab) => set({ previewTab: tab }),

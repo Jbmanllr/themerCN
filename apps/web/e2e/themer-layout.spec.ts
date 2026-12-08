@@ -31,10 +31,10 @@ test("the Overlay floats the sidebar over the real page, which stays usable", as
 
   await page.evaluate(() => window.scrollTo(0, 0))
   await page
-    .getByRole("banner")
-    .getByRole("link", { name: "Pricing", exact: true })
+    .getByTestId("playground-topbar")
+    .getByRole("link", { name: "Forms", exact: true })
     .click()
-  await expect(page).toHaveURL(/\/pricing$/)
+  await expect(page).toHaveURL(/#sec-forms$/)
   await expect(page.getByRole("button", { name: "Close Themer" })).toBeVisible()
 })
 
@@ -70,21 +70,21 @@ test.describe("the Toolbar", () => {
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(900)
 
     // Beside the popup, the page takes the wheel; clicking outside closes it.
-    await page.mouse.move(120, 700)
+    await page.mouse.move(1200, 700)
     await page.mouse.wheel(0, 800)
     await expect
       .poll(() => page.evaluate(() => window.scrollY))
       .toBeGreaterThan(0)
-    await page.mouse.click(120, 700)
+    await page.mouse.click(1200, 700)
     await expect(colors).toHaveCount(0)
 
     // Reopening and switching groups swaps the popup; Escape closes it.
     await selectToolbarPanel(page, "Colors")
-    await selectToolbarPanel(page, "Typography")
+    await selectToolbarPanel(page, "Type & Motion")
     await expect(colors).toHaveCount(0)
 
     await page.keyboard.press("Escape")
-    await expect(toolbarPanel(page, "typography")).toHaveCount(0)
+    await expect(toolbarPanel(page, "type")).toHaveCount(0)
   })
 
   test("layers nested popups above the panel popup and keeps the panel popup open while interacting with them", async ({
@@ -121,17 +121,17 @@ test.describe("the Toolbar", () => {
       .click()
     await expect(colors).toBeVisible()
 
-    // Nested FontPicker + its category Select inside Typography panel popup.
-    const typography = await selectToolbarPanel(page, "Typography")
-    await typography.getByRole("button", { name: /^Font Families/ }).click()
-    await typography.getByRole("combobox", { name: "Sans-serif" }).click()
+    // Nested FontPicker + its category Select inside Type & Motion panel popup.
+    const typePanel = await selectToolbarPanel(page, "Type & Motion")
+    await typePanel.getByRole("button", { name: /^Font Families/ }).click()
+    await typePanel.getByRole("combobox", { name: "Sans-serif" }).click()
     const fonts = page.locator('[data-slot="popover-content"]').last()
     await expect(fonts).toBeVisible()
     expect(await isOnTop(fonts)).toBe(true)
 
     await fonts.locator('[data-slot="select-trigger"]').click()
     await page.getByRole("option", { name: "Serif Fonts", exact: true }).click()
-    await expect(typography).toBeVisible()
+    await expect(typePanel).toBeVisible()
     await expect(fonts).toBeVisible()
   })
 })
@@ -142,7 +142,7 @@ test("the inspector works on the real page beside the Overlay, never on the Them
   await page.goto("/")
   await hydrated(page)
   await openLayout(page, "Overlay")
-  await page.getByRole("tab", { name: "Typography" }).click()
+  await page.getByRole("tab", { name: "Type & Motion" }).click()
   await page.getByRole("button", { name: "Inspector" }).click()
   const card = page.getByTestId("themer-inspector-overlay")
 
@@ -150,13 +150,13 @@ test("the inspector works on the real page beside the Overlay, never on the Them
   await expect(card).toHaveCount(0)
 
   const link = page
-    .getByRole("banner")
-    .getByRole("link", { name: "Design system" })
+    .getByTestId("playground-topbar")
+    .getByRole("link", { name: "AI Workspace" })
   await link.hover()
   await expect(card).toContainText("text-primary")
 
-  // The click pins the card and opens the colour control; the link does not
-  // navigate.
+  // The click pins the card and opens the colour control; the anchor does not
+  // navigate while pinned.
   await link.click()
   await expect(card).toContainText("Pinned")
   await expect(page.getByRole("tab", { name: "Colors" })).toHaveAttribute(
@@ -170,7 +170,7 @@ test("the inspector works on the real page beside the Overlay, never on the Them
 
   await page.getByRole("button", { name: "Inspector" }).click()
   await link.click()
-  await expect(page).toHaveURL(/\/design-system$/)
+  await expect(page).toHaveURL(/#sec-ai$/)
 })
 
 test.describe("the sidebar", () => {
@@ -226,10 +226,10 @@ test.describe("the sidebar", () => {
 
     await page
       .locator('[data-themer-ui] [data-slot="sidebar"]')
-      .getByRole("button", { name: "Typography" })
+      .getByRole("button", { name: "Type & Motion" })
       .click()
 
-    const popup = page.getByTestId("themer-rail-panel-typography")
+    const popup = page.getByTestId("themer-rail-panel-type")
     await expect(popup).toBeVisible()
     await expect(popup).toContainText("Font Families")
     await expect(

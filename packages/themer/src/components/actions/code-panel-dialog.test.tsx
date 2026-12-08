@@ -1,9 +1,16 @@
 // @vitest-environment happy-dom
 
-// Theme Code dialog: tweakcn registry install command (shown only for an
-// unmodified tweakcn catalog preset, formatted per package manager),
-// Tailwind v3/v4 tab visibility & coercion (`tailwind.config.ts` disappears
-// when returning to v4), color format switching, and clipboard copy feedback.
+// Theme Code dialog:
+// - Universal custom registry install command works for EVERY Theme (including
+//   customized Themes and Flagship Presets), formatted per package manager,
+//   with Copy and Download actions.
+// - Compact / lossless Base62 Share Code bar with honest fidelity badge,
+//   Copy share code, secondary Copy compact axis code when extended, and
+//   honest axes-only fallback message beyond 2,000 chars.
+// - 4 Tailwind v4-only tabs (`globals.css`, `registry-item.json`,
+//   `layout.tsx (Next.js)`, `DTCG 2025.10`), zero Tailwind v3 / `tailwind.config.ts`
+//   controls, Full/Minimal Diff toggle, Local Primitives checkbox + cssTargetDir
+//   selector, DTCG `tokens.json`/`themer.resolver.json` toggle, and Download/Copy.
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -71,13 +78,12 @@ afterEach(async () => {
 })
 
 describe("CodePanelDialog", () => {
-  it("shows the tweakcn registry command only for an unmodified tweakcn preset and formats it per package manager", async () => {
+  it("shows the universal registry CLI command for unmodified AND customized themes across all 4 package managers", async () => {
     useEditorStore.getState().applyThemePreset("neo-brutalism")
     await mount()
 
-    const expectedUrl = "https://tweakcn.com/r/themes/neo-brutalism.json"
     expect(dialog()?.textContent).toContain(
-      `pnpm dlx shadcn@latest add ${expectedUrl}`
+      "pnpm dlx shadcn@latest add ./themer-neo-brutalism.json"
     )
 
     for (const [pm, prefix] of [
@@ -93,89 +99,148 @@ describe("CodePanelDialog", () => {
           ?.click()
       })
       expect(usePreferencesStore.getState().packageManager).toBe(pm)
-      expect(dialog()?.textContent).toContain(`${prefix} ${expectedUrl}`)
+      expect(dialog()?.textContent).toContain(
+        `${prefix} ./themer-neo-brutalism.json`
+      )
     }
 
-    // Copy registry command copies the active package manager command.
-    const copyCmd = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="Copy registry command"]'
-    )!
-    await act(async () => copyCmd.click())
-    expect(writeText).toHaveBeenCalledWith(
-      `bunx shadcn@latest add ${expectedUrl}`
-    )
-
-    // Editing the theme hides the registry command and its copy button.
+    // Editing the theme KEEPS the universal registry command active with a -custom slug.
     await act(async () => {
       useEditorStore.getState().updateModeStyle("primary", "#ff0000")
     })
-    expect(dialog()?.textContent).not.toContain(expectedUrl)
-    expect(
-      document.querySelector('button[aria-label="Copy registry command"]')
-    ).toBeNull()
+    expect(dialog()?.textContent).toContain(
+      "bunx shadcn@latest add ./themer-neo-brutalism-custom.json"
+    )
+
+    const copyCmd = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Copy registry command"]'
+    )!
+    expect(copyCmd).not.toBeNull()
+    await act(async () => copyCmd.click())
+    expect(writeText).toHaveBeenCalledWith(
+      "bunx shadcn@latest add ./themer-neo-brutalism-custom.json"
+    )
   })
 
-  it("shows tailwind.config.ts only on Tailwind v3 via local state, coerces active tab back to index.css on v4, and copies active code", async () => {
+  it("renders Share Code bar with exact/extended fidelity badges and copy actions", async () => {
     await mount()
 
-    const selectTailwind = async (label: "Tailwind v3" | "Tailwind v4") => {
-      const trigger = document.querySelector<HTMLElement>(
-        '[data-testid="themer-code-tailwind-select"]'
-      )!
-      await act(async () => trigger.click())
-      const option = [
-        ...document.querySelectorAll<HTMLElement>('[role="option"]'),
-      ].find((el) => el.textContent?.trim() === label)
-      if (!option) throw new Error(`missing option ${label}`)
-      await act(async () => option.click())
-    }
-
-    expect(tabNamed("tailwind.config.ts")).toBeUndefined()
-    expect(tabNamed("index.css")).not.toBeUndefined()
-    expect(tabNamed("layout.tsx (Next.js)")).not.toBeUndefined()
-
-    // Switch to Tailwind v3 -> tailwind.config.ts tab appears and displayed format falls back from oklch to hsl
-    // without mutating persisted colorFormat in preferences.
-    await selectTailwind("Tailwind v3")
-    expect(
-      document.querySelector('[data-testid="themer-code-format-select"]')
-        ?.textContent
-    ).toContain("hsl")
-    expect(usePreferencesStore.getState().colorFormat).toBe("oklch")
-    const twTab = tabNamed("tailwind.config.ts")
-    expect(twTab).not.toBeUndefined()
-
-    // Open tailwind.config.ts tab and verify generated TS config + Copy code button.
-    await act(async () => twTab?.click())
-    const twPanel = document.querySelector(
-      '[data-testid="themer-code-tab-tailwind.config.ts"]'
+    const shareBar = document.querySelector(
+      '[data-testid="themer-code-share-bar"]'
     )
-    expect(twPanel?.textContent).toContain("darkMode")
-    expect(twPanel?.textContent).toContain("colors")
+    expect(shareBar).not.toBeNull()
+    expect(shareBar?.textContent).toContain("a0")
+    expect(
+      document.querySelector('[data-testid="themer-code-share-fidelity"]')
+        ?.textContent
+    ).toContain("Exact")
+
+    const copyShare = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Copy share code"]'
+    )!
+    await act(async () => copyShare.click())
+    expect(writeText).toHaveBeenCalledWith("a0")
+
+    // Custom edit produces lossless extended code + secondary compact axis copy button.
+    await act(async () => {
+      useEditorStore.getState().updateModeStyle("primary", "#3355ff")
+    })
+    expect(
+      document.querySelector('[data-testid="themer-code-share-fidelity"]')
+        ?.textContent
+    ).toContain("Full · lossless")
+    const copyCompact = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Copy compact axis code"]'
+    )
+    expect(copyCompact).not.toBeNull()
+    await act(async () => copyCompact?.click())
+    expect(writeText).toHaveBeenLastCalledWith("a0")
+  })
+
+  it("exposes all 4 Tailwind v4-only tabs (zero v3 controls), Full/Minimal Diff toggle, Registry options, layout.tsx, and DTCG 2025.10", async () => {
+    await mount()
+
+    // Tailwind v3 selector & tailwind.config.ts tab are completely removed.
+    expect(
+      document.querySelector('[data-testid="themer-code-tailwind-select"]')
+    ).toBeNull()
+    expect(tabNamed("tailwind.config.ts")).toBeUndefined()
+
+    expect(tabNamed("globals.css")).not.toBeUndefined()
+    expect(tabNamed("registry-item.json")).not.toBeUndefined()
+    expect(tabNamed("layout.tsx (Next.js)")).not.toBeUndefined()
+    expect(tabNamed("DTCG 2025.10")).not.toBeUndefined()
+
+    // Default tab is globals.css in Full mode.
+    const cssPanel = () =>
+      document.querySelector('[data-testid="themer-code-tab-globals.css"]')
+    expect(cssPanel()?.textContent).toContain('@import "tailwindcss";')
+    expect(cssPanel()?.textContent).toContain("@theme inline")
+    expect(cssPanel()?.textContent).toContain("@layer themer-bridge")
+
+    // Switch globals.css to Minimal Diff mode -> persists cssExportMode and omits @import boilerplate.
+    const minimalBtn = document.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-code-css-mode-minimal"]'
+    )!
+    await act(async () => minimalBtn.click())
+    expect(usePreferencesStore.getState().cssExportMode).toBe("minimal")
+    expect(cssPanel()?.textContent).not.toContain('@import "tailwindcss";')
+
+    // Switch color format to hex -> updates output immediately.
+    const formatTrigger = document.querySelector<HTMLElement>(
+      '[data-testid="themer-code-format-select"]'
+    )!
+    await act(async () => formatTrigger.click())
+    const hexOption = [
+      ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+    ].find((el) => el.textContent?.trim() === "hex")
+    await act(async () => hexOption?.click())
+    expect(usePreferencesStore.getState().colorFormat).toBe("hex")
+    expect(cssPanel()?.textContent).toContain("#")
+
+    // Switch to registry-item.json tab -> shows registry:theme JSON, Local Primitives checkbox, and cssTargetDir select.
+    await act(async () => tabNamed("registry-item.json")?.click())
+    const registryPanel = document.querySelector(
+      '[data-testid="themer-code-tab-registry-item.json"]'
+    )
+    expect(registryPanel?.textContent).toContain('"registry:theme"')
+    expect(registryPanel?.textContent).toContain("app/themer-properties.css")
+    expect(registryPanel?.textContent).not.toContain("card-surface.tsx")
+
+    const primitivesCheckbox = document.querySelector<HTMLElement>(
+      '[data-testid="themer-code-include-primitives"]'
+    )!
+    await act(async () => primitivesCheckbox.click())
+    expect(registryPanel?.textContent).toContain("card-surface.tsx")
 
     const copyCode = document.querySelector<HTMLButtonElement>(
       'button[aria-label="Copy code"]'
     )!
     await act(async () => copyCode.click())
-    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("darkMode"))
-
-    // Switch back to Tailwind v4 while on tailwind.config.ts -> coerces back to index.css and restores oklch display.
-    await selectTailwind("Tailwind v4")
-    expect(tabNamed("tailwind.config.ts")).toBeUndefined()
-    expect(
-      document.querySelector('[data-testid="themer-code-format-select"]')
-        ?.textContent
-    ).toContain("oklch")
-    const cssPanel = document.querySelector(
-      '[data-testid="themer-code-tab-index.css"]'
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringContaining('"registry:theme"')
     )
-    expect(cssPanel?.textContent).toContain("@theme inline")
 
-    // Switch to layout.tsx tab -> renders Next.js font layout snippet.
+    // Switch to layout.tsx tab -> renders Next.js layout with suppressHydrationWarning & font-sans on body.
     await act(async () => tabNamed("layout.tsx (Next.js)")?.click())
     const layoutPanel = document.querySelector(
       '[data-testid="themer-code-tab-layout.tsx"]'
     )
     expect(layoutPanel?.textContent).toContain("RootLayout")
+    expect(layoutPanel?.textContent).toContain("suppressHydrationWarning")
+
+    // Switch to DTCG 2025.10 tab -> renders tokens.json and switches to themer.resolver.json.
+    await act(async () => tabNamed("DTCG 2025.10")?.click())
+    const dtcgPanel = document.querySelector(
+      '[data-testid="themer-code-tab-dtcg"]'
+    )
+    expect(dtcgPanel?.textContent).toContain('"colorSpace": "oklch"')
+
+    const resolverBtn = document.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-code-dtcg-file-resolver"]'
+    )!
+    await act(async () => resolverBtn.click())
+    expect(dtcgPanel?.textContent).toContain('"version": "2025.10"')
+    expect(dtcgPanel?.textContent).toContain('"#/modifiers/contrast"')
   })
 })

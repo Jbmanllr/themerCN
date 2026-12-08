@@ -10,6 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { defaultThemeState } from "../../config/defaults"
 import { useEditorStore } from "../../stores/editor-store"
+import { generateRegistryItem } from "../../utils/registry-item-generator"
+import { encodeShareCode } from "../../utils/share-code"
 import { CssImportDialog } from "./css-import-dialog"
 
 ;(
@@ -197,5 +199,66 @@ describe("CssImportDialog", () => {
       '[data-testid="themer-css-import-result"]'
     )
     expect(result?.textContent).toContain("--unknown-var")
+  })
+
+  it("imports Base62 Share Codes and custom registry-item.json atomically with 3-layer state", async () => {
+    const shareCode = encodeShareCode({
+      ...defaultThemeState,
+      axes: { ...defaultThemeState.axes, framing: "detached", finish: "soft" },
+      familyOverrides: { cards: { radius: "20px" } },
+      styles: {
+        ...defaultThemeState.styles,
+        light: { ...defaultThemeState.styles.light, primary: "#2244dd" },
+      },
+    }).full!
+
+    await paste(shareCode)
+    await act(async () => {
+      document
+        .querySelector("[role=dialog] form")
+        ?.dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true })
+        )
+    })
+
+    const afterCode = useEditorStore.getState().themeState
+    expect(afterCode.axes.framing).toBe("detached")
+    expect(afterCode.axes.finish).toBe("soft")
+    expect(afterCode.familyOverrides.cards?.radius).toBe("20px")
+    expect(afterCode.styles.light.primary).toBe("#2244dd")
+    expect(
+      document.querySelector('[data-testid="themer-css-import-result"]')
+        ?.textContent
+    ).toContain("Share code applied")
+
+    const registryJson = generateRegistryItem(
+      {
+        ...defaultThemeState,
+        axes: { ...defaultThemeState.axes, framing: "nested" },
+        familyOverrides: { buttons: { fontWeight: "700" } },
+        styles: {
+          ...defaultThemeState.styles,
+          light: { ...defaultThemeState.styles.light, primary: "#119966" },
+        },
+      },
+      { colorFormat: "hex" }
+    ).json
+
+    await paste(registryJson)
+    await act(async () => {
+      document
+        .querySelector("[role=dialog] form")
+        ?.dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true })
+        )
+    })
+
+    const afterRegistry = useEditorStore.getState().themeState
+    expect(afterRegistry.axes.framing).toBe("nested")
+    expect(afterRegistry.familyOverrides.buttons?.fontWeight).toBe("700")
+    expect(afterRegistry.styles.light.primary).toBe("#119966")
+    expect(
+      document.querySelector('[data-testid="themer-css-import-warnings"]')
+    ).toBeNull()
   })
 })

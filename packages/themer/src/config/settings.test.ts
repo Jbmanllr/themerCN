@@ -159,6 +159,7 @@ describe("createInitialPreferences", () => {
   it("derives the complete initial PreferencesState from PREFERENCE_SCHEMA", () => {
     const expected: PreferencesState = {
       colorFormat: "oklch",
+      cssExportMode: "full",
       packageManager: "pnpm",
       showContrastWarnings: true,
       previewTab: "cards",

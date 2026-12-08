@@ -12,21 +12,31 @@
 //   completely free of `@layer themer-bridge` and `--_ui-*`.
 
 import {
+  BRIDGE_LAYERS_PRETTY_CSS,
+  BRIDGE_LAYER_ORDER_CSS,
   BRIDGE_PROPERTIES_CSS,
+  BRIDGE_PROPERTIES_PRETTY_CSS,
   BRIDGE_PROPERTY_NAMES,
+  BRIDGE_REGISTRY_CSS,
   BRIDGE_RULES_CSS,
   HOST_BRIDGE_CSS,
   RUNTIME_BRIDGE_CSS,
   TIER_A_THEME_INLINE_CSS,
+  type BridgeRegistryCssTree,
 } from "../generated/bridge-css"
 
 export {
+  BRIDGE_LAYERS_PRETTY_CSS,
+  BRIDGE_LAYER_ORDER_CSS,
   BRIDGE_PROPERTIES_CSS,
+  BRIDGE_PROPERTIES_PRETTY_CSS,
   BRIDGE_PROPERTY_NAMES,
+  BRIDGE_REGISTRY_CSS,
   BRIDGE_RULES_CSS,
   HOST_BRIDGE_CSS,
   RUNTIME_BRIDGE_CSS,
   TIER_A_THEME_INLINE_CSS,
+  type BridgeRegistryCssTree,
 }
 
 /** Options controlling which slices `getHostBridgeCss` composes for Host/export CSS. */

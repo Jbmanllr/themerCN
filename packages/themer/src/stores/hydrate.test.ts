@@ -366,6 +366,12 @@ describe("stored preferences", () => {
     nullable?: boolean
   }[] = [
     { key: "colorFormat", valid: "hex", expected: "hex", invalid: "cmyk" },
+    {
+      key: "cssExportMode",
+      valid: "minimal",
+      expected: "minimal",
+      invalid: "diff",
+    },
     { key: "packageManager", valid: "bun", expected: "bun", invalid: "deno" },
     {
       key: "showContrastWarnings",

@@ -248,10 +248,10 @@ export const COLOR_FORMATS = ["hex", "rgb", "hsl", "oklch"] as const
 
 export type ColorFormat = (typeof COLOR_FORMATS)[number]
 
-/** The Tailwind versions the export targets: the one list, as above. */
-export const TAILWIND_VERSIONS = ["3", "4"] as const
+/** Supported CSS export modes (`"full"` standalone vs `"minimal"` diff against stock shadcn v4). */
+export const CSS_EXPORT_MODES = ["full", "minimal"] as const
 
-export type TailwindVersion = (typeof TAILWIND_VERSIONS)[number]
+export type CssExportMode = (typeof CSS_EXPORT_MODES)[number]
 
 /**
  * Colour-valued style keys: the 32 shadcn colours plus `shadow-color`.

@@ -129,7 +129,24 @@ describe("useInspector", () => {
     expect(exposed.state).toMatchObject({
       pinned: true,
       classes: ["bg-primary", "text-primary-foreground"],
+      family: null,
+      slot: null,
     })
+  })
+
+  it("resolves Component Family from data-slot without calling closest('[data-slot]')", async () => {
+    target.setAttribute("data-slot", "button")
+    const closestSpy = vi.spyOn(target, "closest")
+    const { exposed } = await mount()
+
+    await showCardFor(target)
+
+    expect(exposed.state).toMatchObject({
+      classes: ["bg-primary", "text-primary-foreground"],
+      family: "buttons",
+      slot: "button",
+    })
+    expect(closestSpy).not.toHaveBeenCalledWith("[data-slot]")
   })
 
   it("takes Esc on a pinned card, so one press does not also leave fullscreen", async () => {

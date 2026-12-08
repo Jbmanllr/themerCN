@@ -32,6 +32,7 @@
 // tells the toggle to disable itself.
 
 import { useCallback, useEffect, useEffectEvent, useState } from "react"
+import type { ComponentFamilyId } from "../../../types"
 import { findThemeClasses, type ElementLike } from "./theme-class-regex"
 
 /** Attribute on the overlay card: pointer events there are the editor's. */
@@ -49,6 +50,10 @@ export interface InspectorState {
   rect: InspectorRect | null
   /** Token classes of the element. */
   classes: readonly string[]
+  /** Resolved Component Family from the element's nearest `data-slot`, or null. */
+  family: ComponentFamilyId | null
+  /** Matched vendored `data-slot` name, or null. */
+  slot: string | null
   /** Container size, for placing the card inside it. */
   bounds: { width: number; height: number }
   /** The card is pinned by a click. */
@@ -58,12 +63,16 @@ export interface InspectorState {
 const EMPTY_INSPECTOR_STATE: InspectorState = {
   rect: null,
   classes: [],
+  family: null,
+  slot: null,
   bounds: { width: 0, height: 0 },
   pinned: false,
 }
 
 function sameState(a: InspectorState, b: InspectorState): boolean {
   if (a.pinned !== b.pinned) return false
+  if (a.family !== b.family) return false
+  if (a.slot !== b.slot) return false
   if (a.bounds.width !== b.bounds.width) return false
   if (a.bounds.height !== b.bounds.height) return false
   if (a.classes.join(" ") !== b.classes.join(" ")) return false
@@ -153,6 +162,8 @@ export function useInspector({
 
     let current: ElementLike | null = null
     let classes: readonly string[] = []
+    let family: ComponentFamilyId | null = null
+    let slot: string | null = null
     let pinned = false
     let frameDoc: Document | null = null
     let raf = 0
@@ -181,6 +192,8 @@ export function useInspector({
           height: box.height,
         },
         classes,
+        family,
+        slot,
         bounds: { width: origin.width, height: origin.height },
         pinned,
       })
@@ -194,6 +207,8 @@ export function useInspector({
     const clear = () => {
       current = null
       classes = []
+      family = null
+      slot = null
       pinned = false
       if (raf) window.cancelAnimationFrame(raf)
       raf = 0
@@ -206,9 +221,17 @@ export function useInspector({
         if (current) clear()
         return false
       }
-      if (found.element === current) return true
+      if (
+        found.element === current &&
+        found.family === family &&
+        found.slot === slot
+      ) {
+        return true
+      }
       current = found.element
       classes = found.matches
+      family = found.family
+      slot = found.slot
       schedule()
       return true
     }

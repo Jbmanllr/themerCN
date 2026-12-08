@@ -5,11 +5,11 @@
 
 import type {
   ColorFormat,
+  CssExportMode,
   HistoryDebounceMs,
   HistoryLimit,
   PackageManager,
   PreferencesState,
-  TailwindVersion,
   ThemerBreakpoint,
   ThemerConfig,
   ThemerLayout,
@@ -33,7 +33,7 @@ import {
   THEMER_TRIGGER_CORNERS,
   type ColorSelectorTab,
 } from "../types/editor"
-import { COLOR_FORMATS, TAILWIND_VERSIONS } from "../types/theme"
+import { COLOR_FORMATS, CSS_EXPORT_MODES } from "../types/theme"
 
 /** Builds a runtime union type guard backed by a Set for O(1) lookups. */
 export function isOneOf<const T extends readonly (string | number)[]>(
@@ -245,32 +245,12 @@ export const isHistoryLimit = isOneOf(HISTORY_LIMITS)
 export const isHistoryDebounceMs = isOneOf(HISTORY_DEBOUNCE_OPTIONS)
 export const isColorFormat: (value: unknown) => value is ColorFormat =
   isOneOf(COLOR_FORMATS)
-export const isTailwindVersion: (value: unknown) => value is TailwindVersion =
-  isOneOf(TAILWIND_VERSIONS)
+export const isCssExportMode: (value: unknown) => value is CssExportMode =
+  isOneOf(CSS_EXPORT_MODES)
 export const isPackageManager: (value: unknown) => value is PackageManager =
   isOneOf(PACKAGE_MANAGERS)
 export const isColorSelectorTab: (value: unknown) => value is ColorSelectorTab =
   isOneOf(COLOR_SELECTOR_TABS)
-
-/** Color export formats supported by each Tailwind CSS version. */
-export const COLOR_FORMATS_BY_TAILWIND: Record<
-  TailwindVersion,
-  readonly ColorFormat[]
-> = {
-  "3": ["hex", "rgb", "hsl"],
-  "4": COLOR_FORMATS,
-}
-
-/**
- * `format` when Tailwind `version` supports it, else `"hsl"` (Tailwind v3
- * wraps variables in `hsl()` and has no oklch colour tokens).
- */
-export function resolveColorFormatForTailwind(
-  version: TailwindVersion,
-  format: ColorFormat
-): ColorFormat {
-  return COLOR_FORMATS_BY_TAILWIND[version].includes(format) ? format : "hsl"
-}
 
 interface PlainPreferenceDescriptor<Value> {
   readonly kind: "plain"
@@ -385,6 +365,7 @@ type PreferenceSchemaEntry<K extends keyof PreferencesState> =
  */
 export const PREFERENCE_SCHEMA = {
   colorFormat: plainPreference<ColorFormat>("oklch", isColorFormat),
+  cssExportMode: plainPreference<CssExportMode>("full", isCssExportMode),
   packageManager: plainPreference<PackageManager>("pnpm", isPackageManager),
   showContrastWarnings: plainPreference(true, isBoolean),
   // Any id: one that names no tab falls back to the first tab at render.

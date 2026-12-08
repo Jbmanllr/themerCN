@@ -403,7 +403,7 @@ describe("Themer", () => {
         async function pickSans() {
           await openThemer()
           const typography = document.querySelector<HTMLElement>(
-            '[role="region"][aria-label="Themer toolbar"] button[aria-label="Typography"]'
+            '[role="region"][aria-label="Themer toolbar"] button[aria-label="Type & Motion"]'
           )
           await act(async () => typography?.click())
           const fontFamilies = [
@@ -729,7 +729,7 @@ describe("Themer", () => {
     )
     await openThemer()
     const typography = document.querySelector<HTMLElement>(
-      '[role="region"][aria-label="Themer toolbar"] button[aria-label="Typography"]'
+      '[role="region"][aria-label="Themer toolbar"] button[aria-label="Type & Motion"]'
     )
     await act(async () => typography?.click())
     const fontFamilies = [

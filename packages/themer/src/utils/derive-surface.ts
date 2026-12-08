@@ -726,6 +726,59 @@ export function computeThemeAttributes(
   return frozen
 }
 
+const CHAMFER_INSET_FACTOR = 0.586
+const INNER_RADIUS_FLOOR_PX = 2
+const INSET_OUTER_MULTIPLIER = 3
+
+/**
+ * Resolve the effective outer corner radius in pixels from a CSS radius token
+ * and an optional Layer 3 `radiusOuterPx` override.
+ */
+export function computeOuterRadiusPx(
+  radius: string | undefined,
+  overrides?: Pick<ThemeExpertOverrides, "radiusOuterPx">
+): number {
+  if (overrides?.radiusOuterPx !== undefined) {
+    return Math.max(0, overrides.radiusOuterPx)
+  }
+  return Math.max(0, parseLength(radius, "px", 10))
+}
+
+/**
+ * Canonical Law 3 concentric inner corner radius in pixels. Handles explicit
+ * `radiusInnerPx` (unless `ignoreInnerOverride` is true), `radiusOuterPx`,
+ * `radiusMode === "uniform"`, the `0.586` chamfer inset factor, `3 * outerPx`
+ * inset clamp, and `min(2, outerPx)` zero-guard floor.
+ */
+export function computeInnerRadiusPx(args: {
+  radius: string | undefined
+  physics: Pick<
+    ResolvedSurfacePhysics,
+    "radiusMode" | "cornerShape" | "framePad" | "borderWidth"
+  >
+  overrides?: Pick<ThemeExpertOverrides, "radiusOuterPx" | "radiusInnerPx">
+  ignoreInnerOverride?: boolean
+}): number {
+  const { radius, physics, overrides, ignoreInnerOverride = false } = args
+  if (!ignoreInnerOverride && overrides?.radiusInnerPx !== undefined) {
+    return Math.max(0, overrides.radiusInnerPx)
+  }
+  const outerPx = computeOuterRadiusPx(radius, overrides)
+  if (outerPx <= 0) return 0
+  if (physics.radiusMode === "uniform") return outerPx
+  const padPx = Math.max(0, parseLength(physics.framePad, "px", 6))
+  const borderPx = Math.max(0, parseLength(physics.borderWidth, "px", 1))
+  const effectiveInset = Math.min(
+    padPx + borderPx,
+    INSET_OUTER_MULTIPLIER * outerPx
+  )
+  const factor = physics.cornerShape === "chamfer" ? CHAMFER_INSET_FACTOR : 1
+  return Math.max(
+    Math.min(INNER_RADIUS_FLOOR_PX, outerPx),
+    outerPx - factor * effectiveInset
+  )
+}
+
 function buildDerivedSurface(
   themeState: ThemeEditorState,
   mode: ThemeMode
@@ -798,12 +851,14 @@ function buildDerivedSurface(
       `${formatCssNumber(Math.max(0, overrides.radiusInnerPx))}px`
   } else if (physics.radiusMode === "uniform") {
     properties["--radius-inner"] = "var(--radius-outer)"
-  } else if (physics.cornerShape === "chamfer") {
-    properties["--radius-inner"] =
-      "max(min(2px, var(--radius-outer)), calc(var(--radius-outer) - 0.586 * min(var(--frame-pad) + var(--border-width), 3 * var(--radius-outer))))"
   } else {
+    const insetExpr = `min(var(--frame-pad) + var(--border-width), ${INSET_OUTER_MULTIPLIER} * var(--radius-outer))`
+    const subtracted =
+      physics.cornerShape === "chamfer"
+        ? `${CHAMFER_INSET_FACTOR} * ${insetExpr}`
+        : insetExpr
     properties["--radius-inner"] =
-      "max(min(2px, var(--radius-outer)), calc(var(--radius-outer) - min(var(--frame-pad) + var(--border-width), 3 * var(--radius-outer))))"
+      `max(min(${INNER_RADIUS_FLOOR_PX}px, var(--radius-outer)), calc(var(--radius-outer) - ${subtracted}))`
   }
 
   properties["--radius-control"] =

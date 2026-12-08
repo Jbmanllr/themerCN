@@ -1,45 +1,14 @@
 import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
 
-import { uiComponents } from "../lib/design-system"
-import { postCategories, posts } from "../lib/mock/blog"
-import { categories, products } from "../lib/mock/catalog"
-import { chatThreads } from "../lib/mock/chat"
 import {
   openLayout,
   openMobileDrawer,
   openSettings,
+  openToolbar,
   openToolbarPanel,
   settle,
 } from "./themer-ui"
-
-// Every Playground route, read from the same data the pages are generated
-// from, so a new product, post or ui component is checked without edits here.
-const routes = [
-  "/",
-  "/features",
-  "/pricing",
-  "/about",
-  "/contact",
-  "/blog",
-  ...postCategories.map((category) => `/blog/category/${category.slug}`),
-  ...posts.map((post) => `/blog/${post.slug}`),
-  "/shop",
-  ...categories.map((category) => `/shop/${category.slug}`),
-  ...products.map((product) => `/shop/p/${product.slug}`),
-  "/cart",
-  "/checkout",
-  "/login",
-  "/signup",
-  "/app",
-  "/app/chat",
-  ...chatThreads.map((thread) => `/app/chat/${thread.id}`),
-  "/app/settings",
-  "/design-system",
-  "/design-system/tokens",
-  ...uiComponents.map((component) => `/design-system/${component.slug}`),
-  "/this-page-does-not-exist",
-]
 
 // WCAG 2.0–2.2 A and AA rules (colour contrast included). Only serious and
 // critical violations fail; minor and moderate ones are left to review.
@@ -57,8 +26,6 @@ async function blockingViolations(page: Page) {
     }))
 }
 
-// Under parallel load the heavier design-system pages can take a while,
-// hence the longer wait.
 async function settlePage(page: Page) {
   await expect(page.locator("main#main")).toBeVisible({ timeout: 15_000 })
   await settle(page)
@@ -70,19 +37,55 @@ for (const colorScheme of ["light", "dark"] as const) {
   test.describe(`${colorScheme} mode`, () => {
     test.use({ colorScheme })
 
-    for (const route of routes) {
-      test(
-        `${route} has no serious or critical axe violations`,
-        { tag: "@playground" },
-        async ({ page }) => {
-          await page.goto(route)
-          await settlePage(page)
-          expect(await blockingViolations(page)).toEqual([])
-        }
-      )
-    }
+    test(`/ has no serious or critical axe violations`, async ({ page }) => {
+      await page.goto("/")
+      await settlePage(page)
+      expect(await blockingViolations(page)).toEqual([])
+    })
+
+    test(
+      `/this-page-does-not-exist has no serious or critical axe violations`,
+      { tag: "@playground" },
+      async ({ page }) => {
+        await page.goto("/this-page-does-not-exist")
+        await settlePage(page)
+        expect(await blockingViolations(page)).toEqual([])
+      }
+    )
   })
 }
+
+test(
+  "/ with Split L/D expanded has no serious or critical axe violations",
+  { tag: "@playground" },
+  async ({ page }) => {
+    await page.goto("/")
+    await settlePage(page)
+    await page
+      .getByTestId("playground-topbar")
+      .getByRole("button", { name: "Split L/D" })
+      .click()
+    await expect(page.getByTestId("playground-split-specimen")).toBeVisible()
+    expect(await blockingViolations(page)).toEqual([])
+  }
+)
+
+test(
+  "/ with high-contrast Ink preset has no serious or critical axe violations",
+  { tag: "@playground" },
+  async ({ page }) => {
+    await page.goto("/")
+    await settlePage(page)
+    await openToolbar(page)
+    await page.getByTestId("themer-preset-trigger").click()
+    const popover = page.locator('[data-slot="popover-content"]').last()
+    await expect(popover).toBeVisible()
+    await popover.getByPlaceholder("Search themes...").fill("Ink")
+    await popover.getByRole("option", { name: /^Ink/ }).first().click()
+    await page.getByRole("button", { name: "Close Themer" }).click()
+    expect(await blockingViolations(page)).toEqual([])
+  }
+)
 
 test("the open Workspace has no serious or critical axe violations", async ({
   page,

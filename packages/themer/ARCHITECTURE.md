@@ -118,16 +118,16 @@ How the Themer UI sits on screen while open. In-place layouts follow
 [ADR 0001](../../docs/adr/0001-in-place-themer-layouts.md): they render in
 the Themer's portal beside the Host tree and never wrap it.
 
-| Piece           | Where                                                                                                                                                  | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ThemerLayout`  | [types/editor.ts](src/types/editor.ts)                                                                                                                 | Derived from `THEMER_LAYOUT_IDS`; `ThemerProps.layout` takes it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Registry        | [config/themer-layouts.ts](src/config/themer-layouts.ts)                                                                                               | `THEMER_LAYOUTS`: label, icon, `coversPage`, `minDesktopPx` per layout; `getEffectiveMobileBreakpointPx` / `isSidebarBreakpointClamped` (layout preference resolution lives in `PREFERENCE_SCHEMA` / `resolveSetting` in [config/settings.ts](src/config/settings.ts)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Components      | `LAYOUT_COMPONENTS` in [themer-ui.tsx](src/components/themer-ui/themer-ui.tsx)                                                                         | The one map from layout to component (`ThemerLayoutProps`: `onClose`, `zIndex`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Layout in force | [hooks/use-themer-settings.ts](src/hooks/use-themer-settings.ts)                                                                                       | `useThemerSetting("layout")`: the `layout` preference over `config.layout` (and every other Host-overridable setting from `PREFERENCE_SCHEMA`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Switcher        | [themer-ui/layout-switcher.tsx](src/components/themer-ui/layout-switcher.tsx)                                                                          | `DropdownMenu` of `THEMER_LAYOUTS` in every layout's header; writes the `layout` preference. Its `LayoutRadioGroup` also fills the submenu of Toolbar's "More actions" menu.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Shared sidebar  | [themer-ui/themer-sidebar-provider.tsx](src/components/themer-ui/themer-sidebar-provider.tsx), [themer-sidebar.tsx](src/components/themer-sidebar.tsx) | The SidebarProvider bound to `sidebarCollapsed` (collapse is shared and instant: the stock width transition is off; the stock `sidebar_state` cookie and Ctrl/Cmd+B are off, as the Host owns them), and the sidebar with `headerActions`/`footer` slots for a layout without its own header or action bar.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Panel popups    | [sidebar/panel-popover.tsx](src/components/sidebar/panel-popover.tsx)                                                                                  | A panel in a popup, shared by the Toolbar's panel groups and the collapsed rail's icons: one open at a time, it sets the active panel, closes on outside click, Escape, its trigger or another group, and stays open while interacting with nested portalled popups.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Actions         | [actions/themer-actions.tsx](src/components/actions/themer-actions.tsx)                                                                                | `THEMER_ACTIONS` metadata plus narrowly subscribed per-action components (`ThemerActionButton`, `ThemerCodeButton`, `ThemeOverrideSwitch`, `ThemerHistoryMenuGroup`, `ThemerMenuActions`) so each control subscribes only to its own slice. `ActionBar` lays them out as buttons; `ThemerActionsMenu` is the "More actions" menu (the Toolbar's adds its layout submenu, the collapsed rail's leads with undo/redo and mode). A dialog action only sets the ThemerUIStore's `dialog`; `ThemerDialogs` ([themer-dialogs.tsx](src/components/actions/themer-dialogs.tsx)), rendered once by `ThemerUI`, owns the dialogs (`CodePanelDialog`, `CssImportDialog`, `ContrastCheckerDialog`, and the modular `actions/settings/` `SettingsDialog`), each mounting its body only while open. |
+| Piece           | Where                                                                                                                                                  | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ThemerLayout`  | [types/editor.ts](src/types/editor.ts)                                                                                                                 | Derived from `THEMER_LAYOUT_IDS`; `ThemerProps.layout` takes it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Registry        | [config/themer-layouts.ts](src/config/themer-layouts.ts)                                                                                               | `THEMER_LAYOUTS`: label, icon, `coversPage`, `minDesktopPx` per layout; `getEffectiveMobileBreakpointPx` / `isSidebarBreakpointClamped` (layout preference resolution lives in `PREFERENCE_SCHEMA` / `resolveSetting` in [config/settings.ts](src/config/settings.ts)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Components      | `LAYOUT_COMPONENTS` in [themer-ui.tsx](src/components/themer-ui/themer-ui.tsx)                                                                         | The one map from layout to component (`ThemerLayoutProps`: `onClose`, `zIndex`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Layout in force | [hooks/use-themer-settings.ts](src/hooks/use-themer-settings.ts)                                                                                       | `useThemerSetting("layout")`: the `layout` preference over `config.layout` (and every other Host-overridable setting from `PREFERENCE_SCHEMA`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Switcher        | [themer-ui/layout-switcher.tsx](src/components/themer-ui/layout-switcher.tsx)                                                                          | `DropdownMenu` of `THEMER_LAYOUTS` in every layout's header; writes the `layout` preference. Its `LayoutRadioGroup` also fills the submenu of Toolbar's "More actions" menu.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Shared sidebar  | [themer-ui/themer-sidebar-provider.tsx](src/components/themer-ui/themer-sidebar-provider.tsx), [themer-sidebar.tsx](src/components/themer-sidebar.tsx) | The SidebarProvider bound to `sidebarCollapsed` (collapse is shared and instant: the stock width transition is off; the stock `sidebar_state` cookie and Ctrl/Cmd+B are off, as the Host owns them), and the sidebar with `headerActions`/`footer` slots for a layout without its own header or action bar.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Panel popups    | [sidebar/panel-popover.tsx](src/components/sidebar/panel-popover.tsx)                                                                                  | A panel in a popup, shared by the Toolbar's panel groups and the collapsed rail's icons: one open at a time, it sets the active panel, closes on outside click, Escape, its trigger or another group, and stays open while interacting with nested portalled popups.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Actions         | [actions/themer-actions.tsx](src/components/actions/themer-actions.tsx)                                                                                | `THEMER_ACTIONS` metadata plus narrowly subscribed per-action components (`ThemerActionButton`, `ThemerCodeButton`, `GuardrailsStatusPill`, `ActiveSimulatorsChip`, `ThemeOverrideSwitch`, `ThemerHistoryMenuGroup`, `ThemerMenuActions`) so each control subscribes only to its own slice. `ActionBar` lays them out as buttons; `ThemerActionsMenu` is the "More actions" menu (the Toolbar's adds its layout submenu, the collapsed rail's leads with undo/redo and mode). A dialog action only sets the ThemerUIStore's `dialog`; `ThemerDialogs` ([themer-dialogs.tsx](src/components/actions/themer-dialogs.tsx)), rendered once by `ThemerUI`, owns the dialogs (`CodePanelDialog`, `CssImportDialog`, `GuardrailsDialog`, and the modular `actions/settings/` `SettingsDialog`), each mounting its body only while open. |
 
 - **Workspace** ([workspace-layout.tsx](src/components/themer-ui/layouts/workspace-layout.tsx)):
   `fixed inset-0`, the sidebar beside `SidebarInset` with the top header strip
@@ -165,12 +165,16 @@ the Themer's portal beside the Host tree and never wrap it.
   768 px. The bar is a region labelled "Themer toolbar", not a
   `role="toolbar"`: it has no arrow-key navigation to announce. The page
   inspector mounts beside the bar in the layout's root, so its card is not
-  read as part of the bar. Colors, Typography and Other
+  read as part of the bar. Colors, Framing, Finish & Depth, and Type & Motion
   are `Popover` triggers drawn as a `ToggleGroup`; each popup holds
   the panel's `Component` from `PANELS` ([panels-config.ts](src/components/sidebar/panels-config.ts)) in a `ScrollArea` capped to Base UI's `--available-height`
-  (opening upward when bottom-anchored),
-  and opening one sets the active panel; a colour focus jump (`focusRequest`,
-  e.g. a pinned inspector element) opens Colors. Standard Base UI Popover
+  (opening upward when bottom-anchored), and swaps in-place to the Contextual
+  Drawer (`FamilyOverrideView` / `FamilyBrowserView`) without nested popovers
+  when editing a Component Family; opening a panel sets the active panel, a
+  colour focus jump (`focusRequest`, e.g. a pinned inspector element) opens
+  Colors, and a family focus jump (`familyFocusRequest`) opens the family's
+  default panel (`FAMILY_DEFAULT_PANEL` in [config/themer-panels.ts](src/config/themer-panels.ts))
+  with its drawer active. Standard Base UI Popover
   dismissal applies: clicking outside, Escape, the trigger or another group
   closes it, while nested popups (colour, font pickers and selects) portal
   into the same layer and keep the parent popup open. Undo/redo, the inspector
@@ -584,20 +588,26 @@ follows the Host's), `mobileBreakpoint`, `triggerBreakpoints`, `triggerCorner`,
 [stores/themer-ui-store.ts](src/stores/themer-ui-store.ts), transient: `isOpen`
 (restored inside `hydrateThemerStores` when `reopenOnLoad && lastOpen`, with
 `setReopenOnLoad` keeping `lastOpen` aligned with `isOpen`), `activePanel`
-(`colors` | `typography` | `other`), `inspectorLayout`, `fullscreenPreview`,
-`dialog` (the open action dialog: `code` | `importCss` | `contrast` |
+(`colors` | `framing` | `finish` | `type`), Contextual Drawer state
+(`activeFamilyDrawer`, `familyBrowserOpen`, `familyFocusRequest`),
+`guardrailsTab` (`contrast` | `physics` | `simulators`), transient
+`a11ySimulators` (OS simulator flags applied by `<style data-themer-sim>` and
+cleared on close/unmount), `inspectorLayout`, `fullscreenPreview`,
+`dialog` (the open action dialog: `code` | `importCss` | `guardrails` |
 `settings`, or none), and the colour-focus state (`highlightTarget`,
 `colorSearch`, `focusRequest`). `close()` atomically cancels any pending
-`focusColor` animation frame (via `registerPendingFocusStop`), clears focus and
-search, exits native fullscreen through `exitFullscreen`, turns off the
-inspector, and closes any open dialog. `setThemerLayout` persists the chosen
-Themer layout and clears `inspectorLayout` in one action. `focusColor` posts
-the token via `requestColorFocus` (also exiting fullscreen via `exitFullscreen`)
-until its picker is highlighted or the jump gives up; each layout answers it
-via `useColorFocusRequest` ([use-color-focus.ts](src/hooks/use-color-focus.ts))
-by showing the Colors panel: `ThemerSidebarProvider` expands the sidebar
-(Workspace, Overlay, Push), the Toolbar opens its Colors popup. DOM elements
-live in a module-level `Map` in
+`focusColor` animation frame (via `registerPendingFocusStop`), clears focus,
+search, family drawer, and simulator state, exits native fullscreen through
+`exitFullscreen`, turns off the inspector, and closes any open dialog.
+`setThemerLayout` persists the chosen Themer layout and clears `inspectorLayout`
+in one action. `focusColor` posts the token via `requestColorFocus` (clearing
+any open family drawer and exiting fullscreen) until its picker is highlighted
+or the jump gives up; `requestFamilyFocus` switches `activePanel` via
+`FAMILY_DEFAULT_PANEL` and opens `activeFamilyDrawer` in-place. Each layout
+answers both requests via `useColorFocusRequest` and `useFamilyFocusRequest`
+([use-color-focus.ts](src/hooks/use-color-focus.ts)): `ThemerSidebarProvider`
+expands the sidebar (Workspace, Overlay, Push), and the Toolbar opens the target
+panel popup. DOM elements live in a module-level `Map` in
 [use-color-focus.ts](src/hooks/use-color-focus.ts), so registering one picker
 per token re-renders nobody.
 
@@ -666,16 +676,42 @@ frame loads a new document.
 
 ### Export and import
 
-- [utils/theme-generator.ts](src/utils/theme-generator.ts) builds the Code
-  dialog's output: `index.css` (`:root`, `.dark`, `@theme inline`) for
-  Tailwind v4 or v3 (v3 tokens are `hsl(var(--x))`, so oklch maps to hsl),
-  `tailwind.config.ts` for v3, and a `layout.tsx` for `next/font`. Each mode
-  block comes from that mode's own values; the radius scale is shadcn v4's
-  multiplicative one; Host extra colours are exported when set.
-- [utils/parse-css.ts](src/utils/parse-css.ts) (`parseThemeCss`) reads a
-  pasted shadcn/tweakcn `index.css` or a Tailwind v3/v4 theme for Import CSS:
-  one undo entry, new checkpoint, HSL reset; "replace" resets keys the CSS
-  does not mention to the default Preset.
+- [utils/theme-generator.ts](src/utils/theme-generator.ts) builds the Tailwind
+  v4-only `globals.css` (Full standalone and alpha-preserving `formatHex8`
+  Minimal Diff against `STOCK_SHADCN_V4_BASELINE` pinned to
+  `packages/ui/src/styles/globals.css`, with `/* themercn-code: ... */`,
+  5-layer `@layer` order, top-level `@property --_ui-*`, per-mode shadows with
+  `0 0 #0000` sentinels, derived Layer 2/3 vars, sparse Component Family
+  overrides, `@layer components` + `@layer themer-bridge`, and 6 top-level
+  unlayered A11y/input `@media` guardrails) and Next.js `layout.tsx`
+  (auto-emitting `weight` for non-variable Google fonts, binding font variables
+  on `<body>`, and stamping `suppressHydrationWarning` plus only non-default
+  `data-ui-*` attributes on `<html>`).
+- [utils/registry-item-generator.ts](src/utils/registry-item-generator.ts)
+  builds a universal, PostCSS-idempotent shadcn `registry-item.json`
+  (`"type": "registry:theme"`) for every Theme (including customized Themes and
+  Flagship Presets), splitting standard colors + `radius` into `cssVars`,
+  derived/`color-mix()`/family vars + flat bridge rules + A11y `@media` into
+  `css`, companion `themer-properties.css` (`registry:file`) with selectable
+  `cssTargetDir`, and optional `<CardSurface>`/`<BentoGrid>`/`<Well>`
+  (`registry:component`) TSX files.
+- [utils/dtcg-generator.ts](src/utils/dtcg-generator.ts) builds W3C DTCG
+  2025.10 `tokens.json` (structured OKLCH + gamut-clamped `#hex`, `px`/`rem`
+  dimensions, `ms`/`s` durations, composite shadows/borders/transitions, zero
+  raw `color-mix()`) and self-contained `themer.resolver.json` (orthogonal
+  modifiers, zero cross-modifier `$ref`s, `#/modifiers/contrast` strictly last,
+  Figma `<= 4` modes/collection metadata).
+- [utils/share-code.ts](src/utils/share-code.ts) encodes and decodes a
+  versioned 52-bit Base62 share code (`"a"` prefix, `< 53` bits, lossless JSON
+  delta up to 2,000 chars, honest `"axes-only"` fidelity beyond) with zero
+  `JSON.stringify` or `isDeepEqual` calls so `CodePanelDialog` adds zero work
+  to `Store action`.
+- [utils/parse-css.ts](src/utils/parse-css.ts) (`parseThemeCss` and
+  `parseImportInput`) runs a 3-stage importer accepting `globals.css` (Tailwind
+  v4 or legacy v3 bare HSL), Base62 Share Codes, and `registry-item.json`,
+  recovering Layer 1 per-mode tokens, Layer 2 Design Axes, Layer 3 Expert
+  Overrides, and all 10 Component Families while silently skipping bridge and
+  A11y `@media` blocks (one undo entry, new checkpoint, HSL reset).
 
 ### Font Catalog Flow
 
@@ -753,14 +789,14 @@ sorted by `order`, a Host id replaces a built-in, Host tabs without `order`
 go last). Only the active tab mounts; Host tabs render inside
 `previewWrapper` and `[data-themer-host]`.
 
-| Module                              | Purpose                                                                                                                                                                                                  |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PreviewTabs`                       | Tab bar, inspector toggle (`Ctrl+I`), fullscreen.                                                                                                                                                        |
-| `LivePreview`                       | Same-origin iframe of the Host page; the Theme is applied to its document after each load. The Host must allow same-origin framing.                                                                      |
-| `InspectorOverlay` + `useInspector` | Hover shows an element's token classes; click pins it and focuses the colour control. Off for a cross-origin frame. `ignore` leaves a subtree alone (the page inspector's `[data-themer]`).              |
-| `InspectorToggle`                   | The toggle, shared by `PreviewTabs` and `PageInspectorToggle`.                                                                                                                                           |
-| `useInspectorSession`               | Session rules for both entry points (`PreviewTabs`, `PageInspector`), in `inspector/`: mode for the layout in force, toggle, the pick that focuses the token's colour control, `Ctrl+I` while available. |
-| `useFullscreenSync`                 | Keeps `fullscreenPreview` in step with the Fullscreen API; CSS fallback; `Esc` exits.                                                                                                                    |
+| Module                              | Purpose                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PreviewTabs`                       | Tab bar, inspector toggle (`Ctrl+I`), fullscreen.                                                                                                                                                                                                                                                                                                                                                                |
+| `LivePreview`                       | Same-origin iframe of the Host page; the Theme is applied to its document after each load. The Host must allow same-origin framing.                                                                                                                                                                                                                                                                              |
+| `InspectorOverlay` + `useInspector` | Hover shows an element's token classes and Component Family (resolved in `findThemeClasses`'s single ancestor walk via static `DATA_SLOT_TO_FAMILY` with zero extra DOM queries); click pins it and offers both colour-token jumps (`focusColor`) and an `"Override <Family>"` CTA (`requestFamilyFocus`). Off for a cross-origin frame. `ignore` leaves a subtree alone (the page inspector's `[data-themer]`). |
+| `InspectorToggle`                   | The toggle, shared by `PreviewTabs` and `PageInspectorToggle`.                                                                                                                                                                                                                                                                                                                                                   |
+| `useInspectorSession`               | Session rules for both entry points (`PreviewTabs`, `PageInspector`), in `inspector/`: mode for the layout in force, toggle, the colour and family picks, `Ctrl+I` while available.                                                                                                                                                                                                                              |
+| `useFullscreenSync`                 | Keeps `fullscreenPreview` in step with the Fullscreen API; CSS fallback; `Esc` exits.                                                                                                                                                                                                                                                                                                                            |
 
 ## Color System
 
@@ -778,16 +814,24 @@ which moves the checkpoint to the Theme when an adjustment leaves neutral
 ([hsl-adjust.ts](src/utils/hsl-adjust.ts) holds the maths); 15 presets in
 `hslPresets`.
 
-### Contrast Checker
+### Guardrails, Contrast & Simulators
 
-[contrast-checker.ts](src/utils/contrast-checker.ts) rates the standard
-foreground/background pairs, sidebar pairs included, for one mode at a time:
-AAA ≥ 7, AA ≥ 4.5, AA Large ≥ 3 (large text only).
-[contrast-checker-dialog.tsx](src/components/editor/contrast-checker-dialog.tsx)
-shows the ratings in a dialog owned by `ThemerDialogs`. A row's colour
+[contrast-checker.ts](src/utils/contrast-checker.ts) and
+[guardrails.ts](src/utils/guardrails.ts) rate standard text foreground/background
+pairs (WCAG 2.2 AAA ≥ 7, AA ≥ 4.5, AA Large ≥ 3), SC 1.4.11 non-text UI
+boundaries (≥ 3:1), APCA Lc advisory telemetry, and Layer 2/3 physics checks
+(concentric radius, focus ring contrast, shadow/finish coherence), backed by
+Auto-Fix / Harmonize patches applied as one atomic undo step via
+`applyHarmonizePatch`.
+[guardrails-dialog.tsx](src/components/editor/guardrails-dialog.tsx) exposes all
+three tabs (`Contrast`, `Physics & W`, `OS Simulators`) in a dialog owned by
+`ThemerDialogs` and summarized live in `GuardrailsStatusPill`. A row's colour
 button closes the dialog first, then `focusColor` shows the token's control,
-moves keyboard focus to its input and highlights it; the dialog returns
-focus to its opener only when the user dismisses it.
+moves keyboard focus to its input and highlights it; the dialog returns focus to
+its opener only when the user dismisses it. Non-destructive OS simulators
+(`Reduced Motion`, `Forced Colors`, `Reduced Transparency`, `Color Vision
+Deficiency`) inject a dedicated `<style data-themer-sim>` sheet and clear
+automatically on dismiss or Themer close.
 
 ## Keyboard Shortcuts
 

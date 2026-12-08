@@ -803,6 +803,72 @@ describe("Theme apply composition", () => {
       if (modeToggle) await expectOneApplyPerModeToggle(name)
     })
   }
+
+  it("mounting and toggling <style data-themer-sim> causes 0 CSSOM walks and 0 override sheet writes", async () => {
+    const frameDoc = await mountComposition(OWN_SHADOWS)
+    await act(() => vi.dynamicImportSettled())
+    await settle(() => editTheme({ ...OWN_SHADOWS, ...nextPrimary() }))
+
+    // Turn an OS simulator on -> mounts <style data-themer-sim> on Host & Live frame.
+    const onToggle = await measureBoth(frameDoc, () =>
+      useThemerUIStore.getState().toggleA11ySimulator("reducedMotion")
+    )
+    expect(document.head.querySelector("[data-themer-sim]")).not.toBeNull()
+    expect(frameDoc.head.querySelector("[data-themer-sim]")).not.toBeNull()
+    expect(onToggle.host["CSSOM walks"]).toBe(0)
+    expect(onToggle.host["override sheet writes"]).toBe(0)
+    expect(onToggle.live["CSSOM walks"]).toBe(0)
+    expect(onToggle.live["override sheet writes"]).toBe(0)
+
+    // Subsequent steady-state Theme apply while <style data-themer-sim> is mounted
+    // must still incur 0 CSSOM walks and 0 override sheet writes.
+    const editWhileSimOn = await measureBoth(frameDoc, () =>
+      editTheme({ ...OWN_SHADOWS, ...nextPrimary() })
+    )
+    expect(editWhileSimOn.host["CSSOM walks"]).toBe(0)
+    expect(editWhileSimOn.host["override sheet writes"]).toBe(0)
+    expect(editWhileSimOn.live["CSSOM walks"]).toBe(0)
+    expect(editWhileSimOn.live["override sheet writes"]).toBe(0)
+    checkCounts({
+      path: PATH,
+      outcomes: ONE_TOKEN,
+      counts: editWhileSimOn.host,
+    })
+    checkCounts({
+      path: PATH,
+      outcomes: ONE_TOKEN,
+      counts: editWhileSimOn.live,
+    })
+
+    // Turn simulator off -> removes <style data-themer-sim>, still 0 walks & 0 writes.
+    const offToggle = await measureBoth(frameDoc, () =>
+      useThemerUIStore.getState().toggleA11ySimulator("reducedMotion")
+    )
+    expect(document.head.querySelector("[data-themer-sim]")).toBeNull()
+    expect(frameDoc.head.querySelector("[data-themer-sim]")).toBeNull()
+    expect(offToggle.host["CSSOM walks"]).toBe(0)
+    expect(offToggle.host["override sheet writes"]).toBe(0)
+    expect(offToggle.live["CSSOM walks"]).toBe(0)
+    expect(offToggle.live["override sheet writes"]).toBe(0)
+
+    const editAfterSimOff = await measureBoth(frameDoc, () =>
+      editTheme({ ...OWN_SHADOWS, ...nextPrimary() })
+    )
+    expect(editAfterSimOff.host["CSSOM walks"]).toBe(0)
+    expect(editAfterSimOff.host["override sheet writes"]).toBe(0)
+    expect(editAfterSimOff.live["CSSOM walks"]).toBe(0)
+    expect(editAfterSimOff.live["override sheet writes"]).toBe(0)
+    checkCounts({
+      path: PATH,
+      outcomes: ONE_TOKEN,
+      counts: editAfterSimOff.host,
+    })
+    checkCounts({
+      path: PATH,
+      outcomes: ONE_TOKEN,
+      counts: editAfterSimOff.live,
+    })
+  })
 })
 
 // --- Failing seeds ----------------------------------------------------------

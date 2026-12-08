@@ -58,6 +58,7 @@ export type {
   FamilyOverrideKey,
   FamilyOverrideMap,
   FamilyOverrideValue,
+  FamilyOverrideValueType,
   FeedbackFamilyOverrides,
   FieldsFamilyOverrides,
   ModeScopedValue,
@@ -66,6 +67,30 @@ export type {
   ShellFamilyOverrides,
   ThemeFamilyOverrides,
 } from "./families"
+
+export type {
+  A11ySimulatorKey,
+  A11ySimulatorsState,
+  ApcaBand,
+  ContrastAutoFixResult,
+  ContrastBackgroundKind,
+  ContrastFixAllResult,
+  ContrastPairCategory,
+  ContrastPairSpec,
+  ContrastResult,
+  ContrastSeverityTier,
+  GuardrailsReport,
+  GuardrailsStatus,
+  GuardrailsSummary,
+  PhysicsFinding,
+  PhysicsLawCategory,
+  PhysicsRuleId,
+  PhysicsRuleSeverity,
+  SrgbTuple,
+  VisualWeightBreakdown,
+  VisualWeightZone,
+  WCAGLevel,
+} from "./guardrails"
 
 export type {
   ThemeColorKey,
@@ -80,7 +105,7 @@ export type {
   PartialThemeStyles,
   ThemePreset,
   ColorFormat,
-  TailwindVersion,
+  CssExportMode,
 } from "./theme"
 
 export type {
@@ -96,6 +121,10 @@ export type {
   PreferencesState,
   PreferencesStore,
   PackageManager,
+  ThemerDialog,
+  ThemerPanel,
+  GuardrailsTab,
+  FamilyFocusRequest,
   ThemerUIStore,
   ThemerLayout,
   ThemerMobileBreakpoint,

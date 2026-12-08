@@ -1,28 +1,128 @@
 @import "@workspace/ui/globals.css";
-/* Nightjar's tokens, generated from lib/brand/nightjar.ts. Imported after the
-   shared shadcn baseline so its :root and .dark values win. */
-@import "./nightjar.css";
+/* Built-in Flagship Preset `Clean` baseline + split-specimen mode scopes,
+   parity-pinned by lib/brand/clean-css.test.ts. */
+@import "./clean.css";
+/* Consuming-side CSS Bridge (Tier B @layer themer-bridge + @property --_ui-*),
+   parity-pinned to packages/themer/src/styles/css-bridge.css. */
+@import "./themer-bridge.css";
 
-/* The shared baseline maps only --font-sans; the Themer also edits the
-   heading, serif and mono stacks, so the Playground's utilities read them. */
+/* Tier A `@theme inline` remappings: fonts, concentric radii, shadows, and
+   derived surfaces so stock Tailwind utilities follow live 3-layer Theme edits. */
 @theme inline {
+  --font-sans: var(--font-sans);
   --font-heading: var(--font-heading);
   --font-serif: var(--font-serif);
   --font-mono: var(--font-mono);
-  --leading-display: 1.02;
-  --leading-heading: 1.08;
+  --leading-display: 1.04;
+  --leading-heading: 1.1;
+
+  --color-surface-tray: var(--surface-tray);
+  --color-surface-well: var(--surface-well);
+  --color-surface-floating: var(--surface-floating);
+  --color-surface-hairline: var(--surface-hairline);
+
+  --radius-sm: var(--_ui-r-sm, calc(var(--radius) * 0.6));
+  --radius-md: var(--_ui-r-md, calc(var(--radius) * 0.8));
+  --radius-lg: var(--_ui-r-lg, var(--radius));
+  --radius-xl: var(--_ui-r-xl, calc(var(--radius) * 1.4));
+  --radius-2xl: var(--_ui-r-2xl, calc(var(--radius) * 1.8));
+  --radius-3xl: var(--_ui-r-3xl, calc(var(--radius) * 2.2));
+  --radius-4xl: var(--_ui-r-4xl, calc(var(--radius) * 2.6));
+  --radius-outer: var(--radius-outer);
+  --radius-inner: var(--radius-inner);
+  --radius-control: var(--radius-control);
+  --radius-textarea: var(--radius-textarea);
+  --radius-segment: var(--radius-segment);
+
+  --shadow-2xs: var(--shadow-2xs, 0 1px rgb(0 0 0 / 0.05));
+  --shadow-xs: var(--shadow-xs, 0 1px 2px 0 rgb(0 0 0 / 0.05));
+  --shadow-sm: var(
+    --shadow-sm,
+    0 1px 3px 0 rgb(0 0 0 / 0.1),
+    0 1px 2px -1px rgb(0 0 0 / 0.1)
+  );
+  --shadow: var(
+    --shadow,
+    0 1px 3px 0 rgb(0 0 0 / 0.1),
+    0 1px 2px -1px rgb(0 0 0 / 0.1)
+  );
+  --shadow-md: var(
+    --shadow-md,
+    0 4px 6px -1px rgb(0 0 0 / 0.1),
+    0 2px 4px -2px rgb(0 0 0 / 0.1)
+  );
+  --shadow-lg: var(
+    --shadow-lg,
+    0 10px 15px -3px rgb(0 0 0 / 0.1),
+    0 4px 6px -4px rgb(0 0 0 / 0.1)
+  );
+  --shadow-xl: var(
+    --shadow-xl,
+    0 20px 25px -5px rgb(0 0 0 / 0.1),
+    0 8px 10px -6px rgb(0 0 0 / 0.1)
+  );
+  --shadow-2xl: var(--shadow-2xl, 0 25px 50px -12px rgb(0 0 0 / 0.25));
+  --shadow-surface: var(--shadow-surface);
+  --shadow-floating: var(--shadow-floating);
+  --inset-shadow-well: var(--inset-shadow-well);
+  --inset-shadow-specular: var(--inset-shadow-specular);
 }
 
-@utility animate-delay-150 {
-  animation-delay: 150ms;
-}
-
-@utility animate-delay-300 {
-  animation-delay: 300ms;
-}
-
-/* The design-system specimens pin a mode on part of the page with
-   `data-mode="light|dark"` (lib/brand/mode-scope.ts), so
-   `dark:` follows the nearest pin, else the page's `.dark`. Same specificity
-   as the shared `&:is(.dark *)`; without a `data-mode` it matches the same. */
+/* Split L/D specimens pin a mode on part of the page with
+   `data-mode="light|dark"` (lib/brand/mode-scope.ts), so `dark:` follows the
+   nearest pin, else the page's `.dark`. */
 @custom-variant dark (&:is(.dark *, [data-mode="dark"] *):not(:where([data-mode="light"] *)));
+
+@layer base {
+  ::selection {
+    background-color: color-mix(in oklab, var(--primary) 20%, transparent);
+    color: var(--foreground);
+  }
+  table,
+  [data-slot="table"],
+  [data-tabular] {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Follow Law 4 yellow-ink `--ui-link-color` on text-primary links, link triggers, and link badges. */
+@layer themer-bridge {
+  @scope (:root) to ([data-ui-isolate]) {
+    a.text-primary,
+    :where([data-slot="badge"][data-variant="link"]).text-primary,
+    :where([data-slot="hover-card-trigger"].underline-offset-4).text-primary {
+      color: var(--ui-link-color, var(--primary));
+    }
+
+    /* Static interactive state strip specimens (Section 03 & Section 04):
+       renders hover, active, and focus-visible states deterministically
+       via Theme tokens without restyling vendored UI components. */
+    [data-static-state-strip] [data-slot="button"][data-static-state="hover"] {
+      background-color: color-mix(in oklab, var(--primary) 82%, transparent);
+    }
+    [data-static-state-strip] [data-slot="button"][data-static-state="active"] {
+      background-color: color-mix(in oklab, var(--primary) 72%, transparent);
+      transform: translateY(1px);
+    }
+    [data-static-state-strip] [data-slot="input"][data-static-state="hover"] {
+      border-color: color-mix(in oklab, var(--foreground) 25%, transparent);
+      background-color: var(--ui-state-hover);
+    }
+    [data-static-state-strip] [data-slot="input"][data-static-state="active"] {
+      border-color: var(--ring);
+      background-color: var(--ui-state-active);
+    }
+    [data-static-state-strip] [data-static-state="focus"] {
+      border-color: var(--ring);
+      outline: var(--focus-ring-width, 2px) solid
+        var(--field-ring-color, var(--ring));
+      outline-offset: var(--focus-ring-offset, 2px);
+    }
+  }
+}
+
+/* Sanctioned Base UI toast stacking fix (shadcn-ui/ui#11741) so toasts never
+   render behind Dialog, Sheet, AlertDialog, or Drawer backdrops (z-50). */
+[data-slot="toast-viewport"] {
+  z-index: 100;
+}

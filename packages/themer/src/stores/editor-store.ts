@@ -680,6 +680,35 @@ export const useEditorStore = create<EditorStore>()(
         },
 
         applyHarmonizePatch: (patch: HarmonizePatch) => {
+          const hasStyles = Boolean(
+            patch.styles &&
+            ((patch.styles.light &&
+              Object.keys(patch.styles.light).length > 0) ||
+              (patch.styles.dark && Object.keys(patch.styles.dark).length > 0))
+          )
+          const hasAxes = Boolean(
+            patch.axes && Object.keys(patch.axes).length > 0
+          )
+          const hasOverrides = Boolean(
+            patch.overrides && Object.keys(patch.overrides).length > 0
+          )
+          const hasClearOverrides = Boolean(
+            patch.clearOverrides && patch.clearOverrides.length > 0
+          )
+          const hasFamilyOverrides = Boolean(
+            patch.familyOverrides &&
+            Object.keys(patch.familyOverrides).length > 0
+          )
+          if (
+            !hasStyles &&
+            !hasAxes &&
+            !hasOverrides &&
+            !hasClearOverrides &&
+            !hasFamilyOverrides
+          ) {
+            return
+          }
+
           const currentThemeState = get().themeState
           const nextAxes: ThemeDesignAxes = patch.axes
             ? { ...currentThemeState.axes, ...patch.axes }
@@ -744,6 +773,7 @@ export const useEditorStore = create<EditorStore>()(
             axes: nextAxes,
             overrides: nextOverrides,
             familyOverrides: nextFamilyOverrides,
+            ...(hasStyles ? { hslAdjustments: defaultHSLAdjustments } : {}),
           }
 
           set({
@@ -774,11 +804,51 @@ export const useEditorStore = create<EditorStore>()(
             if (value !== undefined) sharedFromLight[key] = value
           }
 
-          const nextOverrides = defaultResolved
-            ? { ...defaultResolved.overrides }
+          const baseAxes = defaultResolved
+            ? defaultResolved.axes
+            : currentThemeState.axes
+          const nextAxes = imported.axes
+            ? { ...baseAxes, ...imported.axes }
+            : { ...baseAxes }
+
+          const baseOverrides = defaultResolved
+            ? defaultResolved.overrides
             : currentThemeState.overrides
+          const nextOverrides = imported.overrides
+            ? { ...baseOverrides, ...imported.overrides }
+            : { ...baseOverrides }
+
+          const baseFamilies = defaultResolved
+            ? copyFamilyOverrides(defaultResolved.familyOverrides)
+            : copyFamilyOverrides(currentThemeState.familyOverrides)
+          const nextFamilyOverrides: ThemeFamilyOverrides = { ...baseFamilies }
+          if (imported.familyOverrides) {
+            for (const [family, values] of Object.entries(
+              imported.familyOverrides
+            )) {
+              if (!values) continue
+              const existing = (
+                nextFamilyOverrides as Record<string, Record<string, unknown>>
+              )[family]
+              ;(nextFamilyOverrides as Record<string, Record<string, unknown>>)[
+                family
+              ] = {
+                ...existing,
+                ...copyFamilyOverrides({ [family]: values })[
+                  family as ComponentFamilyId
+                ],
+              }
+            }
+          }
+
+          const nextPreset =
+            imported.preset && hasPreset(imported.preset)
+              ? imported.preset
+              : currentThemeState.preset
+
           const newThemeState: ThemeEditorState = {
             ...currentThemeState,
+            preset: nextPreset,
             styles: withSyncedSidebarIfActive(
               copyStyles({
                 light: { ...base.light, ...importedLight },
@@ -786,14 +856,12 @@ export const useEditorStore = create<EditorStore>()(
               }),
               nextOverrides
             ),
-            axes: defaultResolved
-              ? { ...defaultResolved.axes }
-              : currentThemeState.axes,
+            axes: nextAxes,
             overrides: nextOverrides,
-            familyOverrides: defaultResolved
-              ? copyFamilyOverrides(defaultResolved.familyOverrides)
-              : currentThemeState.familyOverrides,
-            hslAdjustments: defaultHSLAdjustments,
+            familyOverrides: nextFamilyOverrides,
+            hslAdjustments: imported.hslAdjustments
+              ? { ...imported.hslAdjustments }
+              : defaultHSLAdjustments,
           }
 
           set({

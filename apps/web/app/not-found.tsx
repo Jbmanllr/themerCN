@@ -1,37 +1,49 @@
 import Link from "next/link"
+import { ArrowLeftIcon, CompassIcon } from "lucide-react"
 
-import { Illustration } from "@/components/illustrations/illustration"
-import { SiteLayout } from "@/components/site/site-layout"
+import { Badge } from "@workspace/ui/components/badge"
 import { buttonVariants } from "@workspace/ui/components/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+} from "@workspace/ui/components/card"
 import { cn } from "@workspace/ui/lib/utils"
 
 export const metadata = { title: "Page not found" }
 
 export default function NotFound() {
   return (
-    <SiteLayout>
-      <section className="mx-auto flex max-w-xl flex-col items-center gap-6 px-4 py-20 text-center">
-        <Illustration seed="moon" className="size-40" />
-        <p className="font-mono text-sm text-muted-foreground">404</p>
-        <h1 className="font-heading text-4xl text-balance">
-          This page flew off into the night.
-        </h1>
-        <p className="text-muted-foreground">
-          Nightjars are hard to spot after dark, and so is this page. Check the
-          address, or start again from the shop.
-        </p>
-        <div className="flex flex-wrap justify-center gap-3">
+    <main
+      id="main"
+      className="flex min-h-svh items-center justify-center bg-background px-4 py-16 text-foreground"
+    >
+      <Card className="w-full max-w-md text-center">
+        <CardHeader className="items-center">
+          <Badge variant="secondary">HTTP 404</Badge>
+          <h1 className="mt-2 font-heading text-3xl font-medium text-balance">
+            Surface not found
+          </h1>
+          <CardDescription>
+            This Playground route does not exist. All 62 components, 8 Container
+            Framings, and 3 Local Primitives live together on the Curated
+            Canvas.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex justify-center">
+          <div className="flex size-14 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+            <CompassIcon className="size-6" aria-hidden="true" />
+          </div>
+        </CardContent>
+        <CardFooter className="justify-center">
           <Link href="/" className={cn(buttonVariants())}>
-            Go home
+            <ArrowLeftIcon data-icon="inline-start" />
+            Back to Playground
           </Link>
-          <Link
-            href="/shop"
-            className={cn(buttonVariants({ variant: "outline" }))}
-          >
-            Browse the shop
-          </Link>
-        </div>
-      </section>
-    </SiteLayout>
+        </CardFooter>
+      </Card>
+    </main>
   )
 }

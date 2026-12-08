@@ -5,6 +5,13 @@ import { hydrated } from "./page"
 // The Themer UI's helpers, shared by the Themer specs. Hydration and colours
 // live in page.ts.
 
+const TOOLBAR_PANEL_IDS: Readonly<Record<string, string>> = {
+  Colors: "colors",
+  Framing: "framing",
+  "Finish & Depth": "finish",
+  "Type & Motion": "type",
+}
+
 export const themerTrigger = (page: Page) =>
   page.getByRole("button", { name: "Open Themer" })
 
@@ -35,7 +42,8 @@ export async function openToolbar(page: Page) {
 
 export async function selectToolbarPanel(page: Page, label: string) {
   await themerToolbar(page).getByRole("button", { name: label }).click()
-  const popup = toolbarPanel(page, label.toLowerCase())
+  const panelId = TOOLBAR_PANEL_IDS[label] ?? label.toLowerCase()
+  const popup = toolbarPanel(page, panelId)
   await expect(popup).toBeVisible()
   return popup
 }
@@ -45,13 +53,14 @@ export async function openToolbarPanel(page: Page, label: string) {
   return selectToolbarPanel(page, label)
 }
 
-/** Waits until every finite CSS/Web animation on the page has finished. */
+/** Waits until every finite time-based CSS/Web animation on the page has finished. */
 export async function waitForAnimations(page: Page) {
   await page.waitForFunction(() =>
     document
       .getAnimations()
       .every(
         (animation) =>
+          animation.timeline !== document.timeline ||
           animation.playState !== "running" ||
           animation.effect?.getTiming().iterations === Infinity
       )

@@ -405,6 +405,41 @@ describe("importThemeStyles", () => {
     )
     expect(styles.light.primary).toBe("#111111")
   })
+
+  it("applies imported Layer 2 axes, Layer 3 overrides, Family Overrides, and preset atomically in one undo entry", () => {
+    store.getState().importThemeStyles(
+      {
+        light: { primary: "#2244ff", "shadow-opacity": "0.08" },
+        dark: { primary: "#88aaff", "shadow-opacity": "0.35" },
+        axes: { framing: "detached", finish: "glazed" },
+        overrides: { borderWidth: "2px", framePad: "10px" },
+        familyOverrides: {
+          cards: { radius: "18px", framing: "sleeve" },
+          buttons: { fontWeight: "700" },
+        },
+        preset: "luminous",
+      },
+      { replace: true }
+    )
+    const state = store.getState()
+    expect(state.themeState.preset).toBe("luminous")
+    expect(state.themeState.axes.framing).toBe("detached")
+    expect(state.themeState.axes.finish).toBe("glazed")
+    expect(state.themeState.overrides.borderWidth).toBe("2px")
+    expect(state.themeState.familyOverrides.cards).toEqual({
+      radius: "18px",
+      framing: "sleeve",
+    })
+    expect(state.themeState.familyOverrides.buttons?.fontWeight).toBe("700")
+    expect(state.themeState.styles.light["shadow-opacity"]).toBe("0.08")
+    expect(state.themeState.styles.dark["shadow-opacity"]).toBe("0.35")
+    expect(state.history).toHaveLength(1)
+
+    // Single undo reverts all 3 layers atomically.
+    store.getState().undo()
+    expect(store.getState().themeState.axes.framing).toBe("unified")
+    expect(store.getState().themeState.familyOverrides).toEqual({})
+  })
 })
 
 describe("adoptDefaultPreset", () => {
@@ -982,5 +1017,30 @@ describe("3-layer Design Axes, Layer 3 overrides, Family Overrides & Harmonize (
     store.getState().undo()
     expect(store.getState().themeState.axes.finish).toBe("glazed")
     expect(store.getState().themeState.familyOverrides).toEqual({})
+  })
+
+  it("applyHarmonizePatch is a no-op on empty patches and resets non-neutral hslAdjustments when patching styles", () => {
+    store.getState().setHslAdjustments({
+      hueShift: 20,
+      saturationScale: 1.1,
+      lightnessScale: 0.95,
+    })
+    const beforeHistory = store.getState().history.length
+    const beforeState = store.getState().themeState
+
+    store.getState().applyHarmonizePatch({})
+    expect(store.getState().history).toHaveLength(beforeHistory)
+    expect(store.getState().themeState).toBe(beforeState)
+
+    store.getState().applyHarmonizePatch({
+      styles: { light: { primary: "oklch(0.35 0.12 240)" } },
+    })
+    expect(store.getState().history).toHaveLength(beforeHistory + 1)
+    expect(store.getState().themeState.hslAdjustments).toEqual({
+      hueShift: 0,
+      saturationScale: 1,
+      lightnessScale: 1,
+    })
+    expect(store.getState().themeCheckpoint).toBe(store.getState().themeState)
   })
 })

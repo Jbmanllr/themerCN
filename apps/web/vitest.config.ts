@@ -1,7 +1,13 @@
+import { fileURLToPath } from "node:url"
 import { defineConfig } from "vitest/config"
 
 // Unit tests only; the Playwright specs in e2e/ run through `pnpm e2e`.
 export default defineConfig({
+  resolve: {
+    alias: {
+      "@": fileURLToPath(new URL(".", import.meta.url)),
+    },
+  },
   // Next's tsconfig preserves JSX for Next's own compiler; Vite must compile
   // it, or the .tsx files no test loads can't be read for coverage.
   oxc: { jsx: { runtime: "automatic" } },

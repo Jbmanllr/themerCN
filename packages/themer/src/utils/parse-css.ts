@@ -1,29 +1,68 @@
 // Adapted from tweakcn (Apache-2.0, github.com/jnsahaj/tweakcn @ a3b47b37); modified for themercn.
 //
-// Reads a pasted stylesheet (a shadcn/tweakcn `index.css`, a Tailwind v3 or v4
-// theme, a host's generated token CSS) into the editor's per-mode style props. Pure: no
-// DOM, no I/O, so it runs in tests and on the server alike.
+// Universal 3-stage Theme importer (`parseThemeCss` + `parseImportInput`):
+// reads pasted Tailwind v4/v3 stylesheets, Base62 Share Codes (`a...`), and
+// custom shadcn `registry-item.json` documents into the editor's 3-layer state
+// (Layer 1 per-mode tokens, Layer 2 Design Axes, Layer 3 Expert Overrides, and
+// all 10 Component Families).
 //
-// Why a scanner and not tweakcn's regexes (parse-css-input.ts): `/:root\s*\{([^}]+)\}/`
-// stops at the first `}` (a brace in a comment or string truncates the block),
-// reads only the first `:root`/`.dark` block, ignores @layer/@media/@theme, and
-// would accept `.theme-inverse` values as if they were the root theme. Here
-// comments and strings are skipped structurally, braces are balanced, at-rules
-// are walked, and only exact root selectors count.
-//
-// Host extra colours (ThemerConfig.extraColors) are imported when the caller
-// passes their keys (`extraColorKeys`); the parser reads no registry.
-//
-// Contract: bad input is reported in `warnings` and `ignored`, never thrown
-// (parse-css.test.ts pins it). Colours culori reads are kept verbatim; lengths
-// are normalised (radius and spacing to rem, letter spacing to em, shadow
-// lengths to px). Non-colour keys set only for light are mirrored into dark;
-// colours never are.
+// Contract:
+// - Pure (no DOM, no I/O); bad input is reported in `warnings` and `ignored`,
+//   never thrown.
+// - Stage 1 decodes optional `/* themercn-code: ... */` comment before comment
+//   stripping; Stage 2 recovers root `data-ui-*` attributes (from `:root[data-ui-*]`,
+//   `html[data-ui-*]`, or pasted `<html ...>` snippets, ignoring local overrides
+//   inside `@layer components`/`@layer themer-bridge`/`@scope`); Stage 3 parses
+//   `:root`/`.dark`/`@theme` declarations where explicit CSS always overrides
+//   Stage 1 metadata.
+// - Silently skips CSS Bridge (`@layer components`, `@layer themer-bridge`,
+//   `@layer utilities`, `@scope`, `@property`) and A11y/input `@media` blocks
+//   so exported `globals.css` (Full & Minimal Diff) round-trips with 0 warnings
+//   and 0 ignored tokens, while keeping warnings on alternate theme classes
+//   (`.theme-inverse`, `.theme-x`) and invalid base colour expressions (`color-mix`).
+// - Retains Tailwind v3 bare HSL (`H S% L%`) parsing for legacy CSS migration.
 //
 // See: packages/themer/ARCHITECTURE.md ("Export and import").
+
 import * as culori from "culori"
+import { TRACKING_OFFSETS } from "../config/constants"
 import { deriveDarkShadowOpacity } from "../config/defaults"
-import type { PartialThemeStyleProps } from "../types"
+import type {
+  ComponentFamilyId,
+  HSLAdjustments,
+  ModeScopedValue,
+  PartialThemeStyleProps,
+  ThemeDesignAxes,
+  ThemeExpertOverrides,
+  ThemeFamilyOverrides,
+} from "../types"
+import {
+  BORDER_STYLES,
+  CONTAINER_FRAMINGS,
+  CONTRAST_LEVELS,
+  CONTROL_BEVELS,
+  CONTROL_SHAPES,
+  CORNER_SHAPES,
+  DEFAULT_DESIGN_AXES,
+  DENSITIES,
+  FIELD_FILLS,
+  FINISHES,
+  FOCUS_RINGS,
+  HEADING_WEIGHTS,
+  ICON_STROKES,
+  MATERIALS,
+  MOTIONS,
+  OPTICAL_TRACKINGS,
+  REGION_POLARITIES,
+  STATE_RESPONSES,
+  SURFACE_CONTOURS,
+  TYPE_SCALES,
+} from "../types/design-axes"
+import {
+  COMPONENT_FAMILY_IDS,
+  FAMILY_OVERRIDE_SCHEMA,
+  type FamilyOverrideDescriptor,
+} from "../types/families"
 import {
   COLOR_STYLE_KEYS,
   COMMON_STYLE_KEYS,
@@ -31,14 +70,23 @@ import {
   THEME_STYLE_KEYS,
   type ThemeShadowKey,
 } from "../types/theme"
-import { convertLength, formatCssNumber } from "./length"
-import { SHADOW_CSS_ALIASES } from "./shadows"
-import { RADIUS_SCALE } from "./theme-generator"
+import {
+  KNOWN_DERIVED_GLOBAL_PROPERTIES,
+  resolveFinishDefaults,
+} from "./derive-surface"
+import { convertLength, formatCssNumber, parseLength } from "./length"
+import { SHADOW_CSS_ALIASES, SHADOW_SCALE_KEYS } from "./shadows"
+import { decodeShareCode, isShareCode } from "./share-code"
+import {
+  EXTENDED_RADIUS_TOKENS,
+  EXTENDED_SURFACE_COLOR_KEYS,
+  RADIUS_SCALE,
+} from "./theme-generator"
 
-interface ParseThemeCssOptions {
+export interface ParseThemeCssOptions {
   /**
    * Host extra colour keys (without `--`) to import as colours, like the
-   * built-in ones; `--color-<key>` in @theme maps to them too.
+   * built-in ones; `--color-<key>` in `@theme` maps to them too.
    */
   extraColorKeys?: readonly string[]
 }
@@ -46,6 +94,20 @@ interface ParseThemeCssOptions {
 export interface ParsedThemeCss {
   light: PartialThemeStyleProps
   dark: PartialThemeStyleProps
+  /** Recovered Layer 2 Design Axes (from metadata comment, root `[data-ui-*]`, or HTML snippet). */
+  axes: Partial<ThemeDesignAxes>
+  /** Recovered Layer 3 continuous/detached Expert Overrides. */
+  layer3Overrides: Partial<ThemeExpertOverrides>
+  /** Recovered sparse Component Family overrides (`--card-*`, `--button-*`, etc.). */
+  familyOverrides: ThemeFamilyOverrides
+  /** Detected source format when invoked via `parseImportInput`. */
+  source?: "css" | "share-code" | "registry-json"
+  /** Optional Preset id recovered from a Share Code or `themercn-code` comment. */
+  preset?: string
+  /** Optional non-neutral HSL adjustments recovered from a Share Code. */
+  hslAdjustments?: HSLAdjustments
+  /** Share code fidelity when imported via Share Code. */
+  shareCodeFidelity?: "exact" | "extended"
   /** Custom properties the editor has no control for (deduplicated, `--name`). */
   ignored: string[]
   /** Problems worth showing the user: unreadable values, skipped selectors... */
@@ -63,19 +125,56 @@ const SHADOW_LENGTH_KEYS = new Set<string>([
   "shadow-offset-y",
 ] satisfies ThemeShadowKey[])
 const EDITOR_KEYS = new Set<string>(THEME_STYLE_KEYS)
-// tweakcn / shadcn themes write the shadow knobs as --shadow-x, --shadow-y...
+
 const SHADOW_ALIASES: Record<string, string> = {
   ...Object.fromEntries(SHADOW_CSS_ALIASES),
   "offset-x": "shadow-offset-x",
   "offset-y": "shadow-offset-y",
 }
-// Tailwind's derived radius scale (`--radius-lg: calc(var(--radius) + ...)`) is
-// computed from `--radius`; listing them as "ignored" is only noise.
-const DERIVED_RADIUS_NAMES = new Set<string>(
-  ["xs", ...RADIUS_SCALE.map(([size]) => size)].map(
+
+const DERIVED_RADIUS_NAMES = new Set<string>([
+  ...["xs", ...RADIUS_SCALE.map(([size]) => size)].map(
     (size) => `--radius-${size}`
-  )
-)
+  ),
+  ...EXTENDED_RADIUS_TOKENS.map((token) => `--radius-${token}`),
+])
+
+const KNOWN_DERIVED_TOKEN_SET = new Set<string>([
+  ...KNOWN_DERIVED_GLOBAL_PROPERTIES,
+  ...DERIVED_RADIUS_NAMES,
+  ...SHADOW_SCALE_KEYS.map((key) => `--${key}`),
+  ...EXTENDED_SURFACE_COLOR_KEYS.map((key) => `--color-${key}`),
+  ...TRACKING_OFFSETS.flatMap(([name, offset]) =>
+    offset ? [`--tracking-${name}`] : []
+  ),
+])
+
+interface FamilyVarTarget {
+  readonly family: ComponentFamilyId
+  readonly prop: string
+  readonly modeScoped: boolean
+  readonly isColor: boolean
+}
+
+const CSS_VAR_TO_FAMILY = (() => {
+  const map = new Map<string, FamilyVarTarget>()
+  for (const family of COMPONENT_FAMILY_IDS) {
+    const schema = FAMILY_OVERRIDE_SCHEMA[family] as Record<
+      string,
+      FamilyOverrideDescriptor | undefined
+    >
+    for (const [prop, descriptor] of Object.entries(schema)) {
+      if (!descriptor || descriptor.kind !== "var") continue
+      map.set(descriptor.cssVar, {
+        family,
+        prop,
+        modeScoped: descriptor.modeScoped,
+        isColor: descriptor.valueType === "color",
+      })
+    }
+  }
+  return map
+})()
 
 interface KeySets {
   colors: ReadonlySet<string>
@@ -107,6 +206,99 @@ function toEditorKey(name: string, keys: KeySets): string | null {
   return null
 }
 
+function isOneOf<const T extends readonly string[]>(
+  allowed: T,
+  value: string
+): value is T[number] {
+  return (allowed as readonly string[]).includes(value)
+}
+
+function applyRootDataUiAttribute(
+  attr: string,
+  value: string,
+  axes: Partial<ThemeDesignAxes>,
+  layer3Overrides: Partial<ThemeExpertOverrides>,
+  familyOverrides: ThemeFamilyOverrides
+): void {
+  const key = attr.toLowerCase()
+  const val = value.trim()
+  if (!val) return
+
+  switch (key) {
+    case "data-ui-framing":
+      if (isOneOf(CONTAINER_FRAMINGS, val)) axes.framing = val
+      break
+    case "data-ui-finish":
+      if (isOneOf(FINISHES, val)) axes.finish = val
+      break
+    case "data-ui-field-fill":
+      if (isOneOf(FIELD_FILLS, val)) axes.fieldFill = val
+      break
+    case "data-ui-control-shape":
+      if (isOneOf(CONTROL_SHAPES, val)) axes.controlShape = val
+      break
+    case "data-ui-density":
+      if (isOneOf(DENSITIES, val)) axes.density = val
+      break
+    case "data-ui-contrast":
+      if (isOneOf(CONTRAST_LEVELS, val)) axes.contrastLevel = val
+      break
+    case "data-ui-tracking":
+      if (isOneOf(OPTICAL_TRACKINGS, val)) axes.opticalTracking = val
+      break
+    case "data-ui-motion":
+      if (isOneOf(MOTIONS, val)) axes.motion = val
+      break
+    case "data-ui-corner-shape":
+      if (isOneOf(CORNER_SHAPES, val)) layer3Overrides.cornerShape = val
+      break
+    case "data-ui-border-style":
+      if (isOneOf(BORDER_STYLES, val)) layer3Overrides.borderStyle = val
+      break
+    case "data-ui-material":
+      if (isOneOf(MATERIALS, val)) layer3Overrides.material = val
+      break
+    case "data-ui-contour":
+      if (isOneOf(SURFACE_CONTOURS, val)) layer3Overrides.surfaceContour = val
+      break
+    case "data-ui-bevel":
+      if (isOneOf(CONTROL_BEVELS, val)) layer3Overrides.controlBevel = val
+      break
+    case "data-ui-state-response":
+      if (isOneOf(STATE_RESPONSES, val)) layer3Overrides.stateResponse = val
+      break
+    case "data-ui-focus":
+      if (isOneOf(FOCUS_RINGS, val)) layer3Overrides.focusRing = val
+      break
+    case "data-ui-type-scale":
+      if (isOneOf(TYPE_SCALES, val)) layer3Overrides.typeScale = val
+      break
+    case "data-ui-region-polarity":
+      if (isOneOf(REGION_POLARITIES, val)) layer3Overrides.regionPolarity = val
+      break
+    case "data-ui-card-framing":
+      if (isOneOf(CONTAINER_FRAMINGS, val)) {
+        familyOverrides.cards = { ...familyOverrides.cards, framing: val }
+      }
+      break
+    case "data-ui-button-bevel":
+      if (isOneOf(CONTROL_BEVELS, val)) {
+        familyOverrides.buttons = { ...familyOverrides.buttons, bevel: val }
+      }
+      break
+    case "data-ui-overlay-material":
+      if (isOneOf(MATERIALS, val)) {
+        familyOverrides.overlays = {
+          ...familyOverrides.overlays,
+          material: val,
+        }
+      }
+      break
+    default:
+      break
+  }
+}
+
 type Item =
   | { kind: "statement"; text: string }
   | { kind: "block"; prelude: string; body: string }
@@ -118,8 +310,7 @@ function skipString(text: string, start: number): number {
     const c = text[i]
     if (c === "\\") i += 2
     else if (c === quote) return i + 1
-    else if (c === "\n")
-      return i // unterminated: CSS ends strings at a newline
+    else if (c === "\n") return i
     else i++
   }
   return text.length
@@ -166,12 +357,6 @@ function findClosingBrace(text: string, open: number): number {
   return -1
 }
 
-/**
- * Splits one nesting level into `;` statements and `{}` blocks. Semicolons
- * inside strings or parentheses (`url(data:...;base64)`) do not end a
- * statement; the same scan serves stylesheets, at-rule bodies and declaration
- * lists.
- */
 function scan(text: string, warnings: string[]): Item[] {
   const items: Item[] = []
   let start = 0
@@ -257,17 +442,36 @@ const LIGHT_ROOT =
   /^(?:(?::root|html|:host)(?:\.light|\[data-theme="?light"?\])?|\.light|\[data-theme="?light"?\])$/
 const DARK_ROOT =
   /^(?:(?::root|html|:host)?(?:\.dark|\[data-theme="?dark"?\]))$/
+const DATA_UI_QUALIFIER_RE = /\[(data-ui-[a-z-]+)="([^"]+)"\]/g
 
-function classifySelector(selector: string): Mode | null {
+function classifySelectorAndExtractRootAttrs(selector: string): {
+  mode: Mode | null
+  rootAttrs: [string, string][]
+} {
   const normalized = normalizeSelector(selector)
-  if (DARK_ROOT.test(normalized)) return "dark"
-  if (LIGHT_ROOT.test(normalized)) return "light"
-  return null
+  const rootAttrs: [string, string][] = []
+  const stripped = normalized.replace(
+    DATA_UI_QUALIFIER_RE,
+    (_, attr: string, val: string) => {
+      rootAttrs.push([attr, val])
+      return ""
+    }
+  )
+  if (DARK_ROOT.test(stripped)) return { mode: "dark", rootAttrs }
+  if (LIGHT_ROOT.test(stripped)) return { mode: "light", rootAttrs }
+  return { mode: null, rootAttrs: [] }
+}
+
+const SILENT_NON_ROOT_SELECTOR_RE =
+  /^(?:\*|body|table|::selection|:focus-visible|:where\(|\[data-slot=|\[data-tabular\]|\[data-depth=|\[data-grid|\[data-ui-)/
+
+function isSilentNonRootSelector(normalized: string): boolean {
+  return SILENT_NON_ROOT_SELECTOR_RE.test(normalized)
 }
 
 interface Declaration {
   mode: Mode
-  /** Declared inside @theme: names are Tailwind theme variables. */
+  /** Declared inside `@theme`: names are Tailwind theme variables. */
   theme: boolean
   name: string
   value: string
@@ -282,6 +486,7 @@ const SKIPPED_AT_RULES = new Set([
   "keyframes",
   "font-face",
   "property",
+  "scope",
   "utility",
   "custom-variant",
   "variant",
@@ -294,6 +499,12 @@ const SKIPPED_AT_RULES = new Set([
   "counter-style",
   "font-feature-values",
 ])
+
+const SKIPPED_LAYERS = new Set(["components", "themer-bridge", "utilities"])
+
+const A11Y_OR_INPUT_MEDIA_RE =
+  /prefers-reduced-motion|prefers-reduced-transparency|prefers-contrast|forced-colors|\bhover\s*:|\bpointer\s*:/i
+
 const MAX_SKIPPED_SELECTORS = 6
 
 function parseDeclaration(
@@ -314,20 +525,23 @@ function walk(
   items: Item[],
   context: WalkContext,
   out: Declaration[],
+  rootAttrMatches: [string, string][],
   warnings: string[],
   skippedSelectors: Set<string>
 ): void {
   for (const item of items) {
-    if (item.kind === "statement") continue // @import, @layer a, b; stray text
+    if (item.kind === "statement") continue
     const prelude = item.prelude
     if (prelude.startsWith("@")) {
       const match = /^@([\w-]+)\s*(.*)$/s.exec(prelude)
       const name = match?.[1]?.toLowerCase() ?? ""
-      const params = match?.[2] ?? ""
+      const params = match?.[2]?.trim() ?? ""
       if (SKIPPED_AT_RULES.has(name)) continue
+      if (name === "layer" && SKIPPED_LAYERS.has(params.toLowerCase())) continue
+      if (name === "media" && A11Y_OR_INPUT_MEDIA_RE.test(params)) continue
+
       const body = scan(item.body, warnings)
       if (name === "theme") {
-        // `@theme`, `@theme inline`, `@theme static` all declare theme variables.
         for (const inner of body) {
           if (inner.kind !== "statement") continue
           const decl = parseDeclaration(inner.text)
@@ -336,28 +550,41 @@ function walk(
           }
         }
       } else if (name === "layer" || name === "supports") {
-        walk(body, context, out, warnings, skippedSelectors)
+        walk(body, context, out, rootAttrMatches, warnings, skippedSelectors)
       } else if (name === "media") {
         let mode = context.mode
         if (/prefers-color-scheme\s*:\s*dark/i.test(params)) mode = "dark"
         else if (/prefers-color-scheme\s*:\s*light/i.test(params))
           mode = "light"
-        walk(body, { ...context, mode }, out, warnings, skippedSelectors)
+        walk(
+          body,
+          { ...context, mode },
+          out,
+          rootAttrMatches,
+          warnings,
+          skippedSelectors
+        )
       }
       continue
     }
 
-    // Style rule: only exact root selectors carry the theme.
     const selectors = splitTopLevel(prelude)
     const modes = new Set<Mode>()
     for (const selector of selectors) {
-      const mode = classifySelector(selector)
-      if (mode) modes.add(context.mode ?? mode)
-      else skippedSelectors.add(normalizeSelector(selector))
+      const { mode, rootAttrs } = classifySelectorAndExtractRootAttrs(selector)
+      if (mode) {
+        modes.add(context.mode ?? mode)
+        for (const pair of rootAttrs) rootAttrMatches.push(pair)
+      } else {
+        const normalized = normalizeSelector(selector)
+        if (!isSilentNonRootSelector(normalized)) {
+          skippedSelectors.add(normalized)
+        }
+      }
     }
     if (modes.size === 0) continue
     for (const inner of scan(item.body, warnings)) {
-      if (inner.kind !== "statement") continue // nested rules are not theme roots
+      if (inner.kind !== "statement") continue
       const decl = parseDeclaration(inner.text)
       if (!decl) continue
       for (const mode of modes) {
@@ -430,7 +657,7 @@ function formatLengthInUnit(
 const BARE_HSL =
   /^(-?[\d.]+)(?:deg)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%(?:\s*\/\s*([\d.]+%?))?$/
 
-/** Colour kept verbatim when culori reads it; Tailwind v3 `H S% L%` gets hsl(). */
+/** Colour kept verbatim when culori reads it; Tailwind v3 `H S% L%` gets `hsl()`. */
 function normalizeColor(value: string): string | null {
   const trimmed = value.trim()
   if (culori.parse(trimmed)) return trimmed
@@ -474,13 +701,163 @@ function isIdentity(name: string, value: string): boolean {
   return base(name) === base(m[1]!)
 }
 
+const SHARE_CODE_COMMENT_RE = /\/\*\s*themercn-code:\s*([A-Za-z0-9._-]+)\s*\*\//
+const HTML_TAG_RE = /<html\b([^>]*)>|<\/html>/gi
+const HTML_DATA_UI_ATTR_RE = /(data-ui-[a-z-]+)\s*=\s*["']([^"']+)["']/gi
+
+function extractHtmlSnippetAttrs(css: string): {
+  cleanedCss: string
+  attrs: [string, string][]
+} {
+  const attrs: [string, string][] = []
+  const cleanedCss = css.replace(HTML_TAG_RE, (_full, body?: string) => {
+    if (body) {
+      let match: RegExpExecArray | null
+      HTML_DATA_UI_ATTR_RE.lastIndex = 0
+      while ((match = HTML_DATA_UI_ATTR_RE.exec(body)) !== null) {
+        attrs.push([match[1]!, match[2]!])
+      }
+    }
+    return " "
+  })
+  return { cleanedCss, attrs }
+}
+
+function recordFamilyOverrideValue(
+  familyOverrides: ThemeFamilyOverrides,
+  target: FamilyVarTarget,
+  mode: Mode,
+  value: string
+): void {
+  const existingFamily = (familyOverrides[target.family] ?? {}) as Record<
+    string,
+    unknown
+  >
+  const normalized = target.isColor ? (normalizeColor(value) ?? value) : value
+  let nextValue: ModeScopedValue = normalized
+
+  if (target.modeScoped) {
+    const prev = existingFamily[target.prop] as ModeScopedValue | undefined
+    if (mode === "light") {
+      if (prev && typeof prev === "object" && prev.dark !== undefined) {
+        nextValue =
+          prev.dark === normalized
+            ? normalized
+            : { light: normalized, dark: prev.dark }
+      } else {
+        nextValue = normalized
+      }
+    } else {
+      const prevLight =
+        typeof prev === "string"
+          ? prev
+          : prev && typeof prev === "object"
+            ? prev.light
+            : undefined
+      if (prevLight !== undefined && prevLight !== normalized) {
+        nextValue = { light: prevLight, dark: normalized }
+      } else if (prevLight === undefined) {
+        nextValue = { dark: normalized }
+      } else {
+        nextValue = prevLight
+      }
+    }
+  }
+
+  ;(familyOverrides as Record<string, Record<string, unknown>>)[target.family] =
+    {
+      ...existingFamily,
+      [target.prop]: nextValue,
+    }
+}
+
+function recoverLayer3FromDerivedDecls(
+  lightMap: ReadonlyMap<string, string>,
+  axes: Partial<ThemeDesignAxes>,
+  layer3Overrides: Partial<ThemeExpertOverrides>
+): void {
+  const effectiveAxes: ThemeDesignAxes = { ...DEFAULT_DESIGN_AXES, ...axes }
+  const defaults = resolveFinishDefaults(effectiveAxes)
+
+  const framePadRaw = lightMap.get("--frame-pad")
+  if (framePadRaw) {
+    const px = formatLengthInUnit(framePadRaw, "px")
+    if (px && px !== defaults.framePad) {
+      layer3Overrides.framePad = px
+    }
+  }
+
+  const borderWidthRaw = lightMap.get("--border-width")
+  if (borderWidthRaw) {
+    const normalized = formatLengthInUnit(borderWidthRaw, "px")
+    if (normalized && normalized !== defaults.borderWidth) {
+      layer3Overrides.borderWidth = normalized
+    }
+  }
+
+  const headingWeightRaw = lightMap.get("--font-weight-heading")?.trim()
+  if (
+    headingWeightRaw &&
+    isOneOf(HEADING_WEIGHTS, headingWeightRaw) &&
+    headingWeightRaw !== defaults.headingWeight
+  ) {
+    layer3Overrides.headingWeight = headingWeightRaw
+  }
+
+  const iconStrokeRaw = lightMap.get("--icon-stroke-width")?.trim()
+  if (
+    iconStrokeRaw &&
+    isOneOf(ICON_STROKES, iconStrokeRaw) &&
+    iconStrokeRaw !== defaults.iconStroke
+  ) {
+    layer3Overrides.iconStroke = iconStrokeRaw
+  }
+
+  const blurRaw = lightMap.get("--material-blur")?.trim()
+  if (blurRaw) {
+    const blurPx = convertLength(blurRaw, "px")
+    const effectiveMaterial = layer3Overrides.material ?? defaults.material
+    const defaultBlurPx =
+      effectiveMaterial === "liquid-glass"
+        ? 20
+        : effectiveMaterial === "frosted"
+          ? 12
+          : 0
+    if (blurPx !== null && Math.abs(blurPx - defaultBlurPx) > 1e-3) {
+      layer3Overrides.glassBlurPx = blurPx
+    }
+  }
+
+  const segGapRaw = lightMap.get("--segment-gap")?.trim()
+  if (segGapRaw) {
+    const segPx = convertLength(segGapRaw, "px")
+    const effectiveBorderPx = parseLength(
+      layer3Overrides.borderWidth ?? defaults.borderWidth,
+      "px",
+      1
+    )
+    const defaultSegPx = Math.max(3, 2 * effectiveBorderPx + 1)
+    if (segPx !== null && Math.abs(segPx - defaultSegPx) > 1e-3) {
+      layer3Overrides.segmentedGapPx = segPx
+    }
+  }
+
+  const contourRaw = lightMap.get("--ui-contour-strength")?.trim()
+  if (contourRaw) {
+    const m = /^([\d.]+)%$/.exec(contourRaw)
+    if (m) layer3Overrides.contourStrengthPct = Number.parseFloat(m[1]!)
+  }
+
+  const bevelRaw = lightMap.get("--ui-bevel-depth")?.trim()
+  if (bevelRaw) {
+    const m = /^([\d.]+)%$/.exec(bevelRaw)
+    if (m) layer3Overrides.bevelDepthPct = Number.parseFloat(m[1]!)
+  }
+}
+
 /**
- * The editor's per-mode styles read from stylesheet text. `light` and `dark`
- * hold only the keys the CSS sets, plus light's non-colour keys copied into a
- * dark that lacks them (a variable set in several blocks takes the last
- * declaration; var() references resolve within the same mode, then light,
- * then @theme); `ignored` lists custom properties the editor has no control
- * for and `warnings` lists what was skipped or unreadable.
+ * Parses stylesheet text into Layer 1 per-mode styles, Layer 2 Design Axes,
+ * Layer 3 Expert Overrides, and sparse Component Family overrides.
  */
 export function parseThemeCss(
   css: string,
@@ -488,18 +865,57 @@ export function parseThemeCss(
 ): ParsedThemeCss {
   const keys = keySetsFor(options.extraColorKeys ?? [])
   const warnings: string[] = []
+  const axes: Partial<ThemeDesignAxes> = {}
+  const layer3Overrides: Partial<ThemeExpertOverrides> = {}
+  const familyOverrides: ThemeFamilyOverrides = {}
+  let preset: string | undefined
+  let hslAdjustments: HSLAdjustments | undefined
+
+  // Stage 1: pre-comment-strip `/* themercn-code: ... */` metadata recovery.
+  const codeMatch = SHARE_CODE_COMMENT_RE.exec(css)
+  if (codeMatch?.[1]) {
+    const decoded = decodeShareCode(codeMatch[1])
+    if (decoded.ok) {
+      Object.assign(axes, decoded.axes)
+      Object.assign(layer3Overrides, decoded.overrides)
+      for (const [family, values] of Object.entries(decoded.familyOverrides)) {
+        if (values) {
+          ;(familyOverrides as Record<string, Record<string, unknown>>)[
+            family
+          ] = { ...values }
+        }
+      }
+      preset = decoded.preset
+      if (
+        decoded.hslAdjustments.hueShift !== 0 ||
+        decoded.hslAdjustments.saturationScale !== 1 ||
+        decoded.hslAdjustments.lightnessScale !== 1
+      ) {
+        hslAdjustments = decoded.hslAdjustments
+      }
+    }
+  }
+
+  // Stage 2a: `<html ... data-ui-*="...">` snippet recovery.
+  const { cleanedCss, attrs: htmlSnippetAttrs } = extractHtmlSnippetAttrs(css)
+
   const skippedSelectors = new Set<string>()
   const declarations: Declaration[] = []
+  const rootSelectorAttrs: [string, string][] = []
   walk(
-    scan(stripComments(css), warnings),
+    scan(stripComments(cleanedCss), warnings),
     { mode: null },
     declarations,
+    rootSelectorAttrs,
     warnings,
     skippedSelectors
   )
 
-  // Last declaration wins per mode; @theme values are the lowest-priority
-  // fallback for var() lookups (they are mode-agnostic).
+  // Stage 2b: Apply root `data-ui-*` attributes (explicit HTML/CSS overrides Stage 1 comment).
+  for (const [attr, val] of [...htmlSnippetAttrs, ...rootSelectorAttrs]) {
+    applyRootDataUiAttribute(attr, val, axes, layer3Overrides, familyOverrides)
+  }
+
   const maps: Record<Mode, Map<string, string>> = {
     light: new Map(),
     dark: new Map(),
@@ -510,14 +926,35 @@ export function parseThemeCss(
     else maps[d.mode].set(d.name, d.value)
   }
 
+  // Stage 3: Layer 1 styles, derived tokens, Layer 3 overrides, & 10 Component Families.
   const result: Record<Mode, Record<string, string>> = { light: {}, dark: {} }
   const ignored = new Set<string>()
   const dropped = new Set<string>()
 
   for (const d of declarations) {
-    const key = toEditorKey(d.name, keys)
     if (isIdentity(d.name, d.value)) continue
     if (d.theme && DERIVED_RADIUS_NAMES.has(d.name)) continue
+
+    // Check Component Family scoped vars (`--card-*`, `--button-*`, ...).
+    const familyTarget = CSS_VAR_TO_FAMILY.get(d.name)
+    if (familyTarget) {
+      if (!d.theme) {
+        recordFamilyOverrideValue(
+          familyOverrides,
+          familyTarget,
+          d.mode,
+          d.value
+        )
+      }
+      continue
+    }
+
+    // Known derived / shadow-scale / `@theme` tokens never spam `ignored`.
+    if (KNOWN_DERIVED_TOKEN_SET.has(d.name)) {
+      continue
+    }
+
+    const key = toEditorKey(d.name, keys)
     if (!key) {
       ignored.add(d.name)
       continue
@@ -530,11 +967,6 @@ export function parseThemeCss(
 
     if (unresolved.size > 0) {
       if (FONT_KEYS.has(key)) {
-        // next/font variables (`var(--font-x)`) are not defined in the pasted
-        // CSS but exist at runtime on the page the editor themes (a host
-        // preset may be written as `var(--font-x), sans-serif`), so
-        // `var(--font-…)` members stay in the stack. Any other unknown var is
-        // dropped, keeping the families around it.
         const isRuntimeFont = (n: string) => n.startsWith("--font-")
         const foreign = [...unresolved].filter((n) => !isRuntimeFont(n))
         if (foreign.length > 0) {
@@ -571,12 +1003,11 @@ export function parseThemeCss(
     result[d.mode][key] = normalized
   }
 
+  recoverLayer3FromDerivedDecls(maps.light, axes, layer3Overrides)
+
   warnings.push(...dropped)
 
-  // Radius, fonts, spacing... are shared by both modes in most stylesheets and
-  // only written under :root; mirror them so the dark theme is not left on the
-  // previous values. Colours never mirror: a missing dark colour is a choice.
-  // Light-only shadow-opacity derives its dark value via Law 4.
+  // Mirror light-only shared keys into dark; derive dark shadow-opacity via Law 4 if omitted.
   for (const key of COMMON_STYLE_KEYS) {
     if (result.light[key] !== undefined && result.dark[key] === undefined) {
       result.dark[key] = result.light[key]
@@ -606,7 +1037,164 @@ export function parseThemeCss(
   return {
     light: result.light as PartialThemeStyleProps,
     dark: result.dark as PartialThemeStyleProps,
+    axes,
+    layer3Overrides,
+    familyOverrides,
+    preset,
+    hslAdjustments,
     ignored: [...ignored],
     warnings: [...new Set(warnings)],
   }
+}
+
+function emptyParsed(warnings: string[] = []): ParsedThemeCss {
+  return {
+    light: {},
+    dark: {},
+    axes: {},
+    layer3Overrides: {},
+    familyOverrides: {},
+    ignored: [],
+    warnings,
+  }
+}
+
+function isStringRecord(value: unknown): value is Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false
+  return Object.values(value).every((v) => typeof v === "string")
+}
+
+function parseRegistryJsonToCss(raw: string): {
+  css?: string
+  error?: string
+} {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return {
+      error:
+        "Could not parse JSON: expected a shadcn registry-item.json with cssVars or css.",
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return {
+      error:
+        "Could not parse JSON: expected a shadcn registry-item.json object.",
+    }
+  }
+  const obj = parsed as Record<string, unknown>
+  const cssVars =
+    obj.cssVars && typeof obj.cssVars === "object"
+      ? (obj.cssVars as Record<string, unknown>)
+      : null
+  const cssMap =
+    obj.css && typeof obj.css === "object"
+      ? (obj.css as Record<string, unknown>)
+      : null
+
+  if (!cssVars && !cssMap) {
+    return {
+      error:
+        "JSON object has no `cssVars` or `css` fields: expected a shadcn registry-item.json.",
+    }
+  }
+
+  const chunks: string[] = []
+  const meta =
+    obj.meta && typeof obj.meta === "object"
+      ? (obj.meta as Record<string, unknown>)
+      : null
+  const metaCode =
+    typeof meta?.shareCode === "string"
+      ? meta.shareCode
+      : typeof obj.description === "string"
+        ? /share code:\s*([A-Za-z0-9._-]+)/i.exec(obj.description)?.[1]
+        : undefined
+  if (metaCode) {
+    chunks.push(`/* themercn-code: ${metaCode} */`)
+  }
+
+  const rootDecls: string[] = []
+  const darkDecls: string[] = []
+  const themeDecls: string[] = []
+
+  if (cssVars) {
+    if (isStringRecord(cssVars.light)) {
+      for (const [k, v] of Object.entries(cssVars.light)) {
+        rootDecls.push(`  ${k.startsWith("--") ? k : `--${k}`}: ${v};`)
+      }
+    }
+    if (isStringRecord(cssVars.dark)) {
+      for (const [k, v] of Object.entries(cssVars.dark)) {
+        darkDecls.push(`  ${k.startsWith("--") ? k : `--${k}`}: ${v};`)
+      }
+    }
+    if (isStringRecord(cssVars.theme)) {
+      for (const [k, v] of Object.entries(cssVars.theme)) {
+        themeDecls.push(`  ${k.startsWith("--") ? k : `--${k}`}: ${v};`)
+      }
+    }
+  }
+
+  if (cssMap) {
+    if (isStringRecord(cssMap[":root"])) {
+      for (const [k, v] of Object.entries(cssMap[":root"])) {
+        if (k.startsWith("--")) rootDecls.push(`  ${k}: ${v};`)
+      }
+    }
+    if (isStringRecord(cssMap[".dark"])) {
+      for (const [k, v] of Object.entries(cssMap[".dark"])) {
+        if (k.startsWith("--")) darkDecls.push(`  ${k}: ${v};`)
+      }
+    }
+  }
+
+  if (rootDecls.length > 0) chunks.push(`:root {\n${rootDecls.join("\n")}\n}`)
+  if (darkDecls.length > 0) chunks.push(`.dark {\n${darkDecls.join("\n")}\n}`)
+  if (themeDecls.length > 0) {
+    chunks.push(`@theme inline {\n${themeDecls.join("\n")}\n}`)
+  }
+
+  return { css: chunks.join("\n\n") }
+}
+
+/**
+ * Universal import parser accepting Tailwind v4/v3 `globals.css`, Base62 Share
+ * Codes (`a...` / `a....<delta>`), or custom shadcn `registry-item.json`.
+ */
+export function parseImportInput(
+  raw: string,
+  options: ParseThemeCssOptions = {}
+): ParsedThemeCss {
+  const trimmed = raw.trim()
+  if (!trimmed) return emptyParsed()
+
+  if (isShareCode(trimmed)) {
+    const decoded = decodeShareCode(trimmed)
+    if (!decoded.ok) return emptyParsed([decoded.reason])
+    return {
+      source: "share-code",
+      light: { ...decoded.styles.light },
+      dark: { ...decoded.styles.dark },
+      axes: { ...decoded.axes },
+      layer3Overrides: { ...decoded.overrides },
+      familyOverrides: decoded.familyOverrides,
+      preset: decoded.preset,
+      hslAdjustments: decoded.hslAdjustments,
+      shareCodeFidelity: decoded.fidelity,
+      ignored: [],
+      warnings: [...decoded.warnings],
+    }
+  }
+
+  if (trimmed.startsWith("{")) {
+    const converted = parseRegistryJsonToCss(trimmed)
+    if (converted.error) return emptyParsed([converted.error])
+    const parsed = parseThemeCss(converted.css ?? "", options)
+    return { ...parsed, source: "registry-json" }
+  }
+
+  const parsed = parseThemeCss(raw, options)
+  return { ...parsed, source: "css" }
 }

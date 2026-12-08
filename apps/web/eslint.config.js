@@ -8,18 +8,10 @@ export default [
   ...shadcnLint({
     settings: {
       // navigationMenuTriggerStyle is shadcn's exported cva helper for links
-      // styled as NavigationMenuTrigger in the design-system showcase.
+      // styled as NavigationMenuTrigger in the Playground showcase.
       mergeFunctions: ["navigationMenuTriggerStyle"],
     },
   }),
-  {
-    // React 19 hoisted <style href="design-system-mode-scope"> injects
-    // Nightjar's light/dark CSS variable overrides for specimen halves.
-    files: ["app/design-system/layout.tsx"],
-    rules: {
-      "shadcn/no-inline-styles": "off",
-    },
-  },
   // The Playground's import layers: routes over components over lib.
   ...importLayers({
     root: "",

@@ -17,9 +17,11 @@ import type {
   FamilyOverrideValue,
   ThemeFamilyOverrides,
 } from "./families"
+import type { A11ySimulatorKey, A11ySimulatorsState } from "./guardrails"
 import type {
   ColorFormat,
   CommonStyleKey,
+  CssExportMode,
   HSLAdjustments,
   PartialThemeStyleProps,
   ThemeMode,
@@ -226,10 +228,15 @@ export interface EditorStoreState {
 export type SetThemeStateArg =
   ThemeEditorState | ((prev: ThemeEditorState) => ThemeEditorState)
 
-/** Styles parsed from imported CSS: either mode may be partial or absent. */
+/** Theme payload parsed from imported CSS, Share Codes, or `registry-item.json`. */
 export interface ImportedThemeStyles {
   light?: PartialThemeStyleProps
   dark?: PartialThemeStyleProps
+  axes?: Partial<ThemeDesignAxes>
+  overrides?: ThemeExpertOverrides
+  familyOverrides?: ThemeFamilyOverrides
+  preset?: string
+  hslAdjustments?: HSLAdjustments
 }
 
 interface ImportThemeStylesOptions {
@@ -414,6 +421,8 @@ export type EditorStore = EditorStoreState & EditorStoreActions
 export interface PreferencesState {
   /** Preferred color format for display */
   colorFormat: ColorFormat
+  /** Preferred `globals.css` export mode (`"full"` or `"minimal"` diff). */
+  cssExportMode: CssExportMode
   /** Package manager for registry commands */
   packageManager: PackageManager
   showContrastWarnings: boolean
@@ -512,6 +521,7 @@ export interface PreferencesState {
 
 interface PreferencesActions {
   setColorFormat: (format: PreferencesState["colorFormat"]) => void
+  setCssExportMode: (mode: CssExportMode) => void
   setPackageManager: (packageManager: PackageManager) => void
   setShowContrastWarnings: (show: boolean) => void
   setPreviewTab: (tab: string) => void
@@ -536,12 +546,45 @@ interface PreferencesActions {
 
 export type PreferencesStore = PreferencesState & PreferencesActions
 
+/** Allowed panel tabs of the 4-panel Themer UI. */
+export const THEMER_PANELS = ["colors", "framing", "finish", "type"] as const
+
+/** One of the 4 panels in the Themer UI (`Colors`, `Framing`, `Finish & Depth`, `Type & Motion`). */
+export type ThemerPanel = (typeof THEMER_PANELS)[number]
+
 /** The dialogs the Themer's actions open (one at a time). */
-export type ThemerDialog = "code" | "importCss" | "contrast" | "settings"
+export type ThemerDialog = "code" | "importCss" | "guardrails" | "settings"
+
+/** Allowed tabs inside the 3-tab Guardrails dialog. */
+export const GUARDRAILS_TABS = ["contrast", "physics", "simulators"] as const
+
+/** Active tab inside the 3-tab Guardrails dialog (`Contrast`, `Physics & W`, `OS Simulators`). */
+export type GuardrailsTab = (typeof GUARDRAILS_TABS)[number]
+
+/** Pending imperative jump to a Component Family's Contextual Drawer. */
+export interface FamilyFocusRequest {
+  /** Component Family targeted by the jump. */
+  readonly family: ComponentFamilyId
+  /** Monotonic sequence counter so repeated jumps to the same family still fire. */
+  readonly seq: number
+}
 
 interface ThemerUIState {
   isOpen: boolean
-  activePanel: "colors" | "typography" | "other"
+  /** Active Global panel tab; resets to `"colors"` on `close()`. */
+  activePanel: ThemerPanel
+  /** Active Component Family open in the Contextual Drawer (`null` = Global panels). */
+  activeFamilyDrawer: ComponentFamilyId | null
+  /** Whether the 10-family browser list is open inside the Contextual Drawer. */
+  familyBrowserOpen: boolean
+  /**
+   * Pending imperative jump to a Component Family (`requestFamilyFocus`):
+   * sidebar layouts expand a collapsed rail and Toolbar opens the matching
+   * `PanelPopover` directly onto the family view.
+   */
+  familyFocusRequest: FamilyFocusRequest | null
+  /** Active tab inside `<GuardrailsDialog />`; resets to `"contrast"` on `close()`. */
+  guardrailsTab: GuardrailsTab
   /**
    * The Themer layout the inspector was turned on in, or null when off. It
    * is active only while that layout is in force (useInspectorMode): each
@@ -567,13 +610,37 @@ interface ThemerUIState {
    * Colors popup.
    */
   focusRequest: string | null
+  /**
+   * Transient OS accessibility simulator toggles. Never persisted, never
+   * mutates `EditorStore`, and auto-resets on `close()` and unmount.
+   */
+  a11ySimulators: A11ySimulatorsState
 }
 
 interface ThemerUIActions {
   open: () => void
   close: () => void
   toggle: () => void
-  setActivePanel: (panel: ThemerUIState["activePanel"]) => void
+  setActivePanel: (panel: ThemerPanel) => void
+  /** Open the Contextual Drawer directly on one Component Family. */
+  openFamilyDrawer: (family: ComponentFamilyId) => void
+  /** Close the Contextual Drawer and return to the active Global panel. */
+  closeFamilyDrawer: () => void
+  /** Open the 10-family Contextual Drawer directory ("Browse 10"). */
+  openFamilyBrowser: () => void
+  /** Close the 10-family Contextual Drawer directory. */
+  closeFamilyBrowser: () => void
+  /**
+   * Jump directly to a Component Family's Contextual Drawer from any surface
+   * (Inspector dual jump, Workspace fullscreen, Collapsed Rail, Toolbar, or
+   * MobileDrawer): exits fullscreen preview, selects the family's panel, sets
+   * `activeFamilyDrawer`, and posts `familyFocusRequest`.
+   */
+  requestFamilyFocus: (family: ComponentFamilyId) => void
+  /** Clear the pending `familyFocusRequest` after a layout handles it. */
+  clearFamilyFocusRequest: () => void
+  /** Switch the active tab inside `<GuardrailsDialog />`. */
+  setGuardrailsTab: (tab: GuardrailsTab) => void
   /**
    * Persist the user's chosen Themer layout in `usePreferencesStore` and turn
    * the inspector off atomically so callers cannot bypass inspector cleanup.
@@ -590,13 +657,20 @@ interface ThemerUIActions {
   setColorSearch: (query: string) => void
   setFocusRequest: (request: string | null) => void
   /**
-   * Prepare the UI session for a `focusColor` jump: switch to the Colors
-   * panel, exit fullscreen preview (including native fullscreen), post
-   * `focusRequest`, and clear a `colorSearch` that hides the token.
+   * Prepare the UI session for a `focusColor` jump: close any open Family
+   * Override drawer, switch to the Colors panel, exit fullscreen preview
+   * (including native fullscreen), post `focusRequest`, and clear a
+   * `colorSearch` that hides the token.
    */
   requestColorFocus: (token: string) => void
   /** Highlight a colour token and withdraw its `focusRequest` atomically. */
   completeColorFocus: (token: string) => void
+  /** Set one transient OS accessibility simulator on or off. */
+  setA11ySimulator: (key: A11ySimulatorKey, enabled: boolean) => void
+  /** Toggle one transient OS accessibility simulator. */
+  toggleA11ySimulator: (key: A11ySimulatorKey) => void
+  /** Reset all four transient OS accessibility simulators to off. */
+  resetA11ySimulators: () => void
 }
 
 export type ThemerUIStore = ThemerUIState & ThemerUIActions

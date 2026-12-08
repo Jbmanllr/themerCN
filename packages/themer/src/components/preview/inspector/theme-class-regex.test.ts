@@ -78,22 +78,52 @@ describe("findThemeClasses", () => {
     nodeType: number
     parentElement: Node | null
     className: unknown
+    getAttribute?: (name: string) => string | null
     getBoundingClientRect: () => DOMRect
   }
-  const node = (className: unknown, parentElement: Node | null): Node => ({
+  const node = (
+    className: unknown,
+    parentElement: Node | null,
+    slot?: string
+  ): Node => ({
     nodeType: 1,
     parentElement,
     className,
+    getAttribute: (name: string) =>
+      name === "data-slot" ? (slot ?? null) : null,
     getBoundingClientRect: () => ({}) as DOMRect,
   })
 
-  it("walks up to the nearest ancestor with token classes", () => {
+  it("walks up to the nearest ancestor with token classes and resolves Component Family in the same walk", () => {
     const root = node("bg-background", null)
-    const card = node("bg-card text-card-foreground", root)
+    const card = node("bg-card text-card-foreground", root, "card")
     const label = node("text-sm", card)
     expect(findThemeClasses(label, root)).toEqual({
       element: card,
       matches: ["bg-card", "text-card-foreground"],
+      family: "cards",
+      slot: "card",
+    })
+  })
+
+  it("resolves ancestor data-slot when the matched colour element lacks data-slot, and maps cross-family popup slots to overlays", () => {
+    const root = node("bg-background", null)
+    const selectPopup = node("p-1", root, "select-content")
+    const item = node("bg-accent text-accent-foreground", selectPopup)
+    expect(findThemeClasses(item, root)).toEqual({
+      element: item,
+      matches: ["bg-accent", "text-accent-foreground"],
+      family: "overlays",
+      slot: "select-content",
+    })
+
+    // Element carrying data-slot without colour classes still resolves its Component Family.
+    const plainCard = node("p-4", root, "card")
+    expect(findThemeClasses(plainCard, root)).toEqual({
+      element: plainCard,
+      matches: [],
+      family: "cards",
+      slot: "card",
     })
   })
 

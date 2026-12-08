@@ -32,9 +32,11 @@ import {
 import { configureExtraColors } from "../config/extra-colors"
 import { configurePresets } from "../config/presets"
 import { CodePanelDialog } from "../components/actions/code-panel-dialog"
-import { ContrastChecker } from "../components/editor/contrast-checker"
-import { OtherPanel } from "../components/panels/other-panel"
-import { TypographyPanel } from "../components/panels/typography-panel"
+import { GuardrailsDialog } from "../components/editor/guardrails-dialog"
+import { FamilyOverrideView } from "../components/panels/family-override-drawer"
+import { FinishPanel } from "../components/panels/finish-panel"
+import { FramingPanel } from "../components/panels/framing-panel"
+import { TypePanel } from "../components/panels/type-panel"
 import { Themer } from "../index"
 import {
   selectApplyThemePreset,
@@ -275,9 +277,11 @@ async function mountComposition(extras: boolean) {
   await act(async () => trigger.click())
   await render(
     <QueryClientProvider client={new QueryClient()}>
-      <TypographyPanel />
-      <OtherPanel />
-      <ContrastChecker />
+      <FramingPanel />
+      <FinishPanel />
+      <TypePanel />
+      <FamilyOverrideView family="cards" backLabel="Global" onBack={() => {}} />
+      <GuardrailsDialog open onOpenChange={() => {}} />
       <CodePanelDialog open onOpenChange={() => {}} />
     </QueryClientProvider>
   )

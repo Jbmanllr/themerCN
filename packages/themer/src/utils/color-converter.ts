@@ -1,18 +1,19 @@
 // Colour-string helpers on top of culori: format, parse, compare and adjust
 // CSS colours. Everything takes colour text and never throws; a colour culori
 // cannot parse comes back unchanged, or as null, false or the documented
-// fallback (see each function). The export formats (colorFormatter) and the
-// HSL adjustment keep a colour's alpha; the comparison and colour-input
-// helpers ignore it.
+// fallback (see each function). The export formats (colorFormatter),
+// alpha-preserving comparison (normalizeColorForCompare) and HSL adjustment
+// keep a colour's alpha; `<input type="color">` drops it.
 //
-// Callers: export (theme-generator.ts) and the shadow scale (shadows.ts)
-// format colours; the HSL control stores adjustColorByHsl's hex output
-// (hsl-adjust.ts). Applying a theme writes stored colours verbatim
-// (apply-theme.ts); only the computed shadow scale passes through here.
+// Callers: export (theme-generator.ts, registry-item-generator.ts) and the
+// shadow scale (shadows.ts) format colours; the HSL control stores
+// adjustColorByHsl's hex output (hsl-adjust.ts). Applying a theme writes stored
+// colours verbatim (apply-theme.ts); only the computed shadow scale passes
+// through here.
 //
 // See: packages/themer/ARCHITECTURE.md ("Color System")
 import * as culori from "culori"
-import type { ColorFormat, TailwindVersion } from "../types"
+import type { ColorFormat } from "../types"
 import { isProduction } from "./is-production"
 import { formatCssNumber } from "./length"
 
@@ -90,15 +91,13 @@ export function colorToHslChannels(color: string): string {
 }
 
 /**
- * Format a colour as hsl, rgb, hex or oklch. An unparseable colour is returned
- * unchanged (with a console warning in development). With `tailwindVersion`
- * "3", hsl is the bare channel triple `H S% L%` that Tailwind 3 wraps in
- * `hsl(...)`.
+ * Format a colour as hsl, rgb, hex or oklch (Tailwind v4 syntax). An
+ * unparseable colour is returned unchanged (with a console warning in
+ * development).
  */
 export function colorFormatter(
   color: string,
-  format: ColorFormat = "hsl",
-  tailwindVersion: TailwindVersion = "4"
+  format: ColorFormat = "hsl"
 ): string {
   try {
     const parsed = parseColorOrWarn(color)
@@ -107,13 +106,7 @@ export function colorFormatter(
     switch (format) {
       case "hsl": {
         const hsl = culori.converter("hsl")(parsed)
-        if (!hsl) return color
-
-        if (tailwindVersion === "3") {
-          return formatHslChannels(hsl)
-        }
-
-        return formatHsl(hsl)
+        return hsl ? formatHsl(hsl) : color
       }
 
       case "rgb": {
@@ -126,8 +119,7 @@ export function colorFormatter(
 
       case "oklch": {
         const oklch = culori.converter("oklch")(parsed)
-        if (!oklch) return color
-        return formatOklch(oklch)
+        return oklch ? formatOklch(oklch) : color
       }
 
       default:
@@ -148,16 +140,17 @@ export function isValidColor(color: string): boolean {
 }
 
 /**
- * Normalised form for comparing two colour strings: lower-case hex for any
- * parseable colour (so `#FFF`, `rgb(255 255 255)` and `oklch(1 0 0)` agree),
- * `transparent` kept apart from black, the trimmed text otherwise.
+ * Normalised form for comparing two colour strings: lower-case `#rrggbb` for
+ * opaque colours and `#rrggbbaa` (via `formatHex8`) for translucent colours
+ * (so `oklch(1 0 0 / 10%)` never falsely equals `oklch(1 0 0)`), `transparent`
+ * kept apart from black, and the trimmed text otherwise.
  */
 export function normalizeColorForCompare(color: string): string {
   const trimmed = color.trim().toLowerCase()
   if (trimmed === "transparent") return trimmed
   try {
     const parsed = culori.parse(trimmed)
-    return (parsed && culori.formatHex(parsed)) || trimmed
+    return (parsed && formatHexWithAlpha(parsed)) || trimmed
   } catch {
     return trimmed
   }

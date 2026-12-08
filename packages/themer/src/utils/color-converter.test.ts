@@ -29,11 +29,10 @@ describe("colorFormatter", () => {
     expect(culori.parse(exported)?.alpha).toBeUndefined()
   })
 
-  it("formats concrete values and Tailwind v3 bare HSL channels", () => {
+  it("formats concrete values across all four Tailwind v4 export formats", () => {
     expect(colorFormatter("#ff0000", "hex")).toBe("#ff0000")
     expect(colorFormatter("#ff0000", "rgb")).toBe("rgb(255, 0, 0)")
-    expect(colorFormatter("#ff0000", "hsl", "4")).toBe("hsl(0 100% 50%)")
-    expect(colorFormatter("#ff0000", "hsl", "3")).toBe("0 100% 50%")
+    expect(colorFormatter("#ff0000", "hsl")).toBe("hsl(0 100% 50%)")
     expect(colorFormatter("#ff0000", "oklch")).toMatch(/^oklch\(/)
   })
 })
@@ -43,8 +42,8 @@ describe("colorToHslChannels", () => {
     expect(colorToHslChannels("oklch(0 0 0)")).toBe("0 0% 0%")
     expect(colorToHslChannels("#ff0000")).toBe("0 100% 50%")
     expect(colorToHslChannels("rgb(255 0 0 / 0.5)")).toBe("0 100% 50%")
-    expect(colorToHslChannels("oklch(0.3 0.1 250)")).toBe(
-      colorFormatter("oklch(0.3 0.1 250)", "hsl", "3")
+    expect(colorToHslChannels("oklch(0.3 0.1 250)")).toMatch(
+      /^[\d.]+ [\d.]+% [\d.]+%$/
     )
   })
 
@@ -88,6 +87,12 @@ describe("isValidColor, normalizeColorForCompare, toColorInputValue", () => {
     expect(normalizeColorForCompare("transparent")).toBe("transparent")
     expect(normalizeColorForCompare("transparent")).not.toBe(
       normalizeColorForCompare("#000000")
+    )
+    expect(normalizeColorForCompare("oklch(1 0 0 / 10%)")).not.toBe(
+      normalizeColorForCompare("oklch(1 0 0)")
+    )
+    expect(normalizeColorForCompare("oklch(1 0 0 / 10%)")).toBe(
+      normalizeColorForCompare("rgb(255 255 255 / 0.1)")
     )
     expect(normalizeColorForCompare("var(--Brand)")).toBe("var(--brand)")
   })

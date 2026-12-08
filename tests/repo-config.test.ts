@@ -196,9 +196,13 @@ describe("linting", () => {
     ["packages/themer", "src/components/editor/probe.tsx", "../../api/x"],
     ["packages/themer", "src/components/probe.tsx", "../index"],
     ["packages/themer", "src/next/probe.ts", "../components/themer"],
-    ["apps/web", "lib/probe.ts", "@/components/site/site-header"],
-    ["apps/web", "lib/mock/probe.ts", "../../components/site/site-header"],
-    ["apps/web", "components/site/probe.tsx", "@/app/layout"],
+    ["apps/web", "lib/probe.ts", "@/components/playground/playground-shell"],
+    [
+      "apps/web",
+      "lib/brand/probe.ts",
+      "../../components/playground/playground-shell",
+    ],
+    ["apps/web", "components/playground/probe.tsx", "@/app/layout"],
   ])(
     "%s: %s may not import %s",
     async (workspace, file, from) => {
@@ -212,9 +216,13 @@ describe("linting", () => {
     ["packages/themer", "src/components/editor/probe.tsx", "../../stores/x"],
     ["packages/themer", "src/next/probe.ts", "../head-script"],
     ["packages/themer", "src/utils/probe.test.ts", "../components/themer"],
-    ["apps/web", "components/site/probe.tsx", "@/lib/site"],
-    ["apps/web", "app/probe.tsx", "@/components/site/site-header"],
-    ["apps/web", "lib/probe.test.ts", "@/components/site/site-header"],
+    ["apps/web", "components/playground/probe.tsx", "@/lib/design-system"],
+    ["apps/web", "app/probe.tsx", "@/components/playground/playground-shell"],
+    [
+      "apps/web",
+      "lib/probe.test.ts",
+      "@/components/playground/playground-shell",
+    ],
   ])(
     "%s: %s may import %s",
     async (workspace, file, from) => {
@@ -614,7 +622,7 @@ describe("task hashes", () => {
         keeps: ["themercn#build", "themercn#build:css", "web#build"],
       },
       {
-        file: "apps/web/lib/shop.test.ts",
+        file: "apps/web/lib/design-system.test.ts",
         changes: ["web#test"],
         keeps: ["web#build", "web#e2e", "web#visual"],
       },
@@ -635,7 +643,7 @@ describe("task hashes", () => {
         keeps: ["vite-app#build", "vite-app#e2e", "vite-app#visual"],
       },
       {
-        file: "apps/web/e2e/shop.spec.ts",
+        file: "apps/web/e2e/playground.spec.ts",
         changes: ["web#e2e"],
         keeps: ["web#build"],
       },
@@ -645,7 +653,7 @@ describe("task hashes", () => {
         keeps: ["web#build"],
       },
       {
-        file: "apps/web/e2e/visual.spec.ts-snapshots/cart-dark-visual-linux.png",
+        file: "apps/web/e2e/visual.spec.ts-snapshots/themer-open-dark-visual-linux.png",
         changes: ["web#visual"],
         keeps: ["web#build"],
       },

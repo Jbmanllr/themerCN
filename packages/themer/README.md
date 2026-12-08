@@ -431,9 +431,10 @@ Two limits, by design:
 ## What you can edit
 
 - **Presets**: a searchable, grouped picker (`App Presets` when Host presets are
-  configured, 7 calibrated `Flagship` Presets led by `Clean`, and the 42-preset
-  `Classic Catalog` + `default`), previous/next/shuffle, and a `*` while the
-  Theme differs from its Preset. Reset returns to the Preset.
+  configured, 15 calibrated `Flagship` Presets led by `Clean` including all 8
+  official shadcn/ui styles, and the 42-preset `Classic Catalog` + `default`),
+  previous/next/shuffle, and a `*` while the Theme differs from its Preset.
+  Reset returns to the Preset.
 - **Colors**: every shadcn colour token plus your extra colours, with search,
   Tailwind palette picks, Neutral Tint and Contrast Level axes, and whole-palette
   HSL adjustments.

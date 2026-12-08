@@ -139,8 +139,9 @@
       );
     }
 
-    /* 2. buttons family */
-    [data-slot="button"] {
+    /* 2. buttons family (includes all <Button>/buttonVariants wrappers carrying .group/button) */
+    [data-slot="button"],
+    .group\/button {
       --_ui-r-4xl: var(--button-radius);
       box-shadow: var(--button-shadow, none);
     }
@@ -164,7 +165,7 @@
       box-shadow: var(--field-shadow, none);
     }
 
-    /* 4. overlays family (shadow pipe through --_ui-shadow; borderless overlays accept overrides under flat) */
+    /* 4. overlays family (shadow & --_ui-r-4xl pipe; borderless overlays accept overrides under flat) */
     [data-slot="dialog-content"],
     [data-slot="alert-dialog-content"],
     [data-slot="sheet-content"],
@@ -174,6 +175,7 @@
     [data-slot="dropdown-menu-content"],
     [data-slot="dropdown-menu-sub-content"],
     [data-slot="context-menu-content"],
+    [data-slot="context-menu-sub-content"],
     [data-slot="menubar-content"],
     [data-slot="menubar-sub-content"],
     [data-slot="select-content"],
@@ -182,6 +184,7 @@
     [data-slot="toast"],
     [data-slot="navigation-menu-content"],
     .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
+      --_ui-r-4xl: var(--overlay-radius);
       --_ui-shadow: var(--overlay-shadow);
     }
     [data-slot="dialog-content"],
@@ -192,6 +195,7 @@
     [data-slot="dropdown-menu-content"],
     [data-slot="dropdown-menu-sub-content"],
     [data-slot="context-menu-content"],
+    [data-slot="context-menu-sub-content"],
     [data-slot="menubar-content"],
     [data-slot="menubar-sub-content"],
     [data-slot="select-content"],
@@ -275,7 +279,8 @@
    * Placed before Container Framings so non-unified framings keep their
    * structural outer `--_ui-card-spacing` while `unified` follows Density. */
   @scope ([data-ui-density="compact"]) to (:scope [data-ui-density], [data-ui-isolate]) {
-    [data-slot="button"] {
+    [data-slot="button"],
+    .group\/button {
       --_ui-control-h: var(--button-height, 2rem);
       --_ui-control-h-sm: 1.75rem;
       --_ui-control-h-lg: 2.25rem;
@@ -296,7 +301,8 @@
   }
 
   @scope ([data-ui-density="comfortable"]) to (:scope [data-ui-density], [data-ui-isolate]) {
-    [data-slot="button"] {
+    [data-slot="button"],
+    .group\/button {
       --_ui-control-h: var(--button-height, 2.5rem);
       --_ui-control-h-sm: 2.25rem;
       --_ui-control-h-lg: 2.75rem;
@@ -1105,7 +1111,10 @@
     }
   }
 
-  /* === Non-flat Finishes & Overlay Surface Coupling === */
+  /* === Non-flat Finishes, Overlay Surface Coupling, & Concentric Radii ===
+   * Independent `@scope` from non-unified framing below so local `data-ui-framing="unified"`
+   * inside a non-flat page never terminates the finish scope, while preserving neutral-default
+   * parity under flat + unified. */
   @scope ([data-ui-finish]:not([data-ui-finish="flat"])) to (:scope [data-ui-finish], [data-ui-isolate]) {
     [data-slot="dialog-content"],
     [data-slot="alert-dialog-content"],
@@ -1116,6 +1125,7 @@
     [data-slot="dropdown-menu-content"],
     [data-slot="dropdown-menu-sub-content"],
     [data-slot="context-menu-content"],
+    [data-slot="context-menu-sub-content"],
     [data-slot="menubar-content"],
     [data-slot="menubar-sub-content"],
     [data-slot="select-content"],
@@ -1125,6 +1135,8 @@
     [data-slot="navigation-menu-content"],
     .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
       --_ui-bg: var(--overlay-bg, var(--surface-floating, var(--popover)));
+      --_ui-radius: var(--overlay-radius, var(--radius-outer));
+      --_ui-r-4xl: var(--overlay-radius, var(--radius-outer));
       --_ui-ring-shadow: 0 0 #0000;
       --_ui-shadow: var(--overlay-shadow, var(--shadow-floating));
       --_ui-border-w: var(--overlay-border-width, var(--border-width));
@@ -1133,6 +1145,82 @@
         var(--surface-hairline, var(--border))
       );
       --tw-inset-shadow: var(--inset-shadow-specular, 0 0 #0000);
+    }
+    [data-slot="accordion"],
+    [data-slot="item"],
+    [data-slot="empty"] {
+      --_ui-radius: var(--card-radius, var(--radius-outer));
+    }
+    [data-slot="sidebar-inner"],
+    [data-slot="sidebar-inset"] {
+      --_ui-radius: var(--shell-radius, var(--radius-outer));
+    }
+    [data-slot="alert"],
+    [data-slot="skeleton"] {
+      --_ui-radius: var(--feedback-radius, var(--radius-outer));
+    }
+    [data-slot="code-block"] {
+      --_ui-radius: var(--data-radius, var(--radius-outer));
+    }
+    [data-slot="card"] [data-slot="accordion"],
+    [data-slot="card"] [data-slot="item"],
+    [data-slot="card"] [data-slot="empty"] {
+      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
+    }
+    [data-slot="card"] [data-slot="alert"],
+    [data-slot="card"] [data-slot="skeleton"] {
+      --_ui-radius: var(--feedback-radius, var(--radius-inner));
+    }
+    [data-slot="code-block"][data-size="sm"],
+    [data-slot="card"] [data-slot="code-block"] {
+      --_ui-radius: var(--data-radius, var(--radius-inner));
+    }
+    [data-slot="bubble-content"] {
+      --_ui-radius: var(--conversation-bubble-radius, var(--radius-inner));
+    }
+    [data-slot="attachment"] {
+      --_ui-radius: var(--conversation-attachment-radius, var(--radius-inner));
+    }
+    [data-slot="attachment-media"] {
+      --_ui-radius: max(
+        0px,
+        calc(var(--conversation-attachment-radius, var(--radius-inner)) - 2px)
+      );
+    }
+    [data-slot="questionnaire-choice"],
+    [data-slot="field-label"] {
+      --_ui-radius: var(--field-radius, var(--radius-inner));
+    }
+    [data-slot="dropdown-menu-item"],
+    [data-slot="dropdown-menu-sub-trigger"],
+    [data-slot="dropdown-menu-checkbox-item"],
+    [data-slot="dropdown-menu-radio-item"],
+    [data-slot="context-menu-item"],
+    [data-slot="context-menu-sub-trigger"],
+    [data-slot="context-menu-checkbox-item"],
+    [data-slot="context-menu-radio-item"],
+    [data-slot="menubar-item"],
+    [data-slot="menubar-sub-trigger"],
+    [data-slot="menubar-checkbox-item"],
+    [data-slot="menubar-radio-item"],
+    [data-slot="select-item"],
+    [data-slot="combobox-item"],
+    [data-slot="command-item"],
+    [data-slot="navigation-menu-content"] [data-slot="navigation-menu-link"] {
+      --_ui-radius: var(--overlay-radius, var(--radius-inner));
+    }
+    [data-slot="sidebar-group-label"],
+    [data-slot="sidebar-group-action"],
+    [data-slot="sidebar-menu-button"],
+    [data-slot="sidebar-menu-sub-button"],
+    [data-slot="sidebar-menu-action"],
+    [data-slot="sidebar-menu-badge"],
+    [data-slot="sidebar-menu-skeleton"],
+    [data-slot="sidebar-menu-skeleton"] > [data-slot="skeleton"] {
+      --_ui-radius: var(--shell-radius, var(--radius-inner));
+    }
+    [data-slot="tooltip-content"] {
+      --_ui-radius: var(--overlay-radius, var(--radius-control));
     }
     /* TabsTrigger uses inset box-shadow to avoid fighting `border-transparent!` (zero `!important`). */
     [data-slot="tabs-list"]:not([data-variant="line"])
@@ -1185,13 +1273,115 @@
     }
   }
 
+  /* === Concentric Radii under Flat Finish + Non-Unified Framing (e.g., Editorial) === */
+  @scope ([data-ui-framing]:not([data-ui-framing="unified"])) to (:scope [data-ui-framing], [data-ui-isolate]) {
+    [data-slot="dialog-content"],
+    [data-slot="alert-dialog-content"],
+    [data-slot="drawer-popup"],
+    [data-slot="popover-content"],
+    [data-slot="hover-card-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="context-menu-sub-content"],
+    [data-slot="menubar-content"],
+    [data-slot="menubar-sub-content"],
+    [data-slot="select-content"],
+    [data-slot="combobox-content"],
+    [data-slot="command"],
+    [data-slot="toast"],
+    [data-slot="navigation-menu-content"],
+    .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
+      --_ui-radius: var(--overlay-radius, var(--radius-outer));
+      --_ui-r-4xl: var(--overlay-radius, var(--radius-outer));
+    }
+    [data-slot="accordion"],
+    [data-slot="item"],
+    [data-slot="empty"] {
+      --_ui-radius: var(--card-radius, var(--radius-outer));
+    }
+    [data-slot="sidebar-inner"],
+    [data-slot="sidebar-inset"] {
+      --_ui-radius: var(--shell-radius, var(--radius-outer));
+    }
+    [data-slot="alert"],
+    [data-slot="skeleton"] {
+      --_ui-radius: var(--feedback-radius, var(--radius-outer));
+    }
+    [data-slot="code-block"] {
+      --_ui-radius: var(--data-radius, var(--radius-outer));
+    }
+    [data-slot="card"] [data-slot="accordion"],
+    [data-slot="card"] [data-slot="item"],
+    [data-slot="card"] [data-slot="empty"] {
+      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
+    }
+    [data-slot="card"] [data-slot="alert"],
+    [data-slot="card"] [data-slot="skeleton"] {
+      --_ui-radius: var(--feedback-radius, var(--radius-inner));
+    }
+    [data-slot="code-block"][data-size="sm"],
+    [data-slot="card"] [data-slot="code-block"] {
+      --_ui-radius: var(--data-radius, var(--radius-inner));
+    }
+    [data-slot="bubble-content"] {
+      --_ui-radius: var(--conversation-bubble-radius, var(--radius-inner));
+    }
+    [data-slot="attachment"] {
+      --_ui-radius: var(--conversation-attachment-radius, var(--radius-inner));
+    }
+    [data-slot="attachment-media"] {
+      --_ui-radius: max(
+        0px,
+        calc(var(--conversation-attachment-radius, var(--radius-inner)) - 2px)
+      );
+    }
+    [data-slot="questionnaire-choice"],
+    [data-slot="field-label"] {
+      --_ui-radius: var(--field-radius, var(--radius-inner));
+    }
+    [data-slot="dropdown-menu-item"],
+    [data-slot="dropdown-menu-sub-trigger"],
+    [data-slot="dropdown-menu-checkbox-item"],
+    [data-slot="dropdown-menu-radio-item"],
+    [data-slot="context-menu-item"],
+    [data-slot="context-menu-sub-trigger"],
+    [data-slot="context-menu-checkbox-item"],
+    [data-slot="context-menu-radio-item"],
+    [data-slot="menubar-item"],
+    [data-slot="menubar-sub-trigger"],
+    [data-slot="menubar-checkbox-item"],
+    [data-slot="menubar-radio-item"],
+    [data-slot="select-item"],
+    [data-slot="combobox-item"],
+    [data-slot="command-item"],
+    [data-slot="navigation-menu-content"] [data-slot="navigation-menu-link"] {
+      --_ui-radius: var(--overlay-radius, var(--radius-inner));
+    }
+    [data-slot="sidebar-group-label"],
+    [data-slot="sidebar-group-action"],
+    [data-slot="sidebar-menu-button"],
+    [data-slot="sidebar-menu-sub-button"],
+    [data-slot="sidebar-menu-action"],
+    [data-slot="sidebar-menu-badge"],
+    [data-slot="sidebar-menu-skeleton"],
+    [data-slot="sidebar-menu-skeleton"] > [data-slot="skeleton"] {
+      --_ui-radius: var(--shell-radius, var(--radius-inner));
+    }
+    [data-slot="tooltip-content"] {
+      --_ui-radius: var(--overlay-radius, var(--radius-control));
+    }
+  }
+
   /* === Control Shape (matched, pill — with Law 3 multi-line caps & family override respect) === */
   @scope ([data-ui-finish]:not([data-ui-finish="flat"])[data-ui-control-shape="matched"], [data-ui-framing]:not([data-ui-framing="unified"])[data-ui-control-shape="matched"], :not(html)[data-ui-control-shape="matched"]) to (:scope [data-ui-control-shape], [data-ui-isolate]) {
     [data-slot="button"],
+    .group\/button,
     [data-slot="toggle"],
     [data-slot="toggle-group-item"],
     [data-slot="toggle-group"][data-spacing="0"],
-    [data-slot="button-group-text"] {
+    [data-slot="button-group-text"],
+    .group\/calendar {
       --_ui-radius: var(--button-radius, var(--radius-control));
       --_ui-r-4xl: var(--button-radius, var(--radius-control));
     }
@@ -1200,6 +1390,8 @@
     [data-slot="native-select"],
     [data-slot="input-group"],
     [data-slot="combobox-chips"],
+    [data-slot="input-otp-group"],
+    [data-slot="input-otp-slot"],
     [data-slot="questionnaire-input"],
     [data-slot="sidebar-input"] {
       --_ui-radius: var(--field-radius, var(--radius-control));
@@ -1214,18 +1406,31 @@
       --_ui-radius: var(--field-radius, var(--radius-textarea));
       --_ui-r-4xl: var(--field-radius, var(--radius-textarea));
     }
-    [data-slot="checkbox"] {
+    [data-slot="questionnaire-choice"],
+    [data-slot="field-label"] {
+      --_ui-radius: var(--field-radius, var(--radius-inner));
+    }
+    [data-slot="checkbox"],
+    [data-slot="questionnaire-choice"][data-type="checkbox"]
+      [data-slot="questionnaire-choice-indicator"] {
       --_ui-radius: min(6px, var(--field-radius, var(--radius-inner)));
     }
-    [data-slot="tabs-list"]:not([data-variant="line"]) {
+    [data-slot="tabs-list"]:not([data-variant="line"]),
+    [data-slot="menubar"],
+    [data-slot="navigation-menu-trigger"],
+    [data-slot="navigation-menu-link"] {
       --_ui-radius: var(--nav-radius, var(--radius-control));
     }
     [data-slot="tabs-list"]:not([data-variant="line"])
-      > [data-slot="tabs-trigger"] {
+      > [data-slot="tabs-trigger"],
+    [data-slot="menubar-trigger"] {
       --_ui-radius: max(
         0px,
         calc(var(--nav-radius, var(--radius-control)) - 2px)
       );
+    }
+    [data-slot="navigation-menu-content"] [data-slot="navigation-menu-link"] {
+      --_ui-radius: var(--overlay-radius, var(--radius-inner));
     }
     [data-slot="tabs"][data-orientation="vertical"]
       [data-slot="tabs-list"]:not([data-variant="line"]) {
@@ -1239,17 +1444,20 @@
         calc(var(--nav-radius, var(--radius-textarea)) - 2px)
       );
     }
-    [data-slot="badge"] {
+    [data-slot="badge"],
+    [data-slot="combobox-chip"] {
       --_ui-radius: var(--badge-radius, min(6px, var(--radius-inner)));
     }
   }
 
   @scope ([data-ui-control-shape="pill"]) to (:scope [data-ui-control-shape], [data-ui-isolate]) {
     [data-slot="button"],
+    .group\/button,
     [data-slot="toggle"],
     [data-slot="toggle-group-item"],
     [data-slot="toggle-group"][data-spacing="0"],
-    [data-slot="button-group-text"] {
+    [data-slot="button-group-text"],
+    .group\/calendar {
       --_ui-radius: var(--button-radius, 9999px);
       --_ui-r-4xl: var(--button-radius, 9999px);
     }
@@ -1257,31 +1465,50 @@
     [data-slot="select-trigger"],
     [data-slot="native-select"],
     [data-slot="input-group"],
+    [data-slot="input-otp-group"],
+    [data-slot="input-otp-slot"],
     [data-slot="questionnaire-input"],
     [data-slot="sidebar-input"] {
       --_ui-radius: var(--field-radius, 9999px);
       --_ui-r-4xl: var(--field-radius, 9999px);
     }
-    /* Law 3: multi-line Textarea, multi-line InputGroup, and wrapping ComboboxChips are capped under pill control shape. */
+    /* Law 3: multi-line Textarea, multi-line InputGroup, wrapping ComboboxChips, choice tiles, and chat bubbles are capped under pill control shape. */
     [data-slot="textarea"],
     [data-slot="input-group"]:has(
       textarea,
       [data-align="block-start"],
       [data-align="block-end"]
     ),
-    [data-slot="combobox-chips"] {
+    [data-slot="combobox-chips"],
+    [data-slot="questionnaire-choice"],
+    [data-slot="field-label"] {
       --_ui-radius: var(--field-radius, var(--radius-textarea, 16px));
       --_ui-r-4xl: var(--field-radius, var(--radius-textarea, 16px));
     }
-    [data-slot="checkbox"] {
+    [data-slot="bubble-content"] {
+      --_ui-radius: var(
+        --conversation-bubble-radius,
+        var(--radius-textarea, 16px)
+      );
+    }
+    [data-slot="checkbox"],
+    [data-slot="questionnaire-choice"][data-type="checkbox"]
+      [data-slot="questionnaire-choice-indicator"] {
       --_ui-radius: min(6px, var(--field-radius, var(--radius-inner)));
     }
-    [data-slot="tabs-list"]:not([data-variant="line"]) {
+    [data-slot="tabs-list"]:not([data-variant="line"]),
+    [data-slot="menubar"],
+    [data-slot="menubar-trigger"],
+    [data-slot="navigation-menu-trigger"],
+    [data-slot="navigation-menu-link"] {
       --_ui-radius: var(--nav-radius, 9999px);
     }
     [data-slot="tabs-list"]:not([data-variant="line"])
       > [data-slot="tabs-trigger"] {
       --_ui-radius: var(--nav-radius, 9999px);
+    }
+    [data-slot="navigation-menu-content"] [data-slot="navigation-menu-link"] {
+      --_ui-radius: var(--overlay-radius, var(--radius-inner));
     }
     [data-slot="tabs"][data-orientation="vertical"]
       [data-slot="tabs-list"]:not([data-variant="line"]) {
@@ -1295,7 +1522,8 @@
         calc(var(--nav-radius, var(--radius-textarea, 16px)) - 2px)
       );
     }
-    [data-slot="badge"] {
+    [data-slot="badge"],
+    [data-slot="combobox-chip"] {
       --_ui-radius: var(--badge-radius, 9999px);
     }
   }
@@ -1343,6 +1571,9 @@
   }
 
   @scope ([data-ui-field-fill="underlined"]) to (:scope [data-ui-field-fill], [data-ui-isolate]) {
+    [data-slot="input-otp-group"] {
+      --_ui-radius: 0px;
+    }
     [data-slot="input"],
     [data-slot="textarea"],
     [data-slot="select-trigger"],
@@ -1404,7 +1635,11 @@
     @scope ([data-ui-corner-shape="squircle"]) to (:scope [data-ui-corner-shape], [data-ui-isolate]) {
       [data-slot="card"],
       [data-slot="card-surface"],
+      [data-slot="accordion"],
+      [data-slot="item"],
+      [data-slot="empty"],
       [data-slot="button"],
+      .group\/button,
       [data-slot="toggle"],
       [data-slot="input"],
       [data-slot="textarea"],
@@ -1412,6 +1647,7 @@
       [data-slot="native-select"],
       [data-slot="input-group"],
       [data-slot="combobox-chips"],
+      [data-slot="questionnaire-choice"],
       [data-slot="dialog-content"],
       [data-slot="alert-dialog-content"],
       [data-slot="drawer-popup"],
@@ -1422,6 +1658,8 @@
       [data-slot="menubar-content"],
       [data-slot="select-content"],
       [data-slot="combobox-content"],
+      [data-slot="command"],
+      [data-slot="tooltip-content"],
       [data-slot="toast"],
       [data-slot="tabs-list"],
       [data-slot="tabs-trigger"],
@@ -1436,17 +1674,27 @@
     @scope (:not(html)[data-ui-corner-shape="round"]) to (:scope [data-ui-corner-shape], [data-ui-isolate]) {
       [data-slot="card"],
       [data-slot="card-surface"],
+      [data-slot="accordion"],
+      [data-slot="item"],
+      [data-slot="empty"],
       [data-slot="button"],
+      .group\/button,
       [data-slot="toggle"],
       [data-slot="input"],
       [data-slot="textarea"],
       [data-slot="select-trigger"],
       [data-slot="native-select"],
       [data-slot="input-group"],
+      [data-slot="questionnaire-choice"],
       [data-slot="dialog-content"],
       [data-slot="popover-content"],
+      [data-slot="command"],
+      [data-slot="tooltip-content"],
       [data-slot="badge"],
-      [data-slot="alert"] {
+      [data-slot="alert"],
+      [data-slot="code-block"],
+      [data-slot="bubble-content"],
+      [data-slot="attachment"] {
         corner-shape: round;
       }
     }
@@ -1456,7 +1704,11 @@
     @scope ([data-ui-corner-shape="chamfer"]) to (:scope [data-ui-corner-shape], [data-ui-isolate]) {
       [data-slot="card"],
       [data-slot="card-surface"],
+      [data-slot="accordion"],
+      [data-slot="item"],
+      [data-slot="empty"],
       [data-slot="button"],
+      .group\/button,
       [data-slot="toggle"],
       [data-slot="input"],
       [data-slot="textarea"],
@@ -1464,6 +1716,7 @@
       [data-slot="native-select"],
       [data-slot="input-group"],
       [data-slot="combobox-chips"],
+      [data-slot="questionnaire-choice"],
       [data-slot="dialog-content"],
       [data-slot="alert-dialog-content"],
       [data-slot="drawer-popup"],
@@ -1474,6 +1727,8 @@
       [data-slot="menubar-content"],
       [data-slot="select-content"],
       [data-slot="combobox-content"],
+      [data-slot="command"],
+      [data-slot="tooltip-content"],
       [data-slot="toast"],
       [data-slot="tabs-list"],
       [data-slot="tabs-trigger"],
@@ -1526,8 +1781,11 @@
   /* === Control Bevel (strictly interactive buttons & thumbs — NEVER passive containers!) === */
   @scope ([data-ui-bevel="subtle"]:not([data-ui-button-bevel]), [data-ui-button-bevel="subtle"]) to (:scope [data-ui-bevel], :scope [data-ui-button-bevel], [data-ui-isolate]) {
     [data-slot="button"].bg-primary,
+    .group\/button.bg-primary,
     [data-slot="button"].bg-secondary,
+    .group\/button.bg-secondary,
     [data-slot="button"].border-border,
+    .group\/button.border-border,
     [data-slot="switch-thumb"],
     [data-slot="slider-thumb"] {
       --tw-inset-shadow: var(
@@ -1560,7 +1818,8 @@
   }
 
   @scope ([data-ui-bevel="machined"]:not([data-ui-button-bevel]), [data-ui-button-bevel="machined"]) to (:scope [data-ui-bevel], :scope [data-ui-button-bevel], [data-ui-isolate]) {
-    [data-slot="button"].bg-primary {
+    [data-slot="button"].bg-primary,
+    .group\/button.bg-primary {
       background-image: linear-gradient(
         180deg,
         color-mix(
@@ -1596,7 +1855,9 @@
         );
     }
     [data-slot="button"].bg-secondary,
+    .group\/button.bg-secondary,
     [data-slot="button"].border-border,
+    .group\/button.border-border,
     [data-slot="switch-thumb"],
     [data-slot="slider-thumb"] {
       box-shadow:
@@ -1622,7 +1883,8 @@
   }
 
   @scope ([data-ui-bevel="press"]:not([data-ui-button-bevel]), [data-ui-button-bevel="press"]) to (:scope [data-ui-bevel], :scope [data-ui-button-bevel], [data-ui-isolate]) {
-    [data-slot="button"].bg-primary {
+    [data-slot="button"].bg-primary,
+    .group\/button.bg-primary {
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         0 3px 0
@@ -1642,7 +1904,8 @@
             )
         );
     }
-    [data-slot="button"].bg-primary:active {
+    [data-slot="button"].bg-primary:active,
+    .group\/button.bg-primary:active {
       transform: translateY(2px);
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
@@ -1655,7 +1918,9 @@
           );
     }
     [data-slot="button"].bg-secondary,
-    [data-slot="button"].border-border {
+    .group\/button.bg-secondary,
+    [data-slot="button"].border-border,
+    .group\/button.border-border {
       box-shadow:
         0 2px 0
           color-mix(
@@ -1674,7 +1939,9 @@
         );
     }
     [data-slot="button"].bg-secondary:active,
-    [data-slot="button"].border-border:active {
+    .group\/button.bg-secondary:active,
+    [data-slot="button"].border-border:active,
+    .group\/button.border-border:active {
       transform: translateY(1px);
       box-shadow: 0 1px 0
         color-mix(
@@ -1688,6 +1955,7 @@
   /* === State Response (transform responses; utility-fighting border-brighten & invert live in @layer themer-bridge) === */
   @scope ([data-ui-state-response="press-depress"]) to (:scope [data-ui-state-response], [data-ui-isolate]) {
     [data-slot="button"]:active,
+    .group\/button:active,
     [data-slot="toggle"]:active,
     [data-slot="toggle-group-item"]:active,
     [data-slot="tabs-trigger"]:active {
@@ -1697,6 +1965,7 @@
 
   @scope ([data-ui-state-response="lift"]) to (:scope [data-ui-state-response], [data-ui-isolate]) {
     [data-slot="button"]:hover,
+    .group\/button:hover,
     [data-slot="toggle"]:hover {
       transform: translateY(-1px);
     }
@@ -1992,19 +2261,23 @@
       );
     }
 
-    /* Buttons family utility overrides */
-    :where([data-slot="button"]).border {
+    /* Buttons family utility overrides (including <Button>/buttonVariants wrappers via .group/button) */
+    :where([data-slot="button"], .group\/button).border {
       border-width: var(--button-border-width, 1px);
     }
     :where(
-      [data-slot="button"]:not(:focus-visible):not([aria-invalid="true"])
+      [data-slot="button"]:not(:focus-visible):not([aria-invalid="true"]),
+      .group\/button:not(:focus-visible):not([aria-invalid="true"])
     ).border-border {
       border-color: var(--surface-hairline, var(--border));
     }
-    :where([data-slot="button"]).font-medium {
+    :where([data-slot="button"], .group\/button).font-medium {
       font-weight: var(--button-font-weight, 500);
     }
-    :where([data-slot="button"].underline-offset-4).text-primary {
+    :where(
+      [data-slot="button"].underline-offset-4,
+      .group\/button.underline-offset-4
+    ).text-primary {
       color: var(--ui-link-color, var(--primary));
     }
     :where([data-slot="toggle"], [data-slot="toggle-group-item"]).border-input {
@@ -2020,6 +2293,20 @@
         in oklab,
         var(--input) var(--ui-border-opacity, 100%),
         transparent
+      );
+    }
+    :where(
+      [data-slot="questionnaire-choice"]:not([data-checked]):not(
+          [data-invalid]
+        ):not(:has(> input:focus-visible))
+    ).border-input {
+      border-color: var(
+        --field-border-color,
+        color-mix(
+          in oklab,
+          var(--input) var(--ui-border-opacity, 100%),
+          transparent
+        )
       );
     }
     :where(
@@ -2102,11 +2389,28 @@
     }
 
     /* Control, Field, Overlay, Navigation, Data, Badges, Feedback, & Conversation radii fallbacks */
-    :where([data-slot="button"], [data-slot="button-group-text"]).rounded-4xl {
+    :where(
+      [data-slot="button"]:not([data-range-middle="true"]),
+      .group\/button:not([data-range-middle="true"]),
+      [data-slot="button-group-text"]
+    ).rounded-4xl {
       border-radius: var(
         --_ui-radius,
         var(--button-radius, var(--_ui-r-4xl, calc(var(--radius) * 2.6)))
       );
+    }
+    :where(
+      [data-slot="button"][data-size="xs"],
+      [data-slot="button"][data-size="icon-xs"],
+      [data-slot="input-group-button"]
+    ).rounded-xl {
+      border-radius: var(
+        --_ui-radius,
+        var(--button-radius, calc(var(--radius) * 1.4))
+      );
+    }
+    :where(.group\/calendar).\[--cell-radius\:var\(--radius-4xl\)\] {
+      --cell-radius: var(--_ui-radius, var(--button-radius, var(--radius-4xl)));
     }
     :where([data-slot="input-group"]).rounded-4xl {
       border-radius: var(
@@ -2117,7 +2421,8 @@
     :where(
       [data-slot="dialog-content"],
       [data-slot="alert-dialog-content"],
-      [data-slot="drawer-popup"]
+      [data-slot="drawer-popup"],
+      [data-slot="command"]
     ).rounded-4xl {
       border-radius: var(
         --_ui-radius,
@@ -2129,12 +2434,42 @@
       [data-slot="select-trigger"],
       [data-slot="native-select"],
       [data-slot="combobox-chips"],
+      [data-slot="input-otp-group"],
       [data-slot="questionnaire-input"],
+      [data-slot="questionnaire-choice"],
       [data-slot="sidebar-input"]
     ).rounded-3xl {
       border-radius: var(
         --_ui-radius,
         var(--field-radius, calc(var(--radius) * 2.2))
+      );
+    }
+    :where([data-slot="input-otp-slot"]:first-child).first\:rounded-l-3xl {
+      border-top-left-radius: var(
+        --_ui-radius,
+        var(--field-radius, calc(var(--radius) * 2.2))
+      );
+      border-bottom-left-radius: var(
+        --_ui-radius,
+        var(--field-radius, calc(var(--radius) * 2.2))
+      );
+    }
+    :where([data-slot="input-otp-slot"]:last-child).last\:rounded-r-3xl {
+      border-top-right-radius: var(
+        --_ui-radius,
+        var(--field-radius, calc(var(--radius) * 2.2))
+      );
+      border-bottom-right-radius: var(
+        --_ui-radius,
+        var(--field-radius, calc(var(--radius) * 2.2))
+      );
+    }
+    :where(
+      [data-slot="field-label"]:has(> [data-slot="field"])
+    ).has-\[\>\[data-slot\=field\]\]\:rounded-2xl {
+      border-radius: var(
+        --_ui-radius,
+        var(--field-radius, calc(var(--radius) * 1.8))
       );
     }
     :where(
@@ -2144,11 +2479,21 @@
       [data-slot="dropdown-menu-content"],
       [data-slot="dropdown-menu-sub-content"],
       [data-slot="context-menu-content"],
+      [data-slot="context-menu-sub-content"],
       [data-slot="menubar-content"],
       [data-slot="menubar-sub-content"],
       [data-slot="select-content"],
       [data-slot="navigation-menu-content"]
     ).rounded-3xl {
+      border-radius: var(
+        --_ui-radius,
+        var(--overlay-radius, calc(var(--radius) * 2.2))
+      );
+    }
+    :where(
+      [data-slot="navigation-menu"][data-viewport="false"]
+        [data-slot="navigation-menu-content"]
+    ).group-data-\[viewport\=false\]\/navigation-menu\:rounded-3xl {
       border-radius: var(
         --_ui-radius,
         var(--overlay-radius, calc(var(--radius) * 2.2))
@@ -2162,10 +2507,87 @@
         var(--overlay-radius, calc(var(--radius) * 2.2))
       );
     }
-    :where([data-slot="menubar"]).rounded-3xl {
+    :where(
+      [data-slot="menubar"],
+      [data-slot="navigation-menu-trigger"],
+      [data-slot="navigation-menu-link"]
+    ).rounded-3xl {
       border-radius: var(
         --_ui-radius,
         var(--nav-radius, calc(var(--radius) * 2.2))
+      );
+    }
+    :where([data-slot="menubar-trigger"]).rounded-2xl {
+      border-radius: var(
+        --_ui-radius,
+        var(--nav-radius, calc(var(--radius) * 1.8))
+      );
+    }
+    :where(
+      [data-slot="navigation-menu-content"] [data-slot="navigation-menu-link"]
+    ).in-data-\[slot\=navigation-menu-content\]\:rounded-2xl {
+      border-radius: var(
+        --_ui-radius,
+        var(--overlay-radius, calc(var(--radius) * 1.8))
+      );
+    }
+    :where(
+      [data-slot="dropdown-menu-item"],
+      [data-slot="dropdown-menu-sub-trigger"],
+      [data-slot="dropdown-menu-checkbox-item"],
+      [data-slot="dropdown-menu-radio-item"],
+      [data-slot="context-menu-item"],
+      [data-slot="context-menu-sub-trigger"],
+      [data-slot="context-menu-checkbox-item"],
+      [data-slot="context-menu-radio-item"],
+      [data-slot="menubar-item"],
+      [data-slot="menubar-sub-trigger"],
+      [data-slot="menubar-checkbox-item"],
+      [data-slot="menubar-radio-item"],
+      [data-slot="select-item"],
+      [data-slot="combobox-item"],
+      [data-slot="command-item"]
+    ).rounded-2xl {
+      border-radius: var(
+        --_ui-radius,
+        var(--overlay-radius, calc(var(--radius) * 1.8))
+      );
+    }
+    :where(
+      [data-slot="dialog-content"] [data-slot="command-item"]
+    ).in-data-\[slot\=dialog-content\]\:rounded-3xl {
+      border-radius: var(
+        --_ui-radius,
+        var(--overlay-radius, calc(var(--radius) * 2.2))
+      );
+    }
+    :where([data-slot="tooltip-content"]).rounded-xl {
+      border-radius: var(
+        --_ui-radius,
+        var(--overlay-radius, calc(var(--radius) * 1.4))
+      );
+    }
+    :where(
+      [data-slot="sidebar-group-label"],
+      [data-slot="sidebar-group-action"],
+      [data-slot="sidebar-menu-button"],
+      [data-slot="sidebar-menu-sub-button"],
+      [data-slot="sidebar-menu-action"],
+      [data-slot="sidebar-menu-badge"],
+      [data-slot="sidebar-menu-skeleton"],
+      [data-slot="sidebar-menu-skeleton"] > [data-slot="skeleton"]
+    ).rounded-xl {
+      border-radius: var(
+        --_ui-radius,
+        var(--shell-radius, calc(var(--radius) * 1.4))
+      );
+    }
+    :where(
+      [data-slot="sidebar"][data-variant="floating"] [data-slot="sidebar-inner"]
+    ).group-data-\[variant\=floating\]\:rounded-2xl {
+      border-radius: var(
+        --_ui-radius,
+        var(--shell-radius, calc(var(--radius) * 1.8))
       );
     }
     :where(
@@ -2237,7 +2659,7 @@
         var(--button-radius, calc(var(--radius) * 2.2))
       );
     }
-    :where([data-slot="badge"]).rounded-3xl {
+    :where([data-slot="badge"], [data-slot="combobox-chip"]).rounded-3xl {
       border-radius: var(
         --_ui-radius,
         var(--badge-radius, calc(var(--radius) * 2.2))
@@ -2249,7 +2671,30 @@
         var(--conversation-attachment-radius, calc(var(--radius) * 2.2))
       );
     }
-    :where([data-slot="bubble-content"]).rounded-3xl {
+    :where([data-slot="attachment"]).rounded-2xl {
+      border-radius: var(
+        --_ui-radius,
+        var(--conversation-attachment-radius, calc(var(--radius) * 1.8))
+      );
+    }
+    :where([data-slot="attachment-media"]).rounded-2xl {
+      border-radius: var(
+        --_ui-radius,
+        var(--conversation-attachment-radius, calc(var(--radius) * 1.8))
+      );
+    }
+    :where(
+      [data-slot="attachment"][data-size="xs"] [data-slot="attachment-media"]
+    ).group-data-\[size\=xs\]\/attachment\:rounded-xl {
+      border-radius: var(
+        --_ui-radius,
+        var(--conversation-attachment-radius, calc(var(--radius) * 1.4))
+      );
+    }
+    :where(
+      [data-slot="bubble"]:not([data-variant="ghost"])
+        > [data-slot="bubble-content"]
+    ).rounded-3xl {
       border-radius: var(
         --_ui-radius,
         var(--conversation-bubble-radius, calc(var(--radius) * 2.2))
@@ -2289,6 +2734,14 @@
         var(--data-radius, calc(var(--radius) * 1.8))
       );
     }
+    :where(
+      [data-slot="code-block"][data-size="sm"]
+    ).data-\[size\=sm\]\:rounded-xl {
+      border-radius: var(
+        --_ui-radius,
+        var(--data-radius, calc(var(--radius) * 1.4))
+      );
+    }
     :where([data-slot="kbd"]).rounded-lg {
       border-radius: var(--badge-radius, var(--radius));
     }
@@ -2313,7 +2766,11 @@
         var(--nav-radius, calc(var(--radius) * 1.8))
       );
     }
-    :where([data-slot="checkbox"]).rounded-\[5px\] {
+    :where(
+      [data-slot="checkbox"],
+      [data-slot="questionnaire-choice"][data-type="checkbox"]
+        [data-slot="questionnaire-choice-indicator"]
+    ).rounded-\[5px\] {
       border-radius: var(--_ui-radius, var(--field-radius, 5px));
     }
     /* ButtonGroup joined inner edges (restored after control radii fallbacks, zero !important). */
@@ -2351,6 +2808,7 @@
       [data-slot="dropdown-menu-content"],
       [data-slot="dropdown-menu-sub-content"],
       [data-slot="context-menu-content"],
+      [data-slot="context-menu-sub-content"],
       [data-slot="menubar-content"],
       [data-slot="menubar-sub-content"],
       [data-slot="select-content"],
@@ -2370,6 +2828,7 @@
       [data-slot="dropdown-menu-content"],
       [data-slot="dropdown-menu-sub-content"],
       [data-slot="context-menu-content"],
+      [data-slot="context-menu-sub-content"],
       [data-slot="menubar-content"],
       [data-slot="menubar-sub-content"],
       [data-slot="select-content"],
@@ -2387,6 +2846,7 @@
       [data-slot="dropdown-menu-content"],
       [data-slot="dropdown-menu-sub-content"],
       [data-slot="context-menu-content"],
+      [data-slot="context-menu-sub-content"],
       [data-slot="menubar-content"],
       [data-slot="menubar-sub-content"],
       [data-slot="select-content"],
@@ -2458,6 +2918,7 @@
       [data-slot="dropdown-menu-content"],
       [data-slot="dropdown-menu-sub-content"],
       [data-slot="context-menu-content"],
+      [data-slot="context-menu-sub-content"],
       [data-slot="menubar-content"],
       [data-slot="menubar-sub-content"],
       [data-slot="select-content"],
@@ -2528,8 +2989,20 @@
     :where([data-slot="attachment"]).bg-card {
       background-color: var(--_ui-bg, var(--card));
     }
-    :where([data-slot="bubble-content"]).border-transparent {
+    :where(
+      [data-slot="bubble"]:not([data-variant="outline"])
+        > [data-slot="bubble-content"]
+    ).border-transparent {
       border-color: var(--conversation-border-color, transparent);
+    }
+    :where(
+      [data-slot="bubble"][data-variant="outline"]
+        > [data-slot="bubble-content"]:not(:focus-visible)
+    ).border-transparent {
+      border-color: var(
+        --conversation-border-color,
+        var(--surface-hairline, var(--border))
+      );
     }
     :where([data-slot="badge"]).border {
       border-width: var(--badge-border-width, 1px);
@@ -2551,7 +3024,10 @@
       :where(
           [data-variant="inset"] ~ [data-slot="sidebar-inset"]
         )[data-slot="sidebar-inset"].md\:peer-data-\[variant\=inset\]\:rounded-2xl {
-        border-radius: var(--shell-radius, calc(var(--radius) * 1.8));
+        border-radius: var(
+          --_ui-radius,
+          var(--shell-radius, calc(var(--radius) * 1.8))
+        );
       }
     }
     :where([data-slot="separator"], [data-slot="resizable-handle"]).bg-border {
@@ -2610,19 +3086,19 @@
     }
 
     /* Density height & spacing neutralization (detaches if consumer passes custom height/padding) */
-    :where([data-slot="button"]).h-9 {
+    :where([data-slot="button"], .group\/button).h-9 {
       height: var(
         --_ui-control-h,
         var(--button-height, calc(var(--spacing) * 9))
       );
     }
-    :where([data-slot="button"]).h-8 {
+    :where([data-slot="button"], .group\/button).h-8 {
       height: var(--_ui-control-h-sm, calc(var(--spacing) * 8));
     }
-    :where([data-slot="button"]).h-10 {
+    :where([data-slot="button"], .group\/button).h-10 {
       height: var(--_ui-control-h-lg, calc(var(--spacing) * 10));
     }
-    :where([data-slot="button"]).px-3 {
+    :where([data-slot="button"], .group\/button).px-3 {
       padding-inline: var(--button-pad-x, calc(var(--spacing) * 3));
     }
     :where(
@@ -2700,6 +3176,7 @@
     }
     :where(
       [data-slot="button"],
+      .group\/button,
       [data-slot="toggle"],
       [data-slot="tabs-trigger"]
     ):is(:hover, :active) {
@@ -2711,6 +3188,7 @@
   @scope ([data-ui-focus="offset-ring"]) to (:scope [data-ui-focus], [data-ui-isolate]) {
     :where(
         [data-slot="button"],
+        .group\/button,
         [data-slot="input"],
         [data-slot="textarea"],
         [data-slot="select-trigger"],
@@ -2730,6 +3208,7 @@
   @scope ([data-ui-focus="soft-glow"]) to (:scope [data-ui-focus], [data-ui-isolate]) {
     :where(
         [data-slot="button"],
+        .group\/button,
         [data-slot="input"],
         [data-slot="textarea"],
         [data-slot="select-trigger"],
@@ -2754,6 +3233,7 @@
   @scope ([data-ui-focus="solid-outline"]) to (:scope [data-ui-focus], [data-ui-isolate]) {
     :where(
         [data-slot="button"],
+        .group\/button,
         [data-slot="input"],
         [data-slot="textarea"],
         [data-slot="select-trigger"],
@@ -2772,6 +3252,7 @@
   @scope ([data-ui-focus="high-contrast"]) to (:scope [data-ui-focus], [data-ui-isolate]) {
     :where(
         [data-slot="button"],
+        .group\/button,
         [data-slot="input"],
         [data-slot="textarea"],
         [data-slot="select-trigger"],
@@ -2804,7 +3285,8 @@
   /* State Response overrides that beat stock Tailwind hover/border utilities (class-guarded, zero !important). */
   @scope ([data-ui-state-response="border-brighten"]) to (:scope [data-ui-state-response], [data-ui-isolate]) {
     :where(
-        [data-slot="button"]:not(:focus-visible):not([aria-invalid="true"])
+        [data-slot="button"]:not(:focus-visible):not([aria-invalid="true"]),
+        .group\/button:not(:focus-visible):not([aria-invalid="true"])
       ).border-border:hover,
     :where(
         [data-slot="toggle"]:not(:focus-visible):not([aria-invalid="true"]),
@@ -2817,10 +3299,14 @@
   }
 
   @scope ([data-ui-state-response="invert"]) to (:scope [data-ui-state-response], [data-ui-isolate]) {
-    :where([data-slot="button"].border-border).hover\:bg-muted:hover,
-    :where([data-slot="button"].border-border).dark\:hover\:bg-input\/30:is(
-        .dark *
-      ):hover,
+    :where(
+        [data-slot="button"].border-border,
+        .group\/button.border-border
+      ).hover\:bg-muted:hover,
+    :where(
+        [data-slot="button"].border-border,
+        .group\/button.border-border
+      ).dark\:hover\:bg-input\/30:is(.dark *):hover,
     :where(
         [data-slot="toggle"],
         [data-slot="toggle-group-item"]
@@ -2831,7 +3317,10 @@
       ):hover {
       background-color: var(--foreground);
     }
-    :where([data-slot="button"].border-border).hover\:text-foreground:hover,
+    :where(
+        [data-slot="button"].border-border,
+        .group\/button.border-border
+      ).hover\:text-foreground:hover,
     :where(
         [data-slot="toggle"],
         [data-slot="toggle-group-item"]

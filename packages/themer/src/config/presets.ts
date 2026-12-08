@@ -8,13 +8,14 @@
 // its own dark ones. Reading `preset.styles` directly shows stale or default
 // dark colours for presets that only define light.
 //
-// Registry order: the 7 Flagship Presets, "default", tweakcn's 42-preset
-// catalog, then Host Presets from ThemerConfig.presets, which win on an id
-// clash (and replace a built-in in its existing group slot). Picker groups
-// follow `getPresetGroups()`: (1) App Presets (Host-only, omitted when empty,
-// promoting configured `defaultPreset` to index 0), (2) Flagship (7 in
-// curated order), and (3) Classic Catalog (`default` + 42 tweakcn sorted by
-// label). `getPresetIds()` returns the exact concatenation of those groups.
+// Registry order: the 15 Flagship Presets (7 curated + 8 shadcn/ui styles),
+// "default", tweakcn's 42-preset catalog, then Host Presets from
+// ThemerConfig.presets, which win on an id clash (and replace a built-in in
+// its existing group slot). Picker groups follow `getPresetGroups()`: (1) App
+// Presets (Host-only, omitted when empty, promoting configured `defaultPreset`
+// to index 0), (2) Flagship (15 in curated order), and (3) Classic Catalog
+// (`default` + 42 tweakcn sorted by label). `getPresetIds()` returns the exact
+// concatenation of those groups.
 //
 // Contract: configurePresets mutates the private `themePresets` map in place
 // and clears the resolved-styles, preset-group, and ordered-id caches whenever
@@ -171,7 +172,7 @@ export function hasPreset(presetId: string): boolean {
   return Object.hasOwn(themePresets, presetId)
 }
 
-/** Whether the id names one of the 7 built-in Flagship Presets. */
+/** Whether the id names one of the 15 built-in Flagship Presets. */
 export function isFlagshipPreset(
   presetId: string
 ): presetId is FlagshipPresetId {
@@ -311,7 +312,7 @@ export function resolvePreset(presetId: string): ThemeComparable {
  * Ordered Preset picker sections:
  * 1. `App Presets` (omitted when empty; Host-only presets in Host array order,
  *    promoting configured `defaultPreset` to index 0 when it belongs here)
- * 2. `Flagship` (7 built-in Flagship Presets in curated order `clean` -> `ink`)
+ * 2. `Flagship` (15 built-in Flagship Presets in curated order: 7 curated `clean` -> `ink` + 8 shadcn/ui styles `nova` -> `rhea`)
  * 3. `Classic Catalog` (`default` followed by 42 `tweakcn` presets sorted by label)
  *
  * Built once per `(presets, defaultPreset)` configuration (cleared by

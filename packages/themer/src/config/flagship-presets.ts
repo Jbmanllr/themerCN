@@ -1,5 +1,7 @@
-// The 7 built-in Flagship Presets in curated craft-progression order:
-// Clean, Classic, Editorial, Cockpit, Luminous, Tactile, Ink.
+// The 15 built-in Flagship Presets: 7 curated craft-progression Flagships
+// (Clean, Classic, Editorial, Cockpit, Luminous, Tactile, Ink) plus all 8
+// official shadcn/ui base styles (Nova, Vega, Maia, Lyra, Mira, Luma, Sera,
+// Rhea) expressed purely through the 3-layer token system.
 //
 // Contract:
 // - Pure read-only config data module (ADR 0003 `config` layer: imports only
@@ -13,11 +15,11 @@
 //   sRGB gamut, Laws 1–4, 0 hard contradictions, 1.0 <= W <= 4.0, C8, R11)
 //   are permanently enforced by `flagship-presets.test.ts`.
 
-import type { ThemePreset } from "../types"
+import type { ThemeModeStyles, ThemePreset } from "../types"
 import { TYPOGRAPHY_PAIRING_FONTS } from "./typography-pairings"
 
-/** Curated display order of the 7 built-in Flagship Presets. */
-export const FLAGSHIP_PRESET_IDS = [
+/** The 7 original craft-progression Flagship Presets (frozen share-code indices 1..7). */
+export const CORE_FLAGSHIP_PRESET_IDS = [
   "clean",
   "classic",
   "editorial",
@@ -27,10 +29,190 @@ export const FLAGSHIP_PRESET_IDS = [
   "ink",
 ] as const
 
-/** Identifier of one of the 7 built-in Flagship Presets. */
+/** The 8 official shadcn/ui styles expressed in the 3-layer token system (appended at share-code indices 50..57). */
+export const SHADCN_FLAGSHIP_PRESET_IDS = [
+  "nova",
+  "vega",
+  "maia",
+  "lyra",
+  "mira",
+  "luma",
+  "sera",
+  "rhea",
+] as const
+
+/** Curated display order of all 15 built-in Flagship Presets. */
+export const FLAGSHIP_PRESET_IDS = [
+  ...CORE_FLAGSHIP_PRESET_IDS,
+  ...SHADCN_FLAGSHIP_PRESET_IDS,
+] as const
+
+/** Identifier of one of the 15 built-in Flagship Presets. */
 export type FlagshipPresetId = (typeof FLAGSHIP_PRESET_IDS)[number]
 
-/** The 7 calibrated built-in Flagship Presets keyed by id. */
+/** Calibrated shadcn/ui neutral light & dark OKLCH palettes (WCAG 2.2 AA, SC 1.4.11, sRGB gamut, Laws 1–4). */
+const SHADCN_NEUTRAL_LIGHT: Partial<ThemeModeStyles> = {
+  background: "oklch(1 0 0)",
+  foreground: "oklch(0.145 0 0)",
+  card: "oklch(1 0 0)",
+  "card-foreground": "oklch(0.145 0 0)",
+  popover: "oklch(1 0 0)",
+  "popover-foreground": "oklch(0.145 0 0)",
+  primary: "oklch(0.205 0 0)",
+  "primary-foreground": "oklch(0.985 0 0)",
+  secondary: "oklch(0.962 0 0)",
+  "secondary-foreground": "oklch(0.205 0 0)",
+  muted: "oklch(0.962 0 0)",
+  "muted-foreground": "oklch(0.495 0 0)",
+  accent: "oklch(0.962 0 0)",
+  "accent-foreground": "oklch(0.205 0 0)",
+  destructive: "oklch(0.515 0.195 27)",
+  "destructive-foreground": "oklch(0.985 0 0)",
+  border: "oklch(0.905 0 0)",
+  input: "oklch(0.895 0 0)",
+  ring: "oklch(0.556 0 0)",
+  "chart-1": "oklch(0.555 0.175 256)",
+  "chart-2": "oklch(0.562 0.138 152)",
+  "chart-3": "oklch(0.585 0.122 62)",
+  "chart-4": "oklch(0.515 0.195 27)",
+  "chart-5": "oklch(0.54 0.155 292)",
+  sidebar: "oklch(0.985 0 0)",
+  "sidebar-foreground": "oklch(0.145 0 0)",
+  "sidebar-primary": "oklch(0.205 0 0)",
+  "sidebar-primary-foreground": "oklch(0.985 0 0)",
+  "sidebar-accent": "oklch(0.955 0 0)",
+  "sidebar-accent-foreground": "oklch(0.205 0 0)",
+  "sidebar-border": "oklch(0.905 0 0)",
+  "sidebar-ring": "oklch(0.556 0 0)",
+}
+
+const SHADCN_NEUTRAL_DARK: Partial<ThemeModeStyles> = {
+  background: "oklch(0.145 0 0)",
+  foreground: "oklch(0.955 0 0)",
+  card: "oklch(0.205 0 0)",
+  "card-foreground": "oklch(0.955 0 0)",
+  popover: "oklch(0.225 0 0)",
+  "popover-foreground": "oklch(0.955 0 0)",
+  primary: "oklch(0.922 0 0)",
+  "primary-foreground": "oklch(0.205 0 0)",
+  secondary: "oklch(0.269 0 0)",
+  "secondary-foreground": "oklch(0.955 0 0)",
+  muted: "oklch(0.269 0 0)",
+  "muted-foreground": "oklch(0.725 0 0)",
+  accent: "oklch(0.269 0 0)",
+  "accent-foreground": "oklch(0.955 0 0)",
+  destructive: "oklch(0.715 0.150 25)",
+  "destructive-foreground": "oklch(0.165 0.025 25)",
+  border: "oklch(1 0 0 / 0.12)",
+  input: "oklch(1 0 0 / 0.16)",
+  ring: "oklch(0.62 0 0)",
+  "chart-1": "oklch(0.733 0.132 250)",
+  "chart-2": "oklch(0.745 0.108 152)",
+  "chart-3": "oklch(0.775 0.095 66)",
+  "chart-4": "oklch(0.715 0.150 25)",
+  "chart-5": "oklch(0.72 0.122 292)",
+  sidebar: "oklch(0.175 0 0)",
+  "sidebar-foreground": "oklch(0.955 0 0)",
+  "sidebar-primary": "oklch(0.922 0 0)",
+  "sidebar-primary-foreground": "oklch(0.205 0 0)",
+  "sidebar-accent": "oklch(0.255 0 0)",
+  "sidebar-accent-foreground": "oklch(0.955 0 0)",
+  "sidebar-border": "oklch(1 0 0 / 0.10)",
+  "sidebar-ring": "oklch(0.62 0 0)",
+}
+
+/** Calibrated shadcn/ui warm taupe palette for Sera (editorial print aesthetic). */
+const SHADCN_TAUPE_LIGHT: Partial<ThemeModeStyles> = {
+  background: "oklch(0.982 0.006 68)",
+  foreground: "oklch(0.205 0.012 56)",
+  card: "oklch(0.996 0.003 68)",
+  "card-foreground": "oklch(0.205 0.012 56)",
+  popover: "oklch(0.996 0.003 68)",
+  "popover-foreground": "oklch(0.205 0.012 56)",
+  primary: "oklch(0.245 0.014 56)",
+  "primary-foreground": "oklch(0.985 0.004 68)",
+  secondary: "oklch(0.946 0.010 66)",
+  "secondary-foreground": "oklch(0.205 0.012 56)",
+  muted: "oklch(0.946 0.010 66)",
+  "muted-foreground": "oklch(0.478 0.016 58)",
+  accent: "oklch(0.935 0.012 64)",
+  "accent-foreground": "oklch(0.205 0.012 56)",
+  destructive: "oklch(0.505 0.175 28)",
+  "destructive-foreground": "oklch(0.985 0.004 68)",
+  border: "oklch(0.865 0.014 64)",
+  input: "oklch(0.845 0.015 64)",
+  ring: "oklch(0.515 0.020 58)",
+  "chart-1": "oklch(0.485 0.070 208)",
+  "chart-2": "oklch(0.525 0.095 148)",
+  "chart-3": "oklch(0.555 0.105 68)",
+  "chart-4": "oklch(0.505 0.175 28)",
+  "chart-5": "oklch(0.495 0.065 268)",
+  sidebar: "oklch(0.962 0.008 66)",
+  "sidebar-foreground": "oklch(0.205 0.012 56)",
+  "sidebar-primary": "oklch(0.245 0.014 56)",
+  "sidebar-primary-foreground": "oklch(0.985 0.004 68)",
+  "sidebar-accent": "oklch(0.922 0.012 64)",
+  "sidebar-accent-foreground": "oklch(0.205 0.012 56)",
+  "sidebar-border": "oklch(0.865 0.014 64)",
+  "sidebar-ring": "oklch(0.515 0.020 58)",
+}
+
+const SHADCN_TAUPE_DARK: Partial<ThemeModeStyles> = {
+  background: "oklch(0.165 0.008 56)",
+  foreground: "oklch(0.935 0.008 68)",
+  card: "oklch(0.218 0.010 56)",
+  "card-foreground": "oklch(0.935 0.008 68)",
+  popover: "oklch(0.238 0.011 56)",
+  "popover-foreground": "oklch(0.935 0.008 68)",
+  primary: "oklch(0.915 0.010 68)",
+  "primary-foreground": "oklch(0.185 0.010 56)",
+  secondary: "oklch(0.268 0.012 56)",
+  "secondary-foreground": "oklch(0.935 0.008 68)",
+  muted: "oklch(0.268 0.012 56)",
+  "muted-foreground": "oklch(0.735 0.014 62)",
+  accent: "oklch(0.285 0.014 58)",
+  "accent-foreground": "oklch(0.935 0.008 68)",
+  destructive: "oklch(0.725 0.135 26)",
+  "destructive-foreground": "oklch(0.170 0.020 26)",
+  border: "oklch(0.335 0.015 58)",
+  input: "oklch(0.365 0.016 58)",
+  ring: "oklch(0.645 0.018 60)",
+  "chart-1": "oklch(0.725 0.055 208)",
+  "chart-2": "oklch(0.745 0.072 148)",
+  "chart-3": "oklch(0.775 0.080 68)",
+  "chart-4": "oklch(0.725 0.135 26)",
+  "chart-5": "oklch(0.715 0.050 268)",
+  sidebar: "oklch(0.145 0.007 56)",
+  "sidebar-foreground": "oklch(0.935 0.008 68)",
+  "sidebar-primary": "oklch(0.915 0.010 68)",
+  "sidebar-primary-foreground": "oklch(0.185 0.010 56)",
+  "sidebar-accent": "oklch(0.248 0.012 56)",
+  "sidebar-accent-foreground": "oklch(0.935 0.008 68)",
+  "sidebar-border": "oklch(0.315 0.014 58)",
+  "sidebar-ring": "oklch(0.645 0.018 60)",
+}
+
+/** Shared light neutral palette with off-white canvas for borderless soft-elevated shadcn styles (Maia, Luma, Rhea). */
+const SHADCN_ELEVATED_NEUTRAL_LIGHT: Partial<ThemeModeStyles> = {
+  ...SHADCN_NEUTRAL_LIGHT,
+  background: "oklch(0.985 0 0)",
+}
+
+/** Shared overrides for 1px structured shadcn styles (Nova, Lyra, Mira, Sera). */
+const SHADCN_STRUCTURED_OVERRIDES = {
+  controlBevel: "none",
+  specularRim: "off",
+  shadowTint: "neutral",
+  stateResponse: "surface-tint",
+} as const
+
+/** Shared overrides for borderless soft-elevated shadcn styles (Maia, Luma, Rhea). */
+const SHADCN_SOFT_OVERRIDES = {
+  controlBevel: "none",
+  specularRim: "off",
+} as const
+
+/** The 15 calibrated built-in Flagship Presets keyed by id. */
 export const flagshipThemePresets: Readonly<
   Record<FlagshipPresetId, ThemePreset>
 > = {
@@ -792,6 +974,380 @@ export const flagshipThemePresets: Readonly<
         "sidebar-accent-foreground": "oklch(0.935 0.055 90)",
         "sidebar-border": "oklch(0.8577 0.0156 90.3)",
         "sidebar-ring": "oklch(0.815 0.120 88)",
+      },
+    },
+  },
+
+  nova: {
+    id: "nova",
+    label: "Nova",
+    description:
+      "shadcn/ui Nova style — compact spacing, crisp 1px borders, outlined fields, matched 8px corners, and Geist typography",
+    source: "BUILT_IN",
+    axes: {
+      finish: "machined",
+      framing: "unified",
+      fieldFill: "outlined",
+      controlShape: "matched",
+      density: "compact",
+      neutralTint: "neutral",
+      contrastLevel: "standard",
+      typographyPairing: "custom",
+      opticalTracking: "normal",
+      motion: "crisp",
+    },
+    overrides: {
+      ...SHADCN_STRUCTURED_OVERRIDES,
+      framePad: "3px",
+    },
+    styles: {
+      light: {
+        "font-sans": "Geist, ui-sans-serif, system-ui, sans-serif",
+        "font-heading": "Geist, ui-sans-serif, system-ui, sans-serif",
+        "font-serif": '"Source Serif 4", ui-serif, Georgia, serif',
+        "font-mono":
+          '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+        radius: "0.5rem",
+        spacing: "0.25rem",
+        "letter-spacing": "0em",
+        "shadow-offset-x": "0px",
+        "shadow-offset-y": "1px",
+        "shadow-blur": "2px",
+        "shadow-spread": "0px",
+        "shadow-color": "oklch(0 0 0)",
+        "shadow-opacity": "0.05",
+        ...SHADCN_NEUTRAL_LIGHT,
+      },
+      dark: {
+        "shadow-color": "oklch(0 0 0)",
+        "shadow-opacity": "0.35",
+        ...SHADCN_NEUTRAL_DARK,
+      },
+    },
+  },
+
+  vega: {
+    id: "vega",
+    label: "Vega",
+    description:
+      "shadcn/ui Vega style — classic New York proportions with 1px borders, subtle elevation, outlined fields, and Inter",
+    source: "BUILT_IN",
+    axes: {
+      finish: "hairline",
+      framing: "unified",
+      fieldFill: "outlined",
+      controlShape: "matched",
+      density: "standard",
+      neutralTint: "neutral",
+      contrastLevel: "standard",
+      typographyPairing: "geometric",
+      opticalTracking: "normal",
+      motion: "crisp",
+    },
+    overrides: {
+      borderWidth: "1px",
+      borderStyle: "solid",
+      framePad: "4px",
+    },
+    styles: {
+      light: {
+        ...TYPOGRAPHY_PAIRING_FONTS.geometric,
+        radius: "0.625rem",
+        spacing: "0.25rem",
+        "letter-spacing": "0em",
+        "shadow-offset-x": "0px",
+        "shadow-offset-y": "1px",
+        "shadow-blur": "2px",
+        "shadow-spread": "0px",
+        "shadow-color": "oklch(0 0 0)",
+        "shadow-opacity": "0.06",
+        ...SHADCN_NEUTRAL_LIGHT,
+      },
+      dark: {
+        "shadow-color": "oklch(0 0 0)",
+        "shadow-opacity": "0.38",
+        ...SHADCN_NEUTRAL_DARK,
+      },
+    },
+  },
+
+  maia: {
+    id: "maia",
+    label: "Maia",
+    description:
+      "shadcn/ui Maia style — soft, generous 20px rounding with comfortable spacing, filled fields, pill controls, and Figtree",
+    source: "BUILT_IN",
+    axes: {
+      finish: "soft",
+      framing: "unified",
+      fieldFill: "filled",
+      controlShape: "pill",
+      density: "comfortable",
+      neutralTint: "neutral",
+      contrastLevel: "standard",
+      typographyPairing: "custom",
+      opticalTracking: "normal",
+      motion: "fluid",
+    },
+    overrides: {
+      ...SHADCN_SOFT_OVERRIDES,
+      framePad: "6px",
+    },
+    styles: {
+      light: {
+        "font-sans": "Figtree, ui-sans-serif, system-ui, sans-serif",
+        "font-heading": "Figtree, ui-sans-serif, system-ui, sans-serif",
+        "font-serif": '"Source Serif 4", ui-serif, Georgia, serif',
+        "font-mono":
+          '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+        radius: "1.25rem",
+        spacing: "0.25rem",
+        "letter-spacing": "0em",
+        "shadow-offset-x": "0px",
+        "shadow-offset-y": "4px",
+        "shadow-blur": "12px",
+        "shadow-spread": "-2px",
+        "shadow-color": "oklch(0 0 0)",
+        "shadow-opacity": "0.08",
+        ...SHADCN_ELEVATED_NEUTRAL_LIGHT,
+      },
+      dark: {
+        "shadow-color": "oklch(0 0 0)",
+        "shadow-opacity": "0.42",
+        ...SHADCN_NEUTRAL_DARK,
+      },
+    },
+  },
+
+  lyra: {
+    id: "lyra",
+    label: "Lyra",
+    description:
+      "shadcn/ui Lyra style — boxy 0px corners, structured 1px borders, outlined fields, solid focus outlines, and JetBrains Mono",
+    source: "BUILT_IN",
+    axes: {
+      finish: "machined",
+      framing: "unified",
+      fieldFill: "outlined",
+      controlShape: "matched",
+      density: "standard",
+      neutralTint: "neutral",
+      contrastLevel: "standard",
+      typographyPairing: "custom",
+      opticalTracking: "tight",
+      motion: "instant",
+    },
+    overrides: {
+      ...SHADCN_STRUCTURED_OVERRIDES,
+      focusRing: "solid-outline",
+      framePad: "4px",
+    },
+    styles: {
+      light: {
+        "font-sans":
+          '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+        "font-heading":
+          '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+        "font-serif": '"IBM Plex Serif", ui-serif, Georgia, serif',
+        "font-mono":
+          '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+        radius: "0px",
+        spacing: "0.25rem",
+        "letter-spacing": "-0.01em",
+        "shadow-offset-x": "0px",
+        "shadow-offset-y": "1px",
+        "shadow-blur": "2px",
+        "shadow-spread": "0px",
+        "shadow-color": "oklch(0 0 0)",
+        "shadow-opacity": "0.05",
+        ...SHADCN_NEUTRAL_LIGHT,
+      },
+      dark: {
+        "shadow-color": "oklch(0 0 0)",
+        "shadow-opacity": "0.35",
+        ...SHADCN_NEUTRAL_DARK,
+      },
+    },
+  },
+
+  mira: {
+    id: "mira",
+    label: "Mira",
+    description:
+      "shadcn/ui Mira style — dense dashboard proportions with compact scale, tight 6px corners, 1px borders, and Inter",
+    source: "BUILT_IN",
+    axes: {
+      finish: "machined",
+      framing: "unified",
+      fieldFill: "outlined",
+      controlShape: "matched",
+      density: "compact",
+      neutralTint: "neutral",
+      contrastLevel: "standard",
+      typographyPairing: "geometric",
+      opticalTracking: "tight",
+      motion: "crisp",
+    },
+    overrides: {
+      ...SHADCN_STRUCTURED_OVERRIDES,
+      typeScale: "compact",
+      framePad: "2px",
+    },
+    styles: {
+      light: {
+        ...TYPOGRAPHY_PAIRING_FONTS.geometric,
+        radius: "0.375rem",
+        spacing: "0.25rem",
+        "letter-spacing": "-0.005em",
+        "shadow-offset-x": "0px",
+        "shadow-offset-y": "1px",
+        "shadow-blur": "2px",
+        "shadow-spread": "0px",
+        "shadow-color": "oklch(0 0 0)",
+        "shadow-opacity": "0.05",
+        ...SHADCN_NEUTRAL_LIGHT,
+      },
+      dark: {
+        "shadow-color": "oklch(0 0 0)",
+        "shadow-opacity": "0.35",
+        ...SHADCN_NEUTRAL_DARK,
+      },
+    },
+  },
+
+  luma: {
+    id: "luma",
+    label: "Luma",
+    description:
+      "shadcn/ui Luma style — borderless soft-elevated cards with generous 24px corners, filled fields, pill controls, and Inter",
+    source: "BUILT_IN",
+    axes: {
+      finish: "soft",
+      framing: "unified",
+      fieldFill: "filled",
+      controlShape: "pill",
+      density: "standard",
+      neutralTint: "neutral",
+      contrastLevel: "standard",
+      typographyPairing: "geometric",
+      opticalTracking: "normal",
+      motion: "fluid",
+    },
+    overrides: {
+      ...SHADCN_SOFT_OVERRIDES,
+      framePad: "6px",
+    },
+    styles: {
+      light: {
+        ...TYPOGRAPHY_PAIRING_FONTS.geometric,
+        radius: "1.5rem",
+        spacing: "0.25rem",
+        "letter-spacing": "0em",
+        "shadow-offset-x": "0px",
+        "shadow-offset-y": "4px",
+        "shadow-blur": "12px",
+        "shadow-spread": "-2px",
+        "shadow-color": "oklch(0 0 0)",
+        "shadow-opacity": "0.08",
+        ...SHADCN_ELEVATED_NEUTRAL_LIGHT,
+      },
+      dark: {
+        "shadow-color": "oklch(0 0 0)",
+        "shadow-opacity": "0.45",
+        ...SHADCN_NEUTRAL_DARK,
+      },
+    },
+  },
+
+  sera: {
+    id: "sera",
+    label: "Sera",
+    description:
+      "shadcn/ui Sera style — editorial warm taupe palette with open framing, underlined fields, sharp 0px edges, and Playfair Display",
+    source: "BUILT_IN",
+    axes: {
+      finish: "machined",
+      framing: "open",
+      fieldFill: "underlined",
+      controlShape: "matched",
+      density: "comfortable",
+      neutralTint: "warm",
+      contrastLevel: "standard",
+      typographyPairing: "custom",
+      opticalTracking: "wide",
+      motion: "fluid",
+    },
+    overrides: {
+      ...SHADCN_STRUCTURED_OVERRIDES,
+      typeScale: "expressive",
+      framePad: "4px",
+    },
+    styles: {
+      light: {
+        "font-sans": "Inter, ui-sans-serif, system-ui, sans-serif",
+        "font-heading": '"Playfair Display", ui-serif, Georgia, serif',
+        "font-serif": '"Playfair Display", ui-serif, Georgia, serif',
+        "font-mono":
+          '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+        radius: "0px",
+        spacing: "0.25rem",
+        "letter-spacing": "0.005em",
+        "shadow-offset-x": "0px",
+        "shadow-offset-y": "1px",
+        "shadow-blur": "2px",
+        "shadow-spread": "0px",
+        "shadow-color": "oklch(0.205 0.012 56)",
+        "shadow-opacity": "0.04",
+        ...SHADCN_TAUPE_LIGHT,
+      },
+      dark: {
+        "shadow-color": "oklch(0 0 0)",
+        "shadow-opacity": "0.32",
+        ...SHADCN_TAUPE_DARK,
+      },
+    },
+  },
+
+  rhea: {
+    id: "rhea",
+    label: "Rhea",
+    description:
+      "shadcn/ui Rhea style — compact soft-elevated surfaces with 16px corners, filled fields, pill controls, and Inter",
+    source: "BUILT_IN",
+    axes: {
+      finish: "soft",
+      framing: "unified",
+      fieldFill: "filled",
+      controlShape: "pill",
+      density: "compact",
+      neutralTint: "neutral",
+      contrastLevel: "standard",
+      typographyPairing: "geometric",
+      opticalTracking: "normal",
+      motion: "crisp",
+    },
+    overrides: {
+      ...SHADCN_SOFT_OVERRIDES,
+      framePad: "4px",
+    },
+    styles: {
+      light: {
+        ...TYPOGRAPHY_PAIRING_FONTS.geometric,
+        radius: "1rem",
+        spacing: "0.25rem",
+        "letter-spacing": "0em",
+        "shadow-offset-x": "0px",
+        "shadow-offset-y": "4px",
+        "shadow-blur": "10px",
+        "shadow-spread": "-2px",
+        "shadow-color": "oklch(0 0 0)",
+        "shadow-opacity": "0.07",
+        ...SHADCN_ELEVATED_NEUTRAL_LIGHT,
+      },
+      dark: {
+        "shadow-color": "oklch(0 0 0)",
+        "shadow-opacity": "0.42",
+        ...SHADCN_NEUTRAL_DARK,
       },
     },
   },

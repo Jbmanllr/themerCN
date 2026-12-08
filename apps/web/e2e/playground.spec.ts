@@ -10,6 +10,7 @@ import {
   visualPlaygroundComponents,
 } from "../lib/design-system"
 import { hydrated, resolveColor } from "./page"
+import { openToolbar, waitForAnimations } from "./themer-ui"
 
 const webRoot = join(dirname(fileURLToPath(import.meta.url)), "..")
 
@@ -153,6 +154,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"])
     await page.goto("/")
     await hydrated(page)
+    await page.evaluate(() => document.fonts.ready)
 
     const aiSection = page.locator("section#sec-ai")
     await aiSection.scrollIntoViewIfNeeded()
@@ -167,6 +169,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await expect(aiSection).toContainText(
       "Checking <CardSurface> overlap under sleeve framing"
     )
+    await waitForAnimations(page)
 
     // Exercise MessageScrollerButton: scroll viewport up so jump-to-end appears, then click it.
     const viewport = aiSection.locator(
@@ -862,6 +865,9 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
           ).borderBottomColor
         ),
         outlinedInput: bc('section#sec-forms [data-slot="input"]'),
+        questionnaireChoice: bc(
+          'section#sec-ai [data-slot="questionnaire-choice"]:not([data-checked])'
+        ),
       })
 
       html.style.setProperty("--surface-hairline", "var(--border)")
@@ -890,6 +896,154 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     for (const [label, alpha] of Object.entries(opacityProbe.zeroOpacity)) {
       expect(alpha, `${label} must be transparent at 0% border opacity`).toBe(0)
     }
+  })
+
+  test("wires button wrappers, concentric AI/choice/code radii, circular MessageAvatar, and live shadcn Flagship Presets", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" })
+    await page.goto("/")
+    await hydrated(page)
+
+    await page.evaluate(() => {
+      document.documentElement.setAttribute("data-ui-motion", "instant")
+      document.documentElement.style.setProperty(
+        "--default-transition-duration",
+        "0ms"
+      )
+    })
+
+    const readAiRadii = () =>
+      page.evaluate(() => {
+        const ai = "section#sec-ai"
+        const r = (sel: string) =>
+          getComputedStyle(document.querySelector(sel)!).borderRadius
+        return {
+          card: r(`${ai} [data-slot="card"]`),
+          sendButton: r(`${ai} [data-slot="button"]`),
+          skipButton: r(`${ai} [data-slot="questionnaire-skip"]`),
+          nextButton: r(`${ai} [data-slot="questionnaire-next"]`),
+          bubbleContent: r(
+            `${ai} [data-slot="bubble"]:not([data-variant="ghost"]) > [data-slot="bubble-content"]`
+          ),
+          ghostBubble: r(
+            `${ai} [data-slot="bubble"][data-variant="ghost"] > [data-slot="bubble-content"]`
+          ),
+          questionnaireChoice: r(`${ai} [data-slot="questionnaire-choice"]`),
+          codeBlock: r(`${ai} [data-slot="code-block"]`),
+        }
+      })
+
+    // 1. Under default Clean (`radius: 0.75rem = 12px`, `framePad: 4px`, `controlShape: matched`):
+    //    Send (`button`), Skip (`questionnaire-skip`), and Next (`questionnaire-next`) share
+    //    the exact same 8px control radius; BubbleContent (non-ghost), QuestionnaireChoice,
+    //    and card-nested CodeBlock step concentrically to 8px; ghost Bubble stays 0px;
+    //    MessageAvatar & Avatar render as matching 32x32 circles; Calendar range-middle stays 0px.
+    const cleanRadii = await readAiRadii()
+    expect(cleanRadii).toEqual({
+      card: "12px",
+      sendButton: "8px",
+      skipButton: "8px",
+      nextButton: "8px",
+      bubbleContent: "8px",
+      ghostBubble: "0px",
+      questionnaireChoice: "8px",
+      codeBlock: "8px",
+    })
+    const avatarAndRangeAudit = await page.evaluate(() => {
+      const msgAvatar = document
+        .querySelector('section#sec-ai [data-slot="message-avatar"]')!
+        .getBoundingClientRect()
+      const innerAvatar = document
+        .querySelector(
+          'section#sec-ai [data-slot="message-avatar"] [data-slot="avatar"]'
+        )!
+        .getBoundingClientRect()
+      const rangeMiddle = document.querySelector(
+        'section#sec-data [data-day][data-range-middle="true"]'
+      )
+      return {
+        msgAvatarW: Math.round(msgAvatar.width),
+        msgAvatarH: Math.round(msgAvatar.height),
+        innerAvatarW: Math.round(innerAvatar.width),
+        innerAvatarH: Math.round(innerAvatar.height),
+        rangeMiddleRadius: rangeMiddle
+          ? getComputedStyle(rangeMiddle).borderRadius
+          : null,
+      }
+    })
+    expect(avatarAndRangeAudit.msgAvatarW).toBe(32)
+    expect(avatarAndRangeAudit.msgAvatarH).toBe(32)
+    expect(avatarAndRangeAudit.innerAvatarW).toBe(32)
+    expect(avatarAndRangeAudit.innerAvatarH).toBe(32)
+    if (avatarAndRangeAudit.rangeMiddleRadius !== null) {
+      expect(avatarAndRangeAudit.rangeMiddleRadius).toBe("0px")
+    }
+
+    // 2. Open Themer toolbar and apply shadcn Flagship Presets live: Luma, Lyra, and Sera.
+    await openToolbar(page)
+    const selectPreset = async (label: string) => {
+      await page.getByTestId("themer-preset-trigger").click()
+      const popover = page.locator('[data-slot="popover-content"]').last()
+      await expect(popover).toBeVisible()
+      await popover.getByPlaceholder("Search themes...").fill(label)
+      await popover.getByRole("option", { name: label, exact: true }).click()
+      await expect(popover).toHaveCount(0)
+    }
+
+    await selectPreset("Luma")
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-ui-control-shape",
+      "pill"
+    )
+    await waitForAnimations(page)
+    const lumaRadii = await readAiRadii()
+    const lumaAttrs = await page.evaluate(() => ({
+      controlShape: document.documentElement.getAttribute(
+        "data-ui-control-shape"
+      ),
+      fieldFill: document.documentElement.getAttribute("data-ui-field-fill"),
+    }))
+    expect(lumaAttrs).toEqual({ controlShape: "pill", fieldFill: "filled" })
+    expect(lumaRadii.card).toBe("24px")
+    expect(lumaRadii.sendButton).toBe("9999px")
+    expect(lumaRadii.nextButton).toBe("9999px")
+    expect(
+      Number.parseFloat(lumaRadii.questionnaireChoice)
+    ).toBeLessThanOrEqual(16)
+    expect(Number.parseFloat(lumaRadii.bubbleContent)).toBeLessThanOrEqual(16)
+
+    await selectPreset("Lyra")
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-ui-control-shape",
+      "matched"
+    )
+    await waitForAnimations(page)
+    const lyraRadii = await readAiRadii()
+    expect(lyraRadii).toEqual({
+      card: "0px",
+      sendButton: "0px",
+      skipButton: "0px",
+      nextButton: "0px",
+      bubbleContent: "0px",
+      ghostBubble: "0px",
+      questionnaireChoice: "0px",
+      codeBlock: "0px",
+    })
+
+    await selectPreset("Sera")
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-ui-framing",
+      "open"
+    )
+    const seraAttrs = await page.evaluate(() => ({
+      framing: document.documentElement.getAttribute("data-ui-framing"),
+      fieldFill: document.documentElement.getAttribute("data-ui-field-fill"),
+    }))
+    expect(seraAttrs).toEqual({
+      framing: "open",
+      fieldFill: "underlined",
+    })
   })
 
   for (const pageMode of ["light", "dark"] as const) {

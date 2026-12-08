@@ -951,4 +951,50 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(hasOutlineBadgeBorderRule).toBe(true)
     expect(HOST_BRIDGE_CSS).toContain("var(--ui-border-opacity, 100%)")
   })
+
+  it("wires .group/button wrappers, concentric overlay/container/choice/conversation/menu/calendar/OTP radii, ghost/outline Bubble guards, and QuestionnaireChoice border opacity", () => {
+    // 1. Button wrappers that overwrite data-slot="button" (Questionnaire, DialogClose, AlertDialogAction, etc.)
+    //    inherit Control Shape, Density, Bevel, Focus Ring, State Response, and Tier B overrides via .group\/button,
+    //    while preserving Calendar range-middle `rounded-none` and `<Button className="rounded-xl">` detachment.
+    expect(HOST_BRIDGE_CSS).toContain(
+      ':where([data-slot="button"]:not([data-range-middle="true"]), .group\\/button:not([data-range-middle="true"]), [data-slot="button-group-text"]).rounded-4xl'
+    )
+    expect(HOST_BRIDGE_CSS).toContain(
+      ':where([data-slot="button"][data-size="xs"], [data-slot="button"][data-size="icon-xs"], [data-slot="input-group-button"]).rounded-xl'
+    )
+    expect(HOST_BRIDGE_CSS).toContain(
+      ':where([data-slot="button"], .group\\/button).h-9'
+    )
+    expect(HOST_BRIDGE_CSS).toContain(".group\\/button.bg-primary")
+    expect(HOST_BRIDGE_CSS).toContain(".group\\/button.border-border")
+
+    // 2. Concentric --_ui-radius pipes wire overlays (including context-menu-sub-content & CommandDialog),
+    //    choice cards, conversation primitives, small code blocks, menu/command items, tooltips, OTP,
+    //    all sidebar sub-slots, and calendar cells via independent finish/framing @scope blocks
+    //    without altering neutral-default flat+unified parity.
+    expect(HOST_BRIDGE_CSS).toContain('[data-slot="context-menu-sub-content"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-slot="questionnaire-choice"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-slot="input-otp-slot"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-slot="command-item"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-slot="tooltip-content"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-slot="sidebar-menu-button"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-slot="sidebar-group-label"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-slot="sidebar-menu-badge"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-slot="attachment-media"]')
+    expect(HOST_BRIDGE_CSS).toContain(".group\\/calendar")
+
+    // 3. BubbleContent preserves variant="ghost" rounded-none and variant="outline" hairline border (leaving focus ring intact).
+    expect(HOST_BRIDGE_CSS).toContain(
+      '[data-slot="bubble"]:not([data-variant="ghost"]) > [data-slot="bubble-content"]'
+    )
+    expect(HOST_BRIDGE_CSS).toContain(
+      '[data-slot="bubble"][data-variant="outline"] > [data-slot="bubble-content"]:not(:focus-visible)'
+    )
+
+    // 4. Resting QuestionnaireChoice routes its border-input through --ui-border-opacity
+    //    without clobbering checked, invalid, or focused states.
+    expect(HOST_BRIDGE_CSS).toContain(
+      '[data-slot="questionnaire-choice"]:not([data-checked]):not([data-invalid]):not(:has(> input:focus-visible))'
+    )
+  })
 })

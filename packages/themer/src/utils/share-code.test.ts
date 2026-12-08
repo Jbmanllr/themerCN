@@ -1,14 +1,18 @@
 // Contract tests for the 52-bit versioned Base62 share code codec (utils/share-code.ts):
 // - Bit-width sum is strictly 52 (< 53 bits, < Number.MAX_SAFE_INTEGER).
 // - C7 invariant: finish index 0 is "flat" and defaultThemeState encodes to "a0".
-// - Covers all 50 built-in presets (default + 7 Flagship + 42 tweakcn).
+// - Covers all 58 built-in presets (default + 15 Flagship + 42 tweakcn).
 // - Boundary, randomized property, and exact/extended/axes-only fidelity round-trips.
 // - Strict validation: unknown versions, corrupted payloads, and invalid deltas fail
 //   cleanly without throwing.
 import { describe, expect, it, vi } from "vitest"
 
 import { defaultThemeState } from "../config/defaults"
-import { FLAGSHIP_PRESET_IDS } from "../config/flagship-presets"
+import {
+  CORE_FLAGSHIP_PRESET_IDS,
+  FLAGSHIP_PRESET_IDS,
+  SHADCN_FLAGSHIP_PRESET_IDS,
+} from "../config/flagship-presets"
 import { configurePresets, resolvePreset } from "../config/presets"
 import { tweakcnThemePresets } from "../config/tweakcn-presets"
 import type { ThemeEditorState, ThemePreset } from "../types"
@@ -62,14 +66,17 @@ describe("share-code bit layout invariants", () => {
     expect(finishField?.values[0]).toBe("flat")
   })
 
-  it("indexes default, all 7 Flagship Presets, and all 42 tweakcn Presets", () => {
+  it("preserves append-only indices 0..49 (default, 7 core Flagships, 42 tweakcn) and appends the 8 shadcn Flagships at 50..57", () => {
     expect(SHARE_CODE_PRESET_TABLE[0]).toBe("default")
     expect(SHARE_CODE_PRESET_TABLE.slice(1, 8)).toEqual([
-      ...FLAGSHIP_PRESET_IDS,
+      ...CORE_FLAGSHIP_PRESET_IDS,
     ])
     const tweakcnIds = Object.keys(tweakcnThemePresets).sort()
-    expect(SHARE_CODE_PRESET_TABLE.slice(8)).toEqual(tweakcnIds)
-    expect(SHARE_CODE_PRESET_TABLE).toHaveLength(50)
+    expect(SHARE_CODE_PRESET_TABLE.slice(8, 50)).toEqual(tweakcnIds)
+    expect(SHARE_CODE_PRESET_TABLE.slice(50)).toEqual([
+      ...SHADCN_FLAGSHIP_PRESET_IDS,
+    ])
+    expect(SHARE_CODE_PRESET_TABLE).toHaveLength(58)
   })
 })
 

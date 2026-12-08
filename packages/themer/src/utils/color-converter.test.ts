@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   colorFormatter,
+  colorToHslChannels,
   isValidColor,
   normalizeColorForCompare,
   toColorInputValue,
@@ -34,6 +35,36 @@ describe("colorFormatter", () => {
     expect(colorFormatter("#ff0000", "hsl", "4")).toBe("hsl(0 100% 50%)")
     expect(colorFormatter("#ff0000", "hsl", "3")).toBe("0 100% 50%")
     expect(colorFormatter("#ff0000", "oklch")).toMatch(/^oklch\(/)
+  })
+})
+
+describe("colorToHslChannels", () => {
+  it("formats CSS colours as space-separated H S% L% channels without alpha", () => {
+    expect(colorToHslChannels("oklch(0 0 0)")).toBe("0 0% 0%")
+    expect(colorToHslChannels("#ff0000")).toBe("0 100% 50%")
+    expect(colorToHslChannels("rgb(255 0 0 / 0.5)")).toBe("0 100% 50%")
+    expect(colorToHslChannels("oklch(0.3 0.1 250)")).toBe(
+      colorFormatter("oklch(0.3 0.1 250)", "hsl", "3")
+    )
+  })
+
+  it("returns an unparseable colour unchanged and warns only in development", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      expect(colorToHslChannels("var(--shadow-tint)")).toBe(
+        "var(--shadow-tint)"
+      )
+      expect(warn).toHaveBeenCalledTimes(1)
+
+      vi.stubEnv("NODE_ENV", "production")
+      expect(colorToHslChannels("var(--shadow-tint)")).toBe(
+        "var(--shadow-tint)"
+      )
+      expect(warn).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllEnvs()
+      warn.mockRestore()
+    }
   })
 })
 

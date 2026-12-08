@@ -11,8 +11,10 @@ import type {
   ThemeStyleProps,
   ThemeStyles,
   ThemeEditorState,
+  ThemeMode,
   HSLAdjustments,
 } from "../types"
+import { DEFAULT_DESIGN_AXES } from "../types/design-axes"
 
 /**
  * Id of the built-in default Preset (presets.ts registers it under this id):
@@ -41,7 +43,6 @@ const defaultSharedStyles = {
     'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
 
   "shadow-color": "oklch(0 0 0)",
-  "shadow-opacity": "0.1",
   "shadow-blur": "3px",
   "shadow-spread": "0px",
   "shadow-offset-x": "0",
@@ -54,6 +55,7 @@ const defaultSharedStyles = {
 
 export const defaultLightStyles: ThemeStyleProps = {
   ...defaultSharedStyles,
+  "shadow-opacity": "0.1",
   background: "oklch(1 0 0)",
   foreground: "oklch(0.145 0 0)",
   card: "oklch(1 0 0)",
@@ -88,6 +90,7 @@ export const defaultLightStyles: ThemeStyleProps = {
 
 export const defaultDarkStyles: ThemeStyleProps = {
   ...defaultSharedStyles,
+  "shadow-opacity": "0.25",
   background: "oklch(0.145 0 0)",
   foreground: "oklch(0.985 0 0)",
   card: "oklch(0.205 0 0)",
@@ -125,8 +128,33 @@ const defaultThemeStyles: ThemeStyles = {
   dark: defaultDarkStyles,
 }
 
+/** Default built-in styles for `mode`. */
+export function getDefaultModeStyles(mode: ThemeMode): ThemeStyleProps {
+  return mode === "dark" ? defaultDarkStyles : defaultLightStyles
+}
+
+/**
+ * Derive dark-mode `shadow-opacity` from an explicit light-mode value
+ * (Law 4): `0` stays `"0"`, values `>= 0.8` stay verbatim, and all other
+ * positive values double up to a `0.85` cap. Unreadable values fall back to
+ * dark mode's default (`"0.25"`).
+ */
+export function deriveDarkShadowOpacity(lightOpacity: string): string {
+  const parsed = Number.parseFloat(lightOpacity)
+  if (!Number.isFinite(parsed)) return defaultDarkStyles["shadow-opacity"]
+  if (parsed <= 0) return "0"
+  if (parsed >= 0.8) return lightOpacity
+  const doubled = Math.min(0.85, parsed * 2)
+  return Number.isInteger(doubled)
+    ? doubled.toString()
+    : doubled.toFixed(2).replace(/\.?0+$/, "")
+}
+
 export const defaultThemeState: ThemeEditorState = {
   styles: defaultThemeStyles,
+  axes: { ...DEFAULT_DESIGN_AXES },
+  overrides: {},
+  familyOverrides: {},
   currentMode: "light",
   preset: BUILT_IN_DEFAULT_PRESET_ID,
   hslAdjustments: defaultHSLAdjustments,

@@ -46,6 +46,7 @@ export function ThemerTrigger() {
       size="icon-lg"
       data-themer-trigger
       data-themer-surface=""
+      data-ui-isolate=""
       data-corner={triggerCorner}
       data-testid="themer-trigger"
       onClick={toggle}

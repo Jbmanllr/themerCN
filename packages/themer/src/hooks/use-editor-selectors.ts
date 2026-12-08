@@ -3,14 +3,9 @@
 
 import { selectIsOnPreset } from "../selectors/editor-selectors"
 import { useEditorStore } from "../stores/editor-store"
-import { usePreferencesStore } from "../stores/preferences-store"
 
 /**
- * Whether the Theme is on its Preset (selectors' isOnPreset), under the
- * current Sidebar Sync preference. False shows the unsaved mark and enables
- * Reset.
+ * Whether the Theme is on its Preset (selectors' isOnPreset). False shows the
+ * unsaved mark and enables Reset.
  */
-export const useIsOnPreset = () => {
-  const sidebarSync = usePreferencesStore((state) => state.sidebarColorSync)
-  return useEditorStore(selectIsOnPreset(sidebarSync))
-}
+export const useIsOnPreset = () => useEditorStore(selectIsOnPreset)

@@ -171,13 +171,13 @@ describe("the real register", () => {
   const register = loadRegister()
   const PATHS = {
     "Store action": 7,
-    "Theme apply": 11,
-    "Page load": 16,
+    "Theme apply": 12,
+    "Page load": 17,
     "Inspector pointer move": 9,
     "Font catalog request": 9,
   }
 
-  it("holds the 52 path rows, each with a parsed figure", () => {
+  it("holds the 54 path rows, each with a parsed figure", () => {
     for (const [path, count] of Object.entries(PATHS)) {
       expect({ path, rows: register.rows(path).length }).toEqual({
         path,
@@ -185,7 +185,7 @@ describe("the real register", () => {
       })
     }
     const pathRows = Object.keys(PATHS).flatMap((path) => register.rows(path))
-    expect(pathRows).toHaveLength(52)
+    expect(pathRows).toHaveLength(54)
     for (const row of pathRows) expect(row.figure.kind).toBeDefined()
   })
 

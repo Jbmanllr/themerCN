@@ -8,26 +8,62 @@
 // its own dark ones. Reading `preset.styles` directly shows stale or default
 // dark colours for presets that only define light.
 //
-// Registry order: "default", tweakcn's catalog, then Host Presets from
-// ThemerConfig.presets, which win on an id clash. Host specifics (a host's own brand preset) live in the host. The
-// picker's order is not this one: getPresetIds lists "default" first, then
-// sorts by label.
+// Registry order: the 7 Flagship Presets, "default", tweakcn's 42-preset
+// catalog, then Host Presets from ThemerConfig.presets, which win on an id
+// clash (and replace a built-in in its existing group slot). Picker groups
+// follow `getPresetGroups()`: (1) App Presets (Host-only, omitted when empty,
+// promoting configured `defaultPreset` to index 0), (2) Flagship (7 in
+// curated order), and (3) Classic Catalog (`default` + 42 tweakcn sorted by
+// label). `getPresetIds()` returns the exact concatenation of those groups.
 //
 // Contract: configurePresets mutates the private `themePresets` map in place
-// and clears the resolved-styles and sorted-id caches; no other code may write
-// to them or read `preset.styles` directly.
+// and clears the resolved-styles, preset-group, and ordered-id caches whenever
+// Host Presets or `defaultPreset` changes; no other code may write to them or
+// read `preset.styles` directly.
 //
 // See: packages/themer/ARCHITECTURE.md (EditorStore)
 
-import type { ThemePreset, ThemeStyleProps, ThemeStyles } from "../types"
+import type {
+  ThemeComparable,
+  ThemePreset,
+  ThemeStyleProps,
+  ThemeStyles,
+} from "../types"
+import { DEFAULT_DESIGN_AXES } from "../types/design-axes"
 import {
   BUILT_IN_DEFAULT_PRESET_ID,
   defaultLightStyles,
   defaultDarkStyles,
+  deriveDarkShadowOpacity,
 } from "./defaults"
+import {
+  FLAGSHIP_PRESET_IDS,
+  flagshipThemePresets,
+  type FlagshipPresetId,
+} from "./flagship-presets"
+import {
+  applySidebarSync,
+  pruneExpertOverrides,
+  pruneFamilyOverrides,
+} from "./theme-normalization"
 import { tweakcnThemePresets } from "./tweakcn-presets"
 
-type ThemePresetMeta = Readonly<Omit<ThemePreset, "styles">>
+/** Classification of a registered Preset for picker grouping and badges. */
+export type PresetCategory = "host" | "flagship" | "default" | "community"
+
+/** Identifier of one of the three PresetSelect sections. */
+export type PresetGroupId = "host" | "flagship" | "catalog"
+
+/** One display section of the Preset picker. */
+export interface PresetGroup {
+  readonly id: PresetGroupId
+  readonly label: string
+  readonly presetIds: readonly string[]
+}
+
+type ThemePresetMeta = Readonly<
+  Omit<ThemePreset, "styles"> & { category: PresetCategory }
+>
 
 /** The registry's "default" preset: tweakcn's default theme (defaults.ts). */
 const tweakcnDefaultThemePreset: ThemePreset = {
@@ -59,6 +95,7 @@ const tweakcnThemePresetsWithIds = Object.fromEntries(
 ) as Record<string, ThemePreset>
 
 const builtInThemePresets: Readonly<Record<string, ThemePreset>> = {
+  ...flagshipThemePresets,
   [BUILT_IN_DEFAULT_PRESET_ID]: tweakcnDefaultThemePreset,
   ...tweakcnThemePresetsWithIds,
 }
@@ -75,7 +112,9 @@ const NO_HOST_PRESETS: readonly ThemePreset[] = []
 let registeredHostPresets: readonly ThemePreset[] = NO_HOST_PRESETS
 let configuredDefaultPresetId: string = BUILT_IN_DEFAULT_PRESET_ID
 const resolvedStylesCache = new Map<string, ThemeStyles>()
+const resolvedPresetCache = new Map<string, ThemeComparable>()
 let cachedPresetIds: readonly string[] | null = null
+let cachedPresetGroups: readonly PresetGroup[] | null = null
 
 interface PresetRegistryConfig {
   /** Host presets (ThemerConfig.presets). Host wins on an id clash. */
@@ -86,9 +125,11 @@ interface PresetRegistryConfig {
 
 /**
  * Register Host Presets and the default preset id. Idempotent for the same
- * array; a new array replaces the previous Host Presets (restoring any
- * built-in a Host Preset had shadowed). Called by ThemerProvider during
- * render so the registry is complete before any child reads it.
+ * `(presets, defaultPreset)` pair; a new array replaces the previous Host
+ * Presets (restoring any built-in a Host Preset had shadowed), and changing
+ * `defaultPreset` alone invalidates cached IDs and group partitions so
+ * `App Presets` promotes the new default to index 0. Called by ThemerProvider
+ * during render so the registry is complete before any child reads it.
  */
 export function configurePresets({
   presets = NO_HOST_PRESETS,
@@ -108,13 +149,21 @@ export function configurePresets({
     }
     registeredHostPresets = presets
     resolvedStylesCache.clear()
+    resolvedPresetCache.clear()
     cachedPresetIds = null
+    cachedPresetGroups = null
   }
 
-  configuredDefaultPresetId =
+  const nextDefaultPresetId =
     defaultPreset && hasPreset(defaultPreset)
       ? defaultPreset
       : BUILT_IN_DEFAULT_PRESET_ID
+
+  if (nextDefaultPresetId !== configuredDefaultPresetId) {
+    configuredDefaultPresetId = nextDefaultPresetId
+    cachedPresetIds = null
+    cachedPresetGroups = null
+  }
 }
 
 /** Whether a preset id is registered (built-in or host). */
@@ -122,7 +171,21 @@ export function hasPreset(presetId: string): boolean {
   return Object.hasOwn(themePresets, presetId)
 }
 
-/** Read-only metadata (label, description, createdAt, source) for a preset id. */
+/** Whether the id names one of the 7 built-in Flagship Presets. */
+export function isFlagshipPreset(
+  presetId: string
+): presetId is FlagshipPresetId {
+  return Object.hasOwn(flagshipThemePresets, presetId)
+}
+
+function getPresetCategory(presetId: string): PresetCategory {
+  if (isFlagshipPreset(presetId)) return "flagship"
+  if (presetId === BUILT_IN_DEFAULT_PRESET_ID) return "default"
+  if (isTweakcnPreset(presetId)) return "community"
+  return "host"
+}
+
+/** Read-only metadata (label, description, createdAt, source, category) for a preset id. */
 export function getPresetMeta(presetId: string): ThemePresetMeta | undefined {
   if (!hasPreset(presetId)) return undefined
   const preset = themePresets[presetId]
@@ -133,6 +196,7 @@ export function getPresetMeta(presetId: string): ThemePresetMeta | undefined {
     description: preset.description,
     createdAt: preset.createdAt,
     source: preset.source,
+    category: getPresetCategory(presetId),
   }
 }
 
@@ -184,10 +248,22 @@ export function resolvePresetStyles(presetId: string): ThemeStyles {
   const light = presetStyles?.light
   const dark = presetStyles?.dark
 
+  const darkShadowOpacity =
+    dark?.["shadow-opacity"] !== undefined
+      ? dark["shadow-opacity"]
+      : light?.["shadow-opacity"] !== undefined
+        ? deriveDarkShadowOpacity(light["shadow-opacity"])
+        : defaultDarkStyles["shadow-opacity"]
+
   const resolved: ThemeStyles = {
     light: resolveModeHeading({ ...defaultLightStyles, ...light }, light),
     dark: resolveModeHeading(
-      { ...defaultDarkStyles, ...light, ...dark },
+      {
+        ...defaultDarkStyles,
+        ...light,
+        ...dark,
+        "shadow-opacity": darkShadowOpacity,
+      },
       light,
       dark
     ),
@@ -197,20 +273,97 @@ export function resolvePresetStyles(presetId: string): ThemeStyles {
 }
 
 /**
- * Every registered preset id: `"default"` first, then sorted by label.
- * Built once per registry configuration (cleared by `configurePresets`).
+ * Full 3-layer resolved Preset snapshot (`styles`, `axes`, `overrides`,
+ * `familyOverrides`), cached per id and invalidated by `configurePresets`.
+ * Legacy Presets omitting `axes`, `overrides`, or `familyOverrides` resolve
+ * to `DEFAULT_DESIGN_AXES` and empty sparse override maps. When a Preset sets
+ * `overrides.regionPolarity: "synced-sidebar"`, its resolved `styles` carry
+ * synced sidebar tokens.
+ */
+export function resolvePreset(presetId: string): ThemeComparable {
+  const id = hasPreset(presetId) ? presetId : BUILT_IN_DEFAULT_PRESET_ID
+  const cached = resolvedPresetCache.get(id)
+  if (cached) return cached
+
+  const preset = themePresets[id]
+  const axes = preset?.axes
+    ? { ...DEFAULT_DESIGN_AXES, ...preset.axes }
+    : { ...DEFAULT_DESIGN_AXES }
+  const overrides = pruneExpertOverrides(preset?.overrides)
+  const familyOverrides = pruneFamilyOverrides(preset?.familyOverrides)
+  const baseStyles = resolvePresetStyles(id)
+  const styles =
+    overrides.regionPolarity === "synced-sidebar"
+      ? applySidebarSync(baseStyles)
+      : baseStyles
+
+  const resolved: ThemeComparable = {
+    styles,
+    axes,
+    overrides,
+    familyOverrides,
+  }
+  resolvedPresetCache.set(id, resolved)
+  return resolved
+}
+
+/**
+ * Ordered Preset picker sections:
+ * 1. `App Presets` (omitted when empty; Host-only presets in Host array order,
+ *    promoting configured `defaultPreset` to index 0 when it belongs here)
+ * 2. `Flagship` (7 built-in Flagship Presets in curated order `clean` -> `ink`)
+ * 3. `Classic Catalog` (`default` followed by 42 `tweakcn` presets sorted by label)
+ *
+ * Built once per `(presets, defaultPreset)` configuration (cleared by
+ * `configurePresets`).
+ */
+export function getPresetGroups(): readonly PresetGroup[] {
+  if (cachedPresetGroups) return cachedPresetGroups
+
+  const hostOnlySet = new Set<string>()
+  for (const preset of registeredHostPresets) {
+    if (!Object.hasOwn(builtInThemePresets, preset.id)) {
+      hostOnlySet.add(preset.id)
+    }
+  }
+  const hostIds = [...hostOnlySet]
+  const defaultHostIndex = hostIds.indexOf(configuredDefaultPresetId)
+  if (defaultHostIndex > 0) {
+    hostIds.splice(defaultHostIndex, 1)
+    hostIds.unshift(configuredDefaultPresetId)
+  }
+
+  const tweakcnIds = Object.keys(tweakcnThemePresets).sort((a, b) =>
+    getPresetLabel(a).localeCompare(getPresetLabel(b))
+  )
+
+  const groups: PresetGroup[] = []
+  if (hostIds.length > 0) {
+    groups.push({ id: "host", label: "App Presets", presetIds: hostIds })
+  }
+  groups.push({
+    id: "flagship",
+    label: "Flagship",
+    presetIds: FLAGSHIP_PRESET_IDS,
+  })
+  groups.push({
+    id: "catalog",
+    label: "Classic Catalog",
+    presetIds: [BUILT_IN_DEFAULT_PRESET_ID, ...tweakcnIds],
+  })
+
+  cachedPresetGroups = groups
+  return cachedPresetGroups
+}
+
+/**
+ * Every registered preset id in exact picker group order
+ * (`App Presets` -> `Flagship` -> `Classic Catalog`). Built once per
+ * `(presets, defaultPreset)` configuration (cleared by `configurePresets`).
  */
 export function getPresetIds(): readonly string[] {
   if (cachedPresetIds) return cachedPresetIds
-  cachedPresetIds = Object.keys(themePresets).sort((a, b) => {
-    if (a === BUILT_IN_DEFAULT_PRESET_ID) {
-      return -1
-    }
-    if (b === BUILT_IN_DEFAULT_PRESET_ID) {
-      return 1
-    }
-    return getPresetLabel(a).localeCompare(getPresetLabel(b))
-  })
+  cachedPresetIds = getPresetGroups().flatMap((group) => group.presetIds)
   return cachedPresetIds
 }
 

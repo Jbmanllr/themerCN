@@ -63,6 +63,9 @@ afterEach(async () => {
   rootElement.removeAttribute("dir")
   rootElement.removeAttribute("style")
   rootElement.className = ""
+  for (const name of rootElement.getAttributeNames()) {
+    if (name.startsWith("data-ui-")) rootElement.removeAttribute(name)
+  }
 })
 
 describe("html-attribute-observer", () => {
@@ -333,5 +336,36 @@ describe("html-attribute-observer", () => {
     } finally {
       styleSheet.remove()
     }
+  })
+
+  it("ignores data-ui-* attribute writes on <html> with zero subscriber wakes or computed-style reads", async () => {
+    const getComputedStyleSpy = vi.spyOn(globalThis, "getComputedStyle")
+    const renders = vi.fn()
+
+    function CombinedReader() {
+      const dark = useHtmlAttribute({
+        attribute: "class",
+        read: (el) => el.classList.contains("dark"),
+        fallback: false,
+      })
+      const token = useRootComputedStyle({
+        select: (computed) => computed.getPropertyValue("--primary").trim(),
+        fallback: "",
+      })
+      renders(dark, token)
+      return null
+    }
+
+    await render(React.createElement(CombinedReader))
+    renders.mockClear()
+    getComputedStyleSpy.mockClear()
+
+    rootElement.setAttribute("data-ui-finish", "glazed")
+    rootElement.setAttribute("data-ui-framing", "nested")
+    rootElement.removeAttribute("data-ui-framing")
+    await flush()
+
+    expect(renders).not.toHaveBeenCalled()
+    expect(getComputedStyleSpy).not.toHaveBeenCalled()
   })
 })

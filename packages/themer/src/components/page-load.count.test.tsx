@@ -57,10 +57,12 @@ import { getThemerHeadScript } from "../head-script"
 import { Themer } from "../index"
 import { ThemerHeadScript } from "../next"
 import { useEditorStore } from "../stores/editor-store"
+import { baselineOf } from "../stores/persisted-state"
 import { usePreferencesStore } from "../stores/preferences-store"
 import { useThemerUIStore } from "../stores/themer-ui-store"
 import type { ThemePreset, ThemerProps } from "../types"
 import { startThemedDocument } from "../utils/apply-theme"
+import { buildResolvedRestore } from "../utils/derive-surface"
 
 // Work that crosses no platform boundary is counted on its module export.
 vi.mock("../head-script", async (importOriginal) => {
@@ -205,6 +207,16 @@ const counters = (): Counter[] => [
     "textContent",
     isRestoreSheet
   ),
+  countMethod(
+    "head-script attribute writes",
+    Element.prototype,
+    "setAttribute",
+    (self, name) =>
+      stage === "head" &&
+      self === document.documentElement &&
+      typeof name === "string" &&
+      name.startsWith("data-ui-")
+  ),
   countMethod("restore-sheet removals", Element.prototype, "remove", (self) =>
     isRestoreSheet(self)
   ),
@@ -229,13 +241,17 @@ const counters = (): Counter[] => [
 ]
 
 /** Checks one unit: `outcome` is its outcome for every split row but the
- *  restore sheet's, whose outcomes are only "nothing saved" and "saved
- *  Theme": `restored` (a load at another version restores nothing). */
+ *  restore sheet's and head-script attributes', whose outcomes are only
+ *  "nothing saved" and "saved Theme": `restored` (a load at another version
+ *  restores nothing). */
 function check(outcome: string, counts: Counts, restored: string) {
   checkCounts({
     path: PATH,
     outcomes: [outcome],
-    perRow: { "restore-sheet writes": restored },
+    perRow: {
+      "restore-sheet writes": restored,
+      "head-script attribute writes": restored,
+    },
     counts,
     only: inVitest,
   })
@@ -280,30 +296,36 @@ const HOST_PRESETS: readonly ThemePreset[] = [
 const HOST: ThemerProps = { presets: HOST_PRESETS, defaultPreset: "brand" }
 
 /** The stored entry of a Theme edited from the default Preset (the four
- *  Google families): its Preset baseline is stored beside it. */
+ *  Google families): its Preset baseline and resolvedRestore cache are stored
+ *  beside it. */
 function editedEntry() {
-  return {
-    themeState: {
-      ...defaultThemeState,
-      styles: {
-        ...defaultThemeState.styles,
-        light: { ...defaultThemeState.styles.light, ...GOOGLE_FONTS },
-      },
+  const themeState = {
+    ...defaultThemeState,
+    styles: {
+      ...defaultThemeState.styles,
+      light: { ...defaultThemeState.styles.light, ...GOOGLE_FONTS },
     },
-    presetBaseline: { preset: "default", styles: defaultThemeState.styles },
+  }
+  return {
+    themeState,
+    presetBaseline: baselineOf(defaultThemeState),
+    resolvedRestore: buildResolvedRestore(themeState),
   }
 }
 
 /** The stored entry of the Host's default Preset, untouched: the Theme is
- *  its own baseline, so only the Theme is stored. */
+ *  its own baseline, so only the Theme and its resolvedRestore cache are
+ *  stored. */
 function hostPresetEntry() {
   configurePresets({ presets: HOST_PRESETS, defaultPreset: "brand" })
+  const themeState = {
+    ...defaultThemeState,
+    preset: "brand",
+    styles: resolvePresetStyles("brand"),
+  }
   return {
-    themeState: {
-      ...defaultThemeState,
-      preset: "brand",
-      styles: resolvePresetStyles("brand"),
-    },
+    themeState,
+    resolvedRestore: buildResolvedRestore(themeState),
   }
 }
 
@@ -425,6 +447,11 @@ beforeEach(() => {
   document.head.innerHTML = ""
   document.documentElement.className = ""
   document.documentElement.removeAttribute("style")
+  for (const attr of document.documentElement.getAttributeNames()) {
+    if (attr.startsWith("data-ui-")) {
+      document.documentElement.removeAttribute(attr)
+    }
+  }
 })
 
 /** Themed documents a seed started, stopped after the test. */
@@ -534,13 +561,16 @@ describe("Page load composition", () => {
     report(`composition: Theme override off, ${SAVED_THEME}`, counts)
     check(SAVED_THEME, counts, SAVED_THEME)
     // The Theme override off removes the restore sheet, the head script's
-    // font links and the first apply.
+    // data-ui-* attribute writes, the head script's font links and the first
+    // apply.
     expect({
       "restore-sheet writes": counts["restore-sheet writes"],
+      "head-script attribute writes": counts["head-script attribute writes"],
       "font links": counts["font links"],
       "first applies": counts["first applies"],
     }).toEqual({
       "restore-sheet writes": 0,
+      "head-script attribute writes": 0,
       "font links": 0,
       "first applies": 0,
     })
@@ -560,6 +590,11 @@ describe("Page load failing seeds", () => {
     for (const root of roots.splice(0)) await act(async () => root.unmount())
     document.body.innerHTML = ""
     document.head.innerHTML = ""
+    for (const attr of document.documentElement.getAttributeNames()) {
+      if (attr.startsWith("data-ui-")) {
+        document.documentElement.removeAttribute(attr)
+      }
+    }
 
     const second = freshNamespace()
     saveEditor(second, editedEntry())
@@ -611,6 +646,11 @@ describe("Page load failing seeds", () => {
         const sheet = document.getElementById(RESTORE_STYLE_ID)
         if (sheet) sheet.textContent = `${sheet.textContent}`
       },
+    })))
+
+  it("catches an extra head-script attribute write", () =>
+    expectSeedCaught("head-script attribute writes", () => ({
+      head: () => document.documentElement.setAttribute("data-ui-seed", "1"),
     })))
 
   it("catches a second restore-sheet removal", () =>

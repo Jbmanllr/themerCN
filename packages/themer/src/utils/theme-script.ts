@@ -19,6 +19,7 @@ import type {
   PreferencesState,
   ThemeEditorState,
 } from "../types"
+import { KNOWN_DATA_UI_ATTRIBUTES } from "../types/design-axes"
 import { THEME_FONT_KEYS } from "../types/theme"
 import {
   COLOR_MODE_RECORD,
@@ -41,26 +42,13 @@ const THEME_STYLES_KEY = "styles" satisfies keyof ThemeEditorState
 const THEME_OVERRIDE_KEY =
   "themeOverrideEnabled" satisfies keyof PreferencesState
 
-/**
- * The script that runs before hydration so the first paint already shows the saved Theme
- * in the right mode.
- * - Mode: when an uncontrolled Themer saved its mode (`<ns>:color-mode`), it sets the `.dark`
- *   class on <html> to match. Otherwise the Host app owns the class (next-themes or its
- *   own script, which may run after this one) and the class is left alone. It records
- *   what it read per key on `window[COLOR_MODE_RECORD]`.
- * - Theme: with nothing saved (or the Theme override off) it writes nothing and the Host's
- *   CSS shows. A stored entry saved at another version counts as nothing saved, and
- *   stored preferences of another version leave the override on. Otherwise it writes both modes of the saved Theme into one
- *   `<style id="themercn-restore">`, keyed on whether <html> has `.dark`, so the page shows
- *   the tokens of whichever mode it is in, whenever the class is set. The rules outrank the
- *   Host's `:root` and `.dark` rules; ThemerProvider removes the sheet once it applies the
- *   Theme. A saved value that could end its declaration is dropped.
- * It writes every saved variable but not the shadow override sheet or the tracking
- * variables, and links the Google family of each font slot (sans, heading, serif,
- * mono), as the Theme fonts module (font-names.ts) names them. Its font links use the
- * font link registry's URLs (weights and CSS API embedded from the Theme fonts module)
- * and once-only default-weight retry, so the registry adopts them: one link per family.
- */
+// Pre-hydration script that paints the saved Theme in the right mode before
+// React runs: restores `.dark` when `<ns>:color-mode` was saved (recording
+// what it read on `window[COLOR_MODE_RECORD]`), writes both modes into
+// `<style id="themercn-restore">` while skipping entries at other versions or
+// unsafe declarations, and links each slot's Google font with once-only
+// default-weight retry. Line comment, not TSDoc, so the size-budgeted
+// head-script and next entries don't carry it.
 export function generateThemeScript({
   storageNamespace,
 }: { storageNamespace?: string } = {}) {
@@ -73,6 +61,8 @@ export function generateThemeScript({
       var localFontNames = ${JSON.stringify(LOCAL_FONT_FAMILY_NAMES)};
       var safeKeyPattern = /^[a-zA-Z0-9-]+$/;
       var unsafeValuePattern = /[{};<>\\\\\\r\\n\\f]|\\/\\*|\\*\\//;
+      var allowedAttrs = ${JSON.stringify(KNOWN_DATA_UI_ATTRIBUTES)};
+      var safeAttrValuePattern = /^[a-z0-9-]+$/;
 
       function extractFontFamily(fontFamilyValue) {
         if (!fontFamilyValue) return null;
@@ -110,6 +100,7 @@ export function generateThemeScript({
       var root = document.documentElement;
 
       var themeState = null;
+      var restore = null;
       var themeOverrideEnabled = true;
       var colorMode = null;
       var storageWarned = false;
@@ -128,8 +119,9 @@ export function generateThemeScript({
       }
 
       var persisted = readJson(storageKey);
-      if (persisted && persisted.version === editorVersion) {
-        themeState = persisted.state && persisted.state.${EDITOR_THEME_KEY};
+      if (persisted && persisted.version === editorVersion && persisted.state) {
+        themeState = persisted.state.${EDITOR_THEME_KEY};
+        restore = persisted.state.resolvedRestore;
       }
 
       var persistedPreferences = readJson(preferencesStorageKey);
@@ -159,6 +151,28 @@ export function generateThemeScript({
       fontKeys.forEach(function(key) {
         if (light[key] !== undefined) dark[key] = light[key];
       });
+      if (restore && typeof restore === "object") {
+        if (restore.common && typeof restore.common === "object") {
+          Object.assign(light, restore.common);
+          Object.assign(dark, restore.common);
+        }
+        if (restore.light && typeof restore.light === "object") {
+          Object.assign(light, restore.light);
+        }
+        if (restore.dark && typeof restore.dark === "object") {
+          Object.assign(dark, restore.dark);
+        }
+        var attrs = restore.attrs;
+        if (attrs && typeof attrs === "object") {
+          for (var attr in attrs) {
+            if (!Object.prototype.hasOwnProperty.call(attrs, attr)) continue;
+            var av = attrs[attr];
+            if (typeof av !== "string") continue;
+            if (allowedAttrs.indexOf(attr) === -1 || !safeAttrValuePattern.test(av)) continue;
+            root.setAttribute(attr, av);
+          }
+        }
+      }
 
       function declarations(values) {
         var css = "";

@@ -1,9 +1,8 @@
 "use client"
 
-// The editor's user preferences (colour format, Tailwind version, Themer
+// The editor's user preferences (colour format, package manager, Themer
 // layout, preview tab, sidebar and section states, theme override and more),
-// persisted in this
-// browser's localStorage under `<storageNamespace>:preferences`
+// persisted in this browser's localStorage under `<storageNamespace>:preferences`
 // (getStorageKeys; `<Themer>` hydrates it through stores/hydrate.ts).
 //
 // Contract:
@@ -15,10 +14,6 @@
 //   stores/persisted-state.ts.
 // - utils/theme-script.ts reads `state.themeOverrideEnabled` from this entry
 //   before hydration (absent means on): keep that path and the storage key.
-// - colorFormat is always one of COLOR_FORMATS_BY_TAILWIND[tailwindVersion]:
-//   Tailwind 3 has no oklch, so setColorFormat ignores unsupported formats,
-//   setTailwindVersion("3") turns oklch into hsl, and switching from v3's
-//   default hsl back to v4 upgrades it to oklch atomically in one store write.
 //
 // See: packages/themer/ARCHITECTURE.md (PreferencesStore)
 
@@ -27,10 +22,8 @@ import { persist } from "zustand/middleware"
 import type { PreferencesState, PreferencesStore } from "../types"
 import { PREFERENCES_VERSION, getStorageKeys } from "../config/constants"
 import {
-  COLOR_FORMATS_BY_TAILWIND,
   createInitialPreferences,
   normalizeTriggerBreakpoints,
-  resolveColorFormatForTailwind,
 } from "../config/settings"
 import { createPersistOptions, restorePreferences } from "./persisted-state"
 
@@ -43,24 +36,10 @@ const INITIAL_PREFERENCES_STATE: PreferencesState = createInitialPreferences()
  */
 export const usePreferencesStore = create<PreferencesStore>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       ...INITIAL_PREFERENCES_STATE,
 
-      setColorFormat: (format) => {
-        if (COLOR_FORMATS_BY_TAILWIND[get().tailwindVersion].includes(format)) {
-          set({ colorFormat: format })
-        }
-      },
-      setTailwindVersion: (version) =>
-        set((state) => ({
-          tailwindVersion: version,
-          colorFormat:
-            version === "4" &&
-            state.tailwindVersion === "3" &&
-            state.colorFormat === "hsl"
-              ? "oklch"
-              : resolveColorFormatForTailwind(version, state.colorFormat),
-        })),
+      setColorFormat: (format) => set({ colorFormat: format }),
       setPackageManager: (packageManager) => set({ packageManager }),
       setShowContrastWarnings: (show) => set({ showContrastWarnings: show }),
       setPreviewTab: (tab) => set({ previewTab: tab }),
@@ -95,18 +74,13 @@ export const usePreferencesStore = create<PreferencesStore>()(
       version: PREFERENCES_VERSION,
       // On the initial state, never the current one, so a namespace switch
       // (stores/hydrate.ts) keeps no preference of the previous namespace.
-      // Only the stored fields that pass their check are laid over it, and
-      // the restored pair of version and format holds the store's rule.
+      // Only the stored fields that pass their check are laid over it.
       merge: (persistedState): PreferencesStore => {
         const initial = usePreferencesStore.getInitialState()
         const restored = restorePreferences(persistedState, initial)
         return {
           ...initial,
           ...restored,
-          colorFormat: resolveColorFormatForTailwind(
-            restored.tailwindVersion,
-            restored.colorFormat
-          ),
         }
       },
     })

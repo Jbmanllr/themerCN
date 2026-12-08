@@ -33,10 +33,10 @@
 //   Accepted trade-off: an outside write to a Theme property on <html>
 //   persists until that value changes, the Theme is removed, or the document
 //   is new, since an unchanged value is never written again.
-// - The property map is built once per mode's styles object and shared by
-//   the Host page and the Live frame (read-only). The shadow scale, the only
-//   step that parses a colour, is memoised per mode on its shadow inputs, so
-//   an edit that touches no shadow input parses nothing.
+// - The property map is built once per ThemeEditorState and mode and shared
+//   by the Host page and the Live frame (read-only). The shadow scale, the
+//   only step that parses a colour, is memoised per mode on its shadow inputs,
+//   so an edit that touches no shadow input parses nothing.
 //
 // Contract: the colour mode's owner (the Host app, or an uncontrolled
 // Themer's ColorModeProvider) sets `.dark` in every themed document, so this
@@ -47,16 +47,29 @@
 import type { StoreApi } from "zustand"
 import {
   RESTORE_STYLE_ID,
+  THEMER_BRIDGE_ATTRIBUTE,
+  THEMER_SIM_ATTRIBUTE,
   THEMER_STYLE_ATTRIBUTE,
   TRACKING_OFFSETS,
 } from "../config/constants"
 import { defaultLightStyles } from "../config/defaults"
 import { getExtraColorKeys } from "../config/extra-colors"
 import type { ThemeEditorState, ThemeMode } from "../types"
+import { KNOWN_DATA_UI_ATTRIBUTES } from "../types/design-axes"
+import { FAMILY_OVERRIDE_SCHEMA } from "../types/families"
 import { SHADOW_INPUT_KEYS } from "../types/theme"
+import { getRuntimeBridgeCss } from "./css-bridge"
+import {
+  KNOWN_DERIVED_GLOBAL_PROPERTIES,
+  computeThemeAttributes,
+  deriveSurfaceProperties,
+  hasOwnShadowsForMode,
+} from "./derive-surface"
 import { clearThemeFonts, setThemeFonts } from "./font-links"
 import { getThemeFonts } from "./font-names"
 import { SHADOW_SCALE_KEYS, getShadowMap, type ShadowMap } from "./shadows"
+
+export { THEMER_BRIDGE_ATTRIBUTE, computeThemeAttributes }
 
 /** Tailwind shadow utilities the override sheet rewires, by variable name. */
 const SHADOW_VARIABLE_SET: ReadonlySet<string> = new Set(SHADOW_SCALE_KEYS)
@@ -99,31 +112,33 @@ export const THEMER_VARIANT_SHADOWS = [
  */
 export const SHADOW_OVERRIDE_CSS = [
   ...SHADOW_SCALE_KEYS.map(
-    (name) => `.${name} { --tw-shadow: var(--${name}) !important; }`
+    (name) =>
+      `.${name} { --tw-shadow: var(--_ui-shadow, var(--${name})) !important; }`
   ),
   ...SHADOW_STATE_VARIANTS.flatMap(([variant, pseudo]) =>
     SHADOW_SCALE_KEYS.map(
       (name) =>
-        `.${variant}\\:${name}${pseudo} { --tw-shadow: var(--${name}) !important; }`
+        `.${variant}\\:${name}${pseudo} { --tw-shadow: var(--_ui-shadow, var(--${name})) !important; }`
     )
   ),
   ...THEMER_VARIANT_SHADOWS.map(
     ([selector, name]) =>
-      `${selector} { --tw-shadow: var(--${name}) !important; }`
+      `${selector} { --tw-shadow: var(--_ui-shadow, var(--${name})) !important; }`
   ),
 ].join("\n")
 
 /** The value last written per property, per element (custom properties
  *  keep `--`). An element without a record gets the whole Theme. */
 const appliedProperties = new WeakMap<HTMLElement, Map<string, string>>()
+/** The `data-ui-*` attributes last written per element (ADR 0004). */
+const appliedAttributes = new WeakMap<HTMLElement, Map<string, string>>()
 /**
- * The property map per mode's styles object, so one Theme state's map is
- * built once and shared by every themed document (and by a caller's copy of
- * the state with another `currentMode`). Keyed by mode as well: the shadow
- * fallbacks are the mode's defaults.
+ * The property map per ThemeEditorState and mode, so one Theme state's map is
+ * built once and shared by every themed document while any state-level change
+ * (styles, mode, or derived properties) produces a fresh map.
  */
 const propertyMaps = new WeakMap<
-  object,
+  ThemeEditorState,
   Partial<Record<ThemeMode, Readonly<Record<string, string>>>>
 >()
 /** The last shadow scale per mode, with the shadow inputs it was built from:
@@ -131,6 +146,8 @@ const propertyMaps = new WeakMap<
 const shadowScales: Partial<
   Record<ThemeMode, { inputs: string; scale: ShadowMap }>
 > = {}
+/** The runtime CSS Bridge `<style>` per themed document. */
+const bridgeStyles = new WeakMap<Document, HTMLStyleElement>()
 /** The override `<style>` per document. */
 const overrideStyles = new WeakMap<Document, HTMLStyleElement>()
 /** How many stylesheets the document had when its override was written. */
@@ -148,7 +165,7 @@ function shadowScaleFor(
   mode: ThemeMode
 ): ShadowMap {
   const styles = themeState.styles[mode]
-  const inputs = JSON.stringify(SHADOW_INPUT_KEYS.map((key) => styles[key]))
+  const inputs = SHADOW_INPUT_KEYS.map((key) => styles[key] ?? "").join("\0")
   const last = shadowScales[mode]
   if (last?.inputs === inputs) return last.scale
   const scale = getShadowMap(themeState, mode)
@@ -181,12 +198,14 @@ function buildThemeProperties(
     }
   }
 
-  const hasOwnShadows = SHADOW_INPUT_KEYS.some(
-    (key) => (styles[key]?.trim() ?? "") !== defaultLightStyles[key]
-  )
-  if (hasOwnShadows) {
+  if (hasOwnShadowsForMode(styles, mode)) {
     for (const [key, value] of Object.entries(shadowScaleFor(themeState, mode)))
       if (value) properties[`--${key}`] = value
+  }
+
+  const derived = deriveSurfaceProperties(themeState, mode)
+  for (const [key, value] of Object.entries(derived.properties)) {
+    properties[key] = value
   }
 
   return properties
@@ -195,18 +214,20 @@ function buildThemeProperties(
 /**
  * Every property the theme writes for one mode, as `property → value`.
  * Pure: the same input gives the same map, so callers and tests can inspect
- * what will be applied without a DOM. The map is built once per mode's
- * styles object and shared by every themed document, so it is read-only.
+ * what will be applied without a DOM. The map is built once per Theme state
+ * and mode and shared by every themed document, so it is read-only.
  */
 export function computeThemeProperties(
   themeState: ThemeEditorState,
   mode: ThemeMode = themeState.currentMode
 ): Readonly<Record<string, string>> {
-  const styles = themeState.styles[mode]
-  const cached = propertyMaps.get(styles)?.[mode]
+  const cached = propertyMaps.get(themeState)?.[mode]
   if (cached) return cached
   const properties = Object.freeze(buildThemeProperties(themeState, mode))
-  propertyMaps.set(styles, { ...propertyMaps.get(styles), [mode]: properties })
+  propertyMaps.set(themeState, {
+    ...propertyMaps.get(themeState),
+    [mode]: properties,
+  })
   return properties
 }
 
@@ -257,7 +278,7 @@ function mirrorShadowRules(rules: ArrayLike<CssRuleLike>, out: string[]) {
         : null
       if (size)
         out.push(
-          `${rule.selectorText} { --tw-shadow: var(--${size}) !important; }`
+          `${rule.selectorText} { --tw-shadow: var(--_ui-shadow, var(--${size})) !important; }`
         )
       continue
     }
@@ -276,16 +297,40 @@ function mirrorShadowRules(rules: ArrayLike<CssRuleLike>, out: string[]) {
 }
 
 /**
- * A sheet the Themer wrote: the override sheet itself, or the Themer's own
- * CSS (about 175 kB, whose variant shadow rules are its UI's, not the Host's).
+ * A sheet the Themer wrote: the override sheet itself, the Themer's own CSS,
+ * the runtime CSS Bridge sheet, or transient OS simulator sheets.
  */
 function isThemerSheet(owner: CSSStyleSheet["ownerNode"]): boolean {
   return (
     !!owner &&
     "hasAttribute" in owner &&
     (owner.hasAttribute(THEMER_OVERRIDES_ATTRIBUTE) ||
-      owner.hasAttribute(THEMER_STYLE_ATTRIBUTE))
+      owner.hasAttribute(THEMER_STYLE_ATTRIBUTE) ||
+      owner.hasAttribute(THEMER_BRIDGE_ATTRIBUTE) ||
+      owner.hasAttribute(THEMER_SIM_ATTRIBUTE))
   )
+}
+
+/**
+ * Mounts the static runtime CSS Bridge sheet once per themed document.
+ * Must run before `ensureOverrideStyle` caches `doc.styleSheets.length` so
+ * steady-state edits incur zero extra CSSOM walks or override sheet writes.
+ */
+function ensureBridgeStyle(doc: Document): void {
+  const existing = bridgeStyles.get(doc)
+  if (existing?.isConnected === true) return
+
+  const style = doc.createElement("style")
+  style.setAttribute(THEMER_BRIDGE_ATTRIBUTE, "")
+  style.textContent = getRuntimeBridgeCss()
+  doc.head.appendChild(style)
+  bridgeStyles.set(doc, style)
+}
+
+function removeBridgeStyle(doc: Document | null | undefined): void {
+  if (!doc) return
+  bridgeStyles.get(doc)?.remove()
+  bridgeStyles.delete(doc)
 }
 
 /**
@@ -347,11 +392,69 @@ function removeOverrideStyle(doc: Document | null | undefined): void {
   overrideSheetCounts.delete(doc)
 }
 
+const DATA_UI_PREFIX = "data-ui-"
+const DATA_UI_ISOLATE = "data-ui-isolate"
+
+function isManagedUiAttribute(name: string): boolean {
+  return name.startsWith(DATA_UI_PREFIX) && name !== DATA_UI_ISOLATE
+}
+
+function applyThemeAttributes(
+  themeState: ThemeEditorState,
+  element: HTMLElement
+): void {
+  const attributes = computeThemeAttributes(themeState)
+  const previous = appliedAttributes.get(element)
+
+  if (previous) {
+    for (const name of previous.keys()) {
+      if (!(name in attributes)) element.removeAttribute(name)
+    }
+    for (const [name, value] of Object.entries(attributes)) {
+      if (previous.get(name) !== value) element.setAttribute(name, value)
+    }
+  } else {
+    // First apply reconciles with any pre-paint `data-ui-*` attributes written
+    // by the head script: remove stale ones and skip already-matching values.
+    const existingNames =
+      typeof element.getAttributeNames === "function"
+        ? element.getAttributeNames().filter(isManagedUiAttribute)
+        : KNOWN_DATA_UI_ATTRIBUTES
+    for (const name of existingNames) {
+      if (!(name in attributes)) element.removeAttribute(name)
+    }
+    for (const [name, value] of Object.entries(attributes)) {
+      if (element.getAttribute(name) !== value) {
+        element.setAttribute(name, value)
+      }
+    }
+  }
+
+  appliedAttributes.set(element, new Map(Object.entries(attributes)))
+}
+
+/**
+ * Remove any pre-paint or applied `data-ui-*` attributes from `element`
+ * (preserving `data-ui-isolate` and all non-Theme attributes). Called by
+ * `ThemerProvider` when Theme override is disabled.
+ */
+export function clearRestoreAttributes(element: HTMLElement): void {
+  const names =
+    typeof element.getAttributeNames === "function"
+      ? element.getAttributeNames().filter(isManagedUiAttribute)
+      : KNOWN_DATA_UI_ATTRIBUTES
+  for (const name of names) {
+    element.removeAttribute(name)
+  }
+  appliedAttributes.delete(element)
+}
+
 /**
  * Apply the theme's current mode to an element (a document's <html>).
- * Writes only the properties whose value changed since the last apply to
- * this element (every property when it has no record) and removes the ones
- * the theme dropped, so switching to a sparser theme leaves nothing behind.
+ * Writes only the properties and `data-ui-*` attributes whose value changed
+ * since the last apply to this element (every property when it has no record)
+ * and removes the ones the theme dropped, so switching to a sparser theme
+ * leaves nothing behind.
  */
 export function applyThemeToElement(
   themeState: ThemeEditorState,
@@ -373,6 +476,7 @@ export function applyThemeToElement(
     if (previous?.get(key) !== value) element.style.setProperty(key, value)
   }
   appliedProperties.set(element, new Map(Object.entries(properties)))
+  applyThemeAttributes(themeState, element)
 
   const doc = element.ownerDocument
   if (keys.some((key) => SHADOW_VARIABLE_SET.has(key.slice(2)))) {
@@ -381,6 +485,17 @@ export function applyThemeToElement(
     removeOverrideStyle(doc)
   }
 }
+
+const KNOWN_FAMILY_VAR_PROPERTIES: readonly string[] = Object.values(
+  FAMILY_OVERRIDE_SCHEMA
+).flatMap((schema) =>
+  Object.values(schema)
+    .filter(
+      (descriptor): descriptor is Extract<typeof descriptor, { kind: "var" }> =>
+        descriptor.kind === "var"
+    )
+    .map((descriptor) => descriptor.cssVar)
+)
 
 /**
  * Fallback for an element this module has no record of (its state was lost,
@@ -398,19 +513,31 @@ function knownThemeProperties(): string[] {
   }
   for (const key of SHADOW_SCALE_KEYS) keys.add(`--${key}`)
   for (const [name] of TRACKING_OFFSETS) keys.add(`--tracking-${name}`)
+  for (const key of KNOWN_DERIVED_GLOBAL_PROPERTIES) keys.add(key)
+  for (const key of KNOWN_FAMILY_VAR_PROPERTIES) keys.add(key)
   return [...keys]
 }
 
 /**
  * Remove the theme from an element: what was last applied to it, or every
- * property a theme can write when it has no record. Also removes its
- * document's shadow override sheet.
+ * property and `data-ui-*` attribute a theme can write when it has no record.
+ * Also removes its document's shadow override sheet.
  */
 export function removeThemeFromElement(element: HTMLElement): void {
   const recorded = appliedProperties.get(element)
   const targets = recorded ? [...recorded.keys()] : knownThemeProperties()
   for (const key of targets) element.style.removeProperty(key)
   appliedProperties.delete(element)
+
+  const recordedAttrs = appliedAttributes.get(element)
+  const attrTargets = recordedAttrs
+    ? [...recordedAttrs.keys()]
+    : KNOWN_DATA_UI_ATTRIBUTES
+  for (const name of attrTargets) {
+    if (isManagedUiAttribute(name)) element.removeAttribute(name)
+  }
+  appliedAttributes.delete(element)
+
   removeOverrideStyle(element.ownerDocument)
 }
 
@@ -429,6 +556,7 @@ function applyThemeToDocument(doc: Document, themeState: ThemeEditorState) {
 
 function removeThemeFromDocument(doc: Document): void {
   removeThemeFromElement(doc.documentElement)
+  removeBridgeStyle(doc)
   clearThemeFonts(doc)
 }
 
@@ -467,6 +595,7 @@ export function startThemedDocument(
 ): () => void {
   const apply = (themeState: ThemeEditorState) => {
     if (isGone(doc)) return
+    ensureBridgeStyle(doc)
     applyThemeToDocument(doc, themeState)
   }
 

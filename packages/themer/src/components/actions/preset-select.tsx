@@ -28,6 +28,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandSeparator,
 } from "@workspace/ui/components/command"
 import {
   Popover,
@@ -36,10 +37,12 @@ import {
 } from "@workspace/ui/components/popover"
 import { Separator } from "@workspace/ui/components/separator"
 import {
+  getPresetGroups,
   getPresetIds,
   getPresetLabel,
   getPresetMeta,
   resolvePresetStyles,
+  type PresetGroup,
 } from "../../config/presets"
 import { useColorMode } from "../../hooks/use-color-mode"
 import { useIsOnPreset } from "../../hooks/use-editor-selectors"
@@ -51,7 +54,7 @@ import { useEditorStore } from "../../stores/editor-store"
 import type { ThemeMode } from "../../types"
 import {
   cyclePresetId,
-  filterPresetIds,
+  filterPresetGroups,
   formatPresetTriggerLabel,
   isPresetNew,
   pickRandomPresetId,
@@ -116,6 +119,7 @@ export function PresetSelect({
   const onChange = useEditorStore(selectApplyThemePreset)
   const [open, setOpen] = React.useState(false)
   const [searchValue, setSearchValue] = React.useState("")
+  const presetGroups = getPresetGroups()
   const presetIds = getPresetIds()
   // The colour mode itself, as the mode controls read it: the store's mode
   // follows it one commit later (ThemerProvider).
@@ -127,9 +131,16 @@ export function PresetSelect({
       return PRESET_SWATCH_KEYS.map((key) => styles[key] ?? "transparent")
     })
   )
+  const filteredGroups = React.useMemo(
+    () => filterPresetGroups(presetGroups, searchValue, getPresetLabel),
+    [presetGroups, searchValue]
+  )
   const filteredPresetIds = React.useMemo(
-    () => filterPresetIds(presetIds, searchValue, getPresetLabel),
-    [presetIds, searchValue]
+    () =>
+      filteredGroups === presetGroups
+        ? presetIds
+        : filteredGroups.flatMap((group) => group.presetIds),
+    [filteredGroups, presetGroups, presetIds]
   )
 
   const handleCycle = (direction: "prev" | "next") => {
@@ -180,7 +191,8 @@ export function PresetSelect({
             currentMode={currentMode}
             searchValue={searchValue}
             onSearchValueChange={setSearchValue}
-            filteredPresetIds={filteredPresetIds}
+            filteredGroups={filteredGroups}
+            filteredPresetCount={filteredPresetIds.length}
             onShuffle={handleShuffle}
             onSelect={(presetId) => {
               onChange(presetId)
@@ -205,7 +217,8 @@ function PresetPickerContent({
   currentMode,
   searchValue,
   onSearchValueChange,
-  filteredPresetIds,
+  filteredGroups,
+  filteredPresetCount,
   onShuffle,
   onSelect,
 }: {
@@ -213,12 +226,13 @@ function PresetPickerContent({
   currentMode: ThemeMode
   searchValue: string
   onSearchValueChange: (value: string) => void
-  filteredPresetIds: readonly string[]
+  filteredGroups: readonly PresetGroup[]
+  filteredPresetCount: number
   onShuffle: () => void
   onSelect: (presetId: string) => void
 }) {
-  const themeCount = `${filteredPresetIds.length} ${
-    filteredPresetIds.length === 1 ? "theme" : "themes"
+  const themeCount = `${filteredPresetCount} ${
+    filteredPresetCount === 1 ? "theme" : "themes"
   }`
 
   return (
@@ -242,7 +256,7 @@ function PresetPickerContent({
           label="Random theme"
           size="icon-xs"
           data-testid="themer-preset-random"
-          disabled={filteredPresetIds.length === 0}
+          disabled={filteredPresetCount === 0}
           onClick={onShuffle}
         >
           <Shuffle />
@@ -253,38 +267,43 @@ function PresetPickerContent({
         data-lenis-prevent
         className="max-h-[min(400px,calc(var(--available-height)-6rem))]"
       >
-        {filteredPresetIds.length === 0 ? (
+        {filteredPresetCount === 0 ? (
           <CommandEmpty>No theme found.</CommandEmpty>
         ) : (
-          <CommandGroup heading="Built-in Themes">
-            {filteredPresetIds.map((presetId) => {
-              const preset = getPresetMeta(presetId)
-              if (!preset) return null
-              return (
-                <CommandItem
-                  key={presetId}
-                  value={`${presetId} ${preset.label}`}
-                  data-checked={value === presetId}
-                  onSelect={() => onSelect(presetId)}
-                  className="flex items-center gap-3 py-2.5"
-                >
-                  <ThemeColors
-                    colors={getPresetSwatchColors(presetId, currentMode)}
-                  />
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <span className="truncate text-sm font-medium capitalize">
-                      {preset.label}
-                    </span>
-                    {isPresetNew(preset.createdAt) ? (
-                      <Badge variant="secondary" className="h-4">
-                        New
-                      </Badge>
-                    ) : null}
-                  </div>
-                </CommandItem>
-              )
-            })}
-          </CommandGroup>
+          filteredGroups.map((group, groupIndex) => (
+            <React.Fragment key={group.id}>
+              {groupIndex > 0 ? <CommandSeparator /> : null}
+              <CommandGroup heading={group.label}>
+                {group.presetIds.map((presetId) => {
+                  const preset = getPresetMeta(presetId)
+                  if (!preset) return null
+                  return (
+                    <CommandItem
+                      key={presetId}
+                      value={`${presetId} ${preset.label}`}
+                      data-checked={value === presetId}
+                      onSelect={() => onSelect(presetId)}
+                      className="flex items-center gap-3 py-2.5"
+                    >
+                      <ThemeColors
+                        colors={getPresetSwatchColors(presetId, currentMode)}
+                      />
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <span className="truncate text-sm font-medium capitalize">
+                          {preset.label}
+                        </span>
+                        {isPresetNew(preset.createdAt) ? (
+                          <Badge variant="secondary" className="h-4">
+                            New
+                          </Badge>
+                        ) : null}
+                      </div>
+                    </CommandItem>
+                  )
+                })}
+              </CommandGroup>
+            </React.Fragment>
+          ))
         )}
       </CommandList>
     </Command>

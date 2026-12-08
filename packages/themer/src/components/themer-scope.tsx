@@ -88,6 +88,7 @@ export function ThemerScope({
         ref={setContainer}
         data-themer-portals=""
         data-themer-surface=""
+        data-ui-isolate=""
         className="fixed top-0 left-0"
         style={{ zIndex: popupLayer }}
       />

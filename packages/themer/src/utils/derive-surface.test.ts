@@ -1,0 +1,476 @@
+// Proves the pure, WeakMap-memoized 3-layer derivation engine
+// (utils/derive-surface.ts): zero culori imports, zero JSON.stringify calls,
+// all 7 Finish profiles, pure CSS color-mix/concentric radius/chamfer/pill-cap/
+// segmented-gap/shadow-sentinel formulas, 11 continuous numeric overrides,
+// Region Polarity, zero-emission untouched Component Families, 16+4 data-ui-*
+// attributes, and buildResolvedRestore partitioning.
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { describe, expect, it, vi } from "vitest"
+
+import { defaultThemeState } from "../config/defaults"
+import type { ThemeEditorState } from "../types"
+import {
+  ALWAYS_DATA_UI_ATTRIBUTES,
+  DEFAULT_DESIGN_AXES,
+  FINISHES,
+} from "../types/design-axes"
+import {
+  buildResolvedRestore,
+  computeThemeAttributes,
+  deriveSurfaceProperties,
+  resolveEffectivePhysics,
+  resolveFinishDefaults,
+} from "./derive-surface"
+
+const here = dirname(fileURLToPath(import.meta.url))
+
+function makeTheme(
+  overrides: {
+    axes?: Partial<ThemeEditorState["axes"]>
+    overrides?: ThemeEditorState["overrides"]
+    familyOverrides?: ThemeEditorState["familyOverrides"]
+    light?: Partial<ThemeEditorState["styles"]["light"]>
+    dark?: Partial<ThemeEditorState["styles"]["dark"]>
+    currentMode?: ThemeEditorState["currentMode"]
+  } = {}
+): ThemeEditorState {
+  return {
+    ...defaultThemeState,
+    currentMode: overrides.currentMode ?? "light",
+    axes: { ...DEFAULT_DESIGN_AXES, ...overrides.axes },
+    overrides: overrides.overrides ?? {},
+    familyOverrides: overrides.familyOverrides ?? {},
+    styles: {
+      light: { ...defaultThemeState.styles.light, ...overrides.light },
+      dark: { ...defaultThemeState.styles.dark, ...overrides.dark },
+    },
+  }
+}
+
+describe("derive-surface architectural invariants", () => {
+  it("imports neither culori nor color-converter and never calls JSON.stringify", () => {
+    const source = readFileSync(join(here, "derive-surface.ts"), "utf8")
+    expect(source).not.toMatch(/from\s+["']culori["']/)
+    expect(source).not.toMatch(/from\s+["'][^"']*color-converter["']/)
+
+    const stringifySpy = vi.spyOn(JSON, "stringify")
+    try {
+      const theme = makeTheme({
+        axes: { finish: "glazed", framing: "segmented", controlShape: "pill" },
+        familyOverrides: { cards: { radius: "20px", framing: "nested" } },
+      })
+      deriveSurfaceProperties(theme, "light")
+      deriveSurfaceProperties(theme, "dark")
+      computeThemeAttributes(theme)
+      buildResolvedRestore(theme)
+      expect(stringifySpy).not.toHaveBeenCalled()
+    } finally {
+      stringifySpy.mockRestore()
+    }
+  })
+
+  it("memoizes deriveSurfaceProperties, computeThemeAttributes, and buildResolvedRestore by ThemeEditorState identity", () => {
+    const first = makeTheme({ axes: { finish: "machined" } })
+    const second = makeTheme({ axes: { finish: "machined" } })
+
+    expect(deriveSurfaceProperties(first, "light")).toBe(
+      deriveSurfaceProperties(first, "light")
+    )
+    expect(deriveSurfaceProperties(first, "light")).not.toBe(
+      deriveSurfaceProperties(second, "light")
+    )
+    expect(computeThemeAttributes(first)).toBe(computeThemeAttributes(first))
+    expect(buildResolvedRestore(first)).toBe(buildResolvedRestore(first))
+    expect(buildResolvedRestore(first)).not.toBe(buildResolvedRestore(second))
+  })
+})
+
+describe("resolveFinishDefaults & resolveEffectivePhysics", () => {
+  it("resolves coordinated Layer 3 defaults across all 7 Finish profiles", () => {
+    const resolved = Object.fromEntries(
+      FINISHES.map((finish) => [
+        finish,
+        resolveFinishDefaults({ ...DEFAULT_DESIGN_AXES, finish }),
+      ])
+    )
+
+    expect(resolved.flat).toMatchObject({
+      material: "opaque",
+      elevation: "none",
+      darkElevation: "luminance-step",
+      surfaceContour: "flat",
+      controlBevel: "none",
+      specularRim: "off",
+      borderWidth: "1px",
+      borderStyle: "solid",
+      cornerShape: "round",
+      lightAngle: "overhead",
+      shadowTint: "neutral",
+      stateResponse: "surface-tint",
+      iconStroke: "1.75",
+      framePad: "6px",
+    })
+    expect(resolved.hairline).toMatchObject({
+      elevation: "hairline",
+      darkElevation: "border-rim",
+      borderWidth: "0px",
+      borderStyle: "hairline-ring",
+      iconStroke: "1.5",
+      framePad: "4px",
+    })
+    expect(resolved.soft).toMatchObject({
+      elevation: "soft",
+      controlBevel: "machined",
+      specularRim: "subtle",
+      stateResponse: "press-depress",
+      framePad: "4px",
+    })
+    expect(resolved.machined).toMatchObject({
+      elevation: "none",
+      darkElevation: "border-rim",
+      controlBevel: "subtle",
+      specularRim: "subtle",
+      shadowTint: "surface-tinted",
+      stateResponse: "border-brighten",
+      framePad: "4px",
+    })
+    expect(resolved.glazed).toMatchObject({
+      material: "frosted",
+      elevation: "diffused",
+      darkElevation: "border-rim",
+      specularRim: "crisp",
+      cornerShape: "squircle",
+      stateResponse: "lift",
+      framePad: "7px",
+    })
+    expect(resolved.molded).toMatchObject({
+      elevation: "stepped",
+      surfaceContour: "pillow",
+      controlBevel: "press",
+      specularRim: "subtle",
+      borderWidth: "2px",
+      cornerShape: "squircle",
+      iconStroke: "2",
+      framePad: "6px",
+    })
+    expect(resolved.graphic).toMatchObject({
+      elevation: "hard",
+      darkElevation: "shadow",
+      borderWidth: "2px",
+      lightAngle: "top-left",
+      stateResponse: "invert",
+      iconStroke: "2",
+      framePad: "6px",
+    })
+  })
+
+  it("applies neutralTint shadowTint rule, density framePad/typeScale, high-contrast focusRing, and instant-motion downgrade", () => {
+    const tintedFlat = resolveFinishDefaults({
+      ...DEFAULT_DESIGN_AXES,
+      finish: "flat",
+      neutralTint: "warm",
+    })
+    expect(tintedFlat.shadowTint).toBe("surface-tinted")
+
+    const compactGlazed = resolveFinishDefaults({
+      ...DEFAULT_DESIGN_AXES,
+      finish: "glazed",
+      density: "compact",
+      contrastLevel: "high",
+      motion: "instant",
+    })
+    expect(compactGlazed.framePad).toBe("5px")
+    expect(compactGlazed.typeScale).toBe("compact")
+    expect(compactGlazed.focusRing).toBe("high-contrast")
+    expect(compactGlazed.stateResponse).toBe("surface-tint")
+
+    const comfortableFlat = resolveFinishDefaults({
+      ...DEFAULT_DESIGN_AXES,
+      density: "comfortable",
+    })
+    expect(comfortableFlat.framePad).toBe("8px")
+    expect(comfortableFlat.typeScale).toBe("expressive")
+
+    // Explicit discrete overrides take precedence over derived defaults.
+    const overridden = resolveEffectivePhysics(
+      { ...DEFAULT_DESIGN_AXES, finish: "flat", contrastLevel: "high" },
+      { focusRing: "soft-glow", material: "liquid-glass", borderWidth: "2px" }
+    )
+    expect(overridden.focusRing).toBe("soft-glow")
+    expect(overridden.material).toBe("liquid-glass")
+    expect(overridden.borderWidth).toBe("2px")
+  })
+})
+
+describe("deriveSurfaceProperties formulas", () => {
+  it("emits all global derived CSS variables with color-mix, concentric radii, shadow sentinel, motion, and focus tokens", () => {
+    const light = deriveSurfaceProperties(defaultThemeState, "light")
+    const dark = deriveSurfaceProperties(defaultThemeState, "dark")
+
+    expect(light.properties["--surface-tray"]).toBe(
+      "color-mix(in oklab, var(--background) 93%, var(--foreground))"
+    )
+    expect(dark.properties["--surface-tray"]).toBe(
+      "color-mix(in oklab, var(--background) 82%, black)"
+    )
+    expect(light.properties["--surface-well"]).toBe(
+      "color-mix(in oklab, var(--background) 94%, var(--foreground))"
+    )
+    expect(dark.properties["--surface-well"]).toBe(
+      "color-mix(in oklab, var(--background) 78%, black)"
+    )
+    expect(light.properties["--surface-floating"]).toBe("var(--popover)")
+    expect(light.properties["--surface-hairline"]).toBe("var(--border)")
+    expect(light.properties["--ui-surface-current"]).toBe("var(--background)")
+    expect(light.properties["--ui-stroke-transparent"]).toBe("transparent")
+
+    // Concentric radii with DaisyUI zero-guard referencing var(--radius).
+    expect(light.properties["--radius-outer"]).toBe("var(--radius)")
+    expect(light.properties["--radius-inner"]).toContain(
+      "min(var(--frame-pad) + var(--border-width), 3 * var(--radius-outer))"
+    )
+    expect(light.properties["--radius-control"]).toContain(
+      "var(--radius-inner)"
+    )
+    expect(light.properties["--radius-textarea"]).toBe(
+      "min(16px, var(--radius-inner))"
+    )
+    expect(light.properties["--radius-segment"]).toContain("0.35")
+
+    // Shadow sentinel (0 0 #0000, never "none").
+    expect(light.properties["--shadow-surface"]).toBe("0 0 #0000")
+    expect(dark.properties["--shadow-surface"]).toBe("0 0 #0000")
+    expect(light.properties["--inset-shadow-specular"]).toBe("0 0 #0000")
+    expect(dark.properties["--inset-shadow-specular"]).toBe("0 0 #0000")
+    expect(light.properties["--shadow-floating"]).not.toBe("none")
+    expect(dark.properties["--shadow-floating"]).not.toBe(
+      light.properties["--shadow-floating"]
+    )
+    // Default dark background is oklch(0.145 0 0) < 0.16 -> black-floor compensation.
+    expect(dark.properties["--inset-shadow-well"]).toContain("0.68")
+
+    // Geometry, material, motion, focus, state layers, typography & icon tokens.
+    expect(light.properties["--frame-pad"]).toBe("6px")
+    expect(light.properties["--segment-gap"]).toBe("3px")
+    expect(light.properties["--border-width"]).toBe("1px")
+    expect(light.properties["--hairline-width"]).toBe("1px")
+    expect(light.properties["--material-blur"]).toBe("0px")
+    expect(light.properties["--material-saturate"]).toBe("100%")
+    expect(light.properties["--default-transition-duration"]).toBe("120ms")
+    expect(light.properties["--default-transition-timing-function"]).toBe(
+      "cubic-bezier(0.2, 0, 0, 1)"
+    )
+    expect(light.properties["--duration-fast"]).toBe("80ms")
+    expect(light.properties["--duration-base"]).toBe("120ms")
+    expect(light.properties["--duration-slow"]).toBe("200ms")
+    expect(light.properties["--focus-ring-width"]).toBe("2px")
+    expect(light.properties["--focus-ring-offset"]).toBe("2px")
+    expect(light.properties["--ui-state-hover"]).toBe(
+      "color-mix(in oklab, var(--foreground) 8%, transparent)"
+    )
+    expect(light.properties["--ui-state-active"]).toBe(
+      "color-mix(in oklab, var(--foreground) 10%, transparent)"
+    )
+    expect(light.properties["--font-weight-heading"]).toBe("600")
+    expect(light.properties["--icon-stroke-width"]).toBe("1.75")
+  })
+
+  it("handles unitless 0 radius, chamfer 0.586 factor, pill textarea 16px cap, and segmented gap max(3px, 2B + 1px)", () => {
+    const sharp = makeTheme({ light: { radius: "0" }, dark: { radius: "0" } })
+    const sharpProps = deriveSurfaceProperties(sharp, "light").properties
+    expect(sharpProps["--radius-outer"]).toBe("0px")
+
+    const chamferPill = makeTheme({
+      axes: { controlShape: "pill", finish: "molded" },
+      overrides: { cornerShape: "chamfer" },
+    })
+    const props = deriveSurfaceProperties(chamferPill, "light").properties
+    expect(props["--radius-inner"]).toContain("0.586")
+    expect(props["--radius-control"]).toBe("9999px")
+    expect(props["--radius-textarea"]).toBe("min(16px, var(--radius-inner))")
+    // molded borderWidth is 2px -> max(3, 2*2 + 1) = 5px
+    expect(props["--segment-gap"]).toBe("5px")
+  })
+
+  it("honours all 11 continuous Layer 3 numeric overrides", () => {
+    const theme = makeTheme({
+      axes: { finish: "glazed" },
+      overrides: {
+        borderOpacityPct: 60,
+        elevationStrengthPct: 150,
+        elevationDepthPx: 14,
+        contourStrengthPct: 45,
+        bevelDepthPct: 35,
+        specularIntensityPct: 80,
+        glassBlurPx: 18,
+        lightAngleDeg: 315,
+        radiusOuterPx: 20,
+        radiusInnerPx: 12,
+        segmentedGapPx: 6,
+      },
+    })
+    const { properties } = deriveSurfaceProperties(theme, "light")
+    expect(properties["--surface-hairline"]).toBe(
+      "color-mix(in oklab, var(--border) 60%, transparent)"
+    )
+    expect(properties["--shadow-surface"]).toContain("14px")
+    expect(properties["--ui-contour-strength"]).toBe("45%")
+    expect(properties["--ui-bevel-depth"]).toBe("35%")
+    expect(properties["--inset-shadow-specular"]).toBe(
+      "inset 1px 1px 0 oklch(1 0 0 / 0.8)"
+    )
+    expect(properties["--material-blur"]).toBe("18px")
+    expect(properties["--radius-outer"]).toBe("20px")
+    expect(properties["--radius-inner"]).toBe("12px")
+    expect(properties["--segment-gap"]).toBe("6px")
+  })
+
+  it("emits --ui-link-color in light mode for high-lightness yellow-band primaries only", () => {
+    const yellowInk = makeTheme({
+      axes: { finish: "graphic" },
+      light: { primary: "oklch(0.9045 0.1526 95.2)" },
+      dark: { primary: "oklch(0.815 0.120 88)" },
+    })
+    expect(
+      deriveSurfaceProperties(yellowInk, "light").properties["--ui-link-color"]
+    ).toBe("var(--foreground)")
+    expect(
+      deriveSurfaceProperties(yellowInk, "dark").properties["--ui-link-color"]
+    ).toBeUndefined()
+    expect(
+      deriveSurfaceProperties(defaultThemeState, "light").properties[
+        "--ui-link-color"
+      ]
+    ).toBeUndefined()
+  })
+
+  it("derives Region Polarity inverted-sidebar and inverted-overlays in light mode only", () => {
+    const invertedSidebar = makeTheme({
+      overrides: { regionPolarity: "inverted-sidebar" },
+      dark: { sidebar: "#101012", "sidebar-foreground": "#f4f4f5" },
+    })
+    const lightSb = deriveSurfaceProperties(invertedSidebar, "light")
+    const darkSb = deriveSurfaceProperties(invertedSidebar, "dark")
+    expect(lightSb.properties["--sidebar"]).toBe("#101012")
+    expect(lightSb.properties["--sidebar-foreground"]).toBe("#f4f4f5")
+    expect(darkSb.properties["--sidebar"]).toBeUndefined()
+    expect(lightSb.attributes["data-ui-region-polarity"]).toBe(
+      "inverted-sidebar"
+    )
+
+    const invertedOverlays = makeTheme({
+      overrides: { regionPolarity: "inverted-overlays" },
+      dark: { popover: "#18181b", "popover-foreground": "#fafafa" },
+    })
+    const lightOv = deriveSurfaceProperties(invertedOverlays, "light")
+    expect(lightOv.properties["--surface-floating"]).toBe("#18181b")
+    expect(lightOv.properties["--popover"]).toBe("#18181b")
+    expect(lightOv.properties["--popover-foreground"]).toBe("#fafafa")
+    // Untouched overlays family emits zero scoped variables (no redundant --overlay-fg).
+    expect(lightOv.properties["--overlay-fg"]).toBeUndefined()
+    expect(
+      Object.keys(lightOv.properties).filter((key) =>
+        /^--(card|button|field|overlay|nav|shell|data|badge|feedback|conversation)-/.test(
+          key
+        )
+      )
+    ).toEqual([])
+    expect(lightOv.attributes["data-ui-region-polarity"]).toBe(
+      "inverted-overlays"
+    )
+  })
+})
+
+describe("zero-emission Component Families and data-ui-* attributes", () => {
+  it("emits zero scoped family CSS variables and exactly 16 always data-ui-* attributes when untouched", () => {
+    const light = deriveSurfaceProperties(defaultThemeState, "light")
+    const scopedKeys = Object.keys(light.properties).filter((key) =>
+      /^--(card|button|field|overlay|nav|shell|data|badge|feedback|conversation)-/.test(
+        key
+      )
+    )
+    expect(scopedKeys).toEqual([])
+    expect(Object.keys(light.attributes).sort()).toEqual(
+      [...ALWAYS_DATA_UI_ATTRIBUTES].sort()
+    )
+  })
+
+  it("emits scoped variables and conditional attributes ONLY for overridden families", () => {
+    const theme = makeTheme({
+      overrides: { regionPolarity: "inverted-sidebar" },
+      familyOverrides: {
+        cards: {
+          radius: "20px",
+          bg: { light: "#ffffff", dark: "#161618" },
+          framing: "nested",
+        },
+        buttons: {
+          height: "2.5rem",
+          bevel: "machined",
+        },
+        overlays: {
+          blur: "24px",
+          material: "liquid-glass",
+        },
+      },
+    })
+
+    const light = deriveSurfaceProperties(theme, "light")
+    const dark = deriveSurfaceProperties(theme, "dark")
+
+    expect(light.properties["--card-radius"]).toBe("20px")
+    expect(light.properties["--card-bg"]).toBe("#ffffff")
+    expect(dark.properties["--card-bg"]).toBe("#161618")
+    expect(light.properties["--button-height"]).toBe("2.5rem")
+    expect(light.properties["--overlay-blur"]).toBe("24px")
+    // Untouched families still emit zero variables.
+    expect(light.properties["--field-radius"]).toBeUndefined()
+    expect(light.properties["--nav-radius"]).toBeUndefined()
+    expect(light.properties["--shell-bg"]).toBeUndefined()
+    expect(light.properties["--data-radius"]).toBeUndefined()
+    expect(light.properties["--badge-radius"]).toBeUndefined()
+    expect(light.properties["--feedback-radius"]).toBeUndefined()
+    expect(light.properties["--conversation-bubble-radius"]).toBeUndefined()
+
+    // All 16 always + 4 conditional = 20 data-ui-* attributes.
+    expect(Object.keys(light.attributes)).toHaveLength(20)
+    expect(light.attributes["data-ui-region-polarity"]).toBe("inverted-sidebar")
+    expect(light.attributes["data-ui-card-framing"]).toBe("nested")
+    expect(light.attributes["data-ui-button-bevel"]).toBe("machined")
+    expect(light.attributes["data-ui-overlay-material"]).toBe("liquid-glass")
+  })
+})
+
+describe("buildResolvedRestore", () => {
+  it("partitions derived variables into common, light, dark (without --) and attrs", () => {
+    const theme = makeTheme({
+      axes: { finish: "glazed", framing: "nested" },
+      familyOverrides: {
+        cards: {
+          radius: "18px",
+          bg: { light: "#fdfdfd", dark: "#17171a" },
+          framing: "segmented",
+        },
+      },
+    })
+    const restore = buildResolvedRestore(theme)
+
+    expect(restore.attrs["data-ui-finish"]).toBe("glazed")
+    expect(restore.attrs["data-ui-framing"]).toBe("nested")
+    expect(restore.attrs["data-ui-card-framing"]).toBe("segmented")
+
+    // Mode-shared vars live in common only (not duplicated in light/dark).
+    expect(restore.common["card-radius"]).toBe("18px")
+    expect(restore.common["material-blur"]).toBe("12px")
+    expect(restore.light["card-radius"]).toBeUndefined()
+    expect(restore.dark["card-radius"]).toBeUndefined()
+
+    // Mode-split vars live in light and dark respectively.
+    expect(restore.light["card-bg"]).toBe("#fdfdfd")
+    expect(restore.dark["card-bg"]).toBe("#17171a")
+    expect(restore.light["surface-tray"]).not.toBe(restore.dark["surface-tray"])
+    expect(restore.common["surface-tray"]).toBeUndefined()
+  })
+})

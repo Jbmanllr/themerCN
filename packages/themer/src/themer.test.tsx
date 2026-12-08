@@ -13,7 +13,6 @@ import {
   PREFERENCES_VERSION,
 } from "./config/constants"
 import { defaultThemeState } from "./config/defaults"
-import { resolvePresetStyles } from "./config/presets"
 import { selectCanUndo } from "./selectors/editor-selectors"
 import type { ThemeStyles } from "./types"
 import { useEditorStore } from "./stores/editor-store"
@@ -129,6 +128,11 @@ beforeEach(() => {
   document.getElementById("themercn-restore")?.remove()
   document.documentElement.className = ""
   document.documentElement.removeAttribute("style")
+  for (const name of document.documentElement.getAttributeNames()) {
+    if (name.startsWith("data-ui-")) {
+      document.documentElement.removeAttribute(name)
+    }
+  }
 })
 
 afterEach(async () => {
@@ -246,19 +250,25 @@ describe("Themer", () => {
       expect(document.getElementById("themercn-restore")).toBeNull()
     })
 
-    it("drops the head script's restore when the Theme override is off", async () => {
+    it("drops the head script's restore sheet and data-ui-* attributes when the Theme override is off", async () => {
       addHeadScriptRestore()
+      document.documentElement.setAttribute("data-ui-finish", "glazed")
+      document.documentElement.setAttribute("data-ui-framing", "nested")
       localStorage.setItem(
-        "themercn:preferences",
+        "override-off-restore:preferences",
         JSON.stringify({
           state: { themeOverrideEnabled: false },
           version: PREFERENCES_VERSION,
         })
       )
 
-      await mount()
+      await mount({ storageNamespace: "override-off-restore" })
 
       expect(document.getElementById("themercn-restore")).toBeNull()
+      expect(document.documentElement.getAttribute("data-ui-finish")).toBeNull()
+      expect(
+        document.documentElement.getAttribute("data-ui-framing")
+      ).toBeNull()
     })
 
     describe("the Host page's Theme fonts", () => {
@@ -281,6 +291,11 @@ describe("Themer", () => {
       /** Everything the Themer writes on the Host page is gone. */
       function expectHostPageClear() {
         expect(document.documentElement.style.length).toBe(0)
+        expect(
+          document.documentElement
+            .getAttributeNames()
+            .filter((name) => name.startsWith("data-ui-"))
+        ).toEqual([])
         expect(document.head.querySelectorAll("link")).toHaveLength(0)
         expect(document.querySelector("[data-themer-overrides]")).toBeNull()
       }
@@ -622,7 +637,7 @@ describe("Themer", () => {
         )
         const onPreset = JSON.parse(localStorage.getItem("slice:editor")!).state
 
-        expect(Object.keys(onPreset)).toEqual(["themeState"])
+        expect(Object.keys(onPreset)).toEqual(["themeState", "resolvedRestore"])
 
         await act(async () =>
           useEditorStore.getState().updateCommonStyle("radius", "1.25rem")
@@ -1266,160 +1281,6 @@ describe("Themer", () => {
         expect(themerSidebarState()).toBe("expanded")
         expect(event.defaultPrevented).toBe(false)
       }
-    })
-  })
-
-  describe("Sidebar Sync", () => {
-    // violet-bloom's sidebar colours differ from their base twins, so the
-    // sync changes it.
-    const UNSYNCED_PRESET = "violet-bloom"
-
-    function saveSidebarSync(namespace: string) {
-      localStorage.setItem(
-        `${namespace}:preferences`,
-        JSON.stringify({
-          state: { sidebarColorSync: true },
-          version: PREFERENCES_VERSION,
-        })
-      )
-    }
-
-    function sidebarsOnBase(styles: ThemeStyles) {
-      return (["light", "dark"] as const).every(
-        (mode) =>
-          styles[mode].sidebar === styles[mode].background &&
-          styles[mode]["sidebar-primary"] === styles[mode].primary
-      )
-    }
-
-    function presetTriggerLabel() {
-      return document
-        .querySelector('[data-testid="themer-preset-trigger"]')
-        ?.textContent?.trim()
-    }
-
-    function resetButton() {
-      const button = document.querySelector<HTMLButtonElement>(
-        '[data-testid="themer-ui"] [aria-label="Reset to preset"]'
-      )
-      if (!button) throw new Error("Reset not rendered")
-      return button
-    }
-
-    it("shows one Sync toggle, on the sidebar colours, when a Host group is titled Sidebar too", async () => {
-      await mount({
-        layout: "workspace",
-        storageNamespace: "sync-toggle",
-        extraColors: [
-          { title: "Sidebar", colors: [{ key: "rail", label: "Rail" }] },
-        ],
-      })
-      await openThemer()
-
-      const toggles = document.querySelectorAll(
-        '[data-testid="themer-ui"] [aria-label="Sync sidebar colors"]'
-      )
-      expect(toggles).toHaveLength(1)
-    })
-
-    it("puts a Preset on in sync, with no unsaved mark and Reset disabled", async () => {
-      saveSidebarSync("sync-preset")
-      await mount({ layout: "workspace", storageNamespace: "sync-preset" })
-      await openThemer()
-
-      await act(async () =>
-        useEditorStore.getState().applyThemePreset(UNSYNCED_PRESET)
-      )
-
-      expect(sidebarsOnBase(useEditorStore.getState().themeState.styles)).toBe(
-        true
-      )
-      expect(presetTriggerLabel()).toBe("Violet Bloom")
-      expect(resetButton().disabled).toBe(true)
-    })
-
-    it("starts a fresh Theme in sync when the preference was saved on", async () => {
-      saveSidebarSync("sync-fresh")
-      await mount({ layout: "workspace", storageNamespace: "sync-fresh" })
-      await openThemer()
-
-      expect(sidebarsOnBase(useEditorStore.getState().themeState.styles)).toBe(
-        true
-      )
-      expect(rootVar("--sidebar")).toBe(rootVar("--background"))
-      expect(resetButton().disabled).toBe(true)
-    })
-
-    it("restores an edited Theme saved out of sync in sync", async () => {
-      saveSidebarSync("sync-restore")
-      // Saved by another tab with Sync off: the Preset, then an edit.
-      const presetStyles = resolvePresetStyles(UNSYNCED_PRESET)
-      const themeState = {
-        ...defaultThemeState,
-        preset: UNSYNCED_PRESET,
-        styles: {
-          light: { ...presetStyles.light, radius: "1.5rem" },
-          dark: { ...presetStyles.dark, radius: "1.5rem" },
-        },
-      }
-      localStorage.setItem(
-        "sync-restore:editor",
-        JSON.stringify({
-          state: {
-            themeState,
-            presetBaseline: { preset: UNSYNCED_PRESET, styles: presetStyles },
-          },
-          version: EDITOR_STATE_VERSION,
-        })
-      )
-      await mount({ storageNamespace: "sync-restore" })
-
-      expect(sidebarsOnBase(useEditorStore.getState().themeState.styles)).toBe(
-        true
-      )
-      expect(rootVar("--sidebar")).toBe(rootVar("--background"))
-      expect(useEditorStore.getState().themeState.styles.light.radius).toBe(
-        "1.5rem"
-      )
-    })
-
-    it("saves a Preset put on in sync with one storage write", async () => {
-      saveSidebarSync("sync-write")
-      await mount({ storageNamespace: "sync-write" })
-      const writes = stubLocalStorage()
-
-      await act(async () =>
-        useEditorStore.getState().applyThemePreset(UNSYNCED_PRESET)
-      )
-
-      expect(writes).toEqual(["sync-write:editor"])
-      const saved = JSON.parse(localStorage.getItem("sync-write:editor")!)
-      expect(sidebarsOnBase(saved.state.themeState.styles)).toBe(true)
-    })
-
-    it("keeps the checkpoint aligned with the Theme after an undo", async () => {
-      await mount({ layout: "workspace", storageNamespace: "sync-undo" })
-      await openThemer()
-      await act(async () =>
-        useEditorStore.getState().applyThemePreset(UNSYNCED_PRESET)
-      )
-      const toggle = document.querySelector<HTMLElement>(
-        '[aria-label="Sync sidebar colors"]'
-      )
-      if (!toggle) throw new Error("Sidebar Sync toggle not rendered")
-      await act(async () => toggle.click())
-
-      // Back to the Preset as it was before the toggle: sync puts it on its
-      // base colours again, and the HSL base (the checkpoint) with it.
-      await act(async () => useEditorStore.getState().undo())
-
-      const { themeState, themeCheckpoint } = useEditorStore.getState()
-      expect(sidebarsOnBase(themeState.styles)).toBe(true)
-      expect(themeCheckpoint?.styles).toEqual(themeState.styles)
-      // A checkpoint equal to the Theme is not stored.
-      expect(
-        JSON.parse(localStorage.getItem("sync-undo:editor")!).state
-      ).not.toHaveProperty("themeCheckpoint")
     })
   })
 })

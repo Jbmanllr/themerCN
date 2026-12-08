@@ -11,13 +11,12 @@ import {
   getStorageKeys,
 } from "../config/constants"
 import { defaultThemeState } from "../config/defaults"
-import { COLOR_FORMATS_BY_TAILWIND, PREFERENCE_KEYS } from "../config/settings"
+import { PREFERENCE_KEYS } from "../config/settings"
 import type { PreferencesState, ThemeEditorState } from "../types"
 import { useEditorStore } from "./editor-store"
 import { hydrateThemerStores, resetAllThemerData } from "./hydrate"
 import { usePreferencesStore } from "./preferences-store"
 import { configurePresets } from "../config/presets"
-import { applySidebarSync } from "../utils/sidebar-sync"
 
 let namespaces = 0
 
@@ -88,10 +87,26 @@ function countStorageWrites(): () => number {
 
 describe("a stored editor entry", () => {
   it("is restored when its shape is right", () => {
-    hydrate({ editor: { themeState: savedTheme() } })
+    const withLayers: ThemeEditorState = {
+      ...savedTheme(),
+      axes: { ...defaultThemeState.axes, finish: "glazed", framing: "nested" },
+      overrides: { glassBlurPx: 14, regionPolarity: "inverted-sidebar" },
+      familyOverrides: {
+        cards: { radius: "18px", bg: { light: "#ffffff", dark: "#141416" } },
+      },
+    }
+    hydrate({ editor: { themeState: withLayers } })
 
     const state = useEditorStore.getState()
     expect(state.themeState.styles.light.primary).toBe("#123456")
+    expect(state.themeState.axes.finish).toBe("glazed")
+    expect(state.themeState.overrides).toEqual({
+      glassBlurPx: 14,
+      regionPolarity: "inverted-sidebar",
+    })
+    expect(state.themeState.familyOverrides).toEqual({
+      cards: { radius: "18px", bg: { light: "#ffffff", dark: "#141416" } },
+    })
     expect(state.restoredFromStorage).toBe(true)
   })
 
@@ -172,6 +187,69 @@ describe("a stored editor entry", () => {
       "has a Preset baseline without styles",
       { themeState: theme, presetBaseline: { preset: "default" } },
     ],
+    [
+      "has an invalid Design Axis value",
+      {
+        themeState: {
+          ...theme,
+          axes: { ...theme.axes, finish: "glossy" },
+        },
+      },
+    ],
+    [
+      "has an out-of-range continuous Layer 3 override",
+      {
+        themeState: {
+          ...theme,
+          overrides: { glassBlurPx: 999 },
+        },
+      },
+    ],
+    [
+      "has an unknown Layer 3 override key",
+      {
+        themeState: {
+          ...theme,
+          overrides: { nonexistent: "yes" },
+        },
+      },
+    ],
+    [
+      "has an Object.prototype key in Layer 3 overrides",
+      {
+        themeState: {
+          ...theme,
+          overrides: { toString: "yes" },
+        },
+      },
+    ],
+    [
+      "has an Object.prototype key in Component Family overrides",
+      {
+        themeState: {
+          ...theme,
+          familyOverrides: { cards: { toString: "12px" } },
+        },
+      },
+    ],
+    [
+      "has an unknown Component Family override",
+      {
+        themeState: {
+          ...theme,
+          familyOverrides: { modals: { radius: "12px" } },
+        },
+      },
+    ],
+    [
+      "has a non-string Component Family override value",
+      {
+        themeState: {
+          ...theme,
+          familyOverrides: { cards: { radius: 12 } },
+        },
+      },
+    ],
   ])("is ignored when it %s", (_case, stored) => {
     vi.spyOn(console, "warn").mockImplementation(() => {})
     hydrate({ editor: stored })
@@ -193,8 +271,9 @@ describe("stored preferences", () => {
         packageManager: "bun",
         previewTab: "host-tab",
         sectionStates: { "colors-sidebar": true },
-        tailwindVersion: "5",
         colorFormat: "cmyk",
+        tailwindVersion: "3",
+        sidebarColorSync: true,
         layout: "floating",
         mobileBreakpoint: "giant",
         triggerBreakpoints: ["xs", "nope"],
@@ -220,8 +299,9 @@ describe("stored preferences", () => {
     expect(state.packageManager).toBe("bun")
     expect(state.previewTab).toBe("host-tab")
     expect(state.sectionStates).toEqual({ "colors-sidebar": true })
-    expect(state.tailwindVersion).toBe(defaults.tailwindVersion)
     expect(state.colorFormat).toBe(defaults.colorFormat)
+    expect("tailwindVersion" in state).toBe(false)
+    expect("sidebarColorSync" in state).toBe(false)
     expect(state.layout).toBeNull()
     expect(state.mobileBreakpoint).toBeNull()
     expect(state.triggerBreakpoints).toBeNull()
@@ -241,21 +321,13 @@ describe("stored preferences", () => {
     expect(Object.keys(state)).toEqual(Object.keys(defaults))
   })
 
-  // Tailwind 3 has no oklch: the store's rule holds for a restored pair too,
-  // whether the stored format was oklch or fell back to the oklch default.
-  it.each(["oklch", "cmyk"])(
-    "never restore Tailwind 3 with oklch (stored format %s)",
-    (colorFormat) => {
-      hydrate({ preferences: { tailwindVersion: "3", colorFormat } })
+  it("restores all four colour formats including oklch without Tailwind version coercion", () => {
+    hydrate({ preferences: { colorFormat: "oklch" } })
+    expect(usePreferencesStore.getState().colorFormat).toBe("oklch")
 
-      const state = usePreferencesStore.getState()
-      expect(state.tailwindVersion).toBe("3")
-      expect(state.colorFormat).toBe("hsl")
-      expect(COLOR_FORMATS_BY_TAILWIND[state.tailwindVersion]).toContain(
-        state.colorFormat
-      )
-    }
-  )
+    hydrate({ preferences: { colorFormat: "hsl" } })
+    expect(usePreferencesStore.getState().colorFormat).toBe("hsl")
+  })
 
   it("take every default when the entry is not an object", () => {
     hydrate({ preferences: "preferences" })
@@ -294,7 +366,6 @@ describe("stored preferences", () => {
     nullable?: boolean
   }[] = [
     { key: "colorFormat", valid: "hex", expected: "hex", invalid: "cmyk" },
-    { key: "tailwindVersion", valid: "3", expected: "3", invalid: "5" },
     { key: "packageManager", valid: "bun", expected: "bun", invalid: "deno" },
     {
       key: "showContrastWarnings",
@@ -383,7 +454,6 @@ describe("stored preferences", () => {
       expected: false,
       invalid: "no",
     },
-    { key: "sidebarColorSync", valid: true, expected: true, invalid: "yes" },
     {
       key: "colorSelectorTab",
       valid: "palette",
@@ -491,21 +561,27 @@ describe("namespace switching and historyLimit isolation", () => {
 })
 
 describe("coordinator persistence lifecycle", () => {
-  it("drops entries saved at another version silently and rewrites at current version", () => {
+  it("uses persistence versions v1 (editor) and v3 (preferences) and drops stale v0/v2 entries silently", () => {
+    expect(EDITOR_STATE_VERSION).toBe(1)
+    expect(PREFERENCES_VERSION).toBe(3)
     const namespace = `hydrate-version-${namespaces++}`
     const keys = getStorageKeys(namespace)
     localStorage.setItem(
       keys.editor,
       JSON.stringify({
         state: { themeState: savedTheme() },
-        version: EDITOR_STATE_VERSION - 1,
+        version: 0,
       })
     )
     localStorage.setItem(
       keys.preferences,
       JSON.stringify({
-        state: { sidebarCollapsed: true },
-        version: PREFERENCES_VERSION - 1,
+        state: {
+          sidebarCollapsed: true,
+          sidebarColorSync: true,
+          tailwindVersion: "3",
+        },
+        version: 2,
       })
     )
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
@@ -532,10 +608,10 @@ describe("coordinator persistence lifecycle", () => {
     expect(rewrittenPrefs.version).toBe(PREFERENCES_VERSION)
   })
 
-  it("hydrates preferences before editor so Sidebar Sync aligns a restored Theme on the active mode", () => {
-    const namespace = `hydrate-sync-${namespaces++}`
+  it("hydrates the editor store independently of preferences hydration order", () => {
+    const namespace = `hydrate-independent-${namespaces++}`
     const keys = getStorageKeys(namespace)
-    const unsyncedTheme: ThemeEditorState = {
+    const restoredTheme: ThemeEditorState = {
       ...defaultThemeState,
       currentMode: "light",
       styles: {
@@ -554,31 +630,28 @@ describe("coordinator persistence lifecycle", () => {
     localStorage.setItem(
       keys.editor,
       JSON.stringify({
-        state: { themeState: unsyncedTheme },
+        state: { themeState: restoredTheme },
         version: EDITOR_STATE_VERSION,
       })
     )
     localStorage.setItem(
       keys.preferences,
       JSON.stringify({
-        state: { sidebarColorSync: true },
+        state: { sidebarCollapsed: true },
         version: PREFERENCES_VERSION,
       })
     )
 
-    const writes = countStorageWrites()
-    hydrateThemerStores(namespace, "dark")
+    const getPrefsSpy = vi.spyOn(usePreferencesStore, "getState")
+    useEditorStore.persist.setOptions({ name: keys.editor })
+    void useEditorStore.persist.rehydrate()
 
-    expect(writes()).toBe(0)
+    expect(getPrefsSpy).not.toHaveBeenCalled()
     const state = useEditorStore.getState()
-    expect(usePreferencesStore.getState().sidebarColorSync).toBe(true)
     expect(state.restoredFromStorage).toBe(true)
-    expect(state.themeState.currentMode).toBe("dark")
-    expect(state.themeState.styles).toEqual(
-      applySidebarSync(unsyncedTheme.styles)
-    )
-    expect(state.themeState.styles.light["sidebar-primary"]).toBe("#112233")
-    expect(state.themeState.styles.dark["sidebar-primary"]).toBe("#445566")
+    expect(state.themeState.styles.light["sidebar-primary"]).toBe("#998877")
+    expect(state.themeState.styles.dark["sidebar-primary"]).toBe("#776655")
+    getPrefsSpy.mockRestore()
   })
 
   it("deduplicates unchanged persisted writes and forgets the cache on rehydration", () => {
@@ -610,7 +683,7 @@ describe("coordinator persistence lifecycle", () => {
     hydrateThemerStores(namespace, "light")
 
     usePreferencesStore.getState().setSidebarSide("right")
-    useEditorStore.getState().setSidebarColorSync(true)
+    usePreferencesStore.getState().setColorFormat("hex")
     useEditorStore.getState().updateModeStyle("primary", "#123456")
     localStorage.setItem(keys.colorMode, "dark")
 
@@ -630,7 +703,7 @@ describe("coordinator persistence lifecycle", () => {
     expect(localStorage.getItem(keys.preferences)).toBeNull()
     expect(localStorage.getItem(keys.colorMode)).toBeNull()
     expect(usePreferencesStore.getState().sidebarSide).toBeNull()
-    expect(usePreferencesStore.getState().sidebarColorSync).toBe(false)
+    expect(usePreferencesStore.getState().colorFormat).toBe("oklch")
     expect(useEditorStore.getState().themeState.preset).toBe("neo-brutalism")
     expect(useEditorStore.getState().history).toEqual([])
     expect(useEditorStore.getState().future).toEqual([])

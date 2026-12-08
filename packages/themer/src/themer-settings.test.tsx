@@ -234,33 +234,38 @@ describe("Settings dialog shell and entry points (#189)", () => {
     await click(query('[data-testid="themer-settings-override-switch"]'))
     expect(usePreferencesStore.getState().themeOverrideEnabled).toBe(false)
 
-    // Editor & Export: tailwindVersion, colorFormat, packageManager, sidebarColorSync
+    // Editor & Export: colorFormat, packageManager, contrast warnings, transitions
     await click(findTab("Editor & Export"))
 
-    await click(query('[data-testid="themer-settings-tailwind-3"]'))
-    expect(usePreferencesStore.getState().tailwindVersion).toBe("3")
-    // Tailwind v3 excludes oklch and falls back to hsl.
-    expect(usePreferencesStore.getState().colorFormat).toBe("hsl")
+    expect(query('[data-testid="themer-settings-tailwind-3"]')).toBeNull()
+    expect(
+      query('[data-testid="themer-settings-sidebar-sync-switch"]')
+    ).toBeNull()
     expect(
       query('[data-testid="themer-settings-color-format-oklch"]')
-    ).toBeNull()
+    ).not.toBeNull()
 
     await click(query('[data-testid="themer-settings-color-format-hex"]'))
     expect(usePreferencesStore.getState().colorFormat).toBe("hex")
 
+    await click(query('[data-testid="themer-settings-color-format-hsl"]'))
+    expect(usePreferencesStore.getState().colorFormat).toBe("hsl")
+
+    await click(query('[data-testid="themer-settings-color-format-oklch"]'))
+    expect(usePreferencesStore.getState().colorFormat).toBe("oklch")
+
     await click(query('[data-testid="themer-settings-package-manager-bun"]'))
     expect(usePreferencesStore.getState().packageManager).toBe("bun")
 
-    // Default preset has distinct background and sidebar colors; enabling sync
-    // aligns sidebar to background in a single undo entry.
-    const stylesBefore = useEditorStore.getState().themeState.styles.light
-    expect(stylesBefore.sidebar).not.toBe(stylesBefore.background)
-    const historyBefore = useEditorStore.getState().history.length
-    await click(query('[data-testid="themer-settings-sidebar-sync-switch"]'))
-    expect(usePreferencesStore.getState().sidebarColorSync).toBe(true)
-    const stylesAfter = useEditorStore.getState().themeState.styles.light
-    expect(stylesAfter.sidebar).toBe(stylesAfter.background)
-    expect(useEditorStore.getState().history).toHaveLength(historyBefore + 1)
+    await click(
+      query('[data-testid="themer-settings-contrast-warnings-switch"]')
+    )
+    expect(usePreferencesStore.getState().showContrastWarnings).toBe(false)
+
+    await click(
+      query('[data-testid="themer-settings-theme-transitions-switch"]')
+    )
+    expect(usePreferencesStore.getState().themeTransitions).toBe(false)
   })
 })
 
@@ -1363,6 +1368,110 @@ describe("Themer UI theme option", () => {
         "[data-themer-surface]"
       )
     ).not.toBeNull()
+  })
+
+  it("stamps data-ui-isolate on every [data-themer-surface] root in both default and active modes while keeping Workspace Preview outside isolation", async () => {
+    function HostTab() {
+      return <div data-testid="host-preview-tab-body">Host preview</div>
+    }
+
+    await mount({
+      layout: "workspace",
+      themerTheme: "default",
+      previewTabs: [{ id: "host-tab", label: "Host Tab", component: HostTab }],
+    })
+
+    // Bridge sheet is mounted while themeOverrideEnabled is true.
+    expect(
+      document.head.querySelectorAll("style[data-themer-bridge]")
+    ).toHaveLength(1)
+
+    for (const themerTheme of ["default", "active"] as const) {
+      await act(async () => {
+        usePreferencesStore.getState().setThemerTheme(themerTheme)
+        useThemerUIStore.getState().close()
+      })
+      expect(query("[data-themer]")?.getAttribute("data-themer-theme")).toBe(
+        themerTheme
+      )
+
+      // Trigger & Themer portals carry data-ui-isolate; preview portals do not.
+      expect(
+        query('[data-testid="themer-trigger"]')?.hasAttribute("data-ui-isolate")
+      ).toBe(true)
+      expect(
+        query("[data-themer-portals]")?.hasAttribute("data-ui-isolate")
+      ).toBe(true)
+      expect(
+        query("[data-themer-preview-portals]")?.closest("[data-ui-isolate]")
+      ).toBeNull()
+
+      // Open Workspace and verify every [data-themer-surface] root carries data-ui-isolate.
+      await open()
+      await act(async () =>
+        useThemerUIStore.getState().setThemerLayout("workspace")
+      )
+      const workspaceSurfaces = queryAll("[data-themer-surface]")
+      expect(workspaceSurfaces.length).toBeGreaterThanOrEqual(5)
+      for (const surface of workspaceSurfaces) {
+        expect(surface.hasAttribute("data-ui-isolate")).toBe(true)
+      }
+
+      // Live preview URL bar carries data-ui-isolate.
+      await act(async () =>
+        usePreferencesStore.getState().setPreviewTab("live")
+      )
+      expect(
+        query('button[aria-label="Refresh"]')?.closest("[data-ui-isolate]")
+      ).not.toBeNull()
+
+      // Built-in preview canvas is marked [data-themer-preview-canvas] and stays outside data-ui-isolate.
+      await act(async () =>
+        usePreferencesStore.getState().setPreviewTab("colors")
+      )
+      const canvas = query("[data-themer-preview-canvas]")
+      expect(canvas).not.toBeNull()
+      expect(canvas?.closest("[data-ui-isolate]")).toBeNull()
+
+      // Host preview tab stays outside data-ui-isolate too.
+      await act(async () =>
+        usePreferencesStore.getState().setPreviewTab("host-tab")
+      )
+      expect(
+        query('[data-testid="host-preview-tab-body"]')?.closest(
+          "[data-ui-isolate]"
+        )
+      ).toBeNull()
+
+      // Toolbar bar carries data-ui-isolate.
+      await act(async () =>
+        useThemerUIStore.getState().setThemerLayout("toolbar")
+      )
+      expect(
+        query('[role="region"][aria-label="Themer toolbar"]')?.hasAttribute(
+          "data-ui-isolate"
+        )
+      ).toBe(true)
+    }
+
+    // Mobile drawer carries data-ui-isolate inside [data-themer-portals].
+    await act(async () => {
+      setViewport(375)
+      window.dispatchEvent(new Event("resize"))
+    })
+    await vi.waitFor(() => {
+      const popup = query('[data-slot="drawer-popup"]')
+      expect(popup).not.toBeNull()
+      expect(popup?.closest("[data-ui-isolate]")).not.toBeNull()
+    })
+
+    // Disabling Theme override removes the runtime bridge sheet cleanly.
+    await act(async () => {
+      usePreferencesStore.getState().setThemeOverrideEnabled(false)
+    })
+    expect(
+      document.head.querySelectorAll("style[data-themer-bridge]")
+    ).toHaveLength(0)
   })
 
   it("renders Inspector swatches from the active Theme (and Host <html> when override is off) rather than frozen default surfaces", async () => {

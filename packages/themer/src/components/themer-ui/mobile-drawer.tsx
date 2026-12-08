@@ -94,7 +94,11 @@ export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
       snapPoint={snapPoint}
       onSnapPointChange={setSnapPoint}
     >
-      <DrawerContent className="max-h-[90dvh] pb-[max(0px,calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y,0px)))] data-ending-style:pb-0 data-starting-style:pb-0">
+      <DrawerContent
+        data-themer-surface=""
+        data-ui-isolate=""
+        className="max-h-[90dvh] pb-[max(0px,calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y,0px)))] data-ending-style:pb-0 data-starting-style:pb-0"
+      >
         <MobileDrawerHeader />
         <div className="shrink-0 border-b px-4 py-2" data-base-ui-swipe-ignore>
           <PresetSelect />

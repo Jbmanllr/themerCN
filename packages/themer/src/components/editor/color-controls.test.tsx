@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 
 // ColorControls: search filtering (forcing matching sections open without
-// mutating stored sectionStates, empty state, Clear search), Sidebar Sync
-// disabling sidebar pickers, and unset Host extraColors falling back to
-// computed values on <html>.
+// mutating stored sectionStates, empty state, Clear search), independent
+// sidebar pickers (no Sidebar Sync toggle), and unset Host extraColors falling
+// back to computed values on <html>.
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -91,8 +91,7 @@ describe("ColorControls", () => {
     ).not.toBeNull()
   })
 
-  it("disables synced sidebar pickers when Sidebar Sync is on while keeping base pickers enabled", async () => {
-    usePreferencesStore.setState({ sidebarColorSync: true })
+  it("keeps sidebar and base colour pickers enabled with no Sidebar Sync toggle", async () => {
     await mount()
 
     const sidebarPrimary = container.querySelector<HTMLInputElement>(
@@ -101,7 +100,10 @@ describe("ColorControls", () => {
     const basePrimary = container.querySelector<HTMLInputElement>(
       '[data-color-picker="primary"] input[type="text"]'
     )!
-    expect(sidebarPrimary.disabled).toBe(true)
+    expect(
+      container.querySelector('[aria-label="Sync sidebar colors"]')
+    ).toBeNull()
+    expect(sidebarPrimary.disabled).toBe(false)
     expect(basePrimary.disabled).toBe(false)
   })
 

@@ -1,13 +1,21 @@
-// Proves the untouched rule (isUntouchedPreset) and the should-adopt rule
-// (shouldAdoptPreset) on plain inputs: no Preset registry and no store. The
-// caller passes the resolved Preset styles, already Sidebar-synced while Sync
-// is on for the untouched rule.
+// Proves the untouched rule (isUntouchedPreset), the should-adopt rule
+// (shouldAdoptPreset), and the on-Preset rule (isOnPreset / selectIsOnPreset)
+// on plain inputs: no store needed for the pure rules.
 import { describe, expect, it } from "vitest"
 
 import { defaultHSLAdjustments, defaultThemeState } from "../config/defaults"
-import type { PresetBaseline, ThemeEditorState, ThemeStyles } from "../types"
-import { applySidebarSync } from "../utils/sidebar-sync"
-import { isUntouchedPreset, shouldAdoptPreset } from "./editor-selectors"
+import type {
+  PresetBaseline,
+  ThemeComparable,
+  ThemeEditorState,
+  ThemeStyles,
+} from "../types"
+import { DEFAULT_DESIGN_AXES } from "../types/design-axes"
+import {
+  isOnPreset,
+  isUntouchedPreset,
+  shouldAdoptPreset,
+} from "./editor-selectors"
 
 const brandStyles: ThemeStyles = {
   light: {
@@ -45,175 +53,225 @@ function theme(
   }
 }
 
+function comparable(
+  styles: ThemeStyles,
+  extra: Partial<Omit<ThemeComparable, "styles">> = {}
+): ThemeComparable {
+  return {
+    styles,
+    axes: extra.axes ?? defaultThemeState.axes,
+    overrides: extra.overrides ?? defaultThemeState.overrides,
+    familyOverrides: extra.familyOverrides ?? defaultThemeState.familyOverrides,
+  }
+}
+
 const ownBaseline = (state: ThemeEditorState): PresetBaseline => ({
   preset: state.preset ?? "default",
   styles: state.styles,
+  axes: state.axes,
+  overrides: state.overrides,
+  familyOverrides: state.familyOverrides,
+})
+
+const baselineOfStyles = (
+  preset: string,
+  styles: ThemeStyles
+): PresetBaseline => ({
+  preset,
+  ...comparable(styles),
 })
 
 const onOwnStyles = theme(brandStyles)
 const hueShifted = { ...defaultHSLAdjustments, hueShift: 30 }
-const synced = applySidebarSync(brandStyles)
 
 const cases: [
   name: string,
   themeState: ThemeEditorState,
   baseline: PresetBaseline | null,
-  presetStyles: ThemeStyles,
+  preset: ThemeComparable,
   untouched: boolean,
 ][] = [
   [
     "a baseline on the Theme's own styles object",
     onOwnStyles,
     ownBaseline(onOwnStyles),
-    brandV2,
+    comparable(brandV2),
     true,
   ],
   [
     "a restored copy equal to its baseline",
     theme(structuredClone(brandStyles)),
-    { preset: "brand", styles: brandStyles },
-    brandV2,
+    baselineOfStyles("brand", brandStyles),
+    comparable(brandV2),
     true,
   ],
   [
     "a missing HSL adjustment, counted as neutral",
     theme(brandStyles, { hslAdjustments: undefined }),
-    { preset: "brand", styles: brandStyles },
-    brandV2,
+    baselineOfStyles("brand", brandStyles),
+    comparable(brandV2),
     true,
   ],
   [
     "a non-neutral HSL adjustment",
     theme(brandStyles, { hslAdjustments: hueShifted }),
-    { preset: "brand", styles: brandStyles },
-    brandV2,
+    baselineOfStyles("brand", brandStyles),
+    comparable(brandV2),
     false,
   ],
   [
     "an edit off the baseline",
     theme(edited),
-    { preset: "brand", styles: brandStyles },
-    brandStyles,
+    baselineOfStyles("brand", brandStyles),
+    comparable(brandStyles),
+    false,
+  ],
+  [
+    "an axis edit off the baseline",
+    theme(brandStyles, {
+      axes: { ...DEFAULT_DESIGN_AXES, finish: "glazed" },
+    }),
+    baselineOfStyles("brand", brandStyles),
+    comparable(brandStyles),
     false,
   ],
   [
     "a baseline at another Preset",
     theme(brandStyles),
-    { preset: "plain", styles: brandStyles },
-    brandStyles,
+    baselineOfStyles("plain", brandStyles),
+    comparable(brandStyles),
     false,
   ],
   [
     "no baseline, already its Preset",
     theme(structuredClone(brandStyles)),
     null,
-    brandStyles,
+    comparable(brandStyles),
     true,
   ],
   [
     "no baseline, the fresh default then edited",
     theme(edited, { preset: "default" }),
     null,
-    defaultThemeState.styles,
+    comparable(defaultThemeState.styles),
     false,
   ],
   [
     "no baseline, a non-neutral HSL adjustment",
     theme(brandStyles, { hslAdjustments: hueShifted }),
     null,
-    brandStyles,
-    false,
-  ],
-  [
-    "Sync on: no baseline, a synced Theme against the synced Preset",
-    theme(structuredClone(synced)),
-    null,
-    synced,
-    true,
-  ],
-  [
-    "Sync on: no baseline, an unsynced Theme against the synced Preset",
-    theme(brandStyles),
-    null,
-    synced,
-    false,
-  ],
-  [
-    "Sync off: no baseline, a synced Theme against the unsynced Preset",
-    theme(synced),
-    null,
-    brandStyles,
+    comparable(brandStyles),
     false,
   ],
   [
     "a Host Preset replacing default, on the built-in default baseline",
     theme(defaultThemeState.styles, { preset: "default" }),
-    { preset: "default", styles: defaultThemeState.styles },
-    hostDefault,
+    baselineOfStyles("default", defaultThemeState.styles),
+    comparable(hostDefault),
     true,
   ],
   [
     "a Host Preset replacing default, no baseline on the built-in styles",
     theme(structuredClone(defaultThemeState.styles), { preset: "default" }),
     null,
-    hostDefault,
+    comparable(hostDefault),
     false,
   ],
 ]
 
 describe("isUntouchedPreset", () => {
-  it.each(cases)(
-    "%s",
-    (_name, themeState, baseline, presetStyles, untouched) => {
-      expect(isUntouchedPreset(themeState, baseline, presetStyles)).toBe(
-        untouched
-      )
-    }
-  )
+  it.each(cases)("%s", (_name, themeState, baseline, preset, untouched) => {
+    expect(isUntouchedPreset(themeState, baseline, preset)).toBe(untouched)
+  })
 })
 
 const adoptCases: [
   name: string,
   themeState: ThemeEditorState,
   presetId: string,
-  presetStyles: ThemeStyles,
+  preset: ThemeComparable,
   adopt: boolean,
 ][] = [
   [
     "a fresh default Theme and another Preset id",
     defaultThemeState,
     "brand",
-    brandStyles,
+    comparable(brandStyles),
     true,
   ],
   [
     "a Theme on another Preset than the built-in default",
     theme(brandStyles),
     "plain",
-    defaultThemeState.styles,
+    comparable(defaultThemeState.styles),
     false,
   ],
   [
-    "the same id whose resolved styles equal the Theme's",
+    "the same id whose resolved state equals the Theme's",
     defaultThemeState,
     "default",
-    structuredClone(defaultThemeState.styles),
+    comparable(structuredClone(defaultThemeState.styles)),
     false,
   ],
   [
     "a Host Preset replacing default: the same id, other styles",
     defaultThemeState,
     "default",
-    hostDefault,
+    comparable(hostDefault),
+    true,
+  ],
+  [
+    "a Host Preset replacing default: the same id, other axes",
+    defaultThemeState,
+    "default",
+    comparable(defaultThemeState.styles, {
+      axes: { ...DEFAULT_DESIGN_AXES, framing: "nested" },
+    }),
     true,
   ],
 ]
 
 describe("shouldAdoptPreset", () => {
-  it.each(adoptCases)(
-    "%s",
-    (_name, themeState, presetId, presetStyles, adopt) => {
-      expect(shouldAdoptPreset(themeState, presetId, presetStyles)).toBe(adopt)
-    }
-  )
+  it.each(adoptCases)("%s", (_name, themeState, presetId, preset, adopt) => {
+    expect(shouldAdoptPreset(themeState, presetId, preset)).toBe(adopt)
+  })
+})
+
+describe("isOnPreset", () => {
+  it("compares styles, axes, overrides, and familyOverrides against the resolved preset with neutral HSL", () => {
+    expect(isOnPreset(defaultThemeState)).toBe(true)
+    expect(
+      isOnPreset({
+        ...defaultThemeState,
+        styles: {
+          ...defaultThemeState.styles,
+          dark: { ...defaultThemeState.styles.dark, "shadow-opacity": "0.5" },
+        },
+      })
+    ).toBe(false)
+    expect(
+      isOnPreset({
+        ...defaultThemeState,
+        axes: { ...DEFAULT_DESIGN_AXES, finish: "soft" },
+      })
+    ).toBe(false)
+    expect(
+      isOnPreset({
+        ...defaultThemeState,
+        overrides: { borderWidth: "2px" },
+      })
+    ).toBe(false)
+    expect(
+      isOnPreset({
+        ...defaultThemeState,
+        familyOverrides: { cards: { radius: "20px" } },
+      })
+    ).toBe(false)
+    expect(
+      isOnPreset({
+        ...defaultThemeState,
+        hslAdjustments: hueShifted,
+      })
+    ).toBe(false)
+  })
 })

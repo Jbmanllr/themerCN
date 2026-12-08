@@ -61,6 +61,34 @@ function formatHexWithAlpha(color: culori.Color): string | undefined {
     : culori.formatHex(color)
 }
 
+function parseColorOrWarn(color: string): culori.Color | null {
+  const parsed = culori.parse(color)
+  if (!parsed) {
+    // A Theme may hold any CSS colour (`var(--brand)`, `color-mix(…)`), so
+    // this is no error: it tells the developer the value is kept as written.
+    if (!isProduction()) console.warn(`[themercn] Invalid color: ${color}`)
+    return null
+  }
+  return parsed
+}
+
+/**
+ * Format a colour as space-separated HSL channels (`H S% L%`, alpha stripped)
+ * for CSS Color 4 syntax such as `hsl(H S% L% / alpha)`. Returns unparseable
+ * colours unchanged (with a console warning in development).
+ */
+export function colorToHslChannels(color: string): string {
+  try {
+    const parsed = parseColorOrWarn(color)
+    if (!parsed) return color
+    const hsl = culori.converter("hsl")(parsed)
+    return hsl ? formatHslChannels(hsl) : color
+  } catch (error) {
+    console.error(`[themercn] Error converting color: ${color}`, error)
+    return color
+  }
+}
+
 /**
  * Format a colour as hsl, rgb, hex or oklch. An unparseable colour is returned
  * unchanged (with a console warning in development). With `tailwindVersion`
@@ -73,13 +101,8 @@ export function colorFormatter(
   tailwindVersion: TailwindVersion = "4"
 ): string {
   try {
-    const parsed = culori.parse(color)
-    if (!parsed) {
-      // A Theme may hold any CSS colour (`var(--brand)`, `color-mix(…)`), so
-      // this is no error: it tells the developer the value is kept as written.
-      if (!isProduction()) console.warn(`[themercn] Invalid color: ${color}`)
-      return color
-    }
+    const parsed = parseColorOrWarn(color)
+    if (!parsed) return color
 
     switch (format) {
       case "hsl": {

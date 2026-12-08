@@ -215,6 +215,24 @@ describe("parseThemeCss values", () => {
     expect(dark.primary).toBeUndefined()
   })
 
+  it("derives dark shadow-opacity via Law 4 when only :root sets it, and respects explicit .dark overrides", () => {
+    const derived = parseThemeCss(":root { --shadow-opacity: 15%; }")
+    expect(derived.light["shadow-opacity"]).toBe("0.15")
+    expect(derived.dark["shadow-opacity"]).toBe("0.3")
+
+    const zero = parseThemeCss(":root { --shadow-opacity: 0; }")
+    expect(zero.dark["shadow-opacity"]).toBe("0")
+
+    const high = parseThemeCss(":root { --shadow-opacity: 0.9; }")
+    expect(high.dark["shadow-opacity"]).toBe("0.9")
+
+    const explicit = parseThemeCss(
+      ":root { --shadow-opacity: 0.15; } .dark { --shadow-opacity: 0.4; }"
+    )
+    expect(explicit.light["shadow-opacity"]).toBe("0.15")
+    expect(explicit.dark["shadow-opacity"]).toBe("0.4")
+  })
+
   it("resolves var() chains in the same mode, then light, then fallbacks", () => {
     const { light, dark } = parseThemeCss(`
       :root { --brand: #111111; --primary: var(--brand); --ring: var(--missing, #abcdef); }

@@ -159,7 +159,6 @@ describe("createInitialPreferences", () => {
   it("derives the complete initial PreferencesState from PREFERENCE_SCHEMA", () => {
     const expected: PreferencesState = {
       colorFormat: "oklch",
-      tailwindVersion: "4",
       packageManager: "pnpm",
       showContrastWarnings: true,
       previewTab: "cards",
@@ -180,7 +179,6 @@ describe("createInitialPreferences", () => {
       shortcutsEnabled: true,
       toggleShortcut: null,
       themeOverrideEnabled: true,
-      sidebarColorSync: false,
       colorSelectorTab: "list",
       sectionStates: {},
     }

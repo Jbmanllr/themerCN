@@ -8,7 +8,68 @@
 // (src/index.ts); the rest is internal.
 
 export type {
+  AccentChroma,
+  BorderStyle,
+  ContainerFraming,
+  ContinuousOverrideKey,
+  ContrastLevel,
+  ControlBevel,
+  ControlShape,
+  CornerShape,
+  DarkElevation,
+  Density,
+  DesignAxisKey,
+  Elevation,
+  FieldFill,
+  Finish,
+  FocusRing,
+  HeadingWeight,
+  IconStroke,
+  LightAngle,
+  Material,
+  Motion,
+  NeutralTint,
+  OpticalTracking,
+  RadiusMode,
+  RegionPolarity,
+  ResolvedRestoreCache,
+  ResolvedSurfacePhysics,
+  ShadowTint,
+  SpecularRim,
+  StateResponse,
+  SurfaceContour,
+  ThemeContinuousOverrides,
+  ThemeDesignAxes,
+  ThemeExpertOverrides,
+  ThemeOverrideKey,
+  TypeScale,
+  TypographyPairing,
+} from "./design-axes"
+
+export type {
+  BadgesFamilyOverrides,
+  ButtonsFamilyOverrides,
+  CardsFamilyOverrides,
+  ComponentFamilyDefinition,
+  ComponentFamilyId,
+  ConversationFamilyOverrides,
+  DataFamilyOverrides,
+  FamilyOverrideDescriptor,
+  FamilyOverrideKey,
+  FamilyOverrideMap,
+  FamilyOverrideValue,
+  FeedbackFamilyOverrides,
+  FieldsFamilyOverrides,
+  ModeScopedValue,
+  NavigationFamilyOverrides,
+  OverlaysFamilyOverrides,
+  ShellFamilyOverrides,
+  ThemeFamilyOverrides,
+} from "./families"
+
+export type {
   ThemeColorKey,
+  PerModeStyleKey,
   CommonStyleKey,
   ThemeStyleProps,
   ThemeModeStyles,
@@ -23,9 +84,12 @@ export type {
 } from "./theme"
 
 export type {
+  ThemeComparable,
   ThemeEditorState,
+  HarmonizePatch,
   HistoryEntry,
   PresetBaseline,
+  SetDesignAxisOptions,
   SetThemeStateArg,
   EditorStoreState,
   EditorStore,
@@ -124,14 +188,17 @@ export interface ThemerProps {
   /**
    * Preset a fresh Themer starts on when nothing is persisted yet, and the
    * fallback target of "reset" when the stored preset id no longer exists.
-   * Must name a built-in or Host Preset; an unknown id falls back to
-   * `"default"`.
+   * Must name a built-in (Flagship, `"default"`, or Classic Catalog) or Host
+   * Preset; an unknown id falls back to `"default"`. When it names a Host-only
+   * Preset, that Preset is promoted to index `0` of `App Presets`.
    */
   defaultPreset?: string
   /**
-   * Host Presets, listed after the built-in ones. On an id clash the Host
-   * Preset wins, so a Preset with id `"default"` replaces the built-in
-   * default. Pass a module-level constant.
+   * Host Presets, listed first in the `App Presets` group (in array order,
+   * promoting `defaultPreset` to index `0` when it belongs there). On an id
+   * clash the Host Preset wins and replaces that built-in Preset in its
+   * existing group slot (for example id `"default"` or `"clean"`). Pass a
+   * module-level constant.
    */
   presets?: readonly ThemePreset[]
   /**

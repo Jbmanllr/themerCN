@@ -5,18 +5,22 @@
 // Contract:
 // - Each style-key family (colours, fonts, spacing, shadow inputs) has one
 //   `as const` list here. Its union type and every derived list
-//   (THEME_STYLE_KEYS, COLOR_STYLE_KEYS, COMMON_STYLE_KEYS, ThemeStyleProps)
-//   are computed from it, so adding a token is one edit.
+//   (THEME_STYLE_KEYS, COLOR_STYLE_KEYS, PER_MODE_STYLE_KEYS,
+//   COMMON_STYLE_KEYS, ThemeStyleProps) are computed from it, so adding a
+//   token is one edit.
 // - ThemeStyleProps is every built-in key a mode stores: 32 colours, four
 //   fonts, six shadow parameters, radius, spacing and letter-spacing.
 //   ThemeModeStyles adds the host's extra colours on top.
-// - COMMON_STYLE_KEYS (fonts, radius, spacing, letter-spacing, and every
-//   shadow parameter but shadow-color) are written to light and dark
-//   together (updateCommonStyle); colours, shadow-color included, stay per
-//   mode.
+// - COMMON_STYLE_KEYS (fonts, radius, spacing, letter-spacing, and the four
+//   shadow length parameters) are written to light and dark together
+//   (updateCommonStyle); PER_MODE_STYLE_KEYS (the 32 colours, shadow-color,
+//   and shadow-opacity) stay per mode.
 // - A preset (PartialThemeStyles) lists only the keys it changes. Read its
 //   colours through resolvePresetStyles (config/presets.ts), never from
 //   `styles` directly.
+
+import type { ThemeDesignAxes, ThemeExpertOverrides } from "./design-axes"
+import type { ThemeFamilyOverrides } from "./families"
 
 /**
  * The 32 shadcn/ui colour variable names: the colour family's one source.
@@ -59,11 +63,9 @@ export const THEME_COLOR_KEYS = [
 
 export type ThemeColorKey = (typeof THEME_COLOR_KEYS)[number]
 
-/**
- * Style keys that carry a font-family value: the font family's one source.
- * `font-heading` is the host's display face for headings; presets from
- * tweakcn have none and resolve it to their serif (resolvePresetStyles).
- */
+// Style keys that carry a font-family value (`font-heading` resolves to serif
+// for tweakcn presets via resolvePresetStyles). Line comment so head-script
+// and next entries don't carry internal TSDoc.
 export const THEME_FONT_KEYS = [
   "font-sans",
   "font-heading",
@@ -177,7 +179,10 @@ export interface PartialThemeStyles {
   light: PartialThemeStyleProps
   /**
    * Dark-mode tokens the Preset sets. A token left out here takes its value
-   * from `light`, then from the built-in dark defaults.
+   * from `light`, then from the built-in dark defaults, except `shadow-opacity`,
+   * which derives from an explicit light value via Law 4 (`0` or `>= 0.8`
+   * verbatim, otherwise `min(0.85, light * 2)`) or falls back to `"0.25"` when
+   * omitted in both modes.
    */
   dark: PartialThemeStyleProps
 }
@@ -193,7 +198,11 @@ export interface ThemePreset {
    * built-in id replaces that built-in Preset.
    */
   id: string
-  /** Name shown in the preset picker, which sorts by it. */
+  /**
+   * Name shown in the preset picker. Host-only Presets keep their array order
+   * (with `defaultPreset` promoted first), Flagship Presets stay in curated
+   * order, and Classic Catalog Presets sort alphabetically by label.
+   */
   label: string
   /** Free-form description; the Themer UI does not show it. */
   description?: string
@@ -207,9 +216,27 @@ export interface ThemePreset {
   /**
    * Token values by mode, CSS custom property names without `--` (`primary`,
    * `font-sans`, `radius`, and any Host extra colour). Light is laid over the
-   * defaults; dark is laid over the Preset's resolved light values.
+   * defaults; dark is laid over the Preset's resolved light values (with
+   * omitted dark `shadow-opacity` derived via Law 4 instead of copying light
+   * verbatim).
    */
   styles: PartialThemeStyles
+  /**
+   * Optional Layer 2 Design Axis selections for the Preset. Any omitted axis
+   * falls back to the neutral `DEFAULT_DESIGN_AXES` baseline (`flat`/`unified`).
+   */
+  axes?: Partial<ThemeDesignAxes>
+  /**
+   * Optional sparse Layer 3 discrete or continuous overrides unlocked by the
+   * Preset. Omitted keys derive automatically from `axes`.
+   */
+  overrides?: ThemeExpertOverrides
+  /**
+   * Optional sparse Layer 3 Component Family overrides keyed by family id.
+   * Untouched families inherit global derived tokens and emit zero scoped CSS
+   * variables.
+   */
+  familyOverrides?: ThemeFamilyOverrides
 }
 
 /**
@@ -227,35 +254,43 @@ export const TAILWIND_VERSIONS = ["3", "4"] as const
 export type TailwindVersion = (typeof TAILWIND_VERSIONS)[number]
 
 /**
- * Style keys each mode holds its own value for: the 32 colours plus
- * `shadow-color`, because a dark theme usually needs a different shadow
- * colour. Host extra colours are not in it (config/extra-colors.ts).
+ * Colour-valued style keys: the 32 shadcn colours plus `shadow-color`.
+ * Kept strictly colour-only so HSL adjustments and CSS colour parsers never
+ * touch non-colour per-mode keys like `shadow-opacity`. Host extra colours
+ * are not in it (config/extra-colors.ts).
  */
 export const COLOR_STYLE_KEYS = /* @__PURE__ */ joinKeys(THEME_COLOR_KEYS, [
   "shadow-color",
 ] as const satisfies readonly ThemeShadowKey[])
 
-type ColorStyleKey = (typeof COLOR_STYLE_KEYS)[number]
+/**
+ * Style keys each mode holds independently: the 33 colour keys plus
+ * `shadow-opacity` (dark mode carries its own shadow opacity).
+ */
+export const PER_MODE_STYLE_KEYS = /* @__PURE__ */ joinKeys(COLOR_STYLE_KEYS, [
+  "shadow-opacity",
+] as const satisfies readonly ThemeShadowKey[])
+
+export type PerModeStyleKey = (typeof PER_MODE_STYLE_KEYS)[number]
 
 /** A style key that `updateCommonStyle` writes to both modes. */
-export type CommonStyleKey = Exclude<ThemeStyleKey, ColorStyleKey>
+export type CommonStyleKey = Exclude<ThemeStyleKey, PerModeStyleKey>
 
-const COLOR_STYLE_KEY_SET: ReadonlySet<string> = /* @__PURE__ */ new Set(
-  COLOR_STYLE_KEYS
+const PER_MODE_STYLE_KEY_SET: ReadonlySet<string> = /* @__PURE__ */ new Set(
+  PER_MODE_STYLE_KEYS
 )
 
 function isCommonStyleKey(key: string): key is CommonStyleKey {
   return (
-    !COLOR_STYLE_KEY_SET.has(key) &&
+    !PER_MODE_STYLE_KEY_SET.has(key) &&
     (THEME_STYLE_KEYS as readonly string[]).includes(key)
   )
 }
 
 /**
- * Style keys shared by both modes (every key but the colours): fonts,
- * radius, spacing, letter-spacing and every shadow parameter but
- * shadow-color. The editor writes them to light and dark together
- * (updateCommonStyle), as tweakcn does, plus the heading font.
+ * Style keys shared by both modes: fonts, radius, spacing, letter-spacing,
+ * and the four shadow length parameters (blur, spread, offset-x, offset-y).
+ * The editor writes them to light and dark together (`updateCommonStyle`).
  */
 export const COMMON_STYLE_KEYS: readonly CommonStyleKey[] =
   /* @__PURE__ */ THEME_STYLE_KEYS.filter(isCommonStyleKey)

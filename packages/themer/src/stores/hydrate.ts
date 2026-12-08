@@ -61,11 +61,9 @@ export function hydrateThemerStores(namespace: string, mode: ThemeMode): void {
   const keys = getStorageKeys(namespace)
   usePreferencesStore.persist.setOptions({ name: keys.preferences })
   useEditorStore.persist.setOptions({ name: keys.editor })
-  // Preferences first: the editor's merge reads the restored Sidebar Sync
-  // preference to put the restored Theme in sync.
   withHydrationMode(mode, () => {
-    void usePreferencesStore.persist.rehydrate()
     void useEditorStore.persist.rehydrate()
+    void usePreferencesStore.persist.rehydrate()
   })
   const { reopenOnLoad, lastOpen } = usePreferencesStore.getState()
   if (reopenOnLoad && lastOpen && !useThemerUIStore.getState().isOpen) {

@@ -430,9 +430,8 @@ Two limits, by design:
 - **Presets**: a searchable picker with the built-in tweakcn catalogue plus
   yours, previous/next/shuffle, and a `*` while the Theme differs from its
   Preset. Reset returns to the Preset.
-- **Colours**: every shadcn colour token plus your extra colours, with search,
-  Tailwind palette picks and Sidebar Sync (sidebar colours follow their base
-  twins).
+- **Colours**: every shadcn colour token plus your extra colours, with search
+  and Tailwind palette picks.
 - **Typography**: sans, heading, serif and mono fonts from Google Fonts, and
   letter spacing.
 - **Other**: HSL adjustments of the whole palette, radius, spacing and

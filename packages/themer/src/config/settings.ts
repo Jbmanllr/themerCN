@@ -385,7 +385,6 @@ type PreferenceSchemaEntry<K extends keyof PreferencesState> =
  */
 export const PREFERENCE_SCHEMA = {
   colorFormat: plainPreference<ColorFormat>("oklch", isColorFormat),
-  tailwindVersion: plainPreference<TailwindVersion>("4", isTailwindVersion),
   packageManager: plainPreference<PackageManager>("pnpm", isPackageManager),
   showContrastWarnings: plainPreference(true, isBoolean),
   // Any id: one that names no tab falls back to the first tab at render.
@@ -447,7 +446,6 @@ export const PREFERENCE_SCHEMA = {
   // Shortcut parsing/validation lives in utils/shortcuts.ts (ADR 0003).
   toggleShortcut: { kind: "host-external", hostKey: "shortcut" } as const,
   themeOverrideEnabled: plainPreference(true, isBoolean),
-  sidebarColorSync: plainPreference(false, isBoolean),
   colorSelectorTab: plainPreference<ColorSelectorTab>(
     "list",
     isColorSelectorTab

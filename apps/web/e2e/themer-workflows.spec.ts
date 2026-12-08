@@ -448,7 +448,6 @@ test.describe("Themer end-to-end workflows", () => {
     // 2. Editor & Export controls persist cleanly.
     const editorSettings = await openSettings(page)
     await editorSettings.getByRole("tab", { name: "Editor & Export" }).click()
-    await editorSettings.getByTestId("themer-settings-tailwind-3").click()
     await editorSettings.getByTestId("themer-settings-color-format-hex").click()
     await editorSettings
       .getByTestId("themer-settings-package-manager-yarn")
@@ -464,14 +463,16 @@ test.describe("Themer end-to-end workflows", () => {
     const savedPrefs = await page.evaluate(() =>
       JSON.parse(localStorage.getItem("themercn:preferences") ?? "{}")
     )
+    expect(savedPrefs.version).toBe(3)
     expect(savedPrefs.state).toMatchObject({
-      tailwindVersion: "3",
       colorFormat: "hex",
       packageManager: "yarn",
       themeTransitions: false,
       historyLimit: 10,
       reopenOnLoad: true,
     })
+    expect(savedPrefs.state).not.toHaveProperty("tailwindVersion")
+    expect(savedPrefs.state).not.toHaveProperty("sidebarColorSync")
 
     // 3. Shortcuts & Reset: disable shortcuts -> Ctrl+Shift+E does nothing; re-enable & record custom shortcut.
     await editorSettings.getByRole("tab", { name: "Shortcuts & Reset" }).click()

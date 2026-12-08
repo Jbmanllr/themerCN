@@ -74,6 +74,7 @@ export function ToolbarLayout({ onClose, zIndex }: ThemerLayoutProps) {
         role="region"
         aria-label="Themer toolbar"
         data-themer-surface=""
+        data-ui-isolate=""
         className={cn(
           "fixed inset-x-0 mx-auto flex w-fit max-w-[calc(100vw-1rem)] items-center gap-1 overflow-x-auto rounded-4xl border bg-background p-1 shadow-lg md:gap-2 md:p-1.5",
           toolbarPosition === "bottom" ? "bottom-3" : "top-3"

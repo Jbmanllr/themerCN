@@ -182,12 +182,25 @@ describe("the Themer's CSS", () => {
       "--shadow-lg",
       "--shadow-xl",
       "--shadow-2xl",
+      "--default-transition-duration",
+      "--default-transition-timing-function",
+      "--font-weight-heading",
+      "--icon-stroke-width",
+      "--ui-surface-current",
     ]) {
       expect(compiledLight[prop], `default surface ${prop}`).toBeTruthy()
     }
     expect(compiledLight["color"]).toBe("var(--foreground)")
     expect(compiledLight["font-family"]).toBe("var(--font-sans)")
     expect(compiledLight["letter-spacing"]).toBe("var(--letter-spacing)")
+  })
+
+  it("stays completely free of CSS Bridge --_ui-* properties and @layer themer-bridge", () => {
+    expect(THEMER_CSS).not.toContain("--_ui-")
+    expect(THEMER_CSS).not.toContain("themer-bridge")
+    const sourceText = readFileSync(join(here, "themer.css"), "utf8")
+    expect(sourceText).not.toContain("--_ui-")
+    expect(sourceText).not.toContain("themer-bridge")
   })
 
   it("ships unlayered, with Preflight and utilities inside the Themer's scope", () => {

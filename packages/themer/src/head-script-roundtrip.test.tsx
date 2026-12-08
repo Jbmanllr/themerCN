@@ -26,6 +26,7 @@ import {
   saveThemeOverride,
   saveThemeStyles,
 } from "./saved-entries.test-helper"
+import { useEditorStore } from "./stores/editor-store"
 import type { ThemerColorMode } from "./types"
 
 beforeEach(() => {
@@ -202,4 +203,57 @@ it("keeps a second storage namespace's Theme and colour mode separate", async ()
   expect(restoredTokens(secondPage, LIGHT_RULE).primary).toBe("#333333")
   expect(restoredTokens(secondPage, DARK_RULE).primary).toBe("#444444")
   expect(secondPage.documentElement.classList.contains("dark")).toBe(false)
+})
+
+it("restores saved Layer 2 axes, Layer 3 overrides, and Component Family overrides before first paint", async () => {
+  const namespace = nextNamespace("layers")
+  await saveTheme({
+    namespace,
+    primary: { light: "#123456", dark: "#abcdef" },
+    mode: "light",
+  })
+  const editor = useEditorStore.getState()
+  editor.setDesignAxis("finish", "glazed")
+  editor.setDesignAxis("framing", "nested")
+  editor.setExpertOverride("regionPolarity", "inverted-sidebar")
+  editor.setFamilyOverride("cards", "radius", "22px")
+  editor.setFamilyOverride("cards", "bg", {
+    light: "#fafafa",
+    dark: "#18181b",
+  })
+  editor.setFamilyOverride("cards", "framing", "segmented")
+  editor.setFamilyOverride("buttons", "bevel", "machined")
+  editor.setFamilyOverride("overlays", "material", "liquid-glass")
+
+  const page = reload(namespace)
+  const lightTokens = restoredTokens(page, LIGHT_RULE)
+  const darkTokens = restoredTokens(page, DARK_RULE)
+
+  expect(lightTokens["material-blur"]).toBe("12px")
+  expect(darkTokens["material-blur"]).toBe("12px")
+  expect(lightTokens["card-radius"]).toBe("22px")
+  expect(darkTokens["card-radius"]).toBe("22px")
+  expect(lightTokens["card-bg"]).toBe("#fafafa")
+  expect(darkTokens["card-bg"]).toBe("#18181b")
+  expect(lightTokens["surface-tray"]).not.toBe(darkTokens["surface-tray"])
+
+  // All 16 always + 4 conditional = 20 validated data-ui-* attributes restored.
+  const uiAttrs = page.documentElement
+    .getAttributeNames()
+    .filter((name) => name.startsWith("data-ui-"))
+  expect(uiAttrs).toHaveLength(20)
+  expect(page.documentElement.getAttribute("data-ui-finish")).toBe("glazed")
+  expect(page.documentElement.getAttribute("data-ui-framing")).toBe("nested")
+  expect(page.documentElement.getAttribute("data-ui-region-polarity")).toBe(
+    "inverted-sidebar"
+  )
+  expect(page.documentElement.getAttribute("data-ui-card-framing")).toBe(
+    "segmented"
+  )
+  expect(page.documentElement.getAttribute("data-ui-button-bevel")).toBe(
+    "machined"
+  )
+  expect(page.documentElement.getAttribute("data-ui-overlay-material")).toBe(
+    "liquid-glass"
+  )
 })

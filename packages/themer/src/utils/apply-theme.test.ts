@@ -7,18 +7,29 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createStore } from "zustand/vanilla"
 import { defaultThemeState } from "../config/defaults"
-import { THEMER_STYLE_ATTRIBUTE } from "../config/constants"
+import {
+  THEMER_BRIDGE_ATTRIBUTE,
+  THEMER_SIM_ATTRIBUTE,
+  THEMER_STYLE_ATTRIBUTE,
+} from "../config/constants"
+import { getRuntimeBridgeCss } from "./css-bridge"
 import { configureExtraColors } from "../config/extra-colors"
 import type { ThemeEditorState } from "../types"
+import { DEFAULT_DESIGN_AXES } from "../types/design-axes"
+import { FAMILY_OVERRIDE_SCHEMA } from "../types/families"
+import { SHADOW_INPUT_KEYS } from "../types/theme"
 import {
   SHADOW_OVERRIDE_CSS,
   THEMER_OVERRIDES_ATTRIBUTE,
   applyThemeToElement,
+  clearRestoreAttributes,
+  computeThemeAttributes,
   computeThemeProperties,
   removeThemeFromElement,
   startThemedDocument,
 } from "./apply-theme"
 import { FakeDocument } from "./fake-document.test-helper"
+import { SHADOW_SCALE_KEYS } from "./shadows"
 
 function themeWith(
   light: Partial<ThemeEditorState["styles"]["light"]>,
@@ -96,12 +107,62 @@ describe("computeThemeProperties", () => {
     expect(properties["--tracking-widest"]).toBe("calc(0em + 0.1em)")
   })
 
-  it("leaves the host's shadows alone while the inputs are the defaults", () => {
-    const keys = Object.keys(computeThemeProperties(defaultThemeState))
-    expect(keys.filter((key) => key.startsWith("--shadow"))).toEqual([])
+  it("leaves the host's shadow scale alone while the inputs are the defaults in both light and dark modes", () => {
+    const scaleSet = new Set(SHADOW_SCALE_KEYS.map((key) => `--${key}`))
+    const rawSet = new Set(SHADOW_INPUT_KEYS.map((key) => `--${key}`))
+
+    const lightProps = computeThemeProperties(defaultThemeState, "light")
+    expect(Object.keys(lightProps).filter((key) => scaleSet.has(key))).toEqual(
+      []
+    )
+    expect(Object.keys(lightProps).filter((key) => rawSet.has(key))).toEqual([])
+    expect(lightProps["--shadow-surface"]).toBe("0 0 #0000")
+    expect(lightProps["--shadow-floating"]).toBeTruthy()
+
+    const darkProps = computeThemeProperties(defaultThemeState, "dark")
+    expect(Object.keys(darkProps).filter((key) => scaleSet.has(key))).toEqual(
+      []
+    )
+    expect(Object.keys(darkProps).filter((key) => rawSet.has(key))).toEqual([])
+    expect(darkProps["--shadow-surface"]).toBe("0 0 #0000")
+
+    // Light's default opacity ("0.1") differs from dark's default ("0.25"),
+    // so setting "0.1" in dark mode counts as own shadows.
+    const darkWithLightOpacity = {
+      ...defaultThemeState,
+      currentMode: "dark" as const,
+      styles: {
+        ...defaultThemeState.styles,
+        dark: { ...defaultThemeState.styles.dark, "shadow-opacity": "0.1" },
+      },
+    }
+    expect(
+      Object.keys(computeThemeProperties(darkWithLightOpacity, "dark")).filter(
+        (key) => scaleSet.has(key)
+      )
+    ).toHaveLength(8)
   })
 
-  it("writes the per-size shadows but neither raw shadow inputs nor helpers", () => {
+  it("re-keys the property map cache on ThemeEditorState identity and never calls JSON.stringify", () => {
+    const first = themeWith({ "shadow-offset-x": "4px" })
+    const second: ThemeEditorState = { ...first }
+
+    const stringifySpy = vi.spyOn(JSON, "stringify")
+    try {
+      const firstMap = computeThemeProperties(first, "light")
+      const firstMapAgain = computeThemeProperties(first, "light")
+      const secondMap = computeThemeProperties(second, "light")
+
+      expect(firstMapAgain).toBe(firstMap)
+      expect(secondMap).not.toBe(firstMap)
+      expect(secondMap).toEqual(firstMap)
+      expect(stringifySpy).not.toHaveBeenCalled()
+    } finally {
+      stringifySpy.mockRestore()
+    }
+  })
+
+  it("writes the per-size shadows and derived surface shadows without leaking raw shadow inputs", () => {
     const keys = Object.keys(
       computeThemeProperties(themeWith({ "shadow-offset-x": "4px" }))
     )
@@ -110,13 +171,28 @@ describe("computeThemeProperties", () => {
       expect(keys).toContain(`--shadow-${size}`)
     }
     expect(keys).toContain("--shadow")
-    const sizes = new Set(
-      ["2xs", "xs", "sm", "md", "lg", "xl", "2xl"].map((s) => `--shadow-${s}`)
-    )
-    sizes.add("--shadow")
+    expect(keys).toContain("--shadow-surface")
+    expect(keys).toContain("--shadow-floating")
+    const allowed = new Set([
+      ...SHADOW_SCALE_KEYS.map((key) => `--${key}`),
+      "--shadow-surface",
+      "--shadow-floating",
+    ])
     expect(
-      keys.filter((key) => key.startsWith("--shadow") && !sizes.has(key))
+      keys.filter((key) => key.startsWith("--shadow") && !allowed.has(key))
     ).toEqual([])
+  })
+
+  it("exposes derived surface tokens and active Component Family overrides via computeThemeProperties", () => {
+    const themed: ThemeEditorState = {
+      ...defaultThemeState,
+      axes: { ...DEFAULT_DESIGN_AXES, finish: "glazed", framing: "nested" },
+      familyOverrides: { cards: { radius: "22px" } },
+    }
+    const props = computeThemeProperties(themed, "light")
+    expect(props["--material-blur"]).toBe("12px")
+    expect(props["--card-radius"]).toBe("22px")
+    expect(props["--button-radius"]).toBeUndefined()
   })
 })
 
@@ -228,14 +304,14 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
     expect(sheets[0]!.getAttribute(THEMER_OVERRIDES_ATTRIBUTE)).toBe("")
     expect(sheets[0]!.textContent).toBe(SHADOW_OVERRIDE_CSS)
     expect(SHADOW_OVERRIDE_CSS).toContain(
-      ".shadow-sm { --tw-shadow: var(--shadow-sm) !important; }"
+      ".shadow-sm { --tw-shadow: var(--_ui-shadow, var(--shadow-sm)) !important; }"
     )
     expect(SHADOW_OVERRIDE_CSS).toContain(
-      ".shadow { --tw-shadow: var(--shadow) !important; }"
+      ".shadow { --tw-shadow: var(--_ui-shadow, var(--shadow)) !important; }"
     )
     // A hover size still wins over the base size.
     expect(SHADOW_OVERRIDE_CSS).toContain(
-      String.raw`.hover\:shadow-md:hover { --tw-shadow: var(--shadow-md) !important; }`
+      String.raw`.hover\:shadow-md:hover { --tw-shadow: var(--_ui-shadow, var(--shadow-md)) !important; }`
     )
 
     removeThemeFromElement(html)
@@ -288,12 +364,12 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
     expect(text.slice(SHADOW_OVERRIDE_CSS.length)).toBe(
       [
         "",
-        `${active} { --tw-shadow: var(--shadow-sm) !important; }`,
+        `${active} { --tw-shadow: var(--_ui-shadow, var(--shadow-sm)) !important; }`,
         "@media (hover: hover) {",
-        `${hover} { --tw-shadow: var(--shadow-md) !important; }`,
+        `${hover} { --tw-shadow: var(--_ui-shadow, var(--shadow-md)) !important; }`,
         "}",
         "@media (width >= 96rem) {",
-        `${wide} { --tw-shadow: var(--shadow-lg) !important; }`,
+        `${wide} { --tw-shadow: var(--_ui-shadow, var(--shadow-lg)) !important; }`,
         "}",
       ].join("\n")
     )
@@ -313,7 +389,7 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
     const sheets = doc.headChildren("style")
     expect(sheets).toHaveLength(1)
     expect(sheets[0]!.textContent).toBe(
-      `${SHADOW_OVERRIDE_CSS}\n${active} { --tw-shadow: var(--shadow) !important; }`
+      `${SHADOW_OVERRIDE_CSS}\n${active} { --tw-shadow: var(--_ui-shadow, var(--shadow)) !important; }`
     )
   })
   // The Themer's own sheet holds variant shadow rules scoped to its UI; on a
@@ -321,22 +397,47 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
   it("mirrors a variant shadow rule from a Host sheet but not the same rule from the Themer's own sheet", () => {
     const doc = new FakeDocument()
     const active = String.raw`.data-active\:shadow-sm[data-active]`
-    const ownerWith = (attribute: string | null) => ({
-      hasAttribute: (name: string) => name === attribute,
-    })
+    const themerStyle = doc.createElement("style")
+    themerStyle.setAttribute(THEMER_STYLE_ATTRIBUTE, "")
+    const hostStyle = doc.createElement("style")
+    expect(themerStyle.hasAttribute(THEMER_STYLE_ATTRIBUTE)).toBe(true)
+    expect(themerStyle.getAttributeNames()).toEqual([THEMER_STYLE_ATTRIBUTE])
+    hostStyle.setAttribute("data-temp", "1")
+    hostStyle.removeAttribute("data-temp")
+    expect(hostStyle.hasAttribute("data-temp")).toBe(false)
+    expect(hostStyle.getAttributeNames()).toEqual([])
+
     doc.styleSheets = [
       {
-        ownerNode: ownerWith(THEMER_STYLE_ATTRIBUTE),
+        ownerNode: themerStyle,
         cssRules: [shadowRule(active)],
       },
-      { ownerNode: ownerWith(null), cssRules: [shadowRule(active)] },
+      { ownerNode: hostStyle, cssRules: [shadowRule(active)] },
     ]
 
     applyThemeToElement(themeWith({ "shadow-opacity": "0.3" }), root(doc))
 
     expect(doc.headChildren("style")[0]!.textContent).toBe(
-      `${SHADOW_OVERRIDE_CSS}\n${active} { --tw-shadow: var(--shadow-sm) !important; }`
+      `${SHADOW_OVERRIDE_CSS}\n${active} { --tw-shadow: var(--_ui-shadow, var(--shadow-sm)) !important; }`
     )
+  })
+
+  it("skips data-themer-bridge and data-themer-sim sheets during variant shadow CSSOM walks", () => {
+    const doc = new FakeDocument()
+    const active = String.raw`.data-active\:shadow-lg[data-active]`
+    const bridgeStyle = doc.createElement("style")
+    bridgeStyle.setAttribute(THEMER_BRIDGE_ATTRIBUTE, "")
+    const simStyle = doc.createElement("style")
+    simStyle.setAttribute(THEMER_SIM_ATTRIBUTE, "")
+
+    doc.styleSheets = [
+      { ownerNode: bridgeStyle, cssRules: [shadowRule(active)] },
+      { ownerNode: simStyle, cssRules: [shadowRule(active)] },
+    ]
+
+    applyThemeToElement(themeWith({ "shadow-opacity": "0.3" }), root(doc))
+
+    expect(doc.headChildren("style")[0]!.textContent).toBe(SHADOW_OVERRIDE_CSS)
   })
 })
 
@@ -464,6 +565,36 @@ describe("startThemedDocument", () => {
     expect(doc.head.children).toEqual([])
   })
 
+  it("mounts <style data-themer-bridge> once before <style data-themer-overrides> and removes it cleanly on stop", () => {
+    const doc = new FakeDocument()
+    const store = createStore(() => ({
+      themeState: themeWith({ ...OWN_SHADOWS, primary: "#123456" }),
+    }))
+
+    const stop = startThemedDocument(doc.asDocument, store)
+
+    const styles = doc.headChildren("style")
+    expect(styles).toHaveLength(2)
+    expect(styles[0]!.getAttribute(THEMER_BRIDGE_ATTRIBUTE)).toBe("")
+    expect(styles[0]!.textContent).toBe(getRuntimeBridgeCss())
+    expect(styles[1]!.getAttribute(THEMER_OVERRIDES_ATTRIBUTE)).toBe("")
+
+    // Re-applies reuse the existing bridge sheet without inserting another.
+    const appendSpy = vi.spyOn(doc.head, "appendChild")
+    store.setState({
+      themeState: themeWith({ ...OWN_SHADOWS, primary: "#654321" }),
+    })
+    expect(appendSpy).not.toHaveBeenCalled()
+    expect(
+      doc
+        .headChildren("style")
+        .filter((el) => el.hasAttribute(THEMER_BRIDGE_ATTRIBUTE))
+    ).toHaveLength(1)
+
+    stop()
+    expect(doc.headChildren("style")).toEqual([])
+  })
+
   it("lets a fault in an apply to a shown document reach the caller", () => {
     const doc = new FakeDocument()
     const store = createStore(() => ({ themeState: themeWith({}) }))
@@ -519,5 +650,114 @@ describe("host extra colours", () => {
     expect([...doc.documentElement.style.values.keys()]).toEqual([
       "--host-owned",
     ])
+  })
+
+  it("removes all FAMILY_OVERRIDE_SCHEMA CSS variables even without a WeakMap record of the element", () => {
+    const doc = new FakeDocument()
+    const html = root(doc)
+    const familyVars: string[] = []
+    for (const schema of Object.values(FAMILY_OVERRIDE_SCHEMA)) {
+      for (const descriptor of Object.values(schema)) {
+        if (descriptor.kind === "var") {
+          familyVars.push(descriptor.cssVar)
+          html.style.setProperty(descriptor.cssVar, "12px")
+        }
+      }
+    }
+    html.style.setProperty("--host-owned", "1")
+    expect(familyVars.length).toBeGreaterThan(0)
+
+    removeThemeFromElement(html)
+    expect([...doc.documentElement.style.values.keys()]).toEqual([
+      "--host-owned",
+    ])
+  })
+})
+
+describe("diffed data-ui-* attributes and restore reconciliation", () => {
+  it("applies 16+ diffed data-ui-* attributes, skips unchanged attributes, removes dropped conditional ones, and clears on teardown", () => {
+    const doc = new FakeDocument()
+    const html = root(doc)
+    html.setAttribute("lang", "en")
+
+    applyThemeToElement(defaultThemeState, html)
+    const initialAttrs = computeThemeAttributes(defaultThemeState)
+    expect(Object.keys(initialAttrs)).toHaveLength(16)
+    for (const [name, value] of Object.entries(initialAttrs)) {
+      expect(html.getAttribute(name)).toBe(value)
+    }
+
+    // One-token colour edit triggers ZERO attribute writes.
+    const setSpy = vi.spyOn(doc.documentElement, "setAttribute")
+    const removeSpy = vi.spyOn(doc.documentElement, "removeAttribute")
+    applyThemeToElement(themeWith({ primary: "#123456" }), html)
+    expect(setSpy).not.toHaveBeenCalled()
+    expect(removeSpy).not.toHaveBeenCalled()
+
+    // Single orthogonal axis switch writes exactly 1 attribute.
+    const nested: ThemeEditorState = {
+      ...defaultThemeState,
+      axes: { ...DEFAULT_DESIGN_AXES, framing: "nested" },
+    }
+    applyThemeToElement(nested, html)
+    expect(setSpy.mock.calls).toEqual([["data-ui-framing", "nested"]])
+    expect(removeSpy).not.toHaveBeenCalled()
+
+    // Adding and removing a conditional family attribute sets then removes it.
+    setSpy.mockClear()
+    const withCardFraming: ThemeEditorState = {
+      ...nested,
+      familyOverrides: { cards: { framing: "segmented" } },
+    }
+    applyThemeToElement(withCardFraming, html)
+    expect(setSpy.mock.calls).toEqual([["data-ui-card-framing", "segmented"]])
+
+    setSpy.mockClear()
+    applyThemeToElement(nested, html)
+    expect(setSpy).not.toHaveBeenCalled()
+    expect(removeSpy.mock.calls).toEqual([["data-ui-card-framing"]])
+
+    // Teardown removes every data-ui-* attribute and preserves non-Theme attributes.
+    removeThemeFromElement(html)
+    expect(html.getAttribute("lang")).toBe("en")
+    expect(
+      doc.documentElement
+        .getAttributeNames()
+        .filter((name) => name.startsWith("data-ui-"))
+    ).toEqual([])
+  })
+
+  it("reconciles pre-paint head-script data-ui-* attributes on first apply without redundant writes", () => {
+    const doc = new FakeDocument()
+    const html = root(doc)
+    const attrs = computeThemeAttributes(defaultThemeState)
+    for (const [name, value] of Object.entries(attrs)) {
+      html.setAttribute(name, value)
+    }
+    // Stale conditional attribute left over from an outdated/invalid pre-paint entry.
+    html.setAttribute("data-ui-card-framing", "sleeve")
+
+    const setSpy = vi.spyOn(doc.documentElement, "setAttribute")
+    const removeSpy = vi.spyOn(doc.documentElement, "removeAttribute")
+    applyThemeToElement(defaultThemeState, html)
+
+    expect(setSpy).not.toHaveBeenCalled()
+    expect(removeSpy.mock.calls).toEqual([["data-ui-card-framing"]])
+  })
+
+  it("clearRestoreAttributes removes pre-paint data-ui-* attributes while keeping data-ui-isolate and non-ui attrs", () => {
+    const doc = new FakeDocument()
+    const html = root(doc)
+    html.setAttribute("lang", "en")
+    html.setAttribute("data-ui-finish", "glazed")
+    html.setAttribute("data-ui-framing", "nested")
+    html.setAttribute("data-ui-isolate", "")
+
+    clearRestoreAttributes(html)
+
+    expect(html.getAttribute("lang")).toBe("en")
+    expect(html.getAttribute("data-ui-isolate")).toBe("")
+    expect(html.getAttribute("data-ui-finish")).toBeNull()
+    expect(html.getAttribute("data-ui-framing")).toBeNull()
   })
 })

@@ -50,9 +50,10 @@ import {
   isOneOf,
   isPackageManager,
   isTailwindVersion,
+  resolveColorFormatForTailwind,
 } from "../../config/settings"
 import { useCopyFeedback } from "../../hooks/use-copy-feedback"
-import type { PackageManager } from "../../types"
+import type { PackageManager, TailwindVersion } from "../../types"
 import { PACKAGE_MANAGERS } from "../../types/editor"
 
 interface CodePanelDialogProps {
@@ -102,22 +103,20 @@ export function CodePanelDialog({ open, onOpenChange }: CodePanelDialogProps) {
 function CodePanelDialogBody() {
   const themeState = useEditorStore((state) => state.themeState)
   const hasUnsavedChanges = !useIsOnPreset()
-  const {
-    colorFormat,
+  const { colorFormat, packageManager, setColorFormat, setPackageManager } =
+    usePreferencesStore(
+      useShallow((state) => ({
+        colorFormat: state.colorFormat,
+        packageManager: state.packageManager,
+        setColorFormat: state.setColorFormat,
+        setPackageManager: state.setPackageManager,
+      }))
+    )
+  const [tailwindVersion, setTailwindVersion] =
+    React.useState<TailwindVersion>("4")
+  const effectiveColorFormat = resolveColorFormatForTailwind(
     tailwindVersion,
-    packageManager,
-    setColorFormat,
-    setTailwindVersion,
-    setPackageManager,
-  } = usePreferencesStore(
-    useShallow((state) => ({
-      colorFormat: state.colorFormat,
-      tailwindVersion: state.tailwindVersion,
-      packageManager: state.packageManager,
-      setColorFormat: state.setColorFormat,
-      setTailwindVersion: state.setTailwindVersion,
-      setPackageManager: state.setPackageManager,
-    }))
+    colorFormat
   )
 
   const [activeTab, setActiveTab] = React.useState<CodeTab>("index.css")
@@ -131,7 +130,7 @@ function CodePanelDialogBody() {
       case "tailwind.config.ts":
         return generateTailwindConfigCode(
           themeState,
-          colorFormat,
+          effectiveColorFormat,
           getExtraColorKeys()
         )
       case "layout.tsx":
@@ -139,12 +138,12 @@ function CodePanelDialogBody() {
       case "index.css":
         return generateThemeCode(
           themeState,
-          colorFormat,
+          effectiveColorFormat,
           tailwindVersion,
           getExtraColorKeys()
         )
     }
-  }, [visibleActiveTab, themeState, colorFormat, tailwindVersion])
+  }, [visibleActiveTab, themeState, effectiveColorFormat, tailwindVersion])
   const colorFormats = COLOR_FORMATS_BY_TAILWIND[tailwindVersion]
 
   // tweakcn's registry serves its own catalogue only, and the published JSON
@@ -192,7 +191,7 @@ function CodePanelDialogBody() {
           </Select>
 
           <Select
-            value={colorFormat}
+            value={effectiveColorFormat}
             onValueChange={(value) => {
               if (isColorFormat(value)) setColorFormat(value)
             }}

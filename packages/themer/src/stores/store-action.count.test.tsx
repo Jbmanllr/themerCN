@@ -8,8 +8,8 @@
 // - Row tests drive one set through the store module's actions, with each
 //   published selector subscribed, once per outcome the contract splits.
 // - The composition run drives one set with <Themer> mounted and open and
-//   every panel's selector callers mounted, with Sidebar Sync on, then off;
-//   with it off, its lookups are gone.
+//   every panel's selector callers mounted, with Region Polarity
+//   `synced-sidebar` on and then off, and with unset Host extra colours.
 // - Each counter has a failing seed: one extra unit of its work, which the
 //   comparison against the unseeded figure must catch, naming the row.
 import * as React from "react"
@@ -41,6 +41,9 @@ import {
   selectCanRedo,
   selectCanUndo,
   selectCurrentMode,
+  selectDesignAxes,
+  selectExpertOverrides,
+  selectFamilyOverrides,
   isOnPreset,
   selectIsOnPreset,
   selectPreset,
@@ -70,10 +73,11 @@ vi.mock("../utils/color-converter", async (importOriginal) => {
     ])
   )
 })
-// Sidebar Sync's lookup: the sidebar colours checked against their twins.
-vi.mock("../utils/sidebar-sync", async (importOriginal) => {
+// Region Polarity `synced-sidebar` syncs base colours onto sidebar twins.
+vi.mock("../config/theme-normalization", async (importOriginal) => {
   const { passThrough } = await import("../../../../tests/counting")
-  const real = await importOriginal<typeof import("../utils/sidebar-sync")>()
+  const real =
+    await importOriginal<typeof import("../config/theme-normalization")>()
   return {
     ...real,
     applySidebarSync: passThrough("sidebar sync", real.applySidebarSync),
@@ -145,13 +149,16 @@ function setSameTheme() {
 }
 
 /** One subscriber per published selector, as each caller subscribes. */
-function subscribePublishedSelectors(sidebarSync = false) {
+function subscribePublishedSelectors() {
   const selectors = [
     selectCanUndo,
     selectCanRedo,
     selectCurrentMode,
     selectPreset,
-    selectIsOnPreset(sidebarSync),
+    selectDesignAxes,
+    selectExpertOverrides,
+    selectFamilyOverrides,
+    selectIsOnPreset,
     selectApplyThemePreset,
   ]
   const unsubscribes = selectors.map((selector) =>
@@ -282,15 +289,15 @@ async function mountComposition(extras: boolean) {
   await settle(editTheme)
 }
 
-// Not a register row: the work Sidebar Sync off must remove.
-const SIDEBAR_SYNC_LOOKUPS = "Sidebar Sync lookups"
+// Not a register row: the work Region Polarity `synced-sidebar` off must remove.
+const SIDEBAR_SYNC_LOOKUPS = "Region Polarity sidebar-sync lookups"
 
 describe("Store action composition", () => {
   const runs = [
-    { name: "Sidebar Sync on", sync: true, extras: false },
-    { name: "Sidebar Sync off", sync: false, extras: false },
+    { name: "Region Polarity synced-sidebar on", sync: true, extras: false },
+    { name: "Region Polarity synced-sidebar off", sync: false, extras: false },
     {
-      name: "unset extra colours, Sidebar Sync off",
+      name: "unset extra colours, Region Polarity synced-sidebar off",
       sync: false,
       extras: true,
     },
@@ -299,10 +306,13 @@ describe("Store action composition", () => {
   for (const { name, sync, extras } of runs) {
     it(`reports every row with <Themer> mounted, ${name}`, async () => {
       await mountComposition(extras)
-      if (sync)
+      if (sync) {
         await act(async () =>
-          useEditorStore.getState().setSidebarColorSync(true)
+          useEditorStore
+            .getState()
+            .setExpertOverride("regionPolarity", "synced-sidebar")
         )
+      }
       await settle(editTheme)
 
       const { [SIDEBAR_SYNC_LOOKUPS]: lookups, ...counts } = await measure(
@@ -313,7 +323,7 @@ describe("Store action composition", () => {
       const outcomes = [...THEME_EDIT, extras ? UNSET_EXTRAS : NO_EXTRAS]
       report(`composition: ${name}`, counts)
       checkCounts({ path: PATH, outcomes, counts })
-      // Sidebar Sync off removes its lookups; on, the counter sees them.
+      // Region Polarity `synced-sidebar` off removes its lookups; on, the counter sees them.
       if (sync) expect(lookups).toBeGreaterThan(0)
       else expect(lookups).toBe(0)
     })
@@ -334,7 +344,7 @@ describe("Store action composition", () => {
 // published selector's answer. (One more useIsOnPreset caller shares it and
 // adds no compare: the composition already mounts three.)
 function ExtraOnPresetCaller() {
-  useEditorStore((state) => isOnPreset(state.themeState, false))
+  useEditorStore((state) => isOnPreset(state.themeState))
   return null
 }
 

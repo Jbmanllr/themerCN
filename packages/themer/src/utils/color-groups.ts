@@ -22,7 +22,6 @@ interface ColorGroupEntry<K extends string = string> {
 interface ColorGroup<K extends string = string> {
   title: string
   description?: string
-  hasSidebarSync?: boolean
   colors: readonly ColorGroupEntry<K>[]
 }
 
@@ -91,7 +90,6 @@ const COLOR_LIST_GROUPS: readonly ColorGroup<ThemeColorKey>[] = [
   {
     title: "Sidebar",
     description: "Sidebar-specific colors",
-    hasSidebarSync: true,
     colors: [
       { key: "sidebar", label: "Sidebar" },
       { key: "sidebar-foreground", label: "Sidebar Foreground" },

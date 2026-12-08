@@ -48,6 +48,7 @@ export function WorkspaceLayout({ onClose, zIndex }: ThemerLayoutProps) {
           {!isFullscreen && (
             <div
               data-themer-surface=""
+              data-ui-isolate=""
               className="flex h-12 shrink-0 items-center justify-between border-b bg-background/95 px-4 backdrop-blur-sm"
             >
               <div className="flex items-center gap-2">

@@ -56,7 +56,12 @@ export function ThemerSidebar({
   const popupSide = getOppositeSidebarSide(side)
 
   return (
-    <Sidebar side={side} collapsible="icon" data-themer-surface="">
+    <Sidebar
+      side={side}
+      collapsible="icon"
+      data-themer-surface=""
+      data-ui-isolate=""
+    >
       <SidebarHeader
         className={cn(
           "h-12 shrink-0 border-b p-0",

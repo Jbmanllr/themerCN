@@ -2,7 +2,7 @@
 
 // Typography and Other panels mount their controls lazily when a section is
 // opened and commit shared length/shadow edits across both colour modes
-// (while shadow colour stays per-mode).
+// (while shadow colour and shadow opacity stay per-mode).
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -93,7 +93,7 @@ describe("TypographyPanel and OtherPanel controls", () => {
     ).toBe("0.08em")
   })
 
-  it("applies radius presets and shadow parameters across modes while keeping shadow colour per-mode", async () => {
+  it("applies radius presets and shared shadow lengths across modes while keeping shadow colour and opacity per-mode", async () => {
     await mount(<OtherPanel />)
     await openSection("Radius")
 
@@ -109,14 +109,22 @@ describe("TypographyPanel and OtherPanel controls", () => {
     expect(useEditorStore.getState().themeState.styles.dark.radius).toBe("1rem")
 
     await openSection("Shadow")
-    await setNumberInput("Opacity", "0.25")
+    await setNumberInput("Opacity", "0.4")
     await setNumberInput("Blur", "16")
 
-    const { light, dark } = useEditorStore.getState().themeState.styles
-    expect(light["shadow-opacity"]).toBe("0.25")
-    expect(dark["shadow-opacity"]).toBe("0.25")
-    expect(light["shadow-blur"]).toBe("16px")
-    expect(dark["shadow-blur"]).toBe("16px")
+    const afterLight = useEditorStore.getState().themeState.styles
+    expect(afterLight.light["shadow-opacity"]).toBe("0.4")
+    expect(afterLight.dark["shadow-opacity"]).toBe("0.25")
+    expect(afterLight.light["shadow-blur"]).toBe("16px")
+    expect(afterLight.dark["shadow-blur"]).toBe("16px")
+
+    await act(async () => useEditorStore.getState().setCurrentMode("dark"))
+    await setNumberInput("Opacity", "0.6")
+    const afterDark = useEditorStore.getState().themeState.styles
+    expect(afterDark.dark["shadow-opacity"]).toBe("0.6")
+    expect(afterDark.light["shadow-opacity"]).toBe("0.4")
+
+    await act(async () => useEditorStore.getState().setCurrentMode("light"))
 
     vi.useFakeTimers()
     const colorInput = container.querySelector<HTMLInputElement>(

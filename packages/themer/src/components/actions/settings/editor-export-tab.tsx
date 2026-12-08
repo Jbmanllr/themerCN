@@ -11,14 +11,12 @@ import {
 import { Switch } from "@workspace/ui/components/switch"
 import { useShallow } from "zustand/react/shallow"
 import {
-  COLOR_FORMATS_BY_TAILWIND,
   HISTORY_DEBOUNCE_LABELS,
   HISTORY_LIMIT_LABELS,
   isColorFormat,
   isHistoryDebounceMs,
   isHistoryLimit,
   isPackageManager,
-  isTailwindVersion,
 } from "../../../config/settings"
 import { useEditorStore } from "../../../stores/editor-store"
 import { usePreferencesStore } from "../../../stores/preferences-store"
@@ -27,13 +25,13 @@ import {
   HISTORY_LIMITS,
   PACKAGE_MANAGERS,
 } from "../../../types/editor"
-import { TAILWIND_VERSIONS } from "../../../types/theme"
+import { COLOR_FORMATS } from "../../../types/theme"
 import { SegmentedControl, SettingsRow } from "./settings-controls"
 
-const TAILWIND_OPTIONS = TAILWIND_VERSIONS.map((version) => ({
-  value: version,
-  label: `v${version}`,
-  testId: `themer-settings-tailwind-${version}`,
+const COLOR_FORMAT_OPTIONS = COLOR_FORMATS.map((format) => ({
+  value: format,
+  label: format,
+  testId: `themer-settings-color-format-${format}`,
 }))
 
 const PACKAGE_MANAGER_OPTIONS = PACKAGE_MANAGERS.map((manager) => ({
@@ -44,15 +42,12 @@ const PACKAGE_MANAGER_OPTIONS = PACKAGE_MANAGERS.map((manager) => ({
 
 export function EditorExportTab() {
   const {
-    tailwindVersion,
     colorFormat,
     packageManager,
-    sidebarColorSync,
     showContrastWarnings,
     themeTransitions,
     historyLimit,
     historyDebounceMs,
-    setTailwindVersion,
     setColorFormat,
     setPackageManager,
     setShowContrastWarnings,
@@ -60,15 +55,12 @@ export function EditorExportTab() {
     setHistoryDebounceMs,
   } = usePreferencesStore(
     useShallow((state) => ({
-      tailwindVersion: state.tailwindVersion,
       colorFormat: state.colorFormat,
       packageManager: state.packageManager,
-      sidebarColorSync: state.sidebarColorSync,
       showContrastWarnings: state.showContrastWarnings,
       themeTransitions: state.themeTransitions,
       historyLimit: state.historyLimit,
       historyDebounceMs: state.historyDebounceMs,
-      setTailwindVersion: state.setTailwindVersion,
       setColorFormat: state.setColorFormat,
       setPackageManager: state.setPackageManager,
       setShowContrastWarnings: state.setShowContrastWarnings,
@@ -76,33 +68,10 @@ export function EditorExportTab() {
       setHistoryDebounceMs: state.setHistoryDebounceMs,
     }))
   )
-  const setSidebarColorSync = useEditorStore(
-    (state) => state.setSidebarColorSync
-  )
   const setHistoryLimit = useEditorStore((state) => state.setHistoryLimit)
-  const colorFormatOptions = COLOR_FORMATS_BY_TAILWIND[tailwindVersion].map(
-    (format) => ({
-      value: format,
-      label: format,
-      testId: `themer-settings-color-format-${format}`,
-    })
-  )
 
   return (
     <div className="flex flex-col gap-6">
-      <SettingsRow
-        title="Tailwind version"
-        description="Target syntax used in the Code export dialog."
-      >
-        <SegmentedControl
-          ariaLabel="Tailwind version"
-          value={tailwindVersion}
-          options={TAILWIND_OPTIONS}
-          guard={isTailwindVersion}
-          onChange={setTailwindVersion}
-        />
-      </SettingsRow>
-
       <SettingsRow
         title="Color format"
         description="Preferred color syntax for display and Code export."
@@ -110,7 +79,7 @@ export function EditorExportTab() {
         <SegmentedControl
           ariaLabel="Color format"
           value={colorFormat}
-          options={colorFormatOptions}
+          options={COLOR_FORMAT_OPTIONS}
           guard={isColorFormat}
           onChange={setColorFormat}
         />
@@ -126,19 +95,6 @@ export function EditorExportTab() {
           options={PACKAGE_MANAGER_OPTIONS}
           guard={isPackageManager}
           onChange={setPackageManager}
-        />
-      </SettingsRow>
-
-      <SettingsRow
-        title="Sidebar color sync"
-        description="Keep sidebar tokens synchronized with base surface and accent colors."
-        htmlFor="themer-settings-sidebar-sync"
-      >
-        <Switch
-          id="themer-settings-sidebar-sync"
-          checked={sidebarColorSync}
-          onCheckedChange={setSidebarColorSync}
-          data-testid="themer-settings-sidebar-sync-switch"
         />
       </SettingsRow>
 

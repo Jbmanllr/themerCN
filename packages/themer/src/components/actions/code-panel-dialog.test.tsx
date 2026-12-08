@@ -115,18 +115,33 @@ describe("CodePanelDialog", () => {
     ).toBeNull()
   })
 
-  it("shows tailwind.config.ts only on Tailwind v3, coerces active tab back to index.css on v4, and copies active code", async () => {
+  it("shows tailwind.config.ts only on Tailwind v3 via local state, coerces active tab back to index.css on v4, and copies active code", async () => {
     await mount()
+
+    const selectTailwind = async (label: "Tailwind v3" | "Tailwind v4") => {
+      const trigger = document.querySelector<HTMLElement>(
+        '[data-testid="themer-code-tailwind-select"]'
+      )!
+      await act(async () => trigger.click())
+      const option = [
+        ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+      ].find((el) => el.textContent?.trim() === label)
+      if (!option) throw new Error(`missing option ${label}`)
+      await act(async () => option.click())
+    }
 
     expect(tabNamed("tailwind.config.ts")).toBeUndefined()
     expect(tabNamed("index.css")).not.toBeUndefined()
     expect(tabNamed("layout.tsx (Next.js)")).not.toBeUndefined()
 
-    // Switch to Tailwind v3 -> tailwind.config.ts tab appears and colorFormat drops oklch to hsl.
-    await act(async () => {
-      usePreferencesStore.getState().setTailwindVersion("3")
-    })
-    expect(usePreferencesStore.getState().colorFormat).toBe("hsl")
+    // Switch to Tailwind v3 -> tailwind.config.ts tab appears and displayed format falls back from oklch to hsl
+    // without mutating persisted colorFormat in preferences.
+    await selectTailwind("Tailwind v3")
+    expect(
+      document.querySelector('[data-testid="themer-code-format-select"]')
+        ?.textContent
+    ).toContain("hsl")
+    expect(usePreferencesStore.getState().colorFormat).toBe("oklch")
     const twTab = tabNamed("tailwind.config.ts")
     expect(twTab).not.toBeUndefined()
 
@@ -144,11 +159,13 @@ describe("CodePanelDialog", () => {
     await act(async () => copyCode.click())
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("darkMode"))
 
-    // Switch back to Tailwind v4 while on tailwind.config.ts -> coerces back to index.css.
-    await act(async () => {
-      usePreferencesStore.getState().setTailwindVersion("4")
-    })
+    // Switch back to Tailwind v4 while on tailwind.config.ts -> coerces back to index.css and restores oklch display.
+    await selectTailwind("Tailwind v4")
     expect(tabNamed("tailwind.config.ts")).toBeUndefined()
+    expect(
+      document.querySelector('[data-testid="themer-code-format-select"]')
+        ?.textContent
+    ).toContain("oklch")
     const cssPanel = document.querySelector(
       '[data-testid="themer-code-tab-index.css"]'
     )

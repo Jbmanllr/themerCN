@@ -21,9 +21,7 @@
 //   the head script, which reads storage on its own, may still paint it for
 //   that load (utils/theme-script.ts).
 // - Each preference is checked on its own: a valid one is kept, any other
-//   takes its default, and a key that is not a preference is dropped. The
-//   one rule that ties two preferences (Tailwind 3 has no oklch) stays with
-//   the preferences store, which applies it to what this returns.
+//   takes its default, and a key that is not a preference is dropped.
 // - A walk over the entry's values per hydration, with no parse, compare or
 //   storage access: nothing the page-load cost contract counts (ADR 0002).
 // - Hand-written checks, not a zod schema: zod loads today only with the
@@ -36,6 +34,7 @@ import type {
 } from "zustand/middleware"
 import { shallow } from "zustand/shallow"
 import {
+  isOneOf,
   isRecord,
   isString,
   PREFERENCE_KEYS,
@@ -43,19 +42,63 @@ import {
   type ExternalPreferenceKey,
 } from "../config/settings"
 import type {
+  ComponentFamilyId,
+  ContinuousOverrideKey,
   EditorStore,
   EditorStoreState,
   HSLAdjustments,
   PreferencesState,
   PresetBaseline,
+  ResolvedRestoreCache,
+  ResolvedSurfacePhysics,
+  ThemeDesignAxes,
   ThemeEditorState,
+  ThemeExpertOverrides,
+  ThemeFamilyOverrides,
   ThemeMode,
   ThemeModeStyles,
   ThemeStyles,
 } from "../types"
+import {
+  ACCENT_CHROMAS,
+  BORDER_STYLES,
+  CONTAINER_FRAMINGS,
+  CONTINUOUS_OVERRIDE_BOUNDS,
+  CONTRAST_LEVELS,
+  CONTROL_BEVELS,
+  CONTROL_SHAPES,
+  CORNER_SHAPES,
+  DARK_ELEVATIONS,
+  DENSITIES,
+  ELEVATIONS,
+  FIELD_FILLS,
+  FINISHES,
+  FOCUS_RINGS,
+  HEADING_WEIGHTS,
+  ICON_STROKES,
+  LIGHT_ANGLES,
+  MATERIALS,
+  MOTIONS,
+  NEUTRAL_TINTS,
+  OPTICAL_TRACKINGS,
+  RADIUS_MODES,
+  REGION_POLARITIES,
+  SHADOW_TINTS,
+  SPECULAR_RIMS,
+  STATE_RESPONSES,
+  SURFACE_CONTOURS,
+  TYPE_SCALES,
+  TYPOGRAPHY_PAIRINGS,
+} from "../types/design-axes"
+import {
+  COMPONENT_FAMILY_IDS,
+  FAMILY_OVERRIDE_SCHEMA,
+  type FamilyOverrideDescriptor,
+} from "../types/families"
+import { buildResolvedRestore } from "../utils/derive-surface"
 import { isProduction } from "../utils/is-production"
+import { convertLength } from "../utils/length"
 import { isValidToggleShortcut } from "../utils/shortcuts"
-import { applySidebarSync } from "../utils/sidebar-sync"
 import { warnLocalStorageOnce } from "../utils/storage"
 
 interface GuardedPersistStorage<PersistedState> extends PersistStorage<
@@ -234,28 +277,36 @@ export function createPersistOptions<StoreState, PersistedState = StoreState>(
 /**
  * The stored editor entry. The checkpoint and the baseline are left out
  * while they are the Theme's own objects (the usual case: on a Preset,
- * before any HSL adjustment), so the entry holds one copy of the styles
- * instead of three; left out means "the Theme", while `null` means none.
+ * before any HSL/colour-axis adjustment), so the entry holds one copy of the
+ * Theme instead of three; left out means "the Theme", while `null` means none.
+ * `resolvedRestore` is a WeakMap-memoized write-only pre-paint cache read by
+ * `utils/theme-script.ts` and ignored on hydration.
  */
 export type PersistedEditorState = Pick<EditorStoreState, "themeState"> &
-  Partial<Pick<EditorStoreState, "themeCheckpoint" | "presetBaseline">>
+  Partial<Pick<EditorStoreState, "themeCheckpoint" | "presetBaseline">> & {
+    resolvedRestore?: ResolvedRestoreCache
+  }
 
 /**
  * The baseline of a Theme that is its Preset: built on that Theme state's
- * own styles object, not a copy, so the stored entry leaves it out
+ * own references, not copies, so the stored entry leaves it out
  * (isBaselineOf).
  */
 export function baselineOf(themeState: ThemeEditorState): PresetBaseline {
-  return { preset: themeState.preset, styles: themeState.styles }
+  return {
+    preset: themeState.preset,
+    styles: themeState.styles,
+    axes: themeState.axes,
+    overrides: themeState.overrides,
+    familyOverrides: themeState.familyOverrides,
+  }
 }
 
 /**
- * Whether `baseline` is the Theme's own: its Preset, on the Theme's styles
- * object. Decided by identity, never by a deep compare: every action that
- * puts a Preset on the Theme builds the baseline on the new Theme's styles
- * (putOnPreset), and styles are never mutated in place. A baseline equal to
- * the Theme but a separate object is stored; restoring it gives the same
- * state.
+ * Whether `baseline` is the Theme's own: its Preset, on the Theme's own
+ * references. Decided strictly by identity, never by a deep compare: every
+ * action that puts a Preset on the Theme builds the baseline on the new
+ * Theme's objects (putOnPreset), and none are mutated in place.
  */
 function isBaselineOf(
   baseline: PresetBaseline | null,
@@ -264,20 +315,28 @@ function isBaselineOf(
   return (
     baseline !== null &&
     baseline.preset === themeState.preset &&
-    baseline.styles === themeState.styles
+    baseline.styles === themeState.styles &&
+    baseline.axes === themeState.axes &&
+    baseline.overrides === themeState.overrides &&
+    baseline.familyOverrides === themeState.familyOverrides
   )
 }
 
 /**
  * Encode the editor store's persisted slice, omitting `themeCheckpoint` and
- * `presetBaseline` by identity when they are the Theme's own objects.
+ * `presetBaseline` by identity when they are the Theme's own objects and
+ * attaching a WeakMap-memoized `resolvedRestore` cache so history-only sets
+ * keep shallow equality and trigger zero writes / zero stringifies.
  */
 export function toPersistedEditorState({
   themeState,
   themeCheckpoint,
   presetBaseline,
 }: EditorStoreState): PersistedEditorState {
-  const persisted: PersistedEditorState = { themeState }
+  const persisted: PersistedEditorState = {
+    themeState,
+    resolvedRestore: buildResolvedRestore(themeState),
+  }
   // By identity too: the checkpoint is left out when it is the Theme itself.
   if (themeCheckpoint !== themeState) {
     persisted.themeCheckpoint = themeCheckpoint
@@ -331,10 +390,155 @@ function isHslAdjustments(value: unknown): value is HSLAdjustments {
   )
 }
 
+const isNeutralTint = isOneOf(NEUTRAL_TINTS)
+const isContrastLevel = isOneOf(CONTRAST_LEVELS)
+const isContainerFraming = isOneOf(CONTAINER_FRAMINGS)
+const isControlShape = isOneOf(CONTROL_SHAPES)
+const isDensity = isOneOf(DENSITIES)
+const isFinish = isOneOf(FINISHES)
+const isFieldFill = isOneOf(FIELD_FILLS)
+const isTypographyPairing = isOneOf(TYPOGRAPHY_PAIRINGS)
+const isOpticalTracking = isOneOf(OPTICAL_TRACKINGS)
+const isMotion = isOneOf(MOTIONS)
+
+const isComponentFamilyId = isOneOf(COMPONENT_FAMILY_IDS)
+
+function isNonNegativeCssLength(value: unknown): value is string {
+  if (!isString(value)) return false
+  const px = convertLength(value, "px")
+  return px !== null && px >= 0
+}
+
+type DiscreteOverrideKey = keyof ResolvedSurfacePhysics
+type FamilyAttrName = Extract<
+  FamilyOverrideDescriptor,
+  { kind: "attr" }
+>["attr"]
+
+const DISCRETE_OVERRIDE_VALIDATORS: Readonly<
+  Record<DiscreteOverrideKey, (value: unknown) => boolean>
+> = {
+  accentChroma: isOneOf(ACCENT_CHROMAS),
+  regionPolarity: isOneOf(REGION_POLARITIES),
+  cornerShape: isOneOf(CORNER_SHAPES),
+  borderWidth: isNonNegativeCssLength,
+  borderStyle: isOneOf(BORDER_STYLES),
+  radiusMode: isOneOf(RADIUS_MODES),
+  framePad: isNonNegativeCssLength,
+  material: isOneOf(MATERIALS),
+  elevation: isOneOf(ELEVATIONS),
+  darkElevation: isOneOf(DARK_ELEVATIONS),
+  surfaceContour: isOneOf(SURFACE_CONTOURS),
+  controlBevel: isOneOf(CONTROL_BEVELS),
+  specularRim: isOneOf(SPECULAR_RIMS),
+  lightAngle: isOneOf(LIGHT_ANGLES),
+  shadowTint: isOneOf(SHADOW_TINTS),
+  typeScale: isOneOf(TYPE_SCALES),
+  headingWeight: isOneOf(HEADING_WEIGHTS),
+  iconStroke: isOneOf(ICON_STROKES),
+  stateResponse: isOneOf(STATE_RESPONSES),
+  focusRing: isOneOf(FOCUS_RINGS),
+}
+
+const FAMILY_ATTR_VALIDATORS: Readonly<
+  Record<FamilyAttrName, (value: unknown) => boolean>
+> = {
+  "data-ui-card-framing": isContainerFraming,
+  "data-ui-button-bevel": isOneOf(CONTROL_BEVELS),
+  "data-ui-overlay-material": isOneOf(MATERIALS),
+}
+
+function isThemeDesignAxes(value: unknown): value is ThemeDesignAxes {
+  return (
+    isRecord(value) &&
+    isNeutralTint(value.neutralTint) &&
+    isContrastLevel(value.contrastLevel) &&
+    isContainerFraming(value.framing) &&
+    isControlShape(value.controlShape) &&
+    isDensity(value.density) &&
+    isFinish(value.finish) &&
+    isFieldFill(value.fieldFill) &&
+    isTypographyPairing(value.typographyPairing) &&
+    isOpticalTracking(value.opticalTracking) &&
+    isMotion(value.motion)
+  )
+}
+
+function isThemeExpertOverrides(value: unknown): value is ThemeExpertOverrides {
+  if (!isRecord(value)) return false
+  for (const [key, raw] of Object.entries(value)) {
+    if (raw === undefined) continue
+    if (Object.hasOwn(DISCRETE_OVERRIDE_VALIDATORS, key)) {
+      const discreteCheck =
+        DISCRETE_OVERRIDE_VALIDATORS[key as DiscreteOverrideKey]
+      if (!discreteCheck(raw)) return false
+      continue
+    }
+    if (Object.hasOwn(CONTINUOUS_OVERRIDE_BOUNDS, key)) {
+      const [min, max] =
+        CONTINUOUS_OVERRIDE_BOUNDS[key as ContinuousOverrideKey]
+      if (
+        typeof raw !== "number" ||
+        !Number.isFinite(raw) ||
+        raw < min ||
+        raw > max
+      ) {
+        return false
+      }
+      continue
+    }
+    return false
+  }
+  return true
+}
+
+function isModeScopedValue(value: unknown): boolean {
+  if (isString(value)) return true
+  if (!isRecord(value)) return false
+  for (const [key, entry] of Object.entries(value)) {
+    if (key !== "light" && key !== "dark") return false
+    if (entry !== undefined && !isString(entry)) return false
+  }
+  return true
+}
+
+function isThemeFamilyOverrides(value: unknown): value is ThemeFamilyOverrides {
+  if (!isRecord(value)) return false
+  for (const [family, overrides] of Object.entries(value)) {
+    if (overrides === undefined) continue
+    if (!isComponentFamilyId(family) || !isRecord(overrides)) return false
+    const schema = FAMILY_OVERRIDE_SCHEMA[
+      family as ComponentFamilyId
+    ] as Record<string, FamilyOverrideDescriptor | undefined>
+    for (const [key, raw] of Object.entries(overrides)) {
+      if (raw === undefined) continue
+      if (!Object.hasOwn(schema, key)) return false
+      const descriptor = schema[key]
+      if (!descriptor) return false
+      if (descriptor.kind === "attr") {
+        if (
+          !Object.hasOwn(FAMILY_ATTR_VALIDATORS, descriptor.attr) ||
+          !FAMILY_ATTR_VALIDATORS[descriptor.attr](raw)
+        ) {
+          return false
+        }
+      } else if (descriptor.modeScoped) {
+        if (!isModeScopedValue(raw)) return false
+      } else if (!isString(raw)) {
+        return false
+      }
+    }
+  }
+  return true
+}
+
 function isThemeEditorState(value: unknown): value is ThemeEditorState {
   return (
     isRecord(value) &&
     isThemeStyles(value.styles) &&
+    isThemeDesignAxes(value.axes) &&
+    isThemeExpertOverrides(value.overrides) &&
+    isThemeFamilyOverrides(value.familyOverrides) &&
     (value.currentMode === "light" || value.currentMode === "dark") &&
     isString(value.preset) &&
     (value.hslAdjustments === undefined ||
@@ -344,7 +548,12 @@ function isThemeEditorState(value: unknown): value is ThemeEditorState {
 
 function isPresetBaseline(value: unknown): value is PresetBaseline {
   return (
-    isRecord(value) && isString(value.preset) && isThemeStyles(value.styles)
+    isRecord(value) &&
+    isString(value.preset) &&
+    isThemeStyles(value.styles) &&
+    isThemeDesignAxes(value.axes) &&
+    isThemeExpertOverrides(value.overrides) &&
+    isThemeFamilyOverrides(value.familyOverrides)
   )
 }
 
@@ -361,34 +570,22 @@ function isPersistedEditorState(value: unknown): value is PersistedEditorState {
   )
 }
 
-function syncSidebarStyles(
-  themeState: ThemeEditorState,
-  sidebarColorSync: boolean
-): ThemeEditorState {
-  if (!sidebarColorSync) return themeState
-  const styles = applySidebarSync(themeState.styles)
-  return styles === themeState.styles ? themeState : { ...themeState, styles }
-}
-
 /**
  * The editor state hydrated from `persistedState`, on the page's colour
  * `mode`. Nothing stored, an entry at another version (both undefined here)
  * and an entry of the wrong shape (isPersistedEditorState) start fresh:
  * the hydrated Theme already holds the mode the mount renders with, so the
  * mode sync has nothing to set. A fresh store keeps its default Theme's
- * baseline (in sync, as the Theme), so the refresh sets nothing. Writes
- * nothing.
+ * baseline, so the refresh sets nothing. Writes nothing.
  *
  * Built on `initialState`, never the current one, so a namespace switch
  * carries no Theme or undo history over; `restoredFromStorage` lets
- * adoptDefaultPreset tell a fresh store from a restored one. The Theme is
- * put in sync with `sidebarColorSync`, already restored (stores/hydrate.ts),
- * so a Theme saved with Sync off (another tab) holds the rule too.
+ * adoptDefaultPreset tell a fresh store from a restored one.
  */
 export function mergeEditorState(
   persistedState: unknown,
   initialState: EditorStore,
-  { mode, sidebarColorSync }: { mode: ThemeMode; sidebarColorSync: boolean }
+  { mode }: { mode: ThemeMode }
 ): EditorStore {
   const persisted = isPersistedEditorState(persistedState)
     ? persistedState
@@ -402,24 +599,14 @@ export function mergeEditorState(
           "the Themer starts on its default Preset."
       )
     }
-    const themeState = syncSidebarStyles(
-      { ...initialState.themeState, currentMode: mode },
-      sidebarColorSync
-    )
-    const presetBaseline =
-      themeState.styles === initialState.themeState.styles
-        ? initialState.presetBaseline
-        : baselineOf(themeState)
-    return { ...initialState, themeState, presetBaseline }
+    const themeState = { ...initialState.themeState, currentMode: mode }
+    return { ...initialState, themeState }
   }
   return {
     ...initialState,
     ...fromPersisted({
       ...persisted,
-      themeState: syncSidebarStyles(
-        { ...persisted.themeState, currentMode: mode },
-        sidebarColorSync
-      ),
+      themeState: { ...persisted.themeState, currentMode: mode },
     }),
     restoredFromStorage: true,
   }

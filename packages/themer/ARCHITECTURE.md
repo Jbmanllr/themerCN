@@ -241,10 +241,15 @@ The Themer UI is styled by its own Tailwind v4 build, not by the Host's:
    rules on `[data-themer][data-themer-theme="default"] [data-themer-surface]`
    (and `.dark ...`) declare canonical neutral light/dark defaults (synced with
    `packages/ui/src/styles/globals.css`, plus redeclared `:scope`-derived
-   variables) on Themer UI surfaces only — never on `[data-themer]` itself, so
-   Workspace previews and `[data-themer-host]` always inherit `<html>`.
+   variables and neutral inherited motion/heading/icon resets) on Themer UI
+   surfaces only — never on `[data-themer]` itself, so Workspace previews and
+   `[data-themer-host]` always inherit `<html>`. Every `[data-themer-surface]`
+   root also carries `data-ui-isolate=""` so Host/Preview `data-ui-*` axes and
+   Family Overrides never distort the Themer UI in either `"default"` or
+   `"active"` mode (while `"active"` still inherits colour, mode, and font
+   tokens).
 2. [scripts/build-css.mjs](scripts/build-css.mjs) (`build:css`, a turbo
-   dependency of `typecheck`, `test` and `build`) compiles it, strips
+   dependency of `typecheck`, `test` and `build`) compiles `themer.css`, strips
    self-referencing custom properties (`--spacing: var(--spacing, …)` would
    be a cycle on the page), unwraps every `@layer`, and moves Preflight, base
    rules and utilities into one unlayered
@@ -254,10 +259,22 @@ The Themer UI is styled by its own Tailwind v4 build, not by the Host's:
    `spin` or `enter` keeps its keyframes. `@property`, `@keyframes` and
    `@font-face` stay at the top level; `view-transition.css` is appended
    outside the scope (it targets `<html>`). The result is written to the gitignored
-   `src/generated/themer-css.ts` (`THEMER_CSS`).
+   `src/generated/themer-css.ts` (`THEMER_CSS`). Separately, `build-css.mjs`
+   compiles [src/styles/css-bridge.css](src/styles/css-bridge.css) into the
+   gitignored `src/generated/bridge-css.ts` (re-exported via
+   [utils/css-bridge.ts](src/utils/css-bridge.ts)), keeping `themer.css` free of
+   `@layer themer-bridge` and `--_ui-*` while supplying both the portable
+   `HOST_BRIDGE_CSS` (zero `data-themer*` selectors per ADR 0004) and the
+   `RUNTIME_BRIDGE_CSS` (which adds an unlayered Workspace Preview mirror scoped
+   strictly to `[data-themer-preview-canvas]` / `[data-themer-preview-portals]`
+   excluding `[data-themer-host]` and `[data-ui-isolate]`).
 3. `useThemerStyle()` ([themer-scope.tsx](src/components/themer-scope.tsx))
-   injects it as `<style data-themer-style>` in `<head>` with
-   `useInsertionEffect`, and removes it on unmount.
+   injects `THEMER_CSS` as `<style data-themer-style>` in `<head>` with
+   `useInsertionEffect`, and removes it on unmount. The runtime CSS Bridge
+   (`<style data-themer-bridge>`) is mounted once per themed document by
+   `startThemedDocument` in [utils/apply-theme.ts](src/utils/apply-theme.ts)
+   before `ensureOverrideStyle` caches stylesheet counts, and removed cleanly
+   when theming stops.
 
 Why: unlayered rules beat the Host's layered Tailwind inside the Themer root
 and reach nothing outside it; the Host compiles nothing of the Themer's. A
@@ -419,9 +436,7 @@ label reads `<html>` once per toggle.
   it; the head script reads storage on its own and may still paint such an
   entry for that load, before the first apply puts the fresh Theme on.
   Preferences are checked field by field: a valid one is restored, any
-  other takes its default, and a key that is no preference is left out; the
-  store then holds its own rule on the restored pair (Tailwind 3 has no
-  oklch).
+  other takes its default, and a key that is no preference is left out.
 - Both stores read and write through `guardedLocalStorage` (same module),
   sharing one per-page development warning (`warnLocalStorageOnce` in
   [utils/storage.ts](src/utils/storage.ts)) with `syncStoredColorMode`.
@@ -438,14 +453,16 @@ label reads `<html>` once per toggle.
   run later), and records the value it read on `window[COLOR_MODE_RECORD]`
   for the colour-mode provider (no DOM write). It writes both modes of the saved Theme into one
   `<style id="themercn-restore">` (`RESTORE_STYLE_ID`) as
-  `html:root:not(.dark)` and `html:root.dark` rules, which outrank the Host's
+  `html:root:not(.dark)` and `html:root.dark` rules (including the `WeakMap`-memoized
+  `resolvedRestore` derived properties embedded alongside `themeState`), which outrank the Host's
   `:root` and `.dark`, so the first paint has the right tokens whichever mode
-  the page ends up in; it also adds the font links. It writes nothing when
+  the page ends up in; it also restores validated `/^data-ui-[a-z0-9-]+$/`
+  attributes onto `<html>` and adds the font links. It writes nothing when
   nothing is saved or `themeOverrideEnabled` is false, ignores an entry
   saved at another version (as the store drops it), and drops a saved
   value that could end its declaration. `startThemedDocument` (on the Host
-  page and in the Live frame) removes the sheet once it applies the Theme
-  itself; with the Theme override off, `ThemerProvider` removes it at once. It embeds what it needs with `JSON.stringify` and
+  page and in the Live frame) removes the sheet and reconciles attributes once it applies the Theme
+  itself; with the Theme override off, `ThemerProvider` removes the restore sheet and clears restored `data-ui-*` attributes at once. It embeds what it needs with `JSON.stringify` and
   imports constants only. A change to the persisted shape is a change to this
   script.
 - `getThemerHeadScript` (`themercn/head-script`) returns that string,
@@ -466,17 +483,19 @@ Zustand stores. Two persist; one is transient.
 ### EditorStore
 
 [stores/editor-store.ts](src/stores/editor-store.ts). Persisted under
-`<ns>:editor`, `version: EDITOR_STATE_VERSION` (0). Only `themeState`,
-`themeCheckpoint` and `presetBaseline` persist; `history`, `future` and
+`<ns>:editor`, `version: EDITOR_STATE_VERSION` (1). Only `themeState`,
+`themeCheckpoint`, `presetBaseline`, and a write-only `WeakMap`-memoized
+`resolvedRestore` cache persist; `history`, `future` and
 `restoredFromStorage` do not. `themeCheckpoint` and `presetBaseline` are
 stored only when they are not the Theme's own objects (an absent key reads
 back as the Theme, `null` as none), so an entry on its Preset holds one copy
 of the styles, not three. Persistence decides by identity, never by a deep
 compare: the checkpoint is omitted when it is `themeState` itself, the
-baseline when it names the Theme's Preset on the Theme's own styles object,
-which every Preset action builds it on. A `setThemeState` whose updater
-returns the stored Theme keeps that object, so it records its undo entry and
-writes nothing. The head script reads `themeState` only. The package is
+baseline when it names the Theme's Preset on the Theme's own `styles`, `axes`,
+`overrides`, and `familyOverrides` objects, which every Preset action builds it on.
+A `setThemeState` whose updater returns the stored Theme keeps that object
+(and the same `resolvedRestore` reference), so it records its undo entry and
+writes nothing. The head script reads `themeState` and `resolvedRestore` only. The package is
 pre-release: there are no
 migrations, and a stored state of another version is dropped (the store
 starts fresh, see Persistence and the head script).
@@ -487,10 +506,13 @@ starts fresh, see Persistence and the head script).
     styles: { light: ThemeModeStyles, dark: ThemeModeStyles }, // shadcn keys + Host extra colours
     currentMode: 'light' | 'dark',
     preset: string, // every Theme is on a Preset id; a fresh one on "default"
+    axes: ThemeDesignAxes, // 10 orthogonal Layer 2 Design Axes (types/design-axes.ts)
+    overrides: ThemeExpertOverrides, // sparse Layer 3 discrete + optional continuous physics overrides
+    familyOverrides: ThemeFamilyOverrides, // sparse overrides across 10 Component Families (types/families.ts)
     hslAdjustments?: { hueShift, saturationScale, lightnessScale }
   },
-  themeCheckpoint: ThemeEditorState | null, // base the HSL controls recompute from
-  presetBaseline: { preset, styles } | null, // the Preset as last put on the Theme
+  themeCheckpoint: ThemeEditorState | null, // base the HSL & colour-axis controls recompute from
+  presetBaseline: { preset, styles, axes, overrides, familyOverrides } | null, // the Preset as last put on the Theme
   history: HistoryEntry[],                   // undo (configurable historyLimit, default 30, not persisted)
   future: HistoryEntry[],                    // redo
   restoredFromStorage: boolean
@@ -501,12 +523,23 @@ starts fresh, see Persistence and the head script).
   `0` records every edit separately) into one undo entry, keeps at most
   `historyLimit` (default 30; lowering trims existing history immediately),
   records nothing for a mode-only change, and clears redo.
+- `setDesignAxis` updates one Layer 2 Design Axis, auto-clearing dependent
+  child Layer 3 overrides (`EXPERT_OVERRIDE_DEPS`) in the same store commit,
+  and applies colour transforms ([utils/color-transforms.ts](src/utils/color-transforms.ts))
+  for `neutralTint` and `contrastLevel` or curated stacks for `typographyPairing`.
+  `setExpertOverride` / `resetExpertOverride` / `resetOverridesForAxis` manage
+  Layer 3 overrides; `setFamilyOverride` / `resetFamilyOverride` /
+  `resetFamilyOverrides` / `resetAllFamilyOverrides` manage sparse Component
+  Family overrides; `applyHarmonizePatch` applies multi-layer patches as one
+  atomic, non-debounced undo step.
 - Applying a Preset and importing CSS start a new entry and move the
   checkpoint; resetting to the Preset clears history.
 - `updateCommonStyle` writes mode-shared keys (fonts, radius, spacing, letter
-  spacing, shadow parameters) to both modes; `updateModeStyle` writes a
-  per-mode key (a colour, the shadow colour, a Host extra colour) to the mode
-  the editor shows.
+  spacing, shadow lengths) to both modes (editing a font slot flips
+  `axes.typographyPairing` to `"custom"`); `updateModeStyle` writes a
+  per-mode key (a colour, the shadow colour, shadow opacity, a Host extra
+  colour) to the mode the editor shows (retinting neutrals when `neutralTint === "auto"`
+  and `primary` changes, and syncing sidebar tokens when `overrides.regionPolarity === "synced-sidebar"`).
 - A fresh store (nothing saved, or an entry at another version or of the
   wrong shape) starts with
   its default Theme's own Preset baseline, so the refresh sets nothing.
@@ -517,9 +550,10 @@ starts fresh, see Persistence and the head script).
   reaches the page; an edited, imported or undone Theme is kept.
 - One "on Preset" rule (`isOnPreset` in
   [editor-selectors.ts](src/selectors/editor-selectors.ts)) drives both the
-  unsaved mark and Reset: the styles equal the resolved Preset (aligned by
-  Sidebar Sync while it is on) and the HSL adjustment is neutral (missing or
-  the identity). It never looks at the checkpoint.
+  unsaved mark and Reset: `{ styles, axes, overrides, familyOverrides }` equal
+  the resolved Preset in a single `isDeepEqual` call and the HSL
+  adjustment is neutral (missing or the identity). It never looks at the
+  checkpoint.
 - Host extra colours (`extraColors`, registered by `configureExtraColors` in
   [config/extra-colors.ts](src/config/extra-colors.ts) during render) live in
   the same per-mode `styles`, so persistence, undo and "unsaved" need no extra
@@ -528,29 +562,21 @@ starts fresh, see Persistence and the head script).
 
 ### Preset registry
 
-[config/presets.ts](src/config/presets.ts) encapsulates the preset registry and its one
-resolution rule (its header is the contract). Registry order: `default`,
-tweakcn's catalogue ([tweakcn-presets.ts](src/config/tweakcn-presets.ts)), the
-package's local Presets, then Host Presets, which win on an id clash. The
-picker lists `default` first, then sorts by label (`getPresetIds()` caches the sorted ids and `configurePresets` invalidates the cache). `configurePresets` (render
-of `ThemerProvider`) registers Host Presets and the default id and clears the
-caches. Every reader goes through `resolvePresetStyles` and `getPresetMeta` (defaults, then light,
-then dark over light; `font-heading` falls back to the mode's `font-serif`);
-never read `preset.styles` directly.
+[config/presets.ts](src/config/presets.ts) encapsulates the 50-preset built-in registry and its one resolution rule (its header is the contract). Built-ins comprise the 7 calibrated Flagship Presets ([flagship-presets.ts](src/config/flagship-presets.ts): `clean`, `classic`, `editorial`, `cockpit`, `luminous`, `tactile`, `ink`), `"default"`, and tweakcn's 42-preset catalogue ([tweakcn-presets.ts](src/config/tweakcn-presets.ts)), plus Host Presets from `ThemerConfig.presets` which win on an id clash (replacing a built-in in its existing group slot and restoring it when removed). `getPresetGroups()` partitions presets into up to three sections—`App Presets` (Host-only, omitted when empty, promoting configured `defaultPreset` to index 0), `Flagship` (7 in curated order), and `Classic Catalog` (`default` followed by 42 tweakcn presets sorted by label)—and `getPresetIds()` returns their exact concatenation; both are cached at module scope and invalidated by `configurePresets` whenever either `presets` or `defaultPreset` changes. `isFlagshipPreset` and `isTweakcnPreset` stay strictly scoped to their respective built-in catalogs. Every reader goes through `resolvePreset`, `resolvePresetStyles`, and `getPresetMeta` (defaults, then light, then dark over light with Law 4 dark `shadow-opacity` derivation; `font-heading` falls back to the mode's `font-serif`; legacy presets omitting `axes` resolve to `DEFAULT_DESIGN_AXES`); never read `preset.styles` directly.
 
 ### PreferencesStore
 
 [stores/preferences-store.ts](src/stores/preferences-store.ts). Persisted
-whole under `<ns>:preferences`, `version: PREFERENCES_VERSION` (2; no
+whole under `<ns>:preferences`, `version: PREFERENCES_VERSION` (3; no
 migrations, another version is dropped):
-`colorFormat` (`oklch` default; Tailwind 3 has no oklch), `tailwindVersion`,
-`packageManager`, `showContrastWarnings`, `previewTab`, `sidebarCollapsed`
+`colorFormat` (`oklch` default), `packageManager`, `showContrastWarnings`,
+`previewTab`, `sidebarCollapsed`
 (shared by every sidebar layout), `layout` (the user's Themer layout, `null`
 follows the Host's), `mobileBreakpoint`, `triggerBreakpoints`, `triggerCorner`,
 `sidebarSide`, `toolbarPosition`, `themerTheme`, `mobileDrawerModal`, `reopenOnLoad`,
 `lastOpen`, `themeTransitions`, `historyLimit`, `historyDebounceMs`,
 `shortcutsEnabled`, `toggleShortcut`,
-`themeOverrideEnabled` (read by the head script), `sidebarColorSync`,
+`themeOverrideEnabled` (read by the head script),
 `colorSelectorTab`, `sectionStates`.
 
 ### ThemerUIStore
@@ -592,26 +618,47 @@ frame loads a new document.
   map `--color-x: var(--x)` in `@theme inline`, so any CSS colour works.
 - **Letter spacing** is written as `letter-spacing` on the root plus
   `--tracking-*` derived from it, which Tailwind's tracking utilities read.
-- **Shadows.** Tailwind compiles `.shadow-*` with literal values, so the
-  Themer writes `--shadow-*` (from `getShadowMap`,
+- **Shadows and runtime CSS Bridge.** Tailwind compiles `.shadow-*` with literal
+  values, so the Themer writes `--shadow-*` (from `getShadowMap`,
   [utils/shadows.ts](src/utils/shadows.ts)) and one
   `<style data-themer-overrides>` per document pointing each utility's
-  `--tw-shadow` at its variable (`!important`, with the Host's state variants
-  mirrored; the walk skips the Themer's own sheets). Written only when the shadow inputs differ from the defaults,
-  so a Preset without shadows keeps the Host's scale.
-- **Diffed write.** A `WeakMap` per element records the value last written
-  for each property, so an apply calls `setProperty` only for a value that
-  changed and `removeProperty` only for a key the new Theme dropped, and
-  removal takes away exactly what was set. An element without a record (a
+  `--tw-shadow` at `var(--_ui-shadow, var(--<size>))` (`!important`, with the
+  Host's state variants mirrored; the walk skips the Themer's own sheets,
+  including `data-themer-style`, `data-themer-bridge`, and `data-themer-sim`).
+  Written only when the shadow inputs differ from the defaults, so a Preset
+  without shadows keeps the Host's scale. Separately, `startThemedDocument`
+  mounts one `<style data-themer-bridge>` (`THEMER_BRIDGE_ATTRIBUTE`) per
+  document before `ensureOverrideStyle` caches stylesheet counts, delivering the
+  non-inheritable `@property --_ui-*` declarations, all 8 Container Framings,
+  all 10 Component Family hooks, and class-guarded `@layer themer-bridge` rules
+  with zero `!important`, and removes it on teardown.
+- **Derived surface properties and `data-ui-*` attributes.** [utils/derive-surface.ts](src/utils/derive-surface.ts)
+  computes the derived global surface, concentric-radius, elevation, specular,
+  motion, focus-ring, state-layer, and active Component Family CSS custom
+  properties plus up to 20 `data-ui-*` attributes (`16` always + up to `4`
+  conditional per [ADR 0004](../../docs/adr/0004-dom-attribute-namespaces.md)).
+  It is pure, `WeakMap`-memoized on `ThemeEditorState`, uses CSS `color-mix()`
+  and `calc()` with zero `culori` parses and zero `JSON.stringify` calls, and
+  emits zero scoped variables for untouched Component Families.
+- **Diffed write.** `WeakMap` records per element track the last written CSS
+  property values and `data-ui-*` attribute values, so an apply calls
+  `setProperty`/`setAttribute` only for changed values and
+  `removeProperty`/`removeAttribute` only for dropped keys (reconciling
+  pre-paint `data-ui-*` attributes on first apply), and removal takes away
+  everything set. Because the shared `<html>` observer watches only
+  `["class", "style", "dir"]`, `data-ui-*` attribute writes trigger zero
+  observer wakes. An element without a record (a
   first apply, a new Live frame document after navigation, a record lost to
   a hot reload) gets the whole Theme. Accepted trade-off: an outside write to
   a Theme property on `<html>` persists until that value changes, the Theme
   is removed, or the document is new, since an unchanged value is never
   written again.
-- **Shared map and shadow memo.** The property map is built once per mode's
-  styles object and shared, read-only, by the Host page and the Live frame.
-  The shadow scale, the only step that parses a colour, is memoised per mode
-  on its shadow inputs, so an edit that touches no shadow input parses none.
+- **Shared map and shadow memo.** Both the property map (`computeThemeProperties`)
+  and attribute map (`computeThemeAttributes`) are built once per
+  `ThemeEditorState` (and mode for properties) and shared, read-only, by the Host page and the
+  Live frame. The shadow scale, the only step that parses a colour, is memoised
+  per mode on its shadow inputs (keyed without `JSON.stringify`), so an edit that touches no shadow input parses
+  none.
 - **Fonts.** Each apply of a themed document loads the Theme's Google
   families with `setThemeFonts` (see
   [Font link registry](#font-link-registry-utilsfont-linksts)), in the same
@@ -730,20 +777,6 @@ recomputed from `themeCheckpoint` by the editor store's `setHslAdjustments`,
 which moves the checkpoint to the Theme when an adjustment leaves neutral
 ([hsl-adjust.ts](src/utils/hsl-adjust.ts) holds the maths); 15 presets in
 `hslPresets`.
-
-### Sidebar Sync
-
-While `sidebarColorSync` is on, each sidebar colour equals its base twin in
-both modes: `applySidebarSync` ([sidebar-sync.ts](src/utils/sidebar-sync.ts))
-is pure. The editor store holds the rule itself, whatever is mounted: every
-action that sets the Theme (set, apply/reset/adopt Preset, import, undo,
-redo, refresh-untouched-Preset) syncs it in the same commit, reading the
-preference from the preferences store, so each action applies and saves the
-Theme once; editing a base colour therefore writes its twin. The preference
-is set only through the editor store's `setSidebarColorSync`, which aligns
-the Theme in one undo entry when it turns on, and hydration restores the
-preferences first so the editor's `merge` syncs a restored (or fresh) Theme.
-Undo and redo set the checkpoint to the synced Theme.
 
 ### Contrast Checker
 

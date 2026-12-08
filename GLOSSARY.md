@@ -9,8 +9,8 @@ The theme editor package: it edits a shadcn theme's design tokens and applies th
 _Avoid_: theme editor package, themer package, tweakcn
 
 **Theme**:
-A complete set of **Design Axis** selections, derived design-token values, and optional **Family Overrides** for light and dark **Color modes**.
-_Avoid_: palette, style
+A complete set of selections across five orthogonal domains (**Color**, **Typography**, **Framing & Geometry**, **Finish & Depth**, and **Motion & Interaction**), their derived design tokens, and optional **Family Overrides** and **Component Overrides** for light and dark **Color modes**.
+_Avoid_: palette, style, skin
 
 **Playground**:
 The demo site in this repo, with fictional content, whose screens exist to show every component and **Surface** a **Theme** affects.
@@ -76,20 +76,40 @@ _Avoid_: theme, mode (alone when ambiguous), view
 A high-level, orthogonal Layer 2 control (such as **Finish**, **Container Framing**, or **Contrast Level**) from which lower-level design tokens are derived automatically.
 _Avoid_: preset, mode, setting
 
+**Visual Identity**:
+A composable Plane 2 apply scope combining **Color** and **Typography** (labeled `Colors & Type` in the **Themer UI**) without fusing them into a single storage domain.
+_Avoid_: skin, look, expression
+
+**Surface Architecture**:
+A composable Plane 2 apply scope combining **Framing & Geometry** and **Finish & Depth** (labeled `Framing & Finish` in the **Themer UI**).
+_Avoid_: layout theme, skin, shell
+
+**Custom Mix**:
+The state produced when a **Theme** combines domains from more than one **Preset** or **Color Palette** via a partial apply scope, keeping per-scope provenance and the last full **Preset** as its reset baseline.
+_Avoid_: detached theme, dirty preset, hybrid preset
+
+**Explicit Pin**:
+A user- or **Preset**-chosen precision override that survives ordinary **Design Axis** changes until explicitly reset to recipe defaults.
+_Avoid_: lock (alone), hard override
+
 **Component Family**:
 One of the grouped families covering all vendored UI components, inheriting global **Theme** tokens by default.
 _Avoid_: component group, per-component panel
 
 **Family Override**:
-A scoped Layer 3 override that customizes tokens for one **Component Family** without changing the rest of the **Theme**.
-_Avoid_: component theme, local variant, per-component override
+A scoped Layer 3 override that customizes tokens for one **Component Family** without changing the rest of the **Theme**, distinct from a narrower **Component Override**.
+_Avoid_: component theme, local variant
+
+**Component Override**:
+A curated Tier 3 scoped override that customizes tokens for a single component beneath its **Component Family**, inheriting from its **Family Override** and global **Theme**.
+_Avoid_: Family Override, instance class, per-component panel
 
 **CSS Bridge**:
 The consuming-side stylesheet layer that maps a **Theme**'s global and scoped tokens onto untouched vendored components.
 _Avoid_: override sheet (the Themer's internal shadow sheet), style patch
 
 **Local Primitive**:
-An opt-in consumer wrapper outside the vendored component set (`CardSurface`, `BentoGrid`, `Well`) used when a **Container Framing** or sunken cavity requires structure stock components do not carry.
+An opt-in consumer wrapper outside the vendored component set (`<Section>`, `<SectionSurface>`, `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<BentoGrid>`, `<Well>`) used when an **App Shell**, **Container Framing**, or sunken cavity requires structure stock components do not carry.
 _Avoid_: vendored component, widget
 
 **Guardrails**:
@@ -101,6 +121,14 @@ The non-blocking cumulative relief score (`W`) across borders, **Elevation**, **
 _Avoid_: Emphasis Budget, budget `E`, complexity score
 
 ### Color & contrast
+
+**Color**:
+The atomic **Theme** domain governing palette tokens, **Neutral Tint**, **Accent Chroma**, **Contrast Level**, and **Region Polarity**.
+_Avoid_: skin, theme
+
+**Color Palette**:
+A reusable light/dark color token set (_Palette chromatique_) applied independently of **Typography**, **Framing & Geometry**, **Finish & Depth**, and **Motion & Interaction**.
+_Avoid_: Preset, skin, theme
 
 **Neutral Tint**:
 The subtle chromatic cast applied across a **Theme**'s neutral ramp (automatic from the primary accent, achromatic neutral, warm, cool, sage, or mauve).
@@ -115,13 +143,23 @@ The target foreground-to-surface contrast tier (`soft`, `standard`, or `high`) t
 _Avoid_: Contrast Step, Contrast Scale
 
 **Region Polarity**:
-Whether secondary regions of a **Themed document** (such as the sidebar or floating overlays) match the canvas **Color mode** or invert against it.
+Whether secondary regions of a **Themed document** (such as the sidebar or floating overlays) match the canvas **Color mode**, invert against it, or derive non-destructive aliases via `synced-sidebar`.
 _Avoid_: Region Mode, Chrome Polarity, Section Theme
 
-### Framing & structure
+### Typography
+
+**Typography**:
+The atomic **Theme** domain governing font slots, pairings, optical tracking, type scale, weights, and icon stroke (compact `Type`).
+_Avoid_: skin, text theme
+
+### Framing & geometry
+
+**Framing & Geometry**:
+The atomic **Theme** domain governing three-scale spatial architecture across **App Shell**, **Container Framing**, **Control Shape**, **Corner Shape**, radius, spacing, and density (compact `Framing`).
+_Avoid_: layout, shell
 
 **App Shell**:
-The **Host app**'s viewport-level chrome (navigation sidebar, top bar, and main content inset), independent of both **Themer layout** and **Container Framing**.
+The Macro scale of **Framing & Geometry** (`auto`, `docked`, `floating`, or `inset`) governing the **Host app**'s viewport-level chrome, independent of both **Themer layout** and **Container Framing**.
 _Avoid_: framing, Themer layout, shell (alone when ambiguous)
 
 **Component Anatomy**:
@@ -129,8 +167,8 @@ The fixed semantic slot inventory inside a component (such as a card's header, c
 _Avoid_: framing, shell, layout
 
 **Container Framing**:
-The spatial partition of a container's **Component Anatomy** into visible **Surfaces**, borders, and gaps: `unified`, `nested`, `segmented`, `outboard`, `detached`, `open`, `sleeve`, or `immersive`.
-_Avoid_: framing mode, shell, layout, anatomy; and `sheet` (use `unified`), `tray` (use `nested`), `overlay` (use `immersive`)
+The Meso spatial partition of a container's **Component Anatomy** into `(Envelope × Header Cap × Footer Cap)` over five envelopes (`unified`, `nested`, `split`, `immersive`, `open`) and seven compatible caps (`integrated`, `nested`, `segmented`, `outboard`, `detached`, `sleeve`, `immersive`), with eight named one-click recipes (`unified`, `nested`, `segmented`, `outboard`, `detached`, `open`, `sleeve`, `immersive`).
+_Avoid_: framing mode, shell, layout, anatomy; `floating` (for Cap #7; use `immersive`), `sheet` (use `unified`), `tray` (use `nested`), `overlay` (use `immersive`)
 
 **Control Shape**:
 The silhouette proportion of interactive controls: `matched` to the container radius scale or `pill` (capsule).
@@ -143,8 +181,8 @@ _Avoid_: corner bevel, Control Shape
 ### Finish, surface & depth
 
 **Finish & Depth**:
-The domain category and **Themer UI** panel grouping **Finish**, **Field Fill**, and their derived physical surface and shadow dimensions (may shorten to `Finish` only in space-constrained bars).
-_Avoid_: Surface (as a panel name)
+The atomic **Theme** domain and **Themer UI** panel grouping **Finish**, **Field Fill**, strokes/borders, mode-aware shadows, and surface physics (may shorten to `Finish` only in space-constrained bars).
+_Avoid_: Surface (as a panel name), skin
 
 **Surface**:
 A background plane that carries content or controls, such as the page canvas, a card, a popover, or a sunken well.
@@ -185,6 +223,12 @@ _Avoid_: glare, border (alone)
 **Field Fill**:
 The visual treatment of data-entry fields (`outlined`, `filled`, `underlined`, or `ghost`), scoped strictly to form fields rather than buttons or toggles.
 _Avoid_: Control Fill, input style
+
+### Motion & interaction
+
+**Motion & Interaction**:
+The atomic **Theme** domain governing motion tempo, **State Response**, and focus-ring treatment.
+_Avoid_: animation preset
 
 **State Response**:
 The visual reaction of an interactive element to pointer and keyboard states (`surface-tint`, `border-brighten`, `press-depress`, `lift`, or `invert`).

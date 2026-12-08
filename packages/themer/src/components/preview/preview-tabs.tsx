@@ -116,6 +116,7 @@ export function PreviewTabs() {
         >
           <div
             data-themer-surface=""
+            data-ui-isolate=""
             className="mt-2 mb-1 flex w-full items-center justify-between gap-2 overflow-x-auto rounded-lg bg-background px-4 py-1"
           >
             <PreviewTabList
@@ -154,6 +155,7 @@ export function PreviewTabs() {
           >
             <div
               ref={hostRef}
+              data-themer-preview-canvas=""
               className={cn(
                 "relative isolate size-full min-h-0 overflow-hidden",
                 !activeTab?.bare && "rounded-lg"

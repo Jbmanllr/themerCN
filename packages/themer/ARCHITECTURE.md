@@ -241,10 +241,15 @@ The Themer UI is styled by its own Tailwind v4 build, not by the Host's:
    rules on `[data-themer][data-themer-theme="default"] [data-themer-surface]`
    (and `.dark ...`) declare canonical neutral light/dark defaults (synced with
    `packages/ui/src/styles/globals.css`, plus redeclared `:scope`-derived
-   variables) on Themer UI surfaces only — never on `[data-themer]` itself, so
-   Workspace previews and `[data-themer-host]` always inherit `<html>`.
+   variables and neutral inherited motion/heading/icon resets) on Themer UI
+   surfaces only — never on `[data-themer]` itself, so Workspace previews and
+   `[data-themer-host]` always inherit `<html>`. Every `[data-themer-surface]`
+   root also carries `data-ui-isolate=""` so Host/Preview `data-ui-*` axes and
+   Family Overrides never distort the Themer UI in either `"default"` or
+   `"active"` mode (while `"active"` still inherits colour, mode, and font
+   tokens).
 2. [scripts/build-css.mjs](scripts/build-css.mjs) (`build:css`, a turbo
-   dependency of `typecheck`, `test` and `build`) compiles it, strips
+   dependency of `typecheck`, `test` and `build`) compiles `themer.css`, strips
    self-referencing custom properties (`--spacing: var(--spacing, …)` would
    be a cycle on the page), unwraps every `@layer`, and moves Preflight, base
    rules and utilities into one unlayered
@@ -254,10 +259,22 @@ The Themer UI is styled by its own Tailwind v4 build, not by the Host's:
    `spin` or `enter` keeps its keyframes. `@property`, `@keyframes` and
    `@font-face` stay at the top level; `view-transition.css` is appended
    outside the scope (it targets `<html>`). The result is written to the gitignored
-   `src/generated/themer-css.ts` (`THEMER_CSS`).
+   `src/generated/themer-css.ts` (`THEMER_CSS`). Separately, `build-css.mjs`
+   compiles [src/styles/css-bridge.css](src/styles/css-bridge.css) into the
+   gitignored `src/generated/bridge-css.ts` (re-exported via
+   [utils/css-bridge.ts](src/utils/css-bridge.ts)), keeping `themer.css` free of
+   `@layer themer-bridge` and `--_ui-*` while supplying both the portable
+   `HOST_BRIDGE_CSS` (zero `data-themer*` selectors per ADR 0004) and the
+   `RUNTIME_BRIDGE_CSS` (which adds an unlayered Workspace Preview mirror scoped
+   strictly to `[data-themer-preview-canvas]` / `[data-themer-preview-portals]`
+   excluding `[data-themer-host]` and `[data-ui-isolate]`).
 3. `useThemerStyle()` ([themer-scope.tsx](src/components/themer-scope.tsx))
-   injects it as `<style data-themer-style>` in `<head>` with
-   `useInsertionEffect`, and removes it on unmount.
+   injects `THEMER_CSS` as `<style data-themer-style>` in `<head>` with
+   `useInsertionEffect`, and removes it on unmount. The runtime CSS Bridge
+   (`<style data-themer-bridge>`) is mounted once per themed document by
+   `startThemedDocument` in [utils/apply-theme.ts](src/utils/apply-theme.ts)
+   before `ensureOverrideStyle` caches stylesheet counts, and removed cleanly
+   when theming stops.
 
 Why: unlayered rules beat the Host's layered Tailwind inside the Themer root
 and reach nothing outside it; the Host compiles nothing of the Themer's. A
@@ -609,13 +626,20 @@ frame loads a new document.
   map `--color-x: var(--x)` in `@theme inline`, so any CSS colour works.
 - **Letter spacing** is written as `letter-spacing` on the root plus
   `--tracking-*` derived from it, which Tailwind's tracking utilities read.
-- **Shadows.** Tailwind compiles `.shadow-*` with literal values, so the
-  Themer writes `--shadow-*` (from `getShadowMap`,
+- **Shadows and runtime CSS Bridge.** Tailwind compiles `.shadow-*` with literal
+  values, so the Themer writes `--shadow-*` (from `getShadowMap`,
   [utils/shadows.ts](src/utils/shadows.ts)) and one
   `<style data-themer-overrides>` per document pointing each utility's
-  `--tw-shadow` at its variable (`!important`, with the Host's state variants
-  mirrored; the walk skips the Themer's own sheets). Written only when the shadow inputs differ from the defaults,
-  so a Preset without shadows keeps the Host's scale.
+  `--tw-shadow` at `var(--_ui-shadow, var(--<size>))` (`!important`, with the
+  Host's state variants mirrored; the walk skips the Themer's own sheets,
+  including `data-themer-style`, `data-themer-bridge`, and `data-themer-sim`).
+  Written only when the shadow inputs differ from the defaults, so a Preset
+  without shadows keeps the Host's scale. Separately, `startThemedDocument`
+  mounts one `<style data-themer-bridge>` (`THEMER_BRIDGE_ATTRIBUTE`) per
+  document before `ensureOverrideStyle` caches stylesheet counts, delivering the
+  non-inheritable `@property --_ui-*` declarations, all 8 Container Framings,
+  all 10 Component Family hooks, and class-guarded `@layer themer-bridge` rules
+  with zero `!important`, and removes it on teardown.
 - **Derived surface properties and `data-ui-*` attributes.** [utils/derive-surface.ts](src/utils/derive-surface.ts)
   computes the derived global surface, concentric-radius, elevation, specular,
   motion, focus-ring, state-layer, and active Component Family CSS custom

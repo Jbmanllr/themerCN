@@ -284,6 +284,7 @@ export function LivePreview() {
     <div className="@container isolate flex size-full min-w-0 flex-col overflow-clip rounded-lg border bg-background">
       <div
         data-themer-surface=""
+        data-ui-isolate=""
         className="h-12 w-full border-b bg-background p-2"
       >
         <div className="flex size-full items-center justify-between gap-3">

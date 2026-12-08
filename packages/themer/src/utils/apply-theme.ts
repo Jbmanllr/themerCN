@@ -47,6 +47,8 @@
 import type { StoreApi } from "zustand"
 import {
   RESTORE_STYLE_ID,
+  THEMER_BRIDGE_ATTRIBUTE,
+  THEMER_SIM_ATTRIBUTE,
   THEMER_STYLE_ATTRIBUTE,
   TRACKING_OFFSETS,
 } from "../config/constants"
@@ -55,6 +57,7 @@ import { getExtraColorKeys } from "../config/extra-colors"
 import type { ThemeEditorState, ThemeMode } from "../types"
 import { KNOWN_DATA_UI_ATTRIBUTES } from "../types/design-axes"
 import { SHADOW_INPUT_KEYS } from "../types/theme"
+import { getRuntimeBridgeCss } from "./css-bridge"
 import {
   KNOWN_DERIVED_GLOBAL_PROPERTIES,
   computeThemeAttributes,
@@ -64,7 +67,7 @@ import { clearThemeFonts, setThemeFonts } from "./font-links"
 import { getThemeFonts } from "./font-names"
 import { SHADOW_SCALE_KEYS, getShadowMap, type ShadowMap } from "./shadows"
 
-export { computeThemeAttributes }
+export { THEMER_BRIDGE_ATTRIBUTE, computeThemeAttributes }
 
 /** Tailwind shadow utilities the override sheet rewires, by variable name. */
 const SHADOW_VARIABLE_SET: ReadonlySet<string> = new Set(SHADOW_SCALE_KEYS)
@@ -107,17 +110,18 @@ export const THEMER_VARIANT_SHADOWS = [
  */
 export const SHADOW_OVERRIDE_CSS = [
   ...SHADOW_SCALE_KEYS.map(
-    (name) => `.${name} { --tw-shadow: var(--${name}) !important; }`
+    (name) =>
+      `.${name} { --tw-shadow: var(--_ui-shadow, var(--${name})) !important; }`
   ),
   ...SHADOW_STATE_VARIANTS.flatMap(([variant, pseudo]) =>
     SHADOW_SCALE_KEYS.map(
       (name) =>
-        `.${variant}\\:${name}${pseudo} { --tw-shadow: var(--${name}) !important; }`
+        `.${variant}\\:${name}${pseudo} { --tw-shadow: var(--_ui-shadow, var(--${name})) !important; }`
     )
   ),
   ...THEMER_VARIANT_SHADOWS.map(
     ([selector, name]) =>
-      `${selector} { --tw-shadow: var(--${name}) !important; }`
+      `${selector} { --tw-shadow: var(--_ui-shadow, var(--${name})) !important; }`
   ),
 ].join("\n")
 
@@ -140,6 +144,8 @@ const propertyMaps = new WeakMap<
 const shadowScales: Partial<
   Record<ThemeMode, { inputs: string; scale: ShadowMap }>
 > = {}
+/** The runtime CSS Bridge `<style>` per themed document. */
+const bridgeStyles = new WeakMap<Document, HTMLStyleElement>()
 /** The override `<style>` per document. */
 const overrideStyles = new WeakMap<Document, HTMLStyleElement>()
 /** How many stylesheets the document had when its override was written. */
@@ -274,7 +280,7 @@ function mirrorShadowRules(rules: ArrayLike<CssRuleLike>, out: string[]) {
         : null
       if (size)
         out.push(
-          `${rule.selectorText} { --tw-shadow: var(--${size}) !important; }`
+          `${rule.selectorText} { --tw-shadow: var(--_ui-shadow, var(--${size})) !important; }`
         )
       continue
     }
@@ -293,16 +299,40 @@ function mirrorShadowRules(rules: ArrayLike<CssRuleLike>, out: string[]) {
 }
 
 /**
- * A sheet the Themer wrote: the override sheet itself, or the Themer's own
- * CSS (about 175 kB, whose variant shadow rules are its UI's, not the Host's).
+ * A sheet the Themer wrote: the override sheet itself, the Themer's own CSS,
+ * the runtime CSS Bridge sheet, or transient OS simulator sheets.
  */
 function isThemerSheet(owner: CSSStyleSheet["ownerNode"]): boolean {
   return (
     !!owner &&
     "hasAttribute" in owner &&
     (owner.hasAttribute(THEMER_OVERRIDES_ATTRIBUTE) ||
-      owner.hasAttribute(THEMER_STYLE_ATTRIBUTE))
+      owner.hasAttribute(THEMER_STYLE_ATTRIBUTE) ||
+      owner.hasAttribute(THEMER_BRIDGE_ATTRIBUTE) ||
+      owner.hasAttribute(THEMER_SIM_ATTRIBUTE))
   )
+}
+
+/**
+ * Mounts the static runtime CSS Bridge sheet once per themed document.
+ * Must run before `ensureOverrideStyle` caches `doc.styleSheets.length` so
+ * steady-state edits incur zero extra CSSOM walks or override sheet writes.
+ */
+function ensureBridgeStyle(doc: Document): void {
+  const existing = bridgeStyles.get(doc)
+  if (existing?.isConnected === true) return
+
+  const style = doc.createElement("style")
+  style.setAttribute(THEMER_BRIDGE_ATTRIBUTE, "")
+  style.textContent = getRuntimeBridgeCss()
+  doc.head.appendChild(style)
+  bridgeStyles.set(doc, style)
+}
+
+function removeBridgeStyle(doc: Document | null | undefined): void {
+  if (!doc) return
+  bridgeStyles.get(doc)?.remove()
+  bridgeStyles.delete(doc)
 }
 
 /**
@@ -516,6 +546,7 @@ function applyThemeToDocument(doc: Document, themeState: ThemeEditorState) {
 
 function removeThemeFromDocument(doc: Document): void {
   removeThemeFromElement(doc.documentElement)
+  removeBridgeStyle(doc)
   clearThemeFonts(doc)
 }
 
@@ -554,6 +585,7 @@ export function startThemedDocument(
 ): () => void {
   const apply = (themeState: ThemeEditorState) => {
     if (isGone(doc)) return
+    ensureBridgeStyle(doc)
     applyThemeToDocument(doc, themeState)
   }
 

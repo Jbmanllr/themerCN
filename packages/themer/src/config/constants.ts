@@ -105,6 +105,12 @@ export const HEAD_FONT_LINK_ATTRIBUTE = "data-tcn-head-font"
  */
 export const THEMER_STYLE_ATTRIBUTE = "data-themer-style"
 
+// Attribute on the runtime CSS Bridge <style> injected by apply-theme.
+export const THEMER_BRIDGE_ATTRIBUTE = "data-themer-bridge"
+
+// Attribute on transient OS simulator <style> tags (ADR 0004); skipped by CSSOM walks.
+export const THEMER_SIM_ATTRIBUTE = "data-themer-sim"
+
 /**
  * WCAG contrast ratio thresholds that utils/contrast-checker.ts grades a
  * foreground and background pair against.

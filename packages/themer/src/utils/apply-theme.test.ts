@@ -7,7 +7,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createStore } from "zustand/vanilla"
 import { defaultThemeState } from "../config/defaults"
-import { THEMER_STYLE_ATTRIBUTE } from "../config/constants"
+import {
+  THEMER_BRIDGE_ATTRIBUTE,
+  THEMER_SIM_ATTRIBUTE,
+  THEMER_STYLE_ATTRIBUTE,
+} from "../config/constants"
+import { getRuntimeBridgeCss } from "./css-bridge"
 import { configureExtraColors } from "../config/extra-colors"
 import type { ThemeEditorState } from "../types"
 import { DEFAULT_DESIGN_AXES } from "../types/design-axes"
@@ -298,14 +303,14 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
     expect(sheets[0]!.getAttribute(THEMER_OVERRIDES_ATTRIBUTE)).toBe("")
     expect(sheets[0]!.textContent).toBe(SHADOW_OVERRIDE_CSS)
     expect(SHADOW_OVERRIDE_CSS).toContain(
-      ".shadow-sm { --tw-shadow: var(--shadow-sm) !important; }"
+      ".shadow-sm { --tw-shadow: var(--_ui-shadow, var(--shadow-sm)) !important; }"
     )
     expect(SHADOW_OVERRIDE_CSS).toContain(
-      ".shadow { --tw-shadow: var(--shadow) !important; }"
+      ".shadow { --tw-shadow: var(--_ui-shadow, var(--shadow)) !important; }"
     )
     // A hover size still wins over the base size.
     expect(SHADOW_OVERRIDE_CSS).toContain(
-      String.raw`.hover\:shadow-md:hover { --tw-shadow: var(--shadow-md) !important; }`
+      String.raw`.hover\:shadow-md:hover { --tw-shadow: var(--_ui-shadow, var(--shadow-md)) !important; }`
     )
 
     removeThemeFromElement(html)
@@ -358,12 +363,12 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
     expect(text.slice(SHADOW_OVERRIDE_CSS.length)).toBe(
       [
         "",
-        `${active} { --tw-shadow: var(--shadow-sm) !important; }`,
+        `${active} { --tw-shadow: var(--_ui-shadow, var(--shadow-sm)) !important; }`,
         "@media (hover: hover) {",
-        `${hover} { --tw-shadow: var(--shadow-md) !important; }`,
+        `${hover} { --tw-shadow: var(--_ui-shadow, var(--shadow-md)) !important; }`,
         "}",
         "@media (width >= 96rem) {",
-        `${wide} { --tw-shadow: var(--shadow-lg) !important; }`,
+        `${wide} { --tw-shadow: var(--_ui-shadow, var(--shadow-lg)) !important; }`,
         "}",
       ].join("\n")
     )
@@ -383,7 +388,7 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
     const sheets = doc.headChildren("style")
     expect(sheets).toHaveLength(1)
     expect(sheets[0]!.textContent).toBe(
-      `${SHADOW_OVERRIDE_CSS}\n${active} { --tw-shadow: var(--shadow) !important; }`
+      `${SHADOW_OVERRIDE_CSS}\n${active} { --tw-shadow: var(--_ui-shadow, var(--shadow)) !important; }`
     )
   })
   // The Themer's own sheet holds variant shadow rules scoped to its UI; on a
@@ -412,8 +417,26 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
     applyThemeToElement(themeWith({ "shadow-opacity": "0.3" }), root(doc))
 
     expect(doc.headChildren("style")[0]!.textContent).toBe(
-      `${SHADOW_OVERRIDE_CSS}\n${active} { --tw-shadow: var(--shadow-sm) !important; }`
+      `${SHADOW_OVERRIDE_CSS}\n${active} { --tw-shadow: var(--_ui-shadow, var(--shadow-sm)) !important; }`
     )
+  })
+
+  it("skips data-themer-bridge and data-themer-sim sheets during variant shadow CSSOM walks", () => {
+    const doc = new FakeDocument()
+    const active = String.raw`.data-active\:shadow-lg[data-active]`
+    const bridgeStyle = doc.createElement("style")
+    bridgeStyle.setAttribute(THEMER_BRIDGE_ATTRIBUTE, "")
+    const simStyle = doc.createElement("style")
+    simStyle.setAttribute(THEMER_SIM_ATTRIBUTE, "")
+
+    doc.styleSheets = [
+      { ownerNode: bridgeStyle, cssRules: [shadowRule(active)] },
+      { ownerNode: simStyle, cssRules: [shadowRule(active)] },
+    ]
+
+    applyThemeToElement(themeWith({ "shadow-opacity": "0.3" }), root(doc))
+
+    expect(doc.headChildren("style")[0]!.textContent).toBe(SHADOW_OVERRIDE_CSS)
   })
 })
 
@@ -539,6 +562,36 @@ describe("startThemedDocument", () => {
     stop()
     expect(doc.documentElement.style.length).toBe(0)
     expect(doc.head.children).toEqual([])
+  })
+
+  it("mounts <style data-themer-bridge> once before <style data-themer-overrides> and removes it cleanly on stop", () => {
+    const doc = new FakeDocument()
+    const store = createStore(() => ({
+      themeState: themeWith({ ...OWN_SHADOWS, primary: "#123456" }),
+    }))
+
+    const stop = startThemedDocument(doc.asDocument, store)
+
+    const styles = doc.headChildren("style")
+    expect(styles).toHaveLength(2)
+    expect(styles[0]!.getAttribute(THEMER_BRIDGE_ATTRIBUTE)).toBe("")
+    expect(styles[0]!.textContent).toBe(getRuntimeBridgeCss())
+    expect(styles[1]!.getAttribute(THEMER_OVERRIDES_ATTRIBUTE)).toBe("")
+
+    // Re-applies reuse the existing bridge sheet without inserting another.
+    const appendSpy = vi.spyOn(doc.head, "appendChild")
+    store.setState({
+      themeState: themeWith({ ...OWN_SHADOWS, primary: "#654321" }),
+    })
+    expect(appendSpy).not.toHaveBeenCalled()
+    expect(
+      doc
+        .headChildren("style")
+        .filter((el) => el.hasAttribute(THEMER_BRIDGE_ATTRIBUTE))
+    ).toHaveLength(1)
+
+    stop()
+    expect(doc.headChildren("style")).toEqual([])
   })
 
   it("lets a fault in an apply to a shown document reach the caller", () => {

@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
+import { COMPONENT_FAMILY_IDS } from "../../types/families"
 import { ColorsPanel } from "./colors-panel"
 import { FinishPanel } from "./finish-panel"
 import { FramingPanel } from "./framing-panel"
@@ -310,5 +311,32 @@ describe("4-panel Themer UI controls", () => {
     expect(
       useEditorStore.getState().themeState.styles.light["letter-spacing"]
     ).toBe("0.08em")
+  })
+
+  it("exposes inline family override chips for all 10 Component Families across the 4 panels", async () => {
+    await mount(
+      <>
+        <ColorsPanel />
+        <FramingPanel />
+        <FinishPanel />
+        <TypePanel />
+      </>
+    )
+
+    for (const familyId of COMPONENT_FAMILY_IDS) {
+      const chip = container.querySelector<HTMLButtonElement>(
+        `[data-testid="themer-family-chip-${familyId}"]`
+      )
+      expect(
+        chip,
+        `missing inline family chip for "${familyId}"`
+      ).not.toBeNull()
+    }
+
+    const feedbackChip = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-family-chip-feedback"]'
+    )
+    await act(async () => feedbackChip?.click())
+    expect(useThemerUIStore.getState().activeFamilyDrawer).toBe("feedback")
   })
 })

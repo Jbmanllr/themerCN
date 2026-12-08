@@ -193,6 +193,41 @@ describe("GuardrailsDialog", () => {
     ).not.toBe("#ffffff")
   })
 
+  it("Failing filter shows only required failing pairs and excludes advisory/informational rows when 0 failing", async () => {
+    useEditorStore.setState({
+      ...useEditorStore.getInitialState(),
+      themeState: {
+        ...defaultThemeState,
+        currentMode: "light",
+        styles: {
+          ...defaultThemeState.styles,
+          light: {
+            ...defaultThemeState.styles.light,
+            // Make advisory/informational border & input non-text pairs fail while all required pairs pass.
+            border: "#ffffff",
+            input: "#ffffff",
+          },
+        },
+      },
+    })
+    await mount(<GuardrailsDialog open={true} onOpenChange={onOpenChange} />)
+    await vi.waitFor(() => expect(dialog()).not.toBeNull())
+
+    const fixAllBtn = document.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-guardrails-fix-all"]'
+    )
+    await act(async () => fixAllBtn?.click())
+
+    expect(dialog()?.textContent).toContain("0 failing")
+    await act(async () => buttonNamed("Failing")?.click())
+    const failingItems = [...document.querySelectorAll('[role="listitem"]')]
+    expect(failingItems).toHaveLength(0)
+
+    await act(async () => buttonNamed("Advisory")?.click())
+    const advisoryItems = [...document.querySelectorAll('[role="listitem"]')]
+    expect(advisoryItems.length).toBeGreaterThan(0)
+  })
+
   it("Physics & W tab: displays Visual Weight Budget W, 4 Physical Laws, and resolves contradictions via single-undo 1-Click Harmonize", async () => {
     // Seed Law 2 hard contradiction: frosted material + hard elevation.
     useEditorStore.getState().setExpertOverride("material", "frosted")

@@ -292,4 +292,34 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
       spy.mockRestore()
     }
   })
+
+  it("rejects prototype-pollution and invalid fc entries without mutating Object.prototype", () => {
+    const toBase64Url = (payload: object) =>
+      Buffer.from(JSON.stringify(payload), "utf8").toString("base64url")
+    const originalToString = Object.prototype.toString
+    const originalDescriptor = Object.getOwnPropertyDescriptor(
+      Object.prototype,
+      "toString"
+    )!
+
+    try {
+      for (const badFc of [
+        ["__proto__.toString"],
+        ["constructor.prototype"],
+        ["cards.__proto__"],
+        ["unknownFamily.bg"],
+        ["cards.unknownProp"],
+        ["cards.bg.extra"],
+      ]) {
+        const code = `a0.${toBase64Url({ fc: badFc })}`
+        const res = decodeShareCode(code)
+        expect(res.ok, JSON.stringify(badFc)).toBe(false)
+        expect(Object.prototype.toString).toBe(originalToString)
+      }
+    } finally {
+      if (Object.prototype.toString !== originalToString) {
+        Object.defineProperty(Object.prototype, "toString", originalDescriptor)
+      }
+    }
+  })
 })

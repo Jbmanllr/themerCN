@@ -178,11 +178,43 @@ describe("10 Component Families coverage of packages/ui", () => {
       kind: "var",
       cssVar: "--card-radius",
       modeScoped: false,
+      valueType: "dimension",
     })
     expect(FAMILY_OVERRIDE_SCHEMA.cards.bg).toEqual({
       kind: "var",
       cssVar: "--card-bg",
       modeScoped: true,
+      valueType: "color",
+    })
+    expect(FAMILY_OVERRIDE_SCHEMA.overlays.blur).toEqual({
+      kind: "var",
+      cssVar: "--overlay-blur",
+      modeScoped: false,
+      valueType: "dimension",
+    })
+    expect(FAMILY_OVERRIDE_SCHEMA.buttons.padX).toEqual({
+      kind: "var",
+      cssVar: "--button-pad-x",
+      modeScoped: false,
+      valueType: "dimension",
+    })
+    expect(FAMILY_OVERRIDE_SCHEMA.data.cellPadY).toEqual({
+      kind: "var",
+      cssVar: "--data-cell-pad-y",
+      modeScoped: false,
+      valueType: "dimension",
+    })
+    expect(FAMILY_OVERRIDE_SCHEMA.buttons.fontWeight).toEqual({
+      kind: "var",
+      cssVar: "--button-font-weight",
+      modeScoped: false,
+      valueType: "fontWeight",
+    })
+    expect(FAMILY_OVERRIDE_SCHEMA.cards.shadow).toEqual({
+      kind: "var",
+      cssVar: "--card-shadow",
+      modeScoped: true,
+      valueType: "shadow",
     })
     expect(FAMILY_OVERRIDE_SCHEMA.cards.framing).toEqual({
       kind: "attr",

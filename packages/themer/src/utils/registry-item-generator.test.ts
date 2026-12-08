@@ -377,4 +377,23 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
     expect(built).toContain("--inset-shadow-specular")
     expect(built).not.toContain("inset var(--inset-shadow-specular)")
   })
+
+  it("classifies --overlay-blur, --button-pad-x, and --data-cell-pad-y as non-color dimensions", () => {
+    const generated = generateRegistryItem(
+      withState({
+        familyOverrides: {
+          cards: { bg: "red" },
+          overlays: { blur: "red" },
+          buttons: { padX: "red" },
+          data: { cellPadY: "red" },
+        },
+      }),
+      { colorFormat: "hex" }
+    )
+    const rootCss = generated.item.css[":root"] as Record<string, string>
+    expect(rootCss["--card-bg"]).toBe("#ff0000")
+    expect(rootCss["--overlay-blur"]).toBe("red")
+    expect(rootCss["--button-pad-x"]).toBe("red")
+    expect(rootCss["--data-cell-pad-y"]).toBe("red")
+  })
 })

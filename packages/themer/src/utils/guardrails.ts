@@ -58,6 +58,8 @@ import {
   type ColorParseCache,
 } from "./contrast-checker"
 import {
+  computeInnerRadiusPx,
+  computeOuterRadiusPx,
   deriveSurfaceProperties,
   resolveEffectivePhysics,
   resolveFinishDefaults,
@@ -739,21 +741,13 @@ function evaluatePhysicsLaws(
   }
 
   // --- Law 3: Concentric Geometry ---
-  const rOuterPx =
-    overrides.radiusOuterPx ??
-    Math.max(0, parseLength(modeStyles.radius, "px", 10))
-  const framePadPx = Math.max(0, parseLength(physics.framePad, "px", 6))
-  const rawBorderWidthPx = Math.max(
-    0,
-    parseLength(physics.borderWidth, "px", 1)
-  )
-  const pEff = Math.min(framePadPx + rawBorderWidthPx, 3 * rOuterPx)
-  const rInnerIdeal =
-    rOuterPx === 0
-      ? 0
-      : physics.cornerShape === "chamfer"
-        ? Math.max(Math.min(2, rOuterPx), rOuterPx - 0.586 * pEff)
-        : Math.max(Math.min(2, rOuterPx), rOuterPx - pEff)
+  const rOuterPx = computeOuterRadiusPx(modeStyles.radius, overrides)
+  const rInnerIdeal = computeInnerRadiusPx({
+    radius: modeStyles.radius,
+    physics,
+    overrides,
+    ignoreInnerOverride: true,
+  })
 
   const explicitInnerPx =
     overrides.radiusInnerPx ??
@@ -1077,16 +1071,20 @@ export function evaluateGuardrails(
 
 // --- Deterministic 2-Phase Idempotent 1-Click Harmonize ---------------------
 
+function isDiscreteOverrideKey(
+  defaults: ResolvedSurfacePhysics,
+  key: ThemeOverrideKey
+): key is keyof ResolvedSurfacePhysics {
+  return key in defaults
+}
+
 function setOverrideValue<K extends ThemeOverrideKey>(
-  overrides: Record<string, unknown>,
+  overrides: ThemeExpertOverrides,
   defaults: ResolvedSurfacePhysics,
   key: K,
   value: ThemeExpertOverrides[K]
 ): void {
-  if (
-    key in defaults &&
-    defaults[key as keyof ResolvedSurfacePhysics] === value
-  ) {
+  if (isDiscreteOverrideKey(defaults, key) && defaults[key] === value) {
     delete overrides[key]
   } else {
     overrides[key] = value
@@ -1144,20 +1142,15 @@ export function harmonizeTheme(
 
   const axes = themeState.axes
   const defaults = resolveFinishDefaults(axes)
-  const overrides: Record<string, unknown> = { ...themeState.overrides }
+  const overrides: ThemeExpertOverrides = { ...themeState.overrides }
   const families = cloneFamilyOverrides(themeState.familyOverrides)
   let lightStyles = { ...themeState.styles.light }
   let darkStyles = { ...themeState.styles.dark }
   let changed = false
 
   const activeStyles = () => (mode === "dark" ? darkStyles : lightStyles)
-  const currentPhysics = () =>
-    resolveEffectivePhysics(axes, overrides as ThemeExpertOverrides)
-  const currentWeight = () =>
-    computeVisualWeight({
-      axes,
-      overrides: overrides as ThemeExpertOverrides,
-    })
+  const currentPhysics = () => resolveEffectivePhysics(axes, overrides)
+  const currentWeight = () => computeVisualWeight({ axes, overrides })
 
   const setModeToken = (token: string, value: string) => {
     if (mode === "dark") {
@@ -1222,7 +1215,7 @@ export function harmonizeTheme(
   if (
     hasGlassOnGlassOverride(
       currentPhysics(),
-      overrides as ThemeExpertOverrides,
+      overrides,
       families as ThemeFamilyOverrides,
       mode,
       cache
@@ -1258,14 +1251,13 @@ export function harmonizeTheme(
   // 4. law-2-hard-glass
   {
     const p = currentPhysics()
-    const ov = overrides as ThemeExpertOverrides
-    if (hasTranslucentMaterial(p, ov)) {
-      if (isHardElevationActive(p, ov)) {
+    if (hasTranslucentMaterial(p, overrides)) {
+      if (isHardElevationActive(p, overrides)) {
         setOv("elevation", "diffused")
         delOv("elevationStrengthPct")
         delOv("elevationDepthPx")
       }
-      const angle = resolveLightAngleDeg(p, ov)
+      const angle = resolveLightAngleDeg(p, overrides)
       if (isObliqueLight(angle)) {
         setOv("lightAngle", "overhead")
         delOv("lightAngleDeg")
@@ -1279,10 +1271,10 @@ export function harmonizeTheme(
   // 5. law-2-pillow-conflict
   {
     const p = currentPhysics()
-    const ov = overrides as ThemeExpertOverrides
     const pillow =
       p.surfaceContour === "pillow" ||
-      (ov.contourStrengthPct !== undefined && ov.contourStrengthPct >= 25)
+      (overrides.contourStrengthPct !== undefined &&
+        overrides.contourStrengthPct >= 25)
     if (
       pillow &&
       (axes.finish === "flat" ||
@@ -1296,8 +1288,7 @@ export function harmonizeTheme(
   // 6. law-2-sunken-graphic
   {
     const p = currentPhysics()
-    const ov = overrides as ThemeExpertOverrides
-    if (axes.finish === "graphic" || isHardElevationActive(p, ov)) {
+    if (axes.finish === "graphic" || isHardElevationActive(p, overrides)) {
       for (const family of Object.values(families)) {
         if ("depth" in family && family.depth === "sunken") {
           delete family.depth
@@ -1322,17 +1313,13 @@ export function harmonizeTheme(
   // 7. law-2-angle-desync
   {
     const p = currentPhysics()
-    const ov = overrides as ThemeExpertOverrides
-    let angle = resolveLightAngleDeg(p, ov)
+    let angle = resolveLightAngleDeg(p, overrides)
     if (
-      ov.lightAngleDeg !== undefined &&
+      overrides.lightAngleDeg !== undefined &&
       Math.cos(((180 - angle) * Math.PI) / 180) < 0
     ) {
       delOv("lightAngleDeg")
-      angle = resolveLightAngleDeg(
-        currentPhysics(),
-        overrides as ThemeExpertOverrides
-      )
+      angle = resolveLightAngleDeg(currentPhysics(), overrides)
     }
     const dx = parseLength(activeStyles()["shadow-offset-x"], "px", 0)
     const dy = parseLength(activeStyles()["shadow-offset-y"], "px", 0)
@@ -1353,13 +1340,11 @@ export function harmonizeTheme(
 
   // 8. law-3-radius-inversion / law-3-zero-guard
   {
-    const ov = overrides as ThemeExpertOverrides
-    const rOuterPx =
-      ov.radiusOuterPx ??
-      Math.max(0, parseLength(activeStyles().radius, "px", 10))
+    const rOuterPx = computeOuterRadiusPx(activeStyles().radius, overrides)
     if (
-      ov.radiusInnerPx !== undefined &&
-      (ov.radiusInnerPx > rOuterPx || (rOuterPx === 0 && ov.radiusInnerPx > 0))
+      overrides.radiusInnerPx !== undefined &&
+      (overrides.radiusInnerPx > rOuterPx ||
+        (rOuterPx === 0 && overrides.radiusInnerPx > 0))
     ) {
       delOv("radiusInnerPx")
     }
@@ -1408,7 +1393,7 @@ export function harmonizeTheme(
       mode,
       axes,
       physics: p,
-      overrides: overrides as ThemeExpertOverrides,
+      overrides,
       borderRaw: activeStyles().border,
       cache,
     }
@@ -1449,7 +1434,7 @@ export function harmonizeTheme(
         mode,
         axes,
         physics: currentPhysics(),
-        overrides: overrides as ThemeExpertOverrides,
+        overrides,
         borderRaw: activeStyles().border,
         cache,
       }
@@ -1482,7 +1467,7 @@ export function harmonizeTheme(
     if (
       !done() &&
       (currentPhysics().specularRim === "crisp" ||
-        ((overrides.specularIntensityPct as number | undefined) ?? 0) > 45)
+        (overrides.specularIntensityPct ?? 0) > 45)
     ) {
       setOv("specularRim", "subtle")
       delOv("specularIntensityPct")
@@ -1491,7 +1476,7 @@ export function harmonizeTheme(
     if (
       !done() &&
       (currentPhysics().material === "liquid-glass" ||
-        ((overrides.glassBlurPx as number | undefined) ?? 0) > 14)
+        (overrides.glassBlurPx ?? 0) > 14)
     ) {
       setOv("material", "frosted")
       delOv("glassBlurPx")
@@ -1501,7 +1486,7 @@ export function harmonizeTheme(
       !done() &&
       (currentPhysics().controlBevel === "press" ||
         currentPhysics().controlBevel === "machined" ||
-        ((overrides.bevelDepthPct as number | undefined) ?? 0) > 50)
+        (overrides.bevelDepthPct ?? 0) > 50)
     ) {
       setOv("controlBevel", "subtle")
       delOv("bevelDepthPct")
@@ -1512,8 +1497,8 @@ export function harmonizeTheme(
       (currentPhysics().elevation === "hard" ||
         currentPhysics().elevation === "diffused" ||
         currentPhysics().elevation === "stepped" ||
-        ((overrides.elevationStrengthPct as number | undefined) ?? 0) > 120 ||
-        ((overrides.elevationDepthPx as number | undefined) ?? 0) > 4)
+        (overrides.elevationStrengthPct ?? 0) > 120 ||
+        (overrides.elevationDepthPx ?? 0) > 4)
     ) {
       setOv("elevation", "soft")
       delOv("elevationStrengthPct")
@@ -1526,10 +1511,10 @@ export function harmonizeTheme(
     }
     // Step 7: Specular -> off (only if Law 1 stays satisfied without specular)
     if (!done() && currentWeight().specular > 0) {
-      const trialOverrides = {
+      const trialOverrides: ThemeExpertOverrides = {
         ...overrides,
         specularRim: "off",
-      } as ThemeExpertOverrides
+      }
       delete trialOverrides.specularIntensityPct
       const trialPhysics = resolveEffectivePhysics(axes, trialOverrides)
       const { canvasRgb, cardRgb } = resolveDerivedSurfaces(
@@ -1565,7 +1550,7 @@ export function harmonizeTheme(
       !done() &&
       (currentWeight().border > 1.0 ||
         parseLength(currentPhysics().borderWidth, "px", 0) > 1 ||
-        ((overrides.borderOpacityPct as number | undefined) ?? 0) > 40)
+        (overrides.borderOpacityPct ?? 0) > 40)
     ) {
       setOv("borderWidth", "1px")
       setOv("borderStyle", "solid")
@@ -1578,7 +1563,7 @@ export function harmonizeTheme(
   return {
     ...themeState,
     styles: { light: lightStyles, dark: darkStyles },
-    overrides: pruneExpertOverrides(overrides as ThemeExpertOverrides),
+    overrides: pruneExpertOverrides(overrides),
     familyOverrides: pruneFamilyOverrides(families as ThemeFamilyOverrides),
   }
 }

@@ -350,4 +350,205 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
     expect(contrastIdx).toBe(orderRefs.length - 1)
     expect(componentsIdx).toBeLessThan(contrastIdx)
   })
+
+  it("classifies overlays.blur, buttons.padX, and data.cellPadY as dimension tokens in tokens.json", () => {
+    const state = withState({
+      familyOverrides: {
+        overlays: { blur: "16px" },
+        buttons: { padX: "12px" },
+        data: { cellPadY: "6px" },
+      },
+    })
+    const { tokens } = generateDtcgExport(state)
+    const comp = tokens.component as Record<
+      string,
+      Record<string, { $type: string; $value: unknown }>
+    >
+    expect(comp.overlays?.blur).toEqual({
+      $type: "dimension",
+      $value: { value: 16, unit: "px" },
+    })
+    expect(comp.buttons?.padX).toEqual({
+      $type: "dimension",
+      $value: { value: 12, unit: "px" },
+    })
+    expect(comp.data?.cellPadY).toEqual({
+      $type: "dimension",
+      $value: { value: 6, unit: "px" },
+    })
+  })
+
+  it("preserves dark-mode orthogonality when resolving (colorMode=dark, contrast=high), (colorMode=dark, neutralTint=warm), and (colorMode=dark, finish=glazed)", () => {
+    const deepMerge = (
+      target: Record<string, unknown>,
+      source: Record<string, unknown>
+    ): Record<string, unknown> => {
+      const out: Record<string, unknown> = { ...target }
+      for (const [key, val] of Object.entries(source)) {
+        if (
+          val &&
+          typeof val === "object" &&
+          !Array.isArray(val) &&
+          !("$value" in val) &&
+          out[key] &&
+          typeof out[key] === "object" &&
+          !Array.isArray(out[key]) &&
+          !("$value" in (out[key] as Record<string, unknown>))
+        ) {
+          out[key] = deepMerge(
+            out[key] as Record<string, unknown>,
+            val as Record<string, unknown>
+          )
+        } else {
+          out[key] = val
+        }
+      }
+      return out
+    }
+
+    const getByPath = (
+      tree: Record<string, unknown>,
+      dotPath: string
+    ): unknown => {
+      let cur: unknown = tree
+      for (const part of dotPath.split(".")) {
+        if (!cur || typeof cur !== "object") return undefined
+        cur = (cur as Record<string, unknown>)[part]
+      }
+      return cur
+    }
+
+    const resolveAliasValue = (
+      tree: Record<string, unknown>,
+      dotPath: string,
+      depth = 0
+    ): unknown => {
+      if (depth > 8) throw new Error(`Alias cycle at ${dotPath}`)
+      const node = getByPath(tree, dotPath) as
+        { $value?: unknown; $root?: { $value?: unknown } } | undefined
+      const val = node && "$value" in node ? node.$value : node?.$root?.$value
+      if (typeof val === "string" && /^\{[^}]+\}$/.test(val)) {
+        return resolveAliasValue(tree, val.slice(1, -1), depth + 1)
+      }
+      return val
+    }
+
+    const resolveWithInputs = (
+      resolver: ReturnType<typeof generateDtcgExport>["resolver"],
+      inputs: Partial<Record<keyof typeof resolver.modifiers, string>>
+    ): Record<string, unknown> => {
+      let merged: Record<string, unknown> = {}
+      for (const entry of resolver.resolutionOrder) {
+        if (entry.$ref.startsWith("#/sets/")) {
+          const setName = entry.$ref.slice(
+            "#/sets/".length
+          ) as keyof typeof resolver.sets
+          const set = resolver.sets[setName]
+          if (set) {
+            for (const src of set.sources) {
+              merged = deepMerge(merged, src)
+            }
+          }
+        } else if (entry.$ref.startsWith("#/modifiers/")) {
+          const modName = entry.$ref.slice(
+            "#/modifiers/".length
+          ) as keyof typeof resolver.modifiers
+          const mod = resolver.modifiers[modName]
+          const ctxName = inputs[modName] ?? mod.default
+          const sources = mod.contexts[ctxName] ?? []
+          for (const src of sources) {
+            merged = deepMerge(merged, src)
+          }
+        }
+      }
+      return merged
+    }
+
+    const { resolver, resolverJson } = generateDtcgExport(defaultThemeState)
+    expect(resolverJson).not.toContain("color-mix(")
+
+    // 1. (colorMode=dark, contrast=high) MUST preserve bright dark-mode foreground/mutedForeground
+    //    and dark background instead of overwriting them with light-mode dark ink!
+    const darkHigh = resolveWithInputs(resolver, {
+      colorMode: "dark",
+      contrast: "high",
+    })
+    const lightHigh = resolveWithInputs(resolver, {
+      colorMode: "light",
+      contrast: "high",
+    })
+    const darkHighBg = resolveAliasValue(darkHigh, "color.background") as {
+      components: [number, number, number | "none"]
+      hex: string
+    }
+    const darkHighFg = resolveAliasValue(darkHigh, "color.foreground") as {
+      components: [number, number, number | "none"]
+      hex: string
+    }
+    const darkHighMutedFg = resolveAliasValue(
+      darkHigh,
+      "color.muted.foreground"
+    ) as {
+      components: [number, number, number | "none"]
+      hex: string
+    }
+    const lightHighFg = resolveAliasValue(lightHigh, "color.foreground") as {
+      components: [number, number, number | "none"]
+      hex: string
+    }
+    expect(darkHighBg.components[0]).toBeLessThan(0.25)
+    expect(darkHighFg.components[0]).toBeGreaterThan(0.85)
+    expect(darkHighMutedFg.components[0]).toBeGreaterThan(0.6)
+    expect(lightHighFg.components[0]).toBeLessThan(0.25)
+    expect(darkHighFg.hex).not.toBe(lightHighFg.hex)
+
+    // 2. (colorMode=dark, neutralTint=warm) MUST preserve dark background/card/muted/border
+    //    instead of overwriting them with light-mode warm neutrals!
+    const darkWarm = resolveWithInputs(resolver, {
+      colorMode: "dark",
+      neutralTint: "warm",
+    })
+    const lightWarm = resolveWithInputs(resolver, {
+      colorMode: "light",
+      neutralTint: "warm",
+    })
+    const darkWarmBg = resolveAliasValue(darkWarm, "color.background") as {
+      components: [number, number, number | "none"]
+      hex: string
+    }
+    const darkWarmCard = resolveAliasValue(darkWarm, "color.card.$root") as {
+      components: [number, number, number | "none"]
+      hex: string
+    }
+    const darkWarmMuted = resolveAliasValue(darkWarm, "color.muted.$root") as {
+      components: [number, number, number | "none"]
+      hex: string
+    }
+    const lightWarmBg = resolveAliasValue(lightWarm, "color.background") as {
+      components: [number, number, number | "none"]
+      hex: string
+    }
+    expect(darkWarmBg.components[0]).toBeLessThan(0.25)
+    expect(darkWarmCard.components[0]).toBeLessThan(0.3)
+    expect(darkWarmMuted.components[0]).toBeLessThan(0.35)
+    expect(lightWarmBg.components[0]).toBeGreaterThan(0.9)
+    expect(darkWarmBg.hex).not.toBe(lightWarmBg.hex)
+
+    // 3. (colorMode=dark, finish=glazed) MUST preserve dark-mode glazed shadows
+    //    rather than overwriting them with light-mode shadows!
+    const darkGlazed = resolveWithInputs(resolver, {
+      colorMode: "dark",
+      finish: "glazed",
+    })
+    const lightGlazed = resolveWithInputs(resolver, {
+      colorMode: "light",
+      finish: "glazed",
+    })
+    expect(resolveAliasValue(darkGlazed, "shadow.surface")).not.toEqual(
+      resolveAliasValue(lightGlazed, "shadow.surface")
+    )
+    expect(resolveAliasValue(darkGlazed, "shadow.insetSpecular")).not.toEqual(
+      resolveAliasValue(lightGlazed, "shadow.insetSpecular")
+    )
+  })
 })

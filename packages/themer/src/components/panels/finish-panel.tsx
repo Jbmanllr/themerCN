@@ -2,7 +2,7 @@
 
 // Panel 3 — Finish & Depth:
 // - Level 1 (always visible): Finish (7 coupled CMF profiles), Field Fill
-//   (4 form-only fills), plus inline family chips (Overlays, Buttons, Cards).
+//   (4 form-only fills), plus inline family chips (Overlays, Buttons, Cards, Feedback).
 // - Level 2 (collapsible): Surface Physics Precision (Material + Glass Blur,
 //   Elevation + Strength/Depth, Dark Elevation, Surface Contour + Strength,
 //   Control Bevel + Depth, Specular Rim + Intensity, Light Angle + Azimuth,
@@ -108,6 +108,7 @@ const FINISH_FAMILIES: readonly ComponentFamilyId[] = [
   "overlays",
   "buttons",
   "cards",
+  "feedback",
 ]
 
 const GLASS_BLUR_PRESETS = [0, 8, 12, 20, 32] as const

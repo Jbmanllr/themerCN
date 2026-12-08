@@ -464,6 +464,18 @@ describe("Themer layout", () => {
       expect(openPopups()).toHaveLength(1)
       expect(openPopups()[0]).toContain("Container Framing")
 
+      // FamilyOverrideFooter inside PanelPopover opens all 10 families in-place with zero nested popovers.
+      await click(query('[data-testid="themer-family-browse-trigger"]'))
+      expect(openPopups()).toHaveLength(1)
+      expect(openPopups()[0]).toContain("Component Families")
+      expect(openPopups()[0]).toContain("Alerts & Loading")
+      await click(query('[data-testid="themer-family-browse-feedback"]'))
+      expect(openPopups()).toHaveLength(1)
+      expect(openPopups()[0]).toContain("Alerts & Loading")
+      await click(query('[data-testid="themer-family-drawer-back"]'))
+      expect(openPopups()).toHaveLength(1)
+      expect(openPopups()[0]).toContain("Container Framing")
+
       // Imperative requestFamilyFocus opens the matching PanelPopover directly on FamilyOverrideView.
       await act(async () => {
         useThemerUIStore.getState().requestFamilyFocus("overlays")
@@ -638,6 +650,13 @@ describe("Themer layout", () => {
         await click(query('[data-testid="themer-family-chip-buttons"]'))
         expect(openPopups()).toHaveLength(1)
         expect(openPopups()[0]).toContain("Buttons & Toggles")
+        expect(usePreferencesStore.getState().sidebarCollapsed).toBe(true)
+
+        // Returns to panel and opens 10-family browser via FamilyOverrideFooter in-place.
+        await click(query('[data-testid="themer-family-drawer-back"]'))
+        await click(query('[data-testid="themer-family-browse-trigger"]'))
+        expect(openPopups()).toHaveLength(1)
+        expect(openPopups()[0]).toContain("Component Families")
         expect(usePreferencesStore.getState().sidebarCollapsed).toBe(true)
       }
     )

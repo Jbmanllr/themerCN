@@ -918,7 +918,10 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
     dark: { ...decoded.styles.dark },
   }
   const overrides: Record<string, unknown> = { ...decoded.overrides }
-  const familyOverrides: Record<string, Record<string, unknown>> = {}
+  const familyOverrides: Record<
+    string,
+    Record<string, unknown>
+  > = Object.create(null) as Record<string, Record<string, unknown>>
   for (const [family, values] of Object.entries(decoded.familyOverrides)) {
     if (values) familyOverrides[family] = { ...values }
   }
@@ -1054,8 +1057,31 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
       return { ok: false, reason: "Invalid cleared family overrides list." }
     }
     for (const item of parsed.fc) {
-      const [fam, prop] = item.split(".")
-      if (fam && prop && familyOverrides[fam]) {
+      const parts = item.split(".")
+      if (parts.length !== 2) {
+        return {
+          ok: false,
+          reason: `Invalid cleared family override "${item}" in delta.`,
+        }
+      }
+      const [fam, prop] = parts as [string, string]
+      if (!FAMILY_ID_SET.has(fam) || UNSAFE_KEYS.has(prop)) {
+        return {
+          ok: false,
+          reason: `Invalid cleared family override "${item}" in delta.`,
+        }
+      }
+      const schema = FAMILY_OVERRIDE_SCHEMA[fam as ComponentFamilyId] as Record<
+        string,
+        FamilyOverrideDescriptor | undefined
+      >
+      if (!Object.hasOwn(schema, prop)) {
+        return {
+          ok: false,
+          reason: `Unknown cleared family override "${fam}.${prop}" in delta.`,
+        }
+      }
+      if (Object.hasOwn(familyOverrides, fam)) {
         delete familyOverrides[fam]![prop]
       }
     }

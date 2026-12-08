@@ -456,4 +456,19 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     const badJson = parseImportInput("{ not valid json")
     expect(badJson.warnings.length).toBeGreaterThan(0)
   })
+
+  it("keeps --overlay-blur, --button-pad-x, and --data-cell-pad-y unclassified as colors on CSS import", () => {
+    const parsed = parseThemeCss(`
+      :root {
+        --card-bg: 0 100% 50%;
+        --overlay-blur: 0 100% 50%;
+        --button-pad-x: 0 100% 50%;
+        --data-cell-pad-y: 0 100% 50%;
+      }
+    `)
+    expect(parsed.familyOverrides.cards?.bg).toBe("hsl(0 100% 50%)")
+    expect(parsed.familyOverrides.overlays?.blur).toBe("0 100% 50%")
+    expect(parsed.familyOverrides.buttons?.padX).toBe("0 100% 50%")
+    expect(parsed.familyOverrides.data?.cellPadY).toBe("0 100% 50%")
+  })
 })

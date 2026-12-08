@@ -250,15 +250,26 @@ export type FamilyOverrideValue<
   K extends FamilyOverrideKey<F>,
 > = FamilyOverrideMap[F][K]
 
+/** Semantic value type for a CSS-variable Family Override descriptor. */
+export type FamilyOverrideValueType =
+  "color" | "dimension" | "shadow" | "fontWeight"
+
 /** Schema descriptor mapping one Family Override key to a CSS variable or attribute. */
 export type FamilyOverrideDescriptor =
   | {
+      /** Descriptor variant targeting a scoped CSS custom property. */
       readonly kind: "var"
+      /** Scoped CSS custom property name (e.g. `"--card-radius"`). */
       readonly cssVar: string
+      /** Whether the value can vary between light and dark Color modes. */
       readonly modeScoped: boolean
+      /** Canonical value type shared by CSS/Registry/DTCG generators and CSS import. */
+      readonly valueType: FamilyOverrideValueType
     }
   | {
+      /** Descriptor variant targeting a scoped `data-ui-*` attribute. */
       readonly kind: "attr"
+      /** Scoped `data-ui-*` attribute name written onto `<html>`. */
       readonly attr:
         | "data-ui-card-framing"
         | "data-ui-button-bevel"
@@ -267,7 +278,8 @@ export type FamilyOverrideDescriptor =
 
 /**
  * Canonical schema mapping every Component Family override key to its scoped
- * CSS custom property (with mode-scoping metadata) or `data-ui-*` attribute.
+ * CSS custom property (with mode-scoping and value-type metadata) or `data-ui-*`
+ * attribute.
  */
 export const FAMILY_OVERRIDE_SCHEMA: {
   readonly [F in ComponentFamilyId]: Readonly<
@@ -275,153 +287,342 @@ export const FAMILY_OVERRIDE_SCHEMA: {
   >
 } = {
   cards: {
-    bg: { kind: "var", cssVar: "--card-bg", modeScoped: true },
-    fg: { kind: "var", cssVar: "--card-fg", modeScoped: true },
-    radius: { kind: "var", cssVar: "--card-radius", modeScoped: false },
+    bg: {
+      kind: "var",
+      cssVar: "--card-bg",
+      modeScoped: true,
+      valueType: "color",
+    },
+    fg: {
+      kind: "var",
+      cssVar: "--card-fg",
+      modeScoped: true,
+      valueType: "color",
+    },
+    radius: {
+      kind: "var",
+      cssVar: "--card-radius",
+      modeScoped: false,
+      valueType: "dimension",
+    },
     innerRadius: {
       kind: "var",
       cssVar: "--card-inner-radius",
       modeScoped: false,
+      valueType: "dimension",
     },
     borderColor: {
       kind: "var",
       cssVar: "--card-border-color",
       modeScoped: true,
+      valueType: "color",
     },
     borderWidth: {
       kind: "var",
       cssVar: "--card-border-width",
       modeScoped: false,
+      valueType: "dimension",
     },
-    shadow: { kind: "var", cssVar: "--card-shadow", modeScoped: true },
-    pad: { kind: "var", cssVar: "--card-pad", modeScoped: false },
+    shadow: {
+      kind: "var",
+      cssVar: "--card-shadow",
+      modeScoped: true,
+      valueType: "shadow",
+    },
+    pad: {
+      kind: "var",
+      cssVar: "--card-pad",
+      modeScoped: false,
+      valueType: "dimension",
+    },
     framing: { kind: "attr", attr: "data-ui-card-framing" },
   },
   buttons: {
-    radius: { kind: "var", cssVar: "--button-radius", modeScoped: false },
+    radius: {
+      kind: "var",
+      cssVar: "--button-radius",
+      modeScoped: false,
+      valueType: "dimension",
+    },
     borderWidth: {
       kind: "var",
       cssVar: "--button-border-width",
       modeScoped: false,
+      valueType: "dimension",
     },
-    shadow: { kind: "var", cssVar: "--button-shadow", modeScoped: true },
+    shadow: {
+      kind: "var",
+      cssVar: "--button-shadow",
+      modeScoped: true,
+      valueType: "shadow",
+    },
     fontWeight: {
       kind: "var",
       cssVar: "--button-font-weight",
       modeScoped: false,
+      valueType: "fontWeight",
     },
-    height: { kind: "var", cssVar: "--button-height", modeScoped: false },
-    padX: { kind: "var", cssVar: "--button-pad-x", modeScoped: false },
+    height: {
+      kind: "var",
+      cssVar: "--button-height",
+      modeScoped: false,
+      valueType: "dimension",
+    },
+    padX: {
+      kind: "var",
+      cssVar: "--button-pad-x",
+      modeScoped: false,
+      valueType: "dimension",
+    },
     bevel: { kind: "attr", attr: "data-ui-button-bevel" },
   },
   fields: {
-    bg: { kind: "var", cssVar: "--field-bg", modeScoped: true },
+    bg: {
+      kind: "var",
+      cssVar: "--field-bg",
+      modeScoped: true,
+      valueType: "color",
+    },
     borderColor: {
       kind: "var",
       cssVar: "--field-border-color",
       modeScoped: true,
+      valueType: "color",
     },
     borderWidth: {
       kind: "var",
       cssVar: "--field-border-width",
       modeScoped: false,
+      valueType: "dimension",
     },
-    radius: { kind: "var", cssVar: "--field-radius", modeScoped: false },
-    shadow: { kind: "var", cssVar: "--field-shadow", modeScoped: true },
-    height: { kind: "var", cssVar: "--field-height", modeScoped: false },
-    ringColor: { kind: "var", cssVar: "--field-ring-color", modeScoped: true },
+    radius: {
+      kind: "var",
+      cssVar: "--field-radius",
+      modeScoped: false,
+      valueType: "dimension",
+    },
+    shadow: {
+      kind: "var",
+      cssVar: "--field-shadow",
+      modeScoped: true,
+      valueType: "shadow",
+    },
+    height: {
+      kind: "var",
+      cssVar: "--field-height",
+      modeScoped: false,
+      valueType: "dimension",
+    },
+    ringColor: {
+      kind: "var",
+      cssVar: "--field-ring-color",
+      modeScoped: true,
+      valueType: "color",
+    },
   },
   overlays: {
-    bg: { kind: "var", cssVar: "--overlay-bg", modeScoped: true },
-    fg: { kind: "var", cssVar: "--overlay-fg", modeScoped: true },
-    radius: { kind: "var", cssVar: "--overlay-radius", modeScoped: false },
+    bg: {
+      kind: "var",
+      cssVar: "--overlay-bg",
+      modeScoped: true,
+      valueType: "color",
+    },
+    fg: {
+      kind: "var",
+      cssVar: "--overlay-fg",
+      modeScoped: true,
+      valueType: "color",
+    },
+    radius: {
+      kind: "var",
+      cssVar: "--overlay-radius",
+      modeScoped: false,
+      valueType: "dimension",
+    },
     borderColor: {
       kind: "var",
       cssVar: "--overlay-border-color",
       modeScoped: true,
+      valueType: "color",
     },
     borderWidth: {
       kind: "var",
       cssVar: "--overlay-border-width",
       modeScoped: false,
+      valueType: "dimension",
     },
-    shadow: { kind: "var", cssVar: "--overlay-shadow", modeScoped: true },
-    blur: { kind: "var", cssVar: "--overlay-blur", modeScoped: false },
+    shadow: {
+      kind: "var",
+      cssVar: "--overlay-shadow",
+      modeScoped: true,
+      valueType: "shadow",
+    },
+    blur: {
+      kind: "var",
+      cssVar: "--overlay-blur",
+      modeScoped: false,
+      valueType: "dimension",
+    },
     material: { kind: "attr", attr: "data-ui-overlay-material" },
   },
   navigation: {
-    radius: { kind: "var", cssVar: "--nav-radius", modeScoped: false },
+    radius: {
+      kind: "var",
+      cssVar: "--nav-radius",
+      modeScoped: false,
+      valueType: "dimension",
+    },
     indicatorBg: {
       kind: "var",
       cssVar: "--nav-indicator-bg",
       modeScoped: true,
+      valueType: "color",
     },
     indicatorFg: {
       kind: "var",
       cssVar: "--nav-indicator-fg",
       modeScoped: true,
+      valueType: "color",
     },
-    trackBg: { kind: "var", cssVar: "--nav-track-bg", modeScoped: true },
-    shadow: { kind: "var", cssVar: "--nav-shadow", modeScoped: true },
+    trackBg: {
+      kind: "var",
+      cssVar: "--nav-track-bg",
+      modeScoped: true,
+      valueType: "color",
+    },
+    shadow: {
+      kind: "var",
+      cssVar: "--nav-shadow",
+      modeScoped: true,
+      valueType: "shadow",
+    },
   },
   shell: {
-    bg: { kind: "var", cssVar: "--shell-bg", modeScoped: true },
-    fg: { kind: "var", cssVar: "--shell-fg", modeScoped: true },
+    bg: {
+      kind: "var",
+      cssVar: "--shell-bg",
+      modeScoped: true,
+      valueType: "color",
+    },
+    fg: {
+      kind: "var",
+      cssVar: "--shell-fg",
+      modeScoped: true,
+      valueType: "color",
+    },
     borderColor: {
       kind: "var",
       cssVar: "--shell-border-color",
       modeScoped: true,
+      valueType: "color",
     },
     dividerWidth: {
       kind: "var",
       cssVar: "--shell-divider-width",
       modeScoped: false,
+      valueType: "dimension",
     },
-    radius: { kind: "var", cssVar: "--shell-radius", modeScoped: false },
+    radius: {
+      kind: "var",
+      cssVar: "--shell-radius",
+      modeScoped: false,
+      valueType: "dimension",
+    },
   },
   data: {
-    radius: { kind: "var", cssVar: "--data-radius", modeScoped: false },
+    radius: {
+      kind: "var",
+      cssVar: "--data-radius",
+      modeScoped: false,
+      valueType: "dimension",
+    },
     borderColor: {
       kind: "var",
       cssVar: "--data-border-color",
       modeScoped: true,
+      valueType: "color",
     },
-    headerBg: { kind: "var", cssVar: "--data-header-bg", modeScoped: true },
+    headerBg: {
+      kind: "var",
+      cssVar: "--data-header-bg",
+      modeScoped: true,
+      valueType: "color",
+    },
     rowHoverBg: {
       kind: "var",
       cssVar: "--data-row-hover-bg",
       modeScoped: true,
+      valueType: "color",
     },
-    cellPadY: { kind: "var", cssVar: "--data-cell-pad-y", modeScoped: false },
-    codeBg: { kind: "var", cssVar: "--data-code-bg", modeScoped: true },
+    cellPadY: {
+      kind: "var",
+      cssVar: "--data-cell-pad-y",
+      modeScoped: false,
+      valueType: "dimension",
+    },
+    codeBg: {
+      kind: "var",
+      cssVar: "--data-code-bg",
+      modeScoped: true,
+      valueType: "color",
+    },
   },
   badges: {
-    radius: { kind: "var", cssVar: "--badge-radius", modeScoped: false },
+    radius: {
+      kind: "var",
+      cssVar: "--badge-radius",
+      modeScoped: false,
+      valueType: "dimension",
+    },
     borderWidth: {
       kind: "var",
       cssVar: "--badge-border-width",
       modeScoped: false,
+      valueType: "dimension",
     },
     fontWeight: {
       kind: "var",
       cssVar: "--badge-font-weight",
       modeScoped: false,
+      valueType: "fontWeight",
     },
-    shadow: { kind: "var", cssVar: "--badge-shadow", modeScoped: true },
+    shadow: {
+      kind: "var",
+      cssVar: "--badge-shadow",
+      modeScoped: true,
+      valueType: "shadow",
+    },
   },
   feedback: {
-    radius: { kind: "var", cssVar: "--feedback-radius", modeScoped: false },
-    bg: { kind: "var", cssVar: "--feedback-bg", modeScoped: true },
+    radius: {
+      kind: "var",
+      cssVar: "--feedback-radius",
+      modeScoped: false,
+      valueType: "dimension",
+    },
+    bg: {
+      kind: "var",
+      cssVar: "--feedback-bg",
+      modeScoped: true,
+      valueType: "color",
+    },
     borderWidth: {
       kind: "var",
       cssVar: "--feedback-border-width",
       modeScoped: false,
+      valueType: "dimension",
     },
-    trackBg: { kind: "var", cssVar: "--feedback-track-bg", modeScoped: true },
+    trackBg: {
+      kind: "var",
+      cssVar: "--feedback-track-bg",
+      modeScoped: true,
+      valueType: "color",
+    },
     trackRadius: {
       kind: "var",
       cssVar: "--feedback-track-radius",
       modeScoped: false,
+      valueType: "dimension",
     },
   },
   conversation: {
@@ -429,26 +630,31 @@ export const FAMILY_OVERRIDE_SCHEMA: {
       kind: "var",
       cssVar: "--conversation-bubble-radius",
       modeScoped: false,
+      valueType: "dimension",
     },
     attachmentRadius: {
       kind: "var",
       cssVar: "--conversation-attachment-radius",
       modeScoped: false,
+      valueType: "dimension",
     },
     traceBg: {
       kind: "var",
       cssVar: "--conversation-trace-bg",
       modeScoped: true,
+      valueType: "color",
     },
     borderColor: {
       kind: "var",
       cssVar: "--conversation-border-color",
       modeScoped: true,
+      valueType: "color",
     },
     shadow: {
       kind: "var",
       cssVar: "--conversation-shadow",
       modeScoped: true,
+      valueType: "shadow",
     },
   },
 } as const

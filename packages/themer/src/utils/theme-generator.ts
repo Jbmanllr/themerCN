@@ -362,12 +362,7 @@ const FAMILY_COLOR_VAR_SET = (() => {
     for (const descriptor of Object.values(familySchema) as readonly (
       FamilyOverrideDescriptor | undefined
     )[]) {
-      if (!descriptor || descriptor.kind !== "var") continue
-      if (
-        !/(?:shadow|radius|width|height|pad|weight|spacing|gap)$/i.test(
-          descriptor.cssVar
-        )
-      ) {
+      if (descriptor?.kind === "var" && descriptor.valueType === "color") {
         vars.add(descriptor.cssVar)
       }
     }

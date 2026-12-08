@@ -21,6 +21,7 @@ import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
 import {
   FamilyBrowserView,
+  FamilyOverrideFooter,
   FamilyOverrideView,
 } from "../panels/family-override-drawer"
 import { PANEL_BY_ID, type Panel } from "./panels-config"
@@ -38,14 +39,9 @@ export function usePanelPopovers() {
         if (openPanel !== panel) closeFamilyDrawer()
         setActivePanel(panel)
         setOpenPanel(panel)
-      } else {
-        setOpenPanel((current) => {
-          if (current === panel) {
-            closeFamilyDrawer()
-            return null
-          }
-          return current
-        })
+      } else if (openPanel === panel) {
+        closeFamilyDrawer()
+        setOpenPanel(null)
       }
     },
   })
@@ -88,12 +84,16 @@ export function PanelPopover({
         data-testid={testId}
         side={side}
         align={align}
-        className="w-md max-w-[calc(100vw-1rem)] p-0"
+        className="w-md max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0"
       >
         {/* Native scrolling in a host running Lenis (see useLenisPause). */}
         <ScrollArea
           data-lenis-prevent
-          className="*:data-[slot=scroll-area-viewport]:max-h-[calc(var(--available-height)-0.75rem)]"
+          className={
+            showingFamilySubView
+              ? "*:data-[slot=scroll-area-viewport]:max-h-[calc(var(--available-height)-0.75rem)]"
+              : "*:data-[slot=scroll-area-viewport]:max-h-[calc(var(--available-height)-2.75rem)]"
+          }
         >
           {showingFamilySubView ? (
             activeFamily ? (
@@ -112,6 +112,7 @@ export function PanelPopover({
             </div>
           )}
         </ScrollArea>
+        {!showingFamilySubView ? <FamilyOverrideFooter /> : null}
       </PopoverContent>
     </Popover>
   )

@@ -32,7 +32,11 @@ import type {
   RadiusMode,
 } from "../../types"
 import { CONTAINER_FRAMINGS } from "../../types/design-axes"
-import { resolveEffectivePhysics } from "../../utils/derive-surface"
+import {
+  computeInnerRadiusPx,
+  computeOuterRadiusPx,
+  resolveEffectivePhysics,
+} from "../../utils/derive-surface"
 import { formatCssNumber, parseLength } from "../../utils/length"
 import { singleToggleProps } from "../../utils/single-toggle"
 import { ControlSection } from "../editor/control-section"
@@ -219,18 +223,13 @@ function RadiusPreviewWithConcentricReadout({ radius }: { radius: string }) {
   const overrides = useEditorStore(selectExpertOverrides)
   const physics = resolveEffectivePhysics(axes, overrides)
 
-  const outerPx =
-    overrides.radiusOuterPx ??
-    parseLength(radius || defaultLightStyles.radius, "px", 10)
-  const padPx = parseLength(physics.framePad, "px", 6)
-  const borderPx = parseLength(physics.borderWidth, "px", 1)
-  const innerPx =
-    overrides.radiusInnerPx ??
-    (outerPx <= 0
-      ? 0
-      : physics.radiusMode === "uniform"
-        ? outerPx
-        : Math.max(0, outerPx - padPx - borderPx))
+  const radiusValue = radius || defaultLightStyles.radius
+  const outerPx = computeOuterRadiusPx(radiusValue, overrides)
+  const innerPx = computeInnerRadiusPx({
+    radius: radiusValue,
+    physics,
+    overrides,
+  })
 
   return (
     <div className="flex flex-col gap-2 pt-2">
@@ -282,15 +281,19 @@ export function FramingPanel() {
   const overrides = useEditorStore(selectExpertOverrides)
   const physics = resolveEffectivePhysics(axes, overrides)
 
+  const radiusValue = radiusRaw || defaultLightStyles.radius
   const defaultOuterPx = Math.min(
     64,
-    Math.round(parseLength(radiusRaw || defaultLightStyles.radius, "px", 10))
+    Math.round(computeOuterRadiusPx(radiusValue))
   )
-  const defaultPadPx = parseLength(physics.framePad, "px", 6)
   const defaultBorderPx = parseLength(physics.borderWidth, "px", 1)
-  const defaultInnerPx = Math.max(
-    0,
-    Math.round(defaultOuterPx - defaultPadPx - defaultBorderPx)
+  const defaultInnerPx = Math.round(
+    computeInnerRadiusPx({
+      radius: radiusValue,
+      physics,
+      overrides,
+      ignoreInnerOverride: true,
+    })
   )
   const defaultSegGapPx = Math.max(3, Math.round(defaultBorderPx * 2 + 1))
 

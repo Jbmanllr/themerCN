@@ -58,6 +58,7 @@ export type {
   FamilyOverrideKey,
   FamilyOverrideMap,
   FamilyOverrideValue,
+  FamilyOverrideValueType,
   FeedbackFamilyOverrides,
   FieldsFamilyOverrides,
   ModeScopedValue,

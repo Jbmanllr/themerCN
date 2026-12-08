@@ -300,7 +300,7 @@ function GuardrailsContrastTab({
       case "passing":
         return result.passes
       case "failing":
-        return !result.passes
+        return !result.passes && result.tier === "required"
       case "advisory":
         return (
           (!result.passes && result.tier === "advisory") ||

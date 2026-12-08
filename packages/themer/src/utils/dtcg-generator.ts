@@ -35,7 +35,11 @@ import {
   type FamilyOverrideDescriptor,
 } from "../types/families"
 import { applyColorTransforms } from "./color-transforms"
-import { deriveSurfaceProperties } from "./derive-surface"
+import {
+  computeInnerRadiusPx,
+  computeOuterRadiusPx,
+  deriveSurfaceProperties,
+} from "./derive-surface"
 import { parseLength } from "./length"
 import { toThemeSlug } from "./registry-item-generator"
 import { SHADOW_SCALE_KEYS } from "./shadows"
@@ -652,24 +656,12 @@ function computeConcentricRadiusPx(
 ): Record<(typeof EXTENDED_RADIUS_TOKENS)[number], number> {
   const { axes, overrides, styles } = themeState
   const { physics } = deriveSurfaceProperties(themeState, mode)
-  const basePx =
-    overrides.radiusOuterPx !== undefined
-      ? Math.max(0, overrides.radiusOuterPx)
-      : parseLength(styles[mode].radius, "px", 10)
-  const padPx = parseLength(physics.framePad, "px", 6)
-  const borderPx = parseLength(physics.borderWidth, "px", 1)
-
-  const innerPx =
-    overrides.radiusInnerPx !== undefined
-      ? Math.max(0, overrides.radiusInnerPx)
-      : physics.radiusMode === "uniform"
-        ? basePx
-        : Math.max(
-            Math.min(2, basePx),
-            basePx -
-              (physics.cornerShape === "chamfer" ? 0.586 : 1) *
-                Math.min(padPx + borderPx, 3 * basePx)
-          )
+  const basePx = computeOuterRadiusPx(styles[mode].radius, overrides)
+  const innerPx = computeInnerRadiusPx({
+    radius: styles[mode].radius,
+    physics,
+    overrides,
+  })
   const controlPx =
     axes.controlShape === "pill"
       ? 9999
@@ -897,19 +889,28 @@ function buildComponentTokens(
       if (!descriptor || descriptor.kind !== "var") continue
       const val = derived.properties[descriptor.cssVar]
       if (!val) continue
-      if (/shadow/i.test(propKey)) {
-        familyTokens[propKey] = toDtcgShadowToken(val, varMap)
-      } else if (/weight/i.test(propKey)) {
-        familyTokens[propKey] = {
-          $type: "fontWeight",
-          $value: toDtcgFontWeight(val),
-        }
-      } else if (/(radius|width|height|pad|blur)/i.test(propKey)) {
-        familyTokens[propKey] = toDtcgDimensionToken(val)
-      } else {
-        familyTokens[propKey] = {
-          $type: "color",
-          $value: toDtcgColor(val, varMap),
+      switch (descriptor.valueType) {
+        case "shadow":
+          familyTokens[propKey] = toDtcgShadowToken(val, varMap)
+          break
+        case "fontWeight":
+          familyTokens[propKey] = {
+            $type: "fontWeight",
+            $value: toDtcgFontWeight(val),
+          }
+          break
+        case "dimension":
+          familyTokens[propKey] = toDtcgDimensionToken(val)
+          break
+        case "color":
+          familyTokens[propKey] = {
+            $type: "color",
+            $value: toDtcgColor(val, varMap),
+          }
+          break
+        default: {
+          const _exhaustive: never = descriptor.valueType
+          return _exhaustive
         }
       }
     }
@@ -961,23 +962,158 @@ function buildFigmaMetadata(themeState: ThemeEditorState): {
   }
 }
 
+function buildNeutralTintColorBucket(
+  styles: ThemeModeStyles,
+  varMap: ReadonlyMap<string, string>
+): DtcgTokenTree {
+  return {
+    background: {
+      $type: "color",
+      $value: toDtcgColor(styles.background, varMap),
+    },
+    card: {
+      $type: "color",
+      $value: toDtcgColor(styles.card, varMap),
+    },
+    muted: {
+      $type: "color",
+      $value: toDtcgColor(styles.muted, varMap),
+    },
+    border: {
+      $type: "color",
+      $value: toDtcgColor(styles.border, varMap),
+    },
+  }
+}
+
+function buildContrastColorBucket(
+  styles: ThemeModeStyles,
+  varMap: ReadonlyMap<string, string>
+): DtcgTokenTree {
+  return {
+    foreground: {
+      $type: "color",
+      $value: toDtcgColor(styles.foreground, varMap),
+    },
+    mutedForeground: {
+      $type: "color",
+      $value: toDtcgColor(styles["muted-foreground"], varMap),
+    },
+    border: {
+      $type: "color",
+      $value: toDtcgColor(styles.border, varMap),
+    },
+  }
+}
+
+function buildFinishShadowBucket(
+  themeState: ThemeEditorState,
+  mode: ThemeMode
+): DtcgTokenTree {
+  const derived = deriveSurfaceProperties(themeState, mode)
+  const varMap = buildVarMap(themeState, mode)
+  return {
+    surface: toDtcgShadowToken(
+      derived.properties["--shadow-surface"] ?? "0 0 #0000",
+      varMap
+    ),
+    insetSpecular: toDtcgShadowToken(
+      derived.properties["--inset-shadow-specular"] ?? "0 0 #0000",
+      varMap
+    ),
+  }
+}
+
+function buildResolverModeBucket(
+  themeState: ThemeEditorState,
+  mode: ThemeMode
+): DtcgTokenTree {
+  const styles = themeState.styles[mode]
+  const varMap = buildVarMap(themeState, mode)
+  return {
+    color: {
+      ...buildNeutralTintColorBucket(styles, varMap),
+      ...buildContrastColorBucket(styles, varMap),
+    },
+    shadow: buildFinishShadowBucket(themeState, mode),
+  }
+}
+
+function withModeBucketAliases(
+  semantic: Record<string, unknown>,
+  mode: ThemeMode
+): Record<string, unknown> {
+  const color = semantic.color as Record<string, Record<string, unknown>>
+  const shadow = semantic.shadow as Record<string, unknown>
+  return {
+    ...semantic,
+    color: {
+      ...color,
+      background: {
+        $type: "color",
+        $value: `{mode.${mode}.color.background}`,
+      },
+      foreground: {
+        $type: "color",
+        $value: `{mode.${mode}.color.foreground}`,
+      },
+      card: {
+        ...color.card,
+        $root: {
+          $type: "color",
+          $value: `{mode.${mode}.color.card}`,
+        },
+      },
+      muted: {
+        ...color.muted,
+        $root: {
+          $type: "color",
+          $value: `{mode.${mode}.color.muted}`,
+        },
+        foreground: {
+          $type: "color",
+          $value: `{mode.${mode}.color.mutedForeground}`,
+        },
+      },
+      border: {
+        $type: "color",
+        $value: `{mode.${mode}.color.border}`,
+      },
+    },
+    shadow: {
+      ...shadow,
+      surface: {
+        $type: "shadow",
+        $value: `{mode.${mode}.shadow.surface}`,
+      },
+      insetSpecular: {
+        $type: "shadow",
+        $value: `{mode.${mode}.shadow.insetSpecular}`,
+      },
+    },
+  }
+}
+
 function buildModifiers(
   themeState: ThemeEditorState,
   extraColorKeys: readonly string[]
 ): DtcgResolverDocument["modifiers"] {
-  // 1. colorMode: light base in sets.semantic, dark overrides in dark context
+  // 1. colorMode: light aliases in sets.semantic, dark aliases + dark-only roles in dark context
   const darkVarMap = buildVarMap(themeState, "dark")
-  const darkDelta: DtcgTokenTree = {
-    color: buildSemanticColorGroup(
-      themeState.styles.dark,
-      darkVarMap,
-      extraColorKeys
-    ),
-    surface: buildSurfaceGroup(darkVarMap),
-    shadow: buildShadowGroup(themeState, "dark", darkVarMap),
-  }
+  const darkDelta: DtcgTokenTree = withModeBucketAliases(
+    {
+      color: buildSemanticColorGroup(
+        themeState.styles.dark,
+        darkVarMap,
+        extraColorKeys
+      ),
+      surface: buildSurfaceGroup(darkVarMap),
+      shadow: buildShadowGroup(themeState, "dark", darkVarMap),
+    },
+    "dark"
+  )
 
-  // 2. neutralTint: orthogonal contexts for all 6 NeutralTint values
+  // 2. neutralTint: orthogonal contexts updating both light & dark mode buckets
   const neutralTintContexts: Record<string, readonly DtcgTokenTree[]> = {}
   for (const tint of NEUTRAL_TINTS) {
     if (tint === themeState.axes.neutralTint) {
@@ -999,36 +1135,23 @@ function buildModifiers(
       styles: transformed,
       axes: { ...themeState.axes, neutralTint: tint },
     }
-    const altMap = buildVarMap(altState, "light")
+    const lightMap = buildVarMap(altState, "light")
+    const darkMap = buildVarMap(altState, "dark")
     neutralTintContexts[tint] = [
       {
-        color: {
-          background: {
-            $type: "color",
-            $value: toDtcgColor(transformed.light.background, altMap),
+        mode: {
+          light: {
+            color: buildNeutralTintColorBucket(transformed.light, lightMap),
           },
-          card: {
-            $root: {
-              $type: "color",
-              $value: toDtcgColor(transformed.light.card, altMap),
-            },
-          },
-          muted: {
-            $root: {
-              $type: "color",
-              $value: toDtcgColor(transformed.light.muted, altMap),
-            },
-          },
-          border: {
-            $type: "color",
-            $value: toDtcgColor(transformed.light.border, altMap),
+          dark: {
+            color: buildNeutralTintColorBucket(transformed.dark, darkMap),
           },
         },
       },
     ]
   }
 
-  // 3. finish: orthogonal contexts for all 7 Finish profiles
+  // 3. finish: orthogonal contexts updating mode-independent dimensions + light & dark shadow buckets
   const finishContexts: Record<string, readonly DtcgTokenTree[]> = {}
   for (const finish of FINISHES) {
     if (finish === themeState.axes.finish) {
@@ -1041,7 +1164,6 @@ function buildModifiers(
       overrides: {},
     }
     const derived = deriveSurfaceProperties(altState, "light")
-    const altMap = buildVarMap(altState, "light")
     finishContexts[finish] = [
       {
         dimension: {
@@ -1058,15 +1180,13 @@ function buildModifiers(
             derived.properties["--material-blur"] ?? "0px"
           ),
         },
-        shadow: {
-          surface: toDtcgShadowToken(
-            derived.properties["--shadow-surface"] ?? "0 0 #0000",
-            altMap
-          ),
-          insetSpecular: toDtcgShadowToken(
-            derived.properties["--inset-shadow-specular"] ?? "0 0 #0000",
-            altMap
-          ),
+        mode: {
+          light: {
+            shadow: buildFinishShadowBucket(altState, "light"),
+          },
+          dark: {
+            shadow: buildFinishShadowBucket(altState, "dark"),
+          },
         },
       },
     ]
@@ -1095,7 +1215,7 @@ function buildModifiers(
     ]
   }
 
-  // 5. contrast: orthogonal contexts for soft | standard | high (STRICTLY LAST in resolutionOrder)
+  // 5. contrast: orthogonal contexts updating light & dark color buckets + focus dimensions (STRICTLY LAST)
   const contrastContexts: Record<string, readonly DtcgTokenTree[]> = {}
   for (const contrastLevel of CONTRAST_LEVELS) {
     if (contrastLevel === themeState.axes.contrastLevel) {
@@ -1118,26 +1238,16 @@ function buildModifiers(
       axes: { ...themeState.axes, contrastLevel },
     }
     const derived = deriveSurfaceProperties(altState, "light")
-    const altMap = buildVarMap(altState, "light")
+    const lightMap = buildVarMap(altState, "light")
+    const darkMap = buildVarMap(altState, "dark")
     contrastContexts[contrastLevel] = [
       {
-        color: {
-          foreground: {
-            $type: "color",
-            $value: toDtcgColor(transformed.light.foreground, altMap),
+        mode: {
+          light: {
+            color: buildContrastColorBucket(transformed.light, lightMap),
           },
-          muted: {
-            foreground: {
-              $type: "color",
-              $value: toDtcgColor(
-                transformed.light["muted-foreground"],
-                altMap
-              ),
-            },
-          },
-          border: {
-            $type: "color",
-            $value: toDtcgColor(transformed.light.border, altMap),
+          dark: {
+            color: buildContrastColorBucket(transformed.dark, darkMap),
           },
         },
         dimension: {
@@ -1224,9 +1334,17 @@ export function generateDtcgExport(
     ...(componentsActive ? { component: componentsActive } : {}),
   }
 
-  // Resolver sets start from light base so colorMode modifier cleanly overlays dark.
+  // Resolver sets hold light & dark mode buckets and alias semantic tokens to light by default;
+  // colorMode=dark re-aliases to the dark bucket while neutralTint/finish/contrast update both buckets.
   const foundationBase = buildFoundationTokens(themeState, "light")
   const semanticBase = buildSemanticTokens(themeState, "light", activeExtras)
+  const semanticResolverBase: DtcgTokenTree = {
+    mode: {
+      light: buildResolverModeBucket(themeState, "light"),
+      dark: buildResolverModeBucket(themeState, "dark"),
+    },
+    ...withModeBucketAliases(semanticBase, "light"),
+  }
   const componentsBase = buildComponentTokens(themeState, "light")
 
   const sets: DtcgResolverDocument["sets"] = {
@@ -1237,8 +1355,8 @@ export function generateDtcgExport(
     },
     semantic: {
       description:
-        "32 shadcn semantic color roles, extended surfaces, concentric radii, and composite shadows, borders, and transitions",
-      sources: [semanticBase],
+        "32 shadcn semantic color roles, extended surfaces, concentric radii, mode buckets, and composite shadows, borders, and transitions",
+      sources: [semanticResolverBase],
     },
     ...(componentsBase
       ? {

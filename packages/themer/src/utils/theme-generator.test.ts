@@ -495,4 +495,20 @@ describe("generateLayoutCode", () => {
     expect(customCode).not.toContain("data-depth")
     expect(customCode).not.toContain("data-grid")
   })
+
+  it("classifies --overlay-blur, --button-pad-x, and --data-cell-pad-y as non-color dimensions (never reformatting them as colors)", () => {
+    const state = withState({
+      familyOverrides: {
+        cards: { bg: "red" },
+        overlays: { blur: "red" },
+        buttons: { padX: "red" },
+        data: { cellPadY: "red" },
+      },
+    })
+    const css = generateThemeCss(state, { colorFormat: "hex" })
+    expect(css).toContain("--card-bg: #ff0000;")
+    expect(css).toContain("--overlay-blur: red;")
+    expect(css).toContain("--button-pad-x: red;")
+    expect(css).toContain("--data-cell-pad-y: red;")
+  })
 })

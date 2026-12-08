@@ -127,11 +127,7 @@ const FAMILY_VAR_METADATA = (() => {
     )[]) {
       if (!descriptor || descriptor.kind !== "var") continue
       all.push(descriptor.cssVar)
-      if (
-        !/(?:shadow|radius|width|height|pad|weight|spacing|gap)$/i.test(
-          descriptor.cssVar
-        )
-      ) {
+      if (descriptor.valueType === "color") {
         colorVars.add(descriptor.cssVar)
       }
     }

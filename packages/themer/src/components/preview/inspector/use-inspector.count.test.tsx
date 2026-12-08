@@ -370,12 +370,14 @@ function Inspected({
 
 const noFocus = () => {}
 
-/** Two elements with different token classes, inside `parent`. */
+/** Two elements with different token classes and vendored `data-slot`s, inside `parent`. */
 function addTargets(parent: HTMLElement) {
   const doc = parent.ownerDocument
   const first = doc.createElement("button")
+  first.setAttribute("data-slot", "button")
   first.className = "rounded bg-primary text-primary-foreground"
   const second = doc.createElement("div")
+  second.setAttribute("data-slot", "card")
   second.className = "border border-border bg-card"
   const inner = doc.createElement("span")
   inner.textContent = "label"
@@ -593,6 +595,11 @@ describe("Inspector pointer move rows", () => {
 
         const counts = await measureMove(bound, unit)
 
+        expect(
+          bound
+            .card()
+            .querySelector('[data-testid^="themer-inspector-family-"]')
+        ).not.toBeNull()
         report(`row: ${surfaceName}, ${name}`, counts)
         checkCounts({ path: PATH, outcomes: named, counts })
       })

@@ -18,6 +18,7 @@ import {
 } from "../types/design-axes"
 import {
   buildResolvedRestore,
+  computeInnerRadiusPx,
   computeThemeAttributes,
   deriveSurfaceProperties,
   resolveEffectivePhysics,
@@ -472,5 +473,75 @@ describe("buildResolvedRestore", () => {
     expect(restore.dark["card-bg"]).toBe("#17171a")
     expect(restore.light["surface-tray"]).not.toBe(restore.dark["surface-tray"])
     expect(restore.common["surface-tray"]).toBeUndefined()
+  })
+
+  it("computes canonical inner radius via computeInnerRadiusPx (uniform, outer override, chamfer 0.586, 3x clamp, min(2, outer) floor)", () => {
+    const basePhysics = resolveFinishDefaults(DEFAULT_DESIGN_AXES)
+
+    // Standard concentric: outer 12px - (6px pad + 1px border) = 5px
+    expect(computeInnerRadiusPx({ radius: "12px", physics: basePhysics })).toBe(
+      5
+    )
+
+    // Uniform mode preserves outer radius (including overrides.radiusOuterPx)
+    expect(
+      computeInnerRadiusPx({
+        radius: "12px",
+        physics: { ...basePhysics, radiusMode: "uniform" },
+        overrides: { radiusOuterPx: 20 },
+      })
+    ).toBe(20)
+
+    // Explicit radiusInnerPx wins unless ignoreInnerOverride is true
+    expect(
+      computeInnerRadiusPx({
+        radius: "12px",
+        physics: basePhysics,
+        overrides: { radiusInnerPx: 9 },
+      })
+    ).toBe(9)
+    expect(
+      computeInnerRadiusPx({
+        radius: "12px",
+        physics: basePhysics,
+        overrides: { radiusOuterPx: 20, radiusInnerPx: 9 },
+        ignoreInnerOverride: true,
+      })
+    ).toBe(13)
+
+    // Chamfer 0.586 factor: 12 - 0.586 * (6 + 1) = 7.898
+    expect(
+      computeInnerRadiusPx({
+        radius: "12px",
+        physics: { ...basePhysics, cornerShape: "chamfer" },
+      })
+    ).toBeCloseTo(12 - 0.586 * 7, 5)
+
+    // Floor min(2, outerPx) and DaisyUI zero-guard (outer 0 -> 0; outer 1 -> 1; outer 6 with 12+1 inset -> 2)
+    expect(computeInnerRadiusPx({ radius: "0px", physics: basePhysics })).toBe(
+      0
+    )
+    expect(computeInnerRadiusPx({ radius: "1px", physics: basePhysics })).toBe(
+      1
+    )
+    expect(
+      computeInnerRadiusPx({
+        radius: "6px",
+        physics: { ...basePhysics, framePad: "12px", borderWidth: "1px" },
+      })
+    ).toBe(2)
+
+    // 3 * outerPx clamp on chamfer: outer 4px, inset 20px -> clamped to 12px -> 4 - 0.586*12 < 2 -> floor 2px
+    expect(
+      computeInnerRadiusPx({
+        radius: "4px",
+        physics: {
+          ...basePhysics,
+          cornerShape: "chamfer",
+          framePad: "20px",
+          borderWidth: "0px",
+        },
+      })
+    ).toBe(2)
   })
 })

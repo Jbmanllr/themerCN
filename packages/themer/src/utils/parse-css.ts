@@ -169,10 +169,7 @@ const CSS_VAR_TO_FAMILY = (() => {
         family,
         prop,
         modeScoped: descriptor.modeScoped,
-        isColor:
-          !/(?:shadow|radius|width|height|pad|weight|spacing|gap|blur)$/i.test(
-            descriptor.cssVar
-          ),
+        isColor: descriptor.valueType === "color",
       })
     }
   }

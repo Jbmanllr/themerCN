@@ -20,7 +20,6 @@ import {
   selectCanRedo,
   selectIsOnPreset,
 } from "../selectors/editor-selectors"
-import { applySidebarSync } from "../utils/sidebar-sync"
 import type { EditorStore, ThemeEditorState } from "../types"
 import { useEditorStore } from "./editor-store"
 import { hydrateThemerStores } from "./hydrate"
@@ -28,9 +27,9 @@ import { usePreferencesStore } from "./preferences-store"
 
 const store = useEditorStore
 
-/** The unsaved mark, with Sidebar Sync off. */
+/** The unsaved mark. */
 function hasUnsavedChanges(state: EditorStore) {
-  return !isOnPreset(state.themeState, false)
+  return !isOnPreset(state.themeState)
 }
 
 function setRadius(value: string) {
@@ -246,152 +245,17 @@ describe("presets", () => {
   })
 })
 
-describe("Sidebar Sync", () => {
-  // neo-brutalism's sidebar colours differ from their base twins.
-  const PRESET = "neo-brutalism"
-
-  function synced(state: ThemeEditorState | null) {
-    // applySidebarSync returns the same object only when nothing is to sync.
-    return state !== null && applySidebarSync(state.styles) === state.styles
-  }
-
-  beforeEach(() => {
-    usePreferencesStore.setState({ sidebarColorSync: true })
-  })
-
-  afterEach(() => {
-    usePreferencesStore.setState({ sidebarColorSync: false })
-  })
-
-  it("puts a preset on in sync, on its preset, in one commit", () => {
-    const presetStyles = resolvePresetStyles(PRESET)
-    expect(applySidebarSync(presetStyles)).not.toBe(presetStyles)
-    let commits = 0
-    const unsubscribe = store.subscribe(() => commits++)
-    store.getState().applyThemePreset(PRESET)
-    unsubscribe()
-
-    const state = store.getState()
-    expect(commits).toBe(1)
-    expect(synced(state.themeState)).toBe(true)
-    expect(state.themeCheckpoint).toBe(state.themeState)
-    expect(state.presetBaseline?.styles).toEqual(state.themeState.styles)
-    expect(isOnPreset(state.themeState, true)).toBe(true)
-    // Without Sync the same Theme is a real difference from its preset.
-    expect(isOnPreset(state.themeState, false)).toBe(false)
-  })
-
-  it("leaves the preset after a real edit", () => {
-    store.getState().applyThemePreset(PRESET)
-    store.getState().updateCommonStyle("radius", "2rem")
-    expect(isOnPreset(store.getState().themeState, true)).toBe(false)
-  })
-
-  it("syncs a base colour edit and an import", () => {
-    store.getState().setThemeState((prev) => ({
-      ...prev,
-      styles: {
-        ...prev.styles,
-        light: { ...prev.styles.light, sidebar: "#abcdef" },
-      },
-    }))
-    expect(synced(store.getState().themeState)).toBe(true)
-
-    store.getState().importThemeStyles({ light: { sidebar: "#123456" } })
-    expect(synced(store.getState().themeState)).toBe(true)
-    expect(store.getState().themeCheckpoint).toBe(store.getState().themeState)
-  })
-
-  it("syncs an undo and a redo to unsynced states, the checkpoint with them", () => {
-    usePreferencesStore.setState({ sidebarColorSync: false })
-    store.getState().applyThemePreset(PRESET)
-    vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
-    store.getState().updateCommonStyle("radius", "2rem")
-    usePreferencesStore.setState({ sidebarColorSync: true })
-
-    store.getState().undo()
-    let state = store.getState()
-    expect(state.themeState.preset).toBe(PRESET)
-    expect(synced(state.themeState)).toBe(true)
-    expect(state.themeCheckpoint).toBe(state.themeState)
-    expect(state.future).toHaveLength(1)
-
-    store.getState().redo()
-    state = store.getState()
-    expect(state.themeState.styles.light.radius).toBe("2rem")
-    expect(synced(state.themeState)).toBe(true)
-    expect(state.themeCheckpoint).toBe(state.themeState)
-  })
-
-  it("refreshes an untouched preset in sync", () => {
-    configurePresets({
-      presets: [
-        {
-          id: "brand",
-          label: "Brand",
-          styles: { light: { primary: "#111111" }, dark: {} },
-        },
-      ],
-    })
-    store.getState().applyThemePreset("brand")
-    configurePresets({
-      presets: [
-        {
-          id: "brand",
-          label: "Brand",
-          styles: { light: { primary: "#222222" }, dark: {} },
-        },
-      ],
-    })
-
-    store.getState().refreshUntouchedPreset()
-
-    const { themeState } = store.getState()
-    expect(themeState.styles.light.primary).toBe("#222222")
-    expect(themeState.styles.light["sidebar-primary"]).toBe("#222222")
-  })
-
-  it("turns the preference on with the Theme aligned in one undo entry", () => {
-    usePreferencesStore.setState({ sidebarColorSync: false })
-    store.getState().applyThemePreset(PRESET)
-    vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
-    const entries = store.getState().history.length
-
-    store.getState().setSidebarColorSync(true)
-
-    expect(usePreferencesStore.getState().sidebarColorSync).toBe(true)
-    expect(synced(store.getState().themeState)).toBe(true)
-    expect(store.getState().history).toHaveLength(entries + 1)
-    store.getState().undo()
-    expect(synced(store.getState().themeState)).toBe(true)
-  })
-
-  it("turns the preference off without touching the Theme", () => {
-    store.getState().applyThemePreset(PRESET)
-    const { themeState, history } = store.getState()
-
-    store.getState().setSidebarColorSync(false)
-
-    expect(usePreferencesStore.getState().sidebarColorSync).toBe(false)
-    expect(store.getState().themeState).toBe(themeState)
-    expect(store.getState().history).toBe(history)
-  })
-})
-
 describe("isOnPreset", () => {
   it("counts a missing HSL adjustment as neutral", () => {
     store.getState().applyThemePreset("neo-brutalism")
     const withoutHsl = { ...store.getState().themeState }
     delete withoutHsl.hslAdjustments
-    expect(isOnPreset(withoutHsl, false)).toBe(true)
+    expect(isOnPreset(withoutHsl)).toBe(true)
     expect(
-      isOnPreset(
-        {
-          ...withoutHsl,
-          hslAdjustments: { ...defaultHSLAdjustments, hueShift: 10 },
-        },
-        false
-      )
+      isOnPreset({
+        ...withoutHsl,
+        hslAdjustments: { ...defaultHSLAdjustments, hueShift: 10 },
+      })
     ).toBe(false)
   })
 
@@ -403,22 +267,34 @@ describe("isOnPreset", () => {
     })
     configurePresets({ presets: [brand("#111111")] })
     store.getState().applyThemePreset("brand")
-    expect(selectIsOnPreset(false)(store.getState())).toBe(true)
+    expect(selectIsOnPreset(store.getState())).toBe(true)
 
     configurePresets({ presets: [brand("#222222")] })
-    expect(selectIsOnPreset(false)(store.getState())).toBe(false)
+    expect(selectIsOnPreset(store.getState())).toBe(false)
 
     configurePresets({ presets: [brand("#111111")] })
-    expect(selectIsOnPreset(false)(store.getState())).toBe(true)
+    expect(selectIsOnPreset(store.getState())).toBe(true)
   })
 
-  it("answers under the Sidebar Sync setting it is given", () => {
-    // neo-brutalism's sidebar colours differ from their base twins.
-    store.getState().applyThemePreset("neo-brutalism")
-    const state = store.getState()
-    expect(selectIsOnPreset(false)(state)).toBe(true)
-    expect(selectIsOnPreset(true)(state)).toBe(false)
-    expect(selectIsOnPreset(false)(state)).toBe(true)
+  it("detects per-mode shadow-opacity edits independently", () => {
+    expect(selectIsOnPreset(store.getState())).toBe(true)
+    store.getState().updateModeStyle("shadow-opacity", "0.4")
+    expect(store.getState().themeState.styles.light["shadow-opacity"]).toBe(
+      "0.4"
+    )
+    expect(store.getState().themeState.styles.dark["shadow-opacity"]).toBe(
+      "0.25"
+    )
+    expect(selectIsOnPreset(store.getState())).toBe(false)
+
+    store.getState().setCurrentMode("dark")
+    store.getState().updateModeStyle("shadow-opacity", "0.5")
+    expect(store.getState().themeState.styles.dark["shadow-opacity"]).toBe(
+      "0.5"
+    )
+    expect(store.getState().themeState.styles.light["shadow-opacity"]).toBe(
+      "0.4"
+    )
   })
 })
 
@@ -793,7 +669,6 @@ describe("the stored entry", () => {
   })
 
   afterEach(() => {
-    usePreferencesStore.setState({ sidebarColorSync: false })
     localStorage.clear()
     hydrateThemerStores("themercn", "light")
   })
@@ -836,7 +711,6 @@ describe("the stored entry", () => {
   })
 
   it("restores a Theme stored alone so the next set stores it alone again", () => {
-    usePreferencesStore.setState({ sidebarColorSync: true })
     const themeState: ThemeEditorState = {
       ...defaultThemeState,
       preset: "brand",

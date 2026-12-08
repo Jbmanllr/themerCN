@@ -234,33 +234,38 @@ describe("Settings dialog shell and entry points (#189)", () => {
     await click(query('[data-testid="themer-settings-override-switch"]'))
     expect(usePreferencesStore.getState().themeOverrideEnabled).toBe(false)
 
-    // Editor & Export: tailwindVersion, colorFormat, packageManager, sidebarColorSync
+    // Editor & Export: colorFormat, packageManager, contrast warnings, transitions
     await click(findTab("Editor & Export"))
 
-    await click(query('[data-testid="themer-settings-tailwind-3"]'))
-    expect(usePreferencesStore.getState().tailwindVersion).toBe("3")
-    // Tailwind v3 excludes oklch and falls back to hsl.
-    expect(usePreferencesStore.getState().colorFormat).toBe("hsl")
+    expect(query('[data-testid="themer-settings-tailwind-3"]')).toBeNull()
+    expect(
+      query('[data-testid="themer-settings-sidebar-sync-switch"]')
+    ).toBeNull()
     expect(
       query('[data-testid="themer-settings-color-format-oklch"]')
-    ).toBeNull()
+    ).not.toBeNull()
 
     await click(query('[data-testid="themer-settings-color-format-hex"]'))
     expect(usePreferencesStore.getState().colorFormat).toBe("hex")
 
+    await click(query('[data-testid="themer-settings-color-format-hsl"]'))
+    expect(usePreferencesStore.getState().colorFormat).toBe("hsl")
+
+    await click(query('[data-testid="themer-settings-color-format-oklch"]'))
+    expect(usePreferencesStore.getState().colorFormat).toBe("oklch")
+
     await click(query('[data-testid="themer-settings-package-manager-bun"]'))
     expect(usePreferencesStore.getState().packageManager).toBe("bun")
 
-    // Default preset has distinct background and sidebar colors; enabling sync
-    // aligns sidebar to background in a single undo entry.
-    const stylesBefore = useEditorStore.getState().themeState.styles.light
-    expect(stylesBefore.sidebar).not.toBe(stylesBefore.background)
-    const historyBefore = useEditorStore.getState().history.length
-    await click(query('[data-testid="themer-settings-sidebar-sync-switch"]'))
-    expect(usePreferencesStore.getState().sidebarColorSync).toBe(true)
-    const stylesAfter = useEditorStore.getState().themeState.styles.light
-    expect(stylesAfter.sidebar).toBe(stylesAfter.background)
-    expect(useEditorStore.getState().history).toHaveLength(historyBefore + 1)
+    await click(
+      query('[data-testid="themer-settings-contrast-warnings-switch"]')
+    )
+    expect(usePreferencesStore.getState().showContrastWarnings).toBe(false)
+
+    await click(
+      query('[data-testid="themer-settings-theme-transitions-switch"]')
+    )
+    expect(usePreferencesStore.getState().themeTransitions).toBe(false)
   })
 })
 

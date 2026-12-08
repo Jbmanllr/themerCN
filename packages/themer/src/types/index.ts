@@ -9,6 +9,7 @@
 
 export type {
   ThemeColorKey,
+  PerModeStyleKey,
   CommonStyleKey,
   ThemeStyleProps,
   ThemeModeStyles,

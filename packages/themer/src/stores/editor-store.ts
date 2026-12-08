@@ -11,12 +11,6 @@
 // - Applying a preset and importing CSS always start a new undo entry and
 //   move the checkpoint; resetting to the preset clears history.
 // - Preset colours always come from resolvePresetStyles (config/presets.ts).
-// - Sidebar Sync: while the preference (preferences store) is on, every
-//   action that sets the Theme passes it through withSidebarSync in the same
-//   commit, so the Theme is applied and saved once per action. The Theme
-//   also enters the store in sync: merge syncs a restored or fresh Theme
-//   with the restored preference, and setSidebarColorSync (the only setter
-//   of the preference) aligns the Theme when it turns it on.
 // - Only themeState, themeCheckpoint and presetBaseline persist; history and
 //   future do not. The checkpoint and baseline are stored only when they
 //   are not the Theme's own objects (PersistedEditorState): persistence
@@ -77,7 +71,6 @@ import { EDITOR_STATE_VERSION, getStorageKeys } from "../config/constants"
 import { getExtraColorKeys } from "../config/extra-colors"
 import { isDeepEqual } from "../utils/deep-equal"
 import { adjustThemeStyles, isIdentityHslAdjustment } from "../utils/hsl-adjust"
-import { applySidebarSync } from "../utils/sidebar-sync"
 import {
   isUntouchedPreset,
   shouldAdoptPreset,
@@ -116,31 +109,18 @@ function pushHistory(
 }
 
 /**
- * `themeState` with Sidebar Sync applied while the preference is on
- * (preferences store): each sidebar colour on its base twin. The same object
- * when nothing changes. Every action that sets the Theme passes it through
- * here, so the Theme is synced in the same commit (one apply, one write).
- */
-function withSidebarSync(themeState: ThemeEditorState): ThemeEditorState {
-  if (!usePreferencesStore.getState().sidebarColorSync) return themeState
-  const styles = applySidebarSync(themeState.styles)
-  return styles === themeState.styles ? themeState : { ...themeState, styles }
-}
-
-/**
- * `base` switched to a preset: the preset's styles (synced, see
- * withSidebarSync), no HSL adjustments.
+ * `base` switched to a preset: the preset's styles, no HSL adjustments.
  */
 function presetThemeState(
   base: ThemeEditorState,
   presetId: string
 ): ThemeEditorState {
-  return withSidebarSync({
+  return {
     ...base,
     preset: presetId,
     styles: copyStyles(resolvePresetStyles(presetId)),
     hslAdjustments: defaultHSLAdjustments,
-  })
+  }
 }
 
 /** The store fields every action that sets the Theme's Preset moves. */
@@ -164,15 +144,14 @@ function putOnPreset(base: ThemeEditorState, presetId: string): PresetFields {
 }
 
 /**
- * The store fields an undo or redo restores from `entry`: its Theme, in
- * sync and in the mode the editor shows now, and the checkpoint on it, so
- * the two stay aligned.
+ * The store fields an undo or redo restores from `entry`: its Theme in the
+ * mode the editor shows now, and the checkpoint on it, so the two stay aligned.
  */
 function restored(
   entry: HistoryEntry,
   currentMode: ThemeMode
 ): Pick<EditorStoreState, "themeState" | "themeCheckpoint"> {
-  const themeState = withSidebarSync({ ...entry.state, currentMode })
+  const themeState = { ...entry.state, currentMode }
   return { themeState, themeCheckpoint: themeState }
 }
 
@@ -192,16 +171,16 @@ export const useEditorStore = create<EditorStore>()(
           typeof stateOrUpdater === "function"
             ? stateOrUpdater(oldThemeState)
             : stateOrUpdater
-        // The stored Theme returned unchanged is kept as it is (it is already
-        // in sync, with copied styles), so the persisted slice is left as it
-        // was. The set still records its undo entry and clears redo.
+        // The stored Theme returned unchanged is kept as it is, so the
+        // persisted slice is left as it was. The set still records its undo
+        // entry and clears redo.
         const newState =
           updatedState === oldThemeState
             ? oldThemeState
-            : withSidebarSync({
+            : {
                 ...updatedState,
                 styles: copyStyles(updatedState.styles),
-              })
+              }
         let currentHistory = get().history
 
         // A change of light/dark mode only is not an edit: no undo entry and
@@ -355,14 +334,14 @@ export const useEditorStore = create<EditorStore>()(
             if (value !== undefined) sharedFromLight[key] = value
           }
 
-          const newThemeState = withSidebarSync({
+          const newThemeState = {
             ...currentThemeState,
             styles: copyStyles({
               light: { ...base.light, ...importedLight },
               dark: { ...base.dark, ...sharedFromLight, ...importedDark },
             }),
             hslAdjustments: defaultHSLAdjustments,
-          })
+          }
 
           set({
             themeState: newThemeState,
@@ -447,14 +426,6 @@ export const useEditorStore = create<EditorStore>()(
           })
         },
 
-        setSidebarColorSync: (enabled) => {
-          usePreferencesStore.setState({ sidebarColorSync: enabled })
-          if (!enabled) return
-          const { themeState, setThemeState } = get()
-          const synced = withSidebarSync(themeState)
-          if (synced !== themeState) setThemeState(synced)
-        },
-
         setHistoryLimit: (limit: HistoryLimit) => {
           usePreferencesStore.setState({ historyLimit: limit })
           const { history } = get()
@@ -481,7 +452,6 @@ export const useEditorStore = create<EditorStore>()(
         const initialState = useEditorStore.getInitialState()
         return mergeEditorState(persistedState, initialState, {
           mode: getActiveHydrationMode(initialState.themeState.currentMode),
-          sidebarColorSync: usePreferencesStore.getState().sidebarColorSync,
         })
       },
       // history and future stay out of localStorage (quota): undo and redo

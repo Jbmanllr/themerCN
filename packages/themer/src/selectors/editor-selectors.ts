@@ -22,7 +22,6 @@ import type {
 import { resolvePresetStyles } from "../config/presets"
 import { defaultHSLAdjustments, defaultThemeState } from "../config/defaults"
 import { isDeepEqual } from "../utils/deep-equal"
-import { applySidebarSync } from "../utils/sidebar-sync"
 import { isIdentityHslAdjustment } from "../utils/hsl-adjust"
 
 export const selectCanUndo = (state: EditorStore): boolean =>
@@ -37,36 +36,13 @@ export const selectCurrentMode = (state: EditorStore) =>
 
 export const selectPreset = (state: EditorStore) => state.themeState.preset
 
-// The Sidebar-Synced form of each resolved Preset. resolvePresetStyles
-// caches one object per Preset id (and drops them when Host Presets change),
-// so this is a per-Preset cache: the "on Preset" check runs on every store
-// update in each subscriber and would otherwise rebuild it every time.
-const syncedPresetStyles = new WeakMap<ThemeStyles, ThemeStyles>()
-
-function sidebarSyncedPresetStyles(presetStyles: ThemeStyles): ThemeStyles {
-  let synced = syncedPresetStyles.get(presetStyles)
-  if (!synced) {
-    synced = applySidebarSync(presetStyles)
-    syncedPresetStyles.set(presetStyles, synced)
-  }
-  return synced
-}
-
 /**
- * The one "on Preset" rule: the Theme's styles are its Preset's (resolved as
- * when applied, and aligned by Sidebar Sync while `sidebarSync` is on, as the
- * editor store puts it on) and its HSL adjustment is neutral (missing or the
- * identity). Both the unsaved mark and Reset read it.
+ * The one "on Preset" rule: the Theme's styles equal its resolved Preset and
+ * its HSL adjustment is neutral (missing or the identity). Both the unsaved
+ * mark and Reset read it.
  */
-export function isOnPreset(
-  themeState: ThemeEditorState,
-  sidebarSync: boolean
-): boolean {
-  return onPreset(
-    themeState,
-    sidebarSync,
-    resolvePresetStyles(themeState.preset)
-  )
+export function isOnPreset(themeState: ThemeEditorState): boolean {
+  return onPreset(themeState, resolvePresetStyles(themeState.preset))
 }
 
 // The neutral-HSL check both Preset rules share: a missing adjustment counts
@@ -79,24 +55,20 @@ function hasNeutralHsl(themeState: ThemeEditorState): boolean {
 
 function onPreset(
   themeState: ThemeEditorState,
-  sidebarSync: boolean,
   presetStyles: ThemeStyles
 ): boolean {
   return (
-    isDeepEqual(
-      themeState.styles,
-      sidebarSync ? sidebarSyncedPresetStyles(presetStyles) : presetStyles
-    ) && hasNeutralHsl(themeState)
+    isDeepEqual(themeState.styles, presetStyles) && hasNeutralHsl(themeState)
   )
 }
 
 /**
  * The "untouched" rule: no edit, import or undo has moved the Theme off the
- * Preset last put on it, so a Host Preset change may refresh it. Its HSL adjustment is neutral, and its styles equal its Preset
- * baseline at its own Preset; with no baseline (the fresh default, then
- * edited), they must equal `presetStyles`, the resolved Preset as it would
- * be put on (Sidebar-synced while Sync is on). A baseline built on the
- * Theme's own styles object is untouched without a compare.
+ * Preset last put on it, so a Host Preset change may refresh it. Its HSL
+ * adjustment is neutral, and its styles equal its Preset baseline at its own
+ * Preset; with no baseline (the fresh default, then edited), they must equal
+ * `presetStyles`, the resolved Preset. A baseline built on the Theme's own
+ * styles object is untouched without a compare.
  */
 export function isUntouchedPreset(
   themeState: ThemeEditorState,
@@ -137,45 +109,29 @@ export function shouldAdoptPreset(
 // (a history-only set), so the answer holds until the next Theme change. An
 // answer also records the resolved Preset styles it was computed against: a
 // Host Preset re-registration replaces that object, so the answer is
-// recomputed. One slot per Sidebar Sync setting.
+// recomputed.
 interface OnPresetAnswer {
   presetStyles: ThemeStyles
   onPreset: boolean
 }
-const onPresetAnswers = new WeakMap<
-  ThemeEditorState,
-  { synced?: OnPresetAnswer; unsynced?: OnPresetAnswer }
->()
+const onPresetAnswers = new WeakMap<ThemeEditorState, OnPresetAnswer>()
 
-function sharedIsOnPreset(
-  themeState: ThemeEditorState,
-  sidebarSync: boolean
-): boolean {
+function sharedIsOnPreset(themeState: ThemeEditorState): boolean {
   const presetStyles = resolvePresetStyles(themeState.preset)
-  let answers = onPresetAnswers.get(themeState)
-  if (!answers) {
-    answers = {}
-    onPresetAnswers.set(themeState, answers)
-  }
-  const slot = sidebarSync ? "synced" : "unsynced"
-  const answer = answers[slot]
+  const answer = onPresetAnswers.get(themeState)
   if (answer?.presetStyles === presetStyles) return answer.onPreset
-  const result = onPreset(themeState, sidebarSync, presetStyles)
-  answers[slot] = { presetStyles, onPreset: result }
+  const result = onPreset(themeState, presetStyles)
+  onPresetAnswers.set(themeState, { presetStyles, onPreset: result })
   return result
 }
 
 /**
- * Selector factory over isOnPreset, given the Sidebar Sync preference
- * (preferences store). False drives the unsaved mark and enables Reset.
- * Every caller shares one answer per Theme state, Sidebar Sync setting and
- * resolved Preset, so a Theme change costs one deep compare whatever the
- * number of callers.
+ * Selector over isOnPreset. False drives the unsaved mark and enables Reset.
+ * Every caller shares one answer per Theme state and resolved Preset, so a
+ * Theme change costs one deep compare whatever the number of callers.
  */
-export const selectIsOnPreset =
-  (sidebarSync: boolean) =>
-  (state: EditorStore): boolean =>
-    sharedIsOnPreset(state.themeState, sidebarSync)
+export const selectIsOnPreset = (state: EditorStore): boolean =>
+  sharedIsOnPreset(state.themeState)
 
 // A store action: a stable reference for the store's lifetime, so a component
 // that selects it never re-renders because of it.

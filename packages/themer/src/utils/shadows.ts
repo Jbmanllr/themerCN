@@ -14,8 +14,8 @@
 
 import type { ThemeEditorState, ThemeMode, ThemeStyleProps } from "../types"
 import type { ThemeShadowKey } from "../types/theme"
-import { defaultLightStyles } from "../config/defaults"
-import { colorFormatter } from "./color-converter"
+import { defaultLightStyles, getDefaultModeStyles } from "../config/defaults"
+import { colorToHslChannels } from "./color-converter"
 import { parseLength } from "./length"
 
 /** The shadow scale keys, in Tailwind order (`shadow` is the base size). */
@@ -61,25 +61,23 @@ const DEFAULT_SHADOW_PARAMS = {
 
 /**
  * The shadow scale for one mode's shadow styles. Missing parameters fall back
- * to the default theme, as tweakcn does.
+ * to that mode's default theme.
  */
 export function getModeShadowMap(
-  modeStyles: Partial<Pick<ThemeStyleProps, ThemeShadowKey>>
+  modeStyles: Partial<Pick<ThemeStyleProps, ThemeShadowKey>>,
+  mode: ThemeMode = "light"
 ): ShadowMap {
-  const shadowColor =
-    modeStyles["shadow-color"] ?? defaultLightStyles["shadow-color"]
-  const offsetX =
-    modeStyles["shadow-offset-x"] ?? defaultLightStyles["shadow-offset-x"]
-  const offsetY =
-    modeStyles["shadow-offset-y"] ?? defaultLightStyles["shadow-offset-y"]
-  const blur = modeStyles["shadow-blur"] ?? defaultLightStyles["shadow-blur"]
-  const spread =
-    modeStyles["shadow-spread"] ?? defaultLightStyles["shadow-spread"]
+  const defaults = getDefaultModeStyles(mode)
+  const shadowColor = modeStyles["shadow-color"] ?? defaults["shadow-color"]
+  const offsetX = modeStyles["shadow-offset-x"] ?? defaults["shadow-offset-x"]
+  const offsetY = modeStyles["shadow-offset-y"] ?? defaults["shadow-offset-y"]
+  const blur = modeStyles["shadow-blur"] ?? defaults["shadow-blur"]
+  const spread = modeStyles["shadow-spread"] ?? defaults["shadow-spread"]
   const opacity = parseFloat(
-    modeStyles["shadow-opacity"] ?? defaultLightStyles["shadow-opacity"]
+    modeStyles["shadow-opacity"] ?? defaults["shadow-opacity"]
   )
 
-  const hsl = colorFormatter(shadowColor, "hsl", "3")
+  const hsl = colorToHslChannels(shadowColor)
   const color = (opacityMultiplier: number) =>
     `hsl(${hsl} / ${(opacity * opacityMultiplier).toFixed(2)})`
 
@@ -113,17 +111,18 @@ export function getShadowMap(
   themeState: ThemeEditorState,
   mode: ThemeMode = themeState.currentMode
 ): ShadowMap {
-  return getModeShadowMap(themeState.styles[mode])
+  return getModeShadowMap(themeState.styles[mode], mode)
 }
 
 /**
  * The six shadow parameters as numbers (lengths in px, whichever unit they
  * were stored in). A missing or unreadable number, or a missing colour, falls
- * back on its own to the default theme shadow, not the whole shadow. The shadow
- * controls read their starting values from here.
+ * back on its own to that mode's default theme shadow, not the whole shadow.
+ * The shadow controls read their starting values from here.
  */
 export function getShadowParams(
-  styles: Partial<Pick<ThemeStyleProps, ThemeShadowKey>>
+  styles: Partial<Pick<ThemeStyleProps, ThemeShadowKey>>,
+  mode: ThemeMode = "light"
 ): {
   color: string
   opacity: number
@@ -132,12 +131,14 @@ export function getShadowParams(
   offsetX: number
   offsetY: number
 } {
+  const defaults = getDefaultModeStyles(mode)
+  const defaultOpacity = parseFloat(defaults["shadow-opacity"])
   const opacity = parseFloat(
-    styles["shadow-opacity"] || defaultLightStyles["shadow-opacity"]
+    styles["shadow-opacity"] || defaults["shadow-opacity"]
   )
   return {
     color: styles["shadow-color"] || DEFAULT_SHADOW_PARAMS.color,
-    opacity: Number.isFinite(opacity) ? opacity : DEFAULT_SHADOW_PARAMS.opacity,
+    opacity: Number.isFinite(opacity) ? opacity : defaultOpacity,
     blur: parseLength(styles["shadow-blur"], "px", DEFAULT_SHADOW_PARAMS.blur),
     spread: parseLength(
       styles["shadow-spread"],

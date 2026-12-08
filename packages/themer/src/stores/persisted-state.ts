@@ -21,9 +21,7 @@
 //   the head script, which reads storage on its own, may still paint it for
 //   that load (utils/theme-script.ts).
 // - Each preference is checked on its own: a valid one is kept, any other
-//   takes its default, and a key that is not a preference is dropped. The
-//   one rule that ties two preferences (Tailwind 3 has no oklch) stays with
-//   the preferences store, which applies it to what this returns.
+//   takes its default, and a key that is not a preference is dropped.
 // - A walk over the entry's values per hydration, with no parse, compare or
 //   storage access: nothing the page-load cost contract counts (ADR 0002).
 // - Hand-written checks, not a zod schema: zod loads today only with the
@@ -55,7 +53,6 @@ import type {
 } from "../types"
 import { isProduction } from "../utils/is-production"
 import { isValidToggleShortcut } from "../utils/shortcuts"
-import { applySidebarSync } from "../utils/sidebar-sync"
 import { warnLocalStorageOnce } from "../utils/storage"
 
 interface GuardedPersistStorage<PersistedState> extends PersistStorage<
@@ -361,34 +358,22 @@ function isPersistedEditorState(value: unknown): value is PersistedEditorState {
   )
 }
 
-function syncSidebarStyles(
-  themeState: ThemeEditorState,
-  sidebarColorSync: boolean
-): ThemeEditorState {
-  if (!sidebarColorSync) return themeState
-  const styles = applySidebarSync(themeState.styles)
-  return styles === themeState.styles ? themeState : { ...themeState, styles }
-}
-
 /**
  * The editor state hydrated from `persistedState`, on the page's colour
  * `mode`. Nothing stored, an entry at another version (both undefined here)
  * and an entry of the wrong shape (isPersistedEditorState) start fresh:
  * the hydrated Theme already holds the mode the mount renders with, so the
  * mode sync has nothing to set. A fresh store keeps its default Theme's
- * baseline (in sync, as the Theme), so the refresh sets nothing. Writes
- * nothing.
+ * baseline, so the refresh sets nothing. Writes nothing.
  *
  * Built on `initialState`, never the current one, so a namespace switch
  * carries no Theme or undo history over; `restoredFromStorage` lets
- * adoptDefaultPreset tell a fresh store from a restored one. The Theme is
- * put in sync with `sidebarColorSync`, already restored (stores/hydrate.ts),
- * so a Theme saved with Sync off (another tab) holds the rule too.
+ * adoptDefaultPreset tell a fresh store from a restored one.
  */
 export function mergeEditorState(
   persistedState: unknown,
   initialState: EditorStore,
-  { mode, sidebarColorSync }: { mode: ThemeMode; sidebarColorSync: boolean }
+  { mode }: { mode: ThemeMode }
 ): EditorStore {
   const persisted = isPersistedEditorState(persistedState)
     ? persistedState
@@ -402,24 +387,14 @@ export function mergeEditorState(
           "the Themer starts on its default Preset."
       )
     }
-    const themeState = syncSidebarStyles(
-      { ...initialState.themeState, currentMode: mode },
-      sidebarColorSync
-    )
-    const presetBaseline =
-      themeState.styles === initialState.themeState.styles
-        ? initialState.presetBaseline
-        : baselineOf(themeState)
-    return { ...initialState, themeState, presetBaseline }
+    const themeState = { ...initialState.themeState, currentMode: mode }
+    return { ...initialState, themeState }
   }
   return {
     ...initialState,
     ...fromPersisted({
       ...persisted,
-      themeState: syncSidebarStyles(
-        { ...persisted.themeState, currentMode: mode },
-        sidebarColorSync
-      ),
+      themeState: { ...persisted.themeState, currentMode: mode },
     }),
     restoredFromStorage: true,
   }

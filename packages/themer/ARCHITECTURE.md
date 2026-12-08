@@ -419,9 +419,7 @@ label reads `<html>` once per toggle.
   it; the head script reads storage on its own and may still paint such an
   entry for that load, before the first apply puts the fresh Theme on.
   Preferences are checked field by field: a valid one is restored, any
-  other takes its default, and a key that is no preference is left out; the
-  store then holds its own rule on the restored pair (Tailwind 3 has no
-  oklch).
+  other takes its default, and a key that is no preference is left out.
 - Both stores read and write through `guardedLocalStorage` (same module),
   sharing one per-page development warning (`warnLocalStorageOnce` in
   [utils/storage.ts](src/utils/storage.ts)) with `syncStoredColorMode`.
@@ -466,7 +464,7 @@ Zustand stores. Two persist; one is transient.
 ### EditorStore
 
 [stores/editor-store.ts](src/stores/editor-store.ts). Persisted under
-`<ns>:editor`, `version: EDITOR_STATE_VERSION` (0). Only `themeState`,
+`<ns>:editor`, `version: EDITOR_STATE_VERSION` (1). Only `themeState`,
 `themeCheckpoint` and `presetBaseline` persist; `history`, `future` and
 `restoredFromStorage` do not. `themeCheckpoint` and `presetBaseline` are
 stored only when they are not the Theme's own objects (an absent key reads
@@ -504,9 +502,9 @@ starts fresh, see Persistence and the head script).
 - Applying a Preset and importing CSS start a new entry and move the
   checkpoint; resetting to the Preset clears history.
 - `updateCommonStyle` writes mode-shared keys (fonts, radius, spacing, letter
-  spacing, shadow parameters) to both modes; `updateModeStyle` writes a
-  per-mode key (a colour, the shadow colour, a Host extra colour) to the mode
-  the editor shows.
+  spacing, shadow lengths) to both modes; `updateModeStyle` writes a
+  per-mode key (a colour, the shadow colour, shadow opacity, a Host extra
+  colour) to the mode the editor shows.
 - A fresh store (nothing saved, or an entry at another version or of the
   wrong shape) starts with
   its default Theme's own Preset baseline, so the refresh sets nothing.
@@ -517,9 +515,9 @@ starts fresh, see Persistence and the head script).
   reaches the page; an edited, imported or undone Theme is kept.
 - One "on Preset" rule (`isOnPreset` in
   [editor-selectors.ts](src/selectors/editor-selectors.ts)) drives both the
-  unsaved mark and Reset: the styles equal the resolved Preset (aligned by
-  Sidebar Sync while it is on) and the HSL adjustment is neutral (missing or
-  the identity). It never looks at the checkpoint.
+  unsaved mark and Reset: the styles equal the resolved Preset and the HSL
+  adjustment is neutral (missing or the identity). It never looks at the
+  checkpoint.
 - Host extra colours (`extraColors`, registered by `configureExtraColors` in
   [config/extra-colors.ts](src/config/extra-colors.ts) during render) live in
   the same per-mode `styles`, so persistence, undo and "unsaved" need no extra
@@ -541,16 +539,16 @@ never read `preset.styles` directly.
 ### PreferencesStore
 
 [stores/preferences-store.ts](src/stores/preferences-store.ts). Persisted
-whole under `<ns>:preferences`, `version: PREFERENCES_VERSION` (2; no
+whole under `<ns>:preferences`, `version: PREFERENCES_VERSION` (3; no
 migrations, another version is dropped):
-`colorFormat` (`oklch` default; Tailwind 3 has no oklch), `tailwindVersion`,
-`packageManager`, `showContrastWarnings`, `previewTab`, `sidebarCollapsed`
+`colorFormat` (`oklch` default), `packageManager`, `showContrastWarnings`,
+`previewTab`, `sidebarCollapsed`
 (shared by every sidebar layout), `layout` (the user's Themer layout, `null`
 follows the Host's), `mobileBreakpoint`, `triggerBreakpoints`, `triggerCorner`,
 `sidebarSide`, `toolbarPosition`, `themerTheme`, `mobileDrawerModal`, `reopenOnLoad`,
 `lastOpen`, `themeTransitions`, `historyLimit`, `historyDebounceMs`,
 `shortcutsEnabled`, `toggleShortcut`,
-`themeOverrideEnabled` (read by the head script), `sidebarColorSync`,
+`themeOverrideEnabled` (read by the head script),
 `colorSelectorTab`, `sectionStates`.
 
 ### ThemerUIStore
@@ -608,10 +606,11 @@ frame loads a new document.
   a Theme property on `<html>` persists until that value changes, the Theme
   is removed, or the document is new, since an unchanged value is never
   written again.
-- **Shared map and shadow memo.** The property map is built once per mode's
-  styles object and shared, read-only, by the Host page and the Live frame.
-  The shadow scale, the only step that parses a colour, is memoised per mode
-  on its shadow inputs, so an edit that touches no shadow input parses none.
+- **Shared map and shadow memo.** The property map is built once per
+  `ThemeEditorState` and mode and shared, read-only, by the Host page and the
+  Live frame. The shadow scale, the only step that parses a colour, is memoised
+  per mode on its shadow inputs, so an edit that touches no shadow input parses
+  none.
 - **Fonts.** Each apply of a themed document loads the Theme's Google
   families with `setThemeFonts` (see
   [Font link registry](#font-link-registry-utilsfont-linksts)), in the same
@@ -730,20 +729,6 @@ recomputed from `themeCheckpoint` by the editor store's `setHslAdjustments`,
 which moves the checkpoint to the Theme when an adjustment leaves neutral
 ([hsl-adjust.ts](src/utils/hsl-adjust.ts) holds the maths); 15 presets in
 `hslPresets`.
-
-### Sidebar Sync
-
-While `sidebarColorSync` is on, each sidebar colour equals its base twin in
-both modes: `applySidebarSync` ([sidebar-sync.ts](src/utils/sidebar-sync.ts))
-is pure. The editor store holds the rule itself, whatever is mounted: every
-action that sets the Theme (set, apply/reset/adopt Preset, import, undo,
-redo, refresh-untouched-Preset) syncs it in the same commit, reading the
-preference from the preferences store, so each action applies and saves the
-Theme once; editing a base colour therefore writes its twin. The preference
-is set only through the editor store's `setSidebarColorSync`, which aligns
-the Theme in one undo entry when it turns on, and hydration restores the
-preferences first so the editor's `merge` syncs a restored (or fresh) Theme.
-Undo and redo set the checkpoint to the synced Theme.
 
 ### Contrast Checker
 

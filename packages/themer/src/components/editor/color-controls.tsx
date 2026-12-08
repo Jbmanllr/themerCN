@@ -2,47 +2,31 @@
 
 // Adapted from tweakcn (Apache-2.0, github.com/jnsahaj/tweakcn @ a3b47b37); modified for themercn.
 //
-// The colour list: search, one ControlSection per group, one memoised
-// ColorPicker per token, and the Sidebar Sync toggle (from tweakcn
-// components/editor/colors-tab-content.tsx).
+// The colour list: search, one ControlSection per group, and one memoised
+// ColorPicker per token.
 //
 // Store access is narrow: the current mode's styles object (stable until a
-// style changes) and individual preferences. Every write is the store's
+// style changes) and UI search state. Every write is the store's
 // updateModeStyle, so the change handler is stable and pickers' debounces
 // survive re-renders.
-//
-// Sidebar Sync (utils/sidebar-sync.ts) is held by the editor store: the
-// toggle calls its setSidebarColorSync, which aligns both modes in one undo
-// entry when it turns on, and every action that sets the Theme (a base
-// colour edit included) writes the sidebar twins in the same commit while
-// the preference is on. Here the sidebar inputs are only disabled.
 //
 // Host extra colours (ThemerConfig.extraColors) follow the built-in groups.
 // An extra the theme does not set shows the host's computed value (read from
 // <html> through the shared root observer as the theme applies or removes
 // variables); editing it writes it into the theme.
-//
-// See: packages/themer/ARCHITECTURE.md (Sidebar Sync).
 
 import * as React from "react"
-import { RefreshCw, Search, X } from "lucide-react"
+import { Search, X } from "lucide-react"
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
 } from "@workspace/ui/components/input-group"
-import { Toggle } from "@workspace/ui/components/toggle"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@workspace/ui/components/tooltip"
 import { ColorPicker } from "./color-picker"
 import { ControlSection } from "./control-section"
 import { useRootComputedStyle } from "../../hooks/html-attribute-observer"
 import { useEditorStore } from "../../stores/editor-store"
-import { usePreferencesStore } from "../../stores/preferences-store"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
 import {
   filterColorGroups,
@@ -50,7 +34,6 @@ import {
   getColorSectionId,
 } from "../../utils/color-groups"
 import { getExtraColorKeys } from "../../config/extra-colors"
-import { isSyncedSidebarKey } from "../../utils/sidebar-sync"
 import type { ThemeModeStyles } from "../../types"
 
 const NO_HOST_VALUES: Readonly<Record<string, string>> = {}
@@ -99,36 +82,6 @@ function useHostExtraColorValues(
   })
 }
 
-function SidebarSyncToggle() {
-  const enabled = usePreferencesStore((state) => state.sidebarColorSync)
-  // Turning it on aligns the Theme in one undo entry (editor store).
-  const setEnabled = useEditorStore((state) => state.setSidebarColorSync)
-
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Toggle
-            size="sm"
-            variant="outline"
-            pressed={enabled}
-            onPressedChange={setEnabled}
-            aria-label="Sync sidebar colors"
-            className="text-2xs gap-1 tracking-wider uppercase"
-          />
-        }
-      >
-        <RefreshCw aria-hidden className="size-3" />
-        {enabled ? "Sync on" : "Sync"}
-      </TooltipTrigger>
-      <TooltipContent side="bottom" className="max-w-56">
-        Keep sidebar colors equal to their base colors (sidebar to background,
-        sidebar primary to primary...) in light and dark.
-      </TooltipContent>
-    </Tooltip>
-  )
-}
-
 /**
  * The Colors panel body: a search box and one ControlSection
  * per colour group, built-in groups first, then the host's extra groups.
@@ -139,11 +92,9 @@ export function ColorControls() {
     (state) => state.themeState.styles[state.themeState.currentMode]
   )
   const updateModeStyle = useEditorStore((state) => state.updateModeStyle)
-  const sidebarSync = usePreferencesStore((state) => state.sidebarColorSync)
   const search = useThemerUIStore((state) => state.colorSearch)
   const setSearch = useThemerUIStore((state) => state.setColorSearch)
 
-  // The store writes the sidebar twin while Sidebar Sync is on.
   const handleColorChange = React.useCallback(
     (value: string, name: string) => updateModeStyle(name, value),
     [updateModeStyle]
@@ -199,9 +150,6 @@ export function ColorControls() {
           description={group.description}
           forceOpen={isSearching}
           keepMounted
-          headerAction={
-            group.hasSidebarSync ? <SidebarSyncToggle /> : undefined
-          }
         >
           {group.colors.map(({ key, label }) => (
             <ColorPicker
@@ -210,7 +158,6 @@ export function ColorControls() {
               label={label}
               color={currentStyles[key] || hostValues[key] || ""}
               onChange={handleColorChange}
-              disabled={sidebarSync && isSyncedSidebarKey(key)}
             />
           ))}
         </ControlSection>

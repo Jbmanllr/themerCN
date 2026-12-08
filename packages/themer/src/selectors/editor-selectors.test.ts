@@ -1,13 +1,15 @@
-// Proves the untouched rule (isUntouchedPreset) and the should-adopt rule
-// (shouldAdoptPreset) on plain inputs: no Preset registry and no store. The
-// caller passes the resolved Preset styles, already Sidebar-synced while Sync
-// is on for the untouched rule.
+// Proves the untouched rule (isUntouchedPreset), the should-adopt rule
+// (shouldAdoptPreset), and the on-Preset rule (isOnPreset / selectIsOnPreset)
+// on plain inputs: no store needed for the pure rules.
 import { describe, expect, it } from "vitest"
 
 import { defaultHSLAdjustments, defaultThemeState } from "../config/defaults"
 import type { PresetBaseline, ThemeEditorState, ThemeStyles } from "../types"
-import { applySidebarSync } from "../utils/sidebar-sync"
-import { isUntouchedPreset, shouldAdoptPreset } from "./editor-selectors"
+import {
+  isOnPreset,
+  isUntouchedPreset,
+  shouldAdoptPreset,
+} from "./editor-selectors"
 
 const brandStyles: ThemeStyles = {
   light: {
@@ -52,7 +54,6 @@ const ownBaseline = (state: ThemeEditorState): PresetBaseline => ({
 
 const onOwnStyles = theme(brandStyles)
 const hueShifted = { ...defaultHSLAdjustments, hueShift: 30 }
-const synced = applySidebarSync(brandStyles)
 
 const cases: [
   name: string,
@@ -120,27 +121,6 @@ const cases: [
   [
     "no baseline, a non-neutral HSL adjustment",
     theme(brandStyles, { hslAdjustments: hueShifted }),
-    null,
-    brandStyles,
-    false,
-  ],
-  [
-    "Sync on: no baseline, a synced Theme against the synced Preset",
-    theme(structuredClone(synced)),
-    null,
-    synced,
-    true,
-  ],
-  [
-    "Sync on: no baseline, an unsynced Theme against the synced Preset",
-    theme(brandStyles),
-    null,
-    synced,
-    false,
-  ],
-  [
-    "Sync off: no baseline, a synced Theme against the unsynced Preset",
-    theme(synced),
     null,
     brandStyles,
     false,
@@ -216,4 +196,25 @@ describe("shouldAdoptPreset", () => {
       expect(shouldAdoptPreset(themeState, presetId, presetStyles)).toBe(adopt)
     }
   )
+})
+
+describe("isOnPreset", () => {
+  it("compares theme styles against the resolved preset with neutral HSL", () => {
+    expect(isOnPreset(defaultThemeState)).toBe(true)
+    expect(
+      isOnPreset({
+        ...defaultThemeState,
+        styles: {
+          ...defaultThemeState.styles,
+          dark: { ...defaultThemeState.styles.dark, "shadow-opacity": "0.5" },
+        },
+      })
+    ).toBe(false)
+    expect(
+      isOnPreset({
+        ...defaultThemeState,
+        hslAdjustments: hueShifted,
+      })
+    ).toBe(false)
+  })
 })

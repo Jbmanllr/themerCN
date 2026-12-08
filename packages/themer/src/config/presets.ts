@@ -24,6 +24,7 @@ import {
   BUILT_IN_DEFAULT_PRESET_ID,
   defaultLightStyles,
   defaultDarkStyles,
+  deriveDarkShadowOpacity,
 } from "./defaults"
 import { tweakcnThemePresets } from "./tweakcn-presets"
 
@@ -184,10 +185,22 @@ export function resolvePresetStyles(presetId: string): ThemeStyles {
   const light = presetStyles?.light
   const dark = presetStyles?.dark
 
+  const darkShadowOpacity =
+    dark?.["shadow-opacity"] !== undefined
+      ? dark["shadow-opacity"]
+      : light?.["shadow-opacity"] !== undefined
+        ? deriveDarkShadowOpacity(light["shadow-opacity"])
+        : defaultDarkStyles["shadow-opacity"]
+
   const resolved: ThemeStyles = {
     light: resolveModeHeading({ ...defaultLightStyles, ...light }, light),
     dark: resolveModeHeading(
-      { ...defaultDarkStyles, ...light, ...dark },
+      {
+        ...defaultDarkStyles,
+        ...light,
+        ...dark,
+        "shadow-opacity": darkShadowOpacity,
+      },
       light,
       dark
     ),

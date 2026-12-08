@@ -10,7 +10,6 @@ import type {
   CommonStyleKey,
   HSLAdjustments,
   PartialThemeStyleProps,
-  TailwindVersion,
   ThemeMode,
   ThemeStyles,
 } from "./theme"
@@ -247,15 +246,14 @@ interface EditorStoreActions {
   setCurrentMode: (mode: ThemeMode) => void
   /**
    * Write a style shared by both modes (fonts, radius, spacing, letter
-   * spacing, shadow parameters except colour) to light and dark at once.
-   * Goes through setThemeState, so it batches into undo history.
+   * spacing, shadow lengths) to light and dark at once. Goes through
+   * setThemeState, so it batches into undo history.
    */
   updateCommonStyle: (key: CommonStyleKey, value: string) => void
   /**
    * Write a style each mode holds its own value for (a colour, the shadow
-   * colour, a Host extra colour) to the mode the editor shows. Goes through
-   * setThemeState, so it batches into undo history and Sidebar Sync writes
-   * a base colour's sidebar twin.
+   * colour, shadow opacity, a Host extra colour) to the mode the editor shows.
+   * Goes through setThemeState, so it batches into undo history.
    */
   updateModeStyle: (key: string, value: string) => void
   /**
@@ -282,12 +280,6 @@ interface EditorStoreActions {
    */
   refreshUntouchedPreset: () => void
   /**
-   * Turn the Sidebar Sync preference (preferences store) on or off. Turning
-   * it on aligns the Theme in one undo entry, so the Theme is in sync
-   * whichever caller flips it; turning it off leaves the Theme as it is.
-   */
-  setSidebarColorSync: (enabled: boolean) => void
-  /**
    * Set the maximum undo history depth (preferences store) and immediately
    * trim existing in-memory `history` when lowered. Keeping trimming in this
    * explicit user action ensures namespace switches and `resetPreferences`
@@ -307,8 +299,6 @@ export type EditorStore = EditorStoreState & EditorStoreActions
 export interface PreferencesState {
   /** Preferred color format for display */
   colorFormat: ColorFormat
-  /** Tailwind version for export */
-  tailwindVersion: TailwindVersion
   /** Package manager for registry commands */
   packageManager: PackageManager
   showContrastWarnings: boolean
@@ -399,12 +389,6 @@ export interface PreferencesState {
    * skips its pre-hydration apply.
    */
   themeOverrideEnabled: boolean
-  /**
-   * Sidebar colours follow their base twins (sidebar -> background, ...) in
-   * both modes while on; the sidebar inputs are disabled. Set through the
-   * editor store's setSidebarColorSync, which aligns the Theme.
-   */
-  sidebarColorSync: boolean
   /** Last view of the Tailwind colour selector popover. */
   colorSelectorTab: ColorSelectorTab
   /** Open state of each editor ControlSection, by section id. */
@@ -413,7 +397,6 @@ export interface PreferencesState {
 
 interface PreferencesActions {
   setColorFormat: (format: PreferencesState["colorFormat"]) => void
-  setTailwindVersion: (version: PreferencesState["tailwindVersion"]) => void
   setPackageManager: (packageManager: PackageManager) => void
   setShowContrastWarnings: (show: boolean) => void
   setPreviewTab: (tab: string) => void

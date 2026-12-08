@@ -120,21 +120,6 @@ export default [
     allowInlineStyles: ["z-index"],
   }),
   {
-    // Compact uppercase 11px label on the pixel-baselined Sidebar Sync Toggle.
-    files: ["src/components/editor/color-controls.tsx"],
-    rules: {
-      "shadcn/no-restyle": [
-        "error",
-        {
-          allow: ["layout"],
-          contracts: [
-            { pattern: "^Toggle$", allow: ["layout", "spacing", "typography"] },
-          ],
-        },
-      ],
-    },
-  },
-  {
     // ColorPicker's unit test asserts swatch.style.backgroundColor directly, and
     // its compact square-cornered Input matches the pixel-baselined colour row.
     files: ["src/components/editor/color-picker.tsx"],

@@ -33,10 +33,10 @@
 //   Accepted trade-off: an outside write to a Theme property on <html>
 //   persists until that value changes, the Theme is removed, or the document
 //   is new, since an unchanged value is never written again.
-// - The property map is built once per mode's styles object and shared by
-//   the Host page and the Live frame (read-only). The shadow scale, the only
-//   step that parses a colour, is memoised per mode on its shadow inputs, so
-//   an edit that touches no shadow input parses nothing.
+// - The property map is built once per ThemeEditorState and mode and shared
+//   by the Host page and the Live frame (read-only). The shadow scale, the
+//   only step that parses a colour, is memoised per mode on its shadow inputs,
+//   so an edit that touches no shadow input parses nothing.
 //
 // Contract: the colour mode's owner (the Host app, or an uncontrolled
 // Themer's ColorModeProvider) sets `.dark` in every themed document, so this
@@ -50,7 +50,7 @@ import {
   THEMER_STYLE_ATTRIBUTE,
   TRACKING_OFFSETS,
 } from "../config/constants"
-import { defaultLightStyles } from "../config/defaults"
+import { defaultLightStyles, getDefaultModeStyles } from "../config/defaults"
 import { getExtraColorKeys } from "../config/extra-colors"
 import type { ThemeEditorState, ThemeMode } from "../types"
 import { SHADOW_INPUT_KEYS } from "../types/theme"
@@ -117,13 +117,12 @@ export const SHADOW_OVERRIDE_CSS = [
  *  keep `--`). An element without a record gets the whole Theme. */
 const appliedProperties = new WeakMap<HTMLElement, Map<string, string>>()
 /**
- * The property map per mode's styles object, so one Theme state's map is
- * built once and shared by every themed document (and by a caller's copy of
- * the state with another `currentMode`). Keyed by mode as well: the shadow
- * fallbacks are the mode's defaults.
+ * The property map per ThemeEditorState and mode, so one Theme state's map is
+ * built once and shared by every themed document while any state-level change
+ * (styles, mode, or derived properties) produces a fresh map.
  */
 const propertyMaps = new WeakMap<
-  object,
+  ThemeEditorState,
   Partial<Record<ThemeMode, Readonly<Record<string, string>>>>
 >()
 /** The last shadow scale per mode, with the shadow inputs it was built from:
@@ -148,7 +147,7 @@ function shadowScaleFor(
   mode: ThemeMode
 ): ShadowMap {
   const styles = themeState.styles[mode]
-  const inputs = JSON.stringify(SHADOW_INPUT_KEYS.map((key) => styles[key]))
+  const inputs = SHADOW_INPUT_KEYS.map((key) => styles[key] ?? "").join("\0")
   const last = shadowScales[mode]
   if (last?.inputs === inputs) return last.scale
   const scale = getShadowMap(themeState, mode)
@@ -181,8 +180,9 @@ function buildThemeProperties(
     }
   }
 
+  const defaults = getDefaultModeStyles(mode)
   const hasOwnShadows = SHADOW_INPUT_KEYS.some(
-    (key) => (styles[key]?.trim() ?? "") !== defaultLightStyles[key]
+    (key) => (styles[key]?.trim() ?? "") !== defaults[key]
   )
   if (hasOwnShadows) {
     for (const [key, value] of Object.entries(shadowScaleFor(themeState, mode)))
@@ -195,18 +195,20 @@ function buildThemeProperties(
 /**
  * Every property the theme writes for one mode, as `property → value`.
  * Pure: the same input gives the same map, so callers and tests can inspect
- * what will be applied without a DOM. The map is built once per mode's
- * styles object and shared by every themed document, so it is read-only.
+ * what will be applied without a DOM. The map is built once per Theme state
+ * and mode and shared by every themed document, so it is read-only.
  */
 export function computeThemeProperties(
   themeState: ThemeEditorState,
   mode: ThemeMode = themeState.currentMode
 ): Readonly<Record<string, string>> {
-  const styles = themeState.styles[mode]
-  const cached = propertyMaps.get(styles)?.[mode]
+  const cached = propertyMaps.get(themeState)?.[mode]
   if (cached) return cached
   const properties = Object.freeze(buildThemeProperties(themeState, mode))
-  propertyMaps.set(styles, { ...propertyMaps.get(styles), [mode]: properties })
+  propertyMaps.set(themeState, {
+    ...propertyMaps.get(themeState),
+    [mode]: properties,
+  })
   return properties
 }
 

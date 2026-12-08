@@ -434,14 +434,25 @@ describe("Themer layout", () => {
       const errors = vi.spyOn(console, "error").mockImplementation(() => {})
       await mount({ layout: "toolbar" })
       await open()
-      await click(group("Colors"))
-      const sync = query('[aria-label="Sync sidebar colors"]')
-      const wasSynced = usePreferencesStore.getState().sidebarColorSync
+      await click(group("Other"))
+      const radiusTrigger = [
+        ...document.querySelectorAll<HTMLElement>("h3 button[aria-expanded]"),
+      ].find((button) => button.textContent?.includes("Border Radius"))
+      if (radiusTrigger?.getAttribute("aria-expanded") === "false") {
+        await click(radiusTrigger)
+      }
+      const xlPreset = [
+        ...document.querySelectorAll<HTMLElement>(
+          '[aria-label="Radius presets"] button'
+        ),
+      ].find((button) => button.textContent?.trim() === "xl")
 
-      await click(sync)
+      await click(xlPreset ?? null)
 
-      expect(usePreferencesStore.getState().sidebarColorSync).toBe(!wasSynced)
-      expect(group("Colors")?.getAttribute("aria-pressed")).toBe("true")
+      expect(useEditorStore.getState().themeState.styles.light.radius).toBe(
+        "1rem"
+      )
+      expect(group("Other")?.getAttribute("aria-pressed")).toBe("true")
       expect(openPopups()).toHaveLength(1)
       expect(errors.mock.calls.flat().join(" ")).not.toContain("<ToggleGroup>")
     })

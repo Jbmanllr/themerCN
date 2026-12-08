@@ -55,16 +55,13 @@ export const SHORTCUTS = {
   inspector: "ctrl+i",
 } as const
 
-/** Default `storageNamespace` of `<Themer>`. */
+// Default `storageNamespace` of `<Themer>`. Line comments (not TSDoc) on the
+// storage/restore constants below keep the size-budgeted head-script and next
+// entries free of internal comment weight.
 export const DEFAULT_STORAGE_NAMESPACE = "themercn"
 
-/**
- * localStorage keys of a storage namespace. `editor` and `preferences` are
- * the persisted stores (editor-store.ts, preferences-store.ts); `colorMode`
- * is the light/dark mode an uncontrolled Themer owns (components/color-mode.tsx),
- * absent while the Host app controls the mode. The pre-hydration script
- * (utils/theme-script.ts) reads all three.
- */
+// localStorage keys of a storage namespace (`editor`, `preferences`, and
+// uncontrolled `colorMode`); utils/theme-script.ts reads all three.
 export function getStorageKeys(namespace: string = DEFAULT_STORAGE_NAMESPACE) {
   return {
     editor: `${namespace}:editor`,
@@ -73,33 +70,25 @@ export function getStorageKeys(namespace: string = DEFAULT_STORAGE_NAMESPACE) {
   } as const
 }
 
-/** `window` key of the head script's colour-mode record (color-mode.tsx). */
+// `window` key of the head script's colour-mode record (color-mode.tsx).
 export const COLOR_MODE_RECORD = "__themercnColorMode"
 
 type ColorModeRecordHost = {
   [COLOR_MODE_RECORD]?: Record<string, string | null>
 }
 
-/** The page's `window`, typed as the colour-mode record's holder. */
+// The page's `window`, typed as the colour-mode record's holder.
 export const colorModeRecordHost = (): ColorModeRecordHost =>
   window as ColorModeRecordHost
 
-/**
- * Versions of the persisted stores' entries (zustand persist `version`):
- * editor-store.ts and preferences-store.ts persist at them, and the
- * pre-hydration script (utils/theme-script.ts) ignores an entry saved at
- * another version. Bump one when its persisted shape changes; there are no
- * migrations (pre-release), so an entry of another version is dropped.
- * They live here, not in the stores, because the head-script entry must
- * reach no store code (scripts/check-entries.mjs).
- */
-export const EDITOR_STATE_VERSION = 0
-export const PREFERENCES_VERSION = 2
+// Persisted store versions (zustand persist `version`); bumped on persisted
+// shape changes with no migrations (pre-release). Kept here so head-script
+// reaches no store code (scripts/check-entries.mjs).
+export const EDITOR_STATE_VERSION = 1
+export const PREFERENCES_VERSION = 3
 
-/**
- * Id of the <style> the pre-hydration script writes the saved Theme into.
- * ThemerProvider removes it once it applies the Theme itself.
- */
+// Id of the <style> the pre-hydration script writes the saved Theme into;
+// ThemerProvider removes it once it applies the Theme itself.
 export const RESTORE_STYLE_ID = "themercn-restore"
 
 // Marks the font links the pre-hydration script adds: the font link registry
@@ -195,7 +184,7 @@ const TRACKING_NAMES: readonly TrackingName[] = [
  */
 export const TRACKING_OFFSETS: ReadonlyArray<
   readonly [TrackingName, string | null]
-> = TRACKING_NAMES.map((name) => {
+> = /* @__PURE__ */ TRACKING_NAMES.map((name) => {
   const offset = LETTER_SPACING_PRESETS[name]
   if (offset === "0em") return [name, null]
   return [name, offset.startsWith("-") ? `- ${offset.slice(1)}` : `+ ${offset}`]

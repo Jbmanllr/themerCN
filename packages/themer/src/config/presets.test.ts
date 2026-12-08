@@ -75,6 +75,71 @@ describe("resolvePresetStyles", () => {
       resolvePresetStyles("default")
     )
   })
+
+  it("derives dark shadow-opacity via Law 4 without letting light clobber dark defaults", () => {
+    configurePresets({
+      presets: [
+        {
+          id: "unset-shadow",
+          label: "Unset Shadow",
+          styles: { light: { primary: "#111111" }, dark: {} },
+        },
+        {
+          id: "zero-shadow",
+          label: "Zero Shadow",
+          styles: { light: { "shadow-opacity": "0" }, dark: {} },
+        },
+        {
+          id: "soft-shadow",
+          label: "Soft Shadow",
+          styles: { light: { "shadow-opacity": "0.15" }, dark: {} },
+        },
+        {
+          id: "capped-shadow",
+          label: "Capped Shadow",
+          styles: { light: { "shadow-opacity": "0.5" }, dark: {} },
+        },
+        {
+          id: "high-shadow",
+          label: "High Shadow",
+          styles: { light: { "shadow-opacity": "0.8" }, dark: {} },
+        },
+        {
+          id: "explicit-dark",
+          label: "Explicit Dark",
+          styles: {
+            light: { "shadow-opacity": "0.15" },
+            dark: { "shadow-opacity": "0.6" },
+          },
+        },
+      ],
+    })
+
+    // Unset in both modes keeps each mode's own default (0.1 light, 0.25 dark).
+    expect(resolvePresetStyles("unset-shadow").light["shadow-opacity"]).toBe(
+      "0.1"
+    )
+    expect(resolvePresetStyles("unset-shadow").dark["shadow-opacity"]).toBe(
+      "0.25"
+    )
+    // 0 stays 0.
+    expect(resolvePresetStyles("zero-shadow").dark["shadow-opacity"]).toBe("0")
+    // Below 0.8 doubles up to the 0.85 cap.
+    expect(resolvePresetStyles("soft-shadow").dark["shadow-opacity"]).toBe(
+      "0.3"
+    )
+    expect(resolvePresetStyles("capped-shadow").dark["shadow-opacity"]).toBe(
+      "0.85"
+    )
+    // >= 0.8 stays verbatim.
+    expect(resolvePresetStyles("high-shadow").dark["shadow-opacity"]).toBe(
+      "0.8"
+    )
+    // Explicit dark wins verbatim.
+    expect(resolvePresetStyles("explicit-dark").dark["shadow-opacity"]).toBe(
+      "0.6"
+    )
+  })
 })
 
 describe("preset catalog", () => {

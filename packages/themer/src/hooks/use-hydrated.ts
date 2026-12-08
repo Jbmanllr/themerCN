@@ -10,7 +10,7 @@ const subscribeNever = () => () => {}
 const onClient = () => true
 const onServer = () => false
 
-/** True once the client has hydrated; false on the server and while hydrating. */
+// True once the client has hydrated; false on the server and while hydrating.
 export function useHydrated(): boolean {
   return useSyncExternalStore(subscribeNever, onClient, onServer)
 }

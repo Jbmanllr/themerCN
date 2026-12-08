@@ -41,26 +41,13 @@ const THEME_STYLES_KEY = "styles" satisfies keyof ThemeEditorState
 const THEME_OVERRIDE_KEY =
   "themeOverrideEnabled" satisfies keyof PreferencesState
 
-/**
- * The script that runs before hydration so the first paint already shows the saved Theme
- * in the right mode.
- * - Mode: when an uncontrolled Themer saved its mode (`<ns>:color-mode`), it sets the `.dark`
- *   class on <html> to match. Otherwise the Host app owns the class (next-themes or its
- *   own script, which may run after this one) and the class is left alone. It records
- *   what it read per key on `window[COLOR_MODE_RECORD]`.
- * - Theme: with nothing saved (or the Theme override off) it writes nothing and the Host's
- *   CSS shows. A stored entry saved at another version counts as nothing saved, and
- *   stored preferences of another version leave the override on. Otherwise it writes both modes of the saved Theme into one
- *   `<style id="themercn-restore">`, keyed on whether <html> has `.dark`, so the page shows
- *   the tokens of whichever mode it is in, whenever the class is set. The rules outrank the
- *   Host's `:root` and `.dark` rules; ThemerProvider removes the sheet once it applies the
- *   Theme. A saved value that could end its declaration is dropped.
- * It writes every saved variable but not the shadow override sheet or the tracking
- * variables, and links the Google family of each font slot (sans, heading, serif,
- * mono), as the Theme fonts module (font-names.ts) names them. Its font links use the
- * font link registry's URLs (weights and CSS API embedded from the Theme fonts module)
- * and once-only default-weight retry, so the registry adopts them: one link per family.
- */
+// Pre-hydration script that paints the saved Theme in the right mode before
+// React runs: restores `.dark` when `<ns>:color-mode` was saved (recording
+// what it read on `window[COLOR_MODE_RECORD]`), writes both modes into
+// `<style id="themercn-restore">` while skipping entries at other versions or
+// unsafe declarations, and links each slot's Google font with once-only
+// default-weight retry. Line comment, not TSDoc, so the size-budgeted
+// head-script and next entries don't carry it.
 export function generateThemeScript({
   storageNamespace,
 }: { storageNamespace?: string } = {}) {

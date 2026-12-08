@@ -36,7 +36,7 @@ async function pickGoogleFont(
 }
 
 test.describe("Themer panel controls", () => {
-  test("Colors panel: search, validation, text & swatch inputs, Tailwind palette list & grid, and Sidebar Sync", async ({
+  test("Colors panel: search, validation, text & swatch inputs, and Tailwind palette list & grid", async ({
     page,
   }) => {
     await page.goto("/")
@@ -106,35 +106,6 @@ test.describe("Themer panel controls", () => {
     await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(1)
     const emerald500 = await resolveColor(page, "oklch(69.6% 0.17 162.48)")
     await expect.poll(() => pageColor(page, "--primary")).toBe(emerald500)
-
-    // Sidebar Sync aligns sidebar twins, disables sidebar inputs, and follows base edits.
-    await colors.getByRole("button", { name: /^Sidebar/ }).click()
-    const syncToggle = colors.getByRole("button", {
-      name: "Sync sidebar colors",
-    })
-    const sidebarPrimaryInput = colors.getByLabel("Sidebar Primary", {
-      exact: true,
-    })
-    await expect(sidebarPrimaryInput).toBeEnabled()
-
-    await syncToggle.click()
-    await expect(syncToggle).toHaveAttribute("aria-pressed", "true")
-    await expect(sidebarPrimaryInput).toBeDisabled()
-    await expect
-      .poll(() => pageColor(page, "--sidebar-primary"))
-      .toBe(emerald500)
-
-    await primaryInput.fill("#ec4899")
-    await expect
-      .poll(() => pageColor(page, "--primary"))
-      .toBe("rgb(236, 72, 153)")
-    await expect
-      .poll(() => pageColor(page, "--sidebar-primary"))
-      .toBe("rgb(236, 72, 153)")
-
-    await syncToggle.click()
-    await expect(syncToggle).toHaveAttribute("aria-pressed", "false")
-    await expect(sidebarPrimaryInput).toBeEnabled()
   })
 
   test("Typography panel: all four Google Font pickers and Letter Spacing presets + slider/input", async ({

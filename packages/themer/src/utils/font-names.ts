@@ -58,8 +58,8 @@ export function toFontCategory(
   return category
 }
 
-/** Generic keywords and CSS-wide values: never a family to fetch. */
-export const GENERIC_FONT_FAMILIES = new Set([
+// Generic keywords and CSS-wide values: never a family to fetch.
+export const GENERIC_FONT_FAMILIES = /* @__PURE__ */ new Set([
   ...SYSTEM_FONTS,
   "math",
   "emoji",
@@ -113,10 +113,7 @@ export function extractFontFamily(
   return cleanFont
 }
 
-/**
- * Families every desktop OS ships, which Google Fonts does not serve. Theme
- * values that name them are not requested from Google (it would answer 400).
- */
+// Families every desktop OS ships, which Google Fonts does not serve.
 export const LOCAL_FONT_FAMILY_NAMES = [
   "arial",
   "cambria",
@@ -136,7 +133,9 @@ export const LOCAL_FONT_FAMILY_NAMES = [
   "verdana",
 ] as const
 
-const LOCAL_FONT_FAMILIES = new Set<string>(LOCAL_FONT_FAMILY_NAMES)
+const LOCAL_FONT_FAMILIES = /* @__PURE__ */ new Set<string>(
+  LOCAL_FONT_FAMILY_NAMES
+)
 
 export function isLocalFontFamily(family: string): boolean {
   return LOCAL_FONT_FAMILIES.has(family.toLowerCase())
@@ -185,13 +184,11 @@ export function describeFontValue(
   return { kind: "system", generic: first.replace(/['"]/g, "") }
 }
 
-/** The Google Fonts CSS API every Theme font link asks. */
+// The Google Fonts CSS API every Theme font link asks.
 export const GOOGLE_FONTS_CSS_URL = "https://fonts.googleapis.com/css2"
 
-/**
- * The weights a Theme font link requests, by the head script and the link
- * registry alike; a family lacking one is retried at its default weight.
- */
+// Weights requested by the head script and font link registry alike; a family
+// lacking one is retried at its default weight.
 export const DEFAULT_FONT_WEIGHTS = ["400", "500", "600", "700"] as const
 
 /**

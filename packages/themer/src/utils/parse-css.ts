@@ -22,6 +22,7 @@
 //
 // See: packages/themer/ARCHITECTURE.md ("Export and import").
 import * as culori from "culori"
+import { deriveDarkShadowOpacity } from "../config/defaults"
 import type { PartialThemeStyleProps } from "../types"
 import {
   COLOR_STYLE_KEYS,
@@ -575,10 +576,19 @@ export function parseThemeCss(
   // Radius, fonts, spacing... are shared by both modes in most stylesheets and
   // only written under :root; mirror them so the dark theme is not left on the
   // previous values. Colours never mirror: a missing dark colour is a choice.
+  // Light-only shadow-opacity derives its dark value via Law 4.
   for (const key of COMMON_STYLE_KEYS) {
     if (result.light[key] !== undefined && result.dark[key] === undefined) {
       result.dark[key] = result.light[key]
     }
+  }
+  if (
+    result.light["shadow-opacity"] !== undefined &&
+    result.dark["shadow-opacity"] === undefined
+  ) {
+    result.dark["shadow-opacity"] = deriveDarkShadowOpacity(
+      result.light["shadow-opacity"]
+    )
   }
 
   if (skippedSelectors.size > 0) {

@@ -1,16 +1,17 @@
 "use client"
 
-// Shadow parameters. Colour is per mode (a dark theme needs its own shadow
-// colour); opacity, blur, spread and offsets are shared by both modes and go
-// through updateCommonStyle, as in tweakcn. Every write is a functional
-// store update. The preview uses the computed `shadow` value from
-// getShadowMap, i.e. exactly what the theme exports for this mode, memoised
-// on the six current-mode shadow inputs.
+// Shadow parameters. Colour and opacity are per mode (a dark theme needs its
+// own shadow colour and opacity); blur, spread and offsets are shared by both
+// modes and go through updateCommonStyle. Every write is a functional store
+// update. The preview uses the computed `shadow` value from getModeShadowMap,
+// i.e. exactly what the theme exports for this mode, memoised on the current
+// mode and its six shadow inputs.
 
 import * as React from "react"
 import { useShallow } from "zustand/react/shallow"
 import { SliderWithInput } from "./slider-with-input"
 import { ColorPicker } from "./color-picker"
+import { selectCurrentMode } from "../../selectors/editor-selectors"
 import { useEditorStore } from "../../stores/editor-store"
 import { CONTROL_RANGES } from "../../config/constants"
 import type { CommonStyleKey } from "../../types"
@@ -33,6 +34,7 @@ const SHADOW_LENGTH_CONTROLS: readonly {
 ]
 
 export function ShadowControl() {
+  const currentMode = useEditorStore(selectCurrentMode)
   const shadowStyles = useEditorStore(
     useShallow((state) => {
       const styles = state.themeState.styles[state.themeState.currentMode]
@@ -46,11 +48,11 @@ export function ShadowControl() {
       }
     })
   )
-  // Derived in render from the six inputs, not in a selector: a set that
-  // changes no shadow input parses nothing.
+  // Derived in render from the current mode and six inputs, not in a selector:
+  // a set that changes no shadow input parses nothing.
   const previewShadow = React.useMemo(
-    () => getModeShadowMap(shadowStyles).shadow,
-    [shadowStyles]
+    () => getModeShadowMap(shadowStyles, currentMode).shadow,
+    [shadowStyles, currentMode]
   )
   const updateModeStyle = useEditorStore((state) => state.updateModeStyle)
   const updateCommonStyle = useEditorStore((state) => state.updateCommonStyle)
@@ -60,7 +62,7 @@ export function ShadowControl() {
     [updateModeStyle]
   )
 
-  const params = getShadowParams(shadowStyles)
+  const params = getShadowParams(shadowStyles, currentMode)
   const opacityRange = CONTROL_RANGES["shadow-opacity"]
 
   return (
@@ -76,7 +78,7 @@ export function ShadowControl() {
         label="Opacity"
         value={params.opacity}
         onChange={(value) =>
-          updateCommonStyle("shadow-opacity", value.toString())
+          updateModeStyle("shadow-opacity", value.toString())
         }
         min={opacityRange.min}
         max={opacityRange.max}

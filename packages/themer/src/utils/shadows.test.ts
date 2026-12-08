@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest"
 import { resolvePresetStyles } from "../config/presets"
 import { defaultThemeState } from "../config/defaults"
 import type { ThemeEditorState } from "../types"
-import { getShadowMap, getShadowParams } from "./shadows"
+import { getModeShadowMap, getShadowMap, getShadowParams } from "./shadows"
 
 function stateFor(presetId: string): ThemeEditorState {
   return {
@@ -70,6 +70,18 @@ describe("getShadowMap", () => {
     // 0.125rem = 2px -> second layer spread is 2 - 1 = 1px
     expect(getShadowMap(remSpread, "light").shadow).toContain(" 1px 2px 1px ")
   })
+
+  it("uses dark default shadow-opacity (0.25) when dark styles omit it, with space-separated HSL", () => {
+    expect(getModeShadowMap({}, "light").shadow).toBe(
+      "0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10)"
+    )
+    expect(getModeShadowMap({}, "dark").shadow).toBe(
+      "0 1px 3px 0px hsl(0 0% 0% / 0.25), 0 1px 2px -1px hsl(0 0% 0% / 0.25)"
+    )
+    expect(getShadowMap(stateFor("default"), "dark").shadow).toBe(
+      "0 1px 3px 0px hsl(0 0% 0% / 0.25), 0 1px 2px -1px hsl(0 0% 0% / 0.25)"
+    )
+  })
 })
 
 // The shadow controls take their starting values from getShadowParams, so what
@@ -80,6 +92,14 @@ describe("getShadowParams", () => {
     expect(getShadowParams({})).toEqual({
       color: "oklch(0 0 0)",
       opacity: 0.1,
+      blur: 3,
+      spread: 0,
+      offsetX: 0,
+      offsetY: 1,
+    })
+    expect(getShadowParams({}, "dark")).toEqual({
+      color: "oklch(0 0 0)",
+      opacity: 0.25,
       blur: 3,
       spread: 0,
       offsetX: 0,
@@ -115,5 +135,13 @@ describe("getShadowParams", () => {
         "shadow-offset-x": "5px",
       })
     ).toMatchObject({ opacity: 0.1, blur: 3, offsetX: 5, offsetY: 1 })
+    expect(
+      getShadowParams(
+        {
+          "shadow-opacity": "lots",
+        },
+        "dark"
+      )
+    ).toMatchObject({ opacity: 0.25 })
   })
 })

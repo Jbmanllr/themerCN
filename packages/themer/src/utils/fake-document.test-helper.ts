@@ -85,6 +85,18 @@ class FakeElement {
     return this.attributes.get(name) ?? null
   }
 
+  removeAttribute(name: string) {
+    this.attributes.delete(name)
+  }
+
+  hasAttribute(name: string) {
+    return this.attributes.has(name)
+  }
+
+  getAttributeNames() {
+    return [...this.attributes.keys()]
+  }
+
   addEventListener(type: string, listener: Listener) {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener])
   }

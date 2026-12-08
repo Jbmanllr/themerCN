@@ -96,9 +96,51 @@ describe("computeThemeProperties", () => {
     expect(properties["--tracking-widest"]).toBe("calc(0em + 0.1em)")
   })
 
-  it("leaves the host's shadows alone while the inputs are the defaults", () => {
-    const keys = Object.keys(computeThemeProperties(defaultThemeState))
-    expect(keys.filter((key) => key.startsWith("--shadow"))).toEqual([])
+  it("leaves the host's shadows alone while the inputs are the defaults in both light and dark modes", () => {
+    const lightKeys = Object.keys(
+      computeThemeProperties(defaultThemeState, "light")
+    )
+    expect(lightKeys.filter((key) => key.startsWith("--shadow"))).toEqual([])
+
+    const darkKeys = Object.keys(
+      computeThemeProperties(defaultThemeState, "dark")
+    )
+    expect(darkKeys.filter((key) => key.startsWith("--shadow"))).toEqual([])
+
+    // Light's default opacity ("0.1") differs from dark's default ("0.25"),
+    // so setting "0.1" in dark mode counts as own shadows.
+    const darkWithLightOpacity = {
+      ...defaultThemeState,
+      currentMode: "dark" as const,
+      styles: {
+        ...defaultThemeState.styles,
+        dark: { ...defaultThemeState.styles.dark, "shadow-opacity": "0.1" },
+      },
+    }
+    expect(
+      Object.keys(computeThemeProperties(darkWithLightOpacity, "dark")).filter(
+        (key) => key.startsWith("--shadow")
+      )
+    ).toHaveLength(8)
+  })
+
+  it("re-keys the property map cache on ThemeEditorState identity and never calls JSON.stringify", () => {
+    const first = themeWith({ "shadow-offset-x": "4px" })
+    const second: ThemeEditorState = { ...first }
+
+    const stringifySpy = vi.spyOn(JSON, "stringify")
+    try {
+      const firstMap = computeThemeProperties(first, "light")
+      const firstMapAgain = computeThemeProperties(first, "light")
+      const secondMap = computeThemeProperties(second, "light")
+
+      expect(firstMapAgain).toBe(firstMap)
+      expect(secondMap).not.toBe(firstMap)
+      expect(secondMap).toEqual(firstMap)
+      expect(stringifySpy).not.toHaveBeenCalled()
+    } finally {
+      stringifySpy.mockRestore()
+    }
   })
 
   it("writes the per-size shadows but neither raw shadow inputs nor helpers", () => {
@@ -321,15 +363,22 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
   it("mirrors a variant shadow rule from a Host sheet but not the same rule from the Themer's own sheet", () => {
     const doc = new FakeDocument()
     const active = String.raw`.data-active\:shadow-sm[data-active]`
-    const ownerWith = (attribute: string | null) => ({
-      hasAttribute: (name: string) => name === attribute,
-    })
+    const themerStyle = doc.createElement("style")
+    themerStyle.setAttribute(THEMER_STYLE_ATTRIBUTE, "")
+    const hostStyle = doc.createElement("style")
+    expect(themerStyle.hasAttribute(THEMER_STYLE_ATTRIBUTE)).toBe(true)
+    expect(themerStyle.getAttributeNames()).toEqual([THEMER_STYLE_ATTRIBUTE])
+    hostStyle.setAttribute("data-temp", "1")
+    hostStyle.removeAttribute("data-temp")
+    expect(hostStyle.hasAttribute("data-temp")).toBe(false)
+    expect(hostStyle.getAttributeNames()).toEqual([])
+
     doc.styleSheets = [
       {
-        ownerNode: ownerWith(THEMER_STYLE_ATTRIBUTE),
+        ownerNode: themerStyle,
         cssRules: [shadowRule(active)],
       },
-      { ownerNode: ownerWith(null), cssRules: [shadowRule(active)] },
+      { ownerNode: hostStyle, cssRules: [shadowRule(active)] },
     ]
 
     applyThemeToElement(themeWith({ "shadow-opacity": "0.3" }), root(doc))

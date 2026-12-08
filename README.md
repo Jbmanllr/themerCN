@@ -64,8 +64,10 @@ inputs the change touches, compared with the base branch. The e2e job runs on
 a pull request only when
 `turbo query` reports an affected `e2e` or `visual` task with a script (a
 docs-only change skips it; a `packages/ui` change runs both apps'), and
-whenever that query fails or has no base. A draft pull request runs no job;
-marking it ready runs them. `main` runs everything. What to run locally
+whenever that query fails or has no base. A draft pull request skips `checks`,
+`changes` and `e2e` while `ci-gate` still runs and fails closed so a draft
+cannot auto-merge during `draft -> ready_for_review`; marking it ready runs the
+full gate. `main` runs everything. What to run locally
 before you push: [`TESTING.md`](TESTING.md), "Verification tiers".
 
 The e2e gate covers the Themer: opening it, editing tokens, its layouts and
@@ -152,7 +154,9 @@ a comment; update both together.
 `tests/release-workflow.test.ts` asserts the pins, the App
 token and the CI gate.
 
-The first release is `0.1.0` (`.changeset/first-release.md`).
+Pending changesets live in `.changeset/` (configured by
+[`.changeset/config.json`](.changeset/config.json)); released versions are
+recorded in [`packages/themer/CHANGELOG.md`](packages/themer/CHANGELOG.md).
 
 ### Owner-only bootstrap
 

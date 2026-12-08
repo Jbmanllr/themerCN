@@ -1,8 +1,10 @@
 name: CI
 
 on:
-  # A draft pull request (an integration branch while its tickets land) runs
-  # no job; marking it ready runs the gate once.
+  # A draft pull request (an integration branch while its tickets land) skips
+  # checks, changes and e2e; ci-gate still runs and fails closed so a draft
+  # cannot auto-merge during draft -> ready_for_review. Marking it ready runs
+  # the full gate once.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
@@ -248,15 +250,21 @@ jobs:
   # touching branch protection. `always()` makes it report even when a needed
   # job failed or was cancelled (a skipped required check would pass). Only
   # the e2e job may be skipped, as the detector decides; a failed detector
-  # skips it too, and fails the gate. On a draft pull request every job
-  # skips, this one too: a draft can't merge.
+  # skips it too, and fails the gate. On a draft pull request, checks,
+  # changes and e2e skip while ci-gate still runs and fails closed so a draft
+  # cannot auto-merge during draft -> ready_for_review.
   ci-gate:
     name: ci-gate
-    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    if: always()
     needs: [checks, changes, e2e]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
+      - name: Block merge while draft
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft
+        run: |
+          echo "Draft PR: checks are skipped by design; mark ready for review to run CI."
+          exit 1
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           jobs: ${{ toJSON(needs) }}

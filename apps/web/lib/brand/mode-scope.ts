@@ -1,12 +1,17 @@
-// The CSS behind a specimen's light and dark halves (`data-mode`).
+// Arbitrary-depth mode-scope CSS generator (`[data-ui-mode="light"|"dark"]`,
+// ADR 0004 Namespace 3) for static first-paint clean-boot stylesheets.
 //
-// The page's own mode needs nothing: that half inherits the tokens on <html>,
-// including the Themer's live edits. The other half re-declares the Clean
-// Preset's colours for its mode, and only the colours, so radius, fonts,
-// spacing, tracking and shadows still follow the Themer in both halves.
-// `dark:` utilities follow the half through the `dark` variant in
-// app/globals.css. mode-scope.test.ts pins the colour-token rule against the
-// Preset's keys.
+// Emits `(0,1,0)` rules:
+// - Optional shared mode-invariant tokens on `:root`
+// - Light palette (+ optional shadows/derived tokens) and `color-scheme: light`
+//   on `:root, [data-ui-mode="light"]`
+// - Dark palette (+ optional shadows/derived tokens) and `color-scheme: dark`
+//   on `.dark, [data-ui-mode="dark"]`
+//
+// Because custom properties inherit and each island matches its own `(0,1,0)`
+// attribute selector directly, arbitrary light-inside-dark nesting renders
+// accurately before hydration while runtime `(0,2,0)` `<style data-themer-tokens>`
+// and `<style id="themercn-restore">` override both modes live.
 
 type TokenMap = Record<string, string | undefined>
 
@@ -15,11 +20,17 @@ const NON_COLOUR = /^(radius|spacing|letter-spacing|font-|shadow-|tracking-)/
 /** True for a colour token (`background`, `chart-1`); false for radius, fonts… */
 export const isColourToken = (key: string) => !NON_COLOUR.test(key)
 
-export function formatTokenBlock(selector: string, tokens: TokenMap): string {
-  const declarations = Object.entries(tokens)
-    .filter((entry): entry is [string, string] => entry[1] !== undefined)
-    .map(([key, value]) => `  --${key}: ${value};`)
-    .join("\n")
+export function formatTokenBlock(
+  selector: string,
+  tokens: TokenMap,
+  extraDeclarations: readonly string[] = []
+): string {
+  const declarations = [
+    ...extraDeclarations.map((decl) => `  ${decl}`),
+    ...Object.entries(tokens)
+      .filter((entry): entry is [string, string] => entry[1] !== undefined)
+      .map(([key, value]) => `  --${key}: ${value};`),
+  ].join("\n")
   return `${selector} {\n${declarations}\n}`
 }
 
@@ -28,18 +39,36 @@ const colourTokens = (tokens: TokenMap): TokenMap =>
     Object.entries(tokens).filter(([key]) => isColourToken(key))
   )
 
-export function renderModeScopeCss(styles: {
-  light: TokenMap
-  dark: TokenMap
-}): string {
-  return [
-    '[data-mode="light"] {\n  color-scheme: light;\n}',
-    '[data-mode="dark"] {\n  color-scheme: dark;\n}',
-    formatTokenBlock('.dark [data-mode="light"]', colourTokens(styles.light)),
+export interface ModeScopeExtras {
+  readonly shared?: TokenMap
+  readonly light?: TokenMap
+  readonly dark?: TokenMap
+}
+
+export function renderModeScopeCss(
+  styles: {
+    readonly light: TokenMap
+    readonly dark: TokenMap
+  },
+  extras?: ModeScopeExtras
+): string {
+  const blocks: string[] = []
+  if (extras?.shared) {
+    blocks.push(formatTokenBlock(":root", extras.shared))
+  }
+  blocks.push(
     formatTokenBlock(
-      ':root:not(.dark) [data-mode="dark"]',
-      colourTokens(styles.dark)
-    ),
-    "",
-  ].join("\n")
+      ':root, [data-ui-mode="light"]',
+      { ...colourTokens(styles.light), ...extras?.light },
+      ["color-scheme: light;"]
+    )
+  )
+  blocks.push(
+    formatTokenBlock(
+      '.dark, [data-ui-mode="dark"]',
+      { ...colourTokens(styles.dark), ...extras?.dark },
+      ["color-scheme: dark;"]
+    )
+  )
+  return `${blocks.join("\n\n")}\n`
 }

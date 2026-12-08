@@ -28,7 +28,10 @@ async function pickGoogleFont(
 
   const search = popover.getByPlaceholder("Search Google fonts...")
   await search.fill(family)
-  const option = popover.getByRole("option", { name: family }).first()
+  const escapedFamily = family.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const option = popover
+    .getByRole("option", { name: new RegExp(`^${escapedFamily}\\b`) })
+    .first()
   await expect(option).toBeVisible()
   await option.click()
   // Only the parent Toolbar Type & Motion panel popover stays open.

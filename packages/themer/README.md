@@ -104,14 +104,7 @@ export const FONT_CATALOG_ENDPOINT = "/api/themer/fonts"
       start). Without a saved Theme, app/clean.css is the first paint. */}
   <ThemerHeadScript />
 </head>
-<body
-  className={cn(
-    fontInter.variable,
-    fontSourceSerif.variable,
-    fontGeistMono.variable,
-    "font-sans antialiased"
-  )}
->
+<body className="font-sans antialiased">
   <ThemeProvider>
     {children}
     {/* A sibling of the page, never around it. */}

@@ -71,7 +71,8 @@ const screens: {
       await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
       await hydrated(page)
       await page
-        .getByRole("group", { name: "Sidebar variant" })
+        .getByTestId("playground-topbar")
+        .getByRole("group", { name: "Sidebar variant", exact: true })
         .getByRole("button", { name: "Inset" })
         .click()
       await page.keyboard.press("Control+b")

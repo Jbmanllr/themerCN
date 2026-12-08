@@ -86,6 +86,15 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       page.locator('[data-component="message-scroller"]')
     ).toBeVisible()
     await expect(page.locator('[data-component="calendar"]')).toHaveCount(0)
+
+    // Ancestor-safe search keeps nested `input` visible inside `label` when filtering "email" / "single-line".
+    for (const query of ["email", "single-line"]) {
+      await search.fill(query)
+      await expect(page.locator('[data-component="input"]')).toBeVisible()
+      await expect(page.locator('[data-component="label"]')).toBeVisible()
+      await expect(page.locator('[data-component="calendar"]')).toHaveCount(0)
+    }
+
     await page.getByRole("button", { name: "Clear component filter" }).click()
     await expect(page.locator('[data-component="calendar"]')).toBeVisible()
 
@@ -147,6 +156,43 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
 
     const aiSection = page.locator("section#sec-ai")
     await aiSection.scrollIntoViewIfNeeded()
+
+    // Exercise TraceCollapsibleTrigger: open a closed trace step and verify detail reveals.
+    const closedTraceTrigger = aiSection
+      .locator('[data-slot="trace-collapsible-trigger"]')
+      .filter({ hasText: "Verifying @scope Container Framing parity" })
+    await expect(closedTraceTrigger).toHaveAttribute("aria-expanded", "false")
+    await closedTraceTrigger.click()
+    await expect(closedTraceTrigger).toHaveAttribute("aria-expanded", "true")
+    await expect(aiSection).toContainText(
+      "Checking <CardSurface> overlap under sleeve framing"
+    )
+
+    // Exercise MessageScrollerButton: scroll viewport up so jump-to-end appears, then click it.
+    const viewport = aiSection.locator(
+      '[data-slot="message-scroller-viewport"]'
+    )
+    const scrollerButton = aiSection.locator(
+      '[data-slot="message-scroller-button"]'
+    )
+    const maxScroll = await viewport.evaluate(
+      (el) => el.scrollHeight - el.clientHeight
+    )
+    expect(maxScroll).toBeGreaterThan(20)
+    await viewport.evaluate((el) => {
+      el.scrollTop = 0
+      el.dispatchEvent(new Event("scroll"))
+    })
+    await expect(scrollerButton).toHaveAttribute("data-active", "true")
+    await scrollerButton.click()
+    await expect
+      .poll(() =>
+        viewport.evaluate(
+          (el) => el.scrollHeight - el.clientHeight - el.scrollTop
+        )
+      )
+      .toBeLessThanOrEqual(8)
+    await expect(scrollerButton).toHaveAttribute("data-active", "false")
 
     // Retry failed attachment -> error state transitions to done.
     const retryBtn = aiSection.getByRole("button", {
@@ -245,6 +291,25 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await expect(
       page.getByRole("dialog", { name: "Swipeable Surface Drawer" })
     ).toBeVisible()
+    await page.keyboard.press("Escape")
+
+    // Live Law 2 sunken-portal blocking probe: PopoverContent carries data-depth="sunken"
+    // yet floating surface tokens (--surface-floating, non-inset --shadow-floating) win.
+    await overlays.getByRole("button", { name: "Open Popover" }).click()
+    const popoverProbe = page.locator(
+      '[data-slot="popover-content"][data-depth="sunken"]'
+    )
+    await expect(popoverProbe).toBeVisible()
+    const popoverStyle = await popoverProbe.evaluate((el) => ({
+      bg: getComputedStyle(el).backgroundColor,
+      boxShadow: getComputedStyle(el).boxShadow,
+    }))
+    const floatingBg = await resolveColor(page, "var(--surface-floating)")
+    const wellBg = await resolveColor(page, "var(--surface-well)")
+    expect(await resolveColor(page, popoverStyle.bg)).toBe(floatingBg)
+    expect(await resolveColor(page, popoverStyle.bg)).not.toBe(wellBg)
+    expect(popoverStyle.boxShadow).not.toBe("none")
+    expect(popoverStyle.boxShadow).not.toContain("inset")
     await page.keyboard.press("Escape")
 
     await overlays

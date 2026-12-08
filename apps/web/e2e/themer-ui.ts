@@ -53,13 +53,14 @@ export async function openToolbarPanel(page: Page, label: string) {
   return selectToolbarPanel(page, label)
 }
 
-/** Waits until every finite CSS/Web animation on the page has finished. */
+/** Waits until every finite time-based CSS/Web animation on the page has finished. */
 export async function waitForAnimations(page: Page) {
   await page.waitForFunction(() =>
     document
       .getAnimations()
       .every(
         (animation) =>
+          animation.timeline !== document.timeline ||
           animation.playState !== "running" ||
           animation.effect?.getTiming().iterations === Infinity
       )

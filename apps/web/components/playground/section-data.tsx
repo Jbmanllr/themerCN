@@ -82,14 +82,21 @@ const CONTRAST_ROWS: readonly ContrastRow[] = [
   },
 ] as const
 
-const TELEMETRY_DATA = [
+interface TelemetryPoint {
+  preset: string
+  contrast: number
+  weight: number
+  darkDelta: number
+}
+
+const TELEMETRY_DATA: TelemetryPoint[] = [
   { preset: "Clean", contrast: 94, weight: 30, darkDelta: 78 },
   { preset: "Classic", contrast: 92, weight: 46, darkDelta: 82 },
   { preset: "Editorial", contrast: 91, weight: 34, darkDelta: 80 },
   { preset: "Cockpit", contrast: 95, weight: 42, darkDelta: 86 },
   { preset: "Luminous", contrast: 89, weight: 64, darkDelta: 76 },
   { preset: "Ink", contrast: 100, weight: 74, darkDelta: 96 },
-] as const
+]
 
 const TELEMETRY_CONFIG = {
   contrast: { label: "Contrast Score", color: "var(--chart-1)" },
@@ -202,7 +209,7 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
                 config={TELEMETRY_CONFIG}
                 className="aspect-video w-full"
               >
-                <BarChart data={[...TELEMETRY_DATA]} accessibilityLayer>
+                <BarChart data={TELEMETRY_DATA} accessibilityLayer>
                   <CartesianGrid vertical={false} />
                   <XAxis dataKey="preset" tickLine={false} axisLine={false} />
                   <ChartTooltip content={<ChartTooltipContent />} />

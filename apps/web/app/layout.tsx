@@ -9,7 +9,7 @@ import { cleanHtmlAttributes } from "@/lib/brand/clean"
 import { cn } from "@workspace/ui/lib/utils"
 
 // Clean Flagship Preset's geometric typography stack: Inter, Source Serif 4,
-// and Geist Mono loaded via next/font/google and bound on <body>.
+// and Geist Mono loaded via next/font/google and bound on <html>.
 const fontInter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
@@ -38,20 +38,22 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning {...cleanHtmlAttributes}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={cn(
+        fontInter.variable,
+        fontSourceSerif.variable,
+        fontGeistMono.variable
+      )}
+      {...cleanHtmlAttributes}
+    >
       <head>
         {/* Restores the saved Theme before first paint (README, Next quick
             start). Without a saved Theme, app/clean.css is the first paint. */}
         <ThemerHeadScript />
       </head>
-      <body
-        className={cn(
-          fontInter.variable,
-          fontSourceSerif.variable,
-          fontGeistMono.variable,
-          "font-sans antialiased"
-        )}
-      >
+      <body className="font-sans antialiased">
         <ThemeProvider>
           {children}
           {/* A sibling of the page, never around it. */}

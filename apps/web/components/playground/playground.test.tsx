@@ -4,6 +4,11 @@ import { describe, expect, it } from "vitest"
 import NotFound from "@/app/not-found"
 import { ComponentSlot } from "@/components/playground/component-slot"
 import { CuratedPlayground } from "@/components/playground/playground-shell"
+import { SectionForms } from "@/components/playground/section-forms"
+import {
+  isShellSidebarCollapsible,
+  isShellSidebarVariant,
+} from "@/components/playground/section-navigation"
 import { SpecimenSplitStrip } from "@/components/playground/specimen-split"
 import {
   CONTAINER_FRAMINGS,
@@ -77,6 +82,30 @@ describe("Curated Canvas Playground SSR render & completeness", () => {
     expect(parentHtml).toContain('data-component="code-block"')
     expect(parentHtml).toContain('data-search-match="true"')
     expect(unrelatedHtml).toBe("")
+  })
+
+  it("keeps nested input visible inside label when filtering email or single-line in SectionForms", () => {
+    for (const term of ["email", "single-line"]) {
+      const html = renderToStaticMarkup(
+        <SectionForms filter={filterPlaygroundCatalog(term)} />
+      )
+      expect(html, term).toContain('data-component="label"')
+      expect(html, term).toContain('data-component="input"')
+      expect(html, term).not.toContain('data-component="slider"')
+    }
+  })
+
+  it("validates sidebar shell variant and collapsible values with type guards", () => {
+    expect(isShellSidebarVariant("sidebar")).toBe(true)
+    expect(isShellSidebarVariant("floating")).toBe(true)
+    expect(isShellSidebarVariant("inset")).toBe(true)
+    expect(isShellSidebarVariant("drawer")).toBe(false)
+    expect(isShellSidebarVariant(undefined)).toBe(false)
+
+    expect(isShellSidebarCollapsible("icon")).toBe(true)
+    expect(isShellSidebarCollapsible("offcanvas")).toBe(true)
+    expect(isShellSidebarCollapsible("none")).toBe(false)
+    expect(isShellSidebarCollapsible(undefined)).toBe(false)
   })
 
   it("renders themed 404 screen with main#main landmark, h1 heading, and link back to /", () => {

@@ -258,12 +258,13 @@ export function SectionOverlays({
                   <PopoverTrigger render={<Button variant="outline" />}>
                     Open Popover
                   </PopoverTrigger>
-                  <PopoverContent>
+                  <PopoverContent data-depth="sunken">
                     <PopoverHeader>
                       <PopoverTitle>Origin-Aware Popover</PopoverTitle>
                       <PopoverDescription>
-                        Follows --surface-floating and --shadow-floating without
-                        sunken depth.
+                        Live Law 2 probe: carries data-depth=&quot;sunken&quot;,
+                        yet --surface-floating and --shadow-floating win over
+                        sunken well styling.
                       </PopoverDescription>
                     </PopoverHeader>
                   </PopoverContent>

@@ -132,7 +132,7 @@ interface RawSection {
 const titleCase = (slug: string): string =>
   slug
     .split("-")
-    .map((word) => word[0]!.toUpperCase() + word.slice(1))
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ")
 
 const RAW_SECTIONS: readonly RawSection[] = [

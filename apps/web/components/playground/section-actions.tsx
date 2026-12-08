@@ -72,12 +72,23 @@ export function SectionActions({ filter }: { filter: PlaygroundFilterResult }) {
               <p className="text-xs font-medium text-muted-foreground">
                 Static Interactive State Strip
               </p>
-              <div className="flex flex-wrap items-center gap-2">
+              <div
+                data-static-state-strip=""
+                className="flex flex-wrap items-center gap-2"
+              >
                 <Button size="sm">Default</Button>
-                <Button size="sm" variant="secondary">
-                  Hover / Tint
+                <Button size="sm" data-static-state="hover">
+                  Hover
                 </Button>
-                <Button size="sm" variant="outline" data-focus-visible="">
+                <Button size="sm" data-static-state="active">
+                  Active
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  data-static-state="focus"
+                  data-focus-visible=""
+                >
                   Focus ring
                 </Button>
                 <Toggle size="sm" variant="outline" defaultPressed>

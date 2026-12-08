@@ -87,6 +87,18 @@ import {
 export type ShellSidebarVariant = "sidebar" | "floating" | "inset"
 export type ShellSidebarCollapsible = "icon" | "offcanvas"
 
+export function isShellSidebarVariant(
+  value: unknown
+): value is ShellSidebarVariant {
+  return value === "sidebar" || value === "floating" || value === "inset"
+}
+
+export function isShellSidebarCollapsible(
+  value: unknown
+): value is ShellSidebarCollapsible {
+  return value === "icon" || value === "offcanvas"
+}
+
 const SCROLL_TOKENS = [
   "--background",
   "--foreground",
@@ -355,8 +367,10 @@ export function SectionNavigation({
                     spacing={0}
                     value={[sidebarVariant]}
                     onValueChange={(next) => {
-                      const picked = next[0] as ShellSidebarVariant | undefined
-                      if (picked) onSidebarVariantChange(picked)
+                      const picked = next[0]
+                      if (isShellSidebarVariant(picked)) {
+                        onSidebarVariantChange(picked)
+                      }
                     }}
                     aria-label="Live shell sidebar variant"
                   >
@@ -375,9 +389,10 @@ export function SectionNavigation({
                     spacing={0}
                     value={[sidebarCollapsible]}
                     onValueChange={(next) => {
-                      const picked = next[0] as
-                        ShellSidebarCollapsible | undefined
-                      if (picked) onSidebarCollapsibleChange(picked)
+                      const picked = next[0]
+                      if (isShellSidebarCollapsible(picked)) {
+                        onSidebarCollapsibleChange(picked)
+                      }
                     }}
                     aria-label="Live shell sidebar collapse mode"
                   >

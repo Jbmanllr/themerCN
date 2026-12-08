@@ -148,7 +148,7 @@ export const cleanHtmlAttributes = {
   "data-ui-bevel": "none",
   "data-ui-state-response": "surface-tint",
   "data-ui-focus": "offset-ring",
-  "data-ui-type-scale": "standard",
+  "data-ui-type-scale": "compact",
 } as const
 
 /** Derived surface, geometry, motion, focus, and shadow tokens for `Clean` light mode. */
@@ -242,6 +242,19 @@ const cleanShadowsDark = {
 } as const
 
 /**
+ * First-paint CSS font stacks referencing the Next.js preloaded `@font-face`
+ * variables bound on `<html>` (`--font-inter`, `--font-source-serif-4`,
+ * `--font-geist-mono`) with Clean's geometric stack as fallback.
+ */
+const cleanFontCss = {
+  "font-sans": `var(--font-inter), ${shared["font-sans"]}`,
+  "font-heading": `\n    var(--font-inter), ${shared["font-heading"]}`,
+  "font-serif": `\n    var(--font-source-serif-4), ${shared["font-serif"]}`,
+  "font-mono":
+    '\n    var(--font-geist-mono), "Geist Mono", ui-monospace, SFMono-Regular, Menlo,\n    monospace',
+} as const
+
+/**
  * Generates `app/clean.css`: `:root` (light + shared + derived + shadows),
  * `.dark` (dark palette + dark shadows + dark derived), and `[data-mode]`
  * split-specimen scopes. Written via `clean-css.test.ts` snapshot.
@@ -266,6 +279,7 @@ export function renderCleanCss(): string {
     `${cleanBlock(":root", {
       ...modeOnly(light),
       ...shared,
+      ...cleanFontCss,
       ...cleanShadowsLight,
       ...cleanDerivedCommon,
       ...cleanDerivedLight,

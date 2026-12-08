@@ -84,15 +84,15 @@ export function PanelPopover({
         data-testid={testId}
         side={side}
         align={align}
-        className="w-md max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0"
+        className="max-h-[calc(100dvh-5rem)] w-md max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0"
       >
         {/* Native scrolling in a host running Lenis (see useLenisPause). */}
         <ScrollArea
           data-lenis-prevent
           className={
             showingFamilySubView
-              ? "*:data-[slot=scroll-area-viewport]:max-h-[calc(var(--available-height)-0.75rem)]"
-              : "*:data-[slot=scroll-area-viewport]:max-h-[calc(var(--available-height)-2.75rem)]"
+              ? "*:data-[slot=scroll-area-viewport]:max-h-[min(calc(100dvh-5.75rem),calc(var(--available-height,100dvh)-0.75rem))]"
+              : "*:data-[slot=scroll-area-viewport]:max-h-[min(calc(100dvh-7.75rem),calc(var(--available-height,100dvh)-2.75rem))]"
           }
         >
           {showingFamilySubView ? (

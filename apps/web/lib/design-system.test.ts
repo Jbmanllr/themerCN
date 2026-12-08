@@ -81,6 +81,15 @@ describe("Playground Curated Canvas catalog", () => {
     expect(fieldsMatch.matchedSlugs.size).toBeGreaterThanOrEqual(13)
     expect(fieldsMatch.matchedSectionIds.has("sec-forms")).toBe(true)
 
+    // Filtering "email" / "single-line" matches `input` without matching `label`,
+    // proving `<ComponentSlot slug="label" descendantSlugs={["input"]}>` is required.
+    for (const term of ["email", "single-line"]) {
+      const inputMatch = filterPlaygroundCatalog(term)
+      expect(inputMatch.matchedSlugs.has("input"), term).toBe(true)
+      expect(inputMatch.matchedSlugs.has("label"), term).toBe(false)
+      expect(inputMatch.matchedSectionIds.has("sec-forms"), term).toBe(true)
+    }
+
     const emptyMatch = filterPlaygroundCatalog("zzz-nonexistent-widget")
     expect(emptyMatch.matchedSlugs.size).toBe(0)
     expect(emptyMatch.matchedSectionIds.size).toBe(0)

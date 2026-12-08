@@ -93,6 +93,31 @@
     :where([data-slot="hover-card-trigger"].underline-offset-4).text-primary {
       color: var(--ui-link-color, var(--primary));
     }
+
+    /* Static interactive state strip specimens (Section 03 & Section 04):
+       renders hover, active, and focus-visible states deterministically
+       via Theme tokens without restyling vendored UI components. */
+    [data-static-state-strip] [data-slot="button"][data-static-state="hover"] {
+      background-color: color-mix(in oklab, var(--primary) 82%, transparent);
+    }
+    [data-static-state-strip] [data-slot="button"][data-static-state="active"] {
+      background-color: color-mix(in oklab, var(--primary) 72%, transparent);
+      transform: translateY(1px);
+    }
+    [data-static-state-strip] [data-slot="input"][data-static-state="hover"] {
+      border-color: color-mix(in oklab, var(--foreground) 25%, transparent);
+      background-color: var(--ui-state-hover);
+    }
+    [data-static-state-strip] [data-slot="input"][data-static-state="active"] {
+      border-color: var(--ring);
+      background-color: var(--ui-state-active);
+    }
+    [data-static-state-strip] [data-static-state="focus"] {
+      border-color: var(--ring);
+      outline: var(--focus-ring-width, 2px) solid
+        var(--field-ring-color, var(--ring));
+      outline-offset: var(--focus-ring-offset, 2px);
+    }
   }
 }
 

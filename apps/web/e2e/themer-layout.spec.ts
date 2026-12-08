@@ -70,12 +70,12 @@ test.describe("the Toolbar", () => {
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(900)
 
     // Beside the popup, the page takes the wheel; clicking outside closes it.
-    await page.mouse.move(120, 700)
+    await page.mouse.move(1200, 700)
     await page.mouse.wheel(0, 800)
     await expect
       .poll(() => page.evaluate(() => window.scrollY))
       .toBeGreaterThan(0)
-    await page.mouse.click(120, 700)
+    await page.mouse.click(1200, 700)
     await expect(colors).toHaveCount(0)
 
     // Reopening and switching groups swaps the popup; Escape closes it.

@@ -132,7 +132,11 @@ export function SectionForms({ filter }: { filter: PlaygroundFilterResult }) {
               filter={filter}
             >
               <FieldGroup>
-                <ComponentSlot slug="label" filter={filter}>
+                <ComponentSlot
+                  slug="label"
+                  descendantSlugs={["input"]}
+                  filter={filter}
+                >
                   <ComponentSlot slug="input" filter={filter}>
                     <Field data-invalid={isEmailInvalid || undefined}>
                       <FieldLabel htmlFor={`${id}-policy-email`}>
@@ -180,10 +184,29 @@ export function SectionForms({ filter }: { filter: PlaygroundFilterResult }) {
               <p className="text-xs font-medium text-muted-foreground">
                 Static Field State Strip
               </p>
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div
+                data-static-state-strip=""
+                className="grid gap-2 sm:grid-cols-3"
+              >
                 <Input
                   aria-label="Default state input"
                   defaultValue="Default"
+                />
+                <Input
+                  aria-label="Hover state input"
+                  defaultValue="Hover"
+                  data-static-state="hover"
+                />
+                <Input
+                  aria-label="Focus state input"
+                  defaultValue="Focus"
+                  data-static-state="focus"
+                  data-focus-visible=""
+                />
+                <Input
+                  aria-label="Active state input"
+                  defaultValue="Active"
+                  data-static-state="active"
                 />
                 <Input
                   aria-label="Invalid state input"

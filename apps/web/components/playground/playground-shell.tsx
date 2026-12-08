@@ -27,6 +27,7 @@ import {
   SectionMedia,
 } from "@/components/playground/section-media-feedback"
 import {
+  isShellSidebarVariant,
   SectionNavigation,
   type ShellSidebarCollapsible,
   type ShellSidebarVariant,
@@ -327,8 +328,10 @@ export function CuratedPlayground() {
                     spacing={0}
                     value={[sidebarVariant]}
                     onValueChange={(next) => {
-                      const picked = next[0] as ShellSidebarVariant | undefined
-                      if (picked) setSidebarVariant(picked)
+                      const picked = next[0]
+                      if (isShellSidebarVariant(picked)) {
+                        setSidebarVariant(picked)
+                      }
                     }}
                     aria-label="Sidebar variant"
                   >

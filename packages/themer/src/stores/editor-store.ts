@@ -2,75 +2,74 @@
 
 // Adapted from tweakcn (Apache-2.0, github.com/jnsahaj/tweakcn @ a3b47b37); modified for themercn.
 //
-// The editor's theme state and its undo history. Rules the rest of the
+// The editor's 3-layer Theme state and undo history. Rules the rest of the
 // package relies on:
 // - setThemeState batches changes within `historyDebounceMs` (preferences
 //   store, default 500 ms; 0 records every edit) into one undo entry, keeps at
 //   most `historyLimit` (default 30) entries, and records nothing when only
 //   the light/dark mode changed. Any other change clears redo, batched or not.
-// - Applying a preset and importing CSS always start a new undo entry and
-//   move the checkpoint; resetting to the preset clears history.
-// - Preset colours always come from resolvePresetStyles (config/presets.ts).
-// - Only themeState, themeCheckpoint and presetBaseline persist; history and
-//   future do not. The checkpoint and baseline are stored only when they
-//   are not the Theme's own objects (PersistedEditorState): persistence
-//   decides by identity, never by a deep compare. A set whose updater
-//   returns the stored Theme keeps that object, so it writes nothing.
-//   Writes and hydration options go through stores/persisted-state.ts: a
-//   storage error never reaches an action, and an unchanged slice is not
-//   written.
-//   The persisted shape is versioned by EDITOR_STATE_VERSION
-//   (config/constants.ts) with no migrations (pre-release): a stored state of
-//   another version is dropped without an error and the key rewritten, and
-//   the head script ignores it.
-//   utils/theme-script.ts reads `state.themeState.styles` straight from this
-//   localStorage entry before hydration: keep that path and
-//   getStorageKeys().editor when the shape or key changes.
-// - themeCheckpoint is the theme before the first HSL adjustment (the base
-//   the HSL controls recompute from). Applying, resetting, adopting or
-//   refreshing a preset, importing CSS, undo and redo move it;
-//   setHslAdjustments moves it to the Theme before the first adjustment away
-//   from neutral, and recomputes every later one from it. It says nothing
-//   about whether the theme was edited.
-// - presetBaseline is the preset's styles as they were when a preset was
-//   last put on the theme (applyThemePreset, resetToCurrentPreset,
-//   adoptDefaultPreset, refreshUntouchedPreset). Nothing else moves it, so an
-//   import, an undo or an edit leaves the theme different from it.
-// - A restored theme that is still exactly its baseline (neutral HSL) follows
-//   the preset's current source: refreshUntouchedPreset, run by ThemerProvider
-//   once Host Presets are registered, so a token change in the Host app reaches
-//   the page instead of the stored copy. A restored theme with no baseline
-//   gets one only when it already equals its preset. A fresh store starts
-//   with its default Theme's own baseline, so the refresh sets nothing.
-// - Hydration (mergeEditorState) puts the page's colour mode on the hydrated
-//   Theme; the stored currentMode is not read at load.
+// - Applying a preset, importing CSS, and `applyHarmonizePatch` always start a
+//   new non-debounced undo entry and move the checkpoint; resetting to the
+//   preset clears history.
+// - Preset snapshots always come from resolvePreset (config/presets.ts).
+// - Only themeState, themeCheckpoint, presetBaseline, and a WeakMap-memoized
+//   resolvedRestore pre-paint cache persist; history and future do not. The
+//   checkpoint and baseline are stored only when they are not the Theme's own
+//   objects (PersistedEditorState): persistence decides by identity, never by
+//   a deep compare. A set whose updater returns the stored Theme keeps that
+//   object (and the memoized resolvedRestore), so it writes nothing.
+// - Region Polarity `"synced-sidebar"` runs applySidebarSync in the same store
+//   commit; any other polarity performs zero sidebar-sync lookups.
+// - themeCheckpoint is the base Theme before non-destructive colour transforms
+//   (neutralTint, contrastLevel, accentChroma, hslAdjustments) so returning
+//   them to baseline restores the exact original Preset styles.
 //
 // See: packages/themer/ARCHITECTURE.md (EditorStore)
 
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import type {
-  ThemeEditorState,
+  ComponentFamilyId,
+  DesignAxisKey,
   EditorStore,
   EditorStoreState,
+  FamilyOverrideKey,
+  FamilyOverrideValue,
+  HarmonizePatch,
   HistoryEntry,
   HistoryLimit,
+  SetDesignAxisOptions,
   SetThemeStateArg,
-  ThemeStyles,
-  ThemeStyleProps,
+  ThemeComparable,
+  ThemeDesignAxes,
+  ThemeEditorState,
+  ThemeExpertOverrides,
+  ThemeFamilyOverrides,
   ThemeMode,
+  ThemeOverrideKey,
+  ThemeStyleProps,
+  ThemeStyles,
 } from "../types"
+import { EXPERT_OVERRIDE_DEPS } from "../types/design-axes"
 import { COMMON_STYLE_KEYS, THEME_FONT_KEYS } from "../types/theme"
 import { defaultThemeState, defaultHSLAdjustments } from "../config/defaults"
 import {
+  applySidebarSync,
   getDefaultPresetId,
   hasPreset,
-  resolvePresetStyles,
+  pruneExpertOverrides,
+  pruneFamilyOverrides,
+  resolvePreset,
 } from "../config/presets"
 import { EDITOR_STATE_VERSION, getStorageKeys } from "../config/constants"
 import { getExtraColorKeys } from "../config/extra-colors"
+import {
+  TYPOGRAPHY_PAIRING_FONTS,
+  applyColorTransforms,
+} from "../utils/color-transforms"
 import { isDeepEqual } from "../utils/deep-equal"
-import { adjustThemeStyles, isIdentityHslAdjustment } from "../utils/hsl-adjust"
+import { resolveEffectivePhysics } from "../utils/derive-surface"
+import { isIdentityHslAdjustment } from "../utils/hsl-adjust"
 import {
   isUntouchedPreset,
   shouldAdoptPreset,
@@ -85,6 +84,8 @@ import {
   type PersistedEditorState,
 } from "./persisted-state"
 
+const FONT_KEY_SET: ReadonlySet<string> = new Set(THEME_FONT_KEYS)
+
 function copyStyles(styles: ThemeStyles): ThemeStyles {
   const dark = { ...styles.dark }
   // Typography is shared: old imports/presets may carry a different dark font.
@@ -93,6 +94,26 @@ function copyStyles(styles: ThemeStyles): ThemeStyles {
     if (value !== undefined) dark[key] = value
   }
   return { light: { ...styles.light }, dark }
+}
+
+function copyFamilyOverrides(
+  familyOverrides: ThemeFamilyOverrides
+): ThemeFamilyOverrides {
+  const copy: Record<string, Record<string, unknown>> = {}
+  for (const [family, values] of Object.entries(familyOverrides)) {
+    if (!values) continue
+    copy[family] = { ...values }
+  }
+  return copy as ThemeFamilyOverrides
+}
+
+function comparableOf(source: ThemeComparable): ThemeComparable {
+  return {
+    styles: source.styles,
+    axes: source.axes,
+    overrides: source.overrides,
+    familyOverrides: source.familyOverrides,
+  }
 }
 
 /**
@@ -109,16 +130,21 @@ function pushHistory(
 }
 
 /**
- * `base` switched to a preset: the preset's styles, no HSL adjustments.
+ * `base` switched to a preset: the preset's resolved styles, Design Axes,
+ * overrides, and Family Overrides, with neutral HSL adjustments.
  */
 function presetThemeState(
   base: ThemeEditorState,
   presetId: string
 ): ThemeEditorState {
+  const resolved = resolvePreset(presetId)
   return {
     ...base,
     preset: presetId,
-    styles: copyStyles(resolvePresetStyles(presetId)),
+    styles: copyStyles(resolved.styles),
+    axes: { ...resolved.axes },
+    overrides: { ...resolved.overrides },
+    familyOverrides: copyFamilyOverrides(resolved.familyOverrides),
     hslAdjustments: defaultHSLAdjustments,
   }
 }
@@ -156,7 +182,60 @@ function restored(
 }
 
 /**
- * Theme editor store: the edited theme with undo/redo, persisted to
+ * Whether `themeState` currently diverges from `checkpoint` on any
+ * non-destructive colour transform (HSL, Neutral Tint, Contrast Level, or
+ * Accent Chroma).
+ */
+function hasActiveColorTransform(
+  themeState: ThemeEditorState,
+  checkpoint: ThemeEditorState | null
+): boolean {
+  if (
+    !isIdentityHslAdjustment(themeState.hslAdjustments ?? defaultHSLAdjustments)
+  ) {
+    return true
+  }
+  if (!checkpoint) return false
+  return (
+    themeState.axes.neutralTint !== checkpoint.axes.neutralTint ||
+    themeState.axes.contrastLevel !== checkpoint.axes.contrastLevel ||
+    resolveEffectivePhysics(themeState.axes, themeState.overrides)
+      .accentChroma !==
+      resolveEffectivePhysics(checkpoint.axes, checkpoint.overrides)
+        .accentChroma
+  )
+}
+
+function withSyncedSidebarIfActive(
+  styles: ThemeStyles,
+  overrides: ThemeExpertOverrides
+): ThemeStyles {
+  return overrides.regionPolarity === "synced-sidebar"
+    ? applySidebarSync(styles)
+    : styles
+}
+
+function clearDependentOverrides(
+  overrides: ThemeExpertOverrides,
+  axis: DesignAxisKey,
+  value: ThemeDesignAxes[DesignAxisKey]
+): ThemeExpertOverrides {
+  const deps = EXPERT_OVERRIDE_DEPS[axis]
+  if (deps.length === 0) return overrides
+  if (axis === "motion" && value !== "instant") return overrides
+
+  let next: Record<string, unknown> | null = null
+  for (const key of deps) {
+    if (Object.hasOwn(overrides, key)) {
+      next ??= { ...overrides }
+      delete next[key]
+    }
+  }
+  return (next ?? overrides) as ThemeExpertOverrides
+}
+
+/**
+ * Theme editor store: the edited 3-layer Theme with undo/redo, persisted to
  * localStorage under `<storageNamespace>:editor` (getStorageKeys).
  */
 export const useEditorStore = create<EditorStore>()(
@@ -172,14 +251,17 @@ export const useEditorStore = create<EditorStore>()(
             ? stateOrUpdater(oldThemeState)
             : stateOrUpdater
         // The stored Theme returned unchanged is kept as it is, so the
-        // persisted slice is left as it was. The set still records its undo
-        // entry and clears redo.
+        // persisted slice (and WeakMap-memoized resolvedRestore) is left as it
+        // was. The set still records its undo entry and clears redo.
         const newState =
           updatedState === oldThemeState
             ? oldThemeState
             : {
                 ...updatedState,
-                styles: copyStyles(updatedState.styles),
+                styles: withSyncedSidebarIfActive(
+                  copyStyles(updatedState.styles),
+                  updatedState.overrides
+                ),
               }
         let currentHistory = get().history
 
@@ -223,6 +305,46 @@ export const useEditorStore = create<EditorStore>()(
         })
       }
 
+      const recomputeFromColorCheckpoint = (
+        transform: (
+          prev: ThemeEditorState,
+          base: ThemeEditorState
+        ) => ThemeEditorState
+      ) => {
+        const { themeState, themeCheckpoint } = get()
+        const base =
+          !hasActiveColorTransform(themeState, themeCheckpoint) ||
+          !themeCheckpoint
+            ? themeState
+            : themeCheckpoint
+
+        commitThemeState(
+          (prev) => {
+            const draft = transform(prev, base)
+            const nextPhysics = resolveEffectivePhysics(
+              draft.axes,
+              draft.overrides
+            )
+            const basePhysics = resolveEffectivePhysics(
+              base.axes,
+              base.overrides
+            )
+            const styles = applyColorTransforms(base.styles, {
+              neutralTint: draft.axes.neutralTint,
+              baseNeutralTint: base.axes.neutralTint,
+              contrastLevel: draft.axes.contrastLevel,
+              baseContrastLevel: base.axes.contrastLevel,
+              accentChroma: nextPhysics.accentChroma,
+              baseAccentChroma: basePhysics.accentChroma,
+              hslAdjustments: draft.hslAdjustments ?? defaultHSLAdjustments,
+              extraColorKeys: getExtraColorKeys(),
+            })
+            return { ...draft, styles }
+          },
+          base !== themeCheckpoint ? { themeCheckpoint: base } : undefined
+        )
+      }
+
       return {
         themeState: defaultThemeState,
         themeCheckpoint: null,
@@ -258,25 +380,10 @@ export const useEditorStore = create<EditorStore>()(
         },
 
         setHslAdjustments: (adjustments) => {
-          const { themeState, themeCheckpoint } = get()
-          // Leaving neutral: the Theme as it is now is the base from here on.
-          const leavingNeutral = isIdentityHslAdjustment(
-            themeState.hslAdjustments ?? defaultHSLAdjustments
-          )
-          const base =
-            leavingNeutral || !themeCheckpoint ? themeState : themeCheckpoint
-          commitThemeState(
-            (prev) => ({
-              ...prev,
-              hslAdjustments: adjustments,
-              styles: adjustThemeStyles(
-                base.styles,
-                adjustments,
-                getExtraColorKeys()
-              ),
-            }),
-            base !== themeCheckpoint ? { themeCheckpoint: base } : undefined
-          )
+          recomputeFromColorCheckpoint((prev) => ({
+            ...prev,
+            hslAdjustments: adjustments,
+          }))
         },
 
         resetToCurrentPreset: () => {
@@ -295,32 +402,376 @@ export const useEditorStore = create<EditorStore>()(
         },
 
         updateCommonStyle: (key, value) => {
-          get().setThemeState((prev) => ({
-            ...prev,
-            styles: {
-              light: { ...prev.styles.light, [key]: value },
-              dark: { ...prev.styles.dark, [key]: value },
-            },
-          }))
+          const { themeState, themeCheckpoint } = get()
+          const isFontChange =
+            FONT_KEY_SET.has(key) && themeState.styles.light[key] !== value
+          const nextCheckpoint =
+            themeCheckpoint && themeCheckpoint !== themeState
+              ? {
+                  ...themeCheckpoint,
+                  styles: {
+                    light: { ...themeCheckpoint.styles.light, [key]: value },
+                    dark: { ...themeCheckpoint.styles.dark, [key]: value },
+                  },
+                }
+              : undefined
+
+          commitThemeState(
+            (prev) => ({
+              ...prev,
+              axes:
+                isFontChange && prev.axes.typographyPairing !== "custom"
+                  ? { ...prev.axes, typographyPairing: "custom" }
+                  : prev.axes,
+              styles: {
+                light: { ...prev.styles.light, [key]: value },
+                dark: { ...prev.styles.dark, [key]: value },
+              },
+            }),
+            nextCheckpoint ? { themeCheckpoint: nextCheckpoint } : undefined
+          )
         },
 
         updateModeStyle: (key, value) => {
-          get().setThemeState((prev) => ({
+          const { themeState, themeCheckpoint } = get()
+          const mode = themeState.currentMode
+          const updatedCheckpoint =
+            themeCheckpoint && themeCheckpoint !== themeState
+              ? {
+                  ...themeCheckpoint,
+                  styles: {
+                    ...themeCheckpoint.styles,
+                    [mode]: { ...themeCheckpoint.styles[mode], [key]: value },
+                  },
+                }
+              : null
+
+          // When `neutralTint === "auto"` and `primary` changes, re-tint neutral
+          // tokens toward the new primary hue in the same single store commit.
+          if (key === "primary" && themeState.axes.neutralTint === "auto") {
+            const base = updatedCheckpoint ?? {
+              ...themeState,
+              styles: {
+                ...themeState.styles,
+                [mode]: { ...themeState.styles[mode], [key]: value },
+              },
+            }
+            const nextPhysics = resolveEffectivePhysics(
+              themeState.axes,
+              themeState.overrides
+            )
+            const basePhysics = resolveEffectivePhysics(
+              base.axes,
+              base.overrides
+            )
+            const retinted = applyColorTransforms(base.styles, {
+              neutralTint: "auto",
+              baseNeutralTint: "neutral",
+              contrastLevel: themeState.axes.contrastLevel,
+              baseContrastLevel: base.axes.contrastLevel,
+              accentChroma: nextPhysics.accentChroma,
+              baseAccentChroma: basePhysics.accentChroma,
+              hslAdjustments:
+                themeState.hslAdjustments ?? defaultHSLAdjustments,
+              extraColorKeys: getExtraColorKeys(),
+            })
+            commitThemeState(
+              (prev) => ({
+                ...prev,
+                styles: {
+                  ...retinted,
+                  [mode]: { ...retinted[mode], primary: value },
+                },
+              }),
+              updatedCheckpoint
+                ? { themeCheckpoint: updatedCheckpoint }
+                : undefined
+            )
+            return
+          }
+
+          commitThemeState(
+            (prev) => ({
+              ...prev,
+              styles: {
+                ...prev.styles,
+                [prev.currentMode]: {
+                  ...prev.styles[prev.currentMode],
+                  [key]: value,
+                },
+              },
+            }),
+            updatedCheckpoint
+              ? { themeCheckpoint: updatedCheckpoint }
+              : undefined
+          )
+        },
+
+        setDesignAxis: <K extends DesignAxisKey>(
+          axis: K,
+          value: ThemeDesignAxes[K],
+          options?: SetDesignAxisOptions
+        ) => {
+          const applyAxis = (prev: ThemeEditorState): ThemeEditorState => {
+            const nextAxes: ThemeDesignAxes = { ...prev.axes, [axis]: value }
+            const nextOverrides = options?.preserveOverrides
+              ? prev.overrides
+              : clearDependentOverrides(prev.overrides, axis, value)
+            let nextStyles = prev.styles
+            if (axis === "typographyPairing" && value !== "custom") {
+              const fonts =
+                TYPOGRAPHY_PAIRING_FONTS[
+                  value as keyof typeof TYPOGRAPHY_PAIRING_FONTS
+                ]
+              nextStyles = {
+                light: { ...prev.styles.light, ...fonts },
+                dark: { ...prev.styles.dark, ...fonts },
+              }
+            }
+            return {
+              ...prev,
+              axes: nextAxes,
+              overrides: nextOverrides,
+              styles: nextStyles,
+            }
+          }
+
+          if (axis === "neutralTint" || axis === "contrastLevel") {
+            recomputeFromColorCheckpoint((prev) => applyAxis(prev))
+            return
+          }
+
+          if (axis === "typographyPairing" && value !== "custom") {
+            const { themeState, themeCheckpoint } = get()
+            const fonts =
+              TYPOGRAPHY_PAIRING_FONTS[
+                value as keyof typeof TYPOGRAPHY_PAIRING_FONTS
+              ]
+            const nextCheckpoint =
+              themeCheckpoint && themeCheckpoint !== themeState
+                ? {
+                    ...themeCheckpoint,
+                    styles: {
+                      light: { ...themeCheckpoint.styles.light, ...fonts },
+                      dark: { ...themeCheckpoint.styles.dark, ...fonts },
+                    },
+                  }
+                : undefined
+            commitThemeState(
+              applyAxis,
+              nextCheckpoint ? { themeCheckpoint: nextCheckpoint } : undefined
+            )
+            return
+          }
+
+          commitThemeState(applyAxis)
+        },
+
+        setExpertOverride: <K extends ThemeOverrideKey>(
+          key: K,
+          value: ThemeExpertOverrides[K]
+        ) => {
+          if (value === undefined) {
+            get().resetExpertOverride(key)
+            return
+          }
+          if (key === "accentChroma") {
+            recomputeFromColorCheckpoint((prev) => ({
+              ...prev,
+              overrides: { ...prev.overrides, [key]: value },
+            }))
+            return
+          }
+          commitThemeState((prev) => ({
             ...prev,
-            styles: {
-              ...prev.styles,
-              [prev.currentMode]: {
-                ...prev.styles[prev.currentMode],
+            overrides: { ...prev.overrides, [key]: value },
+          }))
+        },
+
+        resetExpertOverride: (key: ThemeOverrideKey) => {
+          if (!Object.hasOwn(get().themeState.overrides, key)) return
+          const dropKey = (prev: ThemeEditorState): ThemeEditorState => {
+            const nextOverrides = { ...prev.overrides }
+            delete nextOverrides[key]
+            return { ...prev, overrides: nextOverrides }
+          }
+          if (key === "accentChroma") {
+            recomputeFromColorCheckpoint(dropKey)
+            return
+          }
+          commitThemeState(dropKey)
+        },
+
+        resetOverridesForAxis: (axis: DesignAxisKey) => {
+          const deps = EXPERT_OVERRIDE_DEPS[axis]
+          const current = get().themeState.overrides
+          const present = deps.filter((key) => Object.hasOwn(current, key))
+          if (present.length === 0) return
+
+          const dropDeps = (prev: ThemeEditorState): ThemeEditorState => {
+            const nextOverrides = { ...prev.overrides }
+            for (const key of present) delete nextOverrides[key]
+            return { ...prev, overrides: nextOverrides }
+          }
+          if (present.includes("accentChroma")) {
+            recomputeFromColorCheckpoint(dropDeps)
+            return
+          }
+          commitThemeState(dropDeps)
+        },
+
+        setFamilyOverride: <
+          F extends ComponentFamilyId,
+          K extends FamilyOverrideKey<F>,
+        >(
+          family: F,
+          key: K,
+          value: FamilyOverrideValue<F, K>
+        ) => {
+          if (value === undefined) {
+            get().resetFamilyOverride(family, key)
+            return
+          }
+          commitThemeState((prev) => ({
+            ...prev,
+            familyOverrides: {
+              ...prev.familyOverrides,
+              [family]: {
+                ...prev.familyOverrides[family],
                 [key]: value,
               },
             },
           }))
         },
 
+        resetFamilyOverride: <
+          F extends ComponentFamilyId,
+          K extends FamilyOverrideKey<F>,
+        >(
+          family: F,
+          key: K
+        ) => {
+          const currentFamily = get().themeState.familyOverrides[family]
+          if (!currentFamily || !Object.hasOwn(currentFamily, key)) return
+
+          commitThemeState((prev) => {
+            const existing = prev.familyOverrides[family]
+            if (!existing) return prev
+            const familyCopy: NonNullable<ThemeFamilyOverrides[F]> = {
+              ...existing,
+            }
+            Reflect.deleteProperty(familyCopy, key)
+            const nextFamilies: ThemeFamilyOverrides = {
+              ...prev.familyOverrides,
+            }
+            if (Object.keys(familyCopy).length === 0) {
+              delete nextFamilies[family]
+            } else {
+              nextFamilies[family] = familyCopy
+            }
+            return { ...prev, familyOverrides: nextFamilies }
+          })
+        },
+
+        resetFamilyOverrides: (family: ComponentFamilyId) => {
+          if (!Object.hasOwn(get().themeState.familyOverrides, family)) return
+          commitThemeState((prev) => {
+            const nextFamilies = { ...prev.familyOverrides }
+            delete nextFamilies[family]
+            return { ...prev, familyOverrides: nextFamilies }
+          })
+        },
+
+        resetAllFamilyOverrides: () => {
+          if (Object.keys(get().themeState.familyOverrides).length === 0) return
+          commitThemeState((prev) => ({
+            ...prev,
+            familyOverrides: {},
+          }))
+        },
+
+        applyHarmonizePatch: (patch: HarmonizePatch) => {
+          const currentThemeState = get().themeState
+          const nextAxes: ThemeDesignAxes = patch.axes
+            ? { ...currentThemeState.axes, ...patch.axes }
+            : currentThemeState.axes
+
+          const mergedOverrides: Record<string, unknown> = {
+            ...currentThemeState.overrides,
+            ...patch.overrides,
+          }
+          if (patch.clearOverrides) {
+            for (const key of patch.clearOverrides) {
+              delete mergedOverrides[key]
+            }
+          }
+          const nextOverrides = pruneExpertOverrides(
+            mergedOverrides as ThemeExpertOverrides
+          )
+
+          let nextFamilyOverrides = currentThemeState.familyOverrides
+          if (patch.familyOverrides) {
+            const mergedFamilies: Record<string, unknown> = {
+              ...currentThemeState.familyOverrides,
+            }
+            for (const [family, value] of Object.entries(
+              patch.familyOverrides
+            )) {
+              if (value === undefined) {
+                delete mergedFamilies[family]
+              } else {
+                mergedFamilies[family] = {
+                  ...(currentThemeState.familyOverrides[
+                    family as ComponentFamilyId
+                  ] ?? {}),
+                  ...value,
+                }
+              }
+            }
+            nextFamilyOverrides = pruneFamilyOverrides(
+              mergedFamilies as ThemeFamilyOverrides
+            )
+          }
+
+          const rawStyles: ThemeStyles = patch.styles
+            ? {
+                light: {
+                  ...currentThemeState.styles.light,
+                  ...patch.styles.light,
+                },
+                dark: {
+                  ...currentThemeState.styles.dark,
+                  ...patch.styles.dark,
+                },
+              }
+            : currentThemeState.styles
+
+          const newThemeState: ThemeEditorState = {
+            ...currentThemeState,
+            styles: withSyncedSidebarIfActive(
+              copyStyles(rawStyles),
+              nextOverrides
+            ),
+            axes: nextAxes,
+            overrides: nextOverrides,
+            familyOverrides: nextFamilyOverrides,
+          }
+
+          set({
+            themeState: newThemeState,
+            themeCheckpoint: newThemeState,
+            history: pushHistory(get().history, currentThemeState),
+            future: [],
+          })
+        },
+
         importThemeStyles: (imported, options = {}) => {
           const currentThemeState = get().themeState
-          const base = options.replace
-            ? resolvePresetStyles(getDefaultPresetId())
+          const defaultResolved = options.replace
+            ? resolvePreset(getDefaultPresetId())
+            : null
+          const base = defaultResolved
+            ? defaultResolved.styles
             : currentThemeState.styles
 
           const importedLight = imported.light ?? {}
@@ -334,12 +785,25 @@ export const useEditorStore = create<EditorStore>()(
             if (value !== undefined) sharedFromLight[key] = value
           }
 
-          const newThemeState = {
+          const nextOverrides = defaultResolved
+            ? { ...defaultResolved.overrides }
+            : currentThemeState.overrides
+          const newThemeState: ThemeEditorState = {
             ...currentThemeState,
-            styles: copyStyles({
-              light: { ...base.light, ...importedLight },
-              dark: { ...base.dark, ...sharedFromLight, ...importedDark },
-            }),
+            styles: withSyncedSidebarIfActive(
+              copyStyles({
+                light: { ...base.light, ...importedLight },
+                dark: { ...base.dark, ...sharedFromLight, ...importedDark },
+              }),
+              nextOverrides
+            ),
+            axes: defaultResolved
+              ? { ...defaultResolved.axes }
+              : currentThemeState.axes,
+            overrides: nextOverrides,
+            familyOverrides: defaultResolved
+              ? copyFamilyOverrides(defaultResolved.familyOverrides)
+              : currentThemeState.familyOverrides,
             hslAdjustments: defaultHSLAdjustments,
           }
 
@@ -356,11 +820,7 @@ export const useEditorStore = create<EditorStore>()(
           if (restoredFromStorage || history.length > 0) return
           if (!hasPreset(presetId)) return
           if (
-            !shouldAdoptPreset(
-              themeState,
-              presetId,
-              resolvePresetStyles(presetId)
-            )
+            !shouldAdoptPreset(themeState, presetId, resolvePreset(presetId))
           ) {
             return
           }
@@ -372,9 +832,10 @@ export const useEditorStore = create<EditorStore>()(
           const { themeState, presetBaseline } = get()
           if (!hasPreset(themeState.preset)) return
           const fresh = putOnPreset(themeState, themeState.preset)
-          const freshStyles = fresh.themeState.styles
-          if (!isUntouchedPreset(themeState, presetBaseline, freshStyles))
+          const freshComparable = comparableOf(fresh.themeState)
+          if (!isUntouchedPreset(themeState, presetBaseline, freshComparable)) {
             return
+          }
 
           // No preset was ever put on this theme, but it already is its
           // preset: record the baseline only.
@@ -382,7 +843,7 @@ export const useEditorStore = create<EditorStore>()(
             set({ presetBaseline: baselineOf(themeState) })
             return
           }
-          if (isDeepEqual(freshStyles, presetBaseline.styles)) return
+          if (isDeepEqual(freshComparable, comparableOf(presetBaseline))) return
 
           set(fresh)
         },

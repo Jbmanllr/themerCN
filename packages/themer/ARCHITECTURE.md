@@ -436,14 +436,16 @@ label reads `<html>` once per toggle.
   run later), and records the value it read on `window[COLOR_MODE_RECORD]`
   for the colour-mode provider (no DOM write). It writes both modes of the saved Theme into one
   `<style id="themercn-restore">` (`RESTORE_STYLE_ID`) as
-  `html:root:not(.dark)` and `html:root.dark` rules, which outrank the Host's
+  `html:root:not(.dark)` and `html:root.dark` rules (including the `WeakMap`-memoized
+  `resolvedRestore` derived properties embedded alongside `themeState`), which outrank the Host's
   `:root` and `.dark`, so the first paint has the right tokens whichever mode
-  the page ends up in; it also adds the font links. It writes nothing when
+  the page ends up in; it also restores validated `/^data-ui-[a-z0-9-]+$/`
+  attributes onto `<html>` and adds the font links. It writes nothing when
   nothing is saved or `themeOverrideEnabled` is false, ignores an entry
   saved at another version (as the store drops it), and drops a saved
   value that could end its declaration. `startThemedDocument` (on the Host
-  page and in the Live frame) removes the sheet once it applies the Theme
-  itself; with the Theme override off, `ThemerProvider` removes it at once. It embeds what it needs with `JSON.stringify` and
+  page and in the Live frame) removes the sheet and reconciles attributes once it applies the Theme
+  itself; with the Theme override off, `ThemerProvider` removes the restore sheet and clears restored `data-ui-*` attributes at once. It embeds what it needs with `JSON.stringify` and
   imports constants only. A change to the persisted shape is a change to this
   script.
 - `getThemerHeadScript` (`themercn/head-script`) returns that string,
@@ -465,16 +467,18 @@ Zustand stores. Two persist; one is transient.
 
 [stores/editor-store.ts](src/stores/editor-store.ts). Persisted under
 `<ns>:editor`, `version: EDITOR_STATE_VERSION` (1). Only `themeState`,
-`themeCheckpoint` and `presetBaseline` persist; `history`, `future` and
+`themeCheckpoint`, `presetBaseline`, and a write-only `WeakMap`-memoized
+`resolvedRestore` cache persist; `history`, `future` and
 `restoredFromStorage` do not. `themeCheckpoint` and `presetBaseline` are
 stored only when they are not the Theme's own objects (an absent key reads
 back as the Theme, `null` as none), so an entry on its Preset holds one copy
 of the styles, not three. Persistence decides by identity, never by a deep
 compare: the checkpoint is omitted when it is `themeState` itself, the
-baseline when it names the Theme's Preset on the Theme's own styles object,
-which every Preset action builds it on. A `setThemeState` whose updater
-returns the stored Theme keeps that object, so it records its undo entry and
-writes nothing. The head script reads `themeState` only. The package is
+baseline when it names the Theme's Preset on the Theme's own `styles`, `axes`,
+`overrides`, and `familyOverrides` objects, which every Preset action builds it on.
+A `setThemeState` whose updater returns the stored Theme keeps that object
+(and the same `resolvedRestore` reference), so it records its undo entry and
+writes nothing. The head script reads `themeState` and `resolvedRestore` only. The package is
 pre-release: there are no
 migrations, and a stored state of another version is dropped (the store
 starts fresh, see Persistence and the head script).
@@ -485,10 +489,13 @@ starts fresh, see Persistence and the head script).
     styles: { light: ThemeModeStyles, dark: ThemeModeStyles }, // shadcn keys + Host extra colours
     currentMode: 'light' | 'dark',
     preset: string, // every Theme is on a Preset id; a fresh one on "default"
+    axes: ThemeDesignAxes, // 10 orthogonal Layer 2 Design Axes (types/design-axes.ts)
+    overrides: ThemeExpertOverrides, // sparse Layer 3 discrete + optional continuous physics overrides
+    familyOverrides: ThemeFamilyOverrides, // sparse overrides across 10 Component Families (types/families.ts)
     hslAdjustments?: { hueShift, saturationScale, lightnessScale }
   },
-  themeCheckpoint: ThemeEditorState | null, // base the HSL controls recompute from
-  presetBaseline: { preset, styles } | null, // the Preset as last put on the Theme
+  themeCheckpoint: ThemeEditorState | null, // base the HSL & colour-axis controls recompute from
+  presetBaseline: { preset, styles, axes, overrides, familyOverrides } | null, // the Preset as last put on the Theme
   history: HistoryEntry[],                   // undo (configurable historyLimit, default 30, not persisted)
   future: HistoryEntry[],                    // redo
   restoredFromStorage: boolean
@@ -499,12 +506,23 @@ starts fresh, see Persistence and the head script).
   `0` records every edit separately) into one undo entry, keeps at most
   `historyLimit` (default 30; lowering trims existing history immediately),
   records nothing for a mode-only change, and clears redo.
+- `setDesignAxis` updates one Layer 2 Design Axis, auto-clearing dependent
+  child Layer 3 overrides (`EXPERT_OVERRIDE_DEPS`) in the same store commit,
+  and applies colour transforms ([utils/color-transforms.ts](src/utils/color-transforms.ts))
+  for `neutralTint` and `contrastLevel` or curated stacks for `typographyPairing`.
+  `setExpertOverride` / `resetExpertOverride` / `resetOverridesForAxis` manage
+  Layer 3 overrides; `setFamilyOverride` / `resetFamilyOverride` /
+  `resetFamilyOverrides` / `resetAllFamilyOverrides` manage sparse Component
+  Family overrides; `applyHarmonizePatch` applies multi-layer patches as one
+  atomic, non-debounced undo step.
 - Applying a Preset and importing CSS start a new entry and move the
   checkpoint; resetting to the Preset clears history.
 - `updateCommonStyle` writes mode-shared keys (fonts, radius, spacing, letter
-  spacing, shadow lengths) to both modes; `updateModeStyle` writes a
+  spacing, shadow lengths) to both modes (editing a font slot flips
+  `axes.typographyPairing` to `"custom"`); `updateModeStyle` writes a
   per-mode key (a colour, the shadow colour, shadow opacity, a Host extra
-  colour) to the mode the editor shows.
+  colour) to the mode the editor shows (retinting neutrals when `neutralTint === "auto"`
+  and `primary` changes, and syncing sidebar tokens when `overrides.regionPolarity === "synced-sidebar"`).
 - A fresh store (nothing saved, or an entry at another version or of the
   wrong shape) starts with
   its default Theme's own Preset baseline, so the refresh sets nothing.
@@ -515,7 +533,8 @@ starts fresh, see Persistence and the head script).
   reaches the page; an edited, imported or undone Theme is kept.
 - One "on Preset" rule (`isOnPreset` in
   [editor-selectors.ts](src/selectors/editor-selectors.ts)) drives both the
-  unsaved mark and Reset: the styles equal the resolved Preset and the HSL
+  unsaved mark and Reset: `{ styles, axes, overrides, familyOverrides }` equal
+  the resolved Preset in a single `isDeepEqual` call and the HSL
   adjustment is neutral (missing or the identity). It never looks at the
   checkpoint.
 - Host extra colours (`extraColors`, registered by `configureExtraColors` in
@@ -597,19 +616,32 @@ frame loads a new document.
   `--tw-shadow` at its variable (`!important`, with the Host's state variants
   mirrored; the walk skips the Themer's own sheets). Written only when the shadow inputs differ from the defaults,
   so a Preset without shadows keeps the Host's scale.
-- **Diffed write.** A `WeakMap` per element records the value last written
-  for each property, so an apply calls `setProperty` only for a value that
-  changed and `removeProperty` only for a key the new Theme dropped, and
-  removal takes away exactly what was set. An element without a record (a
+- **Derived surface properties and `data-ui-*` attributes.** [utils/derive-surface.ts](src/utils/derive-surface.ts)
+  computes the derived global surface, concentric-radius, elevation, specular,
+  motion, focus-ring, state-layer, and active Component Family CSS custom
+  properties plus up to 20 `data-ui-*` attributes (`16` always + up to `4`
+  conditional per [ADR 0004](../../docs/adr/0004-dom-attribute-namespaces.md)).
+  It is pure, `WeakMap`-memoized on `ThemeEditorState`, uses CSS `color-mix()`
+  and `calc()` with zero `culori` parses and zero `JSON.stringify` calls, and
+  emits zero scoped variables for untouched Component Families.
+- **Diffed write.** `WeakMap` records per element track the last written CSS
+  property values and `data-ui-*` attribute values, so an apply calls
+  `setProperty`/`setAttribute` only for changed values and
+  `removeProperty`/`removeAttribute` only for dropped keys (reconciling
+  pre-paint `data-ui-*` attributes on first apply), and removal takes away
+  everything set. Because the shared `<html>` observer watches only
+  `["class", "style", "dir"]`, `data-ui-*` attribute writes trigger zero
+  observer wakes. An element without a record (a
   first apply, a new Live frame document after navigation, a record lost to
   a hot reload) gets the whole Theme. Accepted trade-off: an outside write to
   a Theme property on `<html>` persists until that value changes, the Theme
   is removed, or the document is new, since an unchanged value is never
   written again.
-- **Shared map and shadow memo.** The property map is built once per
-  `ThemeEditorState` and mode and shared, read-only, by the Host page and the
+- **Shared map and shadow memo.** Both the property map (`computeThemeProperties`)
+  and attribute map (`computeThemeAttributes`) are built once per
+  `ThemeEditorState` (and mode for properties) and shared, read-only, by the Host page and the
   Live frame. The shadow scale, the only step that parses a colour, is memoised
-  per mode on its shadow inputs, so an edit that touches no shadow input parses
+  per mode on its shadow inputs (keyed without `JSON.stringify`), so an edit that touches no shadow input parses
   none.
 - **Fonts.** Each apply of a themed document loads the Theme's Google
   families with `setThemeFonts` (see

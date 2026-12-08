@@ -20,6 +20,7 @@
 // their first occurrence, and groups left empty are dropped.
 
 import type { ThemerExtraColorGroup } from "../types"
+import { RESERVED_DERIVED_TOKEN_PREFIXES } from "../types/families"
 import { THEME_STYLE_KEYS } from "../types/theme"
 
 const EXTRA_KEY_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
@@ -29,12 +30,13 @@ const BUILT_IN_STYLE_KEYS: ReadonlySet<string> = new Set<string>([
   ...THEME_STYLE_KEYS,
 ])
 
-/** Whether a key can be a Host extra colour (valid and not built in). */
+/** Whether a key can be a Host extra colour (valid, not built in, not reserved). */
 function isValidExtraColorKey(key: string): boolean {
   return (
     EXTRA_KEY_PATTERN.test(key) &&
     !BUILT_IN_STYLE_KEYS.has(key) &&
-    !key.startsWith("shadow-")
+    !key.startsWith("shadow-") &&
+    !RESERVED_DERIVED_TOKEN_PREFIXES.some((prefix) => key.startsWith(prefix))
   )
 }
 

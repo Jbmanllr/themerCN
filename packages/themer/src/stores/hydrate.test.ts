@@ -87,10 +87,26 @@ function countStorageWrites(): () => number {
 
 describe("a stored editor entry", () => {
   it("is restored when its shape is right", () => {
-    hydrate({ editor: { themeState: savedTheme() } })
+    const withLayers: ThemeEditorState = {
+      ...savedTheme(),
+      axes: { ...defaultThemeState.axes, finish: "glazed", framing: "nested" },
+      overrides: { glassBlurPx: 14, regionPolarity: "inverted-sidebar" },
+      familyOverrides: {
+        cards: { radius: "18px", bg: { light: "#ffffff", dark: "#141416" } },
+      },
+    }
+    hydrate({ editor: { themeState: withLayers } })
 
     const state = useEditorStore.getState()
     expect(state.themeState.styles.light.primary).toBe("#123456")
+    expect(state.themeState.axes.finish).toBe("glazed")
+    expect(state.themeState.overrides).toEqual({
+      glassBlurPx: 14,
+      regionPolarity: "inverted-sidebar",
+    })
+    expect(state.themeState.familyOverrides).toEqual({
+      cards: { radius: "18px", bg: { light: "#ffffff", dark: "#141416" } },
+    })
     expect(state.restoredFromStorage).toBe(true)
   })
 
@@ -170,6 +186,51 @@ describe("a stored editor entry", () => {
     [
       "has a Preset baseline without styles",
       { themeState: theme, presetBaseline: { preset: "default" } },
+    ],
+    [
+      "has an invalid Design Axis value",
+      {
+        themeState: {
+          ...theme,
+          axes: { ...theme.axes, finish: "glossy" },
+        },
+      },
+    ],
+    [
+      "has an out-of-range continuous Layer 3 override",
+      {
+        themeState: {
+          ...theme,
+          overrides: { glassBlurPx: 999 },
+        },
+      },
+    ],
+    [
+      "has an unknown Layer 3 override key",
+      {
+        themeState: {
+          ...theme,
+          overrides: { nonexistent: "yes" },
+        },
+      },
+    ],
+    [
+      "has an unknown Component Family override",
+      {
+        themeState: {
+          ...theme,
+          familyOverrides: { modals: { radius: "12px" } },
+        },
+      },
+    ],
+    [
+      "has a non-string Component Family override value",
+      {
+        themeState: {
+          ...theme,
+          familyOverrides: { cards: { radius: 12 } },
+        },
+      },
     ],
   ])("is ignored when it %s", (_case, stored) => {
     vi.spyOn(console, "warn").mockImplementation(() => {})

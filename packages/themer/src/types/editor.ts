@@ -6,6 +6,18 @@
 // store files.
 
 import type {
+  DesignAxisKey,
+  ThemeDesignAxes,
+  ThemeExpertOverrides,
+  ThemeOverrideKey,
+} from "./design-axes"
+import type {
+  ComponentFamilyId,
+  FamilyOverrideKey,
+  FamilyOverrideValue,
+  ThemeFamilyOverrides,
+} from "./families"
+import type {
   ColorFormat,
   CommonStyleKey,
   HSLAdjustments,
@@ -139,10 +151,25 @@ export const COLOR_SELECTOR_TABS = ["list", "palette"] as const
 export type ColorSelectorTab = (typeof COLOR_SELECTOR_TABS)[number]
 
 /**
- * Complete theme editor state
+ * The four Theme state slices that define a Theme's visual identity and are
+ * compared together against a Preset or baseline in a single deep-equality
+ * check (`isOnPreset`, `isUntouchedPreset`, `shouldAdoptPreset`).
  */
-export interface ThemeEditorState {
+export interface ThemeComparable {
+  /** Per-mode raw CSS token values (colours, fonts, spacing, shadows, extras). */
   styles: ThemeStyles
+  /** Layer 2 orthogonal Design Axis selections. */
+  axes: ThemeDesignAxes
+  /** Sparse Layer 3 discrete and continuous overrides unlocked from `axes`. */
+  overrides: ThemeExpertOverrides
+  /** Sparse Layer 3 Component Family overrides keyed by family id. */
+  familyOverrides: ThemeFamilyOverrides
+}
+
+/**
+ * Complete 3-layer Theme editor state.
+ */
+export interface ThemeEditorState extends ThemeComparable {
   currentMode: ThemeMode
   /**
    * Id of the preset the theme started from: every Theme has one, since a
@@ -163,13 +190,13 @@ export interface HistoryEntry {
 }
 
 /**
- * The preset's styles as they were when the preset was last put on the theme.
- * refreshUntouchedPreset compares the theme with it, so only a theme that no
- * edit, import or undo has moved off its preset follows the preset's source.
+ * The preset's resolved 3-layer snapshot as it was when the preset was last
+ * put on the theme. refreshUntouchedPreset compares the theme with it, so
+ * only a theme that no edit, import or undo has moved off its preset follows
+ * the preset's source.
  */
-export interface PresetBaseline {
+export interface PresetBaseline extends ThemeComparable {
   preset: string
-  styles: ThemeStyles
 }
 
 export interface EditorStoreState {
@@ -211,6 +238,42 @@ interface ImportThemeStylesOptions {
    * ones, so keys the import does not mention are reset.
    */
   replace?: boolean
+}
+
+/** Options controlling `setDesignAxis` child-override clearing behaviour. */
+export interface SetDesignAxisOptions {
+  /**
+   * When `true`, keeps existing Layer 3 child overrides instead of clearing
+   * overrides dependent on the changed Layer 2 axis.
+   */
+  preserveOverrides?: boolean
+}
+
+/**
+ * Atomic patch applied in a single non-debounced undo step by
+ * `applyHarmonizePatch` (used by Guardrails Auto-Fix and Harmonize).
+ */
+export interface HarmonizePatch {
+  /** Optional per-mode style token updates merged onto current styles. */
+  styles?: ImportedThemeStyles
+  /** Optional Layer 2 Design Axis updates merged onto current axes. */
+  axes?: Partial<ThemeDesignAxes>
+  /**
+   * Optional Layer 3 overrides merged onto current overrides (`undefined`
+   * clears that key back to its derived value).
+   */
+  overrides?: {
+    [K in ThemeOverrideKey]?: ThemeExpertOverrides[K] | undefined
+  }
+  /** Optional explicit list of Layer 3 override keys to clear. */
+  clearOverrides?: readonly ThemeOverrideKey[]
+  /**
+   * Optional Component Family override updates (`undefined` clears that whole
+   * family's overrides).
+   */
+  familyOverrides?: {
+    [F in ComponentFamilyId]?: ThemeFamilyOverrides[F] | undefined
+  }
 }
 
 interface EditorStoreActions {
@@ -292,6 +355,58 @@ interface EditorStoreActions {
    * storage).
    */
   resetAllData: () => void
+  /**
+   * Update one Layer 2 Design Axis in a single store commit, automatically
+   * clearing dependent child Layer 3 overrides unless `preserveOverrides` is
+   * set. Handles typography pairing stacks and OKLCH colour-axis recomputation
+   * atomically in the same commit.
+   */
+  setDesignAxis: <K extends DesignAxisKey>(
+    axis: K,
+    value: ThemeDesignAxes[K],
+    options?: SetDesignAxisOptions
+  ) => void
+  /**
+   * Unlock and set one Layer 3 discrete or continuous override (passing
+   * `undefined` clears it back to its derived value).
+   */
+  setExpertOverride: <K extends ThemeOverrideKey>(
+    key: K,
+    value: ThemeExpertOverrides[K]
+  ) => void
+  /** Clear one Layer 3 override key so it snaps back to its derived value. */
+  resetExpertOverride: (key: ThemeOverrideKey) => void
+  /** Clear all Layer 3 child overrides dependent on `axis`. */
+  resetOverridesForAxis: (axis: DesignAxisKey) => void
+  /**
+   * Set one scoped override property on a Component Family (passing `undefined`
+   * clears that property and prunes an empty family object).
+   */
+  setFamilyOverride: <
+    F extends ComponentFamilyId,
+    K extends FamilyOverrideKey<F>,
+  >(
+    family: F,
+    key: K,
+    value: FamilyOverrideValue<F, K>
+  ) => void
+  /** Clear one property from a Component Family, pruning empty family objects. */
+  resetFamilyOverride: <
+    F extends ComponentFamilyId,
+    K extends FamilyOverrideKey<F>,
+  >(
+    family: F,
+    key: K
+  ) => void
+  /** Clear every scoped override on one Component Family. */
+  resetFamilyOverrides: (family: ComponentFamilyId) => void
+  /** Clear every scoped override across all Component Families. */
+  resetAllFamilyOverrides: () => void
+  /**
+   * Commit a multi-layer Harmonize or Auto-Fix patch atomically as one
+   * non-debounced undo history entry (moving the checkpoint to the result).
+   */
+  applyHarmonizePatch: (patch: HarmonizePatch) => void
 }
 
 export type EditorStore = EditorStoreState & EditorStoreActions

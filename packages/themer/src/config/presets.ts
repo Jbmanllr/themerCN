@@ -19,7 +19,18 @@
 //
 // See: packages/themer/ARCHITECTURE.md (EditorStore)
 
-import type { ThemePreset, ThemeStyleProps, ThemeStyles } from "../types"
+import type {
+  ComponentFamilyId,
+  ThemeColorKey,
+  ThemeComparable,
+  ThemeExpertOverrides,
+  ThemeFamilyOverrides,
+  ThemeModeStyles,
+  ThemePreset,
+  ThemeStyleProps,
+  ThemeStyles,
+} from "../types"
+import { DEFAULT_DESIGN_AXES } from "../types/design-axes"
 import {
   BUILT_IN_DEFAULT_PRESET_ID,
   defaultLightStyles,
@@ -27,6 +38,85 @@ import {
   deriveDarkShadowOpacity,
 } from "./defaults"
 import { tweakcnThemePresets } from "./tweakcn-presets"
+
+const SIDEBAR_SYNC_MAP = {
+  sidebar: "background",
+  "sidebar-foreground": "foreground",
+  "sidebar-primary": "primary",
+  "sidebar-primary-foreground": "primary-foreground",
+  "sidebar-accent": "accent",
+  "sidebar-accent-foreground": "accent-foreground",
+  "sidebar-border": "border",
+  "sidebar-ring": "ring",
+} as const satisfies Partial<Record<ThemeColorKey, ThemeColorKey>>
+
+type SidebarSyncKey = keyof typeof SIDEBAR_SYNC_MAP
+
+const SIDEBAR_SYNC_ENTRIES = Object.entries(SIDEBAR_SYNC_MAP) as Array<
+  [SidebarSyncKey, (typeof SIDEBAR_SYNC_MAP)[SidebarSyncKey]]
+>
+
+function syncModeSidebar(styles: ThemeModeStyles): ThemeModeStyles {
+  let next: ThemeModeStyles | null = null
+  for (const [sidebarKey, baseKey] of SIDEBAR_SYNC_ENTRIES) {
+    const baseValue = styles[baseKey]
+    if (baseValue !== undefined && styles[sidebarKey] !== baseValue) {
+      next ??= { ...styles }
+      next[sidebarKey] = baseValue
+    }
+  }
+  return next ?? styles
+}
+
+/**
+ * Copy each base colour onto its sidebar twin in both modes (used when
+ * `overrides.regionPolarity === "synced-sidebar"`). Returns the exact same
+ * object when nothing changes. Zero colour parsing.
+ */
+export function applySidebarSync(styles: ThemeStyles): ThemeStyles {
+  const light = syncModeSidebar(styles.light)
+  const dark = syncModeSidebar(styles.dark)
+  return light === styles.light && dark === styles.dark
+    ? styles
+    : { light, dark }
+}
+
+/** Return a canonical sparse copy of Layer 3 overrides with `undefined` stripped. */
+export function pruneExpertOverrides(
+  overrides: ThemeExpertOverrides | undefined
+): ThemeExpertOverrides {
+  if (!overrides) return {}
+  const pruned: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value !== undefined) pruned[key] = value
+  }
+  return pruned as ThemeExpertOverrides
+}
+
+/**
+ * Return a canonical sparse copy of Family Overrides with `undefined` values
+ * and empty family objects stripped so `{}` compares cleanly with `isDeepEqual`.
+ */
+export function pruneFamilyOverrides(
+  familyOverrides: ThemeFamilyOverrides | undefined
+): ThemeFamilyOverrides {
+  if (!familyOverrides) return {}
+  const pruned: Record<string, Record<string, unknown>> = {}
+  for (const [family, overrides] of Object.entries(familyOverrides) as [
+    ComponentFamilyId,
+    Record<string, unknown> | undefined,
+  ][]) {
+    if (!overrides) continue
+    const cleanFamily: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(overrides)) {
+      if (value !== undefined) cleanFamily[key] = value
+    }
+    if (Object.keys(cleanFamily).length > 0) {
+      pruned[family] = cleanFamily
+    }
+  }
+  return pruned as ThemeFamilyOverrides
+}
 
 type ThemePresetMeta = Readonly<Omit<ThemePreset, "styles">>
 
@@ -76,6 +166,7 @@ const NO_HOST_PRESETS: readonly ThemePreset[] = []
 let registeredHostPresets: readonly ThemePreset[] = NO_HOST_PRESETS
 let configuredDefaultPresetId: string = BUILT_IN_DEFAULT_PRESET_ID
 const resolvedStylesCache = new Map<string, ThemeStyles>()
+const resolvedPresetCache = new Map<string, ThemeComparable>()
 let cachedPresetIds: readonly string[] | null = null
 
 interface PresetRegistryConfig {
@@ -109,6 +200,7 @@ export function configurePresets({
     }
     registeredHostPresets = presets
     resolvedStylesCache.clear()
+    resolvedPresetCache.clear()
     cachedPresetIds = null
   }
 
@@ -206,6 +298,41 @@ export function resolvePresetStyles(presetId: string): ThemeStyles {
     ),
   }
   resolvedStylesCache.set(id, resolved)
+  return resolved
+}
+
+/**
+ * Full 3-layer resolved Preset snapshot (`styles`, `axes`, `overrides`,
+ * `familyOverrides`), cached per id and invalidated by `configurePresets`.
+ * Legacy Presets omitting `axes`, `overrides`, or `familyOverrides` resolve
+ * to `DEFAULT_DESIGN_AXES` and empty sparse override maps. When a Preset sets
+ * `overrides.regionPolarity: "synced-sidebar"`, its resolved `styles` carry
+ * synced sidebar tokens.
+ */
+export function resolvePreset(presetId: string): ThemeComparable {
+  const id = hasPreset(presetId) ? presetId : BUILT_IN_DEFAULT_PRESET_ID
+  const cached = resolvedPresetCache.get(id)
+  if (cached) return cached
+
+  const preset = themePresets[id]
+  const axes = preset?.axes
+    ? { ...DEFAULT_DESIGN_AXES, ...preset.axes }
+    : { ...DEFAULT_DESIGN_AXES }
+  const overrides = pruneExpertOverrides(preset?.overrides)
+  const familyOverrides = pruneFamilyOverrides(preset?.familyOverrides)
+  const baseStyles = resolvePresetStyles(id)
+  const styles =
+    overrides.regionPolarity === "synced-sidebar"
+      ? applySidebarSync(baseStyles)
+      : baseStyles
+
+  const resolved: ThemeComparable = {
+    styles,
+    axes,
+    overrides,
+    familyOverrides,
+  }
+  resolvedPresetCache.set(id, resolved)
   return resolved
 }
 

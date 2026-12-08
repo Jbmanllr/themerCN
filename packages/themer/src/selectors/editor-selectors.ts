@@ -11,15 +11,16 @@
 //
 // The module also holds the pure Preset rules (isOnPreset, isUntouchedPreset,
 // shouldAdoptPreset) that the store's actions and selectors call; they take
-// plain values and are not selectors themselves.
+// plain values and are not selectors themselves. Never imports `culori` or
+// `color-transforms` (`Store action: selector colour parses = 0`).
 
 import type {
   EditorStore,
   PresetBaseline,
+  ThemeComparable,
   ThemeEditorState,
-  ThemeStyles,
 } from "../types"
-import { resolvePresetStyles } from "../config/presets"
+import { resolvePreset } from "../config/presets"
 import { defaultHSLAdjustments, defaultThemeState } from "../config/defaults"
 import { isDeepEqual } from "../utils/deep-equal"
 import { isIdentityHslAdjustment } from "../utils/hsl-adjust"
@@ -36,14 +37,16 @@ export const selectCurrentMode = (state: EditorStore) =>
 
 export const selectPreset = (state: EditorStore) => state.themeState.preset
 
-/**
- * The one "on Preset" rule: the Theme's styles equal its resolved Preset and
- * its HSL adjustment is neutral (missing or the identity). Both the unsaved
- * mark and Reset read it.
- */
-export function isOnPreset(themeState: ThemeEditorState): boolean {
-  return onPreset(themeState, resolvePresetStyles(themeState.preset))
-}
+/** Layer 2 Design Axes slice on the active Theme. */
+export const selectDesignAxes = (state: EditorStore) => state.themeState.axes
+
+/** Sparse Layer 3 discrete and continuous overrides slice on the active Theme. */
+export const selectExpertOverrides = (state: EditorStore) =>
+  state.themeState.overrides
+
+/** Sparse Layer 3 Component Family overrides slice on the active Theme. */
+export const selectFamilyOverrides = (state: EditorStore) =>
+  state.themeState.familyOverrides
 
 // The neutral-HSL check both Preset rules share: a missing adjustment counts
 // as the identity.
@@ -53,75 +56,104 @@ function hasNeutralHsl(themeState: ThemeEditorState): boolean {
   )
 }
 
+function comparableOf(source: ThemeComparable): ThemeComparable {
+  return {
+    styles: source.styles,
+    axes: source.axes,
+    overrides: source.overrides,
+    familyOverrides: source.familyOverrides,
+  }
+}
+
+function sameComparableRef(a: ThemeComparable, b: ThemeComparable): boolean {
+  return (
+    a.styles === b.styles &&
+    a.axes === b.axes &&
+    a.overrides === b.overrides &&
+    a.familyOverrides === b.familyOverrides
+  )
+}
+
+/**
+ * The one "on Preset" rule: the Theme's styles, Design Axes, Layer 3
+ * overrides, and Family Overrides equal its resolved Preset in a single
+ * `isDeepEqual` call, and its HSL adjustment is neutral.
+ */
+export function isOnPreset(themeState: ThemeEditorState): boolean {
+  return onPreset(themeState, resolvePreset(themeState.preset))
+}
+
 function onPreset(
   themeState: ThemeEditorState,
-  presetStyles: ThemeStyles
+  preset: ThemeComparable
 ): boolean {
   return (
-    isDeepEqual(themeState.styles, presetStyles) && hasNeutralHsl(themeState)
+    hasNeutralHsl(themeState) &&
+    (sameComparableRef(themeState, preset) ||
+      isDeepEqual(comparableOf(themeState), preset))
   )
 }
 
 /**
  * The "untouched" rule: no edit, import or undo has moved the Theme off the
  * Preset last put on it, so a Host Preset change may refresh it. Its HSL
- * adjustment is neutral, and its styles equal its Preset baseline at its own
- * Preset; with no baseline (the fresh default, then edited), they must equal
- * `presetStyles`, the resolved Preset. A baseline built on the Theme's own
- * styles object is untouched without a compare.
+ * adjustment is neutral, and its comparable 3-layer state equals its Preset
+ * baseline at its own Preset; with no baseline (the fresh default, then
+ * edited), it must equal `preset`, the resolved Preset. A baseline built on
+ * the Theme's own references is untouched without a compare.
  */
 export function isUntouchedPreset(
   themeState: ThemeEditorState,
   baseline: PresetBaseline | null,
-  presetStyles: ThemeStyles
+  preset: ThemeComparable
 ): boolean {
   if (!hasNeutralHsl(themeState)) return false
-  if (!baseline) return isDeepEqual(themeState.styles, presetStyles)
+  if (!baseline) return isDeepEqual(comparableOf(themeState), preset)
   if (baseline.preset !== themeState.preset) return false
   return (
-    themeState.styles === baseline.styles ||
-    isDeepEqual(themeState.styles, baseline.styles)
+    sameComparableRef(themeState, baseline) ||
+    isDeepEqual(comparableOf(themeState), comparableOf(baseline))
   )
 }
 
 /**
  * The "should adopt" rule: a fresh Theme takes the Host's default Preset
  * `presetId` unless it is already that Preset. Only a Theme on the built-in
- * default Preset id adopts; on the same id it adopts only when `presetStyles`,
- * the resolved Preset, differ from its styles (a Host Preset replacing
- * "default"). Freshness (no restore, no history) and the Preset registry
- * lookup (`hasPreset`) are the caller's checks.
+ * default Preset id adopts; on the same id it adopts only when `preset`, the
+ * resolved Preset, differs from the Theme (a Host Preset replacing "default").
+ * Freshness (no restore, no history) and the Preset registry lookup
+ * (`hasPreset`) are the caller's checks.
  */
 export function shouldAdoptPreset(
   themeState: ThemeEditorState,
   presetId: string,
-  presetStyles: ThemeStyles
+  preset: ThemeComparable
 ): boolean {
   if (themeState.preset !== defaultThemeState.preset) return false
   return (
     presetId !== themeState.preset ||
-    !isDeepEqual(themeState.styles, presetStyles)
+    !isDeepEqual(comparableOf(themeState), preset)
   )
 }
 
 // isOnPreset's answer, built once per Theme state object and shared by every
 // caller. The store keeps the Theme state object while the Theme is unchanged
 // (a history-only set), so the answer holds until the next Theme change. An
-// answer also records the resolved Preset styles it was computed against: a
+// answer also records the resolved Preset snapshot it was computed against: a
 // Host Preset re-registration replaces that object, so the answer is
 // recomputed.
 interface OnPresetAnswer {
-  presetStyles: ThemeStyles
+  preset: ThemeComparable
   onPreset: boolean
 }
 const onPresetAnswers = new WeakMap<ThemeEditorState, OnPresetAnswer>()
 
 function sharedIsOnPreset(themeState: ThemeEditorState): boolean {
-  const presetStyles = resolvePresetStyles(themeState.preset)
+  const preset = resolvePreset(themeState.preset)
   const answer = onPresetAnswers.get(themeState)
-  if (answer?.presetStyles === presetStyles) return answer.onPreset
-  const result = onPreset(themeState, presetStyles)
-  onPresetAnswers.set(themeState, { presetStyles, onPreset: result })
+  if (answer?.preset === preset) return answer.onPreset
+  const result = onPreset(themeState, preset)
+  onPresetAnswers.set(themeState, { preset, onPreset: result })
   return result
 }
 

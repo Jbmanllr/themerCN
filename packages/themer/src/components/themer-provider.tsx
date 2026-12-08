@@ -30,7 +30,10 @@ import { useKeyboardShortcut } from "../hooks/use-keyboard-shortcut"
 import { useThemerUIStore } from "../stores/themer-ui-store"
 import { useEditorStore } from "../stores/editor-store"
 import { usePreferencesStore } from "../stores/preferences-store"
-import { startThemedDocument } from "../utils/apply-theme"
+import {
+  clearRestoreAttributes,
+  startThemedDocument,
+} from "../utils/apply-theme"
 import { useColorMode } from "../hooks/use-color-mode"
 import { ThemerContext } from "../hooks/use-themer-context"
 import {
@@ -130,6 +133,7 @@ export function ThemerProvider({
   React.useLayoutEffect(() => {
     if (!themeOverrideEnabled) {
       document.getElementById(RESTORE_STYLE_ID)?.remove()
+      clearRestoreAttributes(document.documentElement)
       return undefined
     }
     return startThemedDocument(document, useEditorStore)

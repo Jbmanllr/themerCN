@@ -14,6 +14,7 @@ import type {
   ThemeMode,
   HSLAdjustments,
 } from "../types"
+import { DEFAULT_DESIGN_AXES } from "../types/design-axes"
 
 /**
  * Id of the built-in default Preset (presets.ts registers it under this id):
@@ -151,6 +152,9 @@ export function deriveDarkShadowOpacity(lightOpacity: string): string {
 
 export const defaultThemeState: ThemeEditorState = {
   styles: defaultThemeStyles,
+  axes: { ...DEFAULT_DESIGN_AXES },
+  overrides: {},
+  familyOverrides: {},
   currentMode: "light",
   preset: BUILT_IN_DEFAULT_PRESET_ID,
   hslAdjustments: defaultHSLAdjustments,

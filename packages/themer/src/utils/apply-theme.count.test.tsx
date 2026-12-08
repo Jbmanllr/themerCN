@@ -140,14 +140,23 @@ const PATH = "Theme apply"
 const ONE_TOKEN = ["one-token edit"] as const
 const SHADOW_INPUT = ["shadow-input edit"] as const
 const SHEET_COUNT = ["stylesheet-count change"] as const
-// A mode toggle is an outcome of `property writes` and of `shadow colour
-// parses`: the diffed apply writes the tokens the two modes don't share, and
-// the property map, built once per Theme state and mode, parses the shadow
-// colour for the new mode. It changes no stylesheet count, so the other split
-// rows take its one-token edit figures.
+// A mode toggle is an outcome of `property writes`, `attribute writes`, and
+// `shadow colour parses`: the diffed apply writes the tokens the two modes
+// don't share, writes 0 data-ui-* attributes (mode-independent), and parses
+// the shadow colour for the new mode. It changes no stylesheet count, so the
+// other split rows take its one-token edit figures.
 const MODE_TOGGLE = {
   "property writes": "mode toggle",
+  "attribute writes": "mode toggle",
   "shadow colour parses": "mode toggle",
+} as const
+const AXIS_SWITCH = {
+  "attribute writes": "axis switch",
+} as const
+const FINISH_SWITCH = {
+  "property writes": "Finish switch",
+  "attribute writes": "Finish switch",
+  "shadow colour parses": "Finish switch",
 } as const
 
 // Stacks that tell the work apart: the apply-theme module itself, a font
@@ -298,6 +307,18 @@ function counters({ doc, marks, outcomeToggle, labels }: Unit): Counter[] {
   return [
     countCalls("property writes", root.style, "setProperty"),
     countCalls("property writes", root.style, "removeProperty"),
+    countCalls(
+      "attribute writes",
+      root,
+      "setAttribute",
+      (name) => typeof name === "string" && name.startsWith("data-ui-")
+    ),
+    countCalls(
+      "attribute writes",
+      root,
+      "removeAttribute",
+      (name) => typeof name === "string" && name.startsWith("data-ui-")
+    ),
     countExport(
       "shadow colour parses",
       "colour parse",
@@ -411,41 +432,72 @@ const fakeUnit = (doc: FakeDocument): Unit => ({
 })
 
 describe("Theme apply rows", () => {
-  const cases = [
+  const cases: readonly {
+    outcome: string
+    outcomes: readonly string[]
+    perRow?: Readonly<Record<string, string>>
+    nextTheme: () => ThemeEditorState
+    sheetLoaded?: boolean
+  }[] = [
     {
       outcome: "a one-token edit",
       outcomes: ONE_TOKEN,
-      edit: () => ({ ...OWN_SHADOWS, ...nextPrimary() }),
+      nextTheme: () => themeWith({ ...OWN_SHADOWS, ...nextPrimary() }),
     },
     {
       outcome: "a one-token edit naming a new Google family",
       outcomes: ONE_TOKEN,
-      edit: () => ({ ...OWN_SHADOWS, "font-sans": "Inter, sans-serif" }),
+      nextTheme: () =>
+        themeWith({ ...OWN_SHADOWS, "font-sans": "Inter, sans-serif" }),
     },
     {
       outcome: "a shadow-input edit with own shadows",
       outcomes: SHADOW_INPUT,
-      edit: () => ({ ...OWN_SHADOWS, "shadow-offset-x": "4px" }),
+      nextTheme: () => themeWith({ ...OWN_SHADOWS, "shadow-offset-x": "4px" }),
     },
     {
       outcome: "a stylesheet-count change",
       outcomes: SHEET_COUNT,
-      edit: () => ({ ...OWN_SHADOWS, ...nextPrimary() }),
+      nextTheme: () => themeWith({ ...OWN_SHADOWS, ...nextPrimary() }),
       sheetLoaded: true,
     },
+    {
+      outcome: "a single orthogonal Design Axis switch",
+      outcomes: ONE_TOKEN,
+      perRow: AXIS_SWITCH,
+      nextTheme: () => {
+        const base = themeWith(OWN_SHADOWS)
+        return {
+          ...base,
+          axes: { ...base.axes, framing: "nested" },
+        }
+      },
+    },
+    {
+      outcome: "a coupled Finish switch",
+      outcomes: ONE_TOKEN,
+      perRow: FINISH_SWITCH,
+      nextTheme: () => {
+        const base = themeWith(OWN_SHADOWS)
+        return {
+          ...base,
+          axes: { ...base.axes, finish: "glazed" },
+        }
+      },
+    },
   ]
-  for (const { outcome, outcomes, edit, sheetLoaded } of cases) {
+  for (const { outcome, outcomes, perRow, nextTheme, sheetLoaded } of cases) {
     it(`counts ${outcome} on a themed document`, async () => {
       const doc = new FakeDocument()
       const apply = startThemed(doc, themeWith(OWN_SHADOWS))
       if (sheetLoaded) doc.styleSheets = [...doc.styleSheets, VARIANT_SHEET]
 
       const counts = await measure(counters(fakeUnit(doc)), () =>
-        apply(themeWith(edit()))
+        apply(nextTheme())
       )
 
       report(`row: themed document, ${outcome}`, counts)
-      checkCounts({ path: PATH, outcomes, counts })
+      checkCounts({ path: PATH, outcomes, perRow, counts })
     })
   }
 })
@@ -583,6 +635,11 @@ beforeEach(() => {
   localStorage.clear()
   document.documentElement.className = ""
   document.documentElement.removeAttribute("style")
+  for (const attr of document.documentElement.getAttributeNames()) {
+    if (attr.startsWith("data-ui-")) {
+      document.documentElement.removeAttribute(attr)
+    }
+  }
   window.matchMedia ??= (() => ({
     matches: false,
     addEventListener: () => {},
@@ -785,6 +842,12 @@ describe("Theme apply failing seeds", () => {
     expectSeedCaught(
       "property writes",
       after((doc) => doc.documentElement.style.setProperty("--seed", "1"))
+    ))
+
+  it("catches an extra attribute write", () =>
+    expectSeedCaught(
+      "attribute writes",
+      after((doc) => doc.documentElement.setAttribute("data-ui-seed", "1"))
     ))
 
   // The shadow scale is memoised on its inputs, so the seed's second

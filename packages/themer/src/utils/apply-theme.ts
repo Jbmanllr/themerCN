@@ -53,10 +53,18 @@ import {
 import { defaultLightStyles, getDefaultModeStyles } from "../config/defaults"
 import { getExtraColorKeys } from "../config/extra-colors"
 import type { ThemeEditorState, ThemeMode } from "../types"
+import { KNOWN_DATA_UI_ATTRIBUTES } from "../types/design-axes"
 import { SHADOW_INPUT_KEYS } from "../types/theme"
+import {
+  KNOWN_DERIVED_GLOBAL_PROPERTIES,
+  computeThemeAttributes,
+  deriveSurfaceProperties,
+} from "./derive-surface"
 import { clearThemeFonts, setThemeFonts } from "./font-links"
 import { getThemeFonts } from "./font-names"
 import { SHADOW_SCALE_KEYS, getShadowMap, type ShadowMap } from "./shadows"
+
+export { computeThemeAttributes }
 
 /** Tailwind shadow utilities the override sheet rewires, by variable name. */
 const SHADOW_VARIABLE_SET: ReadonlySet<string> = new Set(SHADOW_SCALE_KEYS)
@@ -116,6 +124,8 @@ export const SHADOW_OVERRIDE_CSS = [
 /** The value last written per property, per element (custom properties
  *  keep `--`). An element without a record gets the whole Theme. */
 const appliedProperties = new WeakMap<HTMLElement, Map<string, string>>()
+/** The `data-ui-*` attributes last written per element (ADR 0004). */
+const appliedAttributes = new WeakMap<HTMLElement, Map<string, string>>()
 /**
  * The property map per ThemeEditorState and mode, so one Theme state's map is
  * built once and shared by every themed document while any state-level change
@@ -187,6 +197,11 @@ function buildThemeProperties(
   if (hasOwnShadows) {
     for (const [key, value] of Object.entries(shadowScaleFor(themeState, mode)))
       if (value) properties[`--${key}`] = value
+  }
+
+  const derived = deriveSurfaceProperties(themeState, mode)
+  for (const [key, value] of Object.entries(derived.properties)) {
+    properties[key] = value
   }
 
   return properties
@@ -349,11 +364,69 @@ function removeOverrideStyle(doc: Document | null | undefined): void {
   overrideSheetCounts.delete(doc)
 }
 
+const DATA_UI_PREFIX = "data-ui-"
+const DATA_UI_ISOLATE = "data-ui-isolate"
+
+function isManagedUiAttribute(name: string): boolean {
+  return name.startsWith(DATA_UI_PREFIX) && name !== DATA_UI_ISOLATE
+}
+
+function applyThemeAttributes(
+  themeState: ThemeEditorState,
+  element: HTMLElement
+): void {
+  const attributes = computeThemeAttributes(themeState)
+  const previous = appliedAttributes.get(element)
+
+  if (previous) {
+    for (const name of previous.keys()) {
+      if (!(name in attributes)) element.removeAttribute(name)
+    }
+    for (const [name, value] of Object.entries(attributes)) {
+      if (previous.get(name) !== value) element.setAttribute(name, value)
+    }
+  } else {
+    // First apply reconciles with any pre-paint `data-ui-*` attributes written
+    // by the head script: remove stale ones and skip already-matching values.
+    const existingNames =
+      typeof element.getAttributeNames === "function"
+        ? element.getAttributeNames().filter(isManagedUiAttribute)
+        : KNOWN_DATA_UI_ATTRIBUTES
+    for (const name of existingNames) {
+      if (!(name in attributes)) element.removeAttribute(name)
+    }
+    for (const [name, value] of Object.entries(attributes)) {
+      if (element.getAttribute(name) !== value) {
+        element.setAttribute(name, value)
+      }
+    }
+  }
+
+  appliedAttributes.set(element, new Map(Object.entries(attributes)))
+}
+
+/**
+ * Remove any pre-paint or applied `data-ui-*` attributes from `element`
+ * (preserving `data-ui-isolate` and all non-Theme attributes). Called by
+ * `ThemerProvider` when Theme override is disabled.
+ */
+export function clearRestoreAttributes(element: HTMLElement): void {
+  const names =
+    typeof element.getAttributeNames === "function"
+      ? element.getAttributeNames().filter(isManagedUiAttribute)
+      : KNOWN_DATA_UI_ATTRIBUTES
+  for (const name of names) {
+    element.removeAttribute(name)
+  }
+  appliedAttributes.delete(element)
+}
+
 /**
  * Apply the theme's current mode to an element (a document's <html>).
- * Writes only the properties whose value changed since the last apply to
- * this element (every property when it has no record) and removes the ones
- * the theme dropped, so switching to a sparser theme leaves nothing behind.
+ * Writes only the properties and `data-ui-*` attributes whose value changed
+ * since the last apply to this element (every property when it has no record)
+ * and removes the ones the theme dropped, so switching to a sparser theme
+ * leaves nothing behind.
  */
 export function applyThemeToElement(
   themeState: ThemeEditorState,
@@ -375,6 +448,7 @@ export function applyThemeToElement(
     if (previous?.get(key) !== value) element.style.setProperty(key, value)
   }
   appliedProperties.set(element, new Map(Object.entries(properties)))
+  applyThemeAttributes(themeState, element)
 
   const doc = element.ownerDocument
   if (keys.some((key) => SHADOW_VARIABLE_SET.has(key.slice(2)))) {
@@ -400,19 +474,30 @@ function knownThemeProperties(): string[] {
   }
   for (const key of SHADOW_SCALE_KEYS) keys.add(`--${key}`)
   for (const [name] of TRACKING_OFFSETS) keys.add(`--tracking-${name}`)
+  for (const key of KNOWN_DERIVED_GLOBAL_PROPERTIES) keys.add(key)
   return [...keys]
 }
 
 /**
  * Remove the theme from an element: what was last applied to it, or every
- * property a theme can write when it has no record. Also removes its
- * document's shadow override sheet.
+ * property and `data-ui-*` attribute a theme can write when it has no record.
+ * Also removes its document's shadow override sheet.
  */
 export function removeThemeFromElement(element: HTMLElement): void {
   const recorded = appliedProperties.get(element)
   const targets = recorded ? [...recorded.keys()] : knownThemeProperties()
   for (const key of targets) element.style.removeProperty(key)
   appliedProperties.delete(element)
+
+  const recordedAttrs = appliedAttributes.get(element)
+  const attrTargets = recordedAttrs
+    ? [...recordedAttrs.keys()]
+    : KNOWN_DATA_UI_ATTRIBUTES
+  for (const name of attrTargets) {
+    if (isManagedUiAttribute(name)) element.removeAttribute(name)
+  }
+  appliedAttributes.delete(element)
+
   removeOverrideStyle(element.ownerDocument)
 }
 

@@ -128,6 +128,11 @@ beforeEach(() => {
   document.getElementById("themercn-restore")?.remove()
   document.documentElement.className = ""
   document.documentElement.removeAttribute("style")
+  for (const name of document.documentElement.getAttributeNames()) {
+    if (name.startsWith("data-ui-")) {
+      document.documentElement.removeAttribute(name)
+    }
+  }
 })
 
 afterEach(async () => {
@@ -245,19 +250,25 @@ describe("Themer", () => {
       expect(document.getElementById("themercn-restore")).toBeNull()
     })
 
-    it("drops the head script's restore when the Theme override is off", async () => {
+    it("drops the head script's restore sheet and data-ui-* attributes when the Theme override is off", async () => {
       addHeadScriptRestore()
+      document.documentElement.setAttribute("data-ui-finish", "glazed")
+      document.documentElement.setAttribute("data-ui-framing", "nested")
       localStorage.setItem(
-        "themercn:preferences",
+        "override-off-restore:preferences",
         JSON.stringify({
           state: { themeOverrideEnabled: false },
           version: PREFERENCES_VERSION,
         })
       )
 
-      await mount()
+      await mount({ storageNamespace: "override-off-restore" })
 
       expect(document.getElementById("themercn-restore")).toBeNull()
+      expect(document.documentElement.getAttribute("data-ui-finish")).toBeNull()
+      expect(
+        document.documentElement.getAttribute("data-ui-framing")
+      ).toBeNull()
     })
 
     describe("the Host page's Theme fonts", () => {
@@ -280,6 +291,11 @@ describe("Themer", () => {
       /** Everything the Themer writes on the Host page is gone. */
       function expectHostPageClear() {
         expect(document.documentElement.style.length).toBe(0)
+        expect(
+          document.documentElement
+            .getAttributeNames()
+            .filter((name) => name.startsWith("data-ui-"))
+        ).toEqual([])
         expect(document.head.querySelectorAll("link")).toHaveLength(0)
         expect(document.querySelector("[data-themer-overrides]")).toBeNull()
       }
@@ -621,7 +637,7 @@ describe("Themer", () => {
         )
         const onPreset = JSON.parse(localStorage.getItem("slice:editor")!).state
 
-        expect(Object.keys(onPreset)).toEqual(["themeState"])
+        expect(Object.keys(onPreset)).toEqual(["themeState", "resolvedRestore"])
 
         await act(async () =>
           useEditorStore.getState().updateCommonStyle("radius", "1.25rem")

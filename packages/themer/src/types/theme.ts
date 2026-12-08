@@ -19,6 +19,9 @@
 //   colours through resolvePresetStyles (config/presets.ts), never from
 //   `styles` directly.
 
+import type { ThemeDesignAxes, ThemeExpertOverrides } from "./design-axes"
+import type { ThemeFamilyOverrides } from "./families"
+
 /**
  * The 32 shadcn/ui colour variable names: the colour family's one source.
  * Every colour union and list derives from it.
@@ -209,6 +212,22 @@ export interface ThemePreset {
    * defaults; dark is laid over the Preset's resolved light values.
    */
   styles: PartialThemeStyles
+  /**
+   * Optional Layer 2 Design Axis selections for the Preset. Any omitted axis
+   * falls back to the neutral `DEFAULT_DESIGN_AXES` baseline (`flat`/`unified`).
+   */
+  axes?: Partial<ThemeDesignAxes>
+  /**
+   * Optional sparse Layer 3 discrete or continuous overrides unlocked by the
+   * Preset. Omitted keys derive automatically from `axes`.
+   */
+  overrides?: ThemeExpertOverrides
+  /**
+   * Optional sparse Layer 3 Component Family overrides keyed by family id.
+   * Untouched families inherit global derived tokens and emit zero scoped CSS
+   * variables.
+   */
+  familyOverrides?: ThemeFamilyOverrides
 }
 
 /**

@@ -60,6 +60,8 @@ export function generateThemeScript({
       var localFontNames = ${JSON.stringify(LOCAL_FONT_FAMILY_NAMES)};
       var safeKeyPattern = /^[a-zA-Z0-9-]+$/;
       var unsafeValuePattern = /[{};<>\\\\\\r\\n\\f]|\\/\\*|\\*\\//;
+      var safeAttrNamePattern = /^data-ui-[a-z0-9-]+$/;
+      var safeAttrValuePattern = /^[a-z0-9-]+$/;
 
       function extractFontFamily(fontFamilyValue) {
         if (!fontFamilyValue) return null;
@@ -97,6 +99,7 @@ export function generateThemeScript({
       var root = document.documentElement;
 
       var themeState = null;
+      var restore = null;
       var themeOverrideEnabled = true;
       var colorMode = null;
       var storageWarned = false;
@@ -115,8 +118,9 @@ export function generateThemeScript({
       }
 
       var persisted = readJson(storageKey);
-      if (persisted && persisted.version === editorVersion) {
-        themeState = persisted.state && persisted.state.${EDITOR_THEME_KEY};
+      if (persisted && persisted.version === editorVersion && persisted.state) {
+        themeState = persisted.state.${EDITOR_THEME_KEY};
+        restore = persisted.state.resolvedRestore;
       }
 
       var persistedPreferences = readJson(preferencesStorageKey);
@@ -146,6 +150,28 @@ export function generateThemeScript({
       fontKeys.forEach(function(key) {
         if (light[key] !== undefined) dark[key] = light[key];
       });
+      if (restore && typeof restore === "object") {
+        if (restore.common && typeof restore.common === "object") {
+          Object.assign(light, restore.common);
+          Object.assign(dark, restore.common);
+        }
+        if (restore.light && typeof restore.light === "object") {
+          Object.assign(light, restore.light);
+        }
+        if (restore.dark && typeof restore.dark === "object") {
+          Object.assign(dark, restore.dark);
+        }
+        var attrs = restore.attrs;
+        if (attrs && typeof attrs === "object") {
+          for (var attr in attrs) {
+            if (!Object.prototype.hasOwnProperty.call(attrs, attr)) continue;
+            var av = attrs[attr];
+            if (typeof av !== "string") continue;
+            if (!safeAttrNamePattern.test(attr) || !safeAttrValuePattern.test(av)) continue;
+            root.setAttribute(attr, av);
+          }
+        }
+      }
 
       function declarations(values) {
         var css = "";

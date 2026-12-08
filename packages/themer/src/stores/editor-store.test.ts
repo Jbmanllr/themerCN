@@ -417,6 +417,9 @@ describe("adoptDefaultPreset", () => {
     expect(state.presetBaseline).toEqual({
       preset: "neo-brutalism",
       styles: state.themeState.styles,
+      axes: state.themeState.axes,
+      overrides: state.themeState.overrides,
+      familyOverrides: state.themeState.familyOverrides,
     })
     expect(hasUnsavedChanges(state)).toBe(false)
   })
@@ -449,6 +452,9 @@ describe("a fresh store", () => {
     expect(presetBaseline).toEqual({
       preset: themeState.preset,
       styles: themeState.styles,
+      axes: themeState.axes,
+      overrides: themeState.overrides,
+      familyOverrides: themeState.familyOverrides,
     })
     expect(hasUnsavedChanges(store.getState())).toBe(false)
   })
@@ -673,16 +679,16 @@ describe("the stored entry", () => {
     hydrateThemerStores("themercn", "light")
   })
 
-  it("stores the Theme alone after each action that puts a Preset on it", () => {
+  it("stores the Theme and resolvedRestore alone after each action that puts a Preset on it", () => {
     store.getState().adoptDefaultPreset("neo-brutalism")
-    expect(storedKeys()).toEqual(["themeState"])
+    expect(storedKeys()).toEqual(["themeState", "resolvedRestore"])
 
     store.getState().applyThemePreset("brand")
-    expect(storedKeys()).toEqual(["themeState"])
+    expect(storedKeys()).toEqual(["themeState", "resolvedRestore"])
 
     store.getState().updateCommonStyle("radius", "2rem")
     store.getState().resetToCurrentPreset()
-    expect(storedKeys()).toEqual(["themeState"])
+    expect(storedKeys()).toEqual(["themeState", "resolvedRestore"])
 
     configurePresets({
       presets: [
@@ -691,10 +697,10 @@ describe("the stored entry", () => {
     })
     store.getState().refreshUntouchedPreset()
     expect(store.getState().themeState.styles.light.primary).toBe("#222222")
-    expect(storedKeys()).toEqual(["themeState"])
+    expect(storedKeys()).toEqual(["themeState", "resolvedRestore"])
   })
 
-  it("stores the Theme alone once a stored Theme gets its baseline", () => {
+  it("stores the Theme and resolvedRestore alone once a stored Theme gets its baseline", () => {
     store.setState({
       themeState: {
         ...defaultThemeState,
@@ -707,7 +713,7 @@ describe("the stored entry", () => {
     store.getState().refreshUntouchedPreset()
 
     expect(store.getState().presetBaseline?.preset).toBe("brand")
-    expect(storedKeys()).toEqual(["themeState"])
+    expect(storedKeys()).toEqual(["themeState", "resolvedRestore"])
   })
 
   it("restores a Theme stored alone so the next set stores it alone again", () => {
@@ -729,7 +735,7 @@ describe("the stored entry", () => {
       // The first write after a hydration always reaches storage.
       store.getState().setThemeState((prev) => prev)
 
-      expect(storedKeys(namespace)).toEqual(["themeState"])
+      expect(storedKeys(namespace)).toEqual(["themeState", "resolvedRestore"])
     }
   })
 })
@@ -774,5 +780,177 @@ describe("configurable undo history limit and debounce (#194)", () => {
     vi.advanceTimersByTime(1600)
     store.getState().updateModeStyle("primary", "#666666")
     expect(store.getState().history).toHaveLength(2)
+  })
+})
+
+describe("3-layer Design Axes, Layer 3 overrides, Family Overrides & Harmonize (#229)", () => {
+  it("setDesignAxis auto-clears dependent child overrides in one store commit while preserving orthogonal overrides", () => {
+    store.getState().setExpertOverride("material", "liquid-glass")
+    store.getState().setExpertOverride("glassBlurPx", 22)
+    store.getState().setExpertOverride("regionPolarity", "inverted-sidebar")
+    store.getState().setExpertOverride("focusRing", "soft-glow")
+
+    const listener = vi.fn()
+    const unsubscribe = store.subscribe(listener)
+    try {
+      store.getState().setDesignAxis("finish", "graphic")
+    } finally {
+      unsubscribe()
+    }
+
+    expect(listener).toHaveBeenCalledTimes(1)
+    const { axes, overrides } = store.getState().themeState
+    expect(axes.finish).toBe("graphic")
+    expect(overrides.material).toBeUndefined()
+    expect(overrides.glassBlurPx).toBeUndefined()
+    expect("material" in overrides).toBe(false)
+    expect(overrides.regionPolarity).toBe("inverted-sidebar")
+    expect(overrides.focusRing).toBe("soft-glow")
+
+    // preserveOverrides keeps dependent child overrides intact.
+    store.getState().setExpertOverride("elevation", "soft")
+    store
+      .getState()
+      .setDesignAxis("finish", "molded", { preserveOverrides: true })
+    expect(store.getState().themeState.axes.finish).toBe("molded")
+    expect(store.getState().themeState.overrides.elevation).toBe("soft")
+  })
+
+  it("clears stateResponse when motion switches to instant and writes C8 geometric font stack", () => {
+    store.getState().setExpertOverride("stateResponse", "lift")
+    store.getState().setDesignAxis("motion", "fluid")
+    expect(store.getState().themeState.overrides.stateResponse).toBe("lift")
+
+    store.getState().setDesignAxis("motion", "instant")
+    expect(store.getState().themeState.overrides.stateResponse).toBeUndefined()
+
+    store.getState().setDesignAxis("typographyPairing", "geometric")
+    const { styles } = store.getState().themeState
+    expect(styles.light["font-sans"]).toContain("Inter")
+    expect(styles.light["font-serif"]).toContain("Source Serif 4")
+    expect(styles.light["font-mono"]).toContain("Geist Mono")
+    expect(styles.dark["font-mono"]).toBe(styles.light["font-mono"])
+
+    // Editing a font manually flips typographyPairing to "custom".
+    store.getState().updateCommonStyle("font-sans", "Lora, serif")
+    expect(store.getState().themeState.axes.typographyPairing).toBe("custom")
+  })
+
+  it("recomputes colours deterministically from themeCheckpoint for neutralTint, contrastLevel, and accentChroma", () => {
+    const initialStyles = structuredClone(store.getState().themeState.styles)
+
+    store.getState().setDesignAxis("neutralTint", "warm")
+    expect(store.getState().themeState.styles.light.border).not.toBe(
+      initialStyles.light.border
+    )
+    expect(selectIsOnPreset(store.getState())).toBe(false)
+
+    // Returning neutralTint to default restores exact original preset styles.
+    store.getState().setDesignAxis("neutralTint", "neutral")
+    expect(store.getState().themeState.styles).toEqual(initialStyles)
+    expect(selectIsOnPreset(store.getState())).toBe(true)
+
+    // accentChroma override + reset round-trips cleanly.
+    store.getState().setExpertOverride("accentChroma", "monochrome")
+    expect(selectIsOnPreset(store.getState())).toBe(false)
+    store.getState().resetExpertOverride("accentChroma")
+    expect(store.getState().themeState.overrides).toEqual({})
+    expect(store.getState().themeState.styles).toEqual(initialStyles)
+    expect(selectIsOnPreset(store.getState())).toBe(true)
+  })
+
+  it("syncs sidebar tokens inside the same commit when regionPolarity is synced-sidebar", () => {
+    store.getState().updateModeStyle("background", "#f5f5f4")
+    expect(store.getState().themeState.styles.light.sidebar).not.toBe("#f5f5f4")
+
+    store.getState().setExpertOverride("regionPolarity", "synced-sidebar")
+    expect(store.getState().themeState.styles.light.sidebar).toBe("#f5f5f4")
+
+    store.getState().updateModeStyle("primary", "#224488")
+    expect(store.getState().themeState.styles.light["sidebar-primary"]).toBe(
+      "#224488"
+    )
+  })
+
+  it("manages sparse Component Family overrides, prunes empty objects, and round-trips undo/redo", () => {
+    expect(selectIsOnPreset(store.getState())).toBe(true)
+    store.getState().setFamilyOverride("cards", "radius", "20px")
+    store.getState().setFamilyOverride("cards", "framing", "nested")
+    store.getState().setFamilyOverride("buttons", "shadow", {
+      light: "none",
+      dark: "0 0 #0000",
+    })
+    expect(selectIsOnPreset(store.getState())).toBe(false)
+    expect(store.getState().themeState.familyOverrides).toEqual({
+      cards: { radius: "20px", framing: "nested" },
+      buttons: { shadow: { light: "none", dark: "0 0 #0000" } },
+    })
+
+    // Resetting individual keys prunes the family when empty.
+    store.getState().resetFamilyOverride("cards", "radius")
+    expect(store.getState().themeState.familyOverrides.cards).toEqual({
+      framing: "nested",
+    })
+    store.getState().resetFamilyOverride("cards", "framing")
+    expect("cards" in store.getState().themeState.familyOverrides).toBe(false)
+
+    // Resetting all family overrides returns back to Preset.
+    vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
+    store.getState().resetAllFamilyOverrides()
+    expect(store.getState().themeState.familyOverrides).toEqual({})
+    expect(selectIsOnPreset(store.getState())).toBe(true)
+
+    // Undo restores buttons override.
+    store.getState().undo()
+    expect(store.getState().themeState.familyOverrides).toEqual({
+      buttons: { shadow: { light: "none", dark: "0 0 #0000" } },
+    })
+
+    store.getState().resetFamilyOverrides("buttons")
+    expect(store.getState().themeState.familyOverrides).toEqual({})
+  })
+
+  it("resetOverridesForAxis clears all overrides tied to that axis", () => {
+    store.getState().setExpertOverride("material", "frosted")
+    store.getState().setExpertOverride("elevation", "diffused")
+    store.getState().setExpertOverride("focusRing", "high-contrast")
+
+    store.getState().resetOverridesForAxis("finish")
+    expect(store.getState().themeState.overrides).toEqual({
+      focusRing: "high-contrast",
+    })
+  })
+
+  it("applyHarmonizePatch commits atomically as one non-debounced undo entry", () => {
+    store.getState().setDesignAxis("finish", "glazed")
+    expect(store.getState().history).toHaveLength(1)
+    // Inside the debounce window: applyHarmonizePatch MUST still push its own undo entry!
+    vi.advanceTimersByTime(50)
+
+    store.getState().applyHarmonizePatch({
+      styles: { light: { primary: "#1d4ed8" }, dark: { primary: "#60a5fa" } },
+      axes: { finish: "soft", framing: "nested" },
+      overrides: { elevation: "soft", glassBlurPx: 0 },
+      clearOverrides: ["glassBlurPx"],
+      familyOverrides: { cards: { radius: "14px" } },
+    })
+
+    const state = store.getState()
+    expect(state.history).toHaveLength(2)
+    expect(state.future).toEqual([])
+    expect(state.themeCheckpoint).toBe(state.themeState)
+    expect(state.themeState.styles.light.primary).toBe("#1d4ed8")
+    expect(state.themeState.styles.dark.primary).toBe("#60a5fa")
+    expect(state.themeState.axes.finish).toBe("soft")
+    expect(state.themeState.axes.framing).toBe("nested")
+    expect(state.themeState.overrides).toEqual({ elevation: "soft" })
+    expect(state.themeState.familyOverrides).toEqual({
+      cards: { radius: "14px" },
+    })
+
+    // Single undo reverts the entire Harmonize patch cleanly.
+    store.getState().undo()
+    expect(store.getState().themeState.axes.finish).toBe("glazed")
+    expect(store.getState().themeState.familyOverrides).toEqual({})
   })
 })

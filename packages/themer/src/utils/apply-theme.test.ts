@@ -10,15 +10,20 @@ import { defaultThemeState } from "../config/defaults"
 import { THEMER_STYLE_ATTRIBUTE } from "../config/constants"
 import { configureExtraColors } from "../config/extra-colors"
 import type { ThemeEditorState } from "../types"
+import { DEFAULT_DESIGN_AXES } from "../types/design-axes"
+import { SHADOW_INPUT_KEYS } from "../types/theme"
 import {
   SHADOW_OVERRIDE_CSS,
   THEMER_OVERRIDES_ATTRIBUTE,
   applyThemeToElement,
+  clearRestoreAttributes,
+  computeThemeAttributes,
   computeThemeProperties,
   removeThemeFromElement,
   startThemedDocument,
 } from "./apply-theme"
 import { FakeDocument } from "./fake-document.test-helper"
+import { SHADOW_SCALE_KEYS } from "./shadows"
 
 function themeWith(
   light: Partial<ThemeEditorState["styles"]["light"]>,
@@ -96,16 +101,24 @@ describe("computeThemeProperties", () => {
     expect(properties["--tracking-widest"]).toBe("calc(0em + 0.1em)")
   })
 
-  it("leaves the host's shadows alone while the inputs are the defaults in both light and dark modes", () => {
-    const lightKeys = Object.keys(
-      computeThemeProperties(defaultThemeState, "light")
-    )
-    expect(lightKeys.filter((key) => key.startsWith("--shadow"))).toEqual([])
+  it("leaves the host's shadow scale alone while the inputs are the defaults in both light and dark modes", () => {
+    const scaleSet = new Set(SHADOW_SCALE_KEYS.map((key) => `--${key}`))
+    const rawSet = new Set(SHADOW_INPUT_KEYS.map((key) => `--${key}`))
 
-    const darkKeys = Object.keys(
-      computeThemeProperties(defaultThemeState, "dark")
+    const lightProps = computeThemeProperties(defaultThemeState, "light")
+    expect(Object.keys(lightProps).filter((key) => scaleSet.has(key))).toEqual(
+      []
     )
-    expect(darkKeys.filter((key) => key.startsWith("--shadow"))).toEqual([])
+    expect(Object.keys(lightProps).filter((key) => rawSet.has(key))).toEqual([])
+    expect(lightProps["--shadow-surface"]).toBe("0 0 #0000")
+    expect(lightProps["--shadow-floating"]).toBeTruthy()
+
+    const darkProps = computeThemeProperties(defaultThemeState, "dark")
+    expect(Object.keys(darkProps).filter((key) => scaleSet.has(key))).toEqual(
+      []
+    )
+    expect(Object.keys(darkProps).filter((key) => rawSet.has(key))).toEqual([])
+    expect(darkProps["--shadow-surface"]).toBe("0 0 #0000")
 
     // Light's default opacity ("0.1") differs from dark's default ("0.25"),
     // so setting "0.1" in dark mode counts as own shadows.
@@ -119,7 +132,7 @@ describe("computeThemeProperties", () => {
     }
     expect(
       Object.keys(computeThemeProperties(darkWithLightOpacity, "dark")).filter(
-        (key) => key.startsWith("--shadow")
+        (key) => scaleSet.has(key)
       )
     ).toHaveLength(8)
   })
@@ -143,7 +156,7 @@ describe("computeThemeProperties", () => {
     }
   })
 
-  it("writes the per-size shadows but neither raw shadow inputs nor helpers", () => {
+  it("writes the per-size shadows and derived surface shadows without leaking raw shadow inputs", () => {
     const keys = Object.keys(
       computeThemeProperties(themeWith({ "shadow-offset-x": "4px" }))
     )
@@ -152,13 +165,28 @@ describe("computeThemeProperties", () => {
       expect(keys).toContain(`--shadow-${size}`)
     }
     expect(keys).toContain("--shadow")
-    const sizes = new Set(
-      ["2xs", "xs", "sm", "md", "lg", "xl", "2xl"].map((s) => `--shadow-${s}`)
-    )
-    sizes.add("--shadow")
+    expect(keys).toContain("--shadow-surface")
+    expect(keys).toContain("--shadow-floating")
+    const allowed = new Set([
+      ...SHADOW_SCALE_KEYS.map((key) => `--${key}`),
+      "--shadow-surface",
+      "--shadow-floating",
+    ])
     expect(
-      keys.filter((key) => key.startsWith("--shadow") && !sizes.has(key))
+      keys.filter((key) => key.startsWith("--shadow") && !allowed.has(key))
     ).toEqual([])
+  })
+
+  it("exposes derived surface tokens and active Component Family overrides via computeThemeProperties", () => {
+    const themed: ThemeEditorState = {
+      ...defaultThemeState,
+      axes: { ...DEFAULT_DESIGN_AXES, finish: "glazed", framing: "nested" },
+      familyOverrides: { cards: { radius: "22px" } },
+    }
+    const props = computeThemeProperties(themed, "light")
+    expect(props["--material-blur"]).toBe("12px")
+    expect(props["--card-radius"]).toBe("22px")
+    expect(props["--button-radius"]).toBeUndefined()
   })
 })
 
@@ -568,5 +596,93 @@ describe("host extra colours", () => {
     expect([...doc.documentElement.style.values.keys()]).toEqual([
       "--host-owned",
     ])
+  })
+})
+
+describe("diffed data-ui-* attributes and restore reconciliation", () => {
+  it("applies 16+ diffed data-ui-* attributes, skips unchanged attributes, removes dropped conditional ones, and clears on teardown", () => {
+    const doc = new FakeDocument()
+    const html = root(doc)
+    html.setAttribute("lang", "en")
+
+    applyThemeToElement(defaultThemeState, html)
+    const initialAttrs = computeThemeAttributes(defaultThemeState)
+    expect(Object.keys(initialAttrs)).toHaveLength(16)
+    for (const [name, value] of Object.entries(initialAttrs)) {
+      expect(html.getAttribute(name)).toBe(value)
+    }
+
+    // One-token colour edit triggers ZERO attribute writes.
+    const setSpy = vi.spyOn(doc.documentElement, "setAttribute")
+    const removeSpy = vi.spyOn(doc.documentElement, "removeAttribute")
+    applyThemeToElement(themeWith({ primary: "#123456" }), html)
+    expect(setSpy).not.toHaveBeenCalled()
+    expect(removeSpy).not.toHaveBeenCalled()
+
+    // Single orthogonal axis switch writes exactly 1 attribute.
+    const nested: ThemeEditorState = {
+      ...defaultThemeState,
+      axes: { ...DEFAULT_DESIGN_AXES, framing: "nested" },
+    }
+    applyThemeToElement(nested, html)
+    expect(setSpy.mock.calls).toEqual([["data-ui-framing", "nested"]])
+    expect(removeSpy).not.toHaveBeenCalled()
+
+    // Adding and removing a conditional family attribute sets then removes it.
+    setSpy.mockClear()
+    const withCardFraming: ThemeEditorState = {
+      ...nested,
+      familyOverrides: { cards: { framing: "segmented" } },
+    }
+    applyThemeToElement(withCardFraming, html)
+    expect(setSpy.mock.calls).toEqual([["data-ui-card-framing", "segmented"]])
+
+    setSpy.mockClear()
+    applyThemeToElement(nested, html)
+    expect(setSpy).not.toHaveBeenCalled()
+    expect(removeSpy.mock.calls).toEqual([["data-ui-card-framing"]])
+
+    // Teardown removes every data-ui-* attribute and preserves non-Theme attributes.
+    removeThemeFromElement(html)
+    expect(html.getAttribute("lang")).toBe("en")
+    expect(
+      doc.documentElement
+        .getAttributeNames()
+        .filter((name) => name.startsWith("data-ui-"))
+    ).toEqual([])
+  })
+
+  it("reconciles pre-paint head-script data-ui-* attributes on first apply without redundant writes", () => {
+    const doc = new FakeDocument()
+    const html = root(doc)
+    const attrs = computeThemeAttributes(defaultThemeState)
+    for (const [name, value] of Object.entries(attrs)) {
+      html.setAttribute(name, value)
+    }
+    // Stale conditional attribute left over from an outdated/invalid pre-paint entry.
+    html.setAttribute("data-ui-card-framing", "sleeve")
+
+    const setSpy = vi.spyOn(doc.documentElement, "setAttribute")
+    const removeSpy = vi.spyOn(doc.documentElement, "removeAttribute")
+    applyThemeToElement(defaultThemeState, html)
+
+    expect(setSpy).not.toHaveBeenCalled()
+    expect(removeSpy.mock.calls).toEqual([["data-ui-card-framing"]])
+  })
+
+  it("clearRestoreAttributes removes pre-paint data-ui-* attributes while keeping data-ui-isolate and non-ui attrs", () => {
+    const doc = new FakeDocument()
+    const html = root(doc)
+    html.setAttribute("lang", "en")
+    html.setAttribute("data-ui-finish", "glazed")
+    html.setAttribute("data-ui-framing", "nested")
+    html.setAttribute("data-ui-isolate", "")
+
+    clearRestoreAttributes(html)
+
+    expect(html.getAttribute("lang")).toBe("en")
+    expect(html.getAttribute("data-ui-isolate")).toBe("")
+    expect(html.getAttribute("data-ui-finish")).toBeNull()
+    expect(html.getAttribute("data-ui-framing")).toBeNull()
   })
 })

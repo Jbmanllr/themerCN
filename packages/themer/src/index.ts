@@ -6,7 +6,12 @@
 
 export { Themer } from "./components/themer"
 export type {
+  ComponentFamilyId,
+  ModeScopedValue,
   PartialThemeStyles,
+  ThemeDesignAxes,
+  ThemeExpertOverrides,
+  ThemeFamilyOverrides,
   ThemePreset,
   ThemerBreakpoint,
   ThemerColorMode,

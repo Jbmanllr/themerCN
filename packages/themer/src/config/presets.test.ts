@@ -9,14 +9,17 @@ import { afterEach, describe, expect, it } from "vitest"
 import type { ThemePreset } from "../types"
 import { defaultDarkStyles, defaultLightStyles } from "./defaults"
 import {
+  applySidebarSync,
   configurePresets,
   getDefaultPresetId,
   getPresetIds,
   getPresetMeta,
   hasPreset,
   isTweakcnPreset,
+  resolvePreset,
   resolvePresetStyles,
 } from "./presets"
+import { DEFAULT_DESIGN_AXES } from "../types/design-axes"
 import { tweakcnThemePresets } from "./tweakcn-presets"
 
 afterEach(() => {
@@ -212,5 +215,75 @@ describe("host presets", () => {
     configurePresets({ presets: [host] })
     configurePresets({ presets: [] })
     expect(hasPreset("host-brand")).toBe(false)
+  })
+})
+
+describe("resolvePreset (3-layer resolution)", () => {
+  it("resolves legacy presets without axes, overrides, or familyOverrides to neutral defaults", () => {
+    const resolved = resolvePreset("modern-minimal")
+    expect(resolved.styles).toEqual(resolvePresetStyles("modern-minimal"))
+    expect(resolved.axes).toEqual(DEFAULT_DESIGN_AXES)
+    expect(resolved.overrides).toEqual({})
+    expect(resolved.familyOverrides).toEqual({})
+    // Cached identity across reads.
+    expect(resolvePreset("modern-minimal")).toBe(resolved)
+  })
+
+  it("merges partial axes, prunes sparse overrides and familyOverrides, and syncs sidebar when regionPolarity is synced-sidebar", () => {
+    configurePresets({
+      presets: [
+        {
+          id: "flagship-sample",
+          label: "Flagship Sample",
+          styles: {
+            light: {
+              background: "#fafaf9",
+              primary: "#222222",
+              sidebar: "#000000",
+            },
+            dark: {
+              background: "#111111",
+              primary: "#eeeeee",
+              sidebar: "#ffffff",
+            },
+          },
+          axes: { finish: "glazed", framing: "nested" },
+          overrides: {
+            regionPolarity: "synced-sidebar",
+            glassBlurPx: 16,
+            borderWidth: undefined,
+          },
+          familyOverrides: {
+            cards: { radius: "18px", pad: undefined },
+            buttons: {},
+          },
+        },
+      ],
+    })
+
+    const resolved = resolvePreset("flagship-sample")
+    expect(resolved.axes).toEqual({
+      ...DEFAULT_DESIGN_AXES,
+      finish: "glazed",
+      framing: "nested",
+    })
+    expect(resolved.overrides).toEqual({
+      regionPolarity: "synced-sidebar",
+      glassBlurPx: 16,
+    })
+    expect(resolved.familyOverrides).toEqual({
+      cards: { radius: "18px" },
+    })
+    // regionPolarity: "synced-sidebar" mirrors base tokens onto sidebar tokens.
+    expect(resolved.styles.light.sidebar).toBe("#fafaf9")
+    expect(resolved.styles.light["sidebar-primary"]).toBe("#222222")
+    expect(resolved.styles.dark.sidebar).toBe("#111111")
+    expect(resolved.styles.dark["sidebar-primary"]).toBe("#eeeeee")
+  })
+
+  it("applySidebarSync returns the exact same reference when sidebar already matches base", () => {
+    const styles = resolvePresetStyles("default")
+    const synced = applySidebarSync(styles)
+    expect(applySidebarSync(synced)).toBe(synced)
   })
 })

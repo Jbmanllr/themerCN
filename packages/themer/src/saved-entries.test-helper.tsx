@@ -18,6 +18,7 @@ import {
 import { useColorMode } from "./hooks/use-color-mode"
 import { useEditorStore } from "./stores/editor-store"
 import { hydrateThemerStores } from "./stores/hydrate"
+import { clearPersistCaches } from "./stores/persisted-state"
 import { usePreferencesStore } from "./stores/preferences-store"
 import type { ThemeMode, ThemerColorMode } from "./types"
 import type { ImportedThemeStyles } from "./types/editor"
@@ -33,6 +34,7 @@ export function saveThemeStyles(
   styles: ImportedThemeStyles,
   mode: ThemeMode = "light"
 ) {
+  clearPersistCaches(getStorageKeys(namespace).editor)
   hydrateThemerStores(namespace, mode)
   const editor = useEditorStore.getState()
   editor.setCurrentMode(mode)
@@ -42,6 +44,7 @@ export function saveThemeStyles(
 /** Saves the theme override preference of `namespace` through the
  *  preferences store. */
 export function saveThemeOverride(namespace: string, enabled: boolean) {
+  clearPersistCaches(getStorageKeys(namespace).preferences)
   hydrateThemerStores(namespace, "light")
   usePreferencesStore.getState().setThemeOverrideEnabled(enabled)
 }

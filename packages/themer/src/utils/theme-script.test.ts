@@ -115,6 +115,11 @@ beforeEach(() => {
   localStorage.clear()
   document.documentElement.removeAttribute("style")
   document.documentElement.className = ""
+  for (const name of document.documentElement.getAttributeNames()) {
+    if (name.startsWith("data-ui-")) {
+      document.documentElement.removeAttribute(name)
+    }
+  }
   document.head.innerHTML = ""
 })
 
@@ -294,6 +299,87 @@ describe("generateThemeScript", () => {
       "",
       "#333333",
     ])
+  })
+
+  it("restores validated data-ui-* attributes and derived resolvedRestore vars while rejecting hostile names and values", () => {
+    localStorage.setItem(
+      STORAGE_KEYS.editor,
+      JSON.stringify({
+        state: {
+          themeState: {
+            currentMode: "light",
+            styles: {
+              light: { primary: "#111111" },
+              dark: { primary: "#eeeeee" },
+            },
+          },
+          resolvedRestore: {
+            attrs: {
+              "data-ui-finish": "glazed",
+              "data-ui-framing": "nested",
+              "data-themer-evil": "1",
+              onclick: "alert(1)",
+              class: "injected",
+              "data-ui-UPPER": "bad",
+              "data-ui-bad-val": "foo;bar",
+            },
+            common: {
+              "material-blur": "12px",
+              "card-radius": "20px",
+              "bad key": "10px",
+              "unsafe-val": "10px} body{display:none",
+            },
+            light: {
+              "surface-tray":
+                "color-mix(in oklab, var(--card) 72%, transparent)",
+            },
+            dark: {
+              "surface-tray":
+                "color-mix(in oklab, var(--card) 74%, transparent)",
+            },
+          },
+        },
+        version: EDITOR_STATE_VERSION,
+      })
+    )
+
+    runScript()
+
+    expect(document.documentElement.getAttribute("data-ui-finish")).toBe(
+      "glazed"
+    )
+    expect(document.documentElement.getAttribute("data-ui-framing")).toBe(
+      "nested"
+    )
+    expect(document.documentElement.getAttribute("data-themer-evil")).toBeNull()
+    expect(document.documentElement.getAttribute("onclick")).toBeNull()
+    expect(document.documentElement.className).toBe("")
+    expect(document.documentElement.getAttribute("data-ui-UPPER")).toBeNull()
+    expect(document.documentElement.getAttribute("data-ui-bad-val")).toBeNull()
+
+    const css = document.getElementById("themercn-restore")?.textContent ?? ""
+    expect(css).toContain("--material-blur: 12px;")
+    expect(css).toContain("--card-radius: 20px;")
+    expect(css).toContain(
+      "--surface-tray: color-mix(in oklab, var(--card) 72%, transparent);"
+    )
+    expect(css).toContain(
+      "--surface-tray: color-mix(in oklab, var(--card) 74%, transparent);"
+    )
+    expect(css).not.toContain("bad key")
+    expect(css).not.toContain("unsafe-val")
+  })
+
+  it("writes zero data-ui-* attributes when theme override is off", () => {
+    saveTheme(styles)
+    saveThemeOverride(DEFAULT_STORAGE_NAMESPACE, false)
+    runScript()
+
+    expect(
+      document.documentElement
+        .getAttributeNames()
+        .filter((name) => name.startsWith("data-ui-"))
+    ).toEqual([])
   })
 })
 

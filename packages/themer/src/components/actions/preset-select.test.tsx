@@ -7,8 +7,14 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { getPresetIds } from "../../config/presets"
+import {
+  configurePresets,
+  getPresetIds,
+  getPresetLabel,
+} from "../../config/presets"
+import { FLAGSHIP_PRESET_IDS } from "../../config/flagship-presets"
 import { useEditorStore } from "../../stores/editor-store"
+import type { ThemePreset } from "../../types"
 import { PresetSelect } from "./preset-select"
 
 ;(
@@ -34,6 +40,7 @@ afterEach(async () => {
   await act(async () => root?.unmount())
   root = null
   container.remove()
+  configurePresets({})
 })
 
 describe("PresetSelect", () => {
@@ -121,5 +128,139 @@ describe("PresetSelect", () => {
       search2.dispatchEvent(new Event("input", { bubbles: true }))
     })
     expect(document.body.textContent).toContain("No theme found.")
+  })
+
+  it("renders Flagship then Classic Catalog (omitting App Presets when no Host presets exist) in exact group order", async () => {
+    await act(async () => byTestId("themer-preset-trigger").click())
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="themer-preset-count"]')
+      ).not.toBeNull()
+    )
+
+    expect(
+      document.querySelector('[data-testid="themer-preset-count"]')?.textContent
+    ).toBe("50 themes")
+
+    const headings = Array.from(
+      document.querySelectorAll<HTMLElement>("[cmdk-group-heading]"),
+      (el) => el.textContent?.trim()
+    )
+    expect(headings).toEqual(["Flagship", "Classic Catalog"])
+
+    const groups = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-slot="command-group"]')
+    )
+    const flagshipLabels = Array.from(
+      groups[0]!.querySelectorAll<HTMLElement>('[role="option"]'),
+      (el) => el.textContent?.trim()
+    )
+    expect(flagshipLabels).toEqual(
+      FLAGSHIP_PRESET_IDS.map((id) => getPresetLabel(id))
+    )
+
+    const catalogOptions = Array.from(
+      groups[1]!.querySelectorAll<HTMLElement>('[role="option"]'),
+      (el) => el.textContent?.trim()
+    )
+    expect(catalogOptions[0]).toBe("Default")
+    expect(catalogOptions).toHaveLength(43)
+  })
+
+  it("renders App Presets first with defaultPreset promoted, updates when only defaultPreset changes, and hides empty groups on search", async () => {
+    const hostPresets: readonly ThemePreset[] = [
+      {
+        id: "host-zeta",
+        label: "Zeta Studio",
+        styles: { light: { primary: "#111111" }, dark: {} },
+      },
+      {
+        id: "host-alpha",
+        label: "Alpha Studio",
+        styles: { light: { primary: "#222222" }, dark: {} },
+      },
+    ]
+
+    configurePresets({ presets: hostPresets, defaultPreset: "host-alpha" })
+    await act(async () => {
+      useEditorStore.getState().applyThemePreset("host-alpha")
+      root?.render(<PresetSelect />)
+    })
+
+    // Prev/Next cycling follows exact group order: host-alpha -> host-zeta -> clean (first Flagship).
+    await act(async () => byTestId("themer-preset-next").click())
+    expect(appliedPreset()).toBe("host-zeta")
+    await act(async () => byTestId("themer-preset-next").click())
+    expect(appliedPreset()).toBe("clean")
+
+    // Open popover and verify all 3 groups in exact order.
+    await act(async () => byTestId("themer-preset-trigger").click())
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll("[cmdk-group-heading]").length).toBe(3)
+    )
+    const headings = Array.from(
+      document.querySelectorAll<HTMLElement>("[cmdk-group-heading]"),
+      (el) => el.textContent?.trim()
+    )
+    expect(headings).toEqual(["App Presets", "Flagship", "Classic Catalog"])
+
+    const appGroupOptions = Array.from(
+      document
+        .querySelectorAll<HTMLElement>('[data-slot="command-group"]')[0]!
+        .querySelectorAll<HTMLElement>('[role="option"]'),
+      (el) => el.textContent?.trim()
+    )
+    expect(appGroupOptions).toEqual(["Alpha Studio", "Zeta Studio"])
+
+    // Search filters in exact group order and hides groups with zero matches.
+    const search = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Search themes..."]'
+    )!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(search, "studio")
+      search.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    const filteredHeadings = Array.from(
+      document.querySelectorAll<HTMLElement>("[cmdk-group-heading]"),
+      (el) => el.textContent?.trim()
+    )
+    expect(filteredHeadings).toEqual(["App Presets"])
+    expect(
+      document.querySelector('[data-testid="themer-preset-count"]')?.textContent
+    ).toBe("2 themes")
+
+    // Keyboard navigation (ArrowDown + Enter) selects the next item in group order.
+    await act(async () => {
+      search.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })
+      )
+    })
+    await act(async () => {
+      search.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+      )
+    })
+    expect(appliedPreset()).toBe("host-zeta")
+
+    // Changing ONLY defaultPreset with the exact same presets array invalidates
+    // cached order and promotes Zeta Studio to index 0 on next open.
+    configurePresets({ presets: hostPresets, defaultPreset: "host-zeta" })
+    await act(async () => root?.render(<PresetSelect />))
+    await act(async () => byTestId("themer-preset-trigger").click())
+    await vi.waitFor(() =>
+      expect(
+        document.querySelectorAll('[data-slot="command-group"]').length
+      ).toBe(3)
+    )
+    const reorderedAppOptions = Array.from(
+      document
+        .querySelectorAll<HTMLElement>('[data-slot="command-group"]')[0]!
+        .querySelectorAll<HTMLElement>('[role="option"]'),
+      (el) => el.textContent?.trim()
+    )
+    expect(reorderedAppOptions).toEqual(["Zeta Studio", "Alpha Studio"])
   })
 })

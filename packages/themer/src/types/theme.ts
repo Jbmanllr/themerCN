@@ -179,7 +179,10 @@ export interface PartialThemeStyles {
   light: PartialThemeStyleProps
   /**
    * Dark-mode tokens the Preset sets. A token left out here takes its value
-   * from `light`, then from the built-in dark defaults.
+   * from `light`, then from the built-in dark defaults, except `shadow-opacity`,
+   * which derives from an explicit light value via Law 4 (`0` or `>= 0.8`
+   * verbatim, otherwise `min(0.85, light * 2)`) or falls back to `"0.25"` when
+   * omitted in both modes.
    */
   dark: PartialThemeStyleProps
 }
@@ -195,7 +198,11 @@ export interface ThemePreset {
    * built-in id replaces that built-in Preset.
    */
   id: string
-  /** Name shown in the preset picker, which sorts by it. */
+  /**
+   * Name shown in the preset picker. Host-only Presets keep their array order
+   * (with `defaultPreset` promoted first), Flagship Presets stay in curated
+   * order, and Classic Catalog Presets sort alphabetically by label.
+   */
   label: string
   /** Free-form description; the Themer UI does not show it. */
   description?: string
@@ -209,7 +216,9 @@ export interface ThemePreset {
   /**
    * Token values by mode, CSS custom property names without `--` (`primary`,
    * `font-sans`, `radius`, and any Host extra colour). Light is laid over the
-   * defaults; dark is laid over the Preset's resolved light values.
+   * defaults; dark is laid over the Preset's resolved light values (with
+   * omitted dark `shadow-opacity` derived via Law 4 instead of copying light
+   * verbatim).
    */
   styles: PartialThemeStyles
   /**

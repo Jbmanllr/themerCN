@@ -562,15 +562,7 @@ starts fresh, see Persistence and the head script).
 
 ### Preset registry
 
-[config/presets.ts](src/config/presets.ts) encapsulates the preset registry and its one
-resolution rule (its header is the contract). Registry order: `default`,
-tweakcn's catalogue ([tweakcn-presets.ts](src/config/tweakcn-presets.ts)), the
-package's local Presets, then Host Presets, which win on an id clash. The
-picker lists `default` first, then sorts by label (`getPresetIds()` caches the sorted ids and `configurePresets` invalidates the cache). `configurePresets` (render
-of `ThemerProvider`) registers Host Presets and the default id and clears the
-caches. Every reader goes through `resolvePresetStyles` and `getPresetMeta` (defaults, then light,
-then dark over light; `font-heading` falls back to the mode's `font-serif`);
-never read `preset.styles` directly.
+[config/presets.ts](src/config/presets.ts) encapsulates the 50-preset built-in registry and its one resolution rule (its header is the contract). Built-ins comprise the 7 calibrated Flagship Presets ([flagship-presets.ts](src/config/flagship-presets.ts): `clean`, `classic`, `editorial`, `cockpit`, `luminous`, `tactile`, `ink`), `"default"`, and tweakcn's 42-preset catalogue ([tweakcn-presets.ts](src/config/tweakcn-presets.ts)), plus Host Presets from `ThemerConfig.presets` which win on an id clash (replacing a built-in in its existing group slot and restoring it when removed). `getPresetGroups()` partitions presets into up to three sections—`App Presets` (Host-only, omitted when empty, promoting configured `defaultPreset` to index 0), `Flagship` (7 in curated order), and `Classic Catalog` (`default` followed by 42 tweakcn presets sorted by label)—and `getPresetIds()` returns their exact concatenation; both are cached at module scope and invalidated by `configurePresets` whenever either `presets` or `defaultPreset` changes. `isFlagshipPreset` and `isTweakcnPreset` stay strictly scoped to their respective built-in catalogs. Every reader goes through `resolvePreset`, `resolvePresetStyles`, and `getPresetMeta` (defaults, then light, then dark over light with Law 4 dark `shadow-opacity` derivation; `font-heading` falls back to the mode's `font-serif`; legacy presets omitting `axes` resolve to `DEFAULT_DESIGN_AXES`); never read `preset.styles` directly.
 
 ### PreferencesStore
 

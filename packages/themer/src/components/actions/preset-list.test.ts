@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   cyclePresetId,
+  filterPresetGroups,
   filterPresetIds,
   formatPresetTriggerLabel,
   isPresetNew,
@@ -27,6 +28,29 @@ describe("preset list filtering and cycling", () => {
       "themer-ocean-breeze",
     ])
     expect(filterPresetIds(ids, "", getLabel)).toEqual(ids)
+  })
+
+  it("filters preset groups in order and omits empty groups", () => {
+    const groups = [
+      { id: "host", label: "App Presets", presetIds: ["brand"] },
+      { id: "flagship", label: "Flagship", presetIds: ["ocean-breeze"] },
+      {
+        id: "catalog",
+        label: "Classic Catalog",
+        presetIds: ["default", "nature", "themer-ocean-breeze"],
+      },
+    ] as const
+
+    expect(filterPresetGroups(groups, "", getLabel)).toBe(groups)
+    expect(filterPresetGroups(groups, "ocean", getLabel)).toEqual([
+      { id: "flagship", label: "Flagship", presetIds: ["ocean-breeze"] },
+      {
+        id: "catalog",
+        label: "Classic Catalog",
+        presetIds: ["themer-ocean-breeze"],
+      },
+    ])
+    expect(filterPresetGroups(groups, "no-match", getLabel)).toEqual([])
   })
 
   it("cycles within the filtered list and wraps around", () => {

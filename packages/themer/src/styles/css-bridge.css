@@ -1111,7 +1111,10 @@
     }
   }
 
-  /* === Non-flat Finishes & Overlay Surface Coupling === */
+  /* === Non-flat Finishes, Overlay Surface Coupling, & Concentric Radii ===
+   * Independent `@scope` from non-unified framing below so local `data-ui-framing="unified"`
+   * inside a non-flat page never terminates the finish scope, while preserving neutral-default
+   * parity under flat + unified. */
   @scope ([data-ui-finish]:not([data-ui-finish="flat"])) to (:scope [data-ui-finish], [data-ui-isolate]) {
     [data-slot="dialog-content"],
     [data-slot="alert-dialog-content"],
@@ -1132,6 +1135,8 @@
     [data-slot="navigation-menu-content"],
     .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
       --_ui-bg: var(--overlay-bg, var(--surface-floating, var(--popover)));
+      --_ui-radius: var(--overlay-radius, var(--radius-outer));
+      --_ui-r-4xl: var(--overlay-radius, var(--radius-outer));
       --_ui-ring-shadow: 0 0 #0000;
       --_ui-shadow: var(--overlay-shadow, var(--shadow-floating));
       --_ui-border-w: var(--overlay-border-width, var(--border-width));
@@ -1140,6 +1145,82 @@
         var(--surface-hairline, var(--border))
       );
       --tw-inset-shadow: var(--inset-shadow-specular, 0 0 #0000);
+    }
+    [data-slot="accordion"],
+    [data-slot="item"],
+    [data-slot="empty"] {
+      --_ui-radius: var(--card-radius, var(--radius-outer));
+    }
+    [data-slot="sidebar-inner"],
+    [data-slot="sidebar-inset"] {
+      --_ui-radius: var(--shell-radius, var(--radius-outer));
+    }
+    [data-slot="alert"],
+    [data-slot="skeleton"] {
+      --_ui-radius: var(--feedback-radius, var(--radius-outer));
+    }
+    [data-slot="code-block"] {
+      --_ui-radius: var(--data-radius, var(--radius-outer));
+    }
+    [data-slot="card"] [data-slot="accordion"],
+    [data-slot="card"] [data-slot="item"],
+    [data-slot="card"] [data-slot="empty"] {
+      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
+    }
+    [data-slot="card"] [data-slot="alert"],
+    [data-slot="card"] [data-slot="skeleton"] {
+      --_ui-radius: var(--feedback-radius, var(--radius-inner));
+    }
+    [data-slot="code-block"][data-size="sm"],
+    [data-slot="card"] [data-slot="code-block"] {
+      --_ui-radius: var(--data-radius, var(--radius-inner));
+    }
+    [data-slot="bubble-content"] {
+      --_ui-radius: var(--conversation-bubble-radius, var(--radius-inner));
+    }
+    [data-slot="attachment"] {
+      --_ui-radius: var(--conversation-attachment-radius, var(--radius-inner));
+    }
+    [data-slot="attachment-media"] {
+      --_ui-radius: max(
+        0px,
+        calc(var(--conversation-attachment-radius, var(--radius-inner)) - 2px)
+      );
+    }
+    [data-slot="questionnaire-choice"],
+    [data-slot="field-label"] {
+      --_ui-radius: var(--field-radius, var(--radius-inner));
+    }
+    [data-slot="dropdown-menu-item"],
+    [data-slot="dropdown-menu-sub-trigger"],
+    [data-slot="dropdown-menu-checkbox-item"],
+    [data-slot="dropdown-menu-radio-item"],
+    [data-slot="context-menu-item"],
+    [data-slot="context-menu-sub-trigger"],
+    [data-slot="context-menu-checkbox-item"],
+    [data-slot="context-menu-radio-item"],
+    [data-slot="menubar-item"],
+    [data-slot="menubar-sub-trigger"],
+    [data-slot="menubar-checkbox-item"],
+    [data-slot="menubar-radio-item"],
+    [data-slot="select-item"],
+    [data-slot="combobox-item"],
+    [data-slot="command-item"],
+    [data-slot="navigation-menu-content"] [data-slot="navigation-menu-link"] {
+      --_ui-radius: var(--overlay-radius, var(--radius-inner));
+    }
+    [data-slot="sidebar-group-label"],
+    [data-slot="sidebar-group-action"],
+    [data-slot="sidebar-menu-button"],
+    [data-slot="sidebar-menu-sub-button"],
+    [data-slot="sidebar-menu-action"],
+    [data-slot="sidebar-menu-badge"],
+    [data-slot="sidebar-menu-skeleton"],
+    [data-slot="sidebar-menu-skeleton"] > [data-slot="skeleton"] {
+      --_ui-radius: var(--shell-radius, var(--radius-inner));
+    }
+    [data-slot="tooltip-content"] {
+      --_ui-radius: var(--overlay-radius, var(--radius-control));
     }
     /* TabsTrigger uses inset box-shadow to avoid fighting `border-transparent!` (zero `!important`). */
     [data-slot="tabs-list"]:not([data-variant="line"])
@@ -1192,109 +1273,7 @@
     }
   }
 
-  /* === Concentric Radii for Overlays, Containers, Choice Tiles, Conversation, & Menu Items ===
-   * Split into two independent `@scope` blocks (non-flat finish vs non-unified framing)
-   * so local `data-ui-framing="unified"` inside a non-flat page never terminates the
-   * finish scope, while preserving neutral-default parity under flat + unified. */
-  @scope ([data-ui-finish]:not([data-ui-finish="flat"])) to (:scope [data-ui-finish], [data-ui-isolate]) {
-    [data-slot="dialog-content"],
-    [data-slot="alert-dialog-content"],
-    [data-slot="drawer-popup"],
-    [data-slot="popover-content"],
-    [data-slot="hover-card-content"],
-    [data-slot="dropdown-menu-content"],
-    [data-slot="dropdown-menu-sub-content"],
-    [data-slot="context-menu-content"],
-    [data-slot="context-menu-sub-content"],
-    [data-slot="menubar-content"],
-    [data-slot="menubar-sub-content"],
-    [data-slot="select-content"],
-    [data-slot="combobox-content"],
-    [data-slot="command"],
-    [data-slot="toast"],
-    [data-slot="navigation-menu-content"],
-    .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
-      --_ui-radius: var(--overlay-radius, var(--radius-outer));
-      --_ui-r-4xl: var(--overlay-radius, var(--radius-outer));
-    }
-    [data-slot="accordion"],
-    [data-slot="item"],
-    [data-slot="empty"] {
-      --_ui-radius: var(--card-radius, var(--radius-outer));
-    }
-    [data-slot="sidebar-inner"],
-    [data-slot="sidebar-inset"] {
-      --_ui-radius: var(--shell-radius, var(--radius-outer));
-    }
-    [data-slot="alert"],
-    [data-slot="skeleton"] {
-      --_ui-radius: var(--feedback-radius, var(--radius-outer));
-    }
-    [data-slot="code-block"] {
-      --_ui-radius: var(--data-radius, var(--radius-outer));
-    }
-    [data-slot="card"] [data-slot="accordion"],
-    [data-slot="card"] [data-slot="item"],
-    [data-slot="card"] [data-slot="empty"] {
-      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
-    }
-    [data-slot="card"] [data-slot="alert"],
-    [data-slot="card"] [data-slot="skeleton"] {
-      --_ui-radius: var(--feedback-radius, var(--radius-inner));
-    }
-    [data-slot="code-block"][data-size="sm"],
-    [data-slot="card"] [data-slot="code-block"] {
-      --_ui-radius: var(--data-radius, var(--radius-inner));
-    }
-    [data-slot="bubble-content"] {
-      --_ui-radius: var(--conversation-bubble-radius, var(--radius-inner));
-    }
-    [data-slot="attachment"] {
-      --_ui-radius: var(--conversation-attachment-radius, var(--radius-inner));
-    }
-    [data-slot="attachment-media"] {
-      --_ui-radius: max(
-        0px,
-        calc(var(--conversation-attachment-radius, var(--radius-inner)) - 2px)
-      );
-    }
-    [data-slot="questionnaire-choice"],
-    [data-slot="field-label"]:has(> [data-slot="field"]) {
-      --_ui-radius: var(--field-radius, var(--radius-inner));
-    }
-    [data-slot="dropdown-menu-item"],
-    [data-slot="dropdown-menu-sub-trigger"],
-    [data-slot="dropdown-menu-checkbox-item"],
-    [data-slot="dropdown-menu-radio-item"],
-    [data-slot="context-menu-item"],
-    [data-slot="context-menu-sub-trigger"],
-    [data-slot="context-menu-checkbox-item"],
-    [data-slot="context-menu-radio-item"],
-    [data-slot="menubar-item"],
-    [data-slot="menubar-sub-trigger"],
-    [data-slot="menubar-checkbox-item"],
-    [data-slot="menubar-radio-item"],
-    [data-slot="select-item"],
-    [data-slot="combobox-item"],
-    [data-slot="command-item"],
-    [data-slot="navigation-menu-content"] [data-slot="navigation-menu-link"] {
-      --_ui-radius: var(--overlay-radius, var(--radius-inner));
-    }
-    [data-slot="sidebar-group-label"],
-    [data-slot="sidebar-group-action"],
-    [data-slot="sidebar-menu-button"],
-    [data-slot="sidebar-menu-sub-button"],
-    [data-slot="sidebar-menu-action"],
-    [data-slot="sidebar-menu-badge"],
-    [data-slot="sidebar-menu-skeleton"],
-    [data-slot="sidebar-menu-skeleton"] > [data-slot="skeleton"] {
-      --_ui-radius: var(--shell-radius, var(--radius-inner));
-    }
-    [data-slot="tooltip-content"] {
-      --_ui-radius: var(--overlay-radius, var(--radius-control));
-    }
-  }
-
+  /* === Concentric Radii under Flat Finish + Non-Unified Framing (e.g., Editorial) === */
   @scope ([data-ui-framing]:not([data-ui-framing="unified"])) to (:scope [data-ui-framing], [data-ui-isolate]) {
     [data-slot="dialog-content"],
     [data-slot="alert-dialog-content"],
@@ -1358,7 +1337,7 @@
       );
     }
     [data-slot="questionnaire-choice"],
-    [data-slot="field-label"]:has(> [data-slot="field"]) {
+    [data-slot="field-label"] {
       --_ui-radius: var(--field-radius, var(--radius-inner));
     }
     [data-slot="dropdown-menu-item"],
@@ -1428,7 +1407,7 @@
       --_ui-r-4xl: var(--field-radius, var(--radius-textarea));
     }
     [data-slot="questionnaire-choice"],
-    [data-slot="field-label"]:has(> [data-slot="field"]) {
+    [data-slot="field-label"] {
       --_ui-radius: var(--field-radius, var(--radius-inner));
     }
     [data-slot="checkbox"],
@@ -1502,7 +1481,7 @@
     ),
     [data-slot="combobox-chips"],
     [data-slot="questionnaire-choice"],
-    [data-slot="field-label"]:has(> [data-slot="field"]) {
+    [data-slot="field-label"] {
       --_ui-radius: var(--field-radius, var(--radius-textarea, 16px));
       --_ui-r-4xl: var(--field-radius, var(--radius-textarea, 16px));
     }

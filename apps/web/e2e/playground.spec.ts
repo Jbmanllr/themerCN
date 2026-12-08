@@ -154,6 +154,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"])
     await page.goto("/")
     await hydrated(page)
+    await page.evaluate(() => document.fonts.ready)
 
     const aiSection = page.locator("section#sec-ai")
     await aiSection.scrollIntoViewIfNeeded()

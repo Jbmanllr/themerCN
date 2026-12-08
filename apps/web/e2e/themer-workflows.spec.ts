@@ -343,7 +343,7 @@ test.describe("Themer end-to-end workflows", () => {
     await expect(badge).toHaveCount(0)
   })
 
-  test("Workspace preview tabs (all 7), Live iframe sync/controls, Fullscreen, Ctrl+I Inspector, and Collapsed Rail menu", async ({
+  test("Workspace preview tabs (all 7) and Live iframe sync, width presets, URL navigation & refresh", async ({
     page,
     context,
   }) => {
@@ -420,6 +420,14 @@ test.describe("Themer end-to-end workflows", () => {
     await expect
       .poll(() => new URL(frame.url()).pathname)
       .toBe("/not-found-preview")
+  })
+
+  test("Workspace Fullscreen, Ctrl+I Inspector, and Collapsed Rail menu", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await hydrated(page)
+    await openLayout(page, "Workspace")
 
     // Fullscreen preview toggle + Exit full screen button (native Fullscreen API).
     await page.getByTestId("themer-preview-tab-cards").click()

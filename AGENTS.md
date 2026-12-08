@@ -17,6 +17,7 @@ Architecture Decision Records (`docs/adr/`):
 - [`0003-import-layers.md`](docs/adr/0003-import-layers.md) — One-way directory import layers enforced by ESLint in `packages/themer` and `apps/web`.
 - [`0004-dom-attribute-namespaces.md`](docs/adr/0004-dom-attribute-namespaces.md) — Four non-overlapping `data-*` attribute namespaces across Themer, CSS Bridge, and Host.
 - [`0005-apca-advisory-clean-room.md`](docs/adr/0005-apca-advisory-clean-room.md) — Clean-room advisory APCA contrast telemetry alongside normative WCAG 2.2.
+- [`0006-v2-orthogonal-theme-architecture.md`](docs/adr/0006-v2-orthogonal-theme-architecture.md) — v2 5-domain Theme model, 3-scale Framing, curated Tier 3 cascade, managed token sheet, DTCG contracts, and Share Code v`"b"`.
 
 ## Boundaries
 

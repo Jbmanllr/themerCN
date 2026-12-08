@@ -392,6 +392,20 @@ function removeOverrideStyle(doc: Document | null | undefined): void {
   overrideSheetCounts.delete(doc)
 }
 
+/**
+ * Adjust the cached stylesheet count for `doc` when a Themer-owned `<style>`
+ * sheet skipped by `isThemerSheet` (such as `<style data-themer-sim>`) is
+ * appended or removed after `ensureOverrideStyle` ran, preventing redundant
+ * CSSOM walks and override sheet writes (ADR 0002).
+ */
+export function noteThemerSheetDelta(doc: Document, delta: number): void {
+  if (delta === 0) return
+  const recorded = overrideSheetCounts.get(doc)
+  if (recorded !== undefined) {
+    overrideSheetCounts.set(doc, Math.max(0, recorded + delta))
+  }
+}
+
 const DATA_UI_PREFIX = "data-ui-"
 const DATA_UI_ISOLATE = "data-ui-isolate"
 

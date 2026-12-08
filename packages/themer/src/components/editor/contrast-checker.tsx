@@ -27,10 +27,9 @@ import {
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
 import { isOneOf } from "../../config/settings"
-import { useEditorStore } from "../../stores/editor-store"
 import { useColorMode } from "../../hooks/use-color-mode"
+import { useGuardrailsReport } from "../../hooks/use-guardrails-summary"
 import {
-  checkThemeContrast,
   formatContrastRatio,
   type ContrastResult,
   type WCAGLevel,
@@ -75,10 +74,10 @@ const MODES: ReadonlyArray<{ value: ThemeMode; label: string }> = [
 export function ContrastChecker() {
   const pageMode = useColorMode().mode
   const [viewMode, setViewMode] = React.useState<ThemeMode>(pageMode)
-  const styles = useEditorStore((state) => state.themeState.styles[viewMode])
   const [filterMode, setFilterMode] = React.useState<FilterMode>("all")
 
-  const results = React.useMemo(() => checkThemeContrast(styles), [styles])
+  const report = useGuardrailsReport(viewMode)
+  const results = report.contrastResults
   const passingCount = results.filter((result) => result.passes).length
   const failingCount = results.length - passingCount
   const visibleResults =
@@ -148,7 +147,7 @@ export function ContrastChecker() {
       <ItemGroup className="gap-2 has-data-[size=sm]:gap-2">
         {visibleResults.map((result) => (
           <ContrastResultItem
-            key={`${result.fg}/${result.bg}`}
+            key={result.id}
             result={result}
             canFocus={canFocus}
           />
@@ -207,18 +206,28 @@ function ContrastResultItem({ result, canFocus }: ContrastResultItemProps) {
             <span className="text-muted-foreground">{result.fg}</span>
           </Button>
           <span aria-hidden>/</span>
-          <Button
-            variant="link"
-            size="xs"
-            disabled={!canFocus}
-            onClick={() => jumpToColor(result.bg)}
-          >
-            <span className="text-muted-foreground">{result.bg}</span>
-          </Button>
+          {result.bgKind === "token" ? (
+            <Button
+              variant="link"
+              size="xs"
+              disabled={!canFocus}
+              onClick={() => jumpToColor(result.bg)}
+            >
+              <span className="text-muted-foreground">{result.bg}</span>
+            </Button>
+          ) : (
+            <span className="px-1 text-muted-foreground">{result.bg}</span>
+          )}
         </ItemDescription>
       </ItemContent>
 
       <ItemActions className="shrink-0">
+        <span
+          className="text-xs text-muted-foreground tabular-nums"
+          title="APCA (Advisory Beta)"
+        >
+          {result.apcaFormatted}
+        </span>
         <span className="text-sm text-muted-foreground tabular-nums">
           {formatContrastRatio(ratio)}
         </span>
@@ -237,6 +246,7 @@ const BADGES: Record<
 > = {
   AAA: { variant: "default", Icon: CheckCircle2 },
   AA: { variant: "secondary", Icon: CheckCircle2 },
+  "AA UI": { variant: "secondary", Icon: CheckCircle2 },
   "AA Large": { variant: "outline", Icon: AlertCircle },
   Fail: { variant: "destructive", Icon: XCircle },
 }

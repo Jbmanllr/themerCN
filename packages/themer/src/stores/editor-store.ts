@@ -680,6 +680,35 @@ export const useEditorStore = create<EditorStore>()(
         },
 
         applyHarmonizePatch: (patch: HarmonizePatch) => {
+          const hasStyles = Boolean(
+            patch.styles &&
+            ((patch.styles.light &&
+              Object.keys(patch.styles.light).length > 0) ||
+              (patch.styles.dark && Object.keys(patch.styles.dark).length > 0))
+          )
+          const hasAxes = Boolean(
+            patch.axes && Object.keys(patch.axes).length > 0
+          )
+          const hasOverrides = Boolean(
+            patch.overrides && Object.keys(patch.overrides).length > 0
+          )
+          const hasClearOverrides = Boolean(
+            patch.clearOverrides && patch.clearOverrides.length > 0
+          )
+          const hasFamilyOverrides = Boolean(
+            patch.familyOverrides &&
+            Object.keys(patch.familyOverrides).length > 0
+          )
+          if (
+            !hasStyles &&
+            !hasAxes &&
+            !hasOverrides &&
+            !hasClearOverrides &&
+            !hasFamilyOverrides
+          ) {
+            return
+          }
+
           const currentThemeState = get().themeState
           const nextAxes: ThemeDesignAxes = patch.axes
             ? { ...currentThemeState.axes, ...patch.axes }
@@ -744,6 +773,7 @@ export const useEditorStore = create<EditorStore>()(
             axes: nextAxes,
             overrides: nextOverrides,
             familyOverrides: nextFamilyOverrides,
+            ...(hasStyles ? { hslAdjustments: defaultHSLAdjustments } : {}),
           }
 
           set({

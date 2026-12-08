@@ -758,10 +758,10 @@ describe("Contrast warning badge, theme transitions, and undo tuning (#194)", ()
   it("shows a debounced failing contrast count badge on Contrast checker and hides it when showContrastWarnings is off", async () => {
     vi.useFakeTimers()
     try {
-      await mount({ layout: "overlay" })
+      await mount({ layout: "overlay", defaultPreset: "clean" })
       await open()
 
-      // Default preset has 0 Fail pairs.
+      // Flagship Clean preset has 0 blocking Guardrails issues.
       await act(async () => {
         vi.advanceTimersByTime(300)
       })
@@ -782,6 +782,9 @@ describe("Contrast warning badge, theme transitions, and undo tuning (#194)", ()
       const badge = query('[data-testid="themer-contrast-warning-badge"]')
       expect(badge).not.toBeNull()
       expect(Number(badge?.textContent?.trim())).toBeGreaterThanOrEqual(1)
+      // Badge sits outside the icon-only button so WCAG 2.5.3 label-content-name-mismatch never triggers.
+      const contrastButton = query('button[aria-label="Contrast checker"]')
+      expect(contrastButton?.contains(badge)).toBe(false)
 
       // Turn showContrastWarnings off via Settings -> badge hides immediately.
       await click(query('[data-testid="themer-settings-trigger"]'))

@@ -68,6 +68,30 @@ export type {
 } from "./families"
 
 export type {
+  A11ySimulatorKey,
+  A11ySimulatorsState,
+  ApcaBand,
+  ContrastAutoFixResult,
+  ContrastBackgroundKind,
+  ContrastFixAllResult,
+  ContrastPairCategory,
+  ContrastPairSpec,
+  ContrastResult,
+  ContrastSeverityTier,
+  GuardrailsReport,
+  GuardrailsStatus,
+  GuardrailsSummary,
+  PhysicsFinding,
+  PhysicsLawCategory,
+  PhysicsRuleId,
+  PhysicsRuleSeverity,
+  SrgbTuple,
+  VisualWeightBreakdown,
+  VisualWeightZone,
+  WCAGLevel,
+} from "./guardrails"
+
+export type {
   ThemeColorKey,
   PerModeStyleKey,
   CommonStyleKey,

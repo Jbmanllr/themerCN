@@ -27,7 +27,9 @@ import { PortalContainerContext } from "@workspace/ui/lib/portal-container"
 
 import { THEMER_STYLE_ATTRIBUTE } from "../config/constants"
 import { THEMER_CSS } from "../generated/themer-css"
-import type { ThemerTheme } from "../types"
+import type { A11ySimulatorsState, ThemerTheme } from "../types"
+import { DEFAULT_A11Y_SIMULATORS } from "../types/guardrails"
+import { getA11ySimulatorAttributeProps } from "../utils/a11y-simulators"
 
 /** Injects the Themer's CSS into <head> while the caller is mounted. */
 export function useThemerStyle() {
@@ -46,6 +48,8 @@ interface ThemerScopeProps {
   popupLayer: number
   /** Whether the Themer UI keeps its neutral default theme or follows the active Theme. */
   themerTheme?: ThemerTheme
+  /** Transient OS A11y simulators stamped onto `[data-themer-preview-portals]` in Workspace. */
+  previewSimulators?: A11ySimulatorsState
 }
 
 /**
@@ -66,10 +70,12 @@ export function ThemerScope({
   children,
   popupLayer,
   themerTheme = "default",
+  previewSimulators = DEFAULT_A11Y_SIMULATORS,
 }: ThemerScopeProps) {
   const [container, setContainer] = React.useState<HTMLDivElement | null>(null)
   const [previewContainer, setPreviewContainer] =
     React.useState<HTMLDivElement | null>(null)
+  const previewSimProps = getA11ySimulatorAttributeProps(previewSimulators)
 
   return (
     <div data-themer="" data-themer-theme={themerTheme} dir="ltr">
@@ -81,6 +87,7 @@ export function ThemerScope({
       <div
         ref={setPreviewContainer}
         data-themer-preview-portals=""
+        {...previewSimProps}
         className="fixed top-0 left-0"
         style={{ zIndex: popupLayer }}
       />

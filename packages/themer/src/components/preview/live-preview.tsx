@@ -47,6 +47,12 @@ import {
 import { isOneOf } from "../../config/settings"
 import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
+import { useThemerUIStore } from "../../stores/themer-ui-store"
+import { DEFAULT_A11Y_SIMULATORS } from "../../types/guardrails"
+import {
+  hasActiveA11ySimulators,
+  syncA11ySimulatorsToDocument,
+} from "../../utils/a11y-simulators"
 import { startThemedDocument } from "../../utils/apply-theme"
 import { ActionButton } from "../ui/action-button"
 import { readFrameDocument } from "./inspector"
@@ -155,6 +161,59 @@ function useThemeInjectedIframe(
   }, [iframeRef, themeOverrideEnabled])
 }
 
+/**
+ * Sync transient OS A11y simulators onto the Live iframe's `<html>` and lazy
+ * `<style data-themer-sim>` without mutating `EditorStore` or adding work when
+ * all 4 simulators are off.
+ */
+function useLiveFrameA11ySimulators(
+  iframeRef: React.RefObject<HTMLIFrameElement | null>
+) {
+  const a11ySimulators = useThemerUIStore((state) => state.a11ySimulators)
+  const syncedDocRef = React.useRef<Document | null>(null)
+
+  React.useEffect(() => {
+    const iframe = iframeRef.current
+    if (!iframe) return undefined
+
+    const active = hasActiveA11ySimulators(a11ySimulators)
+    if (!active && !syncedDocRef.current) return undefined
+
+    const syncFrame = () => {
+      const doc = readFrameDocument(iframe)
+      if (syncedDocRef.current && syncedDocRef.current !== doc) {
+        syncA11ySimulatorsToDocument(
+          syncedDocRef.current,
+          DEFAULT_A11Y_SIMULATORS,
+          "frame",
+          true
+        )
+        syncedDocRef.current = null
+      }
+      if (!doc) return
+      syncA11ySimulatorsToDocument(doc, a11ySimulators, "frame", true)
+      syncedDocRef.current = active ? doc : null
+    }
+
+    syncFrame()
+    if (!active) return undefined
+
+    iframe.addEventListener("load", syncFrame)
+    return () => {
+      iframe.removeEventListener("load", syncFrame)
+      if (syncedDocRef.current) {
+        syncA11ySimulatorsToDocument(
+          syncedDocRef.current,
+          DEFAULT_A11Y_SIMULATORS,
+          "frame",
+          true
+        )
+        syncedDocRef.current = null
+      }
+    }
+  }, [iframeRef, a11ySimulators])
+}
+
 export function LivePreview() {
   // Only the first address goes through React: later ones set the frame's
   // src directly (handleNavigate), so the frame is never remounted.
@@ -166,6 +225,7 @@ export function LivePreview() {
   const resizablePanelRef = React.useRef<PanelImperativeHandle>(null)
 
   useThemeInjectedIframe(iframeRef)
+  useLiveFrameA11ySimulators(iframeRef)
 
   // Keep the URL bar on the page the frame is showing after in-frame links.
   // A full page load fires `load` on the iframe; a client-side navigation

@@ -140,7 +140,7 @@ describe("PresetSelect", () => {
 
     expect(
       document.querySelector('[data-testid="themer-preset-count"]')?.textContent
-    ).toBe("50 themes")
+    ).toBe("58 themes")
 
     const headings = Array.from(
       document.querySelectorAll<HTMLElement>("[cmdk-group-heading]"),

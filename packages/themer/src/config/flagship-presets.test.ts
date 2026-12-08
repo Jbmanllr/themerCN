@@ -1,8 +1,9 @@
 // Mathematical, structural, typography, and physical-law verification across
-// all 7 Flagship Presets (14 palettes: light + dark). Every invariant comes
-// directly from Spec #225 / Ticket #231 (WCAG 2.2 AA/AAA, SC 1.4.11 focus
-// rings, sRGB gamut containment, Laws 1–4, zero hard contradictions, Visual
-// Weight Budget 1.0 <= W <= 4.0, C8 typography lock, and R11 sRGB separation).
+// all 15 Flagship Presets (7 curated + 8 shadcn/ui styles, 30 palettes: light
+// + dark). Every invariant comes directly from Spec #225 / Ticket #231 (WCAG
+// 2.2 AA/AAA, SC 1.4.11 focus rings, sRGB gamut containment, Laws 1–4, zero
+// hard contradictions, Visual Weight Budget 1.0 <= W <= 4.0, C8 typography
+// lock, and R11 sRGB separation).
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -292,7 +293,7 @@ const CHROMATIC_CLAMP_KEYS = [
 const REQUIRED_FONT_WEIGHTS = ["400", "500", "600", "700"] as const
 
 describe("Flagship Presets catalog structure", () => {
-  it("defines the 7 Flagship Presets in curated order with zero collisions against default or tweakcn", () => {
+  it("defines the 15 Flagship Presets (7 curated + 8 shadcn/ui styles) in curated order with zero collisions against default or tweakcn", () => {
     expect(FLAGSHIP_PRESET_IDS).toEqual([
       "clean",
       "classic",
@@ -301,6 +302,14 @@ describe("Flagship Presets catalog structure", () => {
       "luminous",
       "tactile",
       "ink",
+      "nova",
+      "vega",
+      "maia",
+      "lyra",
+      "mira",
+      "luma",
+      "sera",
+      "rhea",
     ])
     expect(Object.keys(flagshipThemePresets)).toEqual([...FLAGSHIP_PRESET_IDS])
 
@@ -453,7 +462,7 @@ describe("Flagship Presets mathematical verification (WCAG 2.2, sRGB gamut, Laws
         `${id} hard contradictions`
       ).toEqual([])
 
-      // Law 3: concentric geometry and Textarea pill cap
+      // Law 3: concentric geometry (including zero-radius DaisyUI guard for boxy styles like Lyra/Sera) and Textarea pill cap
       const rOuterPx = parseLength(fullState.styles.light.radius, "px", 0)
       const framePadPx = parseLength(physics.framePad, "px", 4)
       const borderWidthPx = parseLength(physics.borderWidth, "px", 1)
@@ -464,8 +473,13 @@ describe("Flagship Presets mathematical verification (WCAG 2.2, sRGB gamut, Laws
               Math.min(2, rOuterPx),
               rOuterPx - Math.min(framePadPx + borderWidthPx, 3 * rOuterPx)
             )
-      expect(rOuterPx, `${id} R_outer > 0`).toBeGreaterThan(0)
-      expect(rInnerPx, `${id} 0 < R_inner <= R_outer`).toBeGreaterThan(0)
+      if (id === "lyra" || id === "sera") {
+        expect(rOuterPx, `${id} sharp boxy R_outer === 0`).toBe(0)
+        expect(rInnerPx, `${id} Law 3 zero-guard R_inner === 0`).toBe(0)
+      } else {
+        expect(rOuterPx, `${id} R_outer > 0`).toBeGreaterThan(0)
+        expect(rInnerPx, `${id} 0 < R_inner <= R_outer`).toBeGreaterThan(0)
+      }
       expect(rInnerPx, `${id} R_inner <= R_outer`).toBeLessThanOrEqual(rOuterPx)
 
       const lightDerived = deriveSurfaceProperties(fullState, "light")

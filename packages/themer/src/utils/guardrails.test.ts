@@ -70,9 +70,17 @@ describe("Flagship Presets Guardrails calibration & WeakMap caching", () => {
       luminous: 4.0,
       tactile: 4.0,
       ink: 4.0,
+      nova: 1.0,
+      vega: 2.0,
+      maia: 2.0,
+      lyra: 1.0,
+      mira: 1.0,
+      luma: 2.0,
+      sera: 1.0,
+      rhea: 2.0,
     }
 
-  it("grades all 7 Flagship Presets in 1.0 <= W <= 4.0 with 0 blocking issues and 0 contradictions", () => {
+  it("grades all 15 Flagship Presets in 1.0 <= W <= 4.0 with 0 blocking issues and 0 contradictions", () => {
     for (const id of FLAGSHIP_PRESET_IDS) {
       const preset = flagshipThemePresets[id]
       for (const mode of ["light", "dark"] as const satisfies ThemeMode[]) {

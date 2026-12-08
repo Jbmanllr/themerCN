@@ -252,7 +252,7 @@ export function SectionAi({ filter }: { filter: PlaygroundFilterResult }) {
                                   }
                                 >
                                   <MessageAvatar>
-                                    <Avatar size="sm">
+                                    <Avatar>
                                       <AvatarFallback>
                                         {entry.role === "user" ? "DE" : "AI"}
                                       </AvatarFallback>

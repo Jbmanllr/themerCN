@@ -18,7 +18,10 @@ import {
   BUILT_IN_DEFAULT_PRESET_ID,
   defaultHSLAdjustments,
 } from "../config/defaults"
-import { FLAGSHIP_PRESET_IDS } from "../config/flagship-presets"
+import {
+  CORE_FLAGSHIP_PRESET_IDS,
+  SHADCN_FLAGSHIP_PRESET_IDS,
+} from "../config/flagship-presets"
 import { hasPreset, resolvePreset } from "../config/presets"
 import {
   applySidebarSync,
@@ -131,11 +134,12 @@ const FROZEN_TWEAKCN_PRESET_IDS = [
   "violet-bloom",
 ] as const
 
-/** Append-only preset table indexed by bits 0..6 (`0 = "default"`, `1..7` Flagship, `8..49` tweakcn). */
+/** Append-only preset table indexed by bits 0..6 (`0 = "default"`, `1..7` Core Flagships, `8..49` tweakcn, `50..57` shadcn Flagships). */
 export const SHARE_CODE_PRESET_TABLE: readonly string[] = [
   BUILT_IN_DEFAULT_PRESET_ID,
-  ...FLAGSHIP_PRESET_IDS,
+  ...CORE_FLAGSHIP_PRESET_IDS,
   ...FROZEN_TWEAKCN_PRESET_IDS,
+  ...SHADCN_FLAGSHIP_PRESET_IDS,
 ]
 
 const NEUTRAL_TINT_TABLE = [

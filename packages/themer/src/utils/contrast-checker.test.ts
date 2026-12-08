@@ -208,7 +208,7 @@ describe("29-pair catalog, alpha compositing, gamut mapping, and severity tiers"
     expect(dark.apcaBand).toBe("preferred-body")
   })
 
-  it("produces ZERO required failures across all 14 palettes of the 7 Flagship Presets", () => {
+  it("produces ZERO required failures across all 30 palettes of the 15 Flagship Presets", () => {
     for (const id of FLAGSHIP_PRESET_IDS) {
       const preset = flagshipThemePresets[id]
       for (const mode of ["light", "dark"] as const satisfies ThemeMode[]) {

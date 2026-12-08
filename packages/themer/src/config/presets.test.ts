@@ -149,9 +149,9 @@ describe("resolvePresetStyles", () => {
 })
 
 describe("preset catalog", () => {
-  it("exposes 50 built-in presets (7 Flagship + default + 42 tweakcn) with strict predicates", () => {
+  it("exposes 58 built-in presets (15 Flagship + default + 42 tweakcn) with strict predicates", () => {
     const ids = getPresetIds()
-    expect(ids).toHaveLength(50)
+    expect(ids).toHaveLength(58)
     expect(ids.filter((id) => isFlagshipPreset(id))).toEqual([
       ...FLAGSHIP_PRESET_IDS,
     ])

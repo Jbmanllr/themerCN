@@ -64,7 +64,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"], [data-ui-mode="dark"] *):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)));
 
 @theme inline {
   --spacing: var(--spacing, 0.25rem);
@@ -138,13 +138,13 @@
   );
   --shadow-2xl: var(--shadow-2xl, 0 25px 50px -12px rgb(0 0 0 / 0.25));
 
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-sm: var(--_ui-r-sm, calc(var(--radius) * 0.6));
+  --radius-md: var(--_ui-r-md, calc(var(--radius) * 0.8));
+  --radius-lg: var(--_ui-r-lg, var(--radius));
+  --radius-xl: var(--_ui-r-xl, calc(var(--radius) * 1.4));
+  --radius-2xl: var(--_ui-r-2xl, calc(var(--radius) * 1.8));
+  --radius-3xl: var(--_ui-r-3xl, calc(var(--radius) * 2.2));
+  --radius-4xl: var(--_ui-r-4xl, calc(var(--radius) * 2.6));
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

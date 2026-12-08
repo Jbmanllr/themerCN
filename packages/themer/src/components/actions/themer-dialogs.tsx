@@ -1,49 +1,52 @@
 "use client"
 
-// The dialogs the Themer's actions open (Guardrails, CSS import, code export,
-// settings), rendered once by ThemerUI beside the Themer layout. They read
-// the open dialog from the ThemerUIStore, so the surface that opened one
-// (action bar, Toolbar menu, collapsed rail menu, mobile drawer) can unmount
-// without closing it. Each dialog keeps its inner body inside DialogContent,
-// so closed dialogs carry zero store subscriptions and Base UI's exit
-// transitions run consistently across all four.
-
-import type * as React from "react"
+import * as React from "react"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
 import type { ThemerDialog } from "../../types/editor"
 import { GuardrailsDialog } from "../editor/guardrails-dialog"
-import { CodePanelDialog } from "./code-panel-dialog"
 import { CssImportDialog } from "./css-import-dialog"
 import { SettingsDialog } from "./settings/settings-dialog"
+
+const LazyCodePanelDialog = React.lazy(() =>
+  import("./code-panel-dialog").then((m) => ({ default: m.CodePanelDialog }))
+)
 
 interface ThemerDialogComponentProps {
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-const DIALOG_COMPONENTS: Record<
-  ThemerDialog,
+const EAGER_DIALOGS: Record<
+  Exclude<ThemerDialog, "code">,
   React.ComponentType<ThemerDialogComponentProps>
 > = {
   guardrails: GuardrailsDialog,
   importCss: CssImportDialog,
-  code: CodePanelDialog,
   settings: SettingsDialog,
 }
 
-const DIALOG_IDS = Object.keys(DIALOG_COMPONENTS) as ThemerDialog[]
+const EAGER_DIALOG_IDS = Object.keys(EAGER_DIALOGS) as Exclude<
+  ThemerDialog,
+  "code"
+>[]
 
 export function ThemerDialogs() {
   const dialog = useThemerUIStore((state) => state.dialog)
   const closeDialog = useThemerUIStore((state) => state.closeDialog)
+  const [codeLoaded, setCodeLoaded] = React.useState(false)
+
+  if (dialog === "code" && !codeLoaded) {
+    setCodeLoaded(true)
+  }
+
   const onOpenChange = (open: boolean) => {
     if (!open) closeDialog()
   }
 
   return (
     <>
-      {DIALOG_IDS.map((id) => {
-        const DialogComponent = DIALOG_COMPONENTS[id]
+      {EAGER_DIALOG_IDS.map((id) => {
+        const DialogComponent = EAGER_DIALOGS[id]
         return (
           <DialogComponent
             key={id}
@@ -52,6 +55,14 @@ export function ThemerDialogs() {
           />
         )
       })}
+      {(codeLoaded || dialog === "code") && (
+        <React.Suspense fallback={null}>
+          <LazyCodePanelDialog
+            open={dialog === "code"}
+            onOpenChange={onOpenChange}
+          />
+        </React.Suspense>
+      )}
     </>
   )
 }

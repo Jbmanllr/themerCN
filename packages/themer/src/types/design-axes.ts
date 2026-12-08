@@ -521,15 +521,14 @@ export const ALWAYS_DATA_UI_ATTRIBUTES = [
   "data-ui-type-scale",
 ] as const
 
-/** The 4 conditional `data-ui-*` attributes emitted on `<html>` only when active (ADR 0004). */
+/** The 3 conditional `data-ui-*` attributes emitted on `<html>` only when active (ADR 0004 & #249: 19/20 ceiling). */
 const CONDITIONAL_DATA_UI_ATTRIBUTES = [
   "data-ui-region-polarity",
-  "data-ui-card-framing",
-  "data-ui-button-bevel",
-  "data-ui-overlay-material",
+  "data-ui-shell",
+  "data-ui-families",
 ] as const
 
-/** All 20 `data-ui-*` attributes managed by `apply-theme` and the pre-paint head script. */
+/** All 19 `data-ui-*` attributes managed by `apply-theme` and the pre-paint head script. */
 export const KNOWN_DATA_UI_ATTRIBUTES = [
   ...ALWAYS_DATA_UI_ATTRIBUTES,
   ...CONDITIONAL_DATA_UI_ATTRIBUTES,

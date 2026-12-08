@@ -922,6 +922,28 @@ function buildComponentTokens(
   return Object.keys(components).length > 0 ? components : null
 }
 
+function diffDarkComponentTokens(
+  light: Record<string, unknown> | null,
+  dark: Record<string, unknown> | null
+): Record<string, Record<string, unknown>> | null {
+  if (!dark) return null
+  const diff: Record<string, Record<string, unknown>> = {}
+  for (const [familyId, darkFamily] of Object.entries(dark)) {
+    const darkGroup = darkFamily as Record<string, unknown>
+    const lightGroup = (light?.[familyId] ?? {}) as Record<string, unknown>
+    const familyDiff: Record<string, unknown> = {}
+    for (const [propKey, darkToken] of Object.entries(darkGroup)) {
+      if (JSON.stringify(darkToken) !== JSON.stringify(lightGroup[propKey])) {
+        familyDiff[propKey] = darkToken
+      }
+    }
+    if (Object.keys(familyDiff).length > 0) {
+      diff[familyId] = familyDiff
+    }
+  }
+  return Object.keys(diff).length > 0 ? diff : null
+}
+
 function buildFigmaMetadata(themeState: ThemeEditorState): {
   readonly collections: readonly DtcgFigmaCollection[]
 } {
@@ -1098,20 +1120,29 @@ function buildModifiers(
   themeState: ThemeEditorState,
   extraColorKeys: readonly string[]
 ): DtcgResolverDocument["modifiers"] {
-  // 1. colorMode: light aliases in sets.semantic, dark aliases + dark-only roles in dark context
+  // 1. colorMode: light aliases in sets.semantic, dark aliases + dark-only roles & dark component overrides in dark context
   const darkVarMap = buildVarMap(themeState, "dark")
-  const darkDelta: DtcgTokenTree = withModeBucketAliases(
-    {
-      color: buildSemanticColorGroup(
-        themeState.styles.dark,
-        darkVarMap,
-        extraColorKeys
-      ),
-      surface: buildSurfaceGroup(darkVarMap),
-      shadow: buildShadowGroup(themeState, "dark", darkVarMap),
-    },
-    "dark"
+  const componentsLight = buildComponentTokens(themeState, "light")
+  const componentsDark = buildComponentTokens(themeState, "dark")
+  const darkComponentDelta = diffDarkComponentTokens(
+    componentsLight,
+    componentsDark
   )
+  const darkDelta: DtcgTokenTree = {
+    ...withModeBucketAliases(
+      {
+        color: buildSemanticColorGroup(
+          themeState.styles.dark,
+          darkVarMap,
+          extraColorKeys
+        ),
+        surface: buildSurfaceGroup(darkVarMap),
+        shadow: buildShadowGroup(themeState, "dark", darkVarMap),
+      },
+      "dark"
+    ),
+    ...(darkComponentDelta ? { component: darkComponentDelta } : {}),
+  }
 
   // 2. neutralTint: orthogonal contexts updating both light & dark mode buckets
   const neutralTintContexts: Record<string, readonly DtcgTokenTree[]> = {}
@@ -1346,6 +1377,9 @@ export function generateDtcgExport(
     ...withModeBucketAliases(semanticBase, "light"),
   }
   const componentsBase = buildComponentTokens(themeState, "light")
+  const componentsDarkCheck = buildComponentTokens(themeState, "dark")
+  const hasAnyComponents =
+    componentsBase !== null || componentsDarkCheck !== null
 
   const sets: DtcgResolverDocument["sets"] = {
     foundation: {
@@ -1362,7 +1396,7 @@ export function generateDtcgExport(
       ? {
           components: {
             description:
-              "Scoped Component Family overrides (omitted when untouched)",
+              "Scoped Component Family overrides (light/shared baseline; dark-mode and dark-only overrides live in modifiers.colorMode.contexts.dark)",
             sources: [{ component: componentsBase }],
           },
         }
@@ -1372,14 +1406,15 @@ export function generateDtcgExport(
   const resolutionOrder: { readonly $ref: string }[] = [
     { $ref: "#/sets/foundation" },
     { $ref: "#/sets/semantic" },
+    ...(componentsBase ? [{ $ref: "#/sets/components" }] : []),
     { $ref: "#/modifiers/colorMode" },
     { $ref: "#/modifiers/neutralTint" },
     { $ref: "#/modifiers/finish" },
     { $ref: "#/modifiers/density" },
-    ...(componentsBase ? [{ $ref: "#/sets/components" }] : []),
     // Normative invariant: contrast MUST always be strictly last!
     { $ref: "#/modifiers/contrast" },
   ]
+  void hasAnyComponents
 
   const resolver: DtcgResolverDocument = {
     $schema: "https://www.designtokens.org/schemas/2025.10/resolver.json",

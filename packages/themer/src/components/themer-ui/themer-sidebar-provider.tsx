@@ -38,9 +38,11 @@ const SIDEBAR_STYLE = {
 
 export function ThemerSidebarProvider({
   className,
+  isolate = false,
   children,
 }: {
   className?: string
+  isolate?: boolean
   children: React.ReactNode
 }) {
   const sidebarCollapsed = usePreferencesStore(
@@ -80,6 +82,7 @@ export function ThemerSidebarProvider({
         className
       )}
       style={SIDEBAR_STYLE}
+      {...(isolate ? { "data-ui-isolate": "" } : {})}
     >
       {children}
     </SidebarProvider>

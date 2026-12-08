@@ -68,10 +68,13 @@
   --inset-shadow-specular: var(--inset-shadow-specular);
 }
 
-/* Split L/D specimens pin a mode on part of the page with
-   `data-mode="light|dark"` (lib/brand/mode-scope.ts), so `dark:` follows the
-   nearest pin, else the page's `.dark`. */
-@custom-variant dark (&:is(.dark *, [data-mode="dark"] *):not(:where([data-mode="light"] *)));
+/* Split L/D specimens & localized Theme islands use `data-ui-mode="light|dark"`
+   alongside `.dark` (ADR 0004 Namespace 3). */
+@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"], [data-ui-mode="dark"] *):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)));
+
+:root {
+  --themer-tier-a-radii: 1;
+}
 
 @layer base {
   ::selection {

@@ -67,7 +67,7 @@ export function InPlaceSidebarLayout({
       style={{ zIndex }}
     >
       <PageInspector />
-      <ThemerSidebarProvider className="min-h-0 w-auto">
+      <ThemerSidebarProvider isolate className="min-h-0 w-auto">
         <ThemerSidebar
           side={sidebarSide}
           onClose={onClose}

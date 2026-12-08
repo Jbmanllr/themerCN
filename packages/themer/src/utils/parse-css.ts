@@ -82,7 +82,7 @@ import {
   EXTENDED_RADIUS_TOKENS,
   EXTENDED_SURFACE_COLOR_KEYS,
   RADIUS_SCALE,
-} from "./theme-generator"
+} from "./theme-scale-constants"
 
 export interface ParseThemeCssOptions {
   /**

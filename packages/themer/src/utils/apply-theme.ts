@@ -50,6 +50,7 @@ import {
   THEMER_BRIDGE_ATTRIBUTE,
   THEMER_SIM_ATTRIBUTE,
   THEMER_STYLE_ATTRIBUTE,
+  THEMER_TOKENS_ATTRIBUTE,
   TRACKING_OFFSETS,
 } from "../config/constants"
 import { defaultLightStyles } from "../config/defaults"
@@ -69,7 +70,14 @@ import { clearThemeFonts, setThemeFonts } from "./font-links"
 import { getThemeFonts } from "./font-names"
 import { SHADOW_SCALE_KEYS, getShadowMap, type ShadowMap } from "./shadows"
 
-export { THEMER_BRIDGE_ATTRIBUTE, computeThemeAttributes }
+export {
+  THEMER_BRIDGE_ATTRIBUTE,
+  THEMER_TOKENS_ATTRIBUTE,
+  computeThemeAttributes,
+}
+
+const SHADOW_LAYER_ORDER_CSS =
+  "@layer theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants;"
 
 /** Tailwind shadow utilities the override sheet rewires, by variable name. */
 const SHADOW_VARIABLE_SET: ReadonlySet<string> = new Set(SHADOW_SCALE_KEYS)
@@ -106,25 +114,27 @@ export const THEMER_VARIANT_SHADOWS = [
 ] as const
 
 /**
- * The override sheet's fixed part: it reads the `--shadow-*` variables set on
- * the root, so a shadow change only rewrites variables, never the sheet.
- * `!important` beats the utility's own `--tw-shadow` regardless of layer.
+ * 7-layer cascade shadow overrides (ADR 0006 / #251): ZERO `!important`, ZERO `--_ui-shadow`.
+ * - Base `.shadow-*` live in `@layer themer-shadow-base` (below `@layer themer-bridge`),
+ *   so stock `<Card>`'s `.shadow-md` follows bridge Finish/Framing shadows while
+ *   `<Card className="shadow-xl">` (which strips `.shadow-md` via `cn()`) gets `--shadow-xl`.
+ * - State variants (`hover:`, `focus:`, `focus-visible:`, `active:`) + mirrored Host
+ *   variant shadows live in `@layer themer-shadow-variants` (above `@layer themer-bridge`),
+ *   so `<Card className="md:shadow-xl">` and `hover:shadow-xl` win without touching rings.
  */
 export const SHADOW_OVERRIDE_CSS = [
-  ...SHADOW_SCALE_KEYS.map(
-    (name) =>
-      `.${name} { --tw-shadow: var(--_ui-shadow, var(--${name})) !important; }`
-  ),
+  SHADOW_LAYER_ORDER_CSS,
+  "@layer themer-shadow-base {",
+  ...SHADOW_SCALE_KEYS.map((name) => `  .${name} { --tw-shadow: var(--${name}); }`),
+  "}",
+  "@layer themer-shadow-variants {",
   ...SHADOW_STATE_VARIANTS.flatMap(([variant, pseudo]) =>
     SHADOW_SCALE_KEYS.map(
       (name) =>
-        `.${variant}\\:${name}${pseudo} { --tw-shadow: var(--_ui-shadow, var(--${name})) !important; }`
+        `  .${variant}\\:${name}${pseudo} { --tw-shadow: var(--${name}); }`
     )
   ),
-  ...THEMER_VARIANT_SHADOWS.map(
-    ([selector, name]) =>
-      `${selector} { --tw-shadow: var(--_ui-shadow, var(--${name})) !important; }`
-  ),
+  "}",
 ].join("\n")
 
 /** The value last written per property, per element (custom properties
@@ -146,6 +156,129 @@ const propertyMaps = new WeakMap<
 const shadowScales: Partial<
   Record<ThemeMode, { inputs: string; scale: ShadowMap }>
 > = {}
+/** The managed dual-mode `<style data-themer-tokens>` per themed document. */
+const tokenStyles = new WeakMap<Document, HTMLStyleElement>()
+/** Last written CSS string per document (skip-on-no-op when unchanged, e.g. mode toggle). */
+const lastTokenCss = new WeakMap<Document, string>()
+/** Memoized dual-mode token stylesheet string per ThemeEditorState. */
+const tokenSheetCssCache = new WeakMap<ThemeEditorState, string>()
+/** Lightweight token-revision listeners per document (preserves `<html> observers = 1`). */
+const rootTokenRevisions = new WeakMap<Document, number>()
+const rootTokenListeners = new WeakMap<Document, Set<() => void>>()
+
+export function getRootTokenRevision(doc: Document): number {
+  return rootTokenRevisions.get(doc) ?? 0
+}
+
+export function subscribeRootTokenUpdates(
+  doc: Document,
+  listener: () => void
+): () => void {
+  let set = rootTokenListeners.get(doc)
+  if (!set) {
+    set = new Set()
+    rootTokenListeners.set(doc, set)
+  }
+  set.add(listener)
+  return () => {
+    set.delete(listener)
+    if (set.size === 0) rootTokenListeners.delete(doc)
+  }
+}
+
+function notifyRootTokenUpdate(doc: Document): void {
+  rootTokenRevisions.set(doc, (rootTokenRevisions.get(doc) ?? 0) + 1)
+  const listeners = rootTokenListeners.get(doc)
+  if (listeners) {
+    for (const listener of listeners) listener()
+  }
+}
+
+function formatDeclarations(entries: readonly (readonly [string, string])[]): string {
+  if (entries.length === 0) return ""
+  return entries.map(([k, v]) => `  ${k}: ${v};`).join("\n")
+}
+
+/**
+ * Builds the 3-block `(0,2,0)` dual-mode token stylesheet shared between Host
+ * page and Live frame (`WeakMap`-memoized per `ThemeEditorState`):
+ * 1. Shared mode-invariant tokens: `:root:root { ... }`
+ * 2. Light-divergent tokens (+ `initial` for dark-only keys): `:root:root, [data-ui-mode="light"][data-ui-mode="light"] { ... }`
+ * 3. Dark-divergent tokens (+ `initial` for light-only keys): `.dark.dark, [data-ui-mode="dark"][data-ui-mode="dark"] { ... }`
+ */
+export function buildTokenSheetCss(themeState: ThemeEditorState): string {
+  const cached = tokenSheetCssCache.get(themeState)
+  if (cached !== undefined) return cached
+
+  const light = computeThemeProperties(themeState, "light")
+  const dark = computeThemeProperties(themeState, "dark")
+  const allKeys = new Set([...Object.keys(light), ...Object.keys(dark)])
+
+  const shared: [string, string][] = []
+  const lightOnly: [string, string][] = []
+  const darkOnly: [string, string][] = []
+
+  for (const key of allKeys) {
+    const lv = light[key]
+    const dv = dark[key]
+    if (lv !== undefined && lv === dv) {
+      shared.push([key, lv])
+    } else {
+      lightOnly.push([key, lv ?? "initial"])
+      darkOnly.push([key, dv ?? "initial"])
+    }
+  }
+
+  const blocks: string[] = []
+  if (shared.length > 0) {
+    blocks.push(`:root:root {\n${formatDeclarations(shared)}\n}`)
+  }
+  if (lightOnly.length > 0) {
+    blocks.push(
+      `:root:root, [data-ui-mode="light"][data-ui-mode="light"] {\n${formatDeclarations(lightOnly)}\n}`
+    )
+  }
+  if (darkOnly.length > 0) {
+    blocks.push(
+      `.dark.dark, [data-ui-mode="dark"][data-ui-mode="dark"] {\n${formatDeclarations(darkOnly)}\n}`
+    )
+  }
+  blocks.push('[data-ui-mode="light"] { color-scheme: light; }')
+  blocks.push('[data-ui-mode="dark"] { color-scheme: dark; }')
+
+  const css = blocks.join("\n")
+  tokenSheetCssCache.set(themeState, css)
+  return css
+}
+
+function ensureTokenStyle(doc: Document, css: string): boolean {
+  const existing = tokenStyles.get(doc)
+  const connected = existing?.isConnected === true
+  if (connected && lastTokenCss.get(doc) === css) return false
+
+  if (existing && connected) {
+    existing.textContent = css
+  } else {
+    const style = doc.createElement("style")
+    style.setAttribute(THEMER_TOKENS_ATTRIBUTE, "")
+    style.textContent = css
+    doc.head.appendChild(style)
+    tokenStyles.set(doc, style)
+  }
+  lastTokenCss.set(doc, css)
+  notifyRootTokenUpdate(doc)
+  return true
+}
+
+function removeTokenStyle(doc: Document | null | undefined): void {
+  if (!doc) return
+  const had = tokenStyles.has(doc)
+  tokenStyles.get(doc)?.remove()
+  tokenStyles.delete(doc)
+  lastTokenCss.delete(doc)
+  if (had) notifyRootTokenUpdate(doc)
+}
+
 /** The runtime CSS Bridge `<style>` per themed document. */
 const bridgeStyles = new WeakMap<Document, HTMLStyleElement>()
 /** The override `<style>` per document. */
@@ -256,14 +389,14 @@ function unescapeClass(escaped: string): string {
   )
 }
 
-/** The one shadow size a rule's variant classes set, if any. */
+/** The one shadow size a rule's variant classes set, if any (including `shadow-none`). */
 function variantShadowSize(selectorText: string): string | null {
   let size: string | null = null
   for (const [, escaped = ""] of selectorText.matchAll(SELECTOR_CLASS)) {
     const unescaped = unescapeClass(escaped)
     const colon = unescaped.lastIndexOf(":")
     const found = colon >= 0 ? unescaped.slice(colon + 1) : ""
-    if (!SHADOW_VARIABLE_SET.has(found)) continue
+    if (found !== "shadow-none" && !SHADOW_VARIABLE_SET.has(found)) continue
     if (size !== null && size !== found) return null
     size = found
   }
@@ -276,18 +409,18 @@ function mirrorShadowRules(rules: ArrayLike<CssRuleLike>, out: string[]) {
       const size = rule.style?.getPropertyValue("--tw-shadow")
         ? variantShadowSize(rule.selectorText)
         : null
-      if (size)
-        out.push(
-          `${rule.selectorText} { --tw-shadow: var(--_ui-shadow, var(--${size})) !important; }`
-        )
+      if (size) {
+        const value = size === "shadow-none" ? "0 0 #0000" : `var(--${size})`
+        out.push(`${rule.selectorText} { --tw-shadow: ${value}; }`)
+      }
       continue
     }
     if (!rule.cssRules) continue
     const inner: string[] = []
     mirrorShadowRules(rule.cssRules, inner)
     if (inner.length === 0) continue
-    // A layer block's rules go in unwrapped (the sheet stays unlayered); any
-    // other group (@media, @supports, @container) keeps its own condition.
+    // Unwrap `@layer` so mirrored rules land inside `@layer themer-shadow-variants`;
+    // preserve `@media`, `@supports`, and `@container` wrappers.
     if (typeof rule.name === "string") out.push(...inner)
     else {
       const prelude = rule.cssText.slice(0, rule.cssText.indexOf("{")).trim()
@@ -298,7 +431,7 @@ function mirrorShadowRules(rules: ArrayLike<CssRuleLike>, out: string[]) {
 
 /**
  * A sheet the Themer wrote: the override sheet itself, the Themer's own CSS,
- * the runtime CSS Bridge sheet, or transient OS simulator sheets.
+ * the runtime CSS Bridge sheet, the managed token sheet, or transient OS simulator sheets.
  */
 function isThemerSheet(owner: CSSStyleSheet["ownerNode"]): boolean {
   return (
@@ -307,22 +440,32 @@ function isThemerSheet(owner: CSSStyleSheet["ownerNode"]): boolean {
     (owner.hasAttribute(THEMER_OVERRIDES_ATTRIBUTE) ||
       owner.hasAttribute(THEMER_STYLE_ATTRIBUTE) ||
       owner.hasAttribute(THEMER_BRIDGE_ATTRIBUTE) ||
+      owner.hasAttribute(THEMER_TOKENS_ATTRIBUTE) ||
       owner.hasAttribute(THEMER_SIM_ATTRIBUTE))
   )
 }
 
 /**
  * Mounts the static runtime CSS Bridge sheet once per themed document.
- * Must run before `ensureOverrideStyle` caches `doc.styleSheets.length` so
- * steady-state edits incur zero extra CSSOM walks or override sheet writes.
+ * Checks `--themer-tier-a-radii: 1` once at mount so Tier A Hosts omit
+ * `BRIDGE_RADII_FALLBACK_CSS` while unpatched Hosts receive it automatically.
  */
 function ensureBridgeStyle(doc: Document): void {
   const existing = bridgeStyles.get(doc)
   if (existing?.isConnected === true) return
 
+  const view = doc.defaultView
+  const tierARadii =
+    view !== null &&
+    typeof view.getComputedStyle === "function" &&
+    view
+      .getComputedStyle(doc.documentElement)
+      .getPropertyValue("--themer-tier-a-radii")
+      .trim() === "1"
+
   const style = doc.createElement("style")
   style.setAttribute(THEMER_BRIDGE_ATTRIBUTE, "")
-  style.textContent = getRuntimeBridgeCss()
+  style.textContent = getRuntimeBridgeCss({ tierARadii })
   doc.head.appendChild(style)
   bridgeStyles.set(doc, style)
 }
@@ -370,7 +513,7 @@ function ensureOverrideStyle(doc: Document): void {
 
   const mirrored = collectVariantShadowRules(doc)
   const css = mirrored
-    ? `${SHADOW_OVERRIDE_CSS}\n${mirrored}`
+    ? `${SHADOW_OVERRIDE_CSS}\n@layer themer-shadow-variants {\n${mirrored}\n}`
     : SHADOW_OVERRIDE_CSS
   if (existing && connected) {
     existing.textContent = css
@@ -408,9 +551,14 @@ export function noteThemerSheetDelta(doc: Document, delta: number): void {
 
 const DATA_UI_PREFIX = "data-ui-"
 const DATA_UI_ISOLATE = "data-ui-isolate"
+const DATA_UI_MODE = "data-ui-mode"
 
 function isManagedUiAttribute(name: string): boolean {
-  return name.startsWith(DATA_UI_PREFIX) && name !== DATA_UI_ISOLATE
+  return (
+    name.startsWith(DATA_UI_PREFIX) &&
+    name !== DATA_UI_ISOLATE &&
+    name !== DATA_UI_MODE
+  )
 }
 
 function applyThemeAttributes(
@@ -464,36 +612,24 @@ export function clearRestoreAttributes(element: HTMLElement): void {
 }
 
 /**
- * Apply the theme's current mode to an element (a document's <html>).
- * Writes only the properties and `data-ui-*` attributes whose value changed
- * since the last apply to this element (every property when it has no record)
- * and removes the ones the theme dropped, so switching to a sparser theme
- * leaves nothing behind.
+ * Apply the theme's dual-mode tokens via managed `<style data-themer-tokens>`
+ * (ZERO inline `html.style` writes so localized `.dark` / `[data-ui-mode]`
+ * islands render live!) plus diffed `data-ui-*` attributes and layered shadow overrides.
  */
 export function applyThemeToElement(
   themeState: ThemeEditorState,
   element: HTMLElement
 ): void {
-  const properties = computeThemeProperties(themeState)
-  const keys = Object.keys(properties)
-  const previous = appliedProperties.get(element)
-
-  // Only what changed since the last apply to this element; all of it when
-  // there is no record (a first apply, a new document, a lost record).
-  if (previous) {
-    for (const key of previous.keys()) {
-      if (!(key in properties)) element.style.removeProperty(key)
-    }
-  }
-  for (const key of keys) {
-    const value = properties[key]!
-    if (previous?.get(key) !== value) element.style.setProperty(key, value)
-  }
-  appliedProperties.set(element, new Map(Object.entries(properties)))
+  const doc = element.ownerDocument
+  const tokenCss = buildTokenSheetCss(themeState)
+  // Mount `<style data-themer-tokens>` BEFORE `ensureOverrideStyle` snapshots stylesheet count.
+  ensureTokenStyle(doc, tokenCss)
   applyThemeAttributes(themeState, element)
 
-  const doc = element.ownerDocument
-  if (keys.some((key) => SHADOW_VARIABLE_SET.has(key.slice(2)))) {
+  const hasOwnShadows =
+    hasOwnShadowsForMode(themeState.styles.light, "light") ||
+    hasOwnShadowsForMode(themeState.styles.dark, "dark")
+  if (hasOwnShadows) {
     ensureOverrideStyle(doc)
   } else {
     removeOverrideStyle(doc)
@@ -539,9 +675,10 @@ function knownThemeProperties(): string[] {
  */
 export function removeThemeFromElement(element: HTMLElement): void {
   const recorded = appliedProperties.get(element)
-  const targets = recorded ? [...recorded.keys()] : knownThemeProperties()
-  for (const key of targets) element.style.removeProperty(key)
-  appliedProperties.delete(element)
+  if (recorded) {
+    for (const key of recorded.keys()) element.style.removeProperty(key)
+    appliedProperties.delete(element)
+  }
 
   const recordedAttrs = appliedAttributes.get(element)
   const attrTargets = recordedAttrs
@@ -552,6 +689,7 @@ export function removeThemeFromElement(element: HTMLElement): void {
   }
   appliedAttributes.delete(element)
 
+  removeTokenStyle(element.ownerDocument)
   removeOverrideStyle(element.ownerDocument)
 }
 

@@ -62,7 +62,7 @@ export function generateThemeScript({
       var safeKeyPattern = /^[a-zA-Z0-9-]+$/;
       var unsafeValuePattern = /[{};<>\\\\\\r\\n\\f]|\\/\\*|\\*\\//;
       var allowedAttrs = ${JSON.stringify(KNOWN_DATA_UI_ATTRIBUTES)};
-      var safeAttrValuePattern = /^[a-z0-9-]+$/;
+      var safeAttrValuePattern = /^[a-z0-9-]+(?: [a-z0-9-]+)*$/;
 
       function extractFontFamily(fontFamilyValue) {
         if (!fontFamilyValue) return null;
@@ -188,19 +188,42 @@ export function generateThemeScript({
         return css;
       }
 
+      var shared = {};
+      var lightOnly = {};
+      var darkOnly = {};
+      var allKeys = Object.assign({}, light, dark);
+      for (var k in allKeys) {
+        if (!Object.prototype.hasOwnProperty.call(allKeys, k)) continue;
+        var lv = light[k];
+        var dv = dark[k];
+        if (lv !== undefined && lv === dv) {
+          shared[k] = lv;
+        } else {
+          lightOnly[k] = lv !== undefined ? lv : "initial";
+          darkOnly[k] = dv !== undefined ? dv : "initial";
+        }
+      }
+
       var style = document.getElementById(styleId);
       if (!style) {
         style = document.createElement("style");
         style.id = styleId;
         document.head.appendChild(style);
       }
+      var sharedCss = declarations(shared);
+      var lightCss = declarations(lightOnly);
+      var darkCss = declarations(darkOnly);
       style.textContent =
-        "html:root:not(.dark) {\\n" + declarations(light) + "}\\n" +
-        "html:root.dark {\\n" + declarations(dark) + "}\\n";
+        (sharedCss ? ":root:root {\\n" + sharedCss + "}\\n" : "") +
+        (lightCss ? ':root:root, [data-ui-mode="light"][data-ui-mode="light"] {\\n' + lightCss + "}\\n" : "") +
+        (darkCss ? '.dark.dark, [data-ui-mode="dark"][data-ui-mode="dark"] {\\n' + darkCss + "}\\n" : "") +
+        '[data-ui-mode="light"] { color-scheme: light; }\\n' +
+        '[data-ui-mode="dark"] { color-scheme: dark; }\\n';
 
       try {
+        var activeFonts = colorMode === "dark" ? dark : light;
         fontKeys.forEach(function(key) {
-          var family = extractFontFamily(light[key]);
+          var family = extractFontFamily(activeFonts[key]);
           if (family) loadGoogleFont(family);
         });
       } catch (e) {

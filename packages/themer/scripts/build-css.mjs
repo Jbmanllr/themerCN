@@ -1,25 +1,7 @@
 // Compiles the Themer UI's CSS (src/styles/themer.css) with Tailwind v4 and
-// writes it as a string module, src/generated/themer-css.ts, that <Themer>
-// injects at mount. Run by the `build:css` script before typecheck, test
-// and build (turbo.json); the output is not checked in.
-//
-// After Tailwind, four rewrites (the scoping decision of #11, see
-// src/styles/themer.css):
-// 1. Strip every custom property declared as a reference to itself
-//    (`--spacing: var(--spacing, …)`): `@theme inline` keys named like the
-//    page's variables compile to those, and on the page they form a cycle
-//    that invalidates the Host's own value.
-// 2. Unwrap every `@layer`; Preflight, the base rules and the utilities go
-//    into one `@scope ([data-themer]) to ([data-themer-host])`, with `html`,
-//    `:root` and `:host` selectors rewritten to `:scope`.
-// 3. Prefix every `@keyframes` name with `themer-` and rewrite each
-//    `animation`/`animation-name` reference to match: keyframes are
-//    document-wide, so an unprefixed `spin` or `enter` would replace the
-//    Host's own animation of that name.
-// 4. `@property`, `@keyframes` and `@font-face` stay at the top level
-//    (document-wide by nature), and view-transition.css is appended as is.
-//    The `@property` registrations (Tailwind's `--tw-*`) are the one
-//    remaining leak, listed in the README.
+// writes src/generated/themer-css.ts, plus splits src/styles/css-bridge.css
+// into src/generated/bridge-runtime-css.ts (eager runtime) and
+// src/generated/bridge-export-css.ts (lazy-loaded export strings).
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -31,7 +13,12 @@ const entry = path.join(pkg, "src/styles/themer.css")
 const appended = path.join(pkg, "src/styles/view-transition.css")
 const outFile = path.join(pkg, "src/generated/themer-css.ts")
 const bridgeEntry = path.join(pkg, "src/styles/css-bridge.css")
-const bridgeOutFile = path.join(pkg, "src/generated/bridge-css.ts")
+const bridgeRuntimeOutFile = path.join(
+  pkg,
+  "src/generated/bridge-runtime-css.ts"
+)
+const bridgeExportOutFile = path.join(pkg, "src/generated/bridge-export-css.ts")
+const legacyBridgeOutFile = path.join(pkg, "src/generated/bridge-css.ts")
 
 const SCOPE_PRELUDE = "([data-themer]) to ([data-themer-host])"
 const PREVIEW_SCOPE_PRELUDE =
@@ -40,20 +27,32 @@ const TOP_LEVEL_AT_RULES = new Set(["property", "keyframes", "font-face"])
 const ROOT_SELECTOR = /^(html|:root|:host)$/
 const KEYFRAMES_PREFIX = "themer-"
 
+const SHADOW_SCALE_SET = new Set([
+  "shadow-2xs",
+  "shadow-xs",
+  "shadow-sm",
+  "shadow",
+  "shadow-md",
+  "shadow-lg",
+  "shadow-xl",
+  "shadow-2xl",
+  "shadow-none",
+])
+
 /**
- * Tier A `@theme inline` indirection block for Host apps and exported CSS
- * (Spec 2). Redeclaring this after `@import "@workspace/ui/globals.css"`
- * remaps Tailwind v4's inlined radius and shadow utilities without touching
- * `packages/ui`.
+ * Tier A `@theme inline` indirection block for Host apps and exported CSS.
+ * Maps all 7 `--radius-sm..4xl` steps through non-inheritable `--_ui-r-*`
+ * pipes plus `:root { --themer-tier-a-radii: 1; }` marker so runtime
+ * `ensureBridgeStyle` omits competing `BRIDGE_RADII_FALLBACK_CSS` rules.
  */
 const TIER_A_THEME_INLINE_CSS = [
   "@theme inline {",
-  "  --radius-sm: calc(var(--radius) * 0.6);",
-  "  --radius-md: calc(var(--radius) * 0.8);",
-  "  --radius-lg: var(--radius);",
-  "  --radius-xl: calc(var(--radius) * 1.4);",
-  "  --radius-2xl: calc(var(--radius) * 1.8);",
-  "  --radius-3xl: calc(var(--radius) * 2.2);",
+  "  --radius-sm: var(--_ui-r-sm, calc(var(--radius) * 0.6));",
+  "  --radius-md: var(--_ui-r-md, calc(var(--radius) * 0.8));",
+  "  --radius-lg: var(--_ui-r-lg, var(--radius));",
+  "  --radius-xl: var(--_ui-r-xl, calc(var(--radius) * 1.4));",
+  "  --radius-2xl: var(--_ui-r-2xl, calc(var(--radius) * 1.8));",
+  "  --radius-3xl: var(--_ui-r-3xl, calc(var(--radius) * 2.2));",
   "  --radius-4xl: var(--_ui-r-4xl, calc(var(--radius) * 2.6));",
   "  --shadow-2xs: var(--shadow-2xs, 0 1px rgb(0 0 0 / 0.05));",
   "  --shadow-xs: var(--shadow-xs, 0 1px 2px 0 rgb(0 0 0 / 0.05));",
@@ -63,6 +62,9 @@ const TIER_A_THEME_INLINE_CSS = [
   "  --shadow-lg: var(--shadow-lg, 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1));",
   "  --shadow-xl: var(--shadow-xl, 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1));",
   "  --shadow-2xl: var(--shadow-2xl, 0 25px 50px -12px rgb(0 0 0 / 0.25));",
+  "}",
+  ":root {",
+  "  --themer-tier-a-radii: 1;",
   "}",
 ].join("\n")
 
@@ -109,11 +111,6 @@ function unlayer(nodes) {
   })
 }
 
-/**
- * Renames every `@keyframes` to `themer-<name>` (names already prefixed are
- * kept) and rewrites the `animation`/`animation-name` declarations that use
- * them.
- */
 function prefixKeyframes(root) {
   const renamed = new Map()
   root.walkAtRules("keyframes", (rule) => {
@@ -123,7 +120,6 @@ function prefixKeyframes(root) {
     rule.params = renamed.get(name)
   })
   if (!renamed.size) return
-  // A name is a whole identifier: `enter` but not `--tw-enter-opacity`.
   const names = new RegExp(
     `(?<![\\w-])(${[...renamed.keys()].map(escapeRegExp).join("|")})(?![\\w-])`,
     "g"
@@ -160,11 +156,157 @@ function scopeThemerCss(css) {
   return out.toString()
 }
 
+const SELECTOR_CLASS = /\.((?:\\[\da-f]{1,6} ?|\\.|[\w-])+)/gi
+const CSS_ESCAPE = /\\(?:([\da-f]{1,6}) ?|(.))/gi
+
+function unescapeClass(escaped) {
+  return escaped.replace(CSS_ESCAPE, (_, hex, char) =>
+    hex ? String.fromCodePoint(Number.parseInt(hex, 16)) : (char ?? "")
+  )
+}
+
+function variantShadowSize(selectorText) {
+  let size = null
+  for (const [, escaped = ""] of selectorText.matchAll(SELECTOR_CLASS)) {
+    const unescaped = unescapeClass(escaped)
+    const colon = unescaped.lastIndexOf(":")
+    const found = colon >= 0 ? unescaped.slice(colon + 1) : ""
+    if (!SHADOW_SCALE_SET.has(found)) continue
+    if (size !== null && size !== found) return null
+    size = found
+  }
+  return size
+}
+
+/**
+ * Extracts compiled variant shadow rules from `THEMER_CSS` (e.g., Dashboard's
+ * `*:data-[slot=card]:shadow-xs`, `**:data-[slot=card]:shadow-none`,
+ * `hover:shadow-md`, `2xl:shadow-md`) into an unlayered preview-scoped tail
+ * appended after `WORKSPACE_PREVIEW_BRIDGE_CSS` (zero `!important`, zero
+ * `--_ui-shadow`, zero runtime CSSOM walk on `THEMER_CSS`).
+ */
+function extractPreviewVariantShadows(themerCss) {
+  const root = postcss.parse(themerCss)
+  const collected = []
+
+  function walkContainer(container, target) {
+    container.each((node) => {
+      if (node.type === "rule") {
+        let shadowDecl = null
+        node.walkDecls("--tw-shadow", (decl) => {
+          if (!decl.important) shadowDecl = decl
+        })
+        if (!shadowDecl) return
+        const size = variantShadowSize(node.selector)
+        if (!size) return
+        const cloned = postcss.rule({ selector: node.selector })
+        cloned.append(
+          postcss.decl({
+            prop: "--tw-shadow",
+            value: size === "shadow-none" ? "0 0 #0000" : shadowDecl.value,
+          })
+        )
+        target.push(cloned)
+        return
+      }
+      if (node.type === "atrule" && node.nodes) {
+        if (node.name === "scope") {
+          walkContainer(node, target)
+          return
+        }
+        if (
+          node.name === "media" ||
+          node.name === "supports" ||
+          node.name === "container"
+        ) {
+          const inner = []
+          walkContainer(node, inner)
+          if (inner.length > 0) {
+            const wrapper = postcss.atRule({
+              name: node.name,
+              params: node.params,
+            })
+            for (const item of inner) wrapper.append(item)
+            target.push(wrapper)
+          }
+        }
+      }
+    })
+  }
+
+  walkContainer(root, collected)
+  return collected
+}
+
+function splitTopLevelCommas(input) {
+  const parts = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i]
+    if (ch === "(") depth += 1
+    else if (ch === ")") depth = Math.max(0, depth - 1)
+    else if (ch === "," && depth === 0) {
+      parts.push(input.slice(start, i).trim())
+      start = i + 1
+    }
+  }
+  const tail = input.slice(start).trim()
+  if (tail) parts.push(tail)
+  return parts
+}
+
+/**
+ * Splits a `@scope (roots) to (limits)` prelude into `{ roots, limit }`.
+ */
+function parseScopePrelude(params) {
+  const trimmed = params.trim()
+  let depth = 0
+  let rootEnd = -1
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i]
+    if (ch === "(") depth += 1
+    else if (ch === ")") {
+      depth -= 1
+      if (depth === 0) {
+        rootEnd = i
+        break
+      }
+    }
+  }
+  if (rootEnd === -1 || trimmed[0] !== "(") return null
+  const roots = trimmed.slice(1, rootEnd).trim()
+  const rest = trimmed.slice(rootEnd + 1).trim()
+  const toMatch = rest.match(/^to\s*\(([\s\S]*)\)$/)
+  return {
+    roots,
+    limit: toMatch ? toMatch[1].trim() : null,
+  }
+}
+
+/**
+ * Rewrites an inner `@scope` root prelude inside the outer preview donut
+ * (`@scope ([data-themer-preview-canvas], [data-themer-preview-portals]) ...`)
+ * so each root selector `S` matches both global ancestors (`S :scope`, where
+ * `:scope` is the preview canvas/portals root) and local descendants inside
+ * the preview (`S`). Selectors anchored on `html` only need `S :scope`.
+ */
+function rewriteScopePreludeForPreview(params) {
+  const parsed = parseScopePrelude(params)
+  if (!parsed) return params
+  const rewrittenRoots = splitTopLevelCommas(parsed.roots).flatMap((sel) => {
+    if (/^html(?=$|[\s.:[#])/.test(sel)) {
+      return [`${sel} :scope`]
+    }
+    return [`${sel} :scope`, sel]
+  })
+  const rootPart = `(${rewrittenRoots.join(", ")})`
+  return parsed.limit ? `${rootPart} to (${parsed.limit})` : rootPart
+}
+
 function expandSelfSelector(selector) {
   const trimmed = selector.trim()
   if (trimmed.includes(":scope")) return [trimmed]
-  // Preserve leading type selectors (`svg.lucide` -> `svg:where(:scope).lucide`)
-  // and keep self-match specificity equal to descendant-match specificity via `:where(:scope)`.
   const typeMatch = trimmed.match(/^([a-zA-Z][a-zA-Z0-9-]*)(.*)$/)
   const selfSelector = typeMatch
     ? `${typeMatch[1]}:where(:scope)${typeMatch[2]}`
@@ -172,13 +314,6 @@ function expandSelfSelector(selector) {
   return [selfSelector, trimmed]
 }
 
-/**
- * Inside CSS `@scope (root) to (limit)`, a bare selector like `[data-slot="card"]`
- * only matches descendants of the scoping root, never the root element itself.
- * Expand every selector inside axis/framing `@scope` blocks so local overrides
- * placed directly on a component (e.g. `<Card data-ui-framing="open">`) match
- * identically to ancestor wrappers (`<section data-ui-framing="open"><Card>`).
- */
 function expandSelfScopedRules(root) {
   root.walkAtRules("scope", (atRule) => {
     if (
@@ -201,54 +336,30 @@ function wrapSelectorInWhere(selector) {
   return `:where(${trimmed})`
 }
 
-function scopeSelectorToPreview(selector, { keepSpecificity = false } = {}) {
-  const trimmed = selector.trim()
-  const pseudoMatch = trimmed.match(/^(.*?)(::[a-z-]+(?:\([^)]*\))?)$/i)
-  const base = pseudoMatch ? pseudoMatch[1].trim() : trimmed
-  const pseudo = pseudoMatch ? pseudoMatch[2] : ""
-  if (!keepSpecificity) {
-    // Specificity (0, 0, 1): beats THEMER_CSS Preflight `*, :after, :before`
-    // (0, 0, 0) regardless of @scope proximity, while yielding to every
-    // consumer/stock Tailwind utility (0, 1, 0)+.
-    return `html :where(:is([data-themer-preview-canvas], [data-themer-preview-portals]) ${base}):where(:not([data-themer-host] *, [data-ui-isolate] *, [data-ui-isolate]))${pseudo}`
-  }
-  return `:is([data-themer-preview-canvas], [data-themer-preview-portals]) ${base}:where(:not([data-themer-host] *, [data-ui-isolate] *, [data-ui-isolate]))${pseudo}`
-}
-
 function zeroSpecificityRules(container) {
   container.walkRules((rule) => {
     rule.selectors = rule.selectors.map(wrapSelectorInWhere)
   })
 }
 
-function scopeRulesToPreview(container, options) {
-  container.walkRules((rule) => {
-    rule.selectors = rule.selectors.map((s) =>
-      scopeSelectorToPreview(s, options)
-    )
-  })
-}
-
 /**
- * Builds the unlayered Workspace Preview mirror of `@layer components` and
- * `@layer themer-bridge` scoped strictly to `[data-themer-preview-canvas]` and
- * `[data-themer-preview-portals]` (stopping at `[data-themer-host]` and
- * `[data-ui-isolate]`). This lets built-in Workspace Preview tabs respond live
- * to all 8 Container Framings, Finishes, Design Axes, local element overrides,
- * and Family Overrides without adding bridge rules to `themer.css` or touching
- * Themer UI chrome.
+ * Builds the unlayered Workspace Preview mirror using a SINGLE outer
+ * `@scope ([data-themer-preview-canvas], [data-themer-preview-portals]) to ([data-themer-host], [data-ui-isolate])`
+ * donut instead of repeating a ~150-byte isolation prefix on every selector:
+ * - `@layer components`: selectors drop to `(0, 0, 0)` via `:where(...)`
+ *   (beating `THEMER_CSS` Preflight `(0,0,0)` via closer `@scope` proximity &
+ *   source order, while yielding to every `(0,1,0)+` consumer utility).
+ * - `@layer themer-bridge`: selectors keep exact specificity with ZERO
+ *   per-selector prefixing, beating `THEMER_CSS` stock utilities via closer
+ *   `@scope` proximity & source order.
+ * - Appends build-time extracted preview variant shadow rules at the tail of
+ *   the same outer donut (zero `!important`, zero `--_ui-shadow`).
  */
-function buildWorkspacePreviewMirror(bridgeRoot) {
-  const out = postcss.root()
-
-  const wrapPreviewScope = (nodes) => {
-    const scope = postcss.atRule({
-      name: "scope",
-      params: PREVIEW_SCOPE_PRELUDE,
-    })
-    for (const node of nodes) scope.append(node)
-    return scope
-  }
+function buildWorkspacePreviewMirror(bridgeRoot, previewVariantShadowNodes) {
+  const donut = postcss.atRule({
+    name: "scope",
+    params: PREVIEW_SCOPE_PRELUDE,
+  })
 
   const mirrorNode = (node, { keepSpecificity }) => {
     const clone = node.clone()
@@ -257,32 +368,25 @@ function buildWorkspacePreviewMirror(bridgeRoot) {
         clone.params.replace(/\s+/g, " ").trim() ===
         "(:root) to ([data-ui-isolate])"
       ) {
-        if (keepSpecificity) {
-          return wrapPreviewScope(clone.nodes.slice())
-        }
-        // Keep `(:root)` proximity on `@layer components` base hooks equal to
-        // axis `@scope` blocks so later framing/finish rules win by source order.
-        scopeRulesToPreview(clone, { keepSpecificity: false })
-        return clone
+        if (!keepSpecificity) zeroSpecificityRules(clone)
+        return clone.nodes.slice()
       }
-      // Keep the outer axis `@scope` intact and constrain each rule selector
-      // to `[data-themer-preview-canvas]` / `[data-themer-preview-portals]`.
-      // `@layer components` lowers to `(0, 0, 0)` so consumer utilities win;
-      // `@layer themer-bridge` keeps specificity so class-guarded hooks beat
-      // `THEMER_CSS` stock utilities regardless of `@scope` proximity.
-      scopeRulesToPreview(clone, { keepSpecificity })
-      return clone
+      clone.params = rewriteScopePreludeForPreview(clone.params)
+      if (!keepSpecificity) zeroSpecificityRules(clone)
+      return [clone]
     }
     if (
       clone.type === "atrule" &&
-      (clone.name === "supports" || clone.name === "media")
+      (clone.name === "supports" ||
+        clone.name === "media" ||
+        clone.name === "container")
     ) {
-      const mirroredChildren = clone.nodes.map((child) =>
+      const mirroredChildren = clone.nodes.flatMap((child) =>
         mirrorNode(child, { keepSpecificity })
       )
       clone.removeAll()
       for (const child of mirroredChildren) clone.append(child)
-      return clone
+      return [clone]
     }
     if (!keepSpecificity) {
       if (clone.type === "rule") {
@@ -291,7 +395,7 @@ function buildWorkspacePreviewMirror(bridgeRoot) {
         zeroSpecificityRules(clone)
       }
     }
-    return wrapPreviewScope([clone])
+    return [clone]
   }
 
   bridgeRoot.each((node) => {
@@ -299,16 +403,82 @@ function buildWorkspacePreviewMirror(bridgeRoot) {
     const layerName = node.params.trim()
     if (layerName === "components") {
       for (const child of node.nodes) {
-        out.append(mirrorNode(child, { keepSpecificity: false }))
+        for (const outNode of mirrorNode(child, { keepSpecificity: false })) {
+          donut.append(outNode)
+        }
       }
     } else if (layerName === "themer-bridge") {
       for (const child of node.nodes) {
-        out.append(mirrorNode(child, { keepSpecificity: true }))
+        for (const outNode of mirrorNode(child, { keepSpecificity: true })) {
+          donut.append(outNode)
+        }
       }
     }
   })
 
+  for (const shadowNode of previewVariantShadowNodes) {
+    donut.append(shadowNode.clone())
+  }
+
+  const out = postcss.root()
+  out.append(donut)
   return out.toString()
+}
+
+/**
+ * Extracts marked Tier B scale-radius fallback blocks (`@themer-radii-fallback-start`
+ * .. `@themer-radii-fallback-end`) out of `@layer themer-bridge` so Tier A
+ * builds omit them cleanly while unpatched Hosts can append
+ * `BRIDGE_RADII_FALLBACK_CSS` at mount time.
+ */
+function extractRadiiFallbackRules(root) {
+  const fallbackScope = postcss.atRule({
+    name: "scope",
+    params: "(:root) to ([data-ui-isolate])",
+  })
+
+  root.walkAtRules("layer", (layerRule) => {
+    if (layerRule.params.trim() !== "themer-bridge" || !layerRule.nodes) return
+    layerRule.walkAtRules("scope", (scopeRule) => {
+      if (
+        scopeRule.params.replace(/\s+/g, " ").trim() !==
+        "(:root) to ([data-ui-isolate])"
+      )
+        return
+      let insideFallback = false
+      const toMove = []
+      for (const node of scopeRule.nodes.slice()) {
+        if (node.type === "comment") {
+          const text = node.text.trim()
+          if (text === "@themer-radii-fallback-start") {
+            insideFallback = true
+            continue
+          }
+          if (text === "@themer-radii-fallback-end") {
+            insideFallback = false
+            continue
+          }
+        }
+        if (insideFallback && node.type !== "comment") {
+          toMove.push(node)
+        }
+      }
+      for (const node of toMove) {
+        fallbackScope.append(node.clone())
+        node.remove()
+      }
+    })
+  })
+
+  if (!fallbackScope.nodes.length) return ""
+  const fallbackLayer = postcss.atRule({
+    name: "layer",
+    params: "themer-bridge",
+  })
+  fallbackLayer.append(fallbackScope)
+  const fallbackRoot = postcss.root()
+  fallbackRoot.append(fallbackLayer)
+  return fallbackRoot.toString()
 }
 
 function compactCss(css) {
@@ -332,12 +502,6 @@ function normalizeRegistryText(value) {
     .trim()
 }
 
-/**
- * Converts a PostCSS AST into the nested JSON shape accepted by
- * `@shadcn/registry` `css` (`update-css.ts`), normalizing every selector,
- * at-rule prelude, and value to canonical single-line single-spaced strings so
- * repeated `npx shadcn@latest add` runs are byte-for-byte idempotent.
- */
 function astToRegistryCss(container) {
   const out = {}
   container.each((node) => {
@@ -361,11 +525,16 @@ function astToRegistryCss(container) {
   return out
 }
 
-function buildBridgeModule() {
+function writeAtomic(filePath, content) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true })
+  const tmp = `${filePath}.${process.pid}.tmp`
+  fs.writeFileSync(tmp, content)
+  fs.renameSync(tmp, filePath)
+}
+
+function buildBridgeModules(previewVariantShadowNodes) {
   const raw = fs.readFileSync(bridgeEntry, "utf8")
   const root = postcss.parse(raw, { from: bridgeEntry })
-
-  root.walkComments((comment) => comment.remove())
 
   root.walkDecls((decl) => {
     if (decl.important) {
@@ -374,6 +543,10 @@ function buildBridgeModule() {
       )
     }
   })
+
+  // Extract Tier B scale radii fallbacks BEFORE stripping comments.
+  const radiiFallbackRaw = extractRadiiFallbackRules(root)
+  root.walkComments((comment) => comment.remove())
 
   const propertyNames = []
   const propertyRoot = postcss.root()
@@ -391,7 +564,7 @@ function buildBridgeModule() {
   expandSelfScopedRules(rulesRoot)
 
   let layerOrderCss =
-    "@layer theme, base, components, utilities, themer-bridge;"
+    "@layer theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants;"
   const layersRoot = postcss.root()
   rulesRoot.each((node) => {
     if (node.type === "atrule" && node.name === "layer" && !node.nodes) {
@@ -407,41 +580,56 @@ function buildBridgeModule() {
 
   const propertiesCss = compactCss(propertiesPrettyCss)
   const rulesCss = compactCss(rulesRoot.toString())
+  const radiiFallbackCss = compactCss(radiiFallbackRaw)
   const hostBridgeCss = `${propertiesCss}\n${rulesCss}`
-  if (hostBridgeCss.includes("data-themer")) {
+  if (
+    hostBridgeCss.includes("data-themer") ||
+    radiiFallbackCss.includes("data-themer")
+  ) {
     throw new Error(
       "css-bridge.css must not contain data-themer* selectors (ADR 0004)"
     )
   }
 
-  const workspacePreviewCss = compactCss(buildWorkspacePreviewMirror(rulesRoot))
+  const workspacePreviewCss = compactCss(
+    buildWorkspacePreviewMirror(rulesRoot, previewVariantShadowNodes)
+  )
   const runtimeBridgeCss = `${hostBridgeCss}\n${workspacePreviewCss}`
 
-  const moduleSource = [
+  const runtimeModuleSource = [
     "// Generated by scripts/build-css.mjs from src/styles/css-bridge.css. Do not edit.",
-    "export interface BridgeRegistryCssTree {",
-    "  readonly [key: string]: string | BridgeRegistryCssTree",
-    "}",
     `export const BRIDGE_PROPERTY_NAMES = ${JSON.stringify(propertyNames)} as const;`,
-    `export const TIER_A_THEME_INLINE_CSS = ${JSON.stringify(TIER_A_THEME_INLINE_CSS)};`,
     `export const BRIDGE_PROPERTIES_CSS = ${JSON.stringify(propertiesCss)};`,
-    `export const BRIDGE_PROPERTIES_PRETTY_CSS = ${JSON.stringify(propertiesPrettyCss)};`,
     `export const BRIDGE_LAYER_ORDER_CSS = ${JSON.stringify(layerOrderCss)};`,
-    `export const BRIDGE_LAYERS_PRETTY_CSS = ${JSON.stringify(layersPrettyCss)};`,
     `export const BRIDGE_RULES_CSS = ${JSON.stringify(rulesCss)};`,
-    `export const BRIDGE_REGISTRY_CSS: BridgeRegistryCssTree = ${JSON.stringify(registryCss)};`,
+    `export const BRIDGE_RADII_FALLBACK_CSS = ${JSON.stringify(radiiFallbackCss)};`,
     `export const WORKSPACE_PREVIEW_BRIDGE_CSS = ${JSON.stringify(workspacePreviewCss)};`,
     "export const HOST_BRIDGE_CSS = `${BRIDGE_PROPERTIES_CSS}\\n${BRIDGE_RULES_CSS}`;",
     "export const RUNTIME_BRIDGE_CSS = `${HOST_BRIDGE_CSS}\\n${WORKSPACE_PREVIEW_BRIDGE_CSS}`;",
     "",
   ].join("\n")
 
-  fs.mkdirSync(path.dirname(bridgeOutFile), { recursive: true })
-  const tmp = `${bridgeOutFile}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, moduleSource)
-  fs.renameSync(tmp, bridgeOutFile)
+  const exportModuleSource = [
+    "// Generated by scripts/build-css.mjs from src/styles/css-bridge.css. Do not edit.",
+    "// Export-only pretty/registry CSS strings — kept out of the eager runtime chunk.",
+    "export interface BridgeRegistryCssTree {",
+    "  readonly [key: string]: string | BridgeRegistryCssTree",
+    "}",
+    `export const TIER_A_THEME_INLINE_CSS = ${JSON.stringify(TIER_A_THEME_INLINE_CSS)};`,
+    `export const BRIDGE_PROPERTIES_PRETTY_CSS = ${JSON.stringify(propertiesPrettyCss)};`,
+    `export const BRIDGE_LAYERS_PRETTY_CSS = ${JSON.stringify(layersPrettyCss)};`,
+    `export const BRIDGE_REGISTRY_CSS: BridgeRegistryCssTree = ${JSON.stringify(registryCss)};`,
+    "",
+  ].join("\n")
+
+  writeAtomic(bridgeRuntimeOutFile, runtimeModuleSource)
+  writeAtomic(bridgeExportOutFile, exportModuleSource)
+  if (fs.existsSync(legacyBridgeOutFile)) {
+    fs.unlinkSync(legacyBridgeOutFile)
+  }
+
   console.log(
-    `bridge css: host ${(hostBridgeCss.length / 1024).toFixed(1)} kB, runtime ${(runtimeBridgeCss.length / 1024).toFixed(1)} kB -> ${path.relative(pkg, bridgeOutFile)}`
+    `bridge css: host ${(hostBridgeCss.length / 1024).toFixed(1)} kB, radii-fallback ${(radiiFallbackCss.length / 1024).toFixed(1)} kB, preview-donut ${(workspacePreviewCss.length / 1024).toFixed(1)} kB, runtime ${(runtimeBridgeCss.length / 1024).toFixed(1)} kB -> src/generated/bridge-runtime-css.ts + bridge-export-css.ts`
   )
 }
 
@@ -450,7 +638,9 @@ async function build() {
   const compiled = await postcss([
     tailwind({ optimize: { minify: true } }),
   ]).process(input, { from: entry })
-  const css = `${scopeThemerCss(compiled.css)}\n${fs.readFileSync(appended, "utf8")}`
+  const scoped = scopeThemerCss(compiled.css)
+  const previewVariantShadowNodes = extractPreviewVariantShadows(scoped)
+  const css = `${scoped}\n${fs.readFileSync(appended, "utf8")}`
   const moduleSource = [
     "// Generated by scripts/build-css.mjs from src/styles/. Do not edit.",
     "/** The Themer UI's CSS, scoped to `[data-themer]`; injected at mount. */",
@@ -458,16 +648,12 @@ async function build() {
     "",
   ].join("\n")
 
-  fs.mkdirSync(path.dirname(outFile), { recursive: true })
-  // Atomic: typecheck and test may build concurrently.
-  const tmp = `${outFile}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, moduleSource)
-  fs.renameSync(tmp, outFile)
+  writeAtomic(outFile, moduleSource)
   console.log(
-    `themer css: ${(css.length / 1024).toFixed(1)} kB -> ${path.relative(pkg, outFile)}`
+    `themer css: ${(css.length / 1024).toFixed(1)} kB (${previewVariantShadowNodes.length} preview variant shadow nodes) -> ${path.relative(pkg, outFile)}`
   )
 
-  buildBridgeModule()
+  buildBridgeModules(previewVariantShadowNodes)
 }
 
 if (

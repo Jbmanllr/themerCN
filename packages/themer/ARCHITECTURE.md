@@ -13,6 +13,37 @@ Origin: adapted from [tweakcn](https://github.com/jnsahaj/tweakcn) @
 Most files open with a header comment that states their contract; this page
 links them together.
 
+## Section Map
+
+| Section                                                                                                           | Covers                                                                                            | Lines   |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------- |
+| [Package shape](#package-shape)                                                                                   | Five public entries, four tsdown configs, `sideEffects: false`, `check:package`                   | 47–114  |
+| [Mounting](#mounting)                                                                                             | Mount tree from `<ThemerLoader>` through `ThemerScope` portal                                     | 115–133 |
+| [Core Entry Points](#core-entry-points)                                                                           | `loader`, `themer`, `color-mode`, `themer-provider`, `themer-root`, `themer-ui`, `themer-trigger` | 134–145 |
+| [Themer layouts](#themer-layouts)                                                                                 | Registry, shared sidebar, popups, actions, Workspace/Overlay/Push/Toolbar, Host page inspector    | 146–230 |
+| [Decision: a usable collapsed rail, and instant collapse](#decision-a-usable-collapsed-rail-and-instant-collapse) | Rail icon popups and instant sidebar/Push collapse rationale                                      | 231–264 |
+| [Runtime CSS and `@scope`](#runtime-css-and-scope)                                                                | Tailwind v4 `@scope` isolation, `build-css.mjs`, `themerTheme`, runtime CSS Bridge                | 265–333 |
+| [Popup layering](#popup-layering)                                                                                 | `PortalContainerContext`, `[data-themer-portals]`, Positioner invariant                           | 334–365 |
+| [Colour mode](#colour-mode)                                                                                       | Controlled vs uncontrolled `.dark` ownership, shared `<html>` observer, View Transitions          | 366–418 |
+| [Persistence and the head script](#persistence-and-the-head-script)                                               | `skipHydration`, namespaces, versioned validation, pre-paint `<ThemerHeadScript>`                 | 419–513 |
+| [State Management](#state-management)                                                                             | Zustand stores overview (two persisted, one transient)                                            | 514–517 |
+| [EditorStore](#editorstore)                                                                                       | `themeState`, Design Axes, Layer 3 & Family Overrides, checkpoint, history, `isOnPreset`          | 518–597 |
+| [Preset registry](#preset-registry)                                                                               | 50 built-in Presets, Host overrides, `getPresetGroups`, single `resolvePreset` rule               | 598–601 |
+| [PreferencesStore](#preferencesstore)                                                                             | Persisted user preferences (`<ns>:preferences`)                                                   | 602–616 |
+| [ThemerUIStore](#themeruistore)                                                                                   | Transient open/panel/drawer/dialog/simulator/focus state and `close()`                            | 617–644 |
+| [Data Flow](#data-flow)                                                                                           | Runtime apply, export/import, and font catalog pipelines                                          | 645–646 |
+| [Applying a theme](#applying-a-theme)                                                                             | `startThemedDocument`, shadows, CSS Bridge, `derive-surface`, diffed writes, memos                | 647–707 |
+| [Export and import](#export-and-import)                                                                           | `globals.css`, `layout.tsx`, `registry-item.json`, DTCG 2025.10, Share Codes, 3-stage importer    | 708–746 |
+| [Font Catalog Flow](#font-catalog-flow)                                                                           | `useFontSearch`, `createFontCatalog`, link registry, font picker scroll ownership                 | 747–811 |
+| [Preview System](#preview-system)                                                                                 | Built-in + Host preview tabs, `LivePreview`, `InspectorOverlay`, fullscreen sync                  | 812–831 |
+| [Color System](#color-system)                                                                                     | 32 shadcn colour tokens + Host extra colours, `culori` conversion                                 | 832–839 |
+| [HSL Adjustments](#hsl-adjustments)                                                                               | Checkpoint-based hue/saturation/lightness transforms and presets                                  | 840–847 |
+| [Guardrails, Contrast & Simulators](#guardrails-contrast--simulators)                                             | WCAG 2.2, SC 1.4.11, APCA, physics checks, Harmonize, OS simulators                               | 848–866 |
+| [Keyboard Shortcuts](#keyboard-shortcuts)                                                                         | `SHORTCUTS`, `useKeyboardShortcut`, role bindings, `Esc` precedence                               | 867–892 |
+| [Console messages](#console-messages)                                                                             | `[themercn]` prefix, dev-only once warnings, unparseable CSS colour warnings                      | 893–905 |
+| [Testing](#testing)                                                                                               | Vitest, happy-dom, TSDoc/README recipe checks, app Playwright suites                              | 906–923 |
+| [File Structure](#file-structure)                                                                                 | `packages/themer/` directory layout and ADR 0003 import layers                                    | 924–954 |
+
 ## Package shape
 
 Five public entries, built by four tsdown configs

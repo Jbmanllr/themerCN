@@ -16,3 +16,5 @@ packages/themer/src/generated/
 .agents/skills/
 .claude/skills/
 skills-lock.json
+# Generated from apps/web/lib/brand/clean.ts via clean-css.test.ts snapshot.
+apps/web/app/clean.css

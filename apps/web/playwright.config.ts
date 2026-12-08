@@ -52,7 +52,8 @@ export default defineConfig({
   webServer: {
     command: `next start --port ${port}`,
     url: `http://localhost:${port}`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer:
+      !process.env.CI && process.env.PLAYWRIGHT_REUSE_SERVER === "1",
     timeout: 120_000,
   },
 })

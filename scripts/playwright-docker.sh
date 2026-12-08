@@ -17,6 +17,11 @@
 # the snapshot directory is copied back, and only when updating.
 set -euo pipefail
 
+if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+  echo "playwright-docker: Docker daemon is not running (or docker is not installed). Start Docker (e.g. open -a Docker) and retry." >&2
+  exit 1
+fi
+
 root="$(cd "$(dirname "$0")/.." && pwd)"
 # The image tag must match the @playwright/test pin, or the browser build
 # (and so the baselines) would differ from CI's.
@@ -34,9 +39,12 @@ docker run --rm --ipc=host --init \
   -v "$root:/src:ro" \
   -v "$root/apps/web/e2e:/out" \
   -v themercn-pnpm-store:/pnpm-store \
+  -v themercn-turbo-cache:/turbo-cache \
   -e CI=true \
   -e PLAYGROUND_E2E="${PLAYGROUND_E2E:-}" \
   -e npm_config_store_dir=/pnpm-store \
+  -e TURBO_CACHE_DIR=/turbo-cache \
+  -e TURBO_CACHE_MAX_SIZE=1GB \
   -e UPDATE="$update" \
   -e PACKAGE_MANAGER="$package_manager" \
   -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \

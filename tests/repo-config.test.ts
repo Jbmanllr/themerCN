@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { ESLint } from "eslint"
@@ -654,7 +654,7 @@ describe("task hashes", () => {
       },
       {
         file: "apps/web/e2e/visual.spec.ts-snapshots/themer-open-dark-visual-linux.png",
-        changes: ["web#visual"],
+        changes: ["web#visual", "//#test:repo"],
         keeps: ["web#build"],
       },
       {
@@ -761,7 +761,7 @@ describe("task hashes", () => {
       },
       {
         file: "packages/themer/README.md",
-        changes: [],
+        changes: ["//#test:repo"],
         keeps: ["themercn#build", "themercn#build:css"],
       },
       // The control: a source edit still reaches every build that bundles it.
@@ -1047,7 +1047,8 @@ describe("CI task selection", () => {
   })
 
   // A draft pull request (an integration branch while its tickets land)
-  // runs no job: the gate runs once, when the pull request is marked ready.
+  // skips checks, changes and e2e while ci-gate still runs and fails closed
+  // so a draft cannot auto-merge during draft -> ready_for_review.
   // The e2e job needs `changes`, so it skips with it.
   it.each([
     [true, false],
@@ -1057,12 +1058,25 @@ describe("CI task selection", () => {
       event_name: "pull_request",
       event: { pull_request: { draft } },
     }
-    for (const id of ["checks", "changes", "ci-gate"]) {
+    for (const id of ["checks", "changes"]) {
       expect({ id, runs: runsIf(ciYml.jobs[id]?.if, { github }) }).toEqual({
         id,
         runs,
       })
     }
+    expect(runsIf(ciYml.jobs["ci-gate"]?.if, { github })).toBe(true)
+    const gateSteps = ciYml.jobs["ci-gate"]?.steps ?? []
+    const draftBlockIndex = gateSteps.findIndex((step) =>
+      step.run?.includes("Draft PR:")
+    )
+    const allsGreenIndex = gateSteps.findIndex((step) =>
+      step.uses?.startsWith("re-actors/alls-green@")
+    )
+    expect(draftBlockIndex).toBeGreaterThan(-1)
+    expect(draftBlockIndex).toBeLessThan(allsGreenIndex)
+    const draftBlock = gateSteps[draftBlockIndex]
+    expect(runsIf(draftBlock?.if, { github })).toBe(draft)
+    expect(draftBlock?.run).toMatch(/\bexit 1\b/)
     expect(ciYml.jobs[e2eId!]?.needs).toBe("changes")
   })
 
@@ -1773,9 +1787,13 @@ describe("Playwright tiers", () => {
     ["web", () => import("../apps/web/playwright.config")],
     ["vite", () => import("../apps/vite/playwright.config")],
   ])("%s's Playwright config", (_app, importConfig) => {
-    // The config as Playwright loads it in a run with this CI value.
-    const load = async (ci: string | undefined) => {
+    // The config as Playwright loads it in a run with these env values.
+    const load = async (
+      ci: string | undefined,
+      reuse: string | undefined = undefined
+    ) => {
       vi.stubEnv("CI", ci)
+      vi.stubEnv("PLAYWRIGHT_REUSE_SERVER", reuse)
       vi.resetModules()
       try {
         return (await importConfig()).default
@@ -1794,6 +1812,24 @@ describe("Playwright tiers", () => {
     it("keeps the trace of every failed attempt and every retry", async () => {
       expect((await load("1")).use?.trace).toBe("retain-on-failure-and-retries")
     })
+
+    // Reusing an already-running server is opt-in locally so parallel runs or
+    // stale servers are never silently hit, and always off in CI.
+    it.each([
+      [undefined, undefined, false],
+      [undefined, "0", false],
+      ["1", "1", false],
+      [undefined, "1", true],
+    ])(
+      "webServer.reuseExistingServer with CI=%s and PLAYWRIGHT_REUSE_SERVER=%s is %s",
+      async (ci, reuse, expected) => {
+        const { webServer } = await load(ci, reuse)
+        const reuseExistingServer = Array.isArray(webServer)
+          ? undefined
+          : webServer?.reuseExistingServer
+        expect(reuseExistingServer).toBe(expected)
+      }
+    )
   })
 
   it("a plain run lists no visual test", () => {
@@ -1804,6 +1840,30 @@ describe("Playwright tiers", () => {
 
   it("the visual project lists its tests when named", () => {
     expect([...listedProjects("--project=visual")]).toEqual(["visual"])
+  }, 30_000)
+
+  it("committed visual baselines match the listed visual specs 1:1", () => {
+    const visualSpec = read("../apps/web/e2e/visual.spec.ts")
+    expect(visualSpec).toMatch(
+      /toHaveScreenshot\(\s*`\$\{screen\.name\}-\$\{colorScheme\}\.png`/
+    )
+    const tests = listed("web", ["--project=visual"], { PLAYGROUND_E2E: "1" })
+    expect(tests.length).toBeGreaterThan(0)
+    const titlePattern =
+      /^visual\.spec\.ts › (light|dark) mode › ([a-z0-9-]+) matches its baseline$/
+    const expected = tests.map((test) => {
+      const match = test.title.match(titlePattern)
+      expect(
+        match,
+        `unexpected visual test title: ${test.title}`
+      ).not.toBeNull()
+      const [, mode, name] = match ?? []
+      return `${name}-${mode}-visual-linux.png`
+    })
+    const actual = readdirSync(
+      join(ROOT, "apps/web/e2e/visual.spec.ts-snapshots")
+    ).sort()
+    expect(actual).toEqual(expected.sort())
   }, 30_000)
 
   it("the web visual task runs only the visual project, after the build", () => {
@@ -2413,5 +2473,76 @@ describe("local Claude Code state", () => {
     ".claude/hooks/format-edited.sh",
   ])("%s is committed", (path) => {
     expect(ignoredByGit(path)).toBe(false)
+  })
+})
+
+describe("documentation links", () => {
+  const SKIP_DIRS = new Set([
+    ".agents",
+    ".claude",
+    ".changeset",
+    ".git",
+    "node_modules",
+    "dist",
+    ".next",
+    "coverage",
+  ])
+
+  const markdownFiles = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) {
+        return SKIP_DIRS.has(entry.name) ? [] : markdownFiles(path)
+      }
+      return entry.name.endsWith(".md") ? [path] : []
+    })
+
+  const stripFencedCodeBlocks = (source: string): string => {
+    const out: string[] = []
+    let fenceChar: "`" | "~" | null = null
+    let fenceLength = 0
+    for (const line of source.split("\n")) {
+      const trimmed = line.trimStart()
+      if (fenceChar === null) {
+        const open = trimmed.match(/^(`{3,}|~{3,})/)
+        if (open?.[1]) {
+          fenceChar = open[1].startsWith("~") ? "~" : "`"
+          fenceLength = open[1].length
+          continue
+        }
+        out.push(line)
+      } else {
+        const close = trimmed.match(/^(`{3,}|~{3,})[ \t]*$/)
+        if (
+          close?.[1] &&
+          close[1][0] === fenceChar &&
+          close[1].length >= fenceLength
+        ) {
+          fenceChar = null
+          fenceLength = 0
+        }
+      }
+    }
+    return out.join("\n")
+  }
+
+  it("every relative markdown link resolves to an existing path", () => {
+    const files = markdownFiles(ROOT)
+    expect(files.length).toBeGreaterThan(0)
+    const broken: string[] = []
+    for (const file of files) {
+      const text = stripFencedCodeBlocks(readFileSync(file, "utf8"))
+      for (const match of text.matchAll(/!?\[[^\]]*\]\(([^)]+)\)/g)) {
+        const token = match[1]?.trim().split(/\s+/)[0]
+        if (!token || /^(?:https?:|mailto:|#|\/)/.test(token)) continue
+        const target = token.split(/[?#]/)[0]
+        if (!target) continue
+        const resolved = resolve(dirname(file), target)
+        if (!existsSync(resolved)) {
+          broken.push(`${relative(ROOT, file)} -> ${token}`)
+        }
+      }
+    }
+    expect(broken).toEqual([])
   })
 })

@@ -38,7 +38,8 @@ export default defineConfig({
     command: `vite build --outDir dist-e2e && vite preview --outDir dist-e2e --port ${port} --strictPort`,
     env: { VITE_THEMER: "1" },
     url: `http://localhost:${port}`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer:
+      !process.env.CI && process.env.PLAYWRIGHT_REUSE_SERVER === "1",
     timeout: 120_000,
   },
 })

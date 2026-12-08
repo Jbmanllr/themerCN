@@ -100,7 +100,7 @@ export function EditorExportTab() {
 
       <SettingsRow
         title="Show contrast warnings"
-        description="Display a badge on Contrast checker with the count of failing WCAG pairs."
+        description="Display live WCAG 2.2 contrast and physical-law warnings on the Guardrails pill."
         htmlFor="themer-settings-contrast-warnings"
       >
         <Switch

@@ -17,7 +17,10 @@
 import * as React from "react"
 import { SidebarProvider } from "@workspace/ui/components/sidebar"
 import { cn } from "@workspace/ui/lib/utils"
-import { useColorFocusRequest } from "../../hooks/use-color-focus"
+import {
+  useColorFocusRequest,
+  useFamilyFocusRequest,
+} from "../../hooks/use-color-focus"
 import { usePreferencesStore } from "../../stores/preferences-store"
 import { SIDEBAR_WIDTHS } from "../../config/constants"
 
@@ -47,9 +50,15 @@ export function ThemerSidebarProvider({
     (state) => state.setSidebarCollapsed
   )
 
-  // Imperative subscription: a focusColor jump expands a collapsed sidebar
-  // without re-rendering the entire sidebar tree when it is already expanded.
+  // Imperative subscription: a focusColor or requestFamilyFocus jump expands a
+  // collapsed sidebar without re-rendering the entire sidebar tree when already expanded.
   useColorFocusRequest(() => {
+    if (usePreferencesStore.getState().sidebarCollapsed) {
+      usePreferencesStore.getState().setSidebarCollapsed(false)
+    }
+  })
+
+  useFamilyFocusRequest(() => {
     if (usePreferencesStore.getState().sidebarCollapsed) {
       usePreferencesStore.getState().setSidebarCollapsed(false)
     }

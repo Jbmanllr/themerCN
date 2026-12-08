@@ -35,6 +35,7 @@
 // See: packages/themer/ARCHITECTURE.md (ThemerUIStore)
 
 import { create } from "zustand"
+import { FAMILY_DEFAULT_PANEL } from "../config/themer-panels"
 import type { A11ySimulatorsState, ThemerUIStore } from "../types"
 import { DEFAULT_A11Y_SIMULATORS } from "../types/guardrails"
 import { colorMatchesSearch } from "../utils/color-groups"
@@ -42,6 +43,7 @@ import { enterFullscreen, exitFullscreen } from "../utils/fullscreen"
 import { usePreferencesStore } from "./preferences-store"
 
 let pendingFocusStop: (() => void) | null = null
+let familyFocusSeq = 0
 
 /**
  * Register the frame-cancellation callback for an in-flight `focusColor` jump
@@ -69,6 +71,10 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
   return {
     isOpen: false,
     activePanel: "colors",
+    activeFamilyDrawer: null,
+    familyBrowserOpen: false,
+    familyFocusRequest: null,
+    guardrailsTab: "contrast",
     inspectorLayout: null,
     fullscreenPreview: false,
     dialog: null,
@@ -89,6 +95,11 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
       const wasFullscreen = get().fullscreenPreview
       set({
         isOpen: false,
+        activePanel: "colors",
+        activeFamilyDrawer: null,
+        familyBrowserOpen: false,
+        familyFocusRequest: null,
+        guardrailsTab: "contrast",
         inspectorLayout: null,
         fullscreenPreview: false,
         dialog: null,
@@ -112,6 +123,29 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
       else open()
     },
     setActivePanel: (panel) => set({ activePanel: panel }),
+    openFamilyDrawer: (family) =>
+      set({ activeFamilyDrawer: family, familyBrowserOpen: false }),
+    closeFamilyDrawer: () =>
+      set({ activeFamilyDrawer: null, familyBrowserOpen: false }),
+    openFamilyBrowser: () =>
+      set({ activeFamilyDrawer: null, familyBrowserOpen: true }),
+    closeFamilyBrowser: () => set({ familyBrowserOpen: false }),
+    requestFamilyFocus: (family) => {
+      const { fullscreenPreview } = get()
+      familyFocusSeq += 1
+      set({
+        activePanel: FAMILY_DEFAULT_PANEL[family],
+        activeFamilyDrawer: family,
+        familyBrowserOpen: false,
+        fullscreenPreview: false,
+        familyFocusRequest: { family, seq: familyFocusSeq },
+      })
+      if (fullscreenPreview) {
+        void exitFullscreen(setFullscreen)
+      }
+    },
+    clearFamilyFocusRequest: () => set({ familyFocusRequest: null }),
+    setGuardrailsTab: (guardrailsTab) => set({ guardrailsTab }),
     setThemerLayout: (layout) => {
       if (get().inspectorLayout !== null) {
         set({ inspectorLayout: null })
@@ -152,6 +186,8 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
           : colorSearch
       set({
         activePanel: "colors",
+        activeFamilyDrawer: null,
+        familyBrowserOpen: false,
         fullscreenPreview: false,
         focusRequest: token,
         colorSearch: nextSearch,

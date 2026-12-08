@@ -21,6 +21,7 @@ import {
 } from "../stores/themer-ui-store"
 import { usePreferencesStore } from "../stores/preferences-store"
 import { HIGHLIGHT_ANIMATION_MS } from "../config/constants"
+import type { ComponentFamilyId } from "../types"
 import { findColorGroup, getColorSectionId } from "../utils/color-groups"
 
 const colorRegistry = new Map<string, HTMLElement>()
@@ -131,6 +132,33 @@ export function useColorFocusRequest(onFocus: () => void): void {
     return useThemerUIStore.subscribe((state, prev) => {
       if (state.focusRequest && state.focusRequest !== prev.focusRequest) {
         handleFocus()
+      }
+    })
+  }, [])
+}
+
+/**
+ * Subscribe imperatively to `familyFocusRequest` without re-rendering layout
+ * containers on every Component Family jump. Fires immediately if a request
+ * is already active on mount, and on every subsequent request transition.
+ */
+export function useFamilyFocusRequest(
+  onFocus: (family: ComponentFamilyId) => void
+): void {
+  const handleFocus = useEffectEvent(onFocus)
+  useEffect(() => {
+    const initial = useThemerUIStore.getState().familyFocusRequest
+    if (initial) {
+      handleFocus(initial.family)
+      useThemerUIStore.getState().clearFamilyFocusRequest()
+    }
+    return useThemerUIStore.subscribe((state, prev) => {
+      if (
+        state.familyFocusRequest &&
+        state.familyFocusRequest !== prev.familyFocusRequest
+      ) {
+        handleFocus(state.familyFocusRequest.family)
+        useThemerUIStore.getState().clearFamilyFocusRequest()
       }
     })
   }, [])

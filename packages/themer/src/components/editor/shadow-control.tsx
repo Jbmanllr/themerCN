@@ -9,6 +9,7 @@
 
 import * as React from "react"
 import { useShallow } from "zustand/react/shallow"
+import { Badge } from "@workspace/ui/components/badge"
 import { SliderWithInput } from "./slider-with-input"
 import { ColorPicker } from "./color-picker"
 import { selectCurrentMode } from "../../selectors/editor-selectors"
@@ -66,7 +67,16 @@ export function ShadowControl() {
   const opacityRange = CONTROL_RANGES["shadow-opacity"]
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">
+          Color &amp; opacity vary per Color mode
+        </span>
+        <Badge variant="secondary">
+          {currentMode === "dark" ? "Dark" : "Light"}
+        </Badge>
+      </div>
+
       <ColorPicker
         name="shadow-color"
         label="Shadow Color"

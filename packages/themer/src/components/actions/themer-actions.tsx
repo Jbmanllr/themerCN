@@ -8,27 +8,25 @@
 // Each action component subscribes ONLY to the store slice it needs:
 // - undo / redo subscribe to selectCanUndo / selectCanRedo + shortcutsEnabled
 // - reset subscribes to useIsOnPreset()
-// - dialog actions (code, importCss, contrast, settings) subscribe to zero
-//   reactive state (contrast mounts its own isolated ContrastWarningBadge)
+// - GuardrailsStatusPill subscribes strictly to `useGuardrailsSummary()`
+//   (shared 200 ms debounced off-path hub -> 0 selector colour parses)
+// - ActiveSimulatorsChip subscribes only to transient `a11ySimulators`
+// - dialog actions (code, importCss, guardrails, settings) subscribe to zero
+//   reactive state (guardrails menu item mounts its isolated badge)
 // - Theme override subscribes only to themeOverrideEnabled
-//
-// An action with a dialog only asks the ThemerUIStore to open it: ThemerUI
-// renders the dialogs once (themer-dialogs.tsx), so a dialog behaves the same
-// whichever surface opened it, and survives that surface unmounting.
-//
-// Adding an action: define it in THEMER_ACTIONS, handle its state in
-// ThemerActionControl, and list it in MENU_ITEMS / ActionBar as needed.
 
 import * as React from "react"
 import {
   Code2,
   Ellipsis,
-  Eye,
   Redo2,
   RotateCcw,
   Settings,
+  ShieldAlert,
+  ShieldCheck,
   Undo2,
   Upload,
+  X,
   type LucideIcon,
 } from "lucide-react"
 import { Badge } from "@workspace/ui/components/badge"
@@ -68,8 +66,8 @@ interface ThemerActionMeta {
   /** Shortcut string ("ctrl+z") shown in the tooltip when shortcuts are on. */
   readonly shortcut?: string
   readonly testId?: string
-  /** Mounts the isolated WCAG contrast warning count badge on this action. */
-  readonly contrastBadge?: boolean
+  /** Mounts the isolated Guardrails blocking issue count badge on this action. */
+  readonly guardrailsBadge?: boolean
 }
 
 const THEMER_ACTIONS: Record<ThemerActionId, ThemerActionMeta> = {
@@ -82,10 +80,10 @@ const THEMER_ACTIONS: Record<ThemerActionId, ThemerActionMeta> = {
     icon: Upload,
     testId: "themer-import-trigger",
   },
-  contrast: {
-    label: "Contrast checker",
-    icon: Eye,
-    contrastBadge: true,
+  guardrails: {
+    label: "Guardrails",
+    icon: ShieldCheck,
+    guardrailsBadge: true,
   },
   settings: {
     label: "Settings",
@@ -108,10 +106,10 @@ interface ResolvedActionProps {
 }
 
 /**
- * Self-contained WCAG contrast warning count badge mounted only on the
- * Contrast checker button or menu item, so no other action runs contrast timers.
+ * Self-contained Guardrails blocking issue count badge mounted only on the
+ * Guardrails icon button or menu item, so no other action runs Guardrails timers.
  */
-function ContrastWarningBadge({ placement }: { placement: ActionVariant }) {
+function GuardrailsWarningBadge({ placement }: { placement: ActionVariant }) {
   const { blockingCount: count } = useGuardrailsSummary()
   if (count <= 0) return null
 
@@ -139,6 +137,165 @@ function ContrastWarningBadge({ placement }: { placement: ActionVariant }) {
   )
 }
 
+/**
+ * Persistent live Guardrails status pill (`AA · W 1.5` / `N issues · W X.X`)
+ * backed strictly by `useGuardrailsSummary()`. Respects `showContrastWarnings`.
+ *
+ * Accessible name always starts with `"Guardrails"` and includes the visible
+ * status text so WCAG 2.5.3 `label-content-name-mismatch` never fires.
+ */
+export function GuardrailsStatusPill({
+  variant = "full",
+  tooltipSide,
+}: {
+  variant?: "full" | "compact" | "icon"
+  tooltipSide?: "top" | "right" | "bottom" | "left"
+}) {
+  const showWarnings = usePreferencesStore(
+    (state) => state.showContrastWarnings
+  )
+  const summary = useGuardrailsSummary()
+  const contrastLevel = useEditorStore(
+    (state) => state.themeState.axes.contrastLevel
+  )
+  const openGuardrails = () =>
+    useThemerUIStore.getState().openDialog("guardrails")
+
+  if (variant === "icon") {
+    const Icon = summary.blockingCount > 0 ? ShieldAlert : ShieldCheck
+    return (
+      <span className="relative inline-flex">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant={summary.blockingCount > 0 ? "destructive" : "ghost"}
+                size="icon"
+                aria-label="Guardrails"
+                data-testid="themer-guardrails-pill"
+                onClick={openGuardrails}
+              >
+                <Icon />
+              </Button>
+            }
+          />
+          <TooltipContent side={tooltipSide}>
+            {showWarnings
+              ? summary.blockingCount > 0
+                ? `Guardrails: ${summary.blockingCount} issues · W ${summary.visualWeight.toFixed(1)}`
+                : `Guardrails: W ${summary.visualWeight.toFixed(1)}`
+              : "Guardrails"}
+          </TooltipContent>
+        </Tooltip>
+        <GuardrailsWarningBadge placement="button" />
+      </span>
+    )
+  }
+
+  if (!showWarnings) {
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        data-testid="themer-guardrails-pill"
+        data-status="off"
+        onClick={openGuardrails}
+      >
+        <ShieldCheck data-icon="inline-start" aria-hidden />
+        <span>Guardrails</span>
+      </Button>
+    )
+  }
+
+  const wLabel = `W ${summary.visualWeight.toFixed(1)}`
+  const hasBlocking = summary.blockingCount > 0
+  const isWarn = !hasBlocking && summary.status === "warn"
+  const buttonVariant = hasBlocking
+    ? "destructive"
+    : isWarn
+      ? "outline"
+      : "secondary"
+  const Icon = hasBlocking || isWarn ? ShieldAlert : ShieldCheck
+  const tierLabel = contrastLevel === "high" ? "AAA" : "AA"
+
+  return (
+    <Button
+      variant={buttonVariant}
+      size="sm"
+      data-testid="themer-guardrails-pill"
+      data-status={summary.status}
+      onClick={openGuardrails}
+    >
+      <Icon data-icon="inline-start" aria-hidden />
+      <span className="sr-only">Guardrails: </span>
+      {hasBlocking ? (
+        <span className="inline-flex items-center gap-1 tabular-nums">
+          <span data-testid="themer-contrast-warning-badge">
+            {summary.blockingCount}
+          </span>
+          {variant === "full" ? (
+            <span>
+              {summary.blockingCount === 1 ? "issue" : "issues"} · {wLabel}
+            </span>
+          ) : (
+            <span>· {wLabel}</span>
+          )}
+        </span>
+      ) : variant === "full" ? (
+        <span className="tabular-nums">
+          {summary.visualWeight > 4.5
+            ? `${wLabel} high`
+            : `${tierLabel} · ${wLabel}`}
+        </span>
+      ) : (
+        <span className="tabular-nums">{wLabel}</span>
+      )}
+    </Button>
+  )
+}
+
+/**
+ * Dismissible chip rendered beside the Guardrails pill whenever >= 1
+ * non-destructive OS A11y simulator is active (`Sim: N ×`). Clicking resets
+ * all active simulators immediately.
+ */
+export function ActiveSimulatorsChip() {
+  const simulators = useThemerUIStore((state) => state.a11ySimulators)
+  const resetA11ySimulators = useThemerUIStore(
+    (state) => state.resetA11ySimulators
+  )
+
+  let count = 0
+  if (simulators.reducedMotion) count += 1
+  if (simulators.reducedTransparency) count += 1
+  if (simulators.moreContrast) count += 1
+  if (simulators.forcedColors) count += 1
+  if (count === 0) return null
+
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="default"
+            size="xs"
+            data-testid="themer-sim-active-chip"
+            onClick={resetA11ySimulators}
+          />
+        }
+      >
+        <span className="tabular-nums">Sim: {count}</span>
+        <span className="sr-only"> active, reset OS simulators</span>
+        <X data-icon="inline-end" aria-hidden />
+      </TooltipTrigger>
+      <TooltipContent>
+        {count} OS {count === 1 ? "simulator" : "simulators"} active — click to
+        reset all
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 function ActionRenderer({
   meta,
   onSelect,
@@ -157,12 +314,14 @@ function ActionRenderer({
       >
         <Icon />
         {meta.label}
-        {meta.contrastBadge ? <ContrastWarningBadge placement="menu" /> : null}
+        {meta.guardrailsBadge ? (
+          <GuardrailsWarningBadge placement="menu" />
+        ) : null}
       </DropdownMenuItem>
     )
   }
 
-  if (meta.contrastBadge) {
+  if (meta.guardrailsBadge) {
     return (
       <span className="relative inline-flex">
         <ActionButton
@@ -174,7 +333,7 @@ function ActionRenderer({
         >
           <Icon />
         </ActionButton>
-        <ContrastWarningBadge placement="button" />
+        <GuardrailsWarningBadge placement="button" />
       </span>
     )
   }
@@ -282,7 +441,7 @@ function ThemerActionControl({
       return <ResetAction variant={variant} />
     case "code":
     case "importCss":
-    case "contrast":
+    case "guardrails":
     case "settings":
       return <DialogAction id={id} variant={variant} />
   }
@@ -354,7 +513,7 @@ function ThemeOverrideMenuItem() {
 const MENU_ITEMS: readonly ThemerActionId[] = [
   "code",
   "importCss",
-  "contrast",
+  "guardrails",
   "reset",
   "settings",
 ]

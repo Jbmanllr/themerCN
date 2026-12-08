@@ -1,8 +1,8 @@
 "use client"
 
-// A panel (Colors, Typography, Other) in a popup: how the Toolbar's panel
-// groups and the collapsed sidebar rail show a panel without the expanded
-// sidebar.
+// A panel (Colors, Framing, Finish & Depth, Type & Motion) in a popup: how the
+// Toolbar's panel groups and the collapsed sidebar rail show a panel without
+// the expanded sidebar.
 //
 // Contract:
 // - One panel popup at a time; opening one makes its panel the active panel
@@ -10,27 +10,42 @@
 // - Standard Base UI Popover dismissal: clicking outside, Escape, its trigger
 //   or another panel's trigger closes it, while interacting with nested
 //   portalled popups (colour palette, font picker, selects) keeps it open.
+// - Contextual Drawer Family Overrides swap `PopoverContent` in-place
+//   (`← Back`) — ZERO nested popovers, strictly preserving
+//   `PortalContainerContext` and ESLint placement-only positioner rules.
 // - Its body scrolls inside the room Base UI leaves it (--available-height).
 
 import * as React from "react"
 import { Popover, PopoverContent } from "@workspace/ui/components/popover"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
+import {
+  FamilyBrowserView,
+  FamilyOverrideView,
+} from "../panels/family-override-drawer"
 import { PANEL_BY_ID, type Panel } from "./panels-config"
 
 /** Which panel popup is open, and the props that open and close each one. */
 export function usePanelPopovers() {
   const setActivePanel = useThemerUIStore((state) => state.setActivePanel)
+  const closeFamilyDrawer = useThemerUIStore((state) => state.closeFamilyDrawer)
   const [openPanel, setOpenPanel] = React.useState<Panel | null>(null)
 
   const popoverProps = (panel: Panel) => ({
     open: openPanel === panel,
     onOpenChange: (open: boolean) => {
       if (open) {
+        if (openPanel !== panel) closeFamilyDrawer()
         setActivePanel(panel)
         setOpenPanel(panel)
       } else {
-        setOpenPanel((current) => (current === panel ? null : current))
+        setOpenPanel((current) => {
+          if (current === panel) {
+            closeFamilyDrawer()
+            return null
+          }
+          return current
+        })
       }
     },
   })
@@ -56,6 +71,16 @@ export function PanelPopover({
   ...props
 }: PanelPopoverProps) {
   const PanelComponent = PANEL_BY_ID[panel].Component
+  const activeFamily = useThemerUIStore((state) => state.activeFamilyDrawer)
+  const browserOpen = useThemerUIStore((state) => state.familyBrowserOpen)
+  const closeFamilyDrawer = useThemerUIStore((state) => state.closeFamilyDrawer)
+  const openFamilyBrowser = useThemerUIStore((state) => state.openFamilyBrowser)
+  const closeFamilyBrowser = useThemerUIStore(
+    (state) => state.closeFamilyBrowser
+  )
+
+  const showingFamilySubView = activeFamily !== null || browserOpen
+
   return (
     <Popover {...props}>
       {trigger}
@@ -70,9 +95,22 @@ export function PanelPopover({
           data-lenis-prevent
           className="*:data-[slot=scroll-area-viewport]:max-h-[calc(var(--available-height)-0.75rem)]"
         >
-          <div className="p-4">
-            <PanelComponent />
-          </div>
+          {showingFamilySubView ? (
+            activeFamily ? (
+              <FamilyOverrideView
+                family={activeFamily}
+                backLabel="Back"
+                onBack={closeFamilyDrawer}
+                onBrowseAll={openFamilyBrowser}
+              />
+            ) : (
+              <FamilyBrowserView backLabel="Back" onBack={closeFamilyBrowser} />
+            )
+          ) : (
+            <div className="p-4">
+              <PanelComponent />
+            </div>
+          )}
         </ScrollArea>
       </PopoverContent>
     </Popover>

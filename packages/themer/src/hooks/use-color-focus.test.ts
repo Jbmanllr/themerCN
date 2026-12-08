@@ -21,6 +21,7 @@ import {
   focusColor,
   useColorFocus,
   useColorFocusRequest,
+  useFamilyFocusRequest,
 } from "./use-color-focus"
 
 ;(
@@ -61,7 +62,7 @@ describe("focusColor", () => {
     frames = createFrameQueue()
     useThemerUIStore.setState({
       ...useThemerUIStore.getInitialState(),
-      activePanel: "other",
+      activePanel: "framing",
       isOpen: true,
     })
     usePreferencesStore.setState({ sidebarCollapsed: true, sectionStates: {} })
@@ -314,5 +315,54 @@ describe("colour search lifetime", () => {
     useThemerUIStore.getState().setThemerLayout("overlay")
     expect(usePreferencesStore.getState().layout).toBe("overlay")
     expect(useThemerUIStore.getState().inspectorLayout).toBeNull()
+  })
+
+  it("manages Contextual Drawer, guardrailsTab, requestFamilyFocus, and resets transient fields on close()", async () => {
+    const onFamilyRequest = vi.fn()
+    function FamilyRequestProbe() {
+      useFamilyFocusRequest(onFamilyRequest)
+      return null
+    }
+    const container = document.createElement("div")
+    document.body.append(container)
+    const root = createRoot(container)
+    cleanups.push(async () => {
+      await act(async () => root.unmount())
+      container.remove()
+    })
+    await act(async () => root.render(createElement(FamilyRequestProbe)))
+
+    useThemerUIStore.setState({ isOpen: true, fullscreenPreview: true })
+    await act(async () => {
+      useThemerUIStore.getState().requestFamilyFocus("cards")
+    })
+
+    expect(useThemerUIStore.getState().activeFamilyDrawer).toBe("cards")
+    expect(useThemerUIStore.getState().activePanel).toBe("framing")
+    expect(useThemerUIStore.getState().fullscreenPreview).toBe(false)
+    expect(onFamilyRequest).toHaveBeenCalledTimes(1)
+    expect(onFamilyRequest).toHaveBeenCalledWith("cards")
+
+    // requestColorFocus clears any open Family Override drawer and jumps back to Colors.
+    cleanups.push(focusColor("primary"))
+    expect(useThemerUIStore.getState().activeFamilyDrawer).toBeNull()
+    expect(useThemerUIStore.getState().activePanel).toBe("colors")
+
+    // openFamilyDrawer, setGuardrailsTab, toggleA11ySimulator all reset cleanly on close().
+    useThemerUIStore.getState().setActivePanel("finish")
+    useThemerUIStore.getState().openFamilyDrawer("overlays")
+    useThemerUIStore.getState().setGuardrailsTab("physics")
+    useThemerUIStore.getState().toggleA11ySimulator("forcedColors")
+    useThemerUIStore.getState().openDialog("guardrails")
+    useThemerUIStore.getState().close()
+
+    const afterClose = useThemerUIStore.getState()
+    expect(afterClose.isOpen).toBe(false)
+    expect(afterClose.activePanel).toBe("colors")
+    expect(afterClose.activeFamilyDrawer).toBeNull()
+    expect(afterClose.familyBrowserOpen).toBe(false)
+    expect(afterClose.guardrailsTab).toBe("contrast")
+    expect(afterClose.dialog).toBeNull()
+    expect(afterClose.a11ySimulators.forcedColors).toBe(false)
   })
 })

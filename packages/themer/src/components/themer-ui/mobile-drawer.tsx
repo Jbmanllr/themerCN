@@ -32,11 +32,17 @@ import { usePreferencesStore } from "../../stores/preferences-store"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
 import { PresetSelect } from "../actions/preset-select"
 import {
+  ActiveSimulatorsChip,
+  GuardrailsStatusPill,
   ThemerActionButton,
   ThemerActionsMenu,
   ThemerMenuActions,
 } from "../actions/themer-actions"
 import { PanelTabs } from "../sidebar/panel-tabs"
+import {
+  ContextualFamilyDrawer,
+  FamilyOverrideFooter,
+} from "../panels/family-override-drawer"
 import { ModeToggle } from "../ui/mode-toggle"
 
 type DrawerSnapPoint = NonNullable<
@@ -68,6 +74,9 @@ export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
     (state) => state.mobileDrawerModal
   )
   const hasOpenDialog = useThemerUIStore((state) => state.dialog !== null)
+  const isFamilyDrawerOpen = useThemerUIStore(
+    (state) => state.activeFamilyDrawer !== null || state.familyBrowserOpen
+  )
 
   return (
     <Drawer
@@ -103,11 +112,20 @@ export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
         <div className="shrink-0 border-b px-4 py-2" data-base-ui-swipe-ignore>
           <PresetSelect />
         </div>
-        <PanelTabs
-          className="min-h-0 flex-1"
-          listClassName="shrink-0 px-4 pt-3 pb-2"
-          contentClassName="overflow-y-auto overscroll-contain px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
-        />
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div
+            inert={isFamilyDrawerOpen}
+            className="flex min-h-0 flex-1 flex-col overflow-hidden"
+          >
+            <PanelTabs
+              className="min-h-0 flex-1"
+              listClassName="shrink-0 px-4 pt-3 pb-2"
+              contentClassName="overflow-y-auto overscroll-contain px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
+            />
+            <FamilyOverrideFooter />
+          </div>
+          <ContextualFamilyDrawer />
+        </div>
       </DrawerContent>
     </Drawer>
   )
@@ -117,7 +135,13 @@ export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
 function MobileDrawerHeader() {
   return (
     <DrawerHeader className="flex-row items-center justify-between gap-2 border-b px-4 py-2.5 select-none group-data-[swipe-axis=y]/drawer-popup:text-left md:gap-2">
-      <DrawerTitle>Themer</DrawerTitle>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <DrawerTitle>Themer</DrawerTitle>
+        <div className="flex items-center gap-1" data-base-ui-swipe-ignore>
+          <GuardrailsStatusPill variant="compact" />
+          <ActiveSimulatorsChip />
+        </div>
+      </div>
       <div className="flex items-center gap-0.5" data-base-ui-swipe-ignore>
         <ThemerActionButton id="undo" />
         <ThemerActionButton id="redo" />

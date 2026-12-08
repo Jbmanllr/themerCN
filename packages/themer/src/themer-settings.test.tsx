@@ -754,8 +754,8 @@ describe("Mobile drawer modal mode and reopen-on-reload (#193)", () => {
   })
 })
 
-describe("Contrast warning badge, theme transitions, and undo tuning (#194)", () => {
-  it("shows a debounced failing contrast count badge on Contrast checker and hides it when showContrastWarnings is off", async () => {
+describe("Guardrails status pill, OS simulator chip, theme transitions, and undo tuning (#194 / #234)", () => {
+  it("shows debounced Guardrails status pill with failing count badge, dismissible Sim chip, and hides live badge when showContrastWarnings is off", async () => {
     vi.useFakeTimers()
     try {
       await mount({ layout: "overlay", defaultPreset: "clean" })
@@ -765,7 +765,23 @@ describe("Contrast warning badge, theme transitions, and undo tuning (#194)", ()
       await act(async () => {
         vi.advanceTimersByTime(300)
       })
+      const pill = query('[data-testid="themer-guardrails-pill"]')
+      expect(pill).not.toBeNull()
+      expect(pill?.textContent).toContain("W ")
       expect(query('[data-testid="themer-contrast-warning-badge"]')).toBeNull()
+
+      // Toggling an OS A11y simulator renders the dismissible Sim: 1 chip; clicking resets it.
+      await act(async () => {
+        useThemerUIStore.getState().toggleA11ySimulator("forcedColors")
+      })
+      const simChip = query('[data-testid="themer-sim-active-chip"]')
+      expect(simChip).not.toBeNull()
+      expect(simChip?.textContent).toContain("Sim: 1")
+      await click(simChip)
+      expect(query('[data-testid="themer-sim-active-chip"]')).toBeNull()
+      expect(useThemerUIStore.getState().a11ySimulators.forcedColors).toBe(
+        false
+      )
 
       // Create a failing contrast pair (white text on white background for primary).
       await act(async () => {
@@ -782,11 +798,10 @@ describe("Contrast warning badge, theme transitions, and undo tuning (#194)", ()
       const badge = query('[data-testid="themer-contrast-warning-badge"]')
       expect(badge).not.toBeNull()
       expect(Number(badge?.textContent?.trim())).toBeGreaterThanOrEqual(1)
-      // Badge sits outside the icon-only button so WCAG 2.5.3 label-content-name-mismatch never triggers.
-      const contrastButton = query('button[aria-label="Contrast checker"]')
-      expect(contrastButton?.contains(badge)).toBe(false)
+      // Guardrails pill uses sr-only prefix + visible text (no mismatching aria-label) for WCAG 2.5.3.
+      expect(pill?.getAttribute("aria-label")).toBeNull()
 
-      // Turn showContrastWarnings off via Settings -> badge hides immediately.
+      // Turn showContrastWarnings off via Settings -> live badge hides immediately.
       await click(query('[data-testid="themer-settings-trigger"]'))
       await click(findTab("Editor & Export"))
       await click(
@@ -821,7 +836,9 @@ describe("Contrast warning badge, theme transitions, and undo tuning (#194)", ()
           '[role="region"][aria-label="Themer toolbar"] button[aria-label="More actions"]'
         )
       )
-      const menuBadge = query('[data-testid="themer-contrast-warning-badge"]')
+      const menuBadge = query(
+        '[role="menu"] [data-testid="themer-contrast-warning-badge"]'
+      )
       expect(menuBadge).not.toBeNull()
       expect(Number(menuBadge?.textContent?.trim())).toBeGreaterThanOrEqual(1)
     } finally {

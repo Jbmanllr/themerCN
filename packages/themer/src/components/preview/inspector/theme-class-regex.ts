@@ -14,6 +14,10 @@
 // the default regex is rebuilt when their registration changes.
 
 import { THEME_COLOR_KEYS } from "../../../types/theme"
+import {
+  DATA_SLOT_TO_FAMILY,
+  type ComponentFamilyId,
+} from "../../../types/families"
 import { getExtraColorKeys } from "../../../config/extra-colors"
 
 /**
@@ -87,6 +91,7 @@ export interface ElementLike {
   readonly nodeType: number
   readonly parentElement: ElementLike | null
   readonly className: unknown
+  getAttribute?(name: string): string | null
   getBoundingClientRect(): DOMRect
 }
 
@@ -125,20 +130,82 @@ export function matchThemeClasses(
   return [...seen]
 }
 
+/** Result of a single-walk element inspection: colour token matches and Component Family. */
+export interface FoundThemeElement {
+  readonly element: ElementLike
+  readonly matches: string[]
+  readonly family: ComponentFamilyId | null
+  readonly slot: string | null
+}
+
 /**
- * Walk up from `target` to the first element with token classes, stopping
- * before `boundary` (the inspected root; `null` walks to the document root).
+ * Walk up from `target` in one `parentElement` pass to resolve both the
+ * nearest element with editor colour token classes and the nearest vendored
+ * `data-slot` Component Family (via the static `DATA_SLOT_TO_FAMILY` map,
+ * never calling `closest("[data-slot]")`), stopping before `boundary`.
  */
 export function findThemeClasses(
   target: unknown,
   boundary: unknown
-): { element: ElementLike; matches: string[] } | null {
+): FoundThemeElement | null {
   const regex = getThemeClassRegex()
   let current: ElementLike | null = isElementLike(target) ? target : null
+  let matchedElement: ElementLike | null = null
+  let matchedClasses: string[] = []
+  let familyElement: ElementLike | null = null
+  let family: ComponentFamilyId | null = null
+  let slot: string | null = null
+
   while (current && current !== boundary) {
-    const matches = matchThemeClasses(getClassString(current), regex)
-    if (matches.length > 0) return { element: current, matches }
+    if (family === null) {
+      const candidateSlot = current.getAttribute?.("data-slot")
+      if (candidateSlot) {
+        const candidateFamily = DATA_SLOT_TO_FAMILY.get(candidateSlot)
+        if (candidateFamily) {
+          family = candidateFamily
+          slot = candidateSlot
+          familyElement = current
+        }
+      }
+    }
+
+    if (matchedElement === null) {
+      const matches = matchThemeClasses(getClassString(current), regex)
+      if (matches.length > 0) {
+        matchedElement = current
+        matchedClasses = matches
+      }
+    }
+
+    if (matchedElement !== null && family !== null) {
+      return {
+        element: matchedElement,
+        matches: matchedClasses,
+        family,
+        slot,
+      }
+    }
+
     current = current.parentElement
   }
+
+  if (matchedElement !== null) {
+    return {
+      element: matchedElement,
+      matches: matchedClasses,
+      family,
+      slot,
+    }
+  }
+
+  if (familyElement !== null && family !== null) {
+    return {
+      element: familyElement,
+      matches: [],
+      family,
+      slot,
+    }
+  }
+
   return null
 }

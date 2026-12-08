@@ -42,6 +42,7 @@ import { useThemerContext } from "../../hooks/use-themer-context"
 import { usePreferencesStore } from "../../stores/preferences-store"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
 import type { ThemerConfig } from "../../types"
+import { getA11ySimulatorAttributeProps } from "../../utils/a11y-simulators"
 import { usePreviewPortalContainer } from "../themer-scope"
 import { ActionButton } from "../ui/action-button"
 import { ModeToggle } from "../ui/mode-toggle"
@@ -70,6 +71,8 @@ export function PreviewTabs() {
   const setPreviewTab = usePreferencesStore((state) => state.setPreviewTab)
   const isFullscreen = useThemerUIStore((state) => state.fullscreenPreview)
   const toggleFullscreen = useThemerUIStore((state) => state.toggleFullscreen)
+  const a11ySimulators = useThemerUIStore((state) => state.a11ySimulators)
+  const previewSimProps = getA11ySimulatorAttributeProps(a11ySimulators)
 
   const hostRef = React.useRef<HTMLDivElement>(null)
   const containerRef = React.useRef<HTMLElement>(null)
@@ -156,6 +159,7 @@ export function PreviewTabs() {
             <div
               ref={hostRef}
               data-themer-preview-canvas=""
+              {...previewSimProps}
               className={cn(
                 "relative isolate size-full min-h-0 overflow-hidden",
                 !activeTab?.bare && "rounded-lg"

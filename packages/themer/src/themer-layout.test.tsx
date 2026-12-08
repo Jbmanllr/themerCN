@@ -111,6 +111,14 @@ const sidebar = () => query('[data-testid="themer-ui"] [data-slot="sidebar"]')
 const TOOLBAR = '[role="region"][aria-label="Themer toolbar"]'
 const toolbar = () => query(`[data-testid="themer-ui"] ${TOOLBAR}`)
 
+const menuItemLabel = (item: Element) => {
+  const badgeText =
+    item.querySelector('[data-testid="themer-contrast-warning-badge"]')
+      ?.textContent ?? ""
+  const text = item.textContent ?? ""
+  return (badgeText ? text.replace(badgeText, "") : text).trim()
+}
+
 const layoutSwitcher = () => query<HTMLElement>('[aria-label^="Themer layout"]')
 
 async function switchLayout(label: string) {
@@ -239,7 +247,7 @@ describe("Themer layout", () => {
 
       await click(inBar("More actions"))
       const items = [...document.querySelectorAll('[role^="menuitem"]')]
-      expect(items.map((item) => item.textContent?.trim())).toEqual([
+      expect(items.map(menuItemLabel)).toEqual([
         "Code",
         "Import CSS",
         "Contrast checker",
@@ -281,7 +289,7 @@ describe("Themer layout", () => {
         await open()
 
         await click(moreActions())
-        expect(menuItems().map((item) => item.textContent?.trim())).toEqual([
+        expect(menuItems().map(menuItemLabel)).toEqual([
           "Undo",
           "Redo",
           "Switch to dark mode",
@@ -323,7 +331,7 @@ describe("Themer layout", () => {
     const dialog = () => query('[data-slot="dialog-content"]')
     const menuItem = (label: string) =>
       [...document.querySelectorAll('[role="menuitem"]')].find(
-        (item) => item.textContent?.trim() === label
+        (item) => menuItemLabel(item) === label
       )
 
     /**
@@ -725,7 +733,7 @@ describe("Themer layout", () => {
         query('[data-slot="drawer-header"] [aria-label="More actions"]')
       )
       const items = [...document.querySelectorAll('[role^="menuitem"]')].map(
-        (item) => item.textContent?.trim()
+        menuItemLabel
       )
       expect(items).toEqual([
         "Code",

@@ -35,7 +35,8 @@
 // See: packages/themer/ARCHITECTURE.md (ThemerUIStore)
 
 import { create } from "zustand"
-import type { ThemerUIStore } from "../types"
+import type { A11ySimulatorsState, ThemerUIStore } from "../types"
+import { DEFAULT_A11Y_SIMULATORS } from "../types/guardrails"
 import { colorMatchesSearch } from "../utils/color-groups"
 import { enterFullscreen, exitFullscreen } from "../utils/fullscreen"
 import { usePreferencesStore } from "./preferences-store"
@@ -74,6 +75,7 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
     highlightTarget: null,
     colorSearch: "",
     focusRequest: null,
+    a11ySimulators: DEFAULT_A11Y_SIMULATORS,
 
     open: () => {
       set({ isOpen: true })
@@ -93,6 +95,7 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
         colorSearch: "",
         highlightTarget: null,
         focusRequest: null,
+        a11ySimulators: DEFAULT_A11Y_SIMULATORS,
       })
       if (wasFullscreen) {
         void exitFullscreen(setFullscreen)
@@ -159,5 +162,35 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
     },
     completeColorFocus: (token) =>
       set({ highlightTarget: token, focusRequest: null }),
+    setA11ySimulator: (key, enabled) =>
+      set((state) => {
+        if (state.a11ySimulators[key] === enabled) return state
+        const next: A11ySimulatorsState = {
+          ...state.a11ySimulators,
+          [key]: enabled,
+        }
+        return { a11ySimulators: next }
+      }),
+    toggleA11ySimulator: (key) =>
+      set((state) => {
+        const next: A11ySimulatorsState = {
+          ...state.a11ySimulators,
+          [key]: !state.a11ySimulators[key],
+        }
+        return { a11ySimulators: next }
+      }),
+    resetA11ySimulators: () =>
+      set((state) => {
+        const current = state.a11ySimulators
+        if (
+          !current.reducedMotion &&
+          !current.reducedTransparency &&
+          !current.moreContrast &&
+          !current.forcedColors
+        ) {
+          return state
+        }
+        return { a11ySimulators: DEFAULT_A11Y_SIMULATORS }
+      }),
   }
 })

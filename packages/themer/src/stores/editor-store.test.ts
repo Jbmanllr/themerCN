@@ -983,4 +983,29 @@ describe("3-layer Design Axes, Layer 3 overrides, Family Overrides & Harmonize (
     expect(store.getState().themeState.axes.finish).toBe("glazed")
     expect(store.getState().themeState.familyOverrides).toEqual({})
   })
+
+  it("applyHarmonizePatch is a no-op on empty patches and resets non-neutral hslAdjustments when patching styles", () => {
+    store.getState().setHslAdjustments({
+      hueShift: 20,
+      saturationScale: 1.1,
+      lightnessScale: 0.95,
+    })
+    const beforeHistory = store.getState().history.length
+    const beforeState = store.getState().themeState
+
+    store.getState().applyHarmonizePatch({})
+    expect(store.getState().history).toHaveLength(beforeHistory)
+    expect(store.getState().themeState).toBe(beforeState)
+
+    store.getState().applyHarmonizePatch({
+      styles: { light: { primary: "oklch(0.35 0.12 240)" } },
+    })
+    expect(store.getState().history).toHaveLength(beforeHistory + 1)
+    expect(store.getState().themeState.hslAdjustments).toEqual({
+      hueShift: 0,
+      saturationScale: 1,
+      lightnessScale: 1,
+    })
+    expect(store.getState().themeCheckpoint).toBe(store.getState().themeState)
+  })
 })

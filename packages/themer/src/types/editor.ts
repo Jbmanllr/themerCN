@@ -17,6 +17,7 @@ import type {
   FamilyOverrideValue,
   ThemeFamilyOverrides,
 } from "./families"
+import type { A11ySimulatorKey, A11ySimulatorsState } from "./guardrails"
 import type {
   ColorFormat,
   CommonStyleKey,
@@ -567,6 +568,11 @@ interface ThemerUIState {
    * Colors popup.
    */
   focusRequest: string | null
+  /**
+   * Transient OS accessibility simulator toggles. Never persisted, never
+   * mutates `EditorStore`, and auto-resets on `close()` and unmount.
+   */
+  a11ySimulators: A11ySimulatorsState
 }
 
 interface ThemerUIActions {
@@ -597,6 +603,12 @@ interface ThemerUIActions {
   requestColorFocus: (token: string) => void
   /** Highlight a colour token and withdraw its `focusRequest` atomically. */
   completeColorFocus: (token: string) => void
+  /** Set one transient OS accessibility simulator on or off. */
+  setA11ySimulator: (key: A11ySimulatorKey, enabled: boolean) => void
+  /** Toggle one transient OS accessibility simulator. */
+  toggleA11ySimulator: (key: A11ySimulatorKey) => void
+  /** Reset all four transient OS accessibility simulators to off. */
+  resetA11ySimulators: () => void
 }
 
 export type ThemerUIStore = ThemerUIState & ThemerUIActions

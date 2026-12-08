@@ -2,6 +2,7 @@
 // names, and the ranges and presets of the style controls. Internal: no
 // package entry exports them.
 
+import type { A11ySimulatorKey } from "../types/guardrails"
 import type { ThemeShadowKey, ThemeSpacingKey } from "../types/theme"
 
 type NumericStyleControlKey =
@@ -112,13 +113,59 @@ export const THEMER_BRIDGE_ATTRIBUTE = "data-themer-bridge"
 export const THEMER_SIM_ATTRIBUTE = "data-themer-sim"
 
 /**
- * WCAG contrast ratio thresholds that utils/contrast-checker.ts grades a
- * foreground and background pair against.
+ * WCAG 2.2 contrast ratio thresholds (SC 1.4.3, SC 1.4.6, SC 1.4.11) that
+ * utils/contrast-checker.ts grades text and non-text UI pairs against.
  */
 export const WCAG_CONTRAST = {
   AA_LARGE: 3,
+  SC_1411_NON_TEXT: 3,
   AA_NORMAL: 4.5,
   AAA_NORMAL: 7,
+} as const
+
+/**
+ * Advisory beta APCA `0.0.98G-4g` `|Lc|` readability band thresholds
+ * (ADR 0005). Never normative and never counted toward blocking failures.
+ */
+export const APCA_THRESHOLDS = {
+  PREFERRED_BODY: 90,
+  BODY: 75,
+  CONTENT: 60,
+  LARGE: 45,
+  SPOT: 30,
+  INVISIBLE: 15,
+} as const
+
+/**
+ * Visual Weight Budget (`W`, symbol `W` per GLOSSARY.md) calibration zones:
+ * sweet spot `1.0–4.0`, tolerated margin up to `4.5`, non-blocking overload
+ * nudge above `4.5`.
+ */
+export const VISUAL_WEIGHT_BUDGET = {
+  MIN_TONAL_ONLY: 0.5,
+  SWEET_SPOT_MIN: 1.0,
+  SWEET_SPOT_MAX: 4.0,
+  OVERLOAD_NUDGE: 4.5,
+  SUNKEN_LOCAL_DELTA: 1.0,
+} as const
+
+/**
+ * Debounce delay for off-path live Guardrails evaluations on store edits
+ * (ADR 0002: keeps `Store action: selector colour parses = 0`).
+ */
+export const GUARDRAILS_DEBOUNCE_MS = 200
+
+/**
+ * Transient DOM attributes (`data-themer-sim-*`, ADR 0004) toggled on the
+ * simulated Preview / Host / Live frame surface by the OS A11y simulators.
+ */
+export const A11Y_SIMULATOR_ATTRIBUTES: Readonly<
+  Record<A11ySimulatorKey, string>
+> = {
+  reducedMotion: "data-themer-sim-reduced-motion",
+  reducedTransparency: "data-themer-sim-reduced-transparency",
+  moreContrast: "data-themer-sim-contrast-more",
+  forcedColors: "data-themer-sim-forced-colors",
 } as const
 
 /**

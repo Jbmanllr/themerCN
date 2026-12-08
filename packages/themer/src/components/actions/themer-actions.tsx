@@ -49,7 +49,7 @@ import {
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
 import { SHORTCUTS } from "../../config/constants"
-import { useContrastWarningCount } from "../../hooks/use-contrast-warning-count"
+import { useGuardrailsSummary } from "../../hooks/use-guardrails-summary"
 import { useIsOnPreset } from "../../hooks/use-editor-selectors"
 import { selectCanRedo, selectCanUndo } from "../../selectors/editor-selectors"
 import { useEditorStore } from "../../stores/editor-store"
@@ -112,7 +112,7 @@ interface ResolvedActionProps {
  * Contrast checker button or menu item, so no other action runs contrast timers.
  */
 function ContrastWarningBadge({ placement }: { placement: ActionVariant }) {
-  const count = useContrastWarningCount()
+  const { blockingCount: count } = useGuardrailsSummary()
   if (count <= 0) return null
 
   if (placement === "button") {
@@ -162,6 +162,23 @@ function ActionRenderer({
     )
   }
 
+  if (meta.contrastBadge) {
+    return (
+      <span className="relative inline-flex">
+        <ActionButton
+          label={meta.label}
+          shortcut={shortcut}
+          data-testid={meta.testId}
+          onClick={onSelect}
+          disabled={disabled}
+        >
+          <Icon />
+        </ActionButton>
+        <ContrastWarningBadge placement="button" />
+      </span>
+    )
+  }
+
   return (
     <ActionButton
       label={meta.label}
@@ -169,10 +186,8 @@ function ActionRenderer({
       data-testid={meta.testId}
       onClick={onSelect}
       disabled={disabled}
-      className={meta.contrastBadge ? "relative" : undefined}
     >
       <Icon />
-      {meta.contrastBadge ? <ContrastWarningBadge placement="button" /> : null}
     </ActionButton>
   )
 }

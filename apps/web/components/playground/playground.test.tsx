@@ -5,14 +5,12 @@ import NotFound from "@/app/not-found"
 import { ComponentSlot } from "@/components/playground/component-slot"
 import { CuratedPlayground } from "@/components/playground/playground-shell"
 import { SectionForms } from "@/components/playground/section-forms"
-import {
-  isShellSidebarCollapsible,
-  isShellSidebarVariant,
-} from "@/components/playground/section-navigation"
 import { SpecimenSplitStrip } from "@/components/playground/specimen-split"
 import {
   CONTAINER_FRAMINGS,
   filterPlaygroundCatalog,
+  isShellSidebarCollapsible,
+  isShellSidebarVariant,
   playgroundSections,
   visualPlaygroundComponents,
 } from "@/lib/design-system"

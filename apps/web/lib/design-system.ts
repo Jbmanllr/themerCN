@@ -3,6 +3,21 @@
 // `lib/design-system.test.ts` fails CI if a vendored component is added without
 // being placed into a Playground section.
 
+export type ShellSidebarVariant = "sidebar" | "floating" | "inset"
+export type ShellSidebarCollapsible = "icon" | "offcanvas"
+
+export function isShellSidebarVariant(
+  value: unknown
+): value is ShellSidebarVariant {
+  return value === "sidebar" || value === "floating" || value === "inset"
+}
+
+export function isShellSidebarCollapsible(
+  value: unknown
+): value is ShellSidebarCollapsible {
+  return value === "icon" || value === "offcanvas"
+}
+
 export type PlaygroundSectionId =
   | "sec-framing"
   | "sec-ai"

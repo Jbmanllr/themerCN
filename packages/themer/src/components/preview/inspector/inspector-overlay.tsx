@@ -105,7 +105,7 @@ export const InspectorOverlay = memo(function InspectorOverlay({
       className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
     >
       <div
-        className="absolute top-(--inspector-top) left-(--inspector-left) h-(--inspector-height) w-(--inspector-width) rounded-xs bg-primary/10 ring-2 ring-primary transition-all duration-100 ease-out"
+        className="absolute top-(--inspector-top) left-(--inspector-left) h-(--inspector-height) w-(--inspector-width) rounded-xs bg-primary/10 ring-2 ring-primary transition-[top,left,width,height] duration-100 ease-out motion-reduce:transition-none"
         style={
           {
             "--inspector-top": `${rect.top}px`,

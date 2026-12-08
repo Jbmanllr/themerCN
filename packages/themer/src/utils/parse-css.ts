@@ -772,6 +772,21 @@ function recordFamilyOverrideValue(
     }
 }
 
+function parseBoundedPct(
+  raw: string | undefined,
+  bounds: readonly [min: number, max: number]
+): number | undefined {
+  const trimmed = raw?.trim()
+  if (!trimmed) return undefined
+  const match = /^(\d+(?:\.\d+)?)%$/.exec(trimmed)
+  if (!match?.[1]) return undefined
+  const value = Number.parseFloat(match[1])
+  const [min, max] = bounds
+  return Number.isFinite(value) && value >= min && value <= max
+    ? value
+    : undefined
+}
+
 function recoverLayer3FromDerivedDecls(
   lightMap: ReadonlyMap<string, string>,
   axes: Partial<ThemeDesignAxes>,
@@ -843,28 +858,28 @@ function recoverLayer3FromDerivedDecls(
     }
   }
 
-  const contourRaw = lightMap.get("--ui-contour-strength")?.trim()
-  if (contourRaw) {
-    const m = /^([\d.]+)%$/.exec(contourRaw)
-    if (m) layer3Overrides.contourStrengthPct = Number.parseFloat(m[1]!)
+  const contourPct = parseBoundedPct(
+    lightMap.get("--ui-contour-strength"),
+    CONTINUOUS_OVERRIDE_BOUNDS.contourStrengthPct
+  )
+  if (contourPct !== undefined) {
+    layer3Overrides.contourStrengthPct = contourPct
   }
 
-  const bevelRaw = lightMap.get("--ui-bevel-depth")?.trim()
-  if (bevelRaw) {
-    const m = /^([\d.]+)%$/.exec(bevelRaw)
-    if (m) layer3Overrides.bevelDepthPct = Number.parseFloat(m[1]!)
+  const bevelPct = parseBoundedPct(
+    lightMap.get("--ui-bevel-depth"),
+    CONTINUOUS_OVERRIDE_BOUNDS.bevelDepthPct
+  )
+  if (bevelPct !== undefined) {
+    layer3Overrides.bevelDepthPct = bevelPct
   }
 
-  const borderOpacityRaw = lightMap.get("--ui-border-opacity")?.trim()
-  if (borderOpacityRaw) {
-    const m = /^(\d+(?:\.\d+)?)%$/.exec(borderOpacityRaw)
-    if (m?.[1]) {
-      const value = Number.parseFloat(m[1])
-      const [min, max] = CONTINUOUS_OVERRIDE_BOUNDS.borderOpacityPct
-      if (Number.isFinite(value) && value >= min && value <= max) {
-        layer3Overrides.borderOpacityPct = value
-      }
-    }
+  const borderOpacityPct = parseBoundedPct(
+    lightMap.get("--ui-border-opacity"),
+    CONTINUOUS_OVERRIDE_BOUNDS.borderOpacityPct
+  )
+  if (borderOpacityPct !== undefined) {
+    layer3Overrides.borderOpacityPct = borderOpacityPct
   }
 }
 

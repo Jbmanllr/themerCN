@@ -472,19 +472,31 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     expect(parsed.familyOverrides.data?.cellPadY).toBe("0 100% 50%")
   })
 
-  it("recovers borderOpacityPct from --ui-border-opacity and rejects malformed or out-of-range values", () => {
+  it("recovers percentage Layer 3 overrides (--ui-border-opacity, --ui-contour-strength, --ui-bevel-depth) and rejects malformed or out-of-range values", () => {
     const parsed = parseThemeCss(`
       :root {
         --ui-border-opacity: 35%;
+        --ui-contour-strength: 60%;
+        --ui-bevel-depth: 25%;
         --surface-hairline: color-mix(in oklab, var(--border) 35%, transparent);
       }
     `)
     expect(parsed.layer3Overrides.borderOpacityPct).toBe(35)
+    expect(parsed.layer3Overrides.contourStrengthPct).toBe(60)
+    expect(parsed.layer3Overrides.bevelDepthPct).toBe(25)
     expect(parsed.warnings).toEqual([])
 
     for (const invalid of [".%", "1.2.3%", "999%", "-5%"]) {
-      const bad = parseThemeCss(`:root { --ui-border-opacity: ${invalid}; }`)
+      const bad = parseThemeCss(`
+        :root {
+          --ui-border-opacity: ${invalid};
+          --ui-contour-strength: ${invalid};
+          --ui-bevel-depth: ${invalid};
+        }
+      `)
       expect(bad.layer3Overrides.borderOpacityPct).toBeUndefined()
+      expect(bad.layer3Overrides.contourStrengthPct).toBeUndefined()
+      expect(bad.layer3Overrides.bevelDepthPct).toBeUndefined()
     }
   })
 })

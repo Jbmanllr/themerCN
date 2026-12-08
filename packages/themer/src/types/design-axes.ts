@@ -522,7 +522,7 @@ export const ALWAYS_DATA_UI_ATTRIBUTES = [
 ] as const
 
 /** The 4 conditional `data-ui-*` attributes emitted on `<html>` only when active (ADR 0004). */
-export const CONDITIONAL_DATA_UI_ATTRIBUTES = [
+const CONDITIONAL_DATA_UI_ATTRIBUTES = [
   "data-ui-region-polarity",
   "data-ui-card-framing",
   "data-ui-button-bevel",

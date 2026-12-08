@@ -1,35 +1,35 @@
 import type { Metadata } from "next"
-import { Hanken_Grotesk, JetBrains_Mono, Young_Serif } from "next/font/google"
+import { Geist_Mono, Inter, Source_Serif_4 } from "next/font/google"
 import { ThemerHeadScript } from "themercn/next"
 
 import "./globals.css"
 import { PlaygroundThemer } from "@/components/themer/playground-themer"
 import { ThemeProvider } from "@/components/theme-provider"
-import { BRAND } from "@/lib/site"
+import { cleanHtmlAttributes } from "@/lib/brand/clean"
 import { cn } from "@workspace/ui/lib/utils"
 
-// The variables the Nightjar Preset's font stacks name (lib/brand/nightjar.ts).
-const sans = Hanken_Grotesk({
+// Clean Flagship Preset's geometric typography stack: Inter, Source Serif 4,
+// and Geist Mono loaded via next/font/google and bound on <body>.
+const fontInter = Inter({
   subsets: ["latin"],
-  variable: "--font-hanken-grotesk",
+  variable: "--font-inter",
 })
-const heading = Young_Serif({
+const fontSourceSerif = Source_Serif_4({
   subsets: ["latin"],
-  weight: "400",
-  variable: "--font-young-serif",
+  variable: "--font-source-serif-4",
 })
-const mono = JetBrains_Mono({
+const fontGeistMono = Geist_Mono({
   subsets: ["latin"],
-  variable: "--font-jetbrains-mono",
+  variable: "--font-geist-mono",
 })
 
 export const metadata: Metadata = {
   title: {
-    default: BRAND.name,
-    template: `%s | ${BRAND.name}`,
+    default: "themerCN Playground",
+    template: "%s | themerCN Playground",
   },
   description:
-    "Small-batch coffee, brew guides and a subscription that remembers how you like it. The themercn Playground.",
+    "All-in-one Curated Canvas Playground exercising all 62 vendored shadcn components, 8 Container Framings, Local Primitives, and the live themercn Theme editor.",
 }
 
 export default function RootLayout({
@@ -38,22 +38,20 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={cn(
-        "font-sans antialiased",
-        sans.variable,
-        heading.variable,
-        mono.variable
-      )}
-    >
+    <html lang="en" suppressHydrationWarning {...cleanHtmlAttributes}>
       <head>
         {/* Restores the saved Theme before first paint (README, Next quick
-            start). Without a saved Theme, app/nightjar.css is the first paint. */}
+            start). Without a saved Theme, app/clean.css is the first paint. */}
         <ThemerHeadScript />
       </head>
-      <body>
+      <body
+        className={cn(
+          fontInter.variable,
+          fontSourceSerif.variable,
+          fontGeistMono.variable,
+          "font-sans antialiased"
+        )}
+      >
         <ThemeProvider>
           {children}
           {/* A sibling of the page, never around it. */}

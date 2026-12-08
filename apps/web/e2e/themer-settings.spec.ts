@@ -285,7 +285,7 @@ test.describe("Themer Settings", () => {
 
     const initialPrimary = await resolveColor(page, "var(--primary)")
 
-    // Edit primary color via Toolbar -> Colors so the Theme diverges from Nightjar.
+    // Edit primary color via Toolbar -> Colors so the Theme diverges from Clean.
     const colors = await openToolbarPanel(page, "Colors")
     await colors.getByRole("button", { name: /^Primary & Secondary/ }).click()
     await colors.getByLabel("Primary", { exact: true }).fill("#22c55e")
@@ -325,7 +325,7 @@ test.describe("Themer Settings", () => {
     await hydrated(page)
     expect(await resolveColor(page, "var(--primary)")).toBe(editedPrimary)
 
-    // Now confirm "Reset all data" -> Theme resets to Nightjar and storage clears across reload.
+    // Now confirm "Reset all data" -> Theme resets to Clean and storage clears across reload.
     const dialogAfterReload = await openSettings(page)
     await dialogAfterReload
       .getByRole("tab", { name: "Shortcuts & Reset" })
@@ -383,21 +383,21 @@ test.describe("Themer Settings", () => {
     const defaultDarkPrimary = await resolveColor(page, "oklch(0.922 0 0)")
     const defaultDarkBg = await resolveColor(page, "oklch(0.145 0 0)")
 
-    const nightjarLightPrimary = await resolveColor(page, "var(--primary)")
-    const nightjarLightBg = await resolveColor(page, "var(--background)")
-    expect(nightjarLightPrimary).not.toBe(defaultLightPrimary)
-    expect(nightjarLightBg).not.toBe(defaultLightBg)
+    const cleanLightPrimary = await resolveColor(page, "var(--primary)")
+    const cleanLightBg = await resolveColor(page, "var(--background)")
+    expect(cleanLightPrimary).not.toBe(defaultLightPrimary)
+    expect(cleanLightBg).not.toBe(defaultLightBg)
 
-    // Default mode in Toolbar: bar uses neutral default theme, while <html> stays Nightjar.
+    // Default mode in Toolbar: bar uses neutral default theme, while <html> stays Clean.
     await themerTrigger(page).click()
     await expect(themerToolbar(page)).toBeVisible()
     const toolbarSel = '[role="region"][aria-label="Themer toolbar"]'
     expect(await resolveOn(toolbarSel, "--primary")).toBe(defaultLightPrimary)
     expect(await resolveOn(toolbarSel, "--background")).toBe(defaultLightBg)
-    expect(await fontOn(toolbarSel)).not.toContain("Hanken")
-    expect(await fontOn("body")).toContain("Hanken")
+    expect(await fontOn(toolbarSel)).not.toContain("Inter")
+    expect(await fontOn("body")).toContain("Inter")
 
-    // Switch to Workspace: sidebar keeps neutral default, Workspace Preview inherits Nightjar!
+    // Switch to Workspace: sidebar keeps neutral default, Workspace Preview inherits Clean!
     const dialog = await openSettings(page)
     await dialog.getByTestId("themer-settings-layout-option-workspace").click()
     await dialog.getByRole("button", { name: "Close" }).click()
@@ -410,30 +410,33 @@ test.describe("Themer Settings", () => {
 
     expect(await resolveOn(sidebarSel, "--primary")).toBe(defaultLightPrimary)
     expect(await resolveOn(sidebarSel, "--background")).toBe(defaultLightBg)
-    expect(await resolveOn(previewSel, "--primary")).toBe(nightjarLightPrimary)
-    expect(await resolveOn(previewSel, "--background")).toBe(nightjarLightBg)
+    expect(await resolveOn(previewSel, "--primary")).toBe(cleanLightPrimary)
+    expect(await resolveOn(previewSel, "--background")).toBe(cleanLightBg)
     // Derived `--radius-xl` on SidebarHeader/SidebarContent stays neutral (0.625rem * 1.4 = 14px)
-    // even though Nightjar's active Theme sets `--radius: 0.75rem` (12px, xl = 16.8px).
+    // even though Clean's active Theme sets `--radius: 0.75rem` (12px, xl = 16.8px).
     expect(await radiusOn(`${sidebarSel} [data-slot="sidebar-content"]`)).toBe(
       "14px"
     )
     expect(await radiusOn(previewSel)).toBe("12px")
 
-    // Toggle dark mode: sidebar switches to neutral dark, preview switches to Nightjar dark.
+    // Toggle dark mode: sidebar switches to neutral dark, preview switches to Clean dark.
     await page.getByTestId("themer-mode-toggle").click()
     await expect(page.locator("html")).toHaveClass(/\bdark\b/)
-    const nightjarDarkPrimary = await resolveColor(page, "var(--primary)")
-    const nightjarDarkBg = await resolveColor(page, "var(--background)")
-    expect(nightjarDarkPrimary).not.toBe(defaultDarkPrimary)
+    const cleanDarkPrimary = await resolveColor(page, "var(--primary)")
+    const cleanDarkBg = await resolveColor(page, "var(--background)")
+    const cleanDarkAccent = await resolveColor(page, "var(--accent)")
+    const defaultDarkAccent = await resolveColor(page, "oklch(0.269 0 0)")
+    expect(cleanDarkBg).not.toBe(defaultDarkBg)
+    expect(cleanDarkAccent).not.toBe(defaultDarkAccent)
 
     await expect
-      .poll(() => resolveOn(sidebarSel, "--primary"))
-      .toBe(defaultDarkPrimary)
-    expect(await resolveOn(sidebarSel, "--background")).toBe(defaultDarkBg)
-    expect(await resolveOn(previewSel, "--primary")).toBe(nightjarDarkPrimary)
-    expect(await resolveOn(previewSel, "--background")).toBe(nightjarDarkBg)
+      .poll(() => resolveOn(sidebarSel, "--background"))
+      .toBe(defaultDarkBg)
+    expect(await resolveOn(sidebarSel, "--primary")).toBe(defaultDarkPrimary)
+    expect(await resolveOn(previewSel, "--background")).toBe(cleanDarkBg)
+    expect(await resolveOn(previewSel, "--primary")).toBe(cleanDarkPrimary)
 
-    // Switch Themer UI theme to "Active theme": sidebar immediately adopts Nightjar dark & font.
+    // Switch Themer UI theme to "Active theme": sidebar immediately adopts Clean dark & Inter font.
     const settingsForActive = await openSettings(page)
     await settingsForActive
       .getByTestId("themer-settings-themer-theme-active")
@@ -441,17 +444,17 @@ test.describe("Themer Settings", () => {
     await settingsForActive.getByRole("button", { name: "Close" }).click()
 
     await expect
-      .poll(() => resolveOn(sidebarSel, "--primary"))
-      .toBe(nightjarDarkPrimary)
-    expect(await resolveOn(sidebarSel, "--background")).toBe(nightjarDarkBg)
-    expect(await fontOn(sidebarSel)).toContain("Hanken")
+      .poll(() => resolveOn(sidebarSel, "--background"))
+      .toBe(cleanDarkBg)
+    expect(await resolveOn(sidebarSel, "--primary")).toBe(cleanDarkPrimary)
+    expect(await fontOn(sidebarSel)).toContain("Inter")
 
     // Preference persists across reload.
     await page.reload()
     await hydrated(page)
     await themerTrigger(page).click()
     await expect(page.locator(sidebarSel)).toBeVisible()
-    expect(await resolveOn(sidebarSel, "--primary")).toBe(nightjarDarkPrimary)
+    expect(await resolveOn(sidebarSel, "--background")).toBe(cleanDarkBg)
 
     // Switching back to "Default" immediately restores neutral dark.
     const settingsForDefault = await openSettings(page)
@@ -460,8 +463,8 @@ test.describe("Themer Settings", () => {
       .click()
     await settingsForDefault.getByRole("button", { name: "Close" }).click()
     await expect
-      .poll(() => resolveOn(sidebarSel, "--primary"))
-      .toBe(defaultDarkPrimary)
-    expect(await resolveOn(sidebarSel, "--background")).toBe(defaultDarkBg)
+      .poll(() => resolveOn(sidebarSel, "--background"))
+      .toBe(defaultDarkBg)
+    expect(await resolveOn(sidebarSel, "--primary")).toBe(defaultDarkPrimary)
   })
 })

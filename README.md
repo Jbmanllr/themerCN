@@ -10,13 +10,13 @@ used here (Themer, Theme, Preset, Host app, Playground, …) are defined in
 
 A pnpm + Turborepo monorepo.
 
-| Path                                                                                                           | Package               | What it is                                                                                                                                                           |
-| -------------------------------------------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`packages/themer`](packages/themer)                                                                           | `themercn`            | The published package. Internals: [ARCHITECTURE.md](packages/themer/ARCHITECTURE.md).                                                                                |
-| [`packages/ui`](packages/ui)                                                                                   | `@workspace/ui`       | The shadcn components (Base UI, style Luma) shared by the apps and bundled into `themercn`.                                                                          |
-| [`apps/web`](apps/web)                                                                                         | `web`                 | The Playground: Nightjar Coffee Co., a Next app whose screens show every surface a Theme affects, with the Themer on everywhere. Runs the README's Next quick start. |
-| [`apps/vite`](apps/vite)                                                                                       | `vite-app`            | A React-only smoke app. Runs the README's Vite quick start and checks that nothing of the Themer ships when it is off.                                               |
-| [`packages/eslint-config`](packages/eslint-config), [`packages/typescript-config`](packages/typescript-config) | `@workspace/*-config` | Shared lint and TypeScript settings.                                                                                                                                 |
+| Path                                                                                                           | Package               | What it is                                                                                                                                                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`packages/themer`](packages/themer)                                                                           | `themercn`            | The published package. Internals: [ARCHITECTURE.md](packages/themer/ARCHITECTURE.md).                                                                                                                                                                                     |
+| [`packages/ui`](packages/ui)                                                                                   | `@workspace/ui`       | The shadcn components (Base UI, style Luma) shared by the apps and bundled into `themercn`.                                                                                                                                                                               |
+| [`apps/web`](apps/web)                                                                                         | `web`                 | The Playground: an all-in-one Curated Canvas Next app exercising all 62 vendored components across 9 sections, all 8 Container Framings, 3 Local Primitives, and the built-in `Clean` Flagship Preset, with the Themer on everywhere. Runs the README's Next quick start. |
+| [`apps/vite`](apps/vite)                                                                                       | `vite-app`            | A React-only smoke app. Runs the README's Vite quick start and checks that nothing of the Themer ships when it is off.                                                                                                                                                    |
+| [`packages/eslint-config`](packages/eslint-config), [`packages/typescript-config`](packages/typescript-config) | `@workspace/*-config` | Shared lint and TypeScript settings.                                                                                                                                                                                                                                      |
 
 Only `themercn` is published; everything else is private.
 
@@ -70,10 +70,10 @@ before you push: [`TESTING.md`](TESTING.md), "Verification tiers".
 
 The e2e gate covers the Themer: opening it, editing tokens, its layouts and
 inspector, persistence, the Themer UI's accessibility and visual baselines,
-and its CSS isolation in the Vite app. Tests of the Playground's own pages
-(marketing, app and auth, shop, the design-system index, axe scans of every
-route, screenshots of its screens) are tagged `@playground` and left out of
-every run, CI included, unless `PLAYGROUND_E2E=1` is set:
+and its CSS isolation in the Vite app. Tests of the Playground's own Curated Canvas (`apps/web/e2e/playground.spec.ts`,
+62-component coverage, interactive AI workspace, Split L/D specimens, Playground
+axe scans, and Playground-only visual screenshots) are tagged `@playground` and
+left out of every run, CI included, unless `PLAYGROUND_E2E=1` is set:
 
 ```sh
 PLAYGROUND_E2E=1 pnpm e2e            # every e2e test, the Playground's included
@@ -115,9 +115,11 @@ Things to know:
 - The package's CSS is generated (`packages/themer/src/generated/`, not
   committed). Turbo builds it before `typecheck`, `test` and `build`; to run
   `vitest` directly, run `pnpm --filter themercn build:css` once.
-- The Playground's brand Preset lives in `apps/web/lib/brand/nightjar.ts`;
-  `apps/web/app/nightjar.css` is a snapshot of it. After editing the Preset,
-  run `pnpm --filter web test -u`.
+- The Playground boots on the built-in `Clean` Flagship Preset;
+  `apps/web/lib/brand/clean.ts` mirrors its pre-hydration attributes and
+  generates `apps/web/app/clean.css` (plus `apps/web/app/themer-bridge.css`,
+  synced with `packages/themer/src/styles/css-bridge.css`). After changing the
+  `Clean` Flagship Preset, run `pnpm --filter web test -u`.
 - The package README's quick-start code blocks are excerpts of the apps
   (`<!-- recipe: <path> -->` markers); `pnpm test` fails when they drift.
   Change both together.

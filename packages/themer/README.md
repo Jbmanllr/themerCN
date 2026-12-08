@@ -1,10 +1,12 @@
 # themercn
 
-A live editor for a shadcn Theme's design tokens. Mount one `<Themer>` next to
-your app, open it with the floating button or `Ctrl+Shift+E`, and edit
-colours, fonts, radius, spacing, letter spacing and shadows on the page you are
-looking at. When you like the result, copy the CSS from the Code dialog into
-your project.
+A live editor for a shadcn Theme's design tokens and visual architecture. Mount
+one `<Themer>` next to your app, open it with the floating button or
+`Ctrl+Shift+E`, and edit colours, 10 Layer 2 Design Axes (framing, finish,
+depth, typography and motion), sparse Component Family overrides, and Guardrails
+on the page you are looking at. When you like the result, export Tailwind v4
+`globals.css`, shadcn `registry-item.json`, W3C DTCG tokens, `layout.tsx`, or a
+Base62 Share Code from the Code dialog.
 
 - **React only, self-contained.** The Themer brings its own precompiled CSS,
   scoped to its own root, and its own providers. Your app compiles nothing of
@@ -45,8 +47,9 @@ repository that runs them.
 module level. Pass `null` instead of the import to keep the Themer out of a
 build (for example
 `createThemerLoader(process.env.NEXT_PUBLIC_THEMER === "1" ? () => import("themercn") : null)`).
-The Playground ships it everywhere, uses `next-themes` for light/dark (so it
-passes `colorMode` and `onColorModeChange`), and adds its own brand Preset:
+The Playground ships it everywhere, boots on the built-in `Clean` Flagship
+Preset (`defaultPreset={CLEAN_PRESET_ID}`), and uses `next-themes` for
+light/dark (so it passes `colorMode` and `onColorModeChange`):
 
 <!-- recipe: apps/web/components/themer/playground-themer.tsx -->
 
@@ -54,7 +57,7 @@ passes `colorMode` and `onColorModeChange`), and adds its own brand Preset:
 import { useTheme } from "next-themes"
 import { createThemerLoader } from "themercn/loader"
 
-import { NIGHTJAR_PRESET_ID, playgroundPresets } from "@/lib/brand/nightjar"
+import { CLEAN_PRESET_ID } from "@/lib/brand/clean"
 import { FONT_CATALOG_ENDPOINT } from "@/lib/themer"
 
 // Unconditional: the Playground always ships the Themer. A Host app that
@@ -66,8 +69,7 @@ export function PlaygroundThemer() {
 
   return (
     <ThemerLoader
-      presets={playgroundPresets}
-      defaultPreset={NIGHTJAR_PRESET_ID}
+      defaultPreset={CLEAN_PRESET_ID}
       colorMode={resolvedTheme === "dark" ? "dark" : "light"}
       onColorModeChange={setTheme}
       fontCatalogEndpoint={FONT_CATALOG_ENDPOINT}
@@ -99,10 +101,17 @@ export const FONT_CATALOG_ENDPOINT = "/api/themer/fonts"
 ```tsx
 <head>
   {/* Restores the saved Theme before first paint (README, Next quick
-      start). Without a saved Theme, app/nightjar.css is the first paint. */}
+      start). Without a saved Theme, app/clean.css is the first paint. */}
   <ThemerHeadScript />
 </head>
-<body>
+<body
+  className={cn(
+    fontInter.variable,
+    fontSourceSerif.variable,
+    fontGeistMono.variable,
+    "font-sans antialiased"
+  )}
+>
   <ThemeProvider>
     {children}
     {/* A sibling of the page, never around it. */}
@@ -189,13 +198,13 @@ itself) beside your tree, and put `getThemerHeadScript()` in an inline
 
 ## Entry points
 
-| Import                 | Exports                                                                                                                                                                                                                                                                                                  | Notes                                                                                                                         |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `themercn`             | `Themer`; types `ThemerProps`, `ThemePreset`, `PartialThemeStyles`, `ThemerExtraColorGroup`, `ThemerExtraColor`, `ThemerLayout`, `ThemerMobileBreakpoint`, `ThemerBreakpoint`, `ThemerTriggerCorner`, `ThemerSidebarSide`, `ThemerToolbarPosition`, `ThemerTheme`, `ThemerColorMode`, `ThemerPreviewTab` | The Themer itself (client only). Usually loaded through the loader.                                                           |
-| `themercn/loader`      | `createThemerLoader`, type `ThemerModule`                                                                                                                                                                                                                                                                | About 1 kB. Reaches no Themer code; with `null` nothing of the Themer ships. Inside a frame it loads nothing.                 |
-| `themercn/head-script` | `getThemerHeadScript`, type `ThemerHeadScriptOptions`                                                                                                                                                                                                                                                    | A string generator with no imports: safe in a build config or on a server. Build it once per `storageNamespace` and reuse it. |
-| `themercn/next`        | `ThemerHeadScript`, type `ThemerHeadScriptProps`                                                                                                                                                                                                                                                         | Client component for the root layout's `<head>`.                                                                              |
-| `themercn/next/server` | `createFontCatalogRoute`, type `FontCatalogRouteOptions`                                                                                                                                                                                                                                                 | Route handler for an App Router `route.ts`.                                                                                   |
+| Import                 | Exports                                                                                                                                                                                                                                                                                                                                                                                                             | Notes                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `themercn`             | `Themer`; types `ThemerProps`, `ThemePreset`, `PartialThemeStyles`, `ThemeDesignAxes`, `ThemeExpertOverrides`, `ThemeFamilyOverrides`, `ComponentFamilyId`, `ModeScopedValue`, `ThemerExtraColorGroup`, `ThemerExtraColor`, `ThemerLayout`, `ThemerMobileBreakpoint`, `ThemerBreakpoint`, `ThemerTriggerCorner`, `ThemerSidebarSide`, `ThemerToolbarPosition`, `ThemerTheme`, `ThemerColorMode`, `ThemerPreviewTab` | The Themer itself (client only). Usually loaded through the loader.                                                           |
+| `themercn/loader`      | `createThemerLoader`, type `ThemerModule`                                                                                                                                                                                                                                                                                                                                                                           | About 1 kB. Reaches no Themer code; with `null` nothing of the Themer ships. Inside a frame it loads nothing.                 |
+| `themercn/head-script` | `getThemerHeadScript`, type `ThemerHeadScriptOptions`                                                                                                                                                                                                                                                                                                                                                               | A string generator with no imports: safe in a build config or on a server. Build it once per `storageNamespace` and reuse it. |
+| `themercn/next`        | `ThemerHeadScript`, type `ThemerHeadScriptProps`                                                                                                                                                                                                                                                                                                                                                                    | Client component for the root layout's `<head>`.                                                                              |
+| `themercn/next/server` | `createFontCatalogRoute`, type `FontCatalogRouteOptions`                                                                                                                                                                                                                                                                                                                                                            | Route handler for an App Router `route.ts`.                                                                                   |
 
 ESM only. Every export carries TSDoc, so your editor shows these docs on
 hover.
@@ -231,11 +240,12 @@ module-level values: a new identity re-registers or rebuilds them.
 `<Themer>` takes no children and renders nothing on the server, during
 hydration and inside an iframe (its own Live preview frames your page).
 
-A `ThemePreset` is `{ id, label, description?, source?, createdAt?, styles: { light, dark } }`.
+A `ThemePreset` is `{ id, label, description?, source?, createdAt?, styles: { light, dark }, axes?, overrides?, familyOverrides? }`.
 `styles` holds token values by custom property name without `--`
 (`primary`, `font-sans`, `radius`, your extra colours) and needs only the keys
 the Preset changes: light is laid over the defaults, dark over the Preset's
-light values.
+light values. Optional `axes`, `overrides` and `familyOverrides` layer on top
+of the default Layer 2 Design Axes.
 
 ## Saved Themes and the head script
 
@@ -362,9 +372,9 @@ How the Themer UI sits on screen while it is open:
   instead of covering it. See [Push and your page](#push-and-your-page).
   The inspector works on your real page here too.
 - **Toolbar** (default): no sidebar; a bar centred at the top of your real
-  page holds every control. Colors, Typography and Other each open in their
-  own popup (clicking outside, Escape, its button or another group closes it);
-  Code, CSS import, reset, the contrast checker, the Theme override and the
+  page holds every control. Colors, Framing, Finish & Depth, and Type & Motion
+  each open in their own popup (clicking outside, Escape, its button or another
+  group closes it); Code, Import, reset, Guardrails, the Theme override and the
   layout menu are in its `…` menu. The inspector (its toggle is in the bar)
   works on your real page too.
 
@@ -427,23 +437,38 @@ Two limits, by design:
 
 ## What you can edit
 
-- **Presets**: a searchable picker with the built-in tweakcn catalogue plus
-  yours, previous/next/shuffle, and a `*` while the Theme differs from its
-  Preset. Reset returns to the Preset.
-- **Colours**: every shadcn colour token plus your extra colours, with search
-  and Tailwind palette picks.
-- **Typography**: sans, heading, serif and mono fonts from Google Fonts, and
-  letter spacing.
-- **Other**: HSL adjustments of the whole palette, radius, spacing and
-  shadows.
-- **Actions**: contrast checker (WCAG AA/AAA), light/dark toggle, undo/redo,
-  Import CSS (a shadcn or tweakcn `index.css`), the Code dialog (`index.css`
-  for Tailwind v3 or v4 in hex, rgb, hsl or oklch, plus a `layout.tsx` for the
-  fonts), and a switch that turns the edited Theme off to compare.
-- **Preview**: Live (your page in a same-origin frame, at several device
-  widths), Cards, Dashboard, Mail, Pricing, Color Palette and Typography
-  pages, plus your own tabs; an inspector that shows an element's token
-  classes and jumps to the colour; fullscreen.
+- **Presets**: a searchable, grouped picker (`App Presets` when Host presets are
+  configured, 7 calibrated `Flagship` Presets led by `Clean`, and the 42-preset
+  `Classic Catalog` + `default`), previous/next/shuffle, and a `*` while the
+  Theme differs from its Preset. Reset returns to the Preset.
+- **Colors**: every shadcn colour token plus your extra colours, with search,
+  Tailwind palette picks, Neutral Tint and Contrast Level axes, and whole-palette
+  HSL adjustments.
+- **Framing**: Container Framing (8 architectural card treatments), Shape /
+  Border Radius, Base Spacing, and collapsible Layer 3 precision overrides.
+- **Finish & Depth**: Elevation, Surface Finish, Border & Field Fill, shadow
+  controls, and specular depth parameters.
+- **Type & Motion**: Typography Pairing, sans, heading, serif and mono fonts
+  from Google Fonts, letter spacing, and Motion feel.
+- **Component Families**: a Contextual Drawer for sparse overrides across 10
+  Component Families (`cards`, `buttons`, `fields`, `overlays`, `navigation`,
+  `shell`, `data`, `badges`, `feedback`, `conversation`) without duplicating
+  global tokens.
+- **Guardrails**: a persistent status pill and 3-tab dialog covering WCAG 2.2
+  AA/AAA + SC 1.4.11 non-text contrast + APCA advisory telemetry with Auto-Fix /
+  Harmonize, physics checks, and 4 non-destructive OS A11y simulators (Reduced
+  Motion, Forced Colors, Reduced Transparency, Color Vision Deficiency).
+- **Actions & Export**: light/dark toggle, undo/redo, universal Import
+  (Tailwind v4/v3 CSS, Base62 Share Codes, or shadcn `registry-item.json`), the
+  Code dialog (Tailwind v4 `globals.css` Full or Minimal Diff with the portable
+  CSS Bridge, universal `registry-item.json` with optional Local Primitives,
+  `layout.tsx`, W3C DTCG 2025.10 `tokens.json` + `themer.resolver.json`, and
+  Base62 Share Codes), and a switch that turns the edited Theme off to compare.
+- **Preview & Inspector**: Live (your page in a same-origin frame, at several
+  device widths), Cards, Dashboard, Mail, Pricing, Color Palette and Typography
+  pages, plus your own tabs; an inspector (`Ctrl+I`) that shows an element's
+  token classes, jumps to its colour control, and offers an `"Override <Family>"`
+  jump straight to its Component Family drawer; fullscreen.
 
 Below the effective `mobileBreakpoint` (default `md` / 768 px) the Themer opens
 as a resizable bottom drawer (non-modal by default, with drag handle, snap

@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest"
+
+import {
+  INITIAL_AI_ATTACHMENTS,
+  INITIAL_AI_MESSAGES,
+  INITIAL_AI_TRACE_STEPS,
+  QUESTIONNAIRE_STEPS,
+  answerDesignQuery,
+  formatRolloutSummary,
+  retryAttachment,
+} from "./playground-assistant"
+
+describe("Design System Assistant scripted model", () => {
+  it("seeds realistic thread messages, trace steps, attachments, and 3 questionnaire steps", () => {
+    expect(INITIAL_AI_MESSAGES.length).toBeGreaterThanOrEqual(3)
+    expect(INITIAL_AI_TRACE_STEPS.map((step) => step.status)).toEqual([
+      "done",
+      "running",
+      "error",
+    ])
+    expect(INITIAL_AI_ATTACHMENTS.map((item) => item.state)).toEqual([
+      "done",
+      "uploading",
+      "error",
+      "idle",
+    ])
+    expect(QUESTIONNAIRE_STEPS).toHaveLength(3)
+  })
+
+  it("matches contrast, framing, dark mode, export/registry, and primitive topics deterministically", () => {
+    const contrast = answerDesignQuery("Check WCAG contrast on Clean")
+    expect(contrast.topic).toBe("contrast")
+    expect(contrast.text).toMatch(/WCAG|APCA|contrast/i)
+
+    const framing = answerDesignQuery(
+      "How does sleeve framing use CardSurface?"
+    )
+    expect(framing.topic).toBe("framing")
+    expect(framing.text).toContain("CardSurface")
+
+    const dark = answerDesignQuery("Verify dark mode elevation and Law 4")
+    expect(dark.topic).toBe("dark-mode")
+    expect(dark.text).toMatch(/dark|Law 4|elevation/i)
+
+    const exportReply = answerDesignQuery("How do I export registry-item.json?")
+    expect(exportReply.topic).toBe("export")
+    expect(exportReply.text).toMatch(/registry-item\.json|Tailwind v4/i)
+
+    const fallback = answerDesignQuery("Hello there!")
+    expect(fallback.topic).toBe("fallback")
+    expect(fallback.text.length).toBeGreaterThan(20)
+  })
+
+  it("retries a failed attachment cleanly without mutating sibling attachments", () => {
+    const failed = INITIAL_AI_ATTACHMENTS.find((item) => item.state === "error")
+    expect(failed).toBeDefined()
+
+    const next = retryAttachment(INITIAL_AI_ATTACHMENTS, failed!.id)
+    const updated = next.find((item) => item.id === failed!.id)
+    expect(updated?.state).toBe("done")
+    expect(updated?.description).toContain("Retried")
+    // Original list stays untouched.
+    expect(
+      INITIAL_AI_ATTACHMENTS.find((item) => item.id === failed!.id)?.state
+    ).toBe("error")
+  })
+
+  it("formats the completed questionnaire rollout summary cleanly", () => {
+    const summary = formatRolloutSummary({
+      framing: "sleeve",
+      families: ["cards", "overlays"],
+      releaseTag: "v2.4.0",
+    })
+    expect(summary).toContain("sleeve")
+    expect(summary).toContain("cards, overlays")
+    expect(summary).toContain("v2.4.0")
+
+    const noneSummary = formatRolloutSummary({
+      framing: "nested",
+      families: [],
+      releaseTag: "v2.4.1",
+    })
+    expect(noneSummary).toContain("none")
+  })
+})

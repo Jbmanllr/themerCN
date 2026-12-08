@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 
-import { nightjarPreset } from "../lib/brand/nightjar"
+import { cleanPreset } from "../lib/brand/clean"
 import { hydrated, resolveColor } from "./page"
 import {
   openToolbarPanel,
@@ -10,25 +10,34 @@ import {
 
 const pagePrimary = (page: Page) => resolveColor(page, "var(--primary)")
 const home = (page: Page) =>
-  page.getByRole("heading", { level: 1, name: "Good coffee, slowly." })
+  page.getByRole("heading", { level: 1, name: "Curated Canvas Playground" })
 
-test("the page starts on Nightjar, and the Themer applying it changes nothing", async ({
+test("the page starts on Clean, and the Themer applying it changes nothing", async ({
   page,
 }) => {
   await page.goto("/")
   await hydrated(page)
   await expect(home(page)).toBeVisible()
-  const nightjarPrimary = await resolveColor(
-    page,
-    nightjarPreset.styles.light.primary
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-ui-finish",
+    "hairline"
   )
-  expect(await pagePrimary(page)).toBe(nightjarPrimary)
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-ui-framing",
+    "unified"
+  )
+
+  const cleanPrimary = await resolveColor(
+    page,
+    cleanPreset.styles.light.primary
+  )
+  expect(await pagePrimary(page)).toBe(cleanPrimary)
 
   const colors = await openToolbarPanel(page, "Colors")
   await expect(
     colors.getByRole("button", { name: /^Primary & Secondary/ })
   ).toBeVisible()
-  expect(await pagePrimary(page)).toBe(nightjarPrimary)
+  expect(await pagePrimary(page)).toBe(cleanPrimary)
 })
 
 test(
@@ -49,6 +58,37 @@ test(
     await page.reload()
     await expect(home(page)).toBeVisible()
     expect(await pagePrimary(page)).toBe("rgb(255, 0, 0)")
+  }
+)
+
+test(
+  "a Layer 2 Container Framing edit updates html[data-ui-framing] and survives a reload",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await page.goto("/")
+    await hydrated(page)
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-ui-framing",
+      "unified"
+    )
+
+    const framing = await openToolbarPanel(page, "Framing")
+    await framing
+      .getByRole("group", { name: "Container Framing" })
+      .getByRole("button", { name: /nested/i })
+      .click()
+
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-ui-framing",
+      "nested"
+    )
+
+    await page.reload()
+    await expect(home(page)).toBeVisible()
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-ui-framing",
+      "nested"
+    )
   }
 )
 

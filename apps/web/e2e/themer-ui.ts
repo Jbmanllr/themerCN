@@ -5,6 +5,13 @@ import { hydrated } from "./page"
 // The Themer UI's helpers, shared by the Themer specs. Hydration and colours
 // live in page.ts.
 
+const TOOLBAR_PANEL_IDS: Readonly<Record<string, string>> = {
+  Colors: "colors",
+  Framing: "framing",
+  "Finish & Depth": "finish",
+  "Type & Motion": "type",
+}
+
 export const themerTrigger = (page: Page) =>
   page.getByRole("button", { name: "Open Themer" })
 
@@ -35,7 +42,8 @@ export async function openToolbar(page: Page) {
 
 export async function selectToolbarPanel(page: Page, label: string) {
   await themerToolbar(page).getByRole("button", { name: label }).click()
-  const popup = toolbarPanel(page, label.toLowerCase())
+  const panelId = TOOLBAR_PANEL_IDS[label] ?? label.toLowerCase()
+  const popup = toolbarPanel(page, panelId)
   await expect(popup).toBeVisible()
   return popup
 }

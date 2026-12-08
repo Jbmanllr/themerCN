@@ -4,9 +4,9 @@ import { hydrated } from "./page"
 import { openLayout } from "./themer-ui"
 
 // Push: the Themer sidebar beside the real page, which it shifts aside by
-// the sidebar's width (expanded 320px, collapsed 48px). The Playground sets
-// no `layout`, so it opens the Toolbar and the user switches to Push from
-// its "More actions" menu.
+// the sidebar's width (expanded 320px, collapsed 48px). On the unified
+// Playground `/`, the App Shell Sidebar sits on the left (`256px` expanded)
+// and opts in to `--themer-inset-left`.
 
 /** Left edge of the first element matching `selector` outside the Themer UI. */
 function hostLeft(page: Page, selector: string) {
@@ -32,19 +32,21 @@ test("Push shifts the page aside and follows the sidebar as it collapses", async
 }) => {
   await page.goto("/")
   await hydrated(page)
+  const baseMainLeft = (await hostLeft(page, "main")) ?? 0
+  const baseHeaderLeft = (await hostLeft(page, "header")) ?? 0
   await openLayout(page, "Push")
 
   await expect(page.getByTestId("themer-preview")).toHaveCount(0)
-  await expect.poll(() => hostLeft(page, "main")).toBe(320)
-  await expect.poll(() => hostLeft(page, "header")).toBe(320)
+  await expect.poll(() => hostLeft(page, "main")).toBe(baseMainLeft + 320)
+  await expect.poll(() => hostLeft(page, "header")).toBe(baseHeaderLeft + 320)
   expect(await inset(page)).toBe("20rem")
 
   await toggleSidebar(page).click()
-  await expect.poll(() => hostLeft(page, "main")).toBe(48)
+  await expect.poll(() => hostLeft(page, "main")).toBe(baseMainLeft + 48)
   expect(await inset(page)).toBe("3rem")
 
   await toggleSidebar(page).click()
-  await expect.poll(() => hostLeft(page, "main")).toBe(320)
+  await expect.poll(() => hostLeft(page, "main")).toBe(baseMainLeft + 320)
 })
 
 test("Push gives the page its place back on close and on a layout switch", async ({
@@ -52,29 +54,30 @@ test("Push gives the page its place back on close and on a layout switch", async
 }) => {
   await page.goto("/")
   await hydrated(page)
+  const baseMainLeft = (await hostLeft(page, "main")) ?? 0
   await openLayout(page, "Push")
-  await expect.poll(() => hostLeft(page, "main")).toBe(320)
+  await expect.poll(() => hostLeft(page, "main")).toBe(baseMainLeft + 320)
 
   await page.getByRole("button", { name: "Close Themer" }).click()
-  await expect.poll(() => hostLeft(page, "main")).toBe(0)
+  await expect.poll(() => hostLeft(page, "main")).toBe(baseMainLeft)
   expect(await inset(page)).toBe("")
 
   // The choice is remembered: the Themer reopens in Push.
   await page.getByRole("button", { name: "Open Themer" }).click()
-  await expect.poll(() => hostLeft(page, "main")).toBe(320)
+  await expect.poll(() => hostLeft(page, "main")).toBe(baseMainLeft + 320)
 
   await page.getByRole("button", { name: "Themer layout: Push" }).click()
   await page.getByRole("menuitemradio", { name: "Overlay" }).click()
-  await expect.poll(() => hostLeft(page, "main")).toBe(0)
+  await expect.poll(() => hostLeft(page, "main")).toBe(baseMainLeft)
   expect(await inset(page)).toBe("")
 })
 
 test("a fixed Host element that opts in follows the sidebar", async ({
   page,
 }) => {
-  // The /app shell's sidebar is `position: fixed`; it reads
-  // --themer-inset-left for its left edge.
-  await page.goto("/app")
+  // The unified Playground App Shell sidebar on `/` is `position: fixed`; it
+  // reads --themer-inset-left for its left edge.
+  await page.goto("/")
   await hydrated(page)
   await openLayout(page, "Push")
 
@@ -96,9 +99,10 @@ test("Push shifts a right-to-left page on the left, where the sidebar is", async
   await page.evaluate(() => {
     document.documentElement.dir = "rtl"
   })
+  const baseMainLeft = (await hostLeft(page, "main")) ?? 0
   await openLayout(page, "Push")
 
-  await expect.poll(() => hostLeft(page, "main")).toBe(320)
+  await expect.poll(() => hostLeft(page, "main")).toBe(baseMainLeft + 320)
   expect(await inset(page)).toBe("20rem")
 
   // The Themer UI stays left-to-right in a right-to-left Host.

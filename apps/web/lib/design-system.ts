@@ -453,7 +453,7 @@ export const playgroundSections: readonly PlaygroundSectionMeta[] =
   })
 
 /** Non-visual direction context provider exercised by the live LTR/RTL shell switch. */
-export const directionComponent: PlaygroundComponentMeta = {
+const directionComponent: PlaygroundComponentMeta = {
   slug: "direction",
   name: "Direction",
   sectionId: "shell",

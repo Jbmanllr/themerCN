@@ -140,7 +140,7 @@ interface OverrideRowHeaderProps {
 }
 
 /** Header row for any Layer 3 precision control: label + Derived/Override badge + 1-click Reset. */
-export function OverrideRowHeader({
+function OverrideRowHeader({
   label,
   isOverridden,
   onReset,

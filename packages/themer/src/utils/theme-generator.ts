@@ -468,9 +468,7 @@ export function getExportShadowMap(
 }
 
 /** Whether the Theme activates any non-default Layer 2 axis, Layer 3 override, or Component Family override. */
-export function hasNonDefaultBridgeState(
-  themeState: ThemeEditorState
-): boolean {
+function hasNonDefaultBridgeState(themeState: ThemeEditorState): boolean {
   for (const key of DESIGN_AXIS_KEYS) {
     if (themeState.axes[key] !== DEFAULT_DESIGN_AXES[key]) return true
   }
@@ -504,9 +502,7 @@ function formatFamilyVarValue(
 }
 
 /** Format selected `A11Y_MEDIA_BLOCKS` into clean top-level unlayered CSS. */
-export function formatA11yMediaBlocks(
-  ids: readonly A11yMediaBlockId[]
-): string {
+function formatA11yMediaBlocks(ids: readonly A11yMediaBlockId[]): string {
   const idSet = new Set<A11yMediaBlockId>(ids)
   const blocks: string[] = []
   for (const block of A11Y_MEDIA_BLOCKS) {
@@ -525,7 +521,7 @@ export function formatA11yMediaBlocks(
 }
 
 /** Choose which A11y `@media` blocks apply in Minimal Diff mode. */
-export function selectMinimalA11yBlocks(
+function selectMinimalA11yBlocks(
   themeState: ThemeEditorState,
   includeBridge: boolean
 ): A11yMediaBlockId[] {
@@ -1045,7 +1041,7 @@ function buildFontWeightLine(family: string): string {
  * Returns ONLY non-default `data-ui-*` attributes for `<html>` (diffed
  * against `defaultThemeState`, strictly obeying ADR 0004).
  */
-export function getNonDefaultHtmlAttributes(
+function getNonDefaultHtmlAttributes(
   themeState: ThemeEditorState
 ): readonly (readonly [string, string])[] {
   const active = computeThemeAttributes(themeState)

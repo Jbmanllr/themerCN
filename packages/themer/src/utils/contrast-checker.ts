@@ -64,11 +64,7 @@ function clamp01(value: number): number {
 }
 
 /** Porter-Duff `source-over` alpha compositing in sRGB `[0, 1]`. */
-export function compositeRgb(
-  fg: SrgbTuple,
-  alpha: number,
-  bg: SrgbTuple
-): SrgbTuple {
+function compositeRgb(fg: SrgbTuple, alpha: number, bg: SrgbTuple): SrgbTuple {
   const a = clamp01(alpha)
   if (a >= 1) {
     return { r: clamp01(fg.r), g: clamp01(fg.g), b: clamp01(fg.b) }
@@ -180,11 +176,7 @@ export function srgbToOklch(rgb: SrgbTuple): {
 }
 
 /** Mix two opaque sRGB colours in OKLab space (`pct1` in `[0, 100]`), mirroring CSS `color-mix(in oklab, c1 pct1%, c2)`. */
-export function mixSrgbInOklab(
-  c1: SrgbTuple,
-  pct1: number,
-  c2: SrgbTuple
-): SrgbTuple {
+function mixSrgbInOklab(c1: SrgbTuple, pct1: number, c2: SrgbTuple): SrgbTuple {
   const lab1 = toOklab({ mode: "rgb", r: c1.r, g: c1.g, b: c1.b })
   const lab2 = toOklab({ mode: "rgb", r: c2.r, g: c2.g, b: c2.b })
   const t = clamp01(pct1 / 100)
@@ -203,7 +195,7 @@ export function mixSrgbInOklab(
 }
 
 /** Format an sRGB tuple as `#rrggbb` for swatch previews of derived surfaces. */
-export function srgbToHex(rgb: SrgbTuple): string {
+function srgbToHex(rgb: SrgbTuple): string {
   return culori.formatHex({ mode: "rgb", r: rgb.r, g: rgb.g, b: rgb.b })
 }
 

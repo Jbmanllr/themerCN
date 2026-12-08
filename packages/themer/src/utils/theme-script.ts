@@ -19,6 +19,7 @@ import type {
   PreferencesState,
   ThemeEditorState,
 } from "../types"
+import { KNOWN_DATA_UI_ATTRIBUTES } from "../types/design-axes"
 import { THEME_FONT_KEYS } from "../types/theme"
 import {
   COLOR_MODE_RECORD,
@@ -60,7 +61,7 @@ export function generateThemeScript({
       var localFontNames = ${JSON.stringify(LOCAL_FONT_FAMILY_NAMES)};
       var safeKeyPattern = /^[a-zA-Z0-9-]+$/;
       var unsafeValuePattern = /[{};<>\\\\\\r\\n\\f]|\\/\\*|\\*\\//;
-      var safeAttrNamePattern = /^data-ui-[a-z0-9-]+$/;
+      var allowedAttrs = ${JSON.stringify(KNOWN_DATA_UI_ATTRIBUTES)};
       var safeAttrValuePattern = /^[a-z0-9-]+$/;
 
       function extractFontFamily(fontFamilyValue) {
@@ -167,7 +168,7 @@ export function generateThemeScript({
             if (!Object.prototype.hasOwnProperty.call(attrs, attr)) continue;
             var av = attrs[attr];
             if (typeof av !== "string") continue;
-            if (!safeAttrNamePattern.test(attr) || !safeAttrValuePattern.test(av)) continue;
+            if (allowedAttrs.indexOf(attr) === -1 || !safeAttrValuePattern.test(av)) continue;
             root.setAttribute(attr, av);
           }
         }

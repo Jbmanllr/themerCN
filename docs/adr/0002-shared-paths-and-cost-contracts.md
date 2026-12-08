@@ -23,7 +23,7 @@ Each path section below states its plug-in rule, what is built once and at which
 - **Cost contract per set:** at most 1 `JSON.stringify` and 1 `localStorage.setItem` when the persisted slice changed, none otherwise. No `localStorage.getItem`. At most 3 Theme deep compares in the store on a set that changes the Theme, none on a set that only changes history. At most 1 Theme deep compare across all selectors, whatever the number of callers. No colour parse in a selector. At most 1 `getComputedStyle`, only while unset Host extra colours are registered. Slider steps stay undebounced: the rate is not part of the contract.
 - **Built once:** whether the Theme is on its Preset, what persists, and the pre-paint `resolvedRestore` cache once per Theme state (so history-only sets keep shallow equality and write nothing); the shadow colour parse once per value; no `JSON.stringify` in store subscribers.
 - **Switched off:** Region Polarity off (`overrides.regionPolarity !== "synced-sidebar"`) removes its sidebar-sync lookups.
-- **Benchmark:** the store-action count test, whose composition run drives a store action with every selector caller mounted.
+- **Benchmark:** the store-action count test, whose composition run drives a store action with every selector caller mounted, with `Region Polarity` `synced-sidebar` on and then off.
 
 ### Theme apply
 

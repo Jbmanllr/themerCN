@@ -391,13 +391,22 @@ describe("Flagship Presets catalog structure", () => {
       }
     }
 
-    // C8: Clean's geometric pairing matches TYPOGRAPHY_PAIRING_FONTS.geometric verbatim.
+    // C8 & P8: Every Flagship Preset with a concrete typographyPairing matches
+    // TYPOGRAPHY_PAIRING_FONTS verbatim so re-selecting it never flips fonts.
     const clean = flagshipThemePresets.clean
     expect(clean.axes?.typographyPairing).toBe("geometric")
-    for (const fontKey of THEME_FONT_KEYS) {
-      expect(clean.styles.light[fontKey]).toBe(
-        TYPOGRAPHY_PAIRING_FONTS.geometric[fontKey]
-      )
+    for (const id of FLAGSHIP_PRESET_IDS) {
+      const preset = flagshipThemePresets[id]
+      const pairing = preset.axes?.typographyPairing
+      expect(pairing, `${id} typographyPairing`).toBeDefined()
+      if (pairing && pairing !== "custom") {
+        for (const fontKey of THEME_FONT_KEYS) {
+          expect(
+            preset.styles.light[fontKey],
+            `${id} (${pairing}) ${fontKey}`
+          ).toBe(TYPOGRAPHY_PAIRING_FONTS[pairing][fontKey])
+        }
+      }
     }
 
     // R11: Clean maintains safe 8-bit sRGB separation from built-in default in both modes.

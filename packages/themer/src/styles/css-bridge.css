@@ -33,10 +33,6 @@
   syntax: "*";
   inherits: false;
 }
-@property --_ui-inset-shadow {
-  syntax: "*";
-  inherits: false;
-}
 @property --_ui-radius {
   syntax: "*";
   inherits: false;
@@ -45,23 +41,23 @@
   syntax: "*";
   inherits: false;
 }
-@property --_ui-r-3xl {
-  syntax: "*";
-  inherits: false;
-}
-@property --_ui-r-2xl {
-  syntax: "*";
-  inherits: false;
-}
-@property --_ui-r-xl {
-  syntax: "*";
-  inherits: false;
-}
 @property --_ui-card-spacing {
   syntax: "*";
   inherits: false;
 }
 @property --_ui-card-gap {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-border-w {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-border-c {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-border-style {
   syntax: "*";
   inherits: false;
 }
@@ -89,10 +85,6 @@
   syntax: "*";
   inherits: false;
 }
-@property --_ui-border-style {
-  syntax: "*";
-  inherits: false;
-}
 @property --_ui-cell-py {
   syntax: "*";
   inherits: false;
@@ -103,33 +95,33 @@
 
 /* --- 3. Semantic axes, 8 Container Framings, 10 Families, & Primitives --- */
 @layer components {
-  /* CardSurface local primitive invariant: always flex column, never contents. */
-  :where([data-slot="card-surface"]) {
-    display: flex;
-    flex-direction: column;
-    gap: var(--card-spacing, 1.5rem);
-  }
-
-  /* === All 10 Component Family Base Hooks (isolated at [data-ui-isolate]) === */
+  /* === Base Family & Primitive Hooks (isolated at [data-ui-isolate]) ===
+   * Only non-utility-conflicting declarations and `--_ui-*` internal pipes live
+   * here so consumer `className` utilities in `@layer utilities` always win.
+   * Rules that override baked-in stock utility classes live in class-guarded
+   * `@layer themer-bridge` below. */
   @scope (:root) to ([data-ui-isolate]) {
-    /* 1. cards family */
-    [data-slot="card"] {
-      color: var(--card-fg, var(--card-foreground));
+    /* CardSurface local primitive invariant: always flex column, never contents. */
+    :where([data-slot="card-surface"]) {
+      display: flex;
+      flex-direction: column;
+      gap: var(--card-spacing, 1.5rem);
     }
-    [data-slot="accordion"],
-    [data-slot="item"],
-    [data-slot="empty"] {
-      border-color: var(--card-border-color, var(--border));
+
+    /* 1. cards family (no stock border utility on Card; 0px neutral default matches stock) */
+    [data-slot="card"] {
+      --_ui-shadow: var(--card-shadow);
+      border-width: var(--_ui-border-w, var(--card-border-width, 0px));
+      border-style: var(--_ui-border-style, solid);
+      border-color: var(
+        --_ui-border-c,
+        var(--card-border-color, var(--border))
+      );
     }
 
     /* 2. buttons family */
     [data-slot="button"] {
-      border-width: var(--button-border-width, 1px);
-      font-weight: var(--button-font-weight, 500);
       box-shadow: var(--button-shadow, none);
-    }
-    [data-slot="toggle"].border-input {
-      border-width: var(--button-border-width, 1px);
     }
 
     /* 3. fields family */
@@ -140,20 +132,10 @@
     [data-slot="input-group"],
     [data-slot="combobox-chips"],
     [data-slot="questionnaire-input"] {
-      border-width: var(--field-border-width, 1px);
       box-shadow: var(--field-shadow, none);
     }
-    [data-slot="input"]:focus-visible,
-    [data-slot="textarea"]:focus-visible,
-    [data-slot="select-trigger"]:focus-visible,
-    [data-slot="native-select"]:focus-visible {
-      --tw-ring-color: var(
-        --field-ring-color,
-        color-mix(in oklab, var(--ring) 30%, transparent)
-      );
-    }
 
-    /* 4. overlays family */
+    /* 4. overlays family (shadow pipe through --_ui-shadow; borderless overlays accept overrides under flat) */
     [data-slot="dialog-content"],
     [data-slot="alert-dialog-content"],
     [data-slot="sheet-content"],
@@ -171,34 +153,34 @@
     [data-slot="toast"],
     [data-slot="navigation-menu-content"],
     :has([data-slot="navigation-menu-content"]):not([data-slot]) {
-      color: var(--overlay-fg, var(--popover-foreground));
-      border-color: var(--overlay-border-color, var(--border));
+      --_ui-shadow: var(--overlay-shadow);
+    }
+    [data-slot="dialog-content"],
+    [data-slot="alert-dialog-content"],
+    [data-slot="sheet-content"],
+    [data-slot="popover-content"],
+    [data-slot="hover-card-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="menubar-content"],
+    [data-slot="menubar-sub-content"],
+    [data-slot="select-content"],
+    [data-slot="combobox-content"],
+    [data-slot="command"],
+    [data-slot="navigation-menu-content"],
+    :has([data-slot="navigation-menu-content"]):not([data-slot]) {
+      border-width: var(--_ui-border-w, var(--overlay-border-width, 0px));
+      border-style: solid;
+      border-color: var(
+        --_ui-border-c,
+        var(--overlay-border-color, var(--border))
+      );
     }
 
     /* 5. navigation family */
     [data-slot="tabs-trigger"][data-active] {
       box-shadow: var(--nav-shadow, none);
-    }
-
-    /* 6. shell family */
-    [data-slot="sidebar-inner"] {
-      color: var(--shell-fg, var(--sidebar-foreground));
-      border-color: var(--shell-border-color, var(--sidebar-border));
-    }
-    [data-variant="inset"] ~ [data-slot="sidebar-inset"] {
-      border-radius: var(
-        --shell-radius,
-        var(--radius-2xl, calc(var(--radius) * 1.8))
-      );
-    }
-    [data-slot="separator"] {
-      background-color: var(--shell-border-color, var(--border));
-    }
-    [data-slot="separator"][data-orientation="horizontal"] {
-      height: var(--shell-divider-width, 1px);
-    }
-    [data-slot="separator"][data-orientation="vertical"] {
-      width: var(--shell-divider-width, 1px);
     }
 
     /* 7. data family */
@@ -209,47 +191,24 @@
     [data-slot="table-header"] {
       background-color: var(--data-header-bg, transparent);
     }
-    [data-slot="table-row"] {
-      border-color: var(--data-border-color, var(--border));
-    }
-    [data-slot="table-row"]:hover {
-      background-color: var(
-        --data-row-hover-bg,
-        color-mix(in oklab, var(--muted) 50%, transparent)
-      );
-    }
-    [data-slot="code-block"] {
-      border-color: var(--data-border-color, var(--border));
-    }
 
     /* 8. badges family */
     [data-slot="badge"] {
-      border-width: var(--badge-border-width, 1px);
-      font-weight: var(--badge-font-weight, 500);
       box-shadow: var(--badge-shadow, none);
     }
     [data-slot="kbd"] {
-      border-radius: var(--badge-radius, var(--radius));
       border-width: var(--badge-border-width, 0px);
-    }
-
-    /* 9. feedback family */
-    [data-slot="alert"] {
-      border-width: var(--feedback-border-width, 1px);
     }
 
     /* 10. conversation family */
     [data-slot="bubble-content"] {
-      border-color: var(--conversation-border-color, transparent);
       box-shadow: var(--conversation-shadow, none);
     }
     [data-slot="attachment"] {
-      border-color: var(--conversation-border-color, var(--border));
       box-shadow: var(--conversation-shadow, none);
     }
     [data-slot="trace-collapsible-content-inner"] {
       background-color: var(--conversation-trace-bg, transparent);
-      border-color: var(--conversation-border-color, var(--border));
     }
   }
 
@@ -277,8 +236,8 @@
       --_ui-shadow: var(--card-shadow, var(--shadow-surface));
       --tw-inset-shadow: var(--inset-shadow-specular, 0 0 #0000);
       --ui-surface-current: var(--card-bg, var(--card));
-      border: var(--card-border-width, var(--border-width))
-        var(--_ui-border-style, solid) var(--card-border-color, var(--border));
+      --_ui-border-w: var(--card-border-width, var(--border-width));
+      --_ui-border-c: var(--card-border-color, var(--border));
     }
     [data-slot="card"] > [data-slot="card-header"].border-b {
       border-bottom: var(--hairline-width, 1px) solid
@@ -300,10 +259,12 @@
       --_ui-shadow: 0 0 #0000;
       --_ui-card-spacing: var(--card-pad, var(--frame-pad, 6px));
       --ui-surface-current: var(--surface-tray);
+      --_ui-border-w: var(--card-border-width, var(--border-width));
+      --_ui-border-c: var(
+        --card-border-color,
+        var(--surface-hairline, var(--border))
+      );
       padding-inline: var(--card-pad, var(--frame-pad, 6px));
-      border: var(--card-border-width, var(--border-width))
-        var(--_ui-border-style, solid)
-        var(--card-border-color, var(--surface-hairline, var(--border)));
     }
     [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
       > [data-slot="card-header"],
@@ -341,10 +302,11 @@
       --_ui-ring-shadow: 0 0 #0000;
       --_ui-shadow: var(--card-shadow, var(--shadow-surface, 0 0 #0000));
       --_ui-card-spacing: 1rem;
+      --_ui-border-w: var(--hairline-width, 1px);
+      --_ui-border-c: var(--card-border-color, var(--border));
+      --_ui-border-style: solid;
       --ui-surface-current: var(--card-bg, var(--card));
       padding-inline: 0px;
-      border: var(--hairline-width, 1px) solid
-        var(--card-border-color, var(--border));
     }
     [data-slot="card"]
       [data-slot="card"]:not([data-ui-framing])
@@ -369,7 +331,7 @@
       --_ui-shadow: 0 0 #0000;
       --_ui-card-spacing: 0px;
       --_ui-card-gap: var(--segment-gap, 3px);
-      border-width: 0px;
+      --_ui-border-w: 0px;
     }
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-content"],
@@ -410,8 +372,9 @@
       --_ui-shadow: var(--card-shadow, var(--shadow-surface, 0 0 #0000));
       --_ui-card-spacing: 1rem;
       --_ui-card-gap: 1rem;
-      border: var(--hairline-width, 1px) solid
-        var(--card-border-color, var(--border));
+      --_ui-border-w: var(--hairline-width, 1px);
+      --_ui-border-c: var(--card-border-color, var(--border));
+      --_ui-border-style: solid;
     }
     [data-slot="card"]
       [data-slot="card"]:not([data-ui-framing])
@@ -442,7 +405,7 @@
       --_ui-shadow: 0 0 #0000;
       --_ui-card-spacing: 0px;
       --_ui-card-gap: 0.5rem;
-      border-width: 0px;
+      --_ui-border-w: 0px;
     }
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-footer"],
@@ -475,8 +438,9 @@
       --_ui-overflow: clip;
       --_ui-radius: var(--card-inner-radius, var(--radius-inner));
       --_ui-card-spacing: 1rem;
-      border: var(--hairline-width, 1px) solid
-        var(--card-border-color, var(--border));
+      --_ui-border-w: var(--hairline-width, 1px);
+      --_ui-border-c: var(--card-border-color, var(--border));
+      --_ui-border-style: solid;
     }
     [data-slot="card"]
       [data-slot="card"]:not([data-ui-framing])
@@ -503,9 +467,9 @@
       --_ui-r-4xl: 0px;
       --_ui-card-spacing: 0.25rem;
       --_ui-card-gap: 0.75rem;
+      --_ui-border-w: 0px;
       padding-inline-start: 1rem;
       padding-inline-end: 0px;
-      border-width: 0px;
       border-inline-start: max(2px, var(--border-width, 1px))
         var(--_ui-border-style, solid) var(--card-border-color, var(--border));
     }
@@ -550,9 +514,9 @@
       --_ui-ring-shadow: 0 0 #0000;
       --_ui-shadow: var(--card-shadow, var(--shadow-surface, 0 0 #0000));
       --_ui-card-spacing: 0px;
+      --_ui-border-w: var(--card-border-width, var(--border-width));
+      --_ui-border-c: var(--card-border-color, var(--border));
       --ui-surface-current: var(--card-bg, var(--card));
-      border: var(--card-border-width, var(--border-width))
-        var(--_ui-border-style, solid) var(--card-border-color, var(--border));
     }
     [data-slot="card"]:has(> [data-slot="card-footer"])::after {
       content: "";
@@ -643,7 +607,7 @@
       --_ui-shadow: 0 0 #0000;
       --_ui-card-spacing: 0px;
       --_ui-card-gap: 0.625rem;
-      border-width: 0px;
+      --_ui-border-w: 0px;
     }
     [data-slot="card"] > [data-slot="card-surface"] {
       --card-spacing: 1.25rem;
@@ -716,8 +680,9 @@
       --_ui-overflow: clip;
       --_ui-radius: var(--card-inner-radius, var(--radius-inner));
       --_ui-card-spacing: 1rem;
-      border: var(--hairline-width, 1px) solid
-        var(--card-border-color, var(--border));
+      --_ui-border-w: var(--hairline-width, 1px);
+      --_ui-border-c: var(--card-border-color, var(--border));
+      --_ui-border-style: solid;
     }
     [data-slot="card"]
       [data-slot="card"]:not([data-ui-framing])
@@ -750,7 +715,7 @@
       --_ui-shadow: 0 0 #0000;
       --_ui-card-spacing: 0px;
       --_ui-card-gap: 0px;
-      border-width: 0px;
+      --_ui-border-w: 0px;
     }
     [data-slot="card"] > [data-slot="card-surface"] {
       position: relative;
@@ -791,10 +756,12 @@
       --_ui-bg: var(--surface-tray);
       --_ui-card-spacing: var(--card-pad, var(--frame-pad, 6px));
       --_ui-card-gap: var(--card-pad, var(--frame-pad, 6px));
+      --_ui-border-w: var(--card-border-width, var(--border-width));
+      --_ui-border-c: var(
+        --card-border-color,
+        var(--surface-hairline, var(--border))
+      );
       padding-inline: var(--card-pad, var(--frame-pad, 6px));
-      border: var(--card-border-width, var(--border-width))
-        var(--_ui-border-style, solid)
-        var(--card-border-color, var(--surface-hairline, var(--border)));
     }
     [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
       > [data-slot="card-header"] {
@@ -834,9 +801,10 @@
       --_ui-radius: var(--card-inner-radius, var(--radius-inner));
       --_ui-card-spacing: 1rem;
       --_ui-card-gap: 1rem;
+      --_ui-border-w: var(--hairline-width, 1px);
+      --_ui-border-c: var(--card-border-color, var(--border));
+      --_ui-border-style: solid;
       padding-inline: 0px;
-      border: var(--hairline-width, 1px) solid
-        var(--card-border-color, var(--border));
     }
     [data-slot="card"]
       [data-slot="card"]:not([data-ui-framing])
@@ -879,9 +847,12 @@
       --_ui-bg: var(--overlay-bg, var(--surface-floating, var(--popover)));
       --_ui-ring-shadow: 0 0 #0000;
       --_ui-shadow: var(--overlay-shadow, var(--shadow-floating));
+      --_ui-border-w: var(--overlay-border-width, var(--border-width));
+      --_ui-border-c: var(
+        --overlay-border-color,
+        var(--surface-hairline, var(--border))
+      );
       --tw-inset-shadow: var(--inset-shadow-specular, 0 0 #0000);
-      border: var(--overlay-border-width, var(--border-width)) solid
-        var(--overlay-border-color, var(--surface-hairline, var(--border)));
     }
     /* TabsTrigger uses inset box-shadow to avoid fighting `border-transparent!` (zero `!important`). */
     [data-slot="tabs-trigger"][data-active] {
@@ -894,14 +865,7 @@
     [data-slot="alert"].text-destructive {
       border-color: color-mix(in oklab, var(--destructive) 40%, var(--border));
     }
-    /* Typography weight, icon stroke, and tabular numbers active on non-flat finishes. */
-    [data-slot="card-title"],
-    [data-slot="dialog-title"],
-    [data-slot="alert-dialog-title"],
-    [data-slot="sheet-title"],
-    [data-slot="drawer-title"] {
-      font-weight: var(--font-weight-heading, 500);
-    }
+    /* Icon stroke and tabular numbers active on non-flat finishes (heading weight is class-guarded in @layer themer-bridge). */
     svg.lucide {
       stroke-width: var(--icon-stroke-width, 1.75);
     }
@@ -911,14 +875,11 @@
     }
   }
 
-  /* Graphic finish specifics: opaque immersive pills, crisp hard edges, yellow-ink link contrast. */
+  /* Graphic finish specifics: opaque immersive pills and crisp hard edges. */
   @scope ([data-ui-finish="graphic"]) to (:scope [data-ui-finish], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-footer"] {
       backdrop-filter: none;
-    }
-    [data-slot="button"].underline-offset-4 {
-      color: var(--ui-link-color, var(--primary));
     }
   }
 
@@ -1254,11 +1215,30 @@
     [data-slot="slider-thumb"] {
       --tw-inset-shadow: var(
         --inset-shadow-specular,
-        inset 0 1px 0 oklch(1 0 0 / 0.25)
+        inset 0 1px 0
+          color-mix(
+            in oklab,
+            oklch(1 0 0 / 0.25) var(--ui-bevel-depth, 100%),
+            transparent
+          )
       );
       box-shadow:
         var(--tw-inset-shadow),
-        var(--button-shadow, 0 1px 2px oklch(0 0 0 / 0.08));
+        inset 0 -1px 0
+          color-mix(
+            in oklab,
+            oklch(0 0 0 / 0.08) var(--ui-bevel-depth, 100%),
+            transparent
+          ),
+        var(
+          --button-shadow,
+          0 1px 2px
+            color-mix(
+              in oklab,
+              oklch(0 0 0 / 0.08) var(--ui-bevel-depth, 100%),
+              transparent
+            )
+        );
     }
   }
 
@@ -1266,21 +1246,61 @@
     [data-slot="button"].bg-primary {
       background-image: linear-gradient(
         180deg,
-        color-mix(in oklab, white 12%, transparent),
+        color-mix(
+          in oklab,
+          oklch(1 0 0 / 0.12) var(--ui-bevel-depth, 100%),
+          transparent
+        ),
         transparent 55%,
-        color-mix(in oklab, black 12%, transparent)
+        color-mix(
+          in oklab,
+          oklch(0 0 0 / 0.12) var(--ui-bevel-depth, 100%),
+          transparent
+        )
       );
       box-shadow:
-        var(--inset-shadow-specular, inset 0 1px 0 oklch(1 0 0 / 0.22)),
-        var(--button-shadow, 0 1px 2px oklch(0 0 0 / 0.16));
+        var(
+          --inset-shadow-specular,
+          inset 0 1px 0
+            color-mix(
+              in oklab,
+              oklch(1 0 0 / 0.22) var(--ui-bevel-depth, 100%),
+              transparent
+            )
+        ),
+        var(
+          --button-shadow,
+          0 1px 2px
+            color-mix(
+              in oklab,
+              oklch(0 0 0 / 0.16) var(--ui-bevel-depth, 100%),
+              transparent
+            )
+        );
     }
     [data-slot="button"].bg-secondary,
     [data-slot="button"].border-border,
     [data-slot="switch-thumb"],
     [data-slot="slider-thumb"] {
       box-shadow:
-        var(--inset-shadow-specular, inset 0 1px 0 oklch(1 0 0 / 0.45)),
-        var(--button-shadow, 0 1px 2px oklch(0 0 0 / 0.08));
+        var(
+          --inset-shadow-specular,
+          inset 0 1px 0
+            color-mix(
+              in oklab,
+              oklch(1 0 0 / 0.45) var(--ui-bevel-depth, 100%),
+              transparent
+            )
+        ),
+        var(
+          --button-shadow,
+          0 1px 2px
+            color-mix(
+              in oklab,
+              oklch(0 0 0 / 0.08) var(--ui-bevel-depth, 100%),
+              transparent
+            )
+        );
     }
   }
 
@@ -1288,25 +1308,63 @@
     [data-slot="button"].bg-primary {
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
-        0 3px 0 color-mix(in oklab, var(--primary) 65%, black),
-        var(--button-shadow, 0 2px 4px oklch(0 0 0 / 0.12));
+        0 3px 0
+          color-mix(
+            in oklab,
+            color-mix(in oklab, var(--primary) 65%, black)
+              var(--ui-bevel-depth, 100%),
+            transparent
+          ),
+        var(
+          --button-shadow,
+          0 2px 4px
+            color-mix(
+              in oklab,
+              oklch(0 0 0 / 0.12) var(--ui-bevel-depth, 100%),
+              transparent
+            )
+        );
     }
     [data-slot="button"].bg-primary:active {
       transform: translateY(2px);
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
-        0 1px 0 color-mix(in oklab, var(--primary) 65%, black);
+        0 1px 0
+          color-mix(
+            in oklab,
+            color-mix(in oklab, var(--primary) 65%, black)
+              var(--ui-bevel-depth, 100%),
+            transparent
+          );
     }
     [data-slot="button"].bg-secondary,
     [data-slot="button"].border-border {
       box-shadow:
-        0 2px 0 var(--border),
-        var(--button-shadow, 0 1px 2px oklch(0 0 0 / 0.08));
+        0 2px 0
+          color-mix(
+            in oklab,
+            var(--border) var(--ui-bevel-depth, 100%),
+            transparent
+          ),
+        var(
+          --button-shadow,
+          0 1px 2px
+            color-mix(
+              in oklab,
+              oklch(0 0 0 / 0.08) var(--ui-bevel-depth, 100%),
+              transparent
+            )
+        );
     }
     [data-slot="button"].bg-secondary:active,
     [data-slot="button"].border-border:active {
       transform: translateY(1px);
-      box-shadow: 0 1px 0 var(--border);
+      box-shadow: 0 1px 0
+        color-mix(
+          in oklab,
+          var(--border) var(--ui-bevel-depth, 100%),
+          transparent
+        );
     }
   }
 
@@ -1366,76 +1424,7 @@
     }
   }
 
-  /* === Focus Ring (native outline so forced-colors preserves focus) === */
-  @scope ([data-ui-focus="offset-ring"]) to (:scope [data-ui-focus], [data-ui-isolate]) {
-    [data-slot="button"]:focus-visible,
-    [data-slot="input"]:focus-visible,
-    [data-slot="textarea"]:focus-visible,
-    [data-slot="select-trigger"]:focus-visible,
-    [data-slot="native-select"]:focus-visible,
-    [data-slot="tabs-trigger"]:focus-visible,
-    [data-slot="toggle"]:focus-visible,
-    [data-slot="checkbox"]:focus-visible,
-    [data-slot="switch"]:focus-visible {
-      outline: var(--focus-ring-width, 2px) solid
-        var(--field-ring-color, var(--ring));
-      outline-offset: var(--focus-ring-offset, 2px);
-    }
-  }
-
-  @scope ([data-ui-focus="soft-glow"]) to (:scope [data-ui-focus], [data-ui-isolate]) {
-    [data-slot="button"]:focus-visible,
-    [data-slot="input"]:focus-visible,
-    [data-slot="textarea"]:focus-visible,
-    [data-slot="select-trigger"]:focus-visible,
-    [data-slot="native-select"]:focus-visible,
-    [data-slot="tabs-trigger"]:focus-visible,
-    [data-slot="toggle"]:focus-visible,
-    [data-slot="checkbox"]:focus-visible,
-    [data-slot="switch"]:focus-visible {
-      outline: 1px solid var(--ui-stroke-transparent, transparent);
-      outline-offset: 0px;
-      box-shadow: 0 0 0 var(--focus-ring-width, 3px)
-        color-mix(
-          in oklab,
-          var(--field-ring-color, var(--ring)) 35%,
-          transparent
-        );
-    }
-  }
-
-  @scope ([data-ui-focus="solid-outline"]) to (:scope [data-ui-focus], [data-ui-isolate]) {
-    [data-slot="button"]:focus-visible,
-    [data-slot="input"]:focus-visible,
-    [data-slot="textarea"]:focus-visible,
-    [data-slot="select-trigger"]:focus-visible,
-    [data-slot="native-select"]:focus-visible,
-    [data-slot="tabs-trigger"]:focus-visible,
-    [data-slot="toggle"]:focus-visible,
-    [data-slot="checkbox"]:focus-visible,
-    [data-slot="switch"]:focus-visible {
-      outline: var(--focus-ring-width, 2px) solid var(--foreground);
-      outline-offset: 0px;
-    }
-  }
-
-  @scope ([data-ui-focus="high-contrast"]) to (:scope [data-ui-focus], [data-ui-isolate]) {
-    [data-slot="button"]:focus-visible,
-    [data-slot="input"]:focus-visible,
-    [data-slot="textarea"]:focus-visible,
-    [data-slot="select-trigger"]:focus-visible,
-    [data-slot="native-select"]:focus-visible,
-    [data-slot="tabs-trigger"]:focus-visible,
-    [data-slot="toggle"]:focus-visible,
-    [data-slot="checkbox"]:focus-visible,
-    [data-slot="switch"]:focus-visible {
-      outline: var(--focus-ring-width, 2px) solid var(--foreground);
-      outline-offset: var(--focus-ring-offset, 2px);
-      box-shadow: 0 0 0 2px var(--background);
-    }
-  }
-
-  /* === Typography (optical tracking & type scale — non-default values only) === */
+  /* === Typography (optical tracking — non-default values only; type scale & heading weight are class-guarded in @layer themer-bridge) === */
   @scope ([data-ui-tracking="tight"]) to (:scope [data-ui-tracking], [data-ui-isolate]) {
     [data-slot="card-title"],
     [data-slot="dialog-title"],
@@ -1451,42 +1440,6 @@
     [data-slot="badge"],
     [data-slot="table-head"] {
       letter-spacing: var(--tracking-wide, 0.025em);
-    }
-  }
-
-  @scope ([data-ui-type-scale="compact"]) to (:scope [data-ui-type-scale], [data-ui-isolate]) {
-    [data-slot="card-title"],
-    [data-slot="dialog-title"] {
-      font-size: 0.9375rem;
-    }
-  }
-
-  @scope ([data-ui-type-scale="expressive"]) to (:scope [data-ui-type-scale], [data-ui-isolate]) {
-    [data-slot="card-title"],
-    [data-slot="dialog-title"] {
-      font-size: 1.125rem;
-    }
-  }
-
-  /* === Contrast Level (high) === */
-  @scope ([data-ui-contrast="high"]) to (:scope [data-ui-contrast], [data-ui-isolate]) {
-    [data-slot="checkbox"].border-transparent,
-    [data-slot="radio-group-item"].border-transparent {
-      border-color: var(--foreground);
-    }
-  }
-
-  /* === Motion (instant disables pulse/shimmer and transform responses) === */
-  @scope ([data-ui-motion="instant"]) to (:scope [data-ui-motion], [data-ui-isolate]) {
-    [data-slot="skeleton"] {
-      animation: none;
-    }
-    [data-slot="button"]:hover,
-    [data-slot="button"]:active,
-    [data-slot="toggle"]:hover,
-    [data-slot="toggle"]:active,
-    [data-slot="tabs-trigger"]:active {
-      transform: none;
     }
   }
 
@@ -1514,7 +1467,6 @@
     :has([data-slot="navigation-menu-content"]):not([data-slot]) {
       color-scheme: dark;
       --_ui-bg: var(--overlay-bg, var(--surface-floating, var(--popover)));
-      color: var(--overlay-fg, var(--popover-foreground));
     }
   }
 
@@ -1524,97 +1476,84 @@
     background-color: var(--background);
     border-width: 0px;
   }
-  :where([data-grid="gapped"]:not(html)) {
-    gap: calc(var(--spacing, 0.25rem) * 4);
+  @scope (:root) to ([data-ui-isolate]) {
+    :where([data-grid="gapped"]:not(html)) {
+      gap: calc(var(--spacing, 0.25rem) * 4);
+    }
+    :where([data-grid="seamless"]:not(html)) {
+      position: relative;
+      gap: var(--hairline-width, 1px);
+      background-color: var(--surface-hairline, var(--border));
+      border: var(--hairline-width, 1px) solid
+        var(--surface-hairline, var(--border));
+      border-radius: var(--card-radius, var(--radius-outer));
+      overflow: clip;
+    }
+    :where([data-grid="seamless"][data-grid-marks="true"]:not(html)) {
+      border-radius: 0px;
+      overflow: visible;
+    }
+    /* 1-level nesting guard (Geist + Tufte 1+1=3 rule). */
+    :where([data-grid="seamless"] [data-grid="seamless"]) {
+      gap: calc(var(--spacing, 0.25rem) * 3);
+      background-color: transparent;
+      border-width: 0px;
+      border-radius: 0px;
+      overflow: visible;
+    }
+    :where([data-grid="seamless"] [data-grid="seamless"] [data-grid-mark]) {
+      display: none;
+    }
+    :where([data-grid-marks="true"] > [data-grid-mark]) {
+      background-image:
+        linear-gradient(
+          to right,
+          transparent calc(50% - 0.5px),
+          color-mix(in oklab, var(--foreground) 45%, transparent)
+            calc(50% - 0.5px),
+          color-mix(in oklab, var(--foreground) 45%, transparent)
+            calc(50% + 0.5px),
+          transparent calc(50% + 0.5px)
+        ),
+        linear-gradient(
+          to bottom,
+          transparent calc(50% - 0.5px),
+          color-mix(in oklab, var(--foreground) 45%, transparent)
+            calc(50% - 0.5px),
+          color-mix(in oklab, var(--foreground) 45%, transparent)
+            calc(50% + 0.5px),
+          transparent calc(50% + 0.5px)
+        );
+    }
+    :where([data-grid-mark="tl"]) {
+      top: -5px;
+      left: -5px;
+    }
+    :where([data-grid-mark="tr"]) {
+      top: -5px;
+      right: -5px;
+    }
+    :where([data-grid-mark="bl"]) {
+      bottom: -5px;
+      left: -5px;
+    }
+    :where([data-grid-mark="br"]) {
+      bottom: -5px;
+      right: -5px;
+    }
   }
-  :where([data-grid="seamless"]:not(html)) {
-    position: relative;
-    gap: var(--hairline-width, 1px);
-    background-color: var(--surface-hairline, var(--border));
-    border: var(--hairline-width, 1px) solid
-      var(--surface-hairline, var(--border));
-    border-radius: var(--card-radius, var(--radius-outer));
-    overflow: clip;
-  }
-  :where([data-grid="seamless"][data-grid-marks="true"]:not(html)) {
-    border-radius: 0px;
-    overflow: visible;
-  }
-  @scope ([data-grid="seamless"]) to (:scope [data-grid]) {
+  @scope ([data-grid="seamless"]) to (:scope [data-grid], [data-ui-isolate]) {
     :scope > [data-slot="card"] {
       --_ui-radius: 0px;
       --_ui-r-4xl: 0px;
       --_ui-shadow: 0 0 #0000;
       --_ui-ring-shadow: 0 0 #0000;
+      --_ui-border-w: 0px;
       border-width: 0px;
     }
   }
-  /* 1-level nesting guard (Geist + Tufte 1+1=3 rule). */
-  :where([data-grid="seamless"] [data-grid="seamless"]) {
-    gap: calc(var(--spacing, 0.25rem) * 3);
-    background-color: transparent;
-    border-width: 0px;
-    border-radius: 0px;
-    overflow: visible;
-  }
-  :where([data-grid="seamless"] [data-grid="seamless"] [data-grid-mark]) {
-    display: none;
-  }
-  :where([data-grid-marks="true"] > [data-grid-mark]) {
-    background-image:
-      linear-gradient(
-        to right,
-        transparent calc(50% - 0.5px),
-        color-mix(in oklab, var(--foreground) 45%, transparent)
-          calc(50% - 0.5px),
-        color-mix(in oklab, var(--foreground) 45%, transparent)
-          calc(50% + 0.5px),
-        transparent calc(50% + 0.5px)
-      ),
-      linear-gradient(
-        to bottom,
-        transparent calc(50% - 0.5px),
-        color-mix(in oklab, var(--foreground) 45%, transparent)
-          calc(50% - 0.5px),
-        color-mix(in oklab, var(--foreground) 45%, transparent)
-          calc(50% + 0.5px),
-        transparent calc(50% + 0.5px)
-      );
-  }
-  :where([data-grid-mark="tl"]) {
-    top: -5px;
-    left: -5px;
-  }
-  :where([data-grid-mark="tr"]) {
-    top: -5px;
-    right: -5px;
-  }
-  :where([data-grid-mark="bl"]) {
-    bottom: -5px;
-    left: -5px;
-  }
-  :where([data-grid-mark="br"]) {
-    bottom: -5px;
-    right: -5px;
-  }
 
   /* === Local Primitive: Well (`data-depth="sunken"`, forbidden on <html> & all 14 floating portals) === */
-  :where([data-depth="sunken"]:not(html)) {
-    --ui-surface-current: var(--surface-well);
-    background-color: var(--surface-well);
-    box-shadow: var(--inset-shadow-well);
-    border: var(--hairline-width, 1px) solid
-      var(--surface-hairline, var(--border));
-  }
-  :where([data-depth="sunken"] [data-depth="sunken"]) {
-    box-shadow: none;
-  }
-  @scope ([data-ui-finish="graphic"]) to (:scope [data-ui-finish], [data-ui-isolate]) {
-    [data-depth="sunken"]:not(html) {
-      box-shadow: none;
-      border-style: dashed;
-    }
-  }
   /* Neutralize forbidden `html[data-depth="sunken"]` (ADR 0004). */
   :where(html[data-depth="sunken"]) {
     --ui-surface-current: var(--background);
@@ -1622,39 +1561,57 @@
     box-shadow: none;
     border-width: 0px;
   }
-  /* Structural portal block across ALL 14 floating portal components (Law 2 & ADR 0004). */
-  [data-slot="dialog-content"][data-depth="sunken"],
-  [data-slot="alert-dialog-content"][data-depth="sunken"],
-  [data-slot="sheet-content"][data-depth="sunken"],
-  [data-slot="drawer-popup"][data-depth="sunken"],
-  [data-slot="drawer-content"][data-depth="sunken"],
-  [data-slot="popover-content"][data-depth="sunken"],
-  [data-slot="hover-card-content"][data-depth="sunken"],
-  [data-slot="tooltip-content"][data-depth="sunken"],
-  [data-slot="dropdown-menu-content"][data-depth="sunken"],
-  [data-slot="dropdown-menu-sub-content"][data-depth="sunken"],
-  [data-slot="context-menu-content"][data-depth="sunken"],
-  [data-slot="context-menu-sub-content"][data-depth="sunken"],
-  [data-slot="menubar-content"][data-depth="sunken"],
-  [data-slot="menubar-sub-content"][data-depth="sunken"],
-  [data-slot="select-content"][data-depth="sunken"],
-  [data-slot="combobox-content"][data-depth="sunken"],
-  [data-slot="navigation-menu-content"][data-depth="sunken"],
-  :has([data-slot="navigation-menu-content"]):not(
-      [data-slot]
-    )[data-depth="sunken"],
-  [data-slot="toast"][data-depth="sunken"] {
-    --_ui-bg: var(--overlay-bg, var(--surface-floating, var(--popover)));
-    --ui-surface-current: var(
-      --overlay-bg,
-      var(--surface-floating, var(--popover))
-    );
-    --_ui-shadow: var(--overlay-shadow, var(--shadow-floating));
-    background-color: var(
-      --overlay-bg,
-      var(--surface-floating, var(--popover))
-    );
-    box-shadow: var(--overlay-shadow, var(--shadow-floating));
+  @scope (:root) to ([data-ui-isolate]) {
+    :where([data-depth="sunken"]:not(html)) {
+      --ui-surface-current: var(--surface-well);
+      background-color: var(--surface-well);
+      box-shadow: var(--inset-shadow-well);
+      border: var(--hairline-width, 1px) solid
+        var(--surface-hairline, var(--border));
+    }
+    :where([data-depth="sunken"] [data-depth="sunken"]) {
+      box-shadow: none;
+    }
+    /* Structural portal block across ALL 14 floating portal components (Law 2 & ADR 0004). */
+    [data-slot="dialog-content"][data-depth="sunken"],
+    [data-slot="alert-dialog-content"][data-depth="sunken"],
+    [data-slot="sheet-content"][data-depth="sunken"],
+    [data-slot="drawer-popup"][data-depth="sunken"],
+    [data-slot="drawer-content"][data-depth="sunken"],
+    [data-slot="popover-content"][data-depth="sunken"],
+    [data-slot="hover-card-content"][data-depth="sunken"],
+    [data-slot="tooltip-content"][data-depth="sunken"],
+    [data-slot="dropdown-menu-content"][data-depth="sunken"],
+    [data-slot="dropdown-menu-sub-content"][data-depth="sunken"],
+    [data-slot="context-menu-content"][data-depth="sunken"],
+    [data-slot="context-menu-sub-content"][data-depth="sunken"],
+    [data-slot="menubar-content"][data-depth="sunken"],
+    [data-slot="menubar-sub-content"][data-depth="sunken"],
+    [data-slot="select-content"][data-depth="sunken"],
+    [data-slot="combobox-content"][data-depth="sunken"],
+    [data-slot="navigation-menu-content"][data-depth="sunken"],
+    :has([data-slot="navigation-menu-content"]):not(
+        [data-slot]
+      )[data-depth="sunken"],
+    [data-slot="toast"][data-depth="sunken"] {
+      --_ui-bg: var(--overlay-bg, var(--surface-floating, var(--popover)));
+      --ui-surface-current: var(
+        --overlay-bg,
+        var(--surface-floating, var(--popover))
+      );
+      --_ui-shadow: var(--overlay-shadow, var(--shadow-floating));
+      background-color: var(
+        --overlay-bg,
+        var(--surface-floating, var(--popover))
+      );
+      box-shadow: var(--overlay-shadow, var(--shadow-floating));
+    }
+  }
+  @scope ([data-ui-finish="graphic"]) to (:scope [data-ui-finish], [data-ui-isolate]) {
+    [data-depth="sunken"]:not(html) {
+      box-shadow: none;
+      border-style: dashed;
+    }
   }
 }
 
@@ -1664,18 +1621,21 @@
  * class via `cn()` and win automatically with zero `!important`. */
 @layer themer-bridge {
   @scope (:root) to ([data-ui-isolate]) {
-    /* Card container neutralization */
+    /* Card container neutralization & cards-family utility overrides */
     :where([data-slot="card"]).overflow-hidden {
       overflow: var(--_ui-overflow, hidden);
     }
     :where([data-slot="card"]).bg-card {
       background-color: var(--_ui-bg, var(--card-bg, var(--card)));
     }
+    :where([data-slot="card"]).text-card-foreground {
+      color: var(--card-fg, var(--card-foreground));
+    }
     :where([data-slot="card"]).ring-1 {
       --tw-ring-shadow: var(
         --_ui-ring-shadow,
         var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width))
-          var(--tw-ring-color, currentcolor)
+          var(--card-border-color, var(--tw-ring-color, currentcolor))
       );
     }
     :where([data-slot="card"]).shadow-md {
@@ -1734,6 +1694,31 @@
         var(--_ui-r-4xl, calc(var(--radius) * 2.6))
       );
     }
+    :where([data-slot="accordion"]).border {
+      border-width: var(--card-border-width, 1px);
+      border-color: var(--card-border-color, var(--border));
+    }
+    :where([data-slot="item"]).border-border {
+      border-width: var(--card-border-width, 1px);
+      border-color: var(--card-border-color, var(--border));
+    }
+    :where([data-slot="empty"]).border-dashed {
+      border-color: var(--card-border-color, var(--border));
+    }
+
+    /* Buttons family utility overrides */
+    :where([data-slot="button"]).border {
+      border-width: var(--button-border-width, 1px);
+    }
+    :where([data-slot="button"]).font-medium {
+      font-weight: var(--button-font-weight, 500);
+    }
+    :where([data-slot="button"].underline-offset-4).text-primary {
+      color: var(--ui-link-color, var(--primary));
+    }
+    :where([data-slot="toggle"]).border-input {
+      border-width: var(--button-border-width, 1px);
+    }
 
     /* Field Fill neutralization (all baked-in bg-input/50 + border + border-transparent form fields) */
     :where(
@@ -1778,6 +1763,17 @@
         var(--field-border-color, transparent)
       );
     }
+    :where(
+        [data-slot="input"],
+        [data-slot="textarea"],
+        [data-slot="select-trigger"],
+        [data-slot="native-select"]
+      ).focus-visible\:ring-ring\/30:focus-visible {
+      --tw-ring-color: var(
+        --field-ring-color,
+        color-mix(in oklab, var(--ring) 30%, transparent)
+      );
+    }
     :where([data-slot="input-otp-slot"]).bg-input\/50 {
       background-color: var(
         --_ui-field-bg,
@@ -1818,7 +1814,7 @@
     ).rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(--field-radius, var(--_ui-r-3xl, calc(var(--radius) * 2.2)))
+        var(--field-radius, calc(var(--radius) * 2.2))
       );
     }
     :where(
@@ -1835,7 +1831,7 @@
     ).rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(--overlay-radius, var(--_ui-r-3xl, calc(var(--radius) * 2.2)))
+        var(--overlay-radius, calc(var(--radius) * 2.2))
       );
     }
     :where(
@@ -1843,49 +1839,43 @@
     ).rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(--overlay-radius, var(--_ui-r-3xl, calc(var(--radius) * 2.2)))
+        var(--overlay-radius, calc(var(--radius) * 2.2))
       );
     }
     :where([data-slot="menubar"]).rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(--nav-radius, var(--_ui-r-3xl, calc(var(--radius) * 2.2)))
+        var(--nav-radius, calc(var(--radius) * 2.2))
       );
     }
     :where([data-slot="toggle"]).rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(--button-radius, var(--_ui-r-3xl, calc(var(--radius) * 2.2)))
+        var(--button-radius, calc(var(--radius) * 2.2))
       );
     }
     :where([data-slot="badge"]).rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(--badge-radius, var(--_ui-r-3xl, calc(var(--radius) * 2.2)))
+        var(--badge-radius, calc(var(--radius) * 2.2))
       );
     }
     :where([data-slot="attachment"]).rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(
-          --conversation-attachment-radius,
-          var(--_ui-r-3xl, calc(var(--radius) * 2.2))
-        )
+        var(--conversation-attachment-radius, calc(var(--radius) * 2.2))
       );
     }
     :where([data-slot="bubble-content"]).rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(
-          --conversation-bubble-radius,
-          var(--_ui-r-3xl, calc(var(--radius) * 2.2))
-        )
+        var(--conversation-bubble-radius, calc(var(--radius) * 2.2))
       );
     }
     :where([data-slot="textarea"]).rounded-2xl {
       border-radius: var(
         --_ui-radius,
-        var(--field-radius, var(--_ui-r-2xl, calc(var(--radius) * 1.8)))
+        var(--field-radius, calc(var(--radius) * 1.8))
       );
     }
     :where(
@@ -1895,26 +1885,29 @@
     ).rounded-2xl {
       border-radius: var(
         --_ui-radius,
-        var(--card-radius, var(--_ui-r-2xl, calc(var(--radius) * 1.8)))
+        var(--card-radius, calc(var(--radius) * 1.8))
       );
     }
     :where([data-slot="alert"], [data-slot="skeleton"]).rounded-2xl {
       border-radius: var(
         --_ui-radius,
-        var(--feedback-radius, var(--_ui-r-2xl, calc(var(--radius) * 1.8)))
+        var(--feedback-radius, calc(var(--radius) * 1.8))
       );
     }
     :where([data-slot="toast"]).rounded-2xl {
       border-radius: var(
         --_ui-radius,
-        var(--overlay-radius, var(--_ui-r-2xl, calc(var(--radius) * 1.8)))
+        var(--overlay-radius, calc(var(--radius) * 1.8))
       );
     }
     :where([data-slot="code-block"]).rounded-2xl {
       border-radius: var(
         --_ui-radius,
-        var(--data-radius, var(--_ui-r-2xl, calc(var(--radius) * 1.8)))
+        var(--data-radius, calc(var(--radius) * 1.8))
       );
+    }
+    :where([data-slot="kbd"]).rounded-lg {
+      border-radius: var(--badge-radius, var(--radius));
     }
     :where([data-slot="tabs-list"], [data-slot="tabs-trigger"]).rounded-full {
       border-radius: var(--_ui-radius, var(--nav-radius, calc(infinity * 1px)));
@@ -1923,7 +1916,7 @@
       border-radius: var(--_ui-radius, var(--field-radius, 5px));
     }
 
-    /* Floating overlay surfaces (bg-popover, ring-1, shadow-lg/xl, plus NavigationMenu popup without data-slot) */
+    /* Floating overlay surfaces (bg-popover, text-popover-foreground, border, ring-1, shadow-lg/xl, plus NavigationMenu popup without data-slot) */
     :where(
       [data-slot="dialog-content"],
       [data-slot="alert-dialog-content"],
@@ -1946,6 +1939,8 @@
     :where(
       [data-slot="dialog-content"],
       [data-slot="alert-dialog-content"],
+      [data-slot="sheet-content"],
+      [data-slot="drawer-popup"],
       [data-slot="popover-content"],
       [data-slot="hover-card-content"],
       [data-slot="dropdown-menu-content"],
@@ -1955,12 +1950,56 @@
       [data-slot="menubar-sub-content"],
       [data-slot="select-content"],
       [data-slot="combobox-content"],
-      [data-slot="code-block"]
+      [data-slot="command"],
+      [data-slot="toast"]
+    ).text-popover-foreground {
+      color: var(--overlay-fg, var(--popover-foreground));
+    }
+    :where(
+      [data-slot="dialog-content"],
+      [data-slot="alert-dialog-content"],
+      [data-slot="popover-content"],
+      [data-slot="hover-card-content"],
+      [data-slot="dropdown-menu-content"],
+      [data-slot="dropdown-menu-sub-content"],
+      [data-slot="context-menu-content"],
+      [data-slot="menubar-content"],
+      [data-slot="menubar-sub-content"],
+      [data-slot="select-content"],
+      [data-slot="combobox-content"]
     ).ring-1 {
       --tw-ring-shadow: var(
         --_ui-ring-shadow,
         var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width))
-          var(--tw-ring-color, currentcolor)
+          var(--overlay-border-color, var(--tw-ring-color, currentcolor))
+      );
+    }
+    :where([data-slot="toast"], [data-slot="drawer-popup"]).border {
+      border-width: var(--_ui-border-w, var(--overlay-border-width, 1px));
+    }
+    :where([data-slot="toast"]).border {
+      border-color: var(
+        --_ui-border-c,
+        var(--overlay-border-color, var(--border))
+      );
+    }
+    :where([data-slot="drawer-popup"]).border-popover {
+      border-color: var(
+        --_ui-border-c,
+        var(--overlay-border-color, var(--popover))
+      );
+    }
+    :where([data-slot="drawer-popup"]).dark\:border-border:is(.dark *) {
+      border-color: var(
+        --_ui-border-c,
+        var(--overlay-border-color, var(--border))
+      );
+    }
+    :where([data-slot="code-block"]).ring-1 {
+      --tw-ring-shadow: var(
+        --_ui-ring-shadow,
+        var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width))
+          var(--data-border-color, var(--tw-ring-color, currentcolor))
       );
     }
     :where(
@@ -2012,11 +2051,16 @@
     }
     :where(
       :has([data-slot="navigation-menu-content"]):not([data-slot])
+    ).text-popover-foreground {
+      color: var(--overlay-fg, var(--popover-foreground));
+    }
+    :where(
+      :has([data-slot="navigation-menu-content"]):not([data-slot])
     ).ring-1 {
       --tw-ring-shadow: var(
         --_ui-ring-shadow,
         var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width))
-          var(--tw-ring-color, currentcolor)
+          var(--overlay-border-color, var(--tw-ring-color, currentcolor))
       );
     }
     :where(
@@ -2035,15 +2079,64 @@
       );
     }
 
-    /* Family background/indicator indirections (exact stock fallback when untouched) */
+    /* Family background, border, typography, & indicator indirections (exact stock fallback when untouched) */
     :where([data-slot="alert"]).bg-card {
       background-color: var(--_ui-bg, var(--feedback-bg, var(--card)));
+    }
+    :where([data-slot="alert"]).border {
+      border-width: var(--feedback-border-width, 1px);
     }
     :where([data-slot="attachment"]).bg-card {
       background-color: var(--_ui-bg, var(--card));
     }
+    :where([data-slot="attachment"]).border {
+      border-color: var(--conversation-border-color, var(--border));
+    }
+    :where([data-slot="bubble-content"]).border-transparent {
+      border-color: var(--conversation-border-color, transparent);
+    }
+    :where([data-slot="trace-collapsible-content-inner"]).border-l {
+      border-color: var(--conversation-border-color, var(--border));
+    }
+    :where([data-slot="badge"]).border {
+      border-width: var(--badge-border-width, 1px);
+    }
+    :where([data-slot="badge"]).font-medium {
+      font-weight: var(--badge-font-weight, 500);
+    }
     :where([data-slot="sidebar-inner"]).bg-sidebar {
       background-color: var(--shell-bg, var(--sidebar));
+      color: var(--shell-fg, var(--sidebar-foreground));
+      border-color: var(--shell-border-color, var(--sidebar-border));
+    }
+    @media (width >= 48rem) {
+      :where(
+          [data-variant="inset"] ~ [data-slot="sidebar-inset"]
+        )[data-slot="sidebar-inset"].md\:peer-data-\[variant\=inset\]\:rounded-2xl {
+        border-radius: var(--shell-radius, calc(var(--radius) * 1.8));
+      }
+    }
+    :where([data-slot="separator"]).bg-border {
+      background-color: var(--shell-border-color, var(--border));
+    }
+    :where(
+      [data-slot="separator"][data-orientation="horizontal"]
+    ).data-horizontal\:h-px {
+      height: var(--shell-divider-width, 1px);
+    }
+    :where(
+      [data-slot="separator"][data-orientation="vertical"]
+    ).data-vertical\:w-px {
+      width: var(--shell-divider-width, 1px);
+    }
+    :where([data-slot="table-row"]).border-b {
+      border-color: var(--data-border-color, var(--border));
+    }
+    :where([data-slot="table-row"]).hover\:bg-muted\/50:hover {
+      background-color: var(
+        --data-row-hover-bg,
+        color-mix(in oklab, var(--muted) 50%, transparent)
+      );
     }
     :where([data-slot="code-block"]).bg-muted {
       background-color: var(--data-code-bg, var(--muted));
@@ -2061,8 +2154,8 @@
       background-color: var(--nav-indicator-bg, var(--background));
     }
     :where(
-      .dark [data-slot="tabs-trigger"][data-active]
-    ).dark\:data-active\:bg-input\/30 {
+        [data-slot="tabs-trigger"][data-active]
+      ).dark\:data-active\:bg-input\/30:is(.dark *) {
       background-color: var(
         --nav-indicator-bg,
         color-mix(in oklab, var(--input) 30%, transparent)
@@ -2120,134 +2213,136 @@
       );
     }
   }
-}
 
-/* --- 5. Top-level A11y & Input @media Guardrails --- */
-@media (prefers-reduced-motion: reduce) {
-  :where([data-slot="skeleton"]) {
-    animation: none;
-  }
-  :where(
-    [data-slot="button"],
-    [data-slot="toggle"],
-    [data-slot="toggle-group-item"],
-    [data-slot="tabs-trigger"]
-  ) {
-    transition-duration: 0.01ms;
-  }
-  :where(
-    [data-slot="button"]:hover,
-    [data-slot="button"]:active,
-    [data-slot="toggle"]:hover,
-    [data-slot="toggle"]:active,
-    [data-slot="tabs-trigger"]:active
-  ) {
-    transform: none;
-  }
-}
+  /* === Class-Guarded Semantic Axis Overrides (beat baked-in stock utilities; detach on consumer className) === */
 
-@media (prefers-reduced-transparency: reduce) {
-  :where(
-    [data-slot="dialog-content"],
-    [data-slot="alert-dialog-content"],
-    [data-slot="sheet-content"],
-    [data-slot="drawer-popup"],
-    [data-slot="popover-content"],
-    [data-slot="hover-card-content"],
-    [data-slot="dropdown-menu-content"],
-    [data-slot="context-menu-content"],
-    [data-slot="menubar-content"],
-    [data-slot="select-content"],
-    [data-slot="combobox-content"],
-    [data-slot="toast"],
-    [data-slot="card-header"],
-    [data-slot="card-footer"]
-  ) {
-    backdrop-filter: none;
+  /* Heading weight on non-flat finishes (guarded on stock `.font-medium`) */
+  @scope ([data-ui-finish]:not([data-ui-finish="flat"])) to (:scope [data-ui-finish], [data-ui-isolate]) {
+    :where(
+      [data-slot="card-title"],
+      [data-slot="dialog-title"],
+      [data-slot="alert-dialog-title"],
+      [data-slot="sheet-title"],
+      [data-slot="drawer-title"]
+    ).font-medium {
+      font-weight: var(--font-weight-heading, 500);
+    }
   }
-  :where(
-    [data-slot="dialog-content"],
-    [data-slot="alert-dialog-content"],
-    [data-slot="sheet-content"],
-    [data-slot="drawer-popup"],
-    [data-slot="popover-content"],
-    [data-slot="hover-card-content"],
-    [data-slot="dropdown-menu-content"],
-    [data-slot="context-menu-content"],
-    [data-slot="menubar-content"],
-    [data-slot="select-content"],
-    [data-slot="combobox-content"],
-    [data-slot="toast"]
-  ) {
-    --_ui-bg: var(--overlay-bg, var(--popover));
-  }
-}
 
-@media (prefers-contrast: more) {
-  :where(
-    [data-slot="card"],
-    [data-slot="input"],
-    [data-slot="textarea"],
-    [data-slot="select-trigger"],
-    [data-slot="button"].border-border
-  ) {
-    border-color: var(--foreground);
+  /* Type scale (guarded on stock `.text-base`) */
+  @scope ([data-ui-type-scale="compact"]) to (:scope [data-ui-type-scale], [data-ui-isolate]) {
+    :where([data-slot="card-title"], [data-slot="dialog-title"]).text-base {
+      font-size: 0.9375rem;
+    }
   }
-}
+  @scope ([data-ui-type-scale="expressive"]) to (:scope [data-ui-type-scale], [data-ui-isolate]) {
+    :where([data-slot="card-title"], [data-slot="dialog-title"]).text-base {
+      font-size: 1.125rem;
+    }
+  }
 
-@media (forced-colors: active) {
-  :root {
-    --ui-stroke-transparent: CanvasText;
+  /* Contrast level high (guarded on stock `.border-transparent`) */
+  @scope ([data-ui-contrast="high"]) to (:scope [data-ui-contrast], [data-ui-isolate]) {
+    :where(
+      [data-slot="checkbox"],
+      [data-slot="radio-group-item"]
+    ).border-transparent {
+      border-color: var(--foreground);
+    }
   }
-  :where([data-slot="tabs-trigger"][data-active]) {
-    box-shadow: inset 0 0 0 1px CanvasText;
-  }
-  :where([data-depth="sunken"]:not(html)) {
-    border: 1px solid CanvasText;
-    box-shadow: none;
-  }
-  :where([data-grid-marks="true"] > [data-grid-mark]) {
-    background-image:
-      linear-gradient(
-        to right,
-        transparent calc(50% - 0.5px),
-        CanvasText calc(50% - 0.5px),
-        CanvasText calc(50% + 0.5px),
-        transparent calc(50% + 0.5px)
-      ),
-      linear-gradient(
-        to bottom,
-        transparent calc(50% - 0.5px),
-        CanvasText calc(50% - 0.5px),
-        CanvasText calc(50% + 0.5px),
-        transparent calc(50% + 0.5px)
-      );
-  }
-  :where(
-    [data-slot="button"]:focus-visible,
-    [data-slot="input"]:focus-visible,
-    [data-slot="textarea"]:focus-visible,
-    [data-slot="select-trigger"]:focus-visible,
-    [data-slot="tabs-trigger"]:focus-visible
-  ) {
-    outline: 2px solid Highlight;
-    outline-offset: 2px;
-  }
-}
 
-@media (hover: none) {
-  :where([data-slot="button"]:hover, [data-slot="toggle"]:hover) {
-    transform: none;
+  /* Motion instant (guarded on stock `.animate-pulse`; disables transform responses) */
+  @scope ([data-ui-motion="instant"]) to (:scope [data-ui-motion], [data-ui-isolate]) {
+    :where([data-slot="skeleton"]).animate-pulse {
+      animation: none;
+    }
+    :where(
+      [data-slot="button"],
+      [data-slot="toggle"],
+      [data-slot="tabs-trigger"]
+    ):is(:hover, :active) {
+      transform: none;
+    }
   }
-}
 
-@media (pointer: coarse) {
-  :where(
-    [data-slot="button"].h-9,
-    [data-slot="input"].h-9,
-    [data-slot="select-trigger"],
-    [data-slot="native-select"]
-  ) {
-    min-height: 44px;
+  /* Focus ring (native outline guarded on stock `.outline-none` / `tabs-trigger` `.focus-visible:outline-1`) */
+  @scope ([data-ui-focus="offset-ring"]) to (:scope [data-ui-focus], [data-ui-isolate]) {
+    :where(
+        [data-slot="button"],
+        [data-slot="input"],
+        [data-slot="textarea"],
+        [data-slot="select-trigger"],
+        [data-slot="native-select"],
+        [data-slot="toggle"],
+        [data-slot="checkbox"],
+        [data-slot="switch"],
+        [data-slot="radio-group-item"]
+      ).outline-none:focus-visible,
+    :where([data-slot="tabs-trigger"]).focus-visible\:outline-1:focus-visible {
+      outline: var(--focus-ring-width, 2px) solid
+        var(--field-ring-color, var(--ring));
+      outline-offset: var(--focus-ring-offset, 2px);
+    }
+  }
+
+  @scope ([data-ui-focus="soft-glow"]) to (:scope [data-ui-focus], [data-ui-isolate]) {
+    :where(
+        [data-slot="button"],
+        [data-slot="input"],
+        [data-slot="textarea"],
+        [data-slot="select-trigger"],
+        [data-slot="native-select"],
+        [data-slot="toggle"],
+        [data-slot="checkbox"],
+        [data-slot="switch"],
+        [data-slot="radio-group-item"]
+      ).outline-none:focus-visible,
+    :where([data-slot="tabs-trigger"]).focus-visible\:outline-1:focus-visible {
+      outline: 1px solid var(--ui-stroke-transparent, transparent);
+      outline-offset: 0px;
+      box-shadow: 0 0 0 var(--focus-ring-width, 3px)
+        color-mix(
+          in oklab,
+          var(--field-ring-color, var(--ring)) 35%,
+          transparent
+        );
+    }
+  }
+
+  @scope ([data-ui-focus="solid-outline"]) to (:scope [data-ui-focus], [data-ui-isolate]) {
+    :where(
+        [data-slot="button"],
+        [data-slot="input"],
+        [data-slot="textarea"],
+        [data-slot="select-trigger"],
+        [data-slot="native-select"],
+        [data-slot="toggle"],
+        [data-slot="checkbox"],
+        [data-slot="switch"],
+        [data-slot="radio-group-item"]
+      ).outline-none:focus-visible,
+    :where([data-slot="tabs-trigger"]).focus-visible\:outline-1:focus-visible {
+      outline: var(--focus-ring-width, 2px) solid var(--foreground);
+      outline-offset: 0px;
+    }
+  }
+
+  @scope ([data-ui-focus="high-contrast"]) to (:scope [data-ui-focus], [data-ui-isolate]) {
+    :where(
+        [data-slot="button"],
+        [data-slot="input"],
+        [data-slot="textarea"],
+        [data-slot="select-trigger"],
+        [data-slot="native-select"],
+        [data-slot="toggle"],
+        [data-slot="checkbox"],
+        [data-slot="switch"],
+        [data-slot="radio-group-item"]
+      ).outline-none:focus-visible,
+    :where([data-slot="tabs-trigger"]).focus-visible\:outline-1:focus-visible {
+      outline: var(--focus-ring-width, 2px) solid var(--foreground);
+      outline-offset: var(--focus-ring-offset, 2px);
+      box-shadow: 0 0 0 2px var(--background);
+    }
   }
 }

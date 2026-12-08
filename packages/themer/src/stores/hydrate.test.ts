@@ -215,6 +215,24 @@ describe("a stored editor entry", () => {
       },
     ],
     [
+      "has an Object.prototype key in Layer 3 overrides",
+      {
+        themeState: {
+          ...theme,
+          overrides: { toString: "yes" },
+        },
+      },
+    ],
+    [
+      "has an Object.prototype key in Component Family overrides",
+      {
+        themeState: {
+          ...theme,
+          familyOverrides: { cards: { toString: "12px" } },
+        },
+      },
+    ],
+    [
       "has an unknown Component Family override",
       {
         themeState: {

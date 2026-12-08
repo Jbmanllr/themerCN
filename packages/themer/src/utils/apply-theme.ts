@@ -52,16 +52,18 @@ import {
   THEMER_STYLE_ATTRIBUTE,
   TRACKING_OFFSETS,
 } from "../config/constants"
-import { defaultLightStyles, getDefaultModeStyles } from "../config/defaults"
+import { defaultLightStyles } from "../config/defaults"
 import { getExtraColorKeys } from "../config/extra-colors"
 import type { ThemeEditorState, ThemeMode } from "../types"
 import { KNOWN_DATA_UI_ATTRIBUTES } from "../types/design-axes"
+import { FAMILY_OVERRIDE_SCHEMA } from "../types/families"
 import { SHADOW_INPUT_KEYS } from "../types/theme"
 import { getRuntimeBridgeCss } from "./css-bridge"
 import {
   KNOWN_DERIVED_GLOBAL_PROPERTIES,
   computeThemeAttributes,
   deriveSurfaceProperties,
+  hasOwnShadowsForMode,
 } from "./derive-surface"
 import { clearThemeFonts, setThemeFonts } from "./font-links"
 import { getThemeFonts } from "./font-names"
@@ -196,11 +198,7 @@ function buildThemeProperties(
     }
   }
 
-  const defaults = getDefaultModeStyles(mode)
-  const hasOwnShadows = SHADOW_INPUT_KEYS.some(
-    (key) => (styles[key]?.trim() ?? "") !== defaults[key]
-  )
-  if (hasOwnShadows) {
+  if (hasOwnShadowsForMode(styles, mode)) {
     for (const [key, value] of Object.entries(shadowScaleFor(themeState, mode)))
       if (value) properties[`--${key}`] = value
   }
@@ -488,6 +486,17 @@ export function applyThemeToElement(
   }
 }
 
+const KNOWN_FAMILY_VAR_PROPERTIES: readonly string[] = Object.values(
+  FAMILY_OVERRIDE_SCHEMA
+).flatMap((schema) =>
+  Object.values(schema)
+    .filter(
+      (descriptor): descriptor is Extract<typeof descriptor, { kind: "var" }> =>
+        descriptor.kind === "var"
+    )
+    .map((descriptor) => descriptor.cssVar)
+)
+
 /**
  * Fallback for an element this module has no record of (its state was lost,
  * e.g. to a hot reload): every property a theme with the default keys or
@@ -505,6 +514,7 @@ function knownThemeProperties(): string[] {
   for (const key of SHADOW_SCALE_KEYS) keys.add(`--${key}`)
   for (const [name] of TRACKING_OFFSETS) keys.add(`--tracking-${name}`)
   for (const key of KNOWN_DERIVED_GLOBAL_PROPERTIES) keys.add(key)
+  for (const key of KNOWN_FAMILY_VAR_PROPERTIES) keys.add(key)
   return [...keys]
 }
 

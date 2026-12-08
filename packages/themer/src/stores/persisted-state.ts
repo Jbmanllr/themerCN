@@ -50,6 +50,7 @@ import type {
   PreferencesState,
   PresetBaseline,
   ResolvedRestoreCache,
+  ResolvedSurfacePhysics,
   ThemeDesignAxes,
   ThemeEditorState,
   ThemeExpertOverrides,
@@ -408,8 +409,14 @@ function isNonNegativeCssLength(value: unknown): value is string {
   return px !== null && px >= 0
 }
 
+type DiscreteOverrideKey = keyof ResolvedSurfacePhysics
+type FamilyAttrName = Extract<
+  FamilyOverrideDescriptor,
+  { kind: "attr" }
+>["attr"]
+
 const DISCRETE_OVERRIDE_VALIDATORS: Readonly<
-  Record<string, (value: unknown) => boolean>
+  Record<DiscreteOverrideKey, (value: unknown) => boolean>
 > = {
   accentChroma: isOneOf(ACCENT_CHROMAS),
   regionPolarity: isOneOf(REGION_POLARITIES),
@@ -434,7 +441,7 @@ const DISCRETE_OVERRIDE_VALIDATORS: Readonly<
 }
 
 const FAMILY_ATTR_VALIDATORS: Readonly<
-  Record<string, (value: unknown) => boolean>
+  Record<FamilyAttrName, (value: unknown) => boolean>
 > = {
   "data-ui-card-framing": isContainerFraming,
   "data-ui-button-bevel": isOneOf(CONTROL_BEVELS),
@@ -461,8 +468,9 @@ function isThemeExpertOverrides(value: unknown): value is ThemeExpertOverrides {
   if (!isRecord(value)) return false
   for (const [key, raw] of Object.entries(value)) {
     if (raw === undefined) continue
-    const discreteCheck = DISCRETE_OVERRIDE_VALIDATORS[key]
-    if (discreteCheck) {
+    if (Object.hasOwn(DISCRETE_OVERRIDE_VALIDATORS, key)) {
+      const discreteCheck =
+        DISCRETE_OVERRIDE_VALIDATORS[key as DiscreteOverrideKey]
       if (!discreteCheck(raw)) return false
       continue
     }
@@ -504,11 +512,16 @@ function isThemeFamilyOverrides(value: unknown): value is ThemeFamilyOverrides {
     ] as Record<string, FamilyOverrideDescriptor | undefined>
     for (const [key, raw] of Object.entries(overrides)) {
       if (raw === undefined) continue
+      if (!Object.hasOwn(schema, key)) return false
       const descriptor = schema[key]
       if (!descriptor) return false
       if (descriptor.kind === "attr") {
-        const check = FAMILY_ATTR_VALIDATORS[descriptor.attr]
-        if (!check || !check(raw)) return false
+        if (
+          !Object.hasOwn(FAMILY_ATTR_VALIDATORS, descriptor.attr) ||
+          !FAMILY_ATTR_VALIDATORS[descriptor.attr](raw)
+        ) {
+          return false
+        }
       } else if (descriptor.modeScoped) {
         if (!isModeScopedValue(raw)) return false
       } else if (!isString(raw)) {

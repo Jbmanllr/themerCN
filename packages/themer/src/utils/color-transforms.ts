@@ -11,7 +11,8 @@
 //   `Inter / Source Serif 4 / Geist Mono` (Spec #225 / C8).
 
 import * as culori from "culori"
-import { defaultHSLAdjustments, defaultLightStyles } from "../config/defaults"
+import { defaultHSLAdjustments } from "../config/defaults"
+import { TYPOGRAPHY_PAIRING_FONTS } from "../config/typography-pairings"
 import type {
   AccentChroma,
   ContrastLevel,
@@ -21,52 +22,13 @@ import type {
   ThemeMode,
   ThemeModeStyles,
   ThemeStyles,
-  TypographyPairing,
 } from "../types"
-import type { ThemeFontKey } from "../types/theme"
 import { adjustThemeStyles, isIdentityHslAdjustment } from "./hsl-adjust"
 import { formatCssNumber } from "./length"
 
+export { TYPOGRAPHY_PAIRING_FONTS }
+
 const toOklch = culori.converter("oklch")
-
-type ConcreteTypographyPairing = Exclude<TypographyPairing, "custom">
-
-/** Curated 4-slot font stacks for every concrete Layer 2 Typography Pairing. */
-export const TYPOGRAPHY_PAIRING_FONTS: Readonly<
-  Record<ConcreteTypographyPairing, Readonly<Record<ThemeFontKey, string>>>
-> = {
-  system: {
-    "font-sans": defaultLightStyles["font-sans"],
-    "font-heading": defaultLightStyles["font-heading"],
-    "font-serif": defaultLightStyles["font-serif"],
-    "font-mono": defaultLightStyles["font-mono"],
-  },
-  geometric: {
-    "font-sans": "Inter, ui-sans-serif, system-ui, sans-serif",
-    "font-heading": "Inter, ui-sans-serif, system-ui, sans-serif",
-    "font-serif": '"Source Serif 4", ui-serif, Georgia, serif',
-    "font-mono": '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
-  },
-  editorial: {
-    "font-sans": '"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif',
-    "font-heading": "Newsreader, ui-serif, Georgia, serif",
-    "font-serif": "Newsreader, ui-serif, Georgia, serif",
-    "font-mono":
-      '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
-  },
-  technical: {
-    "font-sans": "Geist, ui-sans-serif, system-ui, sans-serif",
-    "font-heading": "Geist, ui-sans-serif, system-ui, sans-serif",
-    "font-serif": '"IBM Plex Serif", ui-serif, Georgia, serif',
-    "font-mono": '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
-  },
-  rounded: {
-    "font-sans": '"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif',
-    "font-heading": '"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif',
-    "font-serif": "Lora, ui-serif, Georgia, serif",
-    "font-mono": '"Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace',
-  },
-}
 
 interface OklchTriple {
   l: number
@@ -249,9 +211,13 @@ function applyNeutralTintToMode(
 function applyAccentChromaToMode(
   styles: ThemeModeStyles,
   chroma: AccentChroma,
+  baseChroma: AccentChroma,
   mode: ThemeMode
 ): ThemeModeStyles {
-  const mult = CHROMA_MULTIPLIER[chroma]
+  const baseMult = CHROMA_MULTIPLIER[baseChroma] || 1
+  const mult =
+    chroma === "monochrome" ? 0 : CHROMA_MULTIPLIER[chroma] / baseMult
+  if (mult === 1) return styles
   const next: ThemeModeStyles = { ...styles }
 
   for (const key of ACCENT_CHROMA_KEYS) {
@@ -310,56 +276,94 @@ function adjustLightness(
   return formatOklchColor(clamped)
 }
 
+const CONTRAST_RANK: Readonly<Record<ContrastLevel, number>> = {
+  soft: -1,
+  standard: 0,
+  high: 1,
+}
+
 function applyContrastLevelToMode(
   styles: ThemeModeStyles,
   level: ContrastLevel,
+  baseLevel: ContrastLevel,
   mode: ThemeMode
 ): ThemeModeStyles {
-  if (level === "standard") return styles
+  const delta = CONTRAST_RANK[level] - CONTRAST_RANK[baseLevel]
+  if (delta === 0) return styles
+  const steps = Math.abs(delta)
   const next: ThemeModeStyles = { ...styles }
 
   if (mode === "light") {
-    if (level === "high") {
+    if (delta > 0) {
       for (const key of LIGHT_FOREGROUND_KEYS) {
-        next[key] = adjustLightness(next[key], (l) => Math.max(0.08, l - 0.08))!
+        next[key] = adjustLightness(next[key], (l) =>
+          Math.max(0.08, l - 0.08 * steps)
+        )!
       }
       next["muted-foreground"] = adjustLightness(
         next["muted-foreground"],
-        (l) => Math.max(0.32, l - 0.14)
+        (l) => Math.max(0.32, l - 0.14 * steps)
       )!
       for (const key of BORDER_KEYS) {
-        next[key] = adjustLightness(next[key], (l) => Math.max(0.68, l - 0.18))!
+        next[key] = adjustLightness(next[key], (l) =>
+          Math.max(0.68, l - 0.18 * steps)
+        )!
       }
     } else {
       for (const key of LIGHT_FOREGROUND_KEYS) {
-        next[key] = adjustLightness(next[key], (l) => Math.min(0.26, l + 0.06))!
+        next[key] = adjustLightness(next[key], (l) =>
+          Math.min(0.28, l + 0.06 * steps)
+        )!
       }
+      const mutedStep = baseLevel === "high" ? 0.08 : 0.04
       next["muted-foreground"] = adjustLightness(
         next["muted-foreground"],
-        (l) => Math.min(0.58, l + 0.04)
+        (l) => Math.min(0.58, l + mutedStep * steps)
       )!
+      if (baseLevel === "high") {
+        for (const key of BORDER_KEYS) {
+          next[key] = adjustLightness(next[key], (l) =>
+            Math.min(0.88, l + 0.18 * steps)
+          )!
+        }
+      }
     }
   } else {
     // Dark mode with Law 4 anti-halation guard (foreground <= 0.94, bg >= 0.08).
     next.background = adjustLightness(next.background, (l) =>
       Math.max(0.08, l)
     )!
-    if (level === "high") {
+    if (delta > 0) {
       for (const key of LIGHT_FOREGROUND_KEYS) {
-        next[key] = adjustLightness(next[key], (l) => Math.min(0.94, l + 0.04))!
+        next[key] = adjustLightness(next[key], (l) =>
+          Math.min(0.94, l + 0.04 * steps)
+        )!
       }
       next["muted-foreground"] = adjustLightness(
         next["muted-foreground"],
-        (l) => Math.min(0.84, l + 0.1)
+        (l) => Math.min(0.84, l + 0.1 * steps)
       )!
       for (const key of BORDER_KEYS) {
-        next[key] = adjustLightness(next[key], (l) => Math.min(0.55, l + 0.16))!
+        next[key] = adjustLightness(next[key], (l) =>
+          Math.min(0.55, l + 0.16 * steps)
+        )!
       }
     } else {
       for (const key of LIGHT_FOREGROUND_KEYS) {
         next[key] = adjustLightness(next[key], (l) =>
-          Math.min(0.9, Math.max(0.76, l - 0.04))
+          Math.min(0.9, Math.max(0.76, l - 0.04 * steps))
         )!
+      }
+      if (baseLevel === "high") {
+        next["muted-foreground"] = adjustLightness(
+          next["muted-foreground"],
+          (l) => Math.max(0.6, l - 0.06 * steps)
+        )!
+        for (const key of BORDER_KEYS) {
+          next[key] = adjustLightness(next[key], (l) =>
+            Math.max(0.28, l - 0.14 * steps)
+          )!
+        }
       }
     }
   }
@@ -414,12 +418,32 @@ export function applyColorTransforms(
     dark = applyNeutralTintToMode(dark, ctx.neutralTint)
   }
   if (chromaChanged) {
-    light = applyAccentChromaToMode(light, ctx.accentChroma, "light")
-    dark = applyAccentChromaToMode(dark, ctx.accentChroma, "dark")
+    light = applyAccentChromaToMode(
+      light,
+      ctx.accentChroma,
+      ctx.baseAccentChroma,
+      "light"
+    )
+    dark = applyAccentChromaToMode(
+      dark,
+      ctx.accentChroma,
+      ctx.baseAccentChroma,
+      "dark"
+    )
   }
   if (contrastChanged) {
-    light = applyContrastLevelToMode(light, ctx.contrastLevel, "light")
-    dark = applyContrastLevelToMode(dark, ctx.contrastLevel, "dark")
+    light = applyContrastLevelToMode(
+      light,
+      ctx.contrastLevel,
+      ctx.baseContrastLevel,
+      "light"
+    )
+    dark = applyContrastLevelToMode(
+      dark,
+      ctx.contrastLevel,
+      ctx.baseContrastLevel,
+      "dark"
+    )
   }
 
   const transformed: ThemeStyles = { light, dark }

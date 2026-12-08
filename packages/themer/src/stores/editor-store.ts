@@ -40,7 +40,6 @@ import type {
   HistoryLimit,
   SetDesignAxisOptions,
   SetThemeStateArg,
-  ThemeComparable,
   ThemeDesignAxes,
   ThemeEditorState,
   ThemeExpertOverrides,
@@ -53,14 +52,12 @@ import type {
 import { EXPERT_OVERRIDE_DEPS } from "../types/design-axes"
 import { COMMON_STYLE_KEYS, THEME_FONT_KEYS } from "../types/theme"
 import { defaultThemeState, defaultHSLAdjustments } from "../config/defaults"
+import { getDefaultPresetId, hasPreset, resolvePreset } from "../config/presets"
 import {
   applySidebarSync,
-  getDefaultPresetId,
-  hasPreset,
   pruneExpertOverrides,
   pruneFamilyOverrides,
-  resolvePreset,
-} from "../config/presets"
+} from "../config/theme-normalization"
 import { EDITOR_STATE_VERSION, getStorageKeys } from "../config/constants"
 import { getExtraColorKeys } from "../config/extra-colors"
 import {
@@ -71,6 +68,7 @@ import { isDeepEqual } from "../utils/deep-equal"
 import { resolveEffectivePhysics } from "../utils/derive-surface"
 import { isIdentityHslAdjustment } from "../utils/hsl-adjust"
 import {
+  comparableOf,
   isUntouchedPreset,
   shouldAdoptPreset,
 } from "../selectors/editor-selectors"
@@ -105,15 +103,6 @@ function copyFamilyOverrides(
     copy[family] = { ...values }
   }
   return copy as ThemeFamilyOverrides
-}
-
-function comparableOf(source: ThemeComparable): ThemeComparable {
-  return {
-    styles: source.styles,
-    axes: source.axes,
-    overrides: source.overrides,
-    familyOverrides: source.familyOverrides,
-  }
 }
 
 /**

@@ -56,7 +56,8 @@ function hasNeutralHsl(themeState: ThemeEditorState): boolean {
   )
 }
 
-function comparableOf(source: ThemeComparable): ThemeComparable {
+/** Project the 3-layer comparable fields shared by Theme states, baselines, and Presets. */
+export function comparableOf(source: ThemeComparable): ThemeComparable {
   return {
     styles: source.styles,
     axes: source.axes,

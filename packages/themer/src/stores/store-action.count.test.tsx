@@ -8,15 +8,15 @@
 // - Row tests drive one set through the store module's actions, with each
 //   published selector subscribed, once per outcome the contract splits.
 // - The composition run drives one set with <Themer> mounted and open and
-//   every panel's selector callers mounted, with default features and with
-//   unset Host extra colours.
+//   every panel's selector callers mounted, with Region Polarity
+//   `synced-sidebar` on and then off, and with unset Host extra colours.
 // - Each counter has a failing seed: one extra unit of its work, which the
 //   comparison against the unseeded figure must catch, naming the row.
 import * as React from "react"
 import { act } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   calledFrom,
@@ -41,6 +41,9 @@ import {
   selectCanRedo,
   selectCanUndo,
   selectCurrentMode,
+  selectDesignAxes,
+  selectExpertOverrides,
+  selectFamilyOverrides,
   isOnPreset,
   selectIsOnPreset,
   selectPreset,
@@ -69,6 +72,16 @@ vi.mock("../utils/color-converter", async (importOriginal) => {
       typeof value === "function" ? passThrough("colour parse", value) : value,
     ])
   )
+})
+// Region Polarity `synced-sidebar` syncs base colours onto sidebar twins.
+vi.mock("../config/theme-normalization", async (importOriginal) => {
+  const { passThrough } = await import("../../../../tests/counting")
+  const real =
+    await importOriginal<typeof import("../config/theme-normalization")>()
+  return {
+    ...real,
+    applySidebarSync: passThrough("sidebar sync", real.applySidebarSync),
+  }
 })
 // happy-dom overflows on the real sheet's custom properties (themer.test.tsx).
 vi.mock("../generated/themer-css", () => ({
@@ -142,6 +155,9 @@ function subscribePublishedSelectors() {
     selectCanRedo,
     selectCurrentMode,
     selectPreset,
+    selectDesignAxes,
+    selectExpertOverrides,
+    selectFamilyOverrides,
     selectIsOnPreset,
     selectApplyThemePreset,
   ]
@@ -273,22 +289,43 @@ async function mountComposition(extras: boolean) {
   await settle(editTheme)
 }
 
+// Not a register row: the work Region Polarity `synced-sidebar` off must remove.
+const SIDEBAR_SYNC_LOOKUPS = "Region Polarity sidebar-sync lookups"
+
 describe("Store action composition", () => {
   const runs = [
-    { name: "default features", extras: false },
-    { name: "unset extra colours", extras: true },
+    { name: "Region Polarity synced-sidebar on", sync: true, extras: false },
+    { name: "Region Polarity synced-sidebar off", sync: false, extras: false },
+    {
+      name: "unset extra colours, Region Polarity synced-sidebar off",
+      sync: false,
+      extras: true,
+    },
   ]
 
-  for (const { name, extras } of runs) {
+  for (const { name, sync, extras } of runs) {
     it(`reports every row with <Themer> mounted, ${name}`, async () => {
       await mountComposition(extras)
+      if (sync) {
+        await act(async () =>
+          useEditorStore
+            .getState()
+            .setExpertOverride("regionPolarity", "synced-sidebar")
+        )
+      }
       await settle(editTheme)
 
-      const counts = await measure(counters(), () => settle(editTheme))
+      const { [SIDEBAR_SYNC_LOOKUPS]: lookups, ...counts } = await measure(
+        [...counters(), countExport(SIDEBAR_SYNC_LOOKUPS, "sidebar sync")],
+        () => settle(editTheme)
+      )
 
       const outcomes = [...THEME_EDIT, extras ? UNSET_EXTRAS : NO_EXTRAS]
       report(`composition: ${name}`, counts)
       checkCounts({ path: PATH, outcomes, counts })
+      // Region Polarity `synced-sidebar` off removes its lookups; on, the counter sees them.
+      if (sync) expect(lookups).toBeGreaterThan(0)
+      else expect(lookups).toBe(0)
     })
   }
 

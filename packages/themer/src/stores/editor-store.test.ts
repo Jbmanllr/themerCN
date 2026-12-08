@@ -834,6 +834,36 @@ describe("3-layer Design Axes, Layer 3 overrides, Family Overrides & Harmonize (
     // Editing a font manually flips typographyPairing to "custom".
     store.getState().updateCommonStyle("font-sans", "Lora, serif")
     expect(store.getState().themeState.axes.typographyPairing).toBe("custom")
+
+    // Re-selecting any Flagship Preset's declared typographyPairing never flips its fonts.
+    for (const presetId of [
+      "clean",
+      "classic",
+      "editorial",
+      "cockpit",
+      "luminous",
+      "tactile",
+      "ink",
+    ] as const) {
+      store.getState().applyThemePreset(presetId)
+      const before = store.getState().themeState
+      store
+        .getState()
+        .setDesignAxis("typographyPairing", before.axes.typographyPairing)
+      const after = store.getState().themeState
+      expect(after.styles.light["font-sans"]).toBe(
+        before.styles.light["font-sans"]
+      )
+      expect(after.styles.light["font-heading"]).toBe(
+        before.styles.light["font-heading"]
+      )
+      expect(after.styles.light["font-serif"]).toBe(
+        before.styles.light["font-serif"]
+      )
+      expect(after.styles.light["font-mono"]).toBe(
+        before.styles.light["font-mono"]
+      )
+    }
   })
 
   it("recomputes colours deterministically from themeCheckpoint for neutralTint, contrastLevel, and accentChroma", () => {

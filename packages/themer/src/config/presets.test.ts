@@ -9,7 +9,6 @@ import { afterEach, describe, expect, it } from "vitest"
 import type { ThemePreset } from "../types"
 import { defaultDarkStyles, defaultLightStyles } from "./defaults"
 import {
-  applySidebarSync,
   configurePresets,
   getDefaultPresetId,
   getPresetGroups,
@@ -21,6 +20,7 @@ import {
   resolvePreset,
   resolvePresetStyles,
 } from "./presets"
+import { applySidebarSync } from "./theme-normalization"
 import { FLAGSHIP_PRESET_IDS } from "./flagship-presets"
 import { DEFAULT_DESIGN_AXES } from "../types/design-axes"
 import { tweakcnThemePresets } from "./tweakcn-presets"

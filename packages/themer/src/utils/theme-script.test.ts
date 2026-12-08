@@ -317,6 +317,8 @@ describe("generateThemeScript", () => {
             attrs: {
               "data-ui-finish": "glazed",
               "data-ui-framing": "nested",
+              "data-ui-isolate": "true",
+              "data-ui-unknown": "bogus",
               "data-themer-evil": "1",
               onclick: "alert(1)",
               class: "injected",
@@ -351,6 +353,8 @@ describe("generateThemeScript", () => {
     expect(document.documentElement.getAttribute("data-ui-framing")).toBe(
       "nested"
     )
+    expect(document.documentElement.getAttribute("data-ui-isolate")).toBeNull()
+    expect(document.documentElement.getAttribute("data-ui-unknown")).toBeNull()
     expect(document.documentElement.getAttribute("data-themer-evil")).toBeNull()
     expect(document.documentElement.getAttribute("onclick")).toBeNull()
     expect(document.documentElement.className).toBe("")

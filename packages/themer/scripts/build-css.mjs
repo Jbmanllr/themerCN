@@ -48,12 +48,12 @@ const KEYFRAMES_PREFIX = "themer-"
  */
 const TIER_A_THEME_INLINE_CSS = [
   "@theme inline {",
-  "  --radius-sm: var(--_ui-r-sm, calc(var(--radius) * 0.6));",
-  "  --radius-md: var(--_ui-r-md, calc(var(--radius) * 0.8));",
-  "  --radius-lg: var(--_ui-r-lg, var(--radius));",
-  "  --radius-xl: var(--_ui-r-xl, calc(var(--radius) * 1.4));",
-  "  --radius-2xl: var(--_ui-r-2xl, calc(var(--radius) * 1.8));",
-  "  --radius-3xl: var(--_ui-r-3xl, calc(var(--radius) * 2.2));",
+  "  --radius-sm: calc(var(--radius) * 0.6);",
+  "  --radius-md: calc(var(--radius) * 0.8);",
+  "  --radius-lg: var(--radius);",
+  "  --radius-xl: calc(var(--radius) * 1.4);",
+  "  --radius-2xl: calc(var(--radius) * 1.8);",
+  "  --radius-3xl: calc(var(--radius) * 2.2);",
   "  --radius-4xl: var(--_ui-r-4xl, calc(var(--radius) * 2.6));",
   "  --shadow-2xs: var(--shadow-2xs, 0 1px rgb(0 0 0 / 0.05));",
   "  --shadow-xs: var(--shadow-xs, 0 1px 2px 0 rgb(0 0 0 / 0.05));",
@@ -201,12 +201,18 @@ function wrapSelectorInWhere(selector) {
   return `:where(${trimmed})`
 }
 
-function scopeSelectorToPreview(selector) {
+function scopeSelectorToPreview(selector, { keepSpecificity = false } = {}) {
   const trimmed = selector.trim()
   const pseudoMatch = trimmed.match(/^(.*?)(::[a-z-]+(?:\([^)]*\))?)$/i)
   const base = pseudoMatch ? pseudoMatch[1].trim() : trimmed
   const pseudo = pseudoMatch ? pseudoMatch[2] : ""
-  return `:where(:is([data-themer-preview-canvas], [data-themer-preview-portals]) ${base}):where(:not([data-themer-host] *, [data-ui-isolate] *, [data-ui-isolate]))${pseudo}`
+  if (!keepSpecificity) {
+    // Specificity (0, 0, 1): beats THEMER_CSS Preflight `*, :after, :before`
+    // (0, 0, 0) regardless of @scope proximity, while yielding to every
+    // consumer/stock Tailwind utility (0, 1, 0)+.
+    return `html :where(:is([data-themer-preview-canvas], [data-themer-preview-portals]) ${base}):where(:not([data-themer-host] *, [data-ui-isolate] *, [data-ui-isolate]))${pseudo}`
+  }
+  return `:is([data-themer-preview-canvas], [data-themer-preview-portals]) ${base}:where(:not([data-themer-host] *, [data-ui-isolate] *, [data-ui-isolate]))${pseudo}`
 }
 
 function zeroSpecificityRules(container) {
@@ -215,9 +221,11 @@ function zeroSpecificityRules(container) {
   })
 }
 
-function scopeRulesToPreview(container) {
+function scopeRulesToPreview(container, options) {
   container.walkRules((rule) => {
-    rule.selectors = rule.selectors.map(scopeSelectorToPreview)
+    rule.selectors = rule.selectors.map((s) =>
+      scopeSelectorToPreview(s, options)
+    )
   })
 }
 
@@ -249,18 +257,26 @@ function buildWorkspacePreviewMirror(bridgeRoot) {
         clone.params.replace(/\s+/g, " ").trim() ===
         "(:root) to ([data-ui-isolate])"
       ) {
-        if (!keepSpecificity) zeroSpecificityRules(clone)
-        return wrapPreviewScope(clone.nodes.slice())
+        if (keepSpecificity) {
+          return wrapPreviewScope(clone.nodes.slice())
+        }
+        // Keep `(:root)` proximity on `@layer components` base hooks equal to
+        // axis `@scope` blocks so later framing/finish rules win by source order.
+        scopeRulesToPreview(clone, { keepSpecificity: false })
+        return clone
       }
       // Keep the outer axis `@scope` intact and constrain each rule selector
-      // to `[data-themer-preview-canvas]` / `[data-themer-preview-portals]`
-      // at specificity `(0, 0, 0)` so both global `<html>` axes and local
-      // element overrides (`<Card data-ui-framing="open">`) inside Workspace
-      // Preview match while consumer utilities still win.
-      scopeRulesToPreview(clone)
+      // to `[data-themer-preview-canvas]` / `[data-themer-preview-portals]`.
+      // `@layer components` lowers to `(0, 0, 0)` so consumer utilities win;
+      // `@layer themer-bridge` keeps specificity so class-guarded hooks beat
+      // `THEMER_CSS` stock utilities regardless of `@scope` proximity.
+      scopeRulesToPreview(clone, { keepSpecificity })
       return clone
     }
-    if (clone.type === "atrule" && clone.name === "supports") {
+    if (
+      clone.type === "atrule" &&
+      (clone.name === "supports" || clone.name === "media")
+    ) {
       const mirroredChildren = clone.nodes.map((child) =>
         mirrorNode(child, { keepSpecificity })
       )

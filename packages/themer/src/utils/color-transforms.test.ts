@@ -5,6 +5,7 @@ import * as culori from "culori"
 import { describe, expect, it } from "vitest"
 
 import { defaultHSLAdjustments, defaultThemeState } from "../config/defaults"
+import { resolvePreset } from "../config/presets"
 import type { ThemeStyles } from "../types"
 import {
   TYPOGRAPHY_PAIRING_FONTS,
@@ -164,5 +165,89 @@ describe("applyColorTransforms", () => {
     // Anti-halation guard: dark foreground L <= 0.94, dark background L >= 0.08.
     expect(toOklch(highVivid.dark.foreground)!.l).toBeLessThanOrEqual(0.9401)
     expect(toOklch(highVivid.dark.background)!.l).toBeGreaterThanOrEqual(0.0799)
+  })
+
+  it("computes Accent Chroma relative to baseAccentChroma so Cockpit vivid -> balanced -> muted visibly steps down", () => {
+    const cockpit = resolvePreset("cockpit")
+    expect(cockpit.overrides.accentChroma).toBe("vivid")
+
+    const balanced = applyColorTransforms(cockpit.styles, {
+      neutralTint: cockpit.axes.neutralTint,
+      baseNeutralTint: cockpit.axes.neutralTint,
+      contrastLevel: cockpit.axes.contrastLevel,
+      baseContrastLevel: cockpit.axes.contrastLevel,
+      accentChroma: "balanced",
+      baseAccentChroma: "vivid",
+    })
+    const muted = applyColorTransforms(cockpit.styles, {
+      neutralTint: cockpit.axes.neutralTint,
+      baseNeutralTint: cockpit.axes.neutralTint,
+      contrastLevel: cockpit.axes.contrastLevel,
+      baseContrastLevel: cockpit.axes.contrastLevel,
+      accentChroma: "muted",
+      baseAccentChroma: "vivid",
+    })
+
+    const vividLightC = toOklch(cockpit.styles.light.ring)!.c
+    const balancedLightC = toOklch(balanced.light.ring)!.c
+    const mutedLightC = toOklch(muted.light.ring)!.c
+    expect(balancedLightC).toBeLessThan(vividLightC - 0.02)
+    expect(mutedLightC).toBeLessThan(balancedLightC - 0.02)
+
+    const vividDarkC = toOklch(cockpit.styles.dark.ring)!.c
+    const balancedDarkC = toOklch(balanced.dark.ring)!.c
+    const mutedDarkC = toOklch(muted.dark.ring)!.c
+    expect(balancedDarkC).toBeLessThan(vividDarkC - 0.02)
+    expect(mutedDarkC).toBeLessThan(balancedDarkC - 0.02)
+  })
+
+  it("computes Contrast Level relative to baseContrastLevel so Ink high -> standard -> soft visibly softens contrast", () => {
+    const ink = resolvePreset("ink")
+    expect(ink.axes.contrastLevel).toBe("high")
+
+    const standard = applyColorTransforms(ink.styles, {
+      neutralTint: ink.axes.neutralTint,
+      baseNeutralTint: ink.axes.neutralTint,
+      contrastLevel: "standard",
+      baseContrastLevel: "high",
+      accentChroma: "vivid",
+      baseAccentChroma: "vivid",
+    })
+    const soft = applyColorTransforms(ink.styles, {
+      neutralTint: ink.axes.neutralTint,
+      baseNeutralTint: ink.axes.neutralTint,
+      contrastLevel: "soft",
+      baseContrastLevel: "high",
+      accentChroma: "vivid",
+      baseAccentChroma: "vivid",
+    })
+
+    // Light mode: stepping down from high raises foreground/muted/border lightness.
+    expect(toOklch(standard.light.foreground)!.l).toBeGreaterThan(
+      toOklch(ink.styles.light.foreground)!.l + 0.03
+    )
+    expect(toOklch(soft.light.foreground)!.l).toBeGreaterThan(
+      toOklch(standard.light.foreground)!.l + 0.02
+    )
+    expect(toOklch(standard.light["muted-foreground"])!.l).toBeGreaterThan(
+      toOklch(ink.styles.light["muted-foreground"])!.l + 0.04
+    )
+    expect(toOklch(standard.light.border)!.l).toBeGreaterThan(
+      toOklch(ink.styles.light.border)!.l + 0.1
+    )
+
+    // Dark mode: stepping down from high lowers foreground/muted/border lightness.
+    expect(toOklch(standard.dark.foreground)!.l).toBeLessThan(
+      toOklch(ink.styles.dark.foreground)!.l - 0.02
+    )
+    expect(toOklch(soft.dark.foreground)!.l).toBeLessThan(
+      toOklch(standard.dark.foreground)!.l - 0.02
+    )
+    expect(toOklch(standard.dark["muted-foreground"])!.l).toBeLessThan(
+      toOklch(ink.styles.dark["muted-foreground"])!.l - 0.03
+    )
+    expect(toOklch(standard.dark.border)!.l).toBeLessThan(
+      toOklch(ink.styles.dark.border)!.l - 0.08
+    )
   })
 })

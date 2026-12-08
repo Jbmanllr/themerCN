@@ -37,6 +37,7 @@ import type {
   ThemeEditorState,
   ThemeExpertOverrides,
   ThemeMode,
+  ThemeModeStyles,
   TypeScale,
   TypographyPairing,
 } from "../types"
@@ -311,10 +312,36 @@ export const KNOWN_DERIVED_GLOBAL_PROPERTIES: readonly string[] = [
   "--icon-stroke-width",
   "--ui-contour-strength",
   "--ui-bevel-depth",
+  "--ui-link-color",
 ]
 
 const OKLCH_LIGHTNESS_PATTERN = /^oklch\(\s*([\d.]+)(%)?/i
+const OKLCH_FULL_PATTERN = /^oklch\(\s*([\d.]+)(%)?\s+([\d.]+)\s+([\d.]+)/i
 const HEX_COLOR_PATTERN = /^#([0-9a-f]{3}|[0-9a-f]{6})(?:[0-9a-f]{2})?$/i
+
+/**
+ * Pure regex check (`0` culori parses) for bright yellow-band primaries
+ * (`L >= 0.68`, `C > 0.05`, `H` in `[65, 125]`) whose link text needs dark
+ * foreground ink on light backgrounds (Law 4 / `Ink`).
+ */
+function isYellowInkPrimary(primary: string | undefined): boolean {
+  if (!primary) return false
+  const match = OKLCH_FULL_PATTERN.exec(primary.trim())
+  if (!match) return false
+  const rawL = Number.parseFloat(match[1]!)
+  const l = match[2] === "%" ? rawL / 100 : rawL
+  const c = Number.parseFloat(match[3]!)
+  const h = Number.parseFloat(match[4]!)
+  return (
+    Number.isFinite(l) &&
+    Number.isFinite(c) &&
+    Number.isFinite(h) &&
+    l >= 0.68 &&
+    c > 0.05 &&
+    h >= 65 &&
+    h <= 125
+  )
+}
 
 /**
  * Cheap regex/hex black-floor lightness estimator (`0` culori parses) for
@@ -613,11 +640,11 @@ function deriveSpecularShadow(
   return `inset ${sx} 1px 0 oklch(1 0 0 / ${alpha})`
 }
 
-function hasOwnShadowsInMode(
-  themeState: ThemeEditorState,
+/** Whether any shadow input in `styles` differs from `mode`'s library defaults. */
+export function hasOwnShadowsForMode(
+  styles: ThemeModeStyles,
   mode: ThemeMode
 ): boolean {
-  const styles = themeState.styles[mode]
   const defaults = getDefaultModeStyles(mode)
   return SHADOW_INPUT_KEYS.some(
     (key) => (styles[key]?.trim() ?? "") !== defaults[key]
@@ -707,7 +734,7 @@ function buildDerivedSurface(
   const modeStyles = styles[mode]
   const physics = Object.freeze(resolveEffectivePhysics(axes, overrides))
   const attributes = computeThemeAttributes(themeState)
-  const ownShadows = hasOwnShadowsInMode(themeState, mode)
+  const ownShadows = hasOwnShadowsForMode(modeStyles, mode)
 
   const properties: Record<string, string> = {}
 
@@ -872,6 +899,9 @@ function buildDerivedSurface(
     properties["--ui-bevel-depth"] =
       `${formatCssNumber(Math.min(100, Math.max(0, overrides.bevelDepthPct)))}%`
   }
+  if (mode === "light" && isYellowInkPrimary(modeStyles.primary)) {
+    properties["--ui-link-color"] = "var(--foreground)"
+  }
 
   // Region Polarity light-mode inversions (0 culori parses, non-destructive).
   if (mode === "light" && physics.regionPolarity === "inverted-sidebar") {
@@ -886,10 +916,7 @@ function buildDerivedSurface(
     const darkPopover = styles.dark.popover?.trim()
     const darkPopoverFg = styles.dark["popover-foreground"]?.trim()
     if (darkPopover) properties["--popover"] = darkPopover
-    if (darkPopoverFg) {
-      properties["--popover-foreground"] = darkPopoverFg
-      properties["--overlay-fg"] = darkPopoverFg
-    }
+    if (darkPopoverFg) properties["--popover-foreground"] = darkPopoverFg
   }
 
   // Scoped Component Family overrides: emit ONLY when explicitly present.

@@ -2,7 +2,7 @@
 // against the real vendored UI components on disk (62 visual + 1 non-visual
 // context provider, zero duplicates, zero gaps) and checks cross-family
 // floating popup slot routing.
-import { readdirSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
@@ -138,6 +138,36 @@ describe("10 Component Families coverage of packages/ui", () => {
     expect(DATA_SLOT_TO_FAMILY.get("badge")).toBe("badges")
     expect(DATA_SLOT_TO_FAMILY.get("alert")).toBe("feedback")
     expect(DATA_SLOT_TO_FAMILY.get("bubble")).toBe("conversation")
+  })
+
+  it("maps every data-slot and useRender state.slot across packages/ui/src/components with zero duplicates or gaps", () => {
+    const seenSlots = new Set<string>()
+    const duplicateSlots: string[] = []
+    for (const id of COMPONENT_FAMILY_IDS) {
+      for (const slot of COMPONENT_FAMILIES[id].slots) {
+        if (seenSlots.has(slot)) duplicateSlots.push(slot)
+        seenSlots.add(slot)
+      }
+    }
+    expect(duplicateSlots).toEqual([])
+    expect(DATA_SLOT_TO_FAMILY.size).toBe(seenSlots.size)
+
+    const missingSlots: string[] = []
+    const files = readdirSync(uiComponentsDir)
+      .filter((name) => name.endsWith(".tsx"))
+      .sort()
+    for (const file of files) {
+      const source = readFileSync(join(uiComponentsDir, file), "utf8")
+      for (const match of source.matchAll(/data-slot=["']([a-z0-9-]+)["']/g)) {
+        const slot = match[1]!
+        if (!DATA_SLOT_TO_FAMILY.has(slot)) missingSlots.push(`${file}:${slot}`)
+      }
+      for (const match of source.matchAll(/\bslot:\s*["']([a-z0-9-]+)["']/g)) {
+        const slot = match[1]!
+        if (!DATA_SLOT_TO_FAMILY.has(slot)) missingSlots.push(`${file}:${slot}`)
+      }
+    }
+    expect(missingSlots).toEqual([])
   })
 
   it("defines scoped CSS variable or data-ui-* attribute descriptors for every family override", () => {

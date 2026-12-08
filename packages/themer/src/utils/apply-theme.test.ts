@@ -16,6 +16,7 @@ import { getRuntimeBridgeCss } from "./css-bridge"
 import { configureExtraColors } from "../config/extra-colors"
 import type { ThemeEditorState } from "../types"
 import { DEFAULT_DESIGN_AXES } from "../types/design-axes"
+import { FAMILY_OVERRIDE_SCHEMA } from "../types/families"
 import { SHADOW_INPUT_KEYS } from "../types/theme"
 import {
   SHADOW_OVERRIDE_CSS,
@@ -644,6 +645,27 @@ describe("host extra colours", () => {
     const html = root(doc)
     html.style.setProperty("--signal", "red")
     html.style.setProperty("--host-owned", "1")
+
+    removeThemeFromElement(html)
+    expect([...doc.documentElement.style.values.keys()]).toEqual([
+      "--host-owned",
+    ])
+  })
+
+  it("removes all FAMILY_OVERRIDE_SCHEMA CSS variables even without a WeakMap record of the element", () => {
+    const doc = new FakeDocument()
+    const html = root(doc)
+    const familyVars: string[] = []
+    for (const schema of Object.values(FAMILY_OVERRIDE_SCHEMA)) {
+      for (const descriptor of Object.values(schema)) {
+        if (descriptor.kind === "var") {
+          familyVars.push(descriptor.cssVar)
+          html.style.setProperty(descriptor.cssVar, "12px")
+        }
+      }
+    }
+    html.style.setProperty("--host-owned", "1")
+    expect(familyVars.length).toBeGreaterThan(0)
 
     removeThemeFromElement(html)
     expect([...doc.documentElement.style.values.keys()]).toEqual([

@@ -327,6 +327,25 @@ describe("deriveSurfaceProperties formulas", () => {
     expect(properties["--segment-gap"]).toBe("6px")
   })
 
+  it("emits --ui-link-color in light mode for high-lightness yellow-band primaries only", () => {
+    const yellowInk = makeTheme({
+      axes: { finish: "graphic" },
+      light: { primary: "oklch(0.9045 0.1526 95.2)" },
+      dark: { primary: "oklch(0.815 0.120 88)" },
+    })
+    expect(
+      deriveSurfaceProperties(yellowInk, "light").properties["--ui-link-color"]
+    ).toBe("var(--foreground)")
+    expect(
+      deriveSurfaceProperties(yellowInk, "dark").properties["--ui-link-color"]
+    ).toBeUndefined()
+    expect(
+      deriveSurfaceProperties(defaultThemeState, "light").properties[
+        "--ui-link-color"
+      ]
+    ).toBeUndefined()
+  })
+
   it("derives Region Polarity inverted-sidebar and inverted-overlays in light mode only", () => {
     const invertedSidebar = makeTheme({
       overrides: { regionPolarity: "inverted-sidebar" },
@@ -347,9 +366,17 @@ describe("deriveSurfaceProperties formulas", () => {
     })
     const lightOv = deriveSurfaceProperties(invertedOverlays, "light")
     expect(lightOv.properties["--surface-floating"]).toBe("#18181b")
-    expect(lightOv.properties["--overlay-fg"]).toBe("#fafafa")
     expect(lightOv.properties["--popover"]).toBe("#18181b")
     expect(lightOv.properties["--popover-foreground"]).toBe("#fafafa")
+    // Untouched overlays family emits zero scoped variables (no redundant --overlay-fg).
+    expect(lightOv.properties["--overlay-fg"]).toBeUndefined()
+    expect(
+      Object.keys(lightOv.properties).filter((key) =>
+        /^--(card|button|field|overlay|nav|shell|data|badge|feedback|conversation)-/.test(
+          key
+        )
+      )
+    ).toEqual([])
     expect(lightOv.attributes["data-ui-region-polarity"]).toBe(
       "inverted-overlays"
     )

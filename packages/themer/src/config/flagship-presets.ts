@@ -14,6 +14,7 @@
 //   are permanently enforced by `flagship-presets.test.ts`.
 
 import type { ThemePreset } from "../types"
+import { TYPOGRAPHY_PAIRING_FONTS } from "./typography-pairings"
 
 /** Curated display order of the 7 built-in Flagship Presets. */
 export const FLAGSHIP_PRESET_IDS = [
@@ -28,13 +29,6 @@ export const FLAGSHIP_PRESET_IDS = [
 
 /** Identifier of one of the 7 built-in Flagship Presets. */
 export type FlagshipPresetId = (typeof FLAGSHIP_PRESET_IDS)[number]
-
-const GEOMETRIC_FONTS = {
-  "font-sans": "Inter, ui-sans-serif, system-ui, sans-serif",
-  "font-heading": "Inter, ui-sans-serif, system-ui, sans-serif",
-  "font-serif": '"Source Serif 4", ui-serif, Georgia, serif',
-  "font-mono": '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
-} as const
 
 /** The 7 calibrated built-in Flagship Presets keyed by id. */
 export const flagshipThemePresets: Readonly<
@@ -64,7 +58,7 @@ export const flagshipThemePresets: Readonly<
     },
     styles: {
       light: {
-        ...GEOMETRIC_FONTS,
+        ...TYPOGRAPHY_PAIRING_FONTS.geometric,
         radius: "0.75rem",
         spacing: "0.25rem",
         "letter-spacing": "0em",
@@ -170,7 +164,7 @@ export const flagshipThemePresets: Readonly<
     },
     styles: {
       light: {
-        ...GEOMETRIC_FONTS,
+        ...TYPOGRAPHY_PAIRING_FONTS.geometric,
         radius: "1rem",
         spacing: "0.25rem",
         "letter-spacing": "-0.006em",
@@ -277,11 +271,7 @@ export const flagshipThemePresets: Readonly<
     },
     styles: {
       light: {
-        "font-sans": "Inter, ui-sans-serif, system-ui, sans-serif",
-        "font-heading": "Newsreader, ui-serif, Georgia, serif",
-        "font-serif": "Newsreader, ui-serif, Georgia, serif",
-        "font-mono":
-          '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+        ...TYPOGRAPHY_PAIRING_FONTS.editorial,
         radius: "0.625rem",
         spacing: "0.25rem",
         "letter-spacing": "0em",
@@ -391,12 +381,7 @@ export const flagshipThemePresets: Readonly<
     },
     styles: {
       light: {
-        "font-sans": "Inter, ui-sans-serif, system-ui, sans-serif",
-        "font-heading":
-          '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
-        "font-serif": '"IBM Plex Serif", ui-serif, Georgia, serif',
-        "font-mono":
-          '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+        ...TYPOGRAPHY_PAIRING_FONTS.technical,
         radius: "0.1875rem",
         spacing: "0.25rem",
         "letter-spacing": "0em",
@@ -506,13 +491,7 @@ export const flagshipThemePresets: Readonly<
     },
     styles: {
       light: {
-        "font-sans":
-          '"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif',
-        "font-heading":
-          '"Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif',
-        "font-serif": "Lora, ui-serif, Georgia, serif",
-        "font-mono":
-          '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+        ...TYPOGRAPHY_PAIRING_FONTS.geometric,
         radius: "1.5rem",
         spacing: "0.25rem",
         "letter-spacing": "0em",
@@ -623,12 +602,7 @@ export const flagshipThemePresets: Readonly<
     },
     styles: {
       light: {
-        "font-sans": "Nunito, ui-rounded, ui-sans-serif, system-ui, sans-serif",
-        "font-heading":
-          "Nunito, ui-rounded, ui-sans-serif, system-ui, sans-serif",
-        "font-serif": "Fraunces, ui-serif, Georgia, serif",
-        "font-mono":
-          '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+        ...TYPOGRAPHY_PAIRING_FONTS.rounded,
         radius: "1.375rem",
         spacing: "0.25rem",
         "letter-spacing": "0em",

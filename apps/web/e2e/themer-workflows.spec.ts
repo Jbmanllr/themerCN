@@ -126,7 +126,7 @@ test.describe("Themer end-to-end workflows", () => {
     await expect.poll(() => pageColor(page, "--primary")).toBe(brutalismPrimary)
   })
 
-  test("Code Dialog (Tailwind v3/v4, formats, tabs, package managers, Copy) and Import CSS Dialog (invalid, replace, undo)", async ({
+  test("Code Dialog (4 Tailwind v4 tabs, Full/Minimal Diff, Registry, DTCG, Share Code) and Universal Import Dialog (Share Code, CSS, replace, undo)", async ({
     page,
     context,
   }) => {
@@ -135,7 +135,6 @@ test.describe("Themer end-to-end workflows", () => {
     await hydrated(page)
     await openToolbar(page)
 
-    // Pick an unmodified tweakcn preset so the registry install command renders.
     await selectPreset(page, "brutalism", "Neo Brutalism")
     await themerToolbar(page)
       .getByRole("button", { name: "More actions" })
@@ -144,13 +143,30 @@ test.describe("Themer end-to-end workflows", () => {
 
     const codeDialog = page.getByTestId("themer-theme-code-dialog")
     await expect(codeDialog).toBeVisible()
-    await expect(codeDialog).toContainText(
-      "pnpm dlx shadcn@latest add https://tweakcn.com/r/themes/neo-brutalism.json"
-    )
 
-    // Package manager tabs update the registry command and Copy copies it.
+    // Share Code bar renders with fidelity badge and Copy share code button.
+    const shareBar = codeDialog.getByTestId("themer-code-share-bar")
+    await expect(shareBar).toBeVisible()
+    await expect(
+      codeDialog.getByTestId("themer-code-share-fidelity")
+    ).toContainText("Exact")
+    await codeDialog.getByRole("button", { name: "Copy share code" }).click()
+    await expect(
+      codeDialog.getByRole("button", { name: "Share code copied" })
+    ).toBeVisible()
+    const copiedShareCode = await page.evaluate(() =>
+      navigator.clipboard.readText()
+    )
+    expect(copiedShareCode).toMatch(/^a[0-9A-Za-z]+/)
+
+    // Universal registry CLI command works for every theme and updates per package manager.
+    await expect(codeDialog).toContainText(
+      "pnpm dlx shadcn@latest add ./themer-neo-brutalism.json"
+    )
     await codeDialog.getByTestId("themer-code-package-bun").click()
-    await expect(codeDialog).toContainText("bunx shadcn@latest add")
+    await expect(codeDialog).toContainText(
+      "bunx shadcn@latest add ./themer-neo-brutalism.json"
+    )
     await codeDialog
       .getByRole("button", { name: "Copy registry command" })
       .click()
@@ -158,53 +174,62 @@ test.describe("Themer end-to-end workflows", () => {
       codeDialog.getByRole("button", { name: "Registry command copied" })
     ).toBeVisible()
 
-    // Switch Tailwind v4 -> v3: tailwind.config.ts tab appears, format switches off oklch to hsl.
-    await codeDialog.getByTestId("themer-code-tailwind-select").click()
-    await page.getByRole("option", { name: "Tailwind v3" }).click()
+    // Tailwind v3 controls are gone; all 4 Tailwind v4 tabs are present.
+    await expect(
+      codeDialog.getByTestId("themer-code-tailwind-select")
+    ).toHaveCount(0)
     await expect(
       codeDialog.getByRole("tab", { name: "tailwind.config.ts" })
-    ).toBeVisible()
-    await expect(
-      codeDialog.getByTestId("themer-code-format-select")
-    ).toContainText("hsl")
+    ).toHaveCount(0)
 
-    await codeDialog.getByRole("tab", { name: "tailwind.config.ts" }).click()
-    await expect(
-      codeDialog.getByTestId("themer-code-tab-tailwind.config.ts")
-    ).toContainText("darkMode")
+    const cssPanel = codeDialog.getByTestId("themer-code-tab-globals.css")
+    await expect(cssPanel).toContainText('@import "tailwindcss";')
+    await expect(cssPanel).toContainText("@theme inline")
+    await expect(cssPanel).toContainText("@layer themer-bridge")
 
-    // Switch color format to hex, inspect layout.tsx tab, and copy active code.
+    // Full / Minimal Diff toggle omits boilerplate in Minimal Diff mode.
+    await codeDialog.getByTestId("themer-code-css-mode-minimal").click()
+    await expect(cssPanel).not.toContainText('@import "tailwindcss";')
+    await codeDialog.getByTestId("themer-code-css-mode-full").click()
+    await expect(cssPanel).toContainText('@import "tailwindcss";')
+
+    // Switch color format to hex.
     await codeDialog.getByTestId("themer-code-format-select").click()
     await page.getByRole("option", { name: "hex", exact: true }).click()
-    await codeDialog.getByRole("tab", { name: "index.css" }).click()
-    await expect(
-      codeDialog.getByTestId("themer-code-tab-index.css")
-    ).toContainText("#")
+    await expect(cssPanel).toContainText("#")
 
+    // registry-item.json tab with Local Primitives toggle.
+    await codeDialog.getByRole("tab", { name: "registry-item.json" }).click()
+    const registryPanel = codeDialog.getByTestId(
+      "themer-code-tab-registry-item.json"
+    )
+    await expect(registryPanel).toContainText('"registry:theme"')
+    await expect(registryPanel).not.toContainText("card-surface.tsx")
+    await codeDialog.getByTestId("themer-code-include-primitives").click()
+    await expect(registryPanel).toContainText("card-surface.tsx")
+
+    // layout.tsx tab and Copy code button.
     await codeDialog.getByRole("tab", { name: "layout.tsx (Next.js)" }).click()
-    await expect(
-      codeDialog.getByTestId("themer-code-tab-layout.tsx")
-    ).toContainText("RootLayout")
+    const layoutPanel = codeDialog.getByTestId("themer-code-tab-layout.tsx")
+    await expect(layoutPanel).toContainText("RootLayout")
+    await expect(layoutPanel).toContainText("suppressHydrationWarning")
     await codeDialog.getByRole("button", { name: "Copy code" }).click()
     await expect(
       codeDialog.getByRole("button", { name: "Code copied" })
     ).toBeVisible()
 
-    // Switch back to Tailwind v4 -> tailwind.config.ts disappears, @theme inline returns.
-    await codeDialog.getByTestId("themer-code-tailwind-select").click()
-    await page.getByRole("option", { name: "Tailwind v4" }).click()
-    await expect(
-      codeDialog.getByRole("tab", { name: "tailwind.config.ts" })
-    ).toHaveCount(0)
-    await codeDialog.getByRole("tab", { name: "index.css" }).click()
-    await expect(
-      codeDialog.getByTestId("themer-code-tab-index.css")
-    ).toContainText("@theme inline")
+    // DTCG 2025.10 tab (`tokens.json` + `themer.resolver.json`).
+    await codeDialog.getByRole("tab", { name: "DTCG 2025.10" }).click()
+    const dtcgPanel = codeDialog.getByTestId("themer-code-tab-dtcg")
+    await expect(dtcgPanel).toContainText('"colorSpace": "oklch"')
+    await codeDialog.getByTestId("themer-code-dtcg-file-resolver").click()
+    await expect(dtcgPanel).toContainText('"version": "2025.10"')
+    await expect(dtcgPanel).toContainText('"#/modifiers/contrast"')
 
     await codeDialog.getByRole("button", { name: "Close" }).click()
     await expect(codeDialog).toHaveCount(0)
 
-    // Import CSS Dialog: disabled when empty, error on non-theme CSS, replace import + undo.
+    // Universal Import Dialog: disabled when empty, error on non-theme CSS, Share Code & CSS replace import + undo.
     await themerToolbar(page)
       .getByRole("button", { name: "More actions" })
       .click()
@@ -223,6 +248,15 @@ test.describe("Themer end-to-end workflows", () => {
     await expect(
       importDialog.getByTestId("themer-css-import-empty")
     ).toBeVisible()
+
+    // Round-trip paste the copied Base62 Share Code.
+    await importDialog
+      .getByTestId("themer-css-import-input")
+      .fill(copiedShareCode)
+    await submit.click()
+    await expect(
+      importDialog.getByTestId("themer-css-import-result")
+    ).toContainText("Share code applied")
 
     const beforeImport = await pageColor(page, "--primary")
     await importDialog.getByTestId("themer-css-import-replace").click()

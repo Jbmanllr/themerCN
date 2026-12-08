@@ -80,7 +80,7 @@ export type {
   PartialThemeStyles,
   ThemePreset,
   ColorFormat,
-  TailwindVersion,
+  CssExportMode,
 } from "./theme"
 
 export type {

@@ -20,6 +20,7 @@ import type {
 import type {
   ColorFormat,
   CommonStyleKey,
+  CssExportMode,
   HSLAdjustments,
   PartialThemeStyleProps,
   ThemeMode,
@@ -226,10 +227,15 @@ export interface EditorStoreState {
 export type SetThemeStateArg =
   ThemeEditorState | ((prev: ThemeEditorState) => ThemeEditorState)
 
-/** Styles parsed from imported CSS: either mode may be partial or absent. */
+/** Theme payload parsed from imported CSS, Share Codes, or `registry-item.json`. */
 export interface ImportedThemeStyles {
   light?: PartialThemeStyleProps
   dark?: PartialThemeStyleProps
+  axes?: Partial<ThemeDesignAxes>
+  overrides?: ThemeExpertOverrides
+  familyOverrides?: ThemeFamilyOverrides
+  preset?: string
+  hslAdjustments?: HSLAdjustments
 }
 
 interface ImportThemeStylesOptions {
@@ -414,6 +420,8 @@ export type EditorStore = EditorStoreState & EditorStoreActions
 export interface PreferencesState {
   /** Preferred color format for display */
   colorFormat: ColorFormat
+  /** Preferred `globals.css` export mode (`"full"` or `"minimal"` diff). */
+  cssExportMode: CssExportMode
   /** Package manager for registry commands */
   packageManager: PackageManager
   showContrastWarnings: boolean
@@ -512,6 +520,7 @@ export interface PreferencesState {
 
 interface PreferencesActions {
   setColorFormat: (format: PreferencesState["colorFormat"]) => void
+  setCssExportMode: (mode: CssExportMode) => void
   setPackageManager: (packageManager: PackageManager) => void
   setShowContrastWarnings: (show: boolean) => void
   setPreviewTab: (tab: string) => void

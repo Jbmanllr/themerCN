@@ -1,25 +1,43 @@
-// Export must reflect each mode's own values: every mode block declares its own
-// --tracking-normal, so a dark-only letter spacing survives, and it is never
-// defined in terms of itself. Also pins the Tailwind 3 oklch-to-hsl mapping, the
-// multiplicative radius scale, the heading font, Host extra colours and the
-// layout's next/font imports (one per family, none for OS families).
+// Contract tests for Tailwind v4-only `globals.css` (Full & Minimal Diff) and
+// Next.js `layout.tsx` exports.
+// - Pins `STOCK_SHADCN_V4_BASELINE` and the 7 shadcn radius steps (`sm..4xl`)
+//   to untouched `packages/ui/src/styles/globals.css`, while verifying extended
+//   concentric geometry radius tokens (`--radius-outer/inner/control/textarea/segment`)
+//   independently.
+// - Verifies per-mode shadows (including `0 0 #0000` sentinel when off),
+//   derived Layer 2/3 tokens, sparse Component Family overrides, CSS Bridge
+//   layers + top-level `@property --_ui-*`, and all 6 top-level unlayered A11y
+//   & input `@media` blocks.
+// - Verifies alpha-preserving (`formatHex8`) Minimal Diff omission and compact
+//   output when axes/overrides are untouched.
+// - Verifies `layout.tsx` auto-emitted non-variable Google font `weight`,
+//   `<body>` font variable binding, and non-default `data-ui-*` attrs on `<html>`.
 import { readFileSync } from "node:fs"
-import { describe, expect, it } from "vitest"
+import postcss from "postcss"
+import { describe, expect, it, vi } from "vitest"
 
 import { defaultThemeState } from "../config/defaults"
+import { flagshipThemePresets } from "../config/flagship-presets"
 import type { ThemeEditorState } from "../types"
 import {
+  A11Y_MEDIA_BLOCKS,
+  EXTENDED_RADIUS_TOKENS,
+  RADIUS_SCALE,
+  STOCK_SHADCN_V4_BASELINE,
   generateLayoutCode,
-  generateTailwindConfigCode,
-  generateThemeCode,
+  generateThemeCss,
 } from "./theme-generator"
 
-function withStyles(
-  light: Partial<ThemeEditorState["styles"]["light"]>,
-  dark: Partial<ThemeEditorState["styles"]["dark"]> = {}
+function withState(
+  patch: Partial<Omit<ThemeEditorState, "styles">> & {
+    light?: Partial<ThemeEditorState["styles"]["light"]>
+    dark?: Partial<ThemeEditorState["styles"]["dark"]>
+  }
 ): ThemeEditorState {
+  const { light, dark, ...rest } = patch
   return {
     ...defaultThemeState,
+    ...rest,
     styles: {
       light: { ...defaultThemeState.styles.light, ...light },
       dark: { ...defaultThemeState.styles.dark, ...dark },
@@ -30,11 +48,21 @@ function withStyles(
 const stylesheet = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8")
 
-/** Every `--radius-<step>` a stylesheet declares, in order, with its value. */
-const radiusScale = (css: string) =>
+/** Every `--radius-<step>` in a CSS block matching the 7 stock shadcn steps. */
+const SHADCN_RADIUS_STEP_SET = new Set<string>(
+  RADIUS_SCALE.map(([step]) => step)
+)
+
+const stockRadiusScale = (css: string) =>
   Array.from(
-    css.matchAll(/--radius-([\w-]+): ([^;]+);/g),
-    ([, step = "", value = ""]) => [step, value] as const
+    css.matchAll(/--radius-([\w-]+):\s*([^;]+);/g),
+    ([, step = "", value = ""]) => [step, value.trim()] as const
+  ).filter(([step]) => SHADCN_RADIUS_STEP_SET.has(step))
+
+const allRadiusDecls = (css: string) =>
+  Array.from(
+    css.matchAll(/--radius-([\w-]+):\s*([^;]+);/g),
+    ([, step = "", value = ""]) => [step, value.trim()] as const
   )
 
 function block(
@@ -42,15 +70,78 @@ function block(
   selector: ":root" | ".dark" | "@theme inline"
 ): string {
   const start = css.indexOf(`${selector} {`)
-  return css.slice(start, css.indexOf("}", start))
+  if (start === -1) return ""
+  return css.slice(start, css.indexOf("}", start) + 1)
 }
 
-describe("generateThemeCode", () => {
-  it("declares each mode's letter spacing in its own block", () => {
-    const css = generateThemeCode(
-      withStyles({ "letter-spacing": "0em" }, { "letter-spacing": "0.02em" }),
-      "oklch",
-      "4"
+function parseRootVarBlock(css: string, selector: ":root" | ".dark") {
+  const vars: Record<string, string> = {}
+  const root = postcss.parse(css)
+  root.walkRules((rule) => {
+    if (rule.selector.trim() !== selector) return
+    rule.walkDecls((decl) => {
+      if (decl.prop.startsWith("--")) {
+        vars[decl.prop.slice(2)] = decl.value.trim()
+      }
+    })
+  })
+  return vars
+}
+
+describe("STOCK_SHADCN_V4_BASELINE parity", () => {
+  it("matches packages/ui/src/styles/globals.css verbatim for :root and .dark", () => {
+    const uiGlobals = stylesheet("../../../ui/src/styles/globals.css")
+    const uiLight = parseRootVarBlock(uiGlobals, ":root")
+    const uiDark = parseRootVarBlock(uiGlobals, ".dark")
+
+    expect(STOCK_SHADCN_V4_BASELINE.light).toEqual(uiLight)
+    expect(STOCK_SHADCN_V4_BASELINE.dark).toEqual(uiDark)
+  })
+})
+
+describe("generateThemeCss (full mode)", () => {
+  it("emits themercn-code header, Tailwind v4 imports, 5-layer order, and top-level @property rules", () => {
+    const css = generateThemeCss(defaultThemeState)
+
+    expect(css.startsWith("/* themercn-code: a0 */\n")).toBe(true)
+    expect(css).toContain('@import "tailwindcss";')
+    expect(css).toContain('@import "tw-animate-css";')
+    expect(css).toContain('@import "shadcn/tailwind.css";')
+    expect(css).toContain("@custom-variant dark (&:is(.dark *));")
+    expect(css).toContain(
+      "@layer theme, base, components, utilities, themer-bridge;"
+    )
+    expect(css).not.toContain("@tailwind ")
+    expect(css).not.toContain("!important")
+    expect(css).not.toContain("data-themer")
+
+    const root = postcss.parse(css)
+    const topLevelProperties: string[] = []
+    root.each((node) => {
+      if (node.type === "atrule" && node.name === "property") {
+        topLevelProperties.push(node.params.trim())
+      }
+    })
+    expect(topLevelProperties.length).toBeGreaterThanOrEqual(14)
+    expect(topLevelProperties).toContain("--_ui-bg")
+    expect(topLevelProperties).toContain("--_ui-shadow")
+  })
+
+  it("omits themercn-code comment when includeShareCodeComment is false", () => {
+    const css = generateThemeCss(defaultThemeState, {
+      includeShareCodeComment: false,
+    })
+    expect(css).not.toContain("themercn-code:")
+    expect(css.startsWith('@import "tailwindcss";')).toBe(true)
+  })
+
+  it("declares each mode's letter spacing in its own block without self-reference", () => {
+    const css = generateThemeCss(
+      withState({
+        light: { "letter-spacing": "0em" },
+        dark: { "letter-spacing": "0.02em" },
+      }),
+      { colorFormat: "oklch" }
     )
     expect(block(css, ":root")).toContain("--tracking-normal: 0em;")
     expect(block(css, ".dark")).toContain("--tracking-normal: 0.02em;")
@@ -58,55 +149,57 @@ describe("generateThemeCode", () => {
     expect(css).toContain(
       "--tracking-wide: calc(var(--tracking-normal) + 0.025em);"
     )
-  })
-
-  it("never defines --tracking-normal in terms of itself", () => {
-    const css = generateThemeCode(
-      withStyles({ "letter-spacing": "0.01em" }),
-      "oklch",
-      "4"
-    )
     expect(css).not.toContain("--tracking-normal: var(--tracking-normal)")
+    expect(block(css, "@theme inline")).not.toContain("--spacing:")
   })
 
-  it("exports the heading font in both blocks and @theme", () => {
-    const css = generateThemeCode(
-      withStyles(
-        { "font-heading": "Fraunces, serif" },
-        { "font-heading": "Fraunces, serif" }
-      ),
-      "oklch",
-      "4"
+  it("exports the heading font in both blocks and @theme inline", () => {
+    const css = generateThemeCss(
+      withState({
+        light: { "font-heading": "Fraunces, serif" },
+        dark: { "font-heading": "Fraunces, serif" },
+      }),
+      { colorFormat: "oklch" }
     )
     expect(block(css, ":root")).toContain("--font-heading: Fraunces, serif;")
     expect(block(css, ".dark")).toContain("--font-heading: Fraunces, serif;")
-    expect(css).toContain("--font-heading: var(--font-heading);")
+    expect(block(css, "@theme inline")).toContain(
+      "--font-heading: var(--font-heading);"
+    )
   })
 
-  it("maps oklch to hsl channels for Tailwind v3", () => {
-    const css = generateThemeCode(
-      withStyles({ background: "oklch(1 0 0)" }),
-      "oklch",
-      "3"
+  it("preserves per-mode shadow opacity and emits 0 0 #0000 sentinel (never none) when opacity is 0", () => {
+    const css = generateThemeCss(
+      withState({
+        light: { "shadow-opacity": "0" },
+        dark: { "shadow-opacity": "0.4" },
+      }),
+      { colorFormat: "oklch" }
     )
-    expect(css).not.toContain("oklch(")
-    // v3 colour tokens are bare HSL channels, wrapped by hsl() in the config.
-    expect(block(css, ":root")).toMatch(/--background: [\d.]+ [\d.]+% [\d.]+%;/)
-    expect(css).toContain("--font-heading:")
+    const lightBlock = block(css, ":root")
+    const darkBlock = block(css, ".dark")
+
+    expect(lightBlock).toContain("--shadow-opacity: 0;")
+    expect(lightBlock).toContain("--shadow-md: 0 0 #0000;")
+    expect(lightBlock).not.toMatch(/--shadow(?:-[\w-]+)?:\s*none;/)
+    expect(block(generateThemeCss(defaultThemeState), ":root")).toContain(
+      "--shadow-surface: 0 0 #0000;"
+    )
+
+    expect(darkBlock).toContain("--shadow-opacity: 0.4;")
+    expect(darkBlock).toContain("hsl(0 0% 0% / 0.40)")
   })
 
-  // The preview's host rounds on shadcn v4's multiplicative scale; an
-  // additive export would round differently at any other --radius. The scale
-  // is written three times (the export, the Themer's CSS, and the UI
-  // package's CSS the Playground rounds with): this holds the three to one
-  // another, step for step. It starts at sm: an xs of the export's own would
-  // change the Host's `rounded-xs` on paste.
-  it("exports the radius scale the preview rounds with", () => {
-    const exported = radiusScale(
-      generateThemeCode(defaultThemeState, "oklch", "4")
-    )
+  // The preview's host rounds on shadcn v4's 7 multiplicative steps (`sm..4xl`);
+  // scope 4-way parity strictly to those 7 steps against untouched
+  // `packages/ui/src/styles/globals.css`, while validating extended concentric
+  // geometry radius tokens independently.
+  it("preserves exact 4-way parity for the 7 shadcn radius steps (sm..4xl) and exports extended concentric radius tokens", () => {
+    const css = generateThemeCss(defaultThemeState, { colorFormat: "oklch" })
+    const themeInline = block(css, "@theme inline")
+    const exportedStock = stockRadiusScale(themeInline)
 
-    expect(exported.map(([step]) => step)).toEqual([
+    expect(exportedStock.map(([step]) => step)).toEqual([
       "sm",
       "md",
       "lg",
@@ -115,95 +208,291 @@ describe("generateThemeCode", () => {
       "3xl",
       "4xl",
     ])
-    expect(Object.fromEntries(exported)).toMatchObject({
+    expect(Object.fromEntries(exportedStock)).toMatchObject({
       sm: "calc(var(--radius) * 0.6)",
       lg: "var(--radius)",
     })
     const themerCss = stylesheet("../styles/themer.css")
-    expect(radiusScale(block(themerCss, "@theme inline"))).toEqual(exported)
-    expect(
-      radiusScale(themerCss.slice(themerCss.indexOf("@layer base")))
-    ).toEqual(exported)
-    expect(
-      radiusScale(stylesheet("../../../ui/src/styles/globals.css"))
-    ).toEqual(exported)
-  })
-})
-
-describe("generateTailwindConfigCode", () => {
-  it("wraps colours in hsl() and adds the heading family for v3", () => {
-    const config = generateTailwindConfigCode(defaultThemeState, "oklch")
-    expect(config).toContain('border: "hsl(var(--border))"')
-    expect(config).toContain('heading: ["var(--font-heading)"]')
-  })
-
-  it("rounds on the scale the v4 export declares", () => {
-    const config = generateTailwindConfigCode(defaultThemeState, "hsl")
-    const exported = radiusScale(
-      generateThemeCode(defaultThemeState, "oklch", "4")
+    expect(stockRadiusScale(block(themerCss, "@theme inline"))).toEqual(
+      exportedStock
     )
+    expect(
+      stockRadiusScale(themerCss.slice(themerCss.indexOf("@layer base")))
+    ).toEqual(exportedStock)
+    expect(
+      stockRadiusScale(stylesheet("../../../ui/src/styles/globals.css"))
+    ).toEqual(exportedStock)
 
-    expect(exported).toHaveLength(7)
-    for (const [step, value] of exported) {
-      const key = /^\d/.test(step) ? `"${step}"` : step
-      expect(config).toContain(`${key}: "${value}",`)
+    // Never emit `--radius-xs` (would alter Host `rounded-xs`).
+    expect(themeInline).not.toContain("--radius-xs:")
+
+    // Extended concentric radius tokens exist in both `:root` and `@theme inline`.
+    const extendedSteps = allRadiusDecls(themeInline)
+      .map(([step]) => step)
+      .filter((step) => !SHADCN_RADIUS_STEP_SET.has(step))
+    expect(extendedSteps).toEqual([...EXTENDED_RADIUS_TOKENS])
+    const lightBlock = block(css, ":root")
+    for (const token of EXTENDED_RADIUS_TOKENS) {
+      expect(lightBlock).toContain(`--radius-${token}:`)
+      expect(themeInline).toContain(`--radius-${token}:`)
+    }
+  })
+
+  it("emits derived Layer 2/3 tokens, surface & inset-shadow @theme mappings, and only active Component Family overrides", () => {
+    const untouched = generateThemeCss(defaultThemeState)
+    expect(untouched).toContain("--surface-tray:")
+    expect(untouched).toContain("--ui-stroke-transparent: transparent;")
+    expect(untouched).toContain("--color-surface-tray: var(--surface-tray);")
+    expect(untouched).toContain(
+      "--inset-shadow-specular: var(--inset-shadow-specular);"
+    )
+    expect(untouched).toContain(
+      "--inset-shadow-well: var(--inset-shadow-well);"
+    )
+    expect(untouched).not.toContain("--card-bg:")
+    expect(untouched).not.toContain("--button-radius:")
+    expect(untouched).not.toContain("/* Component Family overrides */")
+
+    const withFamilies = generateThemeCss(
+      withState({
+        familyOverrides: {
+          cards: {
+            bg: { light: "#fafafa", dark: "#18181b" },
+            radius: "16px",
+          },
+          buttons: {
+            fontWeight: "600",
+          },
+        },
+      }),
+      { colorFormat: "hex" }
+    )
+    expect(block(withFamilies, ":root")).toContain("--card-bg: #fafafa;")
+    expect(block(withFamilies, ":root")).toContain("--card-radius: 16px;")
+    expect(block(withFamilies, ":root")).toContain("--button-font-weight: 600;")
+    expect(block(withFamilies, ".dark")).toContain("--card-bg: #18181b;")
+    // Non-overridden families emit zero vars.
+    expect(withFamilies).not.toContain("--field-bg:")
+    expect(withFamilies).not.toContain("--badge-radius:")
+  })
+
+  it("includes @layer base selection/tabular rules, @layer components + @layer themer-bridge, and all 6 top-level unlayered A11y @media blocks", () => {
+    const css = generateThemeCss(defaultThemeState)
+    expect(css).toContain("::selection")
+    expect(css).toContain("font-variant-numeric: tabular-nums;")
+    expect(css).toContain("@layer components")
+    expect(css).toContain("@layer themer-bridge")
+
+    const root = postcss.parse(css)
+    const topLevelMedia: string[] = []
+    root.each((node) => {
+      if (node.type === "atrule" && node.name === "media") {
+        topLevelMedia.push(node.params.trim())
+      }
+    })
+    for (const mediaBlock of A11Y_MEDIA_BLOCKS) {
+      expect(topLevelMedia).toContain(mediaBlock.params)
+    }
+    expect(css).toContain("--ui-stroke-transparent: CanvasText;")
+    expect(css).toContain("outline: 2px solid Highlight;")
+    expect(css).toContain("min-height: 44px;")
+  })
+
+  it("exports Host extraColors only when set and passed via extraColorKeys", () => {
+    const theme = withState({
+      light: { signal: "#3457FF" },
+      dark: { signal: "#6E86FF" },
+    })
+    const extras = ["signal", "success"]
+
+    const css = generateThemeCss(theme, {
+      colorFormat: "hex",
+      extraColorKeys: extras,
+    })
+    expect(block(css, ":root")).toContain("--signal: #3457ff;")
+    expect(block(css, ".dark")).toContain("--signal: #6e86ff;")
+    expect(block(css, "@theme inline")).toContain(
+      "--color-signal: var(--signal);"
+    )
+    expect(css).not.toContain("--success")
+    expect(css).not.toContain("--color-success")
+
+    expect(generateThemeCss(theme, { colorFormat: "hex" })).not.toContain(
+      "--signal"
+    )
+  })
+
+  it("never calls JSON.stringify during generateThemeCss (ADR 0002 store-action safety)", () => {
+    const stringifySpy = vi.spyOn(JSON, "stringify")
+    try {
+      generateThemeCss(defaultThemeState, { mode: "full" })
+      generateThemeCss(defaultThemeState, { mode: "minimal" })
+      expect(stringifySpy).not.toHaveBeenCalled()
+    } finally {
+      stringifySpy.mockRestore()
     }
   })
 })
 
+describe("generateThemeCss (minimal diff mode)", () => {
+  it("omits boilerplate, untouched stock colors, and bridge rules for a pure color edit, while preserving alpha differences via formatHex8", () => {
+    // Match stock shadcn v4 light & dark baselines except primary + dark border alpha test.
+    const stockLike = withState({
+      light: {
+        ...STOCK_SHADCN_V4_BASELINE.light,
+        primary: "oklch(0.52 0.22 260)",
+      },
+      dark: {
+        ...STOCK_SHADCN_V4_BASELINE.dark,
+        // Exact match with stock `oklch(1 0 0 / 10%)` -> omitted!
+        border: "oklch(1 0 0 / 10%)",
+        // Opaque white vs stock `oklch(1 0 0 / 15%)` -> MUST be emitted (alpha differs)!
+        input: "oklch(1 0 0)",
+      },
+    })
+
+    const css = generateThemeCss(stockLike, {
+      colorFormat: "oklch",
+      mode: "minimal",
+    })
+
+    expect(css).toContain("/* themercn-code:")
+    expect(css).not.toContain('@import "tailwindcss";')
+    expect(css).not.toContain("@custom-variant dark")
+    expect(css).not.toContain("@layer base")
+    expect(css).not.toContain("@property --_ui-")
+    expect(css).not.toContain("@layer components")
+    expect(css).not.toContain("@layer themer-bridge")
+
+    const lightBlock = block(css, ":root")
+    const darkBlock = block(css, ".dark")
+    expect(lightBlock).toContain("--primary:")
+    expect(lightBlock).not.toContain("--background:")
+    expect(lightBlock).not.toContain("--radius:")
+    expect(lightBlock).not.toContain("--font-sans:")
+
+    expect(darkBlock).not.toContain("--border:")
+    expect(darkBlock).toContain("--input:")
+    expect(darkBlock).not.toContain("--background:")
+  })
+
+  it("includes @property, bridge layers, and material-applicable A11y @media when non-default axes are active", () => {
+    const luminous = flagshipThemePresets.luminous!
+    const luminousState = withState({
+      preset: "luminous",
+      axes: { ...defaultThemeState.axes, ...luminous.axes },
+      overrides: { ...luminous.overrides },
+      light: luminous.styles.light,
+      dark: luminous.styles.dark,
+    })
+
+    const css = generateThemeCss(luminousState, {
+      colorFormat: "oklch",
+      mode: "minimal",
+    })
+    expect(css).toContain("@property --_ui-bg")
+    expect(css).toContain("@layer components")
+    expect(css).toContain("@layer themer-bridge")
+    expect(css).toContain("prefers-reduced-transparency: reduce")
+    expect(css).toContain("forced-colors: active")
+    expect(css).toContain("hover: none")
+  })
+})
+
 describe("generateLayoutCode", () => {
-  it("imports a family shared by heading and serif once", () => {
+  it("imports a family shared by heading and serif once and binds font variables on <body>", () => {
     const code = generateLayoutCode(
-      withStyles({
-        "font-heading": "Fraunces, serif",
-        "font-serif": "Fraunces, serif",
+      withState({
+        light: {
+          "font-heading": "Fraunces, serif",
+          "font-serif": "Fraunces, serif",
+        },
       })
     )
     expect(code).toMatch(/import \{ Fraunces \} from "next\/font\/google"/)
     expect(code).toContain('variable: "--font-heading"')
     expect(code).toContain('variable: "--font-serif"')
+    expect(code).toContain("font-sans antialiased")
+    expect(code).toContain('<html lang="en" suppressHydrationWarning>')
   })
 
-  // next/font/google has no Georgia or Menlo: importing them fails the build.
-  it("imports no OS family, which keeps its CSS stack", () => {
+  it("imports no OS family or var(...) host font and keeps clean body classes", () => {
     const code = generateLayoutCode(
-      withStyles({
-        "font-sans": "DM Sans, sans-serif",
-        "font-heading": "Georgia, serif",
-        "font-serif": "Georgia, serif",
-        "font-mono": "Menlo, monospace",
+      withState({
+        light: {
+          "font-sans": "DM Sans, sans-serif",
+          "font-heading": "Georgia, serif",
+          "font-serif": "Georgia, serif",
+          "font-mono": "Menlo, monospace",
+        },
       })
     )
     expect(code).toMatch(/import \{ DM_Sans \} from "next\/font\/google"/)
     expect(code).not.toContain("Georgia(")
     expect(code).not.toContain("Menlo(")
-  })
-})
+    expect(code).toContain(
+      "<body className={`${fontSans.variable} font-sans antialiased`}>"
+    )
 
-describe("host extra colours", () => {
-  const theme = withStyles({ signal: "#3457FF" }, { signal: "#6E86FF" })
-  const extras = ["signal", "success"]
-
-  it("exports set extras per mode and maps them in @theme inline", () => {
-    const css = generateThemeCode(theme, "hex", "4", extras)
-    expect(block(css, ":root")).toContain("--signal: #3457ff;")
-    expect(block(css, ".dark")).toContain("--signal: #6e86ff;")
-    expect(css).toContain("--color-signal: var(--signal);")
-    // An unset extra is the host's own value: not exported.
-    expect(css).not.toContain("--success")
-    expect(css).not.toContain("--color-success")
+    const systemOnly = generateLayoutCode(defaultThemeState)
+    expect(systemOnly).not.toContain("next/font/google")
+    expect(systemOnly).toContain('<body className="font-sans antialiased">')
   })
 
-  it("maps extras to hsl() in Tailwind v3", () => {
-    const css = generateThemeCode(theme, "oklch", "3", extras)
-    expect(block(css, ":root")).not.toContain("oklch")
-    expect(block(css, ":root")).toMatch(/--signal: [\d.]+ [\d.]+% [\d.]+%;/)
-    const config = generateTailwindConfigCode(theme, "hsl", extras)
-    expect(config).toContain('"signal": "hsl(var(--signal))",')
-    expect(config).not.toContain("success")
+  it("auto-emits weight for non-variable Google fonts and omits weight for variable fonts", () => {
+    const code = generateLayoutCode(
+      withState({
+        light: {
+          "font-sans": "Lato, sans-serif",
+          "font-heading": "Instrument Serif, serif",
+          "font-serif": "Inter, sans-serif",
+          "font-mono": "JetBrains Mono, monospace",
+        },
+      })
+    )
+    // Lato is non-variable with ["100", "300", "400", "700", "900"] -> ["400", "700"]
+    expect(code).toMatch(
+      /const fontSans = Lato\(\{[\s\S]*?weight: \["400", "700"\],[\s\S]*?\}\);/
+    )
+    // Instrument Serif is non-variable with single weight ["400"] -> string "400"
+    expect(code).toMatch(
+      /const fontHeading = Instrument_Serif\(\{[\s\S]*?weight: "400",[\s\S]*?\}\);/
+    )
+    // Inter and JetBrains Mono are variable -> no weight prop
+    expect(code).not.toMatch(/const fontSerif = Inter\(\{[\s\S]*?weight:/)
+    expect(code).not.toMatch(
+      /const fontMono = JetBrains_Mono\(\{[\s\S]*?weight:/
+    )
   })
 
-  it("leaves extras out without a key list", () => {
-    expect(generateThemeCode(theme, "hex", "4")).not.toContain("--signal")
+  it("stamps suppressHydrationWarning and ONLY non-default data-ui-* attributes on <html> (never data-themer* or local-primitive attrs)", () => {
+    const defaultCode = generateLayoutCode(defaultThemeState)
+    expect(defaultCode).toContain('<html lang="en" suppressHydrationWarning>')
+    expect(defaultCode).not.toContain("data-ui-")
+
+    const customCode = generateLayoutCode(
+      withState({
+        axes: {
+          ...defaultThemeState.axes,
+          framing: "detached",
+          finish: "glazed",
+        },
+        familyOverrides: {
+          cards: { framing: "sleeve" },
+        },
+      })
+    )
+    expect(customCode).toContain("suppressHydrationWarning")
+    expect(customCode).toContain('data-ui-framing="detached"')
+    expect(customCode).toContain('data-ui-finish="glazed"')
+    expect(customCode).toContain('data-ui-material="frosted"')
+    expect(customCode).toContain('data-ui-card-framing="sleeve"')
+    // Unchanged axes stay omitted from <html>.
+    expect(customCode).not.toContain('data-ui-density="standard"')
+    expect(customCode).not.toContain('data-ui-field-fill="outlined"')
+    // Forbidden attributes per ADR 0004.
+    expect(customCode).not.toContain("data-themer")
+    expect(customCode).not.toContain("data-depth")
+    expect(customCode).not.toContain("data-grid")
   })
 })

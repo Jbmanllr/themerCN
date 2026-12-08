@@ -2,13 +2,12 @@
 
 // Adapted from tweakcn (Apache-2.0, github.com/jnsahaj/tweakcn @ a3b47b37); modified for themercn.
 //
-// Paste-a-stylesheet import. Inspired by tweakcn's css-import-dialog.tsx, with
-// its regex parser (parse-css-input.ts: first `:root`/`.dark` block only, `[^}]`
-// body match that a brace in a comment truncates) replaced by `parseThemeCss`.
-// Parsing happens on submit, never per keystroke: a pasted stylesheet can be
-// large and the user is not done typing until they press Import. The result is
-// applied through the editor store (one undo entry, checkpoint, HSL reset), so
-// the dialog owns no theme state beyond its own form.
+// Universal paste-to-import dialog accepting Tailwind v4/v3 `globals.css`,
+// Base62 Share Codes (`a...` / `a....<delta>`), and custom shadcn
+// `registry-item.json`. Parsing happens on submit via `parseImportInput`, and
+// applies all 3 Theme layers atomically in one undo entry through
+// `EditorStore.importThemeStyles`.
+
 import * as React from "react"
 import { AlertCircle, Check } from "lucide-react"
 import {
@@ -29,9 +28,9 @@ import {
 import { Field, FieldLabel } from "@workspace/ui/components/field"
 import { Switch } from "@workspace/ui/components/switch"
 import { Textarea } from "@workspace/ui/components/textarea"
-import { useEditorStore } from "../../stores/editor-store"
-import { parseThemeCss, type ParsedThemeCss } from "../../utils/parse-css"
 import { getExtraColorKeys } from "../../config/extra-colors"
+import { useEditorStore } from "../../stores/editor-store"
+import { parseImportInput, type ParsedThemeCss } from "../../utils/parse-css"
 
 interface CssImportDialogProps {
   open: boolean
@@ -42,8 +41,13 @@ type ImportOutcome =
   | { kind: "empty"; warnings: string[] }
   | {
       kind: "imported"
+      source: "css" | "share-code" | "registry-json"
       light: number
       dark: number
+      axes: number
+      families: number
+      preset?: string
+      shareCodeFidelity?: "exact" | "extended"
       ignored: string[]
       warnings: string[]
     }
@@ -51,22 +55,34 @@ type ImportOutcome =
 function summarize(parsed: ParsedThemeCss): ImportOutcome {
   const light = Object.keys(parsed.light).length
   const dark = Object.keys(parsed.dark).length
-  if (light === 0 && dark === 0) {
+  const axes = Object.keys(parsed.axes).length
+  const overrides = Object.keys(parsed.layer3Overrides).length
+  const families = Object.keys(parsed.familyOverrides).length
+
+  if (
+    light === 0 &&
+    dark === 0 &&
+    axes === 0 &&
+    overrides === 0 &&
+    families === 0
+  ) {
     return { kind: "empty", warnings: parsed.warnings }
   }
   return {
     kind: "imported",
+    source: parsed.source ?? "css",
     light,
     dark,
+    axes,
+    families,
+    preset: parsed.preset,
+    shareCodeFidelity: parsed.shareCodeFidelity,
     ignored: parsed.ignored,
     warnings: parsed.warnings,
   }
 }
 
 export function CssImportDialog({ open, onOpenChange }: CssImportDialogProps) {
-  // Bump the body key on every false -> true transition so reopening within
-  // Base UI's 100 ms exit transition starts clean without flashing a blank
-  // form during the fade-out.
   const [session, setSession] = React.useState(0)
   const [prevOpen, setPrevOpen] = React.useState(open)
   if (open !== prevOpen) {
@@ -88,7 +104,7 @@ export function CssImportDialog({ open, onOpenChange }: CssImportDialogProps) {
 
 /** Mounted inside DialogContent so closing naturally resets the form for next open. */
 function CssImportDialogBody() {
-  const [css, setCss] = React.useState("")
+  const [rawInput, setRawInput] = React.useState("")
   const [replace, setReplace] = React.useState(false)
   const [outcome, setOutcome] = React.useState<ImportOutcome | null>(null)
   const replaceId = React.useId()
@@ -96,26 +112,38 @@ function CssImportDialogBody() {
   const handleSubmit = React.useCallback(
     (event: React.SubmitEvent<HTMLFormElement>) => {
       event.preventDefault()
-      const parsed = parseThemeCss(css, {
+      const parsed = parseImportInput(rawInput, {
         extraColorKeys: getExtraColorKeys(),
       })
       const next = summarize(parsed)
       if (next.kind === "imported") {
-        useEditorStore
-          .getState()
-          .importThemeStyles(
-            { light: parsed.light, dark: parsed.dark },
-            { replace }
-          )
+        useEditorStore.getState().importThemeStyles(
+          {
+            light: parsed.light,
+            dark: parsed.dark,
+            axes: Object.keys(parsed.axes).length > 0 ? parsed.axes : undefined,
+            overrides:
+              Object.keys(parsed.layer3Overrides).length > 0
+                ? parsed.layer3Overrides
+                : undefined,
+            familyOverrides:
+              Object.keys(parsed.familyOverrides).length > 0
+                ? parsed.familyOverrides
+                : undefined,
+            preset: parsed.preset,
+            hslAdjustments: parsed.hslAdjustments,
+          },
+          { replace: parsed.source === "share-code" ? true : replace }
+        )
       }
       setOutcome(next)
     },
-    [css, replace]
+    [rawInput, replace]
   )
 
   const handleChange = React.useCallback(
     (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-      setCss(event.target.value)
+      setRawInput(event.target.value)
     },
     []
   )
@@ -123,22 +151,23 @@ function CssImportDialogBody() {
   return (
     <form onSubmit={handleSubmit} className="grid gap-4">
       <DialogHeader>
-        <DialogTitle>Import CSS</DialogTitle>
+        <DialogTitle>Import CSS / Share Code</DialogTitle>
         <DialogDescription>
-          Paste a stylesheet with :root and .dark variables (shadcn, tweakcn or
-          Tailwind v3/v4). Colours keep the format you paste.
+          Paste a Tailwind v4/v3 stylesheet (<code>globals.css</code>), a Base62
+          Share Code (<code>a...</code>), or a custom{" "}
+          <code>registry-item.json</code>. Colours keep the format you paste.
         </DialogDescription>
       </DialogHeader>
 
       <Textarea
-        value={css}
+        value={rawInput}
         onChange={handleChange}
         placeholder={
-          ":root {\n  --background: oklch(1 0 0);\n}\n\n.dark {\n  --background: oklch(0.145 0 0);\n}"
+          ":root {\n  --background: oklch(1 0 0);\n}\n\n.dark {\n  --background: oklch(0.145 0 0);\n}\n\n/* Or paste a Share Code (a...) or registry-item.json */"
         }
         spellCheck={false}
         autoComplete="off"
-        aria-label="CSS to import"
+        aria-label="CSS, Share Code, or Registry JSON to import"
         data-testid="themer-css-import-input"
         className="field-sizing-fixed h-72 max-h-[50dvh] resize-none overflow-auto font-mono text-xs"
       />
@@ -160,8 +189,9 @@ function CssImportDialogBody() {
           <AlertCircle />
           <AlertTitle>Nothing to import</AlertTitle>
           <AlertDescription>
-            No theme variables found under :root, html or .dark. Check that the
-            variables start with -- and sit in those blocks.
+            No theme variables, Share Code, or registry tokens found. Paste a
+            CSS stylesheet with :root/.dark blocks, a Share Code, or a
+            registry-item.json.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -170,8 +200,9 @@ function CssImportDialogBody() {
         <Alert data-testid="themer-css-import-result">
           <Check />
           <AlertTitle>
-            {outcome.light} light · {outcome.dark} dark tokens imported,{" "}
-            {outcome.ignored.length} ignored
+            {outcome.source === "share-code"
+              ? `Share code applied (${outcome.preset ?? "default"}, ${outcome.shareCodeFidelity ?? "exact"})`
+              : `${outcome.light} light · ${outcome.dark} dark tokens${outcome.axes > 0 ? ` · ${outcome.axes} axes` : ""}${outcome.families > 0 ? ` · ${outcome.families} families` : ""} imported, ${outcome.ignored.length} ignored`}
           </AlertTitle>
           {outcome.ignored.length > 0 ? (
             <AlertDescription>
@@ -203,7 +234,7 @@ function CssImportDialogBody() {
         <DialogClose render={<Button variant="outline" />}>
           {outcome?.kind === "imported" ? "Close" : "Cancel"}
         </DialogClose>
-        <Button type="submit" disabled={css.trim() === ""}>
+        <Button type="submit" disabled={rawInput.trim() === ""}>
           Import
         </Button>
       </DialogFooter>

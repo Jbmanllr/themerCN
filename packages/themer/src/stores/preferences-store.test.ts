@@ -49,12 +49,16 @@ describe("usePreferencesStore actions and defaults", () => {
 
   it("resets every preference back to initial defaults", () => {
     usePreferencesStore.getState().setColorFormat("hex")
+    usePreferencesStore.getState().setCssExportMode("minimal")
     usePreferencesStore.getState().setPackageManager("bun")
     usePreferencesStore.getState().setThemeOverrideEnabled(false)
+
+    expect(usePreferencesStore.getState().cssExportMode).toBe("minimal")
 
     usePreferencesStore.getState().resetPreferences()
 
     expect(usePreferencesStore.getState().colorFormat).toBe("oklch")
+    expect(usePreferencesStore.getState().cssExportMode).toBe("full")
     expect(usePreferencesStore.getState().packageManager).toBe("pnpm")
     expect(usePreferencesStore.getState().themeOverrideEnabled).toBe(true)
   })

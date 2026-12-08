@@ -666,16 +666,42 @@ frame loads a new document.
 
 ### Export and import
 
-- [utils/theme-generator.ts](src/utils/theme-generator.ts) builds the Code
-  dialog's output: `index.css` (`:root`, `.dark`, `@theme inline`) for
-  Tailwind v4 or v3 (v3 tokens are `hsl(var(--x))`, so oklch maps to hsl),
-  `tailwind.config.ts` for v3, and a `layout.tsx` for `next/font`. Each mode
-  block comes from that mode's own values; the radius scale is shadcn v4's
-  multiplicative one; Host extra colours are exported when set.
-- [utils/parse-css.ts](src/utils/parse-css.ts) (`parseThemeCss`) reads a
-  pasted shadcn/tweakcn `index.css` or a Tailwind v3/v4 theme for Import CSS:
-  one undo entry, new checkpoint, HSL reset; "replace" resets keys the CSS
-  does not mention to the default Preset.
+- [utils/theme-generator.ts](src/utils/theme-generator.ts) builds the Tailwind
+  v4-only `globals.css` (Full standalone and alpha-preserving `formatHex8`
+  Minimal Diff against `STOCK_SHADCN_V4_BASELINE` pinned to
+  `packages/ui/src/styles/globals.css`, with `/* themercn-code: ... */`,
+  5-layer `@layer` order, top-level `@property --_ui-*`, per-mode shadows with
+  `0 0 #0000` sentinels, derived Layer 2/3 vars, sparse Component Family
+  overrides, `@layer components` + `@layer themer-bridge`, and 6 top-level
+  unlayered A11y/input `@media` guardrails) and Next.js `layout.tsx`
+  (auto-emitting `weight` for non-variable Google fonts, binding font variables
+  on `<body>`, and stamping `suppressHydrationWarning` plus only non-default
+  `data-ui-*` attributes on `<html>`).
+- [utils/registry-item-generator.ts](src/utils/registry-item-generator.ts)
+  builds a universal, PostCSS-idempotent shadcn `registry-item.json`
+  (`"type": "registry:theme"`) for every Theme (including customized Themes and
+  Flagship Presets), splitting standard colors + `radius` into `cssVars`,
+  derived/`color-mix()`/family vars + flat bridge rules + A11y `@media` into
+  `css`, companion `themer-properties.css` (`registry:file`) with selectable
+  `cssTargetDir`, and optional `<CardSurface>`/`<BentoGrid>`/`<Well>`
+  (`registry:component`) TSX files.
+- [utils/dtcg-generator.ts](src/utils/dtcg-generator.ts) builds W3C DTCG
+  2025.10 `tokens.json` (structured OKLCH + gamut-clamped `#hex`, `px`/`rem`
+  dimensions, `ms`/`s` durations, composite shadows/borders/transitions, zero
+  raw `color-mix()`) and self-contained `themer.resolver.json` (orthogonal
+  modifiers, zero cross-modifier `$ref`s, `#/modifiers/contrast` strictly last,
+  Figma `<= 4` modes/collection metadata).
+- [utils/share-code.ts](src/utils/share-code.ts) encodes and decodes a
+  versioned 52-bit Base62 share code (`"a"` prefix, `< 53` bits, lossless JSON
+  delta up to 2,000 chars, honest `"axes-only"` fidelity beyond) with zero
+  `JSON.stringify` or `isDeepEqual` calls so `CodePanelDialog` adds zero work
+  to `Store action`.
+- [utils/parse-css.ts](src/utils/parse-css.ts) (`parseThemeCss` and
+  `parseImportInput`) runs a 3-stage importer accepting `globals.css` (Tailwind
+  v4 or legacy v3 bare HSL), Base62 Share Codes, and `registry-item.json`,
+  recovering Layer 1 per-mode tokens, Layer 2 Design Axes, Layer 3 Expert
+  Overrides, and all 10 Component Families while silently skipping bridge and
+  A11y `@media` blocks (one undo entry, new checkpoint, HSL reset).
 
 ### Font Catalog Flow
 

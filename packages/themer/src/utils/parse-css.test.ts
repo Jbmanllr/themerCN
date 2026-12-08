@@ -7,7 +7,13 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
-import { parseThemeCss } from "./parse-css"
+import { defaultThemeState } from "../config/defaults"
+import { flagshipThemePresets } from "../config/flagship-presets"
+import type { ThemeEditorState } from "../types"
+import { parseImportInput, parseThemeCss } from "./parse-css"
+import { generateRegistryItem } from "./registry-item-generator"
+import { encodeShareCode } from "./share-code"
+import { generateThemeCss } from "./theme-generator"
 
 const webCss = readFileSync(
   resolve(__dirname, "fixtures/host-tokens.css"),
@@ -300,5 +306,154 @@ describe("parseThemeCss with host extra colours", () => {
     const parsed = parseThemeCss(css)
     expect(parsed.light.signal).toBeUndefined()
     expect(parsed.ignored).toContain("--signal")
+  })
+})
+
+describe("3-stage parseThemeCss & universal parseImportInput round-trips", () => {
+  const customTheme: ThemeEditorState = {
+    ...defaultThemeState,
+    preset: "luminous",
+    axes: {
+      ...defaultThemeState.axes,
+      ...flagshipThemePresets.luminous.axes,
+      framing: "detached",
+      controlShape: "pill",
+    },
+    overrides: {
+      ...flagshipThemePresets.luminous.overrides,
+      borderWidth: "2px",
+      framePad: "10px",
+    },
+    familyOverrides: {
+      cards: {
+        bg: { light: "#fafafa", dark: "#16161c" },
+        radius: "18px",
+        framing: "sleeve",
+      },
+      buttons: { fontWeight: "700", height: "40px" },
+      fields: { bg: "#f4f4f5", borderWidth: "1.5px" },
+      overlays: { blur: "16px", radius: "14px" },
+      navigation: { radius: "10px" },
+      shell: { dividerWidth: "2px" },
+      data: { cellPadY: "10px" },
+      badges: { radius: "9999px", fontWeight: "600" },
+      feedback: { borderWidth: "2px" },
+      conversation: { bubbleRadius: "16px" },
+    },
+    styles: {
+      light: {
+        ...defaultThemeState.styles.light,
+        ...flagshipThemePresets.luminous.styles.light,
+        primary: "oklch(0.55 0.22 260)",
+        "shadow-opacity": "0.08",
+      },
+      dark: {
+        ...defaultThemeState.styles.dark,
+        ...flagshipThemePresets.luminous.styles.dark,
+        primary: "oklch(0.75 0.18 260)",
+        "shadow-opacity": "0.35",
+      },
+    },
+  }
+
+  it("round-trips Full exported globals.css with zero warnings and zero ignored tokens", () => {
+    const css = generateThemeCss(customTheme, {
+      colorFormat: "oklch",
+      mode: "full",
+    })
+    const parsed = parseThemeCss(css)
+
+    expect(parsed.warnings).toEqual([])
+    expect(parsed.ignored).toEqual([])
+    expect(parsed.light["shadow-opacity"]).toBe("0.08")
+    expect(parsed.dark["shadow-opacity"]).toBe("0.35")
+    expect(parsed.axes.framing).toBe("detached")
+    expect(parsed.axes.controlShape).toBe("pill")
+    expect(parsed.layer3Overrides.borderWidth).toBe("2px")
+    expect(parsed.layer3Overrides.framePad).toBe("10px")
+    expect(parsed.familyOverrides.cards).toMatchObject({
+      radius: "18px",
+      framing: "sleeve",
+    })
+    expect(parsed.familyOverrides.buttons?.fontWeight).toBe("700")
+    expect(parsed.familyOverrides.fields?.borderWidth).toBe("1.5px")
+    expect(parsed.familyOverrides.overlays?.blur).toBe("16px")
+    expect(parsed.familyOverrides.navigation?.radius).toBe("10px")
+    expect(parsed.familyOverrides.shell?.dividerWidth).toBe("2px")
+    expect(parsed.familyOverrides.data?.cellPadY).toBe("10px")
+    expect(parsed.familyOverrides.badges?.fontWeight).toBe("600")
+    expect(parsed.familyOverrides.feedback?.borderWidth).toBe("2px")
+    expect(parsed.familyOverrides.conversation?.bubbleRadius).toBe("16px")
+  })
+
+  it("round-trips Minimal Diff exported globals.css with zero warnings and zero ignored tokens", () => {
+    const css = generateThemeCss(customTheme, {
+      colorFormat: "oklch",
+      mode: "minimal",
+    })
+    const parsed = parseThemeCss(css)
+
+    expect(parsed.warnings).toEqual([])
+    expect(parsed.ignored).toEqual([])
+    expect(parsed.axes.framing).toBe("detached")
+    expect(parsed.familyOverrides.buttons?.height).toBe("40px")
+  })
+
+  it("gives hand-edited CSS and root data-ui-* attributes precedence over themercn-code comment and never leaks A11y @media blocks", () => {
+    const css = generateThemeCss(customTheme, { mode: "full" }).replace(
+      /--primary:\s*[^;]+;/,
+      "--primary: #ff1122;"
+    )
+    const withHtmlAttr = `<html lang="en" data-ui-framing="nested" data-ui-density="compact">\n${css}`
+    const parsed = parseThemeCss(withHtmlAttr)
+
+    expect(parsed.light.primary).toBe("#ff1122")
+    expect(parsed.axes.framing).toBe("nested")
+    expect(parsed.axes.density).toBe("compact")
+    // A11y @media blocks (`--material-blur: 0px`, `--ui-stroke-transparent: CanvasText`, `--border-width: max(...)`) must NOT leak!
+    expect(parsed.layer3Overrides.glassBlurPx).not.toBe(0)
+    expect(parsed.warnings).toEqual([])
+  })
+
+  it("never infers root axes from local component override selectors inside @layer components", () => {
+    const parsed = parseThemeCss(`
+      :root { --primary: #223344; }
+      @layer components {
+        @scope ([data-ui-framing="open"]) to ([data-ui-isolate]) {
+          [data-slot="card"] { border-width: 0px; }
+        }
+      }
+    `)
+    expect(parsed.light.primary).toBe("#223344")
+    expect(parsed.axes.framing).toBeUndefined()
+    expect(parsed.warnings).toEqual([])
+  })
+
+  it("dispatches Base62 Share Codes and custom registry-item.json via parseImportInput with zero warnings", () => {
+    const code = encodeShareCode(customTheme).full!
+    const fromCode = parseImportInput(code)
+    expect(fromCode.warnings).toEqual([])
+    expect(fromCode.source).toBe("share-code")
+    expect(fromCode.axes.framing).toBe("detached")
+    expect(fromCode.familyOverrides.buttons?.fontWeight).toBe("700")
+    expect(fromCode.light["shadow-opacity"]).toBe("0.08")
+    expect(fromCode.dark["shadow-opacity"]).toBe("0.35")
+
+    const registry = generateRegistryItem(customTheme, {
+      colorFormat: "oklch",
+      isCustomized: true,
+    })
+    const fromRegistry = parseImportInput(registry.json)
+    expect(fromRegistry.source).toBe("registry-json")
+    expect(fromRegistry.warnings).toEqual([])
+    expect(fromRegistry.ignored).toEqual([])
+    expect(fromRegistry.axes.framing).toBe("detached")
+    expect(fromRegistry.light["shadow-opacity"]).toBe("0.08")
+    expect(fromRegistry.dark["shadow-opacity"]).toBe("0.35")
+    expect(fromRegistry.familyOverrides.cards?.radius).toBe("18px")
+    expect(fromRegistry.familyOverrides.conversation?.bubbleRadius).toBe("16px")
+
+    const badJson = parseImportInput("{ not valid json")
+    expect(badJson.warnings.length).toBeGreaterThan(0)
   })
 })

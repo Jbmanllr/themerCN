@@ -48,6 +48,8 @@ const REQUIRED_BRIDGE_PROPERTIES = [
   "--_ui-control-h-sm",
   "--_ui-control-h-lg",
   "--_ui-cell-py",
+  "--_ui-contour-bg",
+  "--_ui-card-bar-bg",
 ] as const
 
 const PORTAL_SLOTS_BLOCKED_FROM_SUNKEN = [
@@ -484,5 +486,469 @@ describe("CSS Bridge stylesheet invariants", () => {
     for (const sel of previewNestedCardSelectors) {
       expect(sel).toMatch(/^html :where\(:is\(\[data-themer-preview-canvas\]/)
     }
+  })
+
+  it("keeps Container Framing slots off --radius-control, honours Family Override radii & multi-line caps under pill Control Shape, and preserves ButtonGroup, ToggleGroup, and line/vertical Tabs", () => {
+    // 1. Immersive and detached card container slots must use card inner radius, never --radius-control.
+    hostRoot.walkAtRules("scope", (scopeRule: AtRule) => {
+      const p = scopeRule.params
+      if (
+        p.includes('data-ui-framing="immersive"') ||
+        p.includes('data-ui-framing="detached"')
+      ) {
+        const css = scopeRule.toString()
+        expect(
+          css,
+          `framing scope must not depend on --radius-control: ${p}`
+        ).not.toContain("--radius-control")
+        expect(css).toContain("var(--card-inner-radius, var(--radius-inner))")
+      }
+    })
+
+    // 2. Pill Control Shape must respect Family Override radii, cap multi-line containers, and keep checkbox consistent.
+    let pillScope: AtRule | undefined
+    hostRoot.walkAtRules("scope", (scopeRule: AtRule) => {
+      if (scopeRule.params.includes('data-ui-control-shape="pill"')) {
+        pillScope = scopeRule
+      }
+    })
+    expect(pillScope).toBeDefined()
+
+    const barePillDecls: string[] = []
+    let hasCheckboxInPill = false
+    let hasMultiLineInputGroupCap = false
+    let hasComboboxChipsCap = false
+    let hasVerticalTabsCap = false
+    const pillFamilyFallbacks = new Set<string>()
+
+    pillScope!.walkRules((rule: Rule) => {
+      rule.walkDecls("--_ui-radius", (decl) => {
+        const val = decl.value.trim()
+        if (val === "9999px") {
+          barePillDecls.push(`${rule.selector}: ${val}`)
+        }
+        for (const fam of [
+          "--button-radius",
+          "--field-radius",
+          "--nav-radius",
+          "--badge-radius",
+        ]) {
+          if (val.includes(`var(${fam}`)) pillFamilyFallbacks.add(fam)
+        }
+        if (
+          rule.selector.includes('[data-slot="checkbox"]') &&
+          val.includes("min(6px")
+        ) {
+          hasCheckboxInPill = true
+        }
+        if (
+          rule.selector.includes('[data-slot="input-group"]:has(') &&
+          val.includes("--radius-textarea")
+        ) {
+          hasMultiLineInputGroupCap = true
+        }
+        if (
+          rule.selector.includes('[data-slot="combobox-chips"]') &&
+          val.includes("--radius-textarea")
+        ) {
+          hasComboboxChipsCap = true
+        }
+        if (
+          rule.selector.includes('[data-orientation="vertical"]') &&
+          rule.selector.includes('[data-slot="tabs-list"]') &&
+          val.includes("--radius-textarea")
+        ) {
+          hasVerticalTabsCap = true
+        }
+      })
+    })
+
+    expect(barePillDecls).toEqual([])
+    expect([...pillFamilyFallbacks].sort()).toEqual([
+      "--badge-radius",
+      "--button-radius",
+      "--field-radius",
+      "--nav-radius",
+    ])
+    expect(hasCheckboxInPill).toBe(true)
+    expect(hasMultiLineInputGroupCap).toBe(true)
+    expect(hasComboboxChipsCap).toBe(true)
+    expect(hasVerticalTabsCap).toBe(true)
+
+    // 3. ButtonGroup joined corners & ToggleGroupItem Control Shape hooks in @layer themer-bridge (AST check).
+    let hasButtonGroupJoinedRule = false
+    let hasButtonGroupTextRadius = false
+    let hasToggleGroupItemRadius = false
+    hostRoot.walkAtRules("layer", (layerRule: AtRule) => {
+      if (layerRule.params.trim() !== "themer-bridge") return
+      layerRule.walkRules((rule: Rule) => {
+        if (
+          rule.selector.includes('[data-slot="button-group"]') &&
+          rule.some(
+            (n) =>
+              n.type === "decl" &&
+              n.prop === "border-top-right-radius" &&
+              n.value === "0px"
+          )
+        ) {
+          hasButtonGroupJoinedRule = true
+        }
+        if (
+          rule.selector.includes('[data-slot="button-group-text"]') &&
+          rule.some((n) => n.type === "decl" && n.prop === "border-radius")
+        ) {
+          hasButtonGroupTextRadius = true
+        }
+        if (
+          rule.selector.includes('[data-slot="toggle-group-item"]') &&
+          rule.some(
+            (n) =>
+              n.type === "decl" &&
+              (n.prop === "border-radius" ||
+                n.prop === "border-top-left-radius")
+          )
+        ) {
+          hasToggleGroupItemRadius = true
+        }
+      })
+    })
+    expect(hasButtonGroupJoinedRule).toBe(true)
+    expect(hasButtonGroupTextRadius).toBe(true)
+    expect(hasToggleGroupItemRadius).toBe(true)
+
+    // 4. Tabs variant="line" excluded from active pill background, inset shadow, and rounded-full radius.
+    const tabsActiveShadowSelectors: string[] = []
+    const tabsBgSelectors: string[] = []
+    const tabsRoundedFullSelectors: string[] = []
+    hostRoot.walkRules((rule: Rule) => {
+      if (
+        rule.selector.includes('[data-slot="tabs-trigger"][data-active]') &&
+        rule.some((n) => n.type === "decl" && n.prop === "box-shadow") &&
+        rule.toString().includes("inset")
+      ) {
+        tabsActiveShadowSelectors.push(rule.selector)
+      }
+      if (rule.selector.includes("data-active\\:bg-background")) {
+        tabsBgSelectors.push(rule.selector)
+      }
+      if (
+        rule.selector.includes('[data-slot="tabs-list"]') &&
+        rule.selector.includes(".rounded-full")
+      ) {
+        tabsRoundedFullSelectors.push(rule.selector)
+      }
+    })
+    expect(tabsActiveShadowSelectors.length).toBeGreaterThan(0)
+    expect(tabsBgSelectors.length).toBeGreaterThan(0)
+    expect(tabsRoundedFullSelectors.length).toBeGreaterThan(0)
+    for (const sel of [
+      ...tabsActiveShadowSelectors,
+      ...tabsBgSelectors,
+      ...tabsRoundedFullSelectors,
+    ]) {
+      expect(sel, `must exclude variant="line": ${sel}`).toContain(
+        ':not([data-variant="line"])'
+      )
+    }
+  })
+
+  it("orders Density, Surface Contour, and hairline-ring relative to Container Framings, supports CardSurface in immersive/open, and guards inverted-overlays card bars", () => {
+    const scopeOrder: string[] = []
+    let componentsLayer: AtRule | undefined
+    hostRoot.walkAtRules("layer", (rule: AtRule) => {
+      if (rule.params.trim() === "components" && rule.nodes) {
+        componentsLayer = rule
+      }
+    })
+    expect(componentsLayer).toBeDefined()
+    componentsLayer!.each((node) => {
+      if (node.type === "atrule" && node.name === "scope") {
+        scopeOrder.push(node.params)
+      }
+    })
+
+    const indexOfScope = (needle: string) =>
+      scopeOrder.findIndex((p) => p.includes(needle))
+
+    // 1. Density compact/comfortable and pillow contour come BEFORE all 8 Container Framings
+    //    so structural framing spacing and transparent-wrapper background-image: none always win.
+    const compactIdx = indexOfScope('data-ui-density="compact"')
+    const comfortableIdx = indexOfScope('data-ui-density="comfortable"')
+    const pillowIdx = indexOfScope('data-ui-contour="pillow"')
+    expect(compactIdx).toBeGreaterThanOrEqual(0)
+    expect(comfortableIdx).toBeGreaterThanOrEqual(0)
+    expect(pillowIdx).toBeGreaterThanOrEqual(0)
+    for (const framing of CONTAINER_FRAMINGS) {
+      const fIdx = indexOfScope(`data-ui-framing="${framing}"`)
+      expect(fIdx, `missing framing ${framing}`).toBeGreaterThan(compactIdx)
+      expect(fIdx, `missing framing ${framing}`).toBeGreaterThan(comfortableIdx)
+      expect(fIdx, `missing framing ${framing}`).toBeGreaterThan(pillowIdx)
+    }
+
+    // 2. hairline-ring comes AFTER closed outer framings (unified, nested, immersive)
+    //    and BEFORE transparent-wrapper framings (segmented, outboard, open, detached, sleeve).
+    const hairlineIdx = indexOfScope('data-ui-border-style="hairline-ring"')
+    expect(hairlineIdx).toBeGreaterThan(
+      indexOfScope('data-ui-framing="nested"')
+    )
+    expect(hairlineIdx).toBeGreaterThan(
+      indexOfScope('data-ui-framing="immersive"')
+    )
+    for (const transparentFraming of [
+      "segmented",
+      "outboard",
+      "open",
+      "detached",
+      "sleeve",
+    ]) {
+      expect(
+        indexOfScope(`data-ui-framing="${transparentFraming}"`),
+        `${transparentFraming} must come after hairline-ring to suppress phantom outer rings`
+      ).toBeGreaterThan(hairlineIdx)
+    }
+
+    // 3. Pillow contour pipes through --_ui-contour-bg (zero cross-framing descendant combinators),
+    //    immersive & open handle CardSurface children, and inverted-overlays pipes through
+    //    --_ui-card-bar-bg in @layer components guarded by :not(.dark) (never unguarded in @layer themer-bridge).
+    let pillowScopeCss = ""
+    let invertedComponentsCss = ""
+    hostRoot.walkAtRules("scope", (scopeRule: AtRule) => {
+      const p = scopeRule.params
+      const css = scopeRule.toString()
+      if (p.includes('data-ui-contour="pillow"')) {
+        pillowScopeCss += css
+      }
+      for (const f of [
+        "nested",
+        "segmented",
+        "outboard",
+        "open",
+        "detached",
+        "sleeve",
+      ]) {
+        if (p.includes(`data-ui-framing="${f}"`)) {
+          expect(css, `${f} must clear pillow background-image`).toContain(
+            "background-image: none"
+          )
+        }
+      }
+      if (p.includes('data-ui-framing="immersive"')) {
+        expect(css).toContain(
+          '[data-slot="card-surface"] > [data-slot="card-header"]'
+        )
+        expect(css).toContain(
+          '[data-slot="card-surface"] > [data-slot="card-content"]'
+        )
+        expect(css).toContain("var(--_ui-card-bar-bg, var(--surface-floating))")
+      }
+      if (p.includes('data-ui-framing="detached"')) {
+        expect(css).toContain("var(--_ui-card-bar-bg, var(--surface-floating))")
+      }
+      if (p.includes('data-ui-framing="open"')) {
+        expect(css).toContain(
+          '[data-slot="card-surface"] > [data-slot="card-header"]'
+        )
+        expect(css).not.toContain("--_ui-contour-bg")
+      }
+    })
+    expect(pillowScopeCss).toContain("--_ui-contour-bg:")
+    expect(pillowScopeCss).not.toContain("data-ui-framing")
+    expect(pillowScopeCss).not.toContain("data-ui-card-framing")
+
+    let invertedBridgeCount = 0
+    hostRoot.walkAtRules("layer", (layerRule: AtRule) => {
+      const layer = layerRule.params.trim()
+      layerRule.walkAtRules("scope", (scopeRule: AtRule) => {
+        if (
+          !scopeRule.params.includes(
+            'data-ui-region-polarity="inverted-overlays"'
+          )
+        )
+          return
+        if (layer === "themer-bridge") invertedBridgeCount += 1
+        if (
+          layer === "components" &&
+          scopeRule.toString().includes("--_ui-card-bar-bg")
+        ) {
+          expect(scopeRule.params).toContain(":not(.dark)")
+          expect(scopeRule.params).toContain(".dark")
+          invertedComponentsCss += scopeRule.toString()
+        }
+      })
+    })
+    expect(invertedBridgeCount).toBe(0)
+    expect(invertedComponentsCss).toContain("--_ui-card-bar-bg:")
+    expect(invertedComponentsCss).not.toContain("data-ui-framing")
+
+    // Workspace Preview mirror must contain zero leading [data-ui-framing] selectors inside
+    // pillow or inverted-overlays scopes (so global html framings work inside preview canvas).
+    const previewRoot = postcss.parse(WORKSPACE_PREVIEW_BRIDGE_CSS)
+    previewRoot.walkAtRules("scope", (scopeRule: AtRule) => {
+      if (
+        scopeRule.params.includes('data-ui-contour="pillow"') ||
+        scopeRule.params.includes('data-ui-region-polarity="inverted-overlays"')
+      ) {
+        scopeRule.walkRules((rule: Rule) => {
+          expect(rule.selector).not.toContain("data-ui-framing")
+          expect(rule.selector).not.toContain("data-ui-card-framing")
+        })
+      }
+    })
+  })
+
+  it("guards NavigationMenu popup :has() selectors, enforces >= 1px underlined fields (including OTP), places border-brighten & invert State Responses in @layer themer-bridge (including Workspace Preview), and routes borders through --surface-hairline / --ui-border-opacity", () => {
+    // 1. Every `:has([data-slot="navigation-menu-content"])` selector must be class-guarded (never bare ancestor match onto html/body).
+    const unguardedNavHas: string[] = []
+    hostRoot.walkRules((rule: Rule) => {
+      for (const sel of rule.selectors) {
+        if (!sel.includes(':has([data-slot="navigation-menu-content"])'))
+          continue
+        if (
+          !sel.includes(".bg-popover") &&
+          !sel.includes(".rounded-3xl") &&
+          !sel.includes(".text-popover-foreground") &&
+          !sel.includes(".ring-1") &&
+          !sel.includes(".shadow-lg")
+        ) {
+          unguardedNavHas.push(sel)
+        }
+      }
+    })
+    expect(unguardedNavHas).toEqual([])
+
+    // 2. Field Fill underlined enforces at least 1px bottom border even when --border-width is 0px,
+    //    and styles input-otp-slot in @layer themer-bridge.
+    let underlinedComponentsCss = ""
+    let underlinedBridgeCss = ""
+    hostRoot.walkAtRules("layer", (layerRule: AtRule) => {
+      const layer = layerRule.params.trim()
+      layerRule.walkAtRules("scope", (scopeRule: AtRule) => {
+        if (!scopeRule.params.includes('data-ui-field-fill="underlined"'))
+          return
+        if (layer === "components")
+          underlinedComponentsCss += scopeRule.toString()
+        if (layer === "themer-bridge")
+          underlinedBridgeCss += scopeRule.toString()
+      })
+    })
+    expect(underlinedComponentsCss).toContain(
+      "max(1px, var(--border-width, 1px))"
+    )
+    expect(underlinedBridgeCss).toContain('[data-slot="input-otp-slot"]')
+
+    // 3. State Responses that override Tailwind utilities (border-brighten, invert) live in @layer themer-bridge,
+    //    not @layer components, and keep full specificity (no `html :where(...)` lowering) in Workspace Preview.
+    let componentsCss = ""
+    let bridgeCss = ""
+    hostRoot.walkAtRules("layer", (layerRule: AtRule) => {
+      if (!layerRule.nodes) return
+      if (layerRule.params.trim() === "components")
+        componentsCss += layerRule.toString()
+      if (layerRule.params.trim() === "themer-bridge")
+        bridgeCss += layerRule.toString()
+    })
+    expect(componentsCss).not.toContain(
+      'data-ui-state-response="border-brighten"'
+    )
+    expect(componentsCss).not.toContain('data-ui-state-response="invert"')
+    expect(bridgeCss).toContain('data-ui-state-response="border-brighten"')
+    expect(bridgeCss).toContain('data-ui-state-response="invert"')
+
+    const previewRoot = postcss.parse(WORKSPACE_PREVIEW_BRIDGE_CSS)
+    let previewStateResponseCount = 0
+    let previewHasDarkInvertHover = false
+    let previewToggleGroupFirstHasHighSpec = false
+    previewRoot.walkAtRules("scope", (scopeRule: AtRule) => {
+      if (
+        scopeRule.params.includes('data-ui-state-response="border-brighten"') ||
+        scopeRule.params.includes('data-ui-state-response="invert"')
+      ) {
+        scopeRule.walkRules((rule: Rule) => {
+          previewStateResponseCount += 1
+          expect(rule.selector).toContain("[data-themer-preview-canvas]")
+          expect(rule.selector).not.toContain("html :where(")
+          if (
+            rule.selector.includes("dark\\:hover\\:bg-input\\/30") &&
+            rule.selector.includes(":is(.dark *):hover")
+          ) {
+            previewHasDarkInvertHover = true
+          }
+        })
+      }
+    })
+    previewRoot.walkRules((rule: Rule) => {
+      if (
+        rule.selector.includes(
+          '[data-slot="toggle-group-item"])[data-spacing="0"]:first-child.rounded-3xl'
+        )
+      ) {
+        previewToggleGroupFirstHasHighSpec = true
+      }
+    })
+    expect(previewStateResponseCount).toBeGreaterThanOrEqual(2)
+    expect(previewHasDarkInvertHover).toBe(true)
+    expect(previewToggleGroupFirstHasHighSpec).toBe(true)
+
+    // 4. Border Opacity (`--surface-hairline` & `--ui-border-opacity`) applies uniformly across
+    //    all 8 Container Framings, overlays, dividers, outline buttons/badges, and fields,
+    //    and every `@layer themer-bridge` `border-color` rule guards on a color utility (never width-only `.border`/`.border-b`).
+    const rawBorderFallbackDecls: string[] = []
+    hostRoot.walkDecls((decl: Declaration) => {
+      if (
+        !/var\(--(?:card|overlay|data|shell|conversation)-border-color,\s*var\(--border\)\)/.test(
+          decl.value
+        )
+      )
+        return
+      rawBorderFallbackDecls.push(`${decl.prop}: ${decl.value}`)
+    })
+    expect(rawBorderFallbackDecls).toEqual([])
+    const widthGuardedBridgeBorderColors: string[] = []
+    let hasOutlineButtonBorderRule = false
+    let hasOutlineBadgeBorderRule = false
+    hostRoot.walkAtRules("layer", (layerRule: AtRule) => {
+      if (layerRule.params.trim() !== "themer-bridge") return
+      layerRule.walkRules((rule: Rule) => {
+        if (
+          rule.some((n) => n.type === "decl" && n.prop === "border-color") &&
+          !rule.selector.includes(".border-border") &&
+          !rule.selector.includes(".border-input") &&
+          !rule.selector.includes(".border-transparent") &&
+          !rule.selector.includes(".border-popover") &&
+          !rule.selector.includes("dark\\:border-border") &&
+          !rule.selector.includes(".bg-sidebar")
+        ) {
+          widthGuardedBridgeBorderColors.push(rule.selector)
+        }
+        if (
+          rule.selector.includes('[data-slot="button"]') &&
+          rule.selector.includes(".border-border") &&
+          rule.some(
+            (n) =>
+              n.type === "decl" &&
+              n.prop === "border-color" &&
+              n.value.includes("--surface-hairline")
+          )
+        ) {
+          hasOutlineButtonBorderRule = true
+        }
+        if (
+          rule.selector.includes('[data-slot="badge"]') &&
+          rule.selector.includes(".border-border") &&
+          rule.some(
+            (n) =>
+              n.type === "decl" &&
+              n.prop === "border-color" &&
+              n.value.includes("--surface-hairline")
+          )
+        ) {
+          hasOutlineBadgeBorderRule = true
+        }
+      })
+    })
+    expect(widthGuardedBridgeBorderColors).toEqual([])
+    expect(hasOutlineButtonBorderRule).toBe(true)
+    expect(hasOutlineBadgeBorderRule).toBe(true)
+    expect(HOST_BRIDGE_CSS).toContain("var(--ui-border-opacity, 100%)")
   })
 })

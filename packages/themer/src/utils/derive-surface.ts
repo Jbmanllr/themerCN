@@ -312,6 +312,7 @@ export const KNOWN_DERIVED_GLOBAL_PROPERTIES: readonly string[] = [
   "--icon-stroke-width",
   "--ui-contour-strength",
   "--ui-bevel-depth",
+  "--ui-border-opacity",
   "--ui-link-color",
 ]
 
@@ -509,19 +510,32 @@ function shadowColor(
   return `color-mix(in oklab, var(--primary) ${pct}%, oklch(0 0 0 / ${formattedAlpha}))`
 }
 
+function clampBorderOpacityPct(raw: number | undefined): number | null {
+  if (raw === undefined || !Number.isFinite(raw)) return null
+  return Math.min(100, Math.max(0, raw))
+}
+
+function scaledRimAlpha(baseAlpha: number, borderScale: number | null): string {
+  const alpha = borderScale !== null ? baseAlpha * borderScale : baseAlpha
+  return formatCssNumber(alpha, 3)
+}
+
 function deriveSurfaceShadow(
   mode: ThemeMode,
   physics: ResolvedSurfacePhysics,
   overrides: ThemeExpertOverrides,
   hasOwnShadows: boolean
 ): string {
+  const clampedPct = clampBorderOpacityPct(overrides.borderOpacityPct)
+  const borderScale = clampedPct !== null ? clampedPct / 100 : null
   if (
     physics.elevation === "none" &&
     overrides.elevationStrengthPct === undefined
   ) {
     if (hasOwnShadows) return "var(--shadow-md)"
     if (mode === "dark" && physics.darkElevation === "border-rim") {
-      return "0 0 0 1px oklch(1 0 0 / 0.08)"
+      if (borderScale === 0) return SHADOW_SENTINEL
+      return `0 0 0 1px oklch(1 0 0 / ${scaledRimAlpha(0.08, borderScale)})`
     }
     return SHADOW_SENTINEL
   }
@@ -539,23 +553,35 @@ function deriveSurfaceShadow(
   switch (physics.elevation) {
     case "none":
       return `0 1px 2px ${sc(mode === "dark" ? 0.3 : 0.06)}`
-    case "hairline":
-      return mode === "dark"
-        ? `0 0 0 0.5px oklch(1 0 0 / 0.12), 0 1px 2px ${sc(0.4)}`
-        : `0 0 0 0.5px oklch(0 0 0 / 0.08), 0 1px 1px -1px ${sc(0.1)}, 0 1px 2px 0 ${sc(0.05)}`
+    case "hairline": {
+      if (mode === "dark") {
+        const drop = `0 1px 2px ${sc(0.4)}`
+        if (borderScale === 0) return drop
+        return `0 0 0 0.5px oklch(1 0 0 / ${scaledRimAlpha(0.12, borderScale)}), ${drop}`
+      }
+      const drop = `0 1px 1px -1px ${sc(0.1)}, 0 1px 2px 0 ${sc(0.05)}`
+      if (borderScale === 0) return drop
+      return `0 0 0 0.5px oklch(0 0 0 / ${scaledRimAlpha(0.08, borderScale)}), ${drop}`
+    }
     case "soft": {
       const y = overrides.elevationDepthPx ?? 1
       const blur = Math.max(2, y * 2)
-      return `0 0 0 1px var(--border), 0 ${formatCssNumber(y)}px ${formatCssNumber(blur)}px ${sc(mode === "dark" ? 0.3 : 0.04)}`
+      const drop = `0 ${formatCssNumber(y)}px ${formatCssNumber(blur)}px ${sc(mode === "dark" ? 0.3 : 0.04)}`
+      if (borderScale === 0) return drop
+      return `0 0 0 1px var(--surface-hairline), ${drop}`
     }
     case "diffused": {
       const depth = overrides.elevationDepthPx ?? 8
       const blur = depth * 3
       const spread = -Math.round(depth * 0.5)
-      const rim =
-        mode === "dark" && physics.darkElevation === "border-rim"
-          ? "0 0 0 0.5px oklch(1 0 0 / 0.12), "
-          : "0 0 0 0.5px var(--surface-hairline), "
+      let rim: string
+      if (borderScale === 0) {
+        rim = ""
+      } else if (mode === "dark" && physics.darkElevation === "border-rim") {
+        rim = `0 0 0 0.5px oklch(1 0 0 / ${scaledRimAlpha(0.12, borderScale)}), `
+      } else {
+        rim = "0 0 0 0.5px var(--surface-hairline), "
+      }
       return `${rim}0 ${formatCssNumber(depth)}px ${formatCssNumber(blur)}px ${formatCssNumber(spread)}px ${sc(mode === "dark" ? 0.42 : 0.09)}`
     }
     case "stepped": {
@@ -598,6 +624,8 @@ function deriveFloatingShadow(
     return `${dx} ${dy} 0 var(--border)`
   }
 
+  const clampedPct = clampBorderOpacityPct(overrides.borderOpacityPct)
+  const borderScale = clampedPct !== null ? clampedPct / 100 : null
   const sc = (alpha: number) =>
     shadowColor(mode, physics.shadowTint, alpha, strength)
   const depth =
@@ -607,11 +635,13 @@ function deriveFloatingShadow(
         ? 16
         : 12
   const blur = Math.round(depth * 2.5)
+  const drop = `0 ${formatCssNumber(depth)}px ${formatCssNumber(blur)}px -8px ${sc(mode === "dark" ? 0.55 : 0.14)}`
+  if (borderScale === 0) return drop
   const darkRim =
     mode === "dark" && physics.darkElevation === "border-rim"
-      ? "0 0 0 1px oklch(1 0 0 / 0.12)"
+      ? `0 0 0 1px oklch(1 0 0 / ${scaledRimAlpha(0.12, borderScale)})`
       : "0 0 0 1px var(--surface-hairline)"
-  return `${darkRim}, 0 ${formatCssNumber(depth)}px ${formatCssNumber(blur)}px -8px ${sc(mode === "dark" ? 0.55 : 0.14)}`
+  return `${darkRim}, ${drop}`
 }
 
 function deriveSpecularShadow(
@@ -819,12 +849,12 @@ function buildDerivedSurface(
         ? `color-mix(in oklab, ${floatingBase} 84%, transparent)`
         : `color-mix(in oklab, ${floatingBase} 68%, transparent)`
 
-  if (overrides.borderOpacityPct !== undefined) {
-    const pct = Math.min(100, Math.max(0, overrides.borderOpacityPct))
+  const borderOpacityPct = clampBorderOpacityPct(overrides.borderOpacityPct)
+  if (borderOpacityPct !== null) {
     properties["--surface-hairline"] =
-      pct >= 100
+      borderOpacityPct >= 100
         ? "var(--border)"
-        : `color-mix(in oklab, var(--border) ${formatCssNumber(pct, 1)}%, transparent)`
+        : `color-mix(in oklab, var(--border) ${formatCssNumber(borderOpacityPct, 1)}%, transparent)`
   } else {
     properties["--surface-hairline"] =
       axes.finish === "hairline"
@@ -953,6 +983,10 @@ function buildDerivedSurface(
   if (overrides.bevelDepthPct !== undefined) {
     properties["--ui-bevel-depth"] =
       `${formatCssNumber(Math.min(100, Math.max(0, overrides.bevelDepthPct)))}%`
+  }
+  if (borderOpacityPct !== null) {
+    properties["--ui-border-opacity"] =
+      `${formatCssNumber(borderOpacityPct, 1)}%`
   }
   if (mode === "light" && isYellowInkPrimary(modeStyles.primary)) {
     properties["--ui-link-color"] = "var(--foreground)"

@@ -471,4 +471,20 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     expect(parsed.familyOverrides.buttons?.padX).toBe("0 100% 50%")
     expect(parsed.familyOverrides.data?.cellPadY).toBe("0 100% 50%")
   })
+
+  it("recovers borderOpacityPct from --ui-border-opacity and rejects malformed or out-of-range values", () => {
+    const parsed = parseThemeCss(`
+      :root {
+        --ui-border-opacity: 35%;
+        --surface-hairline: color-mix(in oklab, var(--border) 35%, transparent);
+      }
+    `)
+    expect(parsed.layer3Overrides.borderOpacityPct).toBe(35)
+    expect(parsed.warnings).toEqual([])
+
+    for (const invalid of [".%", "1.2.3%", "999%", "-5%"]) {
+      const bad = parseThemeCss(`:root { --ui-border-opacity: ${invalid}; }`)
+      expect(bad.layer3Overrides.borderOpacityPct).toBeUndefined()
+    }
+  })
 })

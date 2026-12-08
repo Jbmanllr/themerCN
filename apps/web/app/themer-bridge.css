@@ -89,6 +89,14 @@
   syntax: "*";
   inherits: false;
 }
+@property --_ui-contour-bg {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-card-bar-bg {
+  syntax: "*";
+  inherits: false;
+}
 
 /* --- 2. 5-layer cascade declaration (`themer-bridge` after `utilities`) --- */
 @layer theme, base, components, utilities, themer-bridge;
@@ -111,17 +119,37 @@
     /* 1. cards family (no stock border utility on Card; 0px neutral default matches stock) */
     [data-slot="card"] {
       --_ui-shadow: var(--card-shadow);
+      background-image: var(--_ui-contour-bg, none);
       border-width: var(--_ui-border-w, var(--card-border-width, 0px));
       border-style: var(--_ui-border-style, solid);
       border-color: var(
         --_ui-border-c,
-        var(--card-border-color, var(--border))
+        var(--card-border-color, var(--surface-hairline, var(--border)))
+      );
+    }
+    [data-slot="card"][data-depth="sunken"] {
+      background-image: none;
+    }
+    [data-slot="accordion"],
+    [data-slot="accordion-item"],
+    [data-slot="empty"] {
+      border-color: var(
+        --card-border-color,
+        var(--surface-hairline, var(--border))
       );
     }
 
     /* 2. buttons family */
     [data-slot="button"] {
+      --_ui-r-4xl: var(--button-radius);
       box-shadow: var(--button-shadow, none);
+    }
+    [data-slot="button-group-text"] {
+      --_ui-r-4xl: var(--button-radius);
+      border-color: var(--surface-hairline, var(--border));
+    }
+    [data-slot="menubar"] {
+      border-color: var(--surface-hairline, var(--border));
     }
 
     /* 3. fields family */
@@ -132,6 +160,7 @@
     [data-slot="input-group"],
     [data-slot="combobox-chips"],
     [data-slot="questionnaire-input"] {
+      --_ui-r-4xl: var(--field-radius);
       box-shadow: var(--field-shadow, none);
     }
 
@@ -152,7 +181,7 @@
     [data-slot="command"],
     [data-slot="toast"],
     [data-slot="navigation-menu-content"],
-    :has([data-slot="navigation-menu-content"]):not([data-slot]) {
+    .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
       --_ui-shadow: var(--overlay-shadow);
     }
     [data-slot="dialog-content"],
@@ -169,12 +198,19 @@
     [data-slot="combobox-content"],
     [data-slot="command"],
     [data-slot="navigation-menu-content"],
-    :has([data-slot="navigation-menu-content"]):not([data-slot]) {
+    .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
       border-width: var(--_ui-border-w, var(--overlay-border-width, 0px));
       border-style: solid;
       border-color: var(
         --_ui-border-c,
-        var(--overlay-border-color, var(--border))
+        var(--overlay-border-color, var(--surface-hairline, var(--border)))
+      );
+    }
+
+    [data-slot="toast"] {
+      border-color: var(
+        --_ui-border-c,
+        var(--overlay-border-color, var(--surface-hairline, var(--border)))
       );
     }
 
@@ -186,7 +222,17 @@
     /* 7. data family */
     [data-slot="table-container"] {
       border-radius: var(--data-radius, 0px);
-      border-color: var(--data-border-color, var(--border));
+      border-color: var(
+        --data-border-color,
+        var(--surface-hairline, var(--border))
+      );
+    }
+    [data-slot="table-row"],
+    [data-slot="table-footer"] {
+      border-color: var(
+        --data-border-color,
+        var(--surface-hairline, var(--border))
+      );
     }
     [data-slot="table-header"] {
       background-color: var(--data-header-bg, transparent);
@@ -200,15 +246,132 @@
       border-width: var(--badge-border-width, 0px);
     }
 
+    /* 9. feedback family */
+    [data-slot="alert"] {
+      border-color: var(--surface-hairline, var(--border));
+    }
+
     /* 10. conversation family */
     [data-slot="bubble-content"] {
       box-shadow: var(--conversation-shadow, none);
     }
     [data-slot="attachment"] {
       box-shadow: var(--conversation-shadow, none);
+      border-color: var(
+        --conversation-border-color,
+        var(--surface-hairline, var(--border))
+      );
     }
     [data-slot="trace-collapsible-content-inner"] {
       background-color: var(--conversation-trace-bg, transparent);
+      border-color: var(
+        --conversation-border-color,
+        var(--surface-hairline, var(--border))
+      );
+    }
+  }
+
+  /* === Density (compact, comfortable; standard leaves stock heights untouched) ===
+   * Placed before Container Framings so non-unified framings keep their
+   * structural outer `--_ui-card-spacing` while `unified` follows Density. */
+  @scope ([data-ui-density="compact"]) to (:scope [data-ui-density], [data-ui-isolate]) {
+    [data-slot="button"] {
+      --_ui-control-h: var(--button-height, 2rem);
+      --_ui-control-h-sm: 1.75rem;
+      --_ui-control-h-lg: 2.25rem;
+    }
+    [data-slot="input"],
+    [data-slot="input-group"],
+    [data-slot="native-select"],
+    [data-slot="select-trigger"] {
+      --_ui-control-h: var(--field-height, 2rem);
+      --_ui-control-h-sm: 1.75rem;
+    }
+    [data-slot="table-cell"] {
+      --_ui-cell-py: var(--data-cell-pad-y, 0.375rem);
+    }
+    [data-slot="card"] {
+      --_ui-card-spacing: var(--card-pad, 1rem);
+    }
+  }
+
+  @scope ([data-ui-density="comfortable"]) to (:scope [data-ui-density], [data-ui-isolate]) {
+    [data-slot="button"] {
+      --_ui-control-h: var(--button-height, 2.5rem);
+      --_ui-control-h-sm: 2.25rem;
+      --_ui-control-h-lg: 2.75rem;
+    }
+    [data-slot="input"],
+    [data-slot="input-group"],
+    [data-slot="native-select"],
+    [data-slot="select-trigger"] {
+      --_ui-control-h: var(--field-height, 2.5rem);
+      --_ui-control-h-sm: 2.25rem;
+    }
+    [data-slot="table-cell"] {
+      --_ui-cell-py: var(--data-cell-pad-y, 0.875rem);
+    }
+    [data-slot="card"] {
+      --_ui-card-spacing: var(--card-pad, 1.75rem);
+    }
+  }
+
+  /* === Surface Contour (convex pillow piped via --_ui-contour-bg) ===
+   * Sets only the non-inheritable `--_ui-contour-bg` pipe on card slots inside
+   * the contour `@scope` (zero cross-framing descendant combinators, so local
+   * `[data-ui-framing]` boundaries and Workspace Preview always stay intact).
+   * Only raised card surfaces read `var(--_ui-contour-bg, none)`. */
+  @scope ([data-ui-contour="pillow"]) to (:scope [data-ui-contour], [data-ui-isolate]) {
+    [data-slot="card"]:not([data-depth="sunken"]),
+    [data-slot="card-surface"],
+    [data-slot="card-header"],
+    [data-slot="card-content"],
+    [data-slot="card-footer"] {
+      --_ui-contour-bg: linear-gradient(
+        to bottom,
+        color-mix(
+          in oklab,
+          oklch(1 0 0 / 0.06) var(--ui-contour-strength, 100%),
+          transparent
+        ),
+        transparent 55%,
+        color-mix(
+          in oklab,
+          oklch(0 0 0 / 0.03) var(--ui-contour-strength, 100%),
+          transparent
+        )
+      );
+    }
+  }
+
+  /* === Region Polarity: keep immersive/detached card bars on light card polarity ===
+   * Pipes via `--_ui-card-bar-bg` in `@layer components` guarded by `:not(.dark)`
+   * so dark-mode translucency, local framing boundaries, Workspace Preview, and
+   * consumer `bg-*` utility detachment all remain intact. */
+  @scope ([data-ui-region-polarity="inverted-overlays"]:not(.dark)) to (:scope [data-ui-region-polarity], .dark, [data-mode="dark"], [data-ui-isolate]) {
+    [data-slot="card-header"],
+    [data-slot="card-footer"] {
+      --_ui-card-bar-bg: var(--card-bg, var(--card));
+    }
+  }
+  @scope ([data-ui-region-polarity="inverted-overlays"][data-ui-material="frosted"]:not(.dark)) to (:scope [data-ui-region-polarity], :scope [data-ui-material], .dark, [data-mode="dark"], [data-ui-isolate]) {
+    [data-slot="card-header"],
+    [data-slot="card-footer"] {
+      --_ui-card-bar-bg: color-mix(
+        in oklab,
+        var(--card-bg, var(--card)) 84%,
+        transparent
+      );
+    }
+  }
+  @scope ([data-ui-region-polarity="inverted-overlays"][data-ui-material="liquid-glass"]:not(.dark)) to (:scope [data-ui-region-polarity], :scope [data-ui-material], .dark, [data-mode="dark"], [data-ui-isolate]) {
+    [data-slot="card-header"],
+    [data-slot="card-footer"] {
+      --_ui-card-bar-bg: color-mix(
+        in oklab,
+        var(--card-bg, var(--card)) 68%,
+        transparent
+      );
     }
   }
 
@@ -222,6 +385,7 @@
       display: flex;
       flex-direction: column;
       background-color: transparent;
+      background-image: none;
       border-width: 0px;
       box-shadow: none;
     }
@@ -237,14 +401,17 @@
       --tw-inset-shadow: var(--inset-shadow-specular, 0 0 #0000);
       --ui-surface-current: var(--card-bg, var(--card));
       --_ui-border-w: var(--card-border-width, var(--border-width));
-      --_ui-border-c: var(--card-border-color, var(--border));
+      --_ui-border-c: var(
+        --card-border-color,
+        var(--surface-hairline, var(--border))
+      );
     }
     [data-slot="card"] > [data-slot="card-header"].border-b {
-      border-bottom: var(--hairline-width, 1px) solid
+      border-bottom: var(--hairline-width, 1px) var(--_ui-border-style, solid)
         var(--surface-hairline, var(--border));
     }
     [data-slot="card"] > [data-slot="card-footer"].border-t {
-      border-top: var(--hairline-width, 1px) solid
+      border-top: var(--hairline-width, 1px) var(--_ui-border-style, solid)
         var(--surface-hairline, var(--border));
     }
   }
@@ -264,6 +431,7 @@
         --card-border-color,
         var(--surface-hairline, var(--border))
       );
+      background-image: none;
       padding-inline: var(--card-pad, var(--frame-pad, 6px));
     }
     [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
@@ -286,9 +454,11 @@
       --ui-surface-current: var(--card-bg, var(--card));
       padding-block: 1.25rem;
       background-color: var(--card-bg, var(--card));
+      background-image: var(--_ui-contour-bg, none);
       border-radius: var(--card-inner-radius, var(--radius-inner));
       border: var(--card-border-width, var(--border-width))
-        var(--_ui-border-style, solid) var(--card-border-color, var(--border));
+        var(--_ui-border-style, solid)
+        var(--card-border-color, var(--surface-hairline, var(--border)));
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         var(--card-shadow, var(--shadow-surface, 0 0 #0000));
@@ -303,9 +473,13 @@
       --_ui-shadow: var(--card-shadow, var(--shadow-surface, 0 0 #0000));
       --_ui-card-spacing: 1rem;
       --_ui-border-w: var(--hairline-width, 1px);
-      --_ui-border-c: var(--card-border-color, var(--border));
+      --_ui-border-c: var(
+        --card-border-color,
+        var(--surface-hairline, var(--border))
+      );
       --_ui-border-style: solid;
       --ui-surface-current: var(--card-bg, var(--card));
+      background-image: var(--_ui-contour-bg, none);
       padding-inline: 0px;
     }
     [data-slot="card"]
@@ -315,10 +489,163 @@
       [data-slot="card"]:not([data-ui-framing])
       > [data-slot="card-surface"] {
       background-color: transparent;
+      background-image: none;
       border-width: 0px;
       border-radius: 0px;
       box-shadow: none;
       padding-block: 0px;
+    }
+  }
+
+  /* === Container Framing 6: immersive (closed outer canvas; precedes hairline-ring) === */
+  @scope ([data-ui-framing="immersive"]:not([data-ui-card-framing]), [data-ui-card-framing="immersive"]) to (:scope [data-ui-framing], :scope [data-ui-card-framing], [data-ui-isolate]) {
+    [data-slot="card"] {
+      position: relative;
+      --_ui-bg: var(--card-bg, var(--card));
+      --_ui-overflow: clip;
+      --_ui-radius: var(--card-radius, var(--radius-outer));
+      --_ui-ring-shadow: 0 0 #0000;
+      --_ui-shadow: var(--card-shadow, var(--shadow-surface, 0 0 #0000));
+      --_ui-card-spacing: 0px;
+      --_ui-border-w: var(--card-border-width, var(--border-width));
+      --_ui-border-c: var(
+        --card-border-color,
+        var(--surface-hairline, var(--border))
+      );
+      --ui-surface-current: var(--card-bg, var(--card));
+    }
+    [data-slot="card"]:has(> [data-slot="card-footer"])::after,
+    [data-slot="card"]:has(> form > [data-slot="card-footer"])::after {
+      content: "";
+      position: absolute;
+      inset-inline: 0px;
+      bottom: 0px;
+      height: 3.5rem;
+      z-index: 2;
+      pointer-events: none;
+      background: linear-gradient(
+        to top,
+        color-mix(in oklab, var(--card-bg, var(--card)) 88%, transparent),
+        transparent
+      );
+    }
+    [data-slot="card"] > [data-slot="card-header"],
+    [data-slot="card"] > [data-slot="card-surface"] > [data-slot="card-header"],
+    [data-slot="card"] > form > [data-slot="card-header"] {
+      position: relative;
+      z-index: 4;
+      margin: 0.5rem 0.5rem 0px;
+      --card-spacing: 0.875rem;
+      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
+      --_ui-r-4xl: var(--card-inner-radius, var(--radius-inner));
+      padding-block: 0.5rem;
+      border-radius: var(--card-inner-radius, var(--radius-inner));
+      background-color: var(--_ui-card-bar-bg, var(--surface-floating));
+      backdrop-filter: blur(var(--material-blur, 12px))
+        saturate(var(--material-saturate, 140%));
+      box-shadow: var(--shadow-floating);
+    }
+    [data-slot="card"] > [data-slot="card-content"],
+    [data-slot="card"]
+      > [data-slot="card-surface"]
+      > [data-slot="card-content"],
+    [data-slot="card"] > form > [data-slot="card-content"] {
+      position: relative;
+      z-index: 1;
+      --card-spacing: 1rem;
+      padding-block: 1rem;
+    }
+    [data-slot="card"]:has(> [data-slot="card-footer"])
+      > [data-slot="card-content"],
+    [data-slot="card"]:has(> [data-slot="card-footer"])
+      > [data-slot="card-surface"],
+    [data-slot="card"]:has(> form > [data-slot="card-footer"])
+      > form
+      > [data-slot="card-content"] {
+      padding-bottom: 4.25rem;
+    }
+    [data-slot="card"] > [data-slot="card-footer"],
+    [data-slot="card"] > form > [data-slot="card-footer"] {
+      position: absolute;
+      inset-inline: 0.5rem;
+      bottom: 0.5rem;
+      z-index: 4;
+      --card-spacing: 0.875rem;
+      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
+      --_ui-r-4xl: var(--card-inner-radius, var(--radius-inner));
+      padding-block: 0.5rem;
+      border-radius: var(--card-inner-radius, var(--radius-inner));
+      background-color: var(--_ui-card-bar-bg, var(--surface-floating));
+      backdrop-filter: blur(var(--material-blur, 12px))
+        saturate(var(--material-saturate, 140%));
+      box-shadow: var(--shadow-floating);
+    }
+    [data-slot="card"] > [data-slot="card-surface"] {
+      display: flex;
+      flex-direction: column;
+      background-color: transparent;
+      background-image: none;
+      border-width: 0px;
+      box-shadow: none;
+    }
+    [data-slot="card"] [data-slot="card"]:not([data-ui-framing]) {
+      --_ui-card-spacing: 1rem;
+    }
+    [data-slot="card"] [data-slot="card"]:not([data-ui-framing])::after {
+      display: none;
+    }
+    [data-slot="card"]
+      [data-slot="card"]:not([data-ui-framing])
+      > [data-slot="card-header"],
+    [data-slot="card"]
+      [data-slot="card"]:not([data-ui-framing])
+      > [data-slot="card-surface"]
+      > [data-slot="card-header"],
+    [data-slot="card"]
+      [data-slot="card"]:not([data-ui-framing])
+      > form
+      > [data-slot="card-header"],
+    [data-slot="card"]
+      [data-slot="card"]:not([data-ui-framing])
+      > [data-slot="card-footer"],
+    [data-slot="card"]
+      [data-slot="card"]:not([data-ui-framing])
+      > form
+      > [data-slot="card-footer"] {
+      position: static;
+      margin: 0px;
+      padding-block: 0px;
+      border-radius: 0px;
+      --_ui-radius: 0px;
+      --_ui-r-4xl: 0px;
+      background-color: transparent;
+      backdrop-filter: none;
+      box-shadow: none;
+    }
+    [data-slot="card"]
+      [data-slot="card"]:not([data-ui-framing]):has(> [data-slot="card-footer"])
+      > [data-slot="card-content"],
+    [data-slot="card"]
+      [data-slot="card"]:not([data-ui-framing]):has(> [data-slot="card-footer"])
+      > [data-slot="card-surface"],
+    [data-slot="card"]
+      [data-slot="card"]:not([data-ui-framing]):has(
+        > form > [data-slot="card-footer"]
+      )
+      > form
+      > [data-slot="card-content"] {
+      padding-bottom: 1rem;
+    }
+  }
+
+  /* === Border Style (hairline-ring) ===
+   * Placed after closed outer framings (`unified`, `nested`, `immersive`) and
+   * before transparent-wrapper framings so frameless/split outer wrappers
+   * never receive a phantom outer ring. */
+  @scope ([data-ui-border-style="hairline-ring"]) to (:scope [data-ui-border-style], [data-ui-isolate]) {
+    [data-slot="card"] {
+      --_ui-ring-shadow: 0 0 0 var(--hairline-width, 0.5px)
+        var(--card-border-color, var(--surface-hairline, var(--border)));
     }
   }
 
@@ -332,6 +659,7 @@
       --_ui-card-spacing: 0px;
       --_ui-card-gap: var(--segment-gap, 3px);
       --_ui-border-w: 0px;
+      background-image: none;
     }
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-content"],
@@ -345,8 +673,10 @@
       --_ui-r-4xl: var(--radius-segment);
       --ui-surface-current: var(--card-bg, var(--card));
       background-color: var(--card-bg, var(--card));
+      background-image: var(--_ui-contour-bg, none);
       border: var(--card-border-width, var(--border-width))
-        var(--_ui-border-style, solid) var(--card-border-color, var(--border));
+        var(--_ui-border-style, solid)
+        var(--card-border-color, var(--surface-hairline, var(--border)));
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         var(--card-shadow, var(--shadow-surface, 0 0 #0000));
@@ -373,8 +703,12 @@
       --_ui-card-spacing: 1rem;
       --_ui-card-gap: 1rem;
       --_ui-border-w: var(--hairline-width, 1px);
-      --_ui-border-c: var(--card-border-color, var(--border));
+      --_ui-border-c: var(
+        --card-border-color,
+        var(--surface-hairline, var(--border))
+      );
       --_ui-border-style: solid;
+      background-image: var(--_ui-contour-bg, none);
     }
     [data-slot="card"]
       [data-slot="card"]:not([data-ui-framing])
@@ -389,6 +723,7 @@
       [data-slot="card"]:not([data-ui-framing])
       > [data-slot="card-surface"] {
       background-color: transparent;
+      background-image: none;
       border-width: 0px;
       border-radius: 0px;
       box-shadow: none;
@@ -406,6 +741,7 @@
       --_ui-card-spacing: 0px;
       --_ui-card-gap: 0.5rem;
       --_ui-border-w: 0px;
+      background-image: none;
     }
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-footer"],
@@ -413,6 +749,7 @@
     [data-slot="card"] > form > [data-slot="card-footer"] {
       --card-spacing: 0.25rem;
       background-color: transparent;
+      background-image: none;
       border-width: 0px;
     }
     [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
@@ -425,9 +762,11 @@
       --ui-surface-current: var(--card-bg, var(--card));
       padding-block: 1.25rem;
       background-color: var(--card-bg, var(--card));
+      background-image: var(--_ui-contour-bg, none);
       border-radius: var(--card-radius, var(--radius-outer));
       border: var(--card-border-width, var(--border-width))
-        var(--_ui-border-style, solid) var(--card-border-color, var(--border));
+        var(--_ui-border-style, solid)
+        var(--card-border-color, var(--surface-hairline, var(--border)));
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         var(--card-shadow, var(--shadow-surface, 0 0 #0000));
@@ -439,8 +778,12 @@
       --_ui-radius: var(--card-inner-radius, var(--radius-inner));
       --_ui-card-spacing: 1rem;
       --_ui-border-w: var(--hairline-width, 1px);
-      --_ui-border-c: var(--card-border-color, var(--border));
+      --_ui-border-c: var(
+        --card-border-color,
+        var(--surface-hairline, var(--border))
+      );
       --_ui-border-style: solid;
+      background-image: var(--_ui-contour-bg, none);
     }
     [data-slot="card"]
       [data-slot="card"]:not([data-ui-framing])
@@ -449,6 +792,7 @@
       [data-slot="card"]:not([data-ui-framing])
       > [data-slot="card-surface"] {
       background-color: transparent;
+      background-image: none;
       border-width: 0px;
       border-radius: 0px;
       box-shadow: none;
@@ -468,21 +812,27 @@
       --_ui-card-spacing: 0.25rem;
       --_ui-card-gap: 0.75rem;
       --_ui-border-w: 0px;
+      background-image: none;
       padding-inline-start: 1rem;
       padding-inline-end: 0px;
       border-inline-start: max(2px, var(--border-width, 1px))
-        var(--_ui-border-style, solid) var(--card-border-color, var(--border));
+        var(--_ui-border-style, solid)
+        var(--card-border-color, var(--surface-hairline, var(--border)));
     }
     [data-slot="card"] > [data-slot="card-header"],
+    [data-slot="card"] > [data-slot="card-surface"] > [data-slot="card-header"],
     [data-slot="card"] > form > [data-slot="card-header"] {
       --card-spacing: 0px;
       --_ui-radius: 0px;
       --_ui-r-4xl: 0px;
       padding-bottom: 0.625rem;
-      border-bottom: var(--hairline-width, 1px) solid
+      border-bottom: var(--hairline-width, 1px) var(--_ui-border-style, solid)
         var(--surface-hairline, var(--border));
     }
     [data-slot="card"] > [data-slot="card-content"],
+    [data-slot="card"]
+      > [data-slot="card-surface"]
+      > [data-slot="card-content"],
     [data-slot="card"] > form > [data-slot="card-content"] {
       --card-spacing: 0px;
     }
@@ -492,108 +842,15 @@
       --_ui-radius: 0px;
       --_ui-r-4xl: 0px;
       padding-top: 0.625rem;
-      border-top: var(--hairline-width, 1px) solid
+      border-top: var(--hairline-width, 1px) var(--_ui-border-style, solid)
         var(--surface-hairline, var(--border));
     }
     [data-slot="card"] > [data-slot="card-surface"] {
       display: flex;
       flex-direction: column;
       background-color: transparent;
+      background-image: none;
       border-width: 0px;
-      box-shadow: none;
-    }
-  }
-
-  /* === Container Framing 6: immersive === */
-  @scope ([data-ui-framing="immersive"]:not([data-ui-card-framing]), [data-ui-card-framing="immersive"]) to (:scope [data-ui-framing], :scope [data-ui-card-framing], [data-ui-isolate]) {
-    [data-slot="card"] {
-      position: relative;
-      --_ui-bg: var(--card-bg, var(--card));
-      --_ui-overflow: clip;
-      --_ui-radius: var(--card-radius, var(--radius-outer));
-      --_ui-ring-shadow: 0 0 #0000;
-      --_ui-shadow: var(--card-shadow, var(--shadow-surface, 0 0 #0000));
-      --_ui-card-spacing: 0px;
-      --_ui-border-w: var(--card-border-width, var(--border-width));
-      --_ui-border-c: var(--card-border-color, var(--border));
-      --ui-surface-current: var(--card-bg, var(--card));
-    }
-    [data-slot="card"]:has(> [data-slot="card-footer"])::after {
-      content: "";
-      position: absolute;
-      inset-inline: 0px;
-      bottom: 0px;
-      height: 3.5rem;
-      z-index: 2;
-      pointer-events: none;
-      background: linear-gradient(
-        to top,
-        color-mix(in oklab, var(--card-bg, var(--card)) 88%, transparent),
-        transparent
-      );
-    }
-    [data-slot="card"] > [data-slot="card-header"] {
-      position: relative;
-      z-index: 4;
-      margin: 0.5rem 0.5rem 0px;
-      --card-spacing: 0.875rem;
-      --_ui-radius: var(--radius-control);
-      --_ui-r-4xl: var(--radius-control);
-      padding-block: 0.5rem;
-      border-radius: var(--radius-control);
-      background-color: var(--surface-floating);
-      backdrop-filter: blur(var(--material-blur, 12px))
-        saturate(var(--material-saturate, 140%));
-      box-shadow: var(--shadow-floating);
-    }
-    [data-slot="card"] > [data-slot="card-content"] {
-      position: relative;
-      z-index: 1;
-      --card-spacing: 1rem;
-      padding-block: 1rem;
-    }
-    [data-slot="card"]:has(> [data-slot="card-footer"])
-      > [data-slot="card-content"] {
-      padding-bottom: 4.25rem;
-    }
-    [data-slot="card"] > [data-slot="card-footer"] {
-      position: absolute;
-      inset-inline: 0.5rem;
-      bottom: 0.5rem;
-      z-index: 4;
-      --card-spacing: 0.875rem;
-      --_ui-radius: var(--radius-control);
-      --_ui-r-4xl: var(--radius-control);
-      padding-block: 0.5rem;
-      border-radius: var(--radius-control);
-      background-color: var(--surface-floating);
-      backdrop-filter: blur(var(--material-blur, 12px))
-        saturate(var(--material-saturate, 140%));
-      box-shadow: var(--shadow-floating);
-    }
-    [data-slot="card"] > [data-slot="card-surface"] {
-      display: flex;
-      flex-direction: column;
-      background-color: transparent;
-      border-width: 0px;
-      box-shadow: none;
-    }
-    [data-slot="card"] [data-slot="card"]:not([data-ui-framing]) {
-      --_ui-card-spacing: 1rem;
-    }
-    [data-slot="card"] [data-slot="card"]:not([data-ui-framing])::after {
-      display: none;
-    }
-    [data-slot="card"]
-      [data-slot="card"]:not([data-ui-framing])
-      > [data-slot="card-header"],
-    [data-slot="card"]
-      [data-slot="card"]:not([data-ui-framing])
-      > [data-slot="card-footer"] {
-      position: static;
-      margin: 0px;
-      background-color: transparent;
-      backdrop-filter: none;
       box-shadow: none;
     }
   }
@@ -608,6 +865,7 @@
       --_ui-card-spacing: 0px;
       --_ui-card-gap: 0.625rem;
       --_ui-border-w: 0px;
+      background-image: none;
     }
     [data-slot="card"] > [data-slot="card-surface"] {
       --card-spacing: 1.25rem;
@@ -615,9 +873,11 @@
       gap: 1rem;
       padding-block: 1.25rem;
       background-color: var(--card-bg, var(--card));
+      background-image: var(--_ui-contour-bg, none);
       border-radius: var(--card-radius, var(--radius-outer));
       border: var(--card-border-width, var(--border-width))
-        var(--_ui-border-style, solid) var(--card-border-color, var(--border));
+        var(--_ui-border-style, solid)
+        var(--card-border-color, var(--surface-hairline, var(--border)));
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         var(--card-shadow, var(--shadow-surface, 0 0 #0000));
@@ -626,15 +886,16 @@
     [data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > form > [data-slot="card-footer"] {
       --card-spacing: 0.875rem;
-      --_ui-radius: var(--radius-control);
-      --_ui-r-4xl: var(--radius-control);
+      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
+      --_ui-r-4xl: var(--card-inner-radius, var(--radius-inner));
       padding-block: 0.625rem;
-      background-color: var(--surface-floating);
+      background-color: var(--_ui-card-bar-bg, var(--surface-floating));
       backdrop-filter: blur(var(--material-blur, 0px))
         saturate(var(--material-saturate, 100%));
-      border-radius: var(--radius-control);
+      border-radius: var(--card-inner-radius, var(--radius-inner));
       border: var(--card-border-width, var(--border-width))
-        var(--_ui-border-style, solid) var(--card-border-color, var(--border));
+        var(--_ui-border-style, solid)
+        var(--card-border-color, var(--surface-hairline, var(--border)));
       box-shadow: var(--shadow-floating);
     }
     /* Graceful degradation on stock <Card> without <CardSurface>: upper slots form segmented tiles. */
@@ -654,9 +915,11 @@
       --ui-surface-current: var(--card-bg, var(--card));
       padding-block: 0.875rem;
       background-color: var(--card-bg, var(--card));
+      background-image: var(--_ui-contour-bg, none);
       border-radius: var(--radius-segment);
       border: var(--card-border-width, var(--border-width))
-        var(--_ui-border-style, solid) var(--card-border-color, var(--border));
+        var(--_ui-border-style, solid)
+        var(--card-border-color, var(--surface-hairline, var(--border)));
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         var(--card-shadow, var(--shadow-surface, 0 0 #0000));
@@ -681,8 +944,12 @@
       --_ui-radius: var(--card-inner-radius, var(--radius-inner));
       --_ui-card-spacing: 1rem;
       --_ui-border-w: var(--hairline-width, 1px);
-      --_ui-border-c: var(--card-border-color, var(--border));
+      --_ui-border-c: var(
+        --card-border-color,
+        var(--surface-hairline, var(--border))
+      );
       --_ui-border-style: solid;
+      background-image: var(--_ui-contour-bg, none);
     }
     [data-slot="card"]
       [data-slot="card"]:not([data-ui-framing])
@@ -697,6 +964,7 @@
       [data-slot="card"]:not([data-ui-framing])
       > [data-slot="card-surface"] {
       background-color: transparent;
+      background-image: none;
       backdrop-filter: none;
       border-width: 0px;
       border-radius: 0px;
@@ -716,6 +984,7 @@
       --_ui-card-spacing: 0px;
       --_ui-card-gap: 0px;
       --_ui-border-w: 0px;
+      background-image: none;
     }
     [data-slot="card"] > [data-slot="card-surface"] {
       position: relative;
@@ -725,9 +994,11 @@
       gap: 1rem;
       padding-block: 1.25rem;
       background-color: var(--card-bg, var(--card));
+      background-image: var(--_ui-contour-bg, none);
       border-radius: var(--card-radius, var(--radius-outer));
       border: var(--card-border-width, var(--border-width))
-        var(--_ui-border-style, solid) var(--card-border-color, var(--border));
+        var(--_ui-border-style, solid)
+        var(--card-border-color, var(--surface-hairline, var(--border)));
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         var(--card-shadow, var(--shadow-surface, 0 0 #0000));
@@ -739,11 +1010,13 @@
       z-index: 1;
       --card-spacing: 1rem;
       background-color: var(--surface-tray);
+      background-image: none;
       margin-top: calc(var(--card-radius, var(--radius-outer)) * -1);
       padding-top: calc(var(--card-radius, var(--radius-outer)) + 0.625rem);
       padding-bottom: 0.625rem;
       border: var(--card-border-width, var(--border-width))
-        var(--_ui-border-style, solid) var(--card-border-color, var(--border));
+        var(--_ui-border-style, solid)
+        var(--card-border-color, var(--surface-hairline, var(--border)));
       border-top-width: 0px;
       border-radius: 0px 0px var(--card-radius, var(--radius-outer))
         var(--card-radius, var(--radius-outer));
@@ -779,9 +1052,11 @@
       --ui-surface-current: var(--card-bg, var(--card));
       padding-block: 1.25rem;
       background-color: var(--card-bg, var(--card));
+      background-image: var(--_ui-contour-bg, none);
       border-radius: var(--card-inner-radius, var(--radius-inner));
       border: var(--card-border-width, var(--border-width))
-        var(--_ui-border-style, solid) var(--card-border-color, var(--border));
+        var(--_ui-border-style, solid)
+        var(--card-border-color, var(--surface-hairline, var(--border)));
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         var(--card-shadow, var(--shadow-surface, 0 0 #0000));
@@ -802,8 +1077,12 @@
       --_ui-card-spacing: 1rem;
       --_ui-card-gap: 1rem;
       --_ui-border-w: var(--hairline-width, 1px);
-      --_ui-border-c: var(--card-border-color, var(--border));
+      --_ui-border-c: var(
+        --card-border-color,
+        var(--surface-hairline, var(--border))
+      );
       --_ui-border-style: solid;
+      background-image: var(--_ui-contour-bg, none);
       padding-inline: 0px;
     }
     [data-slot="card"]
@@ -819,6 +1098,7 @@
       margin-top: 0px;
       padding-block: 0px;
       background-color: transparent;
+      background-image: none;
       border-width: 0px;
       border-radius: 0px;
       box-shadow: none;
@@ -843,7 +1123,7 @@
     [data-slot="command"],
     [data-slot="toast"],
     [data-slot="navigation-menu-content"],
-    :has([data-slot="navigation-menu-content"]):not([data-slot]) {
+    .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
       --_ui-bg: var(--overlay-bg, var(--surface-floating, var(--popover)));
       --_ui-ring-shadow: 0 0 #0000;
       --_ui-shadow: var(--overlay-shadow, var(--shadow-floating));
@@ -855,7 +1135,8 @@
       --tw-inset-shadow: var(--inset-shadow-specular, 0 0 #0000);
     }
     /* TabsTrigger uses inset box-shadow to avoid fighting `border-transparent!` (zero `!important`). */
-    [data-slot="tabs-trigger"][data-active] {
+    [data-slot="tabs-list"]:not([data-variant="line"])
+      > [data-slot="tabs-trigger"][data-active] {
       box-shadow:
         inset 0 0 0 var(--hairline-width, 1px)
           var(--surface-hairline, var(--ui-stroke-transparent, transparent)),
@@ -863,7 +1144,11 @@
     }
     /* Destructive alert border tint (Alert has no data-variant: `.text-destructive` distinguishes it). */
     [data-slot="alert"].text-destructive {
-      border-color: color-mix(in oklab, var(--destructive) 40%, var(--border));
+      border-color: color-mix(
+        in oklab,
+        var(--destructive) 40%,
+        var(--surface-hairline, var(--border))
+      );
     }
     /* Icon stroke and tabular numbers active on non-flat finishes (heading weight is class-guarded in @layer themer-bridge). */
     svg.lucide {
@@ -875,37 +1160,40 @@
     }
   }
 
-  /* Graphic finish specifics: opaque immersive pills and crisp hard edges. */
+  /* Graphic finish specifics: opaque immersive bars and crisp hard edges. */
   @scope ([data-ui-finish="graphic"]) to (:scope [data-ui-finish], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-header"],
+    [data-slot="card"] > [data-slot="card-surface"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-footer"] {
       backdrop-filter: none;
     }
   }
 
-  /* === Border Style (hairline-ring, dashed) === */
-  @scope ([data-ui-border-style="hairline-ring"]) to (:scope [data-ui-border-style], [data-ui-isolate]) {
-    [data-slot="card"] {
-      --_ui-ring-shadow: 0 0 0 var(--hairline-width, 0.5px)
-        var(--card-border-color, var(--surface-hairline, var(--border)));
-    }
-  }
+  /* === Border Style (dashed; hairline-ring lives between closed & transparent framings above) === */
   @scope ([data-ui-border-style="dashed"]) to (:scope [data-ui-border-style], [data-ui-isolate]) {
     [data-slot="card"],
     [data-slot="card"] > [data-slot="card-surface"],
     [data-slot="card"] > [data-slot="card-content"],
     [data-slot="card"] > [data-slot="card-header"],
-    [data-slot="card"] > [data-slot="card-footer"] {
+    [data-slot="card"] > [data-slot="card-surface"] > [data-slot="card-header"],
+    [data-slot="card"] > [data-slot="card-footer"],
+    [data-slot="card"] > form > [data-slot="card-header"],
+    [data-slot="card"] > form > [data-slot="card-content"],
+    [data-slot="card"] > form > [data-slot="card-footer"] {
       --_ui-border-style: dashed;
       border-style: dashed;
     }
   }
 
-  /* === Control Shape (matched, pill — with Law 3 Textarea cap) === */
+  /* === Control Shape (matched, pill — with Law 3 multi-line caps & family override respect) === */
   @scope ([data-ui-finish]:not([data-ui-finish="flat"])[data-ui-control-shape="matched"], [data-ui-framing]:not([data-ui-framing="unified"])[data-ui-control-shape="matched"], :not(html)[data-ui-control-shape="matched"]) to (:scope [data-ui-control-shape], [data-ui-isolate]) {
     [data-slot="button"],
-    [data-slot="toggle"] {
+    [data-slot="toggle"],
+    [data-slot="toggle-group-item"],
+    [data-slot="toggle-group"][data-spacing="0"],
+    [data-slot="button-group-text"] {
       --_ui-radius: var(--button-radius, var(--radius-control));
+      --_ui-r-4xl: var(--button-radius, var(--radius-control));
     }
     [data-slot="input"],
     [data-slot="select-trigger"],
@@ -915,20 +1203,40 @@
     [data-slot="questionnaire-input"],
     [data-slot="sidebar-input"] {
       --_ui-radius: var(--field-radius, var(--radius-control));
+      --_ui-r-4xl: var(--field-radius, var(--radius-control));
     }
-    [data-slot="textarea"] {
+    [data-slot="textarea"],
+    [data-slot="input-group"]:has(
+      textarea,
+      [data-align="block-start"],
+      [data-align="block-end"]
+    ) {
       --_ui-radius: var(--field-radius, var(--radius-textarea));
+      --_ui-r-4xl: var(--field-radius, var(--radius-textarea));
     }
     [data-slot="checkbox"] {
       --_ui-radius: min(6px, var(--field-radius, var(--radius-inner)));
     }
-    [data-slot="tabs-list"] {
+    [data-slot="tabs-list"]:not([data-variant="line"]) {
       --_ui-radius: var(--nav-radius, var(--radius-control));
     }
-    [data-slot="tabs-trigger"] {
+    [data-slot="tabs-list"]:not([data-variant="line"])
+      > [data-slot="tabs-trigger"] {
       --_ui-radius: max(
         0px,
         calc(var(--nav-radius, var(--radius-control)) - 2px)
+      );
+    }
+    [data-slot="tabs"][data-orientation="vertical"]
+      [data-slot="tabs-list"]:not([data-variant="line"]) {
+      --_ui-radius: var(--nav-radius, var(--radius-textarea));
+    }
+    [data-slot="tabs"][data-orientation="vertical"]
+      [data-slot="tabs-list"]:not([data-variant="line"])
+      > [data-slot="tabs-trigger"] {
+      --_ui-radius: max(
+        0px,
+        calc(var(--nav-radius, var(--radius-textarea)) - 2px)
       );
     }
     [data-slot="badge"] {
@@ -939,21 +1247,56 @@
   @scope ([data-ui-control-shape="pill"]) to (:scope [data-ui-control-shape], [data-ui-isolate]) {
     [data-slot="button"],
     [data-slot="toggle"],
+    [data-slot="toggle-group-item"],
+    [data-slot="toggle-group"][data-spacing="0"],
+    [data-slot="button-group-text"] {
+      --_ui-radius: var(--button-radius, 9999px);
+      --_ui-r-4xl: var(--button-radius, 9999px);
+    }
     [data-slot="input"],
     [data-slot="select-trigger"],
     [data-slot="native-select"],
     [data-slot="input-group"],
-    [data-slot="combobox-chips"],
     [data-slot="questionnaire-input"],
-    [data-slot="sidebar-input"],
-    [data-slot="tabs-list"],
-    [data-slot="tabs-trigger"],
-    [data-slot="badge"] {
-      --_ui-radius: 9999px;
+    [data-slot="sidebar-input"] {
+      --_ui-radius: var(--field-radius, 9999px);
+      --_ui-r-4xl: var(--field-radius, 9999px);
     }
-    /* Law 3: multi-line Textarea is always capped under pill control shape. */
-    [data-slot="textarea"] {
+    /* Law 3: multi-line Textarea, multi-line InputGroup, and wrapping ComboboxChips are capped under pill control shape. */
+    [data-slot="textarea"],
+    [data-slot="input-group"]:has(
+      textarea,
+      [data-align="block-start"],
+      [data-align="block-end"]
+    ),
+    [data-slot="combobox-chips"] {
       --_ui-radius: var(--field-radius, var(--radius-textarea, 16px));
+      --_ui-r-4xl: var(--field-radius, var(--radius-textarea, 16px));
+    }
+    [data-slot="checkbox"] {
+      --_ui-radius: min(6px, var(--field-radius, var(--radius-inner)));
+    }
+    [data-slot="tabs-list"]:not([data-variant="line"]) {
+      --_ui-radius: var(--nav-radius, 9999px);
+    }
+    [data-slot="tabs-list"]:not([data-variant="line"])
+      > [data-slot="tabs-trigger"] {
+      --_ui-radius: var(--nav-radius, 9999px);
+    }
+    [data-slot="tabs"][data-orientation="vertical"]
+      [data-slot="tabs-list"]:not([data-variant="line"]) {
+      --_ui-radius: var(--nav-radius, var(--radius-textarea, 16px));
+    }
+    [data-slot="tabs"][data-orientation="vertical"]
+      [data-slot="tabs-list"]:not([data-variant="line"])
+      > [data-slot="tabs-trigger"] {
+      --_ui-radius: max(
+        0px,
+        calc(var(--nav-radius, var(--radius-textarea, 16px)) - 2px)
+      );
+    }
+    [data-slot="badge"] {
+      --_ui-radius: var(--badge-radius, 9999px);
     }
   }
 
@@ -970,7 +1313,14 @@
     [data-slot="questionnaire-input"],
     [data-slot="sidebar-input"] {
       --_ui-field-bg: var(--field-bg, transparent);
-      --_ui-field-border: var(--field-border-color, var(--input));
+      --_ui-field-border: var(
+        --field-border-color,
+        color-mix(
+          in oklab,
+          var(--input) var(--ui-border-opacity, 100%),
+          transparent
+        )
+      );
     }
   }
 
@@ -1003,13 +1353,23 @@
     [data-slot="questionnaire-input"],
     [data-slot="sidebar-input"] {
       --_ui-field-bg: var(--field-bg, transparent);
-      --_ui-field-border: var(--field-border-color, var(--input));
+      --_ui-field-border: var(
+        --field-border-color,
+        color-mix(
+          in oklab,
+          var(--input) var(--ui-border-opacity, 100%),
+          transparent
+        )
+      );
       --_ui-field-bw: 0px 0px
-        var(--field-border-width, var(--border-width, 1px)) 0px;
+        var(--field-border-width, max(1px, var(--border-width, 1px))) 0px;
       --_ui-radius: 0px;
       border-top-width: 0px;
       border-inline-width: 0px;
-      border-bottom-width: var(--field-border-width, var(--border-width, 1px));
+      border-bottom-width: var(
+        --field-border-width,
+        max(1px, var(--border-width, 1px))
+      );
       border-radius: 0px;
     }
   }
@@ -1127,49 +1487,6 @@
     }
   }
 
-  /* === Density (compact, comfortable; standard leaves stock heights untouched) === */
-  @scope ([data-ui-density="compact"]) to (:scope [data-ui-density], [data-ui-isolate]) {
-    [data-slot="button"] {
-      --_ui-control-h: var(--button-height, 2rem);
-      --_ui-control-h-sm: 1.75rem;
-      --_ui-control-h-lg: 2.25rem;
-    }
-    [data-slot="input"],
-    [data-slot="input-group"],
-    [data-slot="native-select"],
-    [data-slot="select-trigger"] {
-      --_ui-control-h: var(--field-height, 2rem);
-      --_ui-control-h-sm: 1.75rem;
-    }
-    [data-slot="table-cell"] {
-      --_ui-cell-py: var(--data-cell-pad-y, 0.375rem);
-    }
-    [data-slot="card"] {
-      --_ui-card-spacing: var(--card-pad, 1rem);
-    }
-  }
-
-  @scope ([data-ui-density="comfortable"]) to (:scope [data-ui-density], [data-ui-isolate]) {
-    [data-slot="button"] {
-      --_ui-control-h: var(--button-height, 2.5rem);
-      --_ui-control-h-sm: 2.25rem;
-      --_ui-control-h-lg: 2.75rem;
-    }
-    [data-slot="input"],
-    [data-slot="input-group"],
-    [data-slot="native-select"],
-    [data-slot="select-trigger"] {
-      --_ui-control-h: var(--field-height, 2.5rem);
-      --_ui-control-h-sm: 2.25rem;
-    }
-    [data-slot="table-cell"] {
-      --_ui-cell-py: var(--data-cell-pad-y, 0.875rem);
-    }
-    [data-slot="card"] {
-      --_ui-card-spacing: var(--card-pad, 1.75rem);
-    }
-  }
-
   /* === Material (frosted, liquid-glass + overlays Family Override) & Law 2 Glass-on-Glass Ban === */
   @scope ([data-ui-material="frosted"]:not([data-ui-overlay-material]), [data-ui-material="liquid-glass"]:not([data-ui-overlay-material]), [data-ui-overlay-material="frosted"], [data-ui-overlay-material="liquid-glass"]) to (:scope [data-ui-material], :scope [data-ui-overlay-material], [data-ui-isolate]) {
     [data-slot="dialog-content"],
@@ -1187,7 +1504,7 @@
     [data-slot="combobox-content"],
     [data-slot="toast"],
     [data-slot="navigation-menu-content"],
-    :has([data-slot="navigation-menu-content"]):not([data-slot]) {
+    .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
       --_ui-bg: var(--overlay-bg, var(--surface-floating));
       --tw-inset-shadow: var(--inset-shadow-specular, 0 0 #0000);
       backdrop-filter: blur(var(--overlay-blur, var(--material-blur, 12px)))
@@ -1343,7 +1660,7 @@
         0 2px 0
           color-mix(
             in oklab,
-            var(--border) var(--ui-bevel-depth, 100%),
+            var(--surface-hairline, var(--border)) var(--ui-bevel-depth, 100%),
             transparent
           ),
         var(
@@ -1362,43 +1679,13 @@
       box-shadow: 0 1px 0
         color-mix(
           in oklab,
-          var(--border) var(--ui-bevel-depth, 100%),
+          var(--surface-hairline, var(--border)) var(--ui-bevel-depth, 100%),
           transparent
         );
     }
   }
 
-  /* === Surface Contour (convex pillow only on raised cards; never open or sunken) === */
-  @scope ([data-ui-contour="pillow"]) to (:scope [data-ui-contour], [data-ui-isolate]) {
-    [data-slot="card"]:not([data-depth="sunken"]):not(
-        [data-ui-framing="open"]
-      ) {
-      background-image: linear-gradient(
-        to bottom,
-        color-mix(
-          in oklab,
-          oklch(1 0 0 / 0.06) var(--ui-contour-strength, 100%),
-          transparent
-        ),
-        transparent 55%,
-        color-mix(
-          in oklab,
-          oklch(0 0 0 / 0.03) var(--ui-contour-strength, 100%),
-          transparent
-        )
-      );
-    }
-  }
-
-  /* === State Response (hover & active interaction feedback) === */
-  @scope ([data-ui-state-response="border-brighten"]) to (:scope [data-ui-state-response], [data-ui-isolate]) {
-    [data-slot="button"].border-border:hover,
-    [data-slot="toggle"].border-input:hover,
-    [data-slot="toggle-group-item"]:hover {
-      border-color: color-mix(in oklab, var(--foreground) 32%, var(--border));
-    }
-  }
-
+  /* === State Response (transform responses; utility-fighting border-brighten & invert live in @layer themer-bridge) === */
   @scope ([data-ui-state-response="press-depress"]) to (:scope [data-ui-state-response], [data-ui-isolate]) {
     [data-slot="button"]:active,
     [data-slot="toggle"]:active,
@@ -1412,15 +1699,6 @@
     [data-slot="button"]:hover,
     [data-slot="toggle"]:hover {
       transform: translateY(-1px);
-    }
-  }
-
-  @scope ([data-ui-state-response="invert"]) to (:scope [data-ui-state-response], [data-ui-isolate]) {
-    [data-slot="button"].border-border:hover,
-    [data-slot="toggle"]:hover,
-    [data-slot="tabs-trigger"]:hover {
-      background-color: var(--foreground);
-      color: var(--background);
     }
   }
 
@@ -1464,7 +1742,7 @@
     [data-slot="combobox-content"],
     [data-slot="toast"],
     [data-slot="navigation-menu-content"],
-    :has([data-slot="navigation-menu-content"]):not([data-slot]) {
+    .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
       color-scheme: dark;
       --_ui-bg: var(--overlay-bg, var(--surface-floating, var(--popover)));
     }
@@ -1590,7 +1868,7 @@
     [data-slot="select-content"][data-depth="sunken"],
     [data-slot="combobox-content"][data-depth="sunken"],
     [data-slot="navigation-menu-content"][data-depth="sunken"],
-    :has([data-slot="navigation-menu-content"]):not(
+    .bg-popover:has([data-slot="navigation-menu-content"]):not(
         [data-slot]
       )[data-depth="sunken"],
     [data-slot="toast"][data-depth="sunken"] {
@@ -1635,7 +1913,14 @@
       --tw-ring-shadow: var(
         --_ui-ring-shadow,
         var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width))
-          var(--card-border-color, var(--tw-ring-color, currentcolor))
+          var(
+            --card-border-color,
+            color-mix(
+              in oklab,
+              var(--tw-ring-color, currentcolor) var(--ui-border-opacity, 100%),
+              transparent
+            )
+          )
       );
     }
     :where([data-slot="card"]).shadow-md {
@@ -1696,19 +1981,25 @@
     }
     :where([data-slot="accordion"]).border {
       border-width: var(--card-border-width, 1px);
-      border-color: var(--card-border-color, var(--border));
     }
     :where([data-slot="item"]).border-border {
       border-width: var(--card-border-width, 1px);
-      border-color: var(--card-border-color, var(--border));
     }
-    :where([data-slot="empty"]).border-dashed {
-      border-color: var(--card-border-color, var(--border));
+    :where([data-slot="item"]:not(:focus-visible)).border-border {
+      border-color: var(
+        --card-border-color,
+        var(--surface-hairline, var(--border))
+      );
     }
 
     /* Buttons family utility overrides */
     :where([data-slot="button"]).border {
       border-width: var(--button-border-width, 1px);
+    }
+    :where(
+      [data-slot="button"]:not(:focus-visible):not([aria-invalid="true"])
+    ).border-border {
+      border-color: var(--surface-hairline, var(--border));
     }
     :where([data-slot="button"]).font-medium {
       font-weight: var(--button-font-weight, 500);
@@ -1716,8 +2007,37 @@
     :where([data-slot="button"].underline-offset-4).text-primary {
       color: var(--ui-link-color, var(--primary));
     }
-    :where([data-slot="toggle"]).border-input {
+    :where([data-slot="toggle"], [data-slot="toggle-group-item"]).border-input {
       border-width: var(--button-border-width, 1px);
+    }
+    :where(
+      [data-slot="toggle"]:not(:focus-visible):not([aria-invalid="true"]),
+      [data-slot="toggle-group-item"]:not(:focus-visible):not(
+          [aria-invalid="true"]
+        )
+    ).border-input {
+      border-color: color-mix(
+        in oklab,
+        var(--input) var(--ui-border-opacity, 100%),
+        transparent
+      );
+    }
+    :where(
+      [data-slot="input-otp-slot"]:not([data-active="true"]):not(
+          [aria-invalid="true"]
+        )
+    ).border-input {
+      border-color: var(
+        --_ui-field-border,
+        var(
+          --field-border-color,
+          color-mix(
+            in oklab,
+            var(--input) var(--ui-border-opacity, 100%),
+            transparent
+          )
+        )
+      );
     }
 
     /* Field Fill neutralization (all baked-in bg-input/50 + border + border-transparent form fields) */
@@ -1782,7 +2102,7 @@
     }
 
     /* Control, Field, Overlay, Navigation, Data, Badges, Feedback, & Conversation radii fallbacks */
-    :where([data-slot="button"]).rounded-4xl {
+    :where([data-slot="button"], [data-slot="button-group-text"]).rounded-4xl {
       border-radius: var(
         --_ui-radius,
         var(--button-radius, var(--_ui-r-4xl, calc(var(--radius) * 2.6)))
@@ -1848,8 +2168,71 @@
         var(--nav-radius, calc(var(--radius) * 2.2))
       );
     }
-    :where([data-slot="toggle"]).rounded-3xl {
+    :where(
+      [data-slot="toggle"],
+      [data-slot="toggle-group-item"]:not([data-spacing="0"])
+    ).rounded-3xl {
       border-radius: var(
+        --_ui-radius,
+        var(--button-radius, calc(var(--radius) * 2.2))
+      );
+    }
+    :where(
+      [data-slot="toggle-group"][data-spacing="0"][data-variant="outline"]
+    ).data-\[spacing\=0\]\:data-\[variant\=outline\]\:rounded-3xl {
+      border-radius: var(
+        --_ui-radius,
+        var(--button-radius, calc(var(--radius) * 2.2))
+      );
+    }
+    :where(
+        [data-slot="toggle-group"][data-orientation="horizontal"]
+          > [data-slot="toggle-group-item"]
+      )[data-spacing="0"]:first-child.rounded-3xl {
+      border-top-left-radius: var(
+        --_ui-radius,
+        var(--button-radius, calc(var(--radius) * 2.2))
+      );
+      border-bottom-left-radius: var(
+        --_ui-radius,
+        var(--button-radius, calc(var(--radius) * 2.2))
+      );
+    }
+    :where(
+        [data-slot="toggle-group"][data-orientation="horizontal"]
+          > [data-slot="toggle-group-item"]
+      )[data-spacing="0"]:last-child.rounded-3xl {
+      border-top-right-radius: var(
+        --_ui-radius,
+        var(--button-radius, calc(var(--radius) * 2.2))
+      );
+      border-bottom-right-radius: var(
+        --_ui-radius,
+        var(--button-radius, calc(var(--radius) * 2.2))
+      );
+    }
+    :where(
+        [data-slot="toggle-group"][data-orientation="vertical"]
+          > [data-slot="toggle-group-item"]
+      )[data-spacing="0"]:first-child.rounded-3xl {
+      border-top-left-radius: var(
+        --_ui-radius,
+        var(--button-radius, calc(var(--radius) * 2.2))
+      );
+      border-top-right-radius: var(
+        --_ui-radius,
+        var(--button-radius, calc(var(--radius) * 2.2))
+      );
+    }
+    :where(
+        [data-slot="toggle-group"][data-orientation="vertical"]
+          > [data-slot="toggle-group-item"]
+      )[data-spacing="0"]:last-child.rounded-3xl {
+      border-bottom-left-radius: var(
+        --_ui-radius,
+        var(--button-radius, calc(var(--radius) * 2.2))
+      );
+      border-bottom-right-radius: var(
         --_ui-radius,
         var(--button-radius, calc(var(--radius) * 2.2))
       );
@@ -1909,11 +2292,52 @@
     :where([data-slot="kbd"]).rounded-lg {
       border-radius: var(--badge-radius, var(--radius));
     }
-    :where([data-slot="tabs-list"], [data-slot="tabs-trigger"]).rounded-full {
+    :where(
+      [data-slot="tabs"]:not([data-orientation="vertical"])
+        [data-slot="tabs-list"]:not([data-variant="line"]),
+      [data-slot="tabs"]:not([data-orientation="vertical"])
+        [data-slot="tabs-list"]:not([data-variant="line"])
+        > [data-slot="tabs-trigger"]
+    ).rounded-full {
       border-radius: var(--_ui-radius, var(--nav-radius, calc(infinity * 1px)));
+    }
+    :where(
+      [data-slot="tabs"][data-orientation="vertical"]
+        [data-slot="tabs-list"]:not([data-variant="line"]),
+      [data-slot="tabs"][data-orientation="vertical"]
+        [data-slot="tabs-list"]:not([data-variant="line"])
+        > [data-slot="tabs-trigger"]
+    ).group-data-vertical\/tabs\:rounded-2xl {
+      border-radius: var(
+        --_ui-radius,
+        var(--nav-radius, calc(var(--radius) * 1.8))
+      );
     }
     :where([data-slot="checkbox"]).rounded-\[5px\] {
       border-radius: var(--_ui-radius, var(--field-radius, 5px));
+    }
+    /* ButtonGroup joined inner edges (restored after control radii fallbacks, zero !important). */
+    :where([data-slot="button-group"]:not([data-orientation="vertical"])).flex
+      > [data-slot]:has(~ [data-slot]) {
+      border-top-right-radius: 0px;
+      border-bottom-right-radius: 0px;
+    }
+    :where([data-slot="button-group"]:not([data-orientation="vertical"])).flex
+      > [data-slot]
+      ~ [data-slot] {
+      border-top-left-radius: 0px;
+      border-bottom-left-radius: 0px;
+    }
+    :where([data-slot="button-group"][data-orientation="vertical"]).flex
+      > [data-slot]:has(~ [data-slot]) {
+      border-bottom-left-radius: 0px;
+      border-bottom-right-radius: 0px;
+    }
+    :where([data-slot="button-group"][data-orientation="vertical"]).flex
+      > [data-slot]
+      ~ [data-slot] {
+      border-top-left-radius: 0px;
+      border-top-right-radius: 0px;
     }
 
     /* Floating overlay surfaces (bg-popover, text-popover-foreground, border, ring-1, shadow-lg/xl, plus NavigationMenu popup without data-slot) */
@@ -1971,17 +2395,18 @@
       --tw-ring-shadow: var(
         --_ui-ring-shadow,
         var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width))
-          var(--overlay-border-color, var(--tw-ring-color, currentcolor))
+          var(
+            --overlay-border-color,
+            color-mix(
+              in oklab,
+              var(--tw-ring-color, currentcolor) var(--ui-border-opacity, 100%),
+              transparent
+            )
+          )
       );
     }
     :where([data-slot="toast"], [data-slot="drawer-popup"]).border {
       border-width: var(--_ui-border-w, var(--overlay-border-width, 1px));
-    }
-    :where([data-slot="toast"]).border {
-      border-color: var(
-        --_ui-border-c,
-        var(--overlay-border-color, var(--border))
-      );
     }
     :where([data-slot="drawer-popup"]).border-popover {
       border-color: var(
@@ -1992,14 +2417,21 @@
     :where([data-slot="drawer-popup"]).dark\:border-border:is(.dark *) {
       border-color: var(
         --_ui-border-c,
-        var(--overlay-border-color, var(--border))
+        var(--overlay-border-color, var(--surface-hairline, var(--border)))
       );
     }
     :where([data-slot="code-block"]).ring-1 {
       --tw-ring-shadow: var(
         --_ui-ring-shadow,
         var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width))
-          var(--data-border-color, var(--tw-ring-color, currentcolor))
+          var(
+            --data-border-color,
+            color-mix(
+              in oklab,
+              var(--tw-ring-color, currentcolor) var(--ui-border-opacity, 100%),
+              transparent
+            )
+          )
       );
     }
     :where(
@@ -2060,7 +2492,14 @@
       --tw-ring-shadow: var(
         --_ui-ring-shadow,
         var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width))
-          var(--overlay-border-color, var(--tw-ring-color, currentcolor))
+          var(
+            --overlay-border-color,
+            color-mix(
+              in oklab,
+              var(--tw-ring-color, currentcolor) var(--ui-border-opacity, 100%),
+              transparent
+            )
+          )
       );
     }
     :where(
@@ -2089,17 +2528,16 @@
     :where([data-slot="attachment"]).bg-card {
       background-color: var(--_ui-bg, var(--card));
     }
-    :where([data-slot="attachment"]).border {
-      border-color: var(--conversation-border-color, var(--border));
-    }
     :where([data-slot="bubble-content"]).border-transparent {
       border-color: var(--conversation-border-color, transparent);
     }
-    :where([data-slot="trace-collapsible-content-inner"]).border-l {
-      border-color: var(--conversation-border-color, var(--border));
-    }
     :where([data-slot="badge"]).border {
       border-width: var(--badge-border-width, 1px);
+    }
+    :where(
+      [data-slot="badge"]:not(:focus-visible):not([aria-invalid="true"])
+    ).border-border {
+      border-color: var(--surface-hairline, var(--border));
     }
     :where([data-slot="badge"]).font-medium {
       font-weight: var(--badge-font-weight, 500);
@@ -2116,8 +2554,11 @@
         border-radius: var(--shell-radius, calc(var(--radius) * 1.8));
       }
     }
-    :where([data-slot="separator"]).bg-border {
-      background-color: var(--shell-border-color, var(--border));
+    :where([data-slot="separator"], [data-slot="resizable-handle"]).bg-border {
+      background-color: var(
+        --shell-border-color,
+        var(--surface-hairline, var(--border))
+      );
     }
     :where(
       [data-slot="separator"][data-orientation="horizontal"]
@@ -2128,9 +2569,6 @@
       [data-slot="separator"][data-orientation="vertical"]
     ).data-vertical\:w-px {
       width: var(--shell-divider-width, 1px);
-    }
-    :where([data-slot="table-row"]).border-b {
-      border-color: var(--data-border-color, var(--border));
     }
     :where([data-slot="table-row"]).hover\:bg-muted\/50:hover {
       background-color: var(
@@ -2150,11 +2588,15 @@
     :where([data-slot="tabs-list"]).bg-muted {
       background-color: var(--nav-track-bg, var(--muted));
     }
-    :where([data-slot="tabs-trigger"][data-active]).data-active\:bg-background {
+    :where(
+      [data-slot="tabs-list"]:not([data-variant="line"])
+        > [data-slot="tabs-trigger"][data-active]
+    ).data-active\:bg-background {
       background-color: var(--nav-indicator-bg, var(--background));
     }
     :where(
-        [data-slot="tabs-trigger"][data-active]
+        [data-slot="tabs-list"]:not([data-variant="line"])
+          > [data-slot="tabs-trigger"][data-active]
       ).dark\:data-active\:bg-input\/30:is(.dark *) {
       background-color: var(
         --nav-indicator-bg,
@@ -2343,6 +2785,62 @@
       outline: var(--focus-ring-width, 2px) solid var(--foreground);
       outline-offset: var(--focus-ring-offset, 2px);
       box-shadow: 0 0 0 2px var(--background);
+    }
+  }
+
+  /* Field Fill underlined for InputOTP slots (beats stock border-y/border-r/first:border-l/rounded-*-3xl utilities). */
+  @scope ([data-ui-field-fill="underlined"]) to (:scope [data-ui-field-fill], [data-ui-isolate]) {
+    :where([data-slot="input-otp-slot"]).border-y {
+      border-top-width: 0px;
+      border-inline-width: 0px;
+      border-bottom-width: var(
+        --field-border-width,
+        max(1px, var(--border-width, 1px))
+      );
+      border-radius: 0px;
+    }
+  }
+
+  /* State Response overrides that beat stock Tailwind hover/border utilities (class-guarded, zero !important). */
+  @scope ([data-ui-state-response="border-brighten"]) to (:scope [data-ui-state-response], [data-ui-isolate]) {
+    :where(
+        [data-slot="button"]:not(:focus-visible):not([aria-invalid="true"])
+      ).border-border:hover,
+    :where(
+        [data-slot="toggle"]:not(:focus-visible):not([aria-invalid="true"]),
+        [data-slot="toggle-group-item"]:not(:focus-visible):not(
+            [aria-invalid="true"]
+          )
+      ).border-input:hover {
+      border-color: color-mix(in oklab, var(--foreground) 32%, var(--border));
+    }
+  }
+
+  @scope ([data-ui-state-response="invert"]) to (:scope [data-ui-state-response], [data-ui-isolate]) {
+    :where([data-slot="button"].border-border).hover\:bg-muted:hover,
+    :where([data-slot="button"].border-border).dark\:hover\:bg-input\/30:is(
+        .dark *
+      ):hover,
+    :where(
+        [data-slot="toggle"],
+        [data-slot="toggle-group-item"]
+      ).hover\:bg-muted:hover,
+    :where([data-slot="tabs-trigger"]).hover\:text-foreground:hover,
+    :where([data-slot="tabs-trigger"]).dark\:hover\:text-foreground:is(
+        .dark *
+      ):hover {
+      background-color: var(--foreground);
+    }
+    :where([data-slot="button"].border-border).hover\:text-foreground:hover,
+    :where(
+        [data-slot="toggle"],
+        [data-slot="toggle-group-item"]
+      ).hover\:text-foreground:hover,
+    :where([data-slot="tabs-trigger"]).hover\:text-foreground:hover,
+    :where([data-slot="tabs-trigger"]).dark\:hover\:text-foreground:is(
+        .dark *
+      ):hover {
+      color: var(--background);
     }
   }
 }

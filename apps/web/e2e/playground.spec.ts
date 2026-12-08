@@ -324,6 +324,574 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await expect(page.getByText("Clean tokens verified")).toBeVisible()
   })
 
+  test("prevents cross-axis CSS Bridge leaks across Control Shape, Framing, Density, Contour, Field Fill, Tabs, ButtonGroup, NavigationMenu, and State Response", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" })
+    await page.goto("/")
+    await hydrated(page)
+
+    // Disable CSS transitions so synchronous getComputedStyle reads settled values
+    // on elements with `transition-all` (Button, Badge, TabsTrigger).
+    await page.evaluate(() => {
+      document.documentElement.setAttribute("data-ui-motion", "instant")
+      document.documentElement.style.setProperty(
+        "--default-transition-duration",
+        "0ms"
+      )
+    })
+
+    // 1. Control Shape: pill must NOT mutate Immersive header/footer or Detached footer,
+    //    must keep checkbox consistent, must cap multi-line InputGroup/ComboboxChips/vertical Tabs
+    //    via --radius-textarea (<= 16px), and must honor Family Override radii.
+    await page.evaluate(() => {
+      document.documentElement.setAttribute("data-ui-control-shape", "pill")
+      document.documentElement.style.setProperty("--radius-control", "9999px")
+    })
+    const pillIsolation = await page.evaluate(() => {
+      const html = document.documentElement
+      const base = {
+        immersiveHeader: getComputedStyle(
+          document.querySelector(
+            '[data-framing-demo="immersive"] [data-slot="card-header"]'
+          )!
+        ).borderRadius,
+        immersiveFooter: getComputedStyle(
+          document.querySelector(
+            '[data-framing-demo="immersive"] [data-slot="card-footer"]'
+          )!
+        ).borderRadius,
+        detachedFooter: getComputedStyle(
+          document.querySelector(
+            '[data-framing-demo="detached"] [data-slot="card-footer"]'
+          )!
+        ).borderRadius,
+        checkbox: getComputedStyle(
+          document.querySelector('section#sec-forms [data-slot="checkbox"]')!
+        ).borderRadius,
+        button: getComputedStyle(
+          document.querySelector('section#sec-actions [data-slot="button"]')!
+        ).borderRadius,
+        lineTabsList: getComputedStyle(
+          document.querySelector(
+            'section#sec-nav [data-slot="tabs-list"][data-variant="line"]'
+          )!
+        ).borderRadius,
+      }
+
+      // Law 3 multi-line cap probe even at extreme outer radius (9999px).
+      html.style.setProperty("--radius", "9999px")
+      html.style.setProperty("--radius-outer", "9999px")
+      const forms = document.querySelector("section#sec-forms")!
+      const probeHost = document.createElement("div")
+      probeHost.innerHTML = [
+        '<div data-slot="input-group" class="rounded-4xl"><textarea></textarea></div>',
+        '<div data-slot="combobox-chips" class="rounded-3xl"></div>',
+        '<div data-slot="tabs" data-orientation="vertical"><div data-slot="tabs-list" class="group-data-vertical/tabs:rounded-2xl"><button data-slot="tabs-trigger" class="group-data-vertical/tabs:rounded-2xl">Tab</button></div></div>',
+      ].join("")
+      forms.appendChild(probeHost)
+      try {
+        return {
+          ...base,
+          multiLineInputGroup: Number.parseFloat(
+            getComputedStyle(
+              probeHost.querySelector('[data-slot="input-group"]')!
+            ).borderRadius
+          ),
+          comboboxChips: Number.parseFloat(
+            getComputedStyle(
+              probeHost.querySelector('[data-slot="combobox-chips"]')!
+            ).borderRadius
+          ),
+          verticalTabsList: Number.parseFloat(
+            getComputedStyle(
+              probeHost.querySelector('[data-slot="tabs-list"]')!
+            ).borderRadius
+          ),
+          verticalTabsTrigger: Number.parseFloat(
+            getComputedStyle(
+              probeHost.querySelector('[data-slot="tabs-trigger"]')!
+            ).borderRadius
+          ),
+        }
+      } finally {
+        probeHost.remove()
+        html.style.removeProperty("--radius")
+        html.style.removeProperty("--radius-outer")
+      }
+    })
+    expect(pillIsolation.immersiveHeader).toBe("8px")
+    expect(pillIsolation.immersiveFooter).toBe("8px")
+    expect(pillIsolation.detachedFooter).toBe("8px")
+    expect(pillIsolation.checkbox).toBe("6px")
+    expect(pillIsolation.button).toBe("9999px")
+    expect(pillIsolation.lineTabsList).toBe("0px")
+    expect(pillIsolation.multiLineInputGroup).toBeLessThanOrEqual(16)
+    expect(pillIsolation.comboboxChips).toBeLessThanOrEqual(16)
+    expect(pillIsolation.verticalTabsList).toBeLessThanOrEqual(16)
+    expect(pillIsolation.verticalTabsTrigger).toBeLessThanOrEqual(16)
+
+    // Family Override radii win over pill Control Shape.
+    const familyUnderPill = await page.evaluate(() => {
+      const html = document.documentElement
+      html.style.setProperty("--button-radius", "4px")
+      html.style.setProperty("--field-radius", "4px")
+      html.style.setProperty("--nav-radius", "4px")
+      html.style.setProperty("--badge-radius", "4px")
+      const r = (sel: string) =>
+        getComputedStyle(document.querySelector(sel)!).borderRadius
+      const res = {
+        button: r('section#sec-actions [data-slot="button"]'),
+        input: r('section#sec-forms [data-slot="input"]'),
+        tabsList: r(
+          'section#sec-nav [data-slot="tabs-list"][data-variant="default"]'
+        ),
+        badge: r('section#sec-framing [data-slot="badge"]'),
+      }
+      html.style.removeProperty("--button-radius")
+      html.style.removeProperty("--field-radius")
+      html.style.removeProperty("--nav-radius")
+      html.style.removeProperty("--badge-radius")
+      return res
+    })
+    expect(familyUnderPill).toEqual({
+      button: "4px",
+      input: "4px",
+      tabsList: "4px",
+      badge: "4px",
+    })
+
+    // 2. ButtonGroup joined inner edges stay flat (0px) and trailing outer corners match Control Shape;
+    //    ToggleGroup spacing=0 outer edges follow Control Shape.
+    const readGroupRadii = () =>
+      page.evaluate(() => {
+        const radiiOf = (selector: string) =>
+          [...document.querySelectorAll(selector)].map((el) => {
+            const cs = getComputedStyle(el)
+            return { tl: cs.borderTopLeftRadius, tr: cs.borderTopRightRadius }
+          })
+        return {
+          bg: radiiOf(
+            'section#sec-actions [data-slot="button-group"]:first-of-type > [data-slot]'
+          ),
+          tg: radiiOf(
+            'section#sec-actions [data-slot="toggle-group"] > [data-slot="toggle-group-item"]'
+          ),
+        }
+      })
+
+    const groupRadiiPill = await readGroupRadii()
+    expect(groupRadiiPill.bg[0]).toEqual({ tl: "9999px", tr: "0px" })
+    expect(groupRadiiPill.bg[1]).toEqual({ tl: "0px", tr: "0px" })
+    expect(groupRadiiPill.bg[2]).toEqual({ tl: "0px", tr: "9999px" })
+    expect(groupRadiiPill.tg[0]).toEqual({ tl: "9999px", tr: "0px" })
+    expect(groupRadiiPill.tg[2]).toEqual({ tl: "0px", tr: "9999px" })
+
+    await page.evaluate(() => {
+      document.documentElement.setAttribute("data-ui-control-shape", "matched")
+      document.documentElement.style.removeProperty("--radius-control")
+    })
+    const groupRadiiMatched = await readGroupRadii()
+    const lineActive = await page.evaluate(() => {
+      const cs = getComputedStyle(
+        document.querySelector(
+          'section#sec-nav [data-slot="tabs-list"][data-variant="line"] > [data-slot="tabs-trigger"][data-active]'
+        )!
+      )
+      return { bg: cs.backgroundColor, shadow: cs.boxShadow }
+    })
+    expect(groupRadiiMatched.bg[0]).toEqual({ tl: "8px", tr: "0px" })
+    expect(groupRadiiMatched.bg[2]).toEqual({ tl: "0px", tr: "8px" })
+    expect(groupRadiiMatched.tg[0]).toEqual({ tl: "8px", tr: "0px" })
+    expect(groupRadiiMatched.tg[2]).toEqual({ tl: "0px", tr: "8px" })
+    expect(lineActive.bg).toBe("rgba(0, 0, 0, 0)")
+    expect(lineActive.shadow).toBe("none")
+
+    // 3. Global Container Framing x Clean (density=compact, border-style=hairline-ring) x pillow contour x CardSurface.
+    await page.evaluate(() => {
+      document.documentElement.setAttribute("data-ui-contour", "pillow")
+    })
+    for (const framing of [
+      "nested",
+      "segmented",
+      "outboard",
+      "open",
+      "detached",
+      "sleeve",
+      "immersive",
+    ] as const) {
+      await page.evaluate((f) => {
+        document.documentElement.setAttribute("data-ui-framing", f)
+      }, framing)
+      const metrics = await page.evaluate(() => {
+        const regular = document.querySelector(
+          'section#sec-actions [data-slot="card"]'
+        )!
+        const surfaceCard = document.querySelector(
+          'section#sec-ai [data-slot="card"]'
+        )!
+        const surface = surfaceCard.querySelector('[data-slot="card-surface"]')!
+        const surfaceHeader = surfaceCard.querySelector(
+          '[data-slot="card-header"]'
+        )!
+        const cs = getComputedStyle(regular)
+        const surfaceCardCs = getComputedStyle(surfaceCard)
+        return {
+          padTop: cs.paddingTop,
+          boxShadow: cs.boxShadow,
+          bgImg: cs.backgroundImage,
+          surfaceCardPadTop: surfaceCardCs.paddingTop,
+          surfaceCardBoxShadow: surfaceCardCs.boxShadow,
+          surfaceCardBgImg: surfaceCardCs.backgroundImage,
+          surfaceBgImg: getComputedStyle(surface).backgroundImage,
+          surfacePadBottom: Number.parseFloat(
+            getComputedStyle(surface).paddingBottom
+          ),
+          surfaceHeaderPos: getComputedStyle(surfaceHeader).position,
+        }
+      })
+      if (framing === "nested") {
+        expect(metrics.padTop).toBe("4px")
+        expect(metrics.bgImg).toBe("none")
+        expect(metrics.surfaceBgImg).toContain("linear-gradient")
+      } else if (framing === "open") {
+        expect(metrics.padTop).toBe("4px")
+        expect(metrics.boxShadow).not.toContain("0.5px")
+        expect(metrics.bgImg).toBe("none")
+      } else if (framing === "immersive") {
+        expect(metrics.padTop).toBe("0px")
+        expect(metrics.bgImg).toContain("linear-gradient")
+        expect(metrics.surfaceHeaderPos).toBe("relative")
+        expect(metrics.surfacePadBottom).toBeGreaterThanOrEqual(60)
+      } else if (framing === "sleeve") {
+        // Without <CardSurface>, sleeve degrades to a nested-like 4px tray;
+        // with <CardSurface>, outer card is a 0px transparent wrapper.
+        expect(metrics.padTop).toBe("4px")
+        expect(metrics.bgImg).toBe("none")
+        expect(metrics.surfaceCardPadTop).toBe("0px")
+        expect(metrics.surfaceCardBoxShadow).not.toContain("0.5px")
+        expect(metrics.surfaceCardBgImg).toBe("none")
+        expect(metrics.surfaceBgImg).toContain("linear-gradient")
+      } else {
+        // segmented, outboard, detached
+        expect(metrics.padTop).toBe("0px")
+        expect(metrics.boxShadow).not.toContain("0.5px")
+        expect(metrics.bgImg).toBe("none")
+        if (framing === "segmented") {
+          // Cross-framing boundary check: global segmented + pillow must NOT leak
+          // pillow gradients onto inner slots of a local `open` card.
+          const openDemoBgImgs = await page.evaluate(() => [
+            getComputedStyle(
+              document.querySelector(
+                '[data-framing-demo="open"] [data-slot="card-header"]'
+              )!
+            ).backgroundImage,
+            getComputedStyle(
+              document.querySelector(
+                '[data-framing-demo="open"] [data-slot="card-content"]'
+              )!
+            ).backgroundImage,
+            getComputedStyle(
+              document.querySelector(
+                '[data-framing-demo="open"] [data-slot="card-footer"]'
+              )!
+            ).backgroundImage,
+          ])
+          expect(openDemoBgImgs).toEqual(["none", "none", "none"])
+        }
+      }
+    }
+    await page.evaluate(() => {
+      document.documentElement.setAttribute("data-ui-framing", "unified")
+      document.documentElement.setAttribute("data-ui-contour", "flat")
+    })
+
+    // 4. Region Polarity: inverted-overlays keeps BOTH local & global immersive/detached bars
+    //    on light card polarity (zero leak onto local open/outboard/sleeve cards) and preserves
+    //    dark-mode frosted translucency.
+    const cardBg = await resolveColor(page, "var(--card)")
+    await page.evaluate(() => {
+      document.documentElement.setAttribute(
+        "data-ui-region-polarity",
+        "inverted-overlays"
+      )
+      document.documentElement.setAttribute("data-ui-framing", "immersive")
+      document.documentElement.style.setProperty(
+        "--surface-floating",
+        "oklch(0.265 0.006 286)"
+      )
+    })
+    const invertedCardBars = await page.evaluate(() => ({
+      localImmersiveHeader: getComputedStyle(
+        document.querySelector(
+          '[data-framing-demo="immersive"] [data-slot="card-header"]'
+        )!
+      ).backgroundColor,
+      localDetachedFooter: getComputedStyle(
+        document.querySelector(
+          '[data-framing-demo="detached"] [data-slot="card-footer"]'
+        )!
+      ).backgroundColor,
+      globalImmersiveHeader: getComputedStyle(
+        document.querySelector('section#sec-actions [data-slot="card-header"]')!
+      ).backgroundColor,
+      localOpenHeader: getComputedStyle(
+        document.querySelector(
+          '[data-framing-demo="open"] [data-slot="card-header"]'
+        )!
+      ).backgroundColor,
+      localOutboardHeader: getComputedStyle(
+        document.querySelector(
+          '[data-framing-demo="outboard"] [data-slot="card-header"]'
+        )!
+      ).backgroundColor,
+    }))
+    expect(
+      await resolveColor(page, invertedCardBars.localImmersiveHeader)
+    ).toBe(cardBg)
+    expect(await resolveColor(page, invertedCardBars.localDetachedFooter)).toBe(
+      cardBg
+    )
+    expect(
+      await resolveColor(page, invertedCardBars.globalImmersiveHeader)
+    ).toBe(cardBg)
+    expect(invertedCardBars.localOpenHeader).toBe("rgba(0, 0, 0, 0)")
+    expect(invertedCardBars.localOutboardHeader).toBe("rgba(0, 0, 0, 0)")
+
+    // Dark-mode frosted translucency is preserved under inverted-overlays.
+    const darkFrostedBarBg = await page.evaluate(() => {
+      const html = document.documentElement
+      html.classList.add("dark")
+      html.setAttribute("data-ui-material", "frosted")
+      html.style.setProperty("--surface-floating", "rgba(24, 24, 27, 0.84)")
+      const bg = getComputedStyle(
+        document.querySelector(
+          '[data-framing-demo="immersive"] [data-slot="card-header"]'
+        )!
+      ).backgroundColor
+      html.classList.remove("dark")
+      html.setAttribute("data-ui-material", "opaque")
+      html.setAttribute("data-ui-framing", "unified")
+      html.removeAttribute("data-ui-region-polarity")
+      html.style.removeProperty("--surface-floating")
+      return bg
+    })
+    expect(darkFrostedBarBg).toBe("rgba(24, 24, 27, 0.84)")
+
+    // 5. Field Fill: underlined stays >= 1px even under Clean's --border-width: 0px (including InputOTP).
+    const underlinedMetrics = await page.evaluate(() => {
+      const probeInput = getComputedStyle(
+        document.querySelector(
+          'section#sec-forms [data-ui-field-fill="underlined"] [data-slot="input"]'
+        )!
+      )
+      const inputTop = probeInput.borderTopWidth
+      const inputBottom = probeInput.borderBottomWidth
+      document.documentElement.setAttribute("data-ui-field-fill", "underlined")
+      const otp = getComputedStyle(
+        document.querySelector(
+          'section#sec-forms [data-slot="input-otp-slot"]'
+        )!
+      )
+      const otpTop = otp.borderTopWidth
+      const otpBottom = otp.borderBottomWidth
+      const otpRadius = otp.borderRadius
+      document.documentElement.setAttribute("data-ui-field-fill", "outlined")
+      return { inputTop, inputBottom, otpTop, otpBottom, otpRadius }
+    })
+    expect(underlinedMetrics).toEqual({
+      inputTop: "0px",
+      inputBottom: "1px",
+      otpTop: "0px",
+      otpBottom: "1px",
+      otpRadius: "0px",
+    })
+
+    // 6. NavigationMenu popup :has() selector never leaks border or backdrop-filter onto <body>.
+    await page.evaluate(() => {
+      document.documentElement.setAttribute("data-ui-material", "frosted")
+      document.documentElement.style.setProperty("--material-blur", "12px")
+      document.documentElement.style.setProperty("--border-width", "2px")
+    })
+    const navTrigger = page
+      .locator('section#sec-nav [data-slot="navigation-menu-trigger"]')
+      .first()
+    await navTrigger.scrollIntoViewIfNeeded()
+    await navTrigger.click()
+    await expect(
+      page.locator('[data-slot="navigation-menu-content"]')
+    ).toBeVisible()
+    const bodyAfterNavOpen = await page.evaluate(() => {
+      const cs = getComputedStyle(document.body)
+      return {
+        backdropFilter: cs.backdropFilter,
+        borderTopWidth: cs.borderTopWidth,
+      }
+    })
+    expect(bodyAfterNavOpen).toEqual({
+      backdropFilter: "none",
+      borderTopWidth: "0px",
+    })
+    await page.keyboard.press("Escape")
+    await page.evaluate(() => {
+      document.documentElement.setAttribute("data-ui-material", "opaque")
+      document.documentElement.style.removeProperty("--material-blur")
+      document.documentElement.style.removeProperty("--border-width")
+    })
+
+    // 7. State Response: invert & border-brighten beat Tailwind utilities on hover.
+    const fgResolved = await resolveColor(page, "var(--foreground)")
+    const bgResolved = await resolveColor(page, "var(--background)")
+    await page.evaluate(() => {
+      document.documentElement.setAttribute("data-ui-state-response", "invert")
+    })
+    const inactiveTab = page
+      .locator(
+        'section#sec-nav [data-slot="tabs-trigger"]:not([data-active]):not([disabled])'
+      )
+      .first()
+    await inactiveTab.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    await inactiveTab.hover()
+    const tabInvert = await inactiveTab.evaluate((el) => {
+      const cs = getComputedStyle(el)
+      return { bg: cs.backgroundColor, color: cs.color }
+    })
+    expect(await resolveColor(page, tabInvert.bg)).toBe(fgResolved)
+    expect(await resolveColor(page, tabInvert.color)).toBe(bgResolved)
+
+    const outlineBtn = page
+      .locator('section#sec-actions [data-slot="button"].border-border')
+      .first()
+    await outlineBtn.evaluate((el) => el.scrollIntoView({ block: "center" }))
+    const btnBorderBefore = await outlineBtn.evaluate(
+      (el) => getComputedStyle(el).borderColor
+    )
+    await outlineBtn.hover()
+    const btnInvert = await outlineBtn.evaluate((el) => {
+      const cs = getComputedStyle(el)
+      return { bg: cs.backgroundColor, color: cs.color }
+    })
+    expect(await resolveColor(page, btnInvert.bg)).toBe(fgResolved)
+    expect(await resolveColor(page, btnInvert.color)).toBe(bgResolved)
+
+    await page.evaluate(() => {
+      document.documentElement.setAttribute(
+        "data-ui-state-response",
+        "border-brighten"
+      )
+    })
+    await outlineBtn.hover()
+    const btnBorderBright = await outlineBtn.evaluate(
+      (el) => getComputedStyle(el).borderColor
+    )
+    expect(await resolveColor(page, btnBorderBright)).not.toBe(
+      await resolveColor(page, btnBorderBefore)
+    )
+
+    // 8. Border Opacity (0%): scales ALL 8 framings (including nested inner CardSurface,
+    //    segmented tiles, outboard, open rule, detached, sleeve, immersive), outline buttons,
+    //    outline badges, separators, tables, and outlined inputs from non-zero (100%) to transparent (0%).
+    const opacityProbe = await page.evaluate(() => {
+      const html = document.documentElement
+      html.setAttribute("data-ui-border-style", "solid")
+      html.style.setProperty("--border-width", "1px")
+      const canvas = document.createElement("canvas")
+      canvas.width = 1
+      canvas.height = 1
+      const ctx = canvas.getContext("2d")!
+      const alphaOf = (color: string) => {
+        ctx.clearRect(0, 0, 1, 1)
+        ctx.fillStyle = color
+        ctx.fillRect(0, 0, 1, 1)
+        return ctx.getImageData(0, 0, 1, 1).data[3]
+      }
+      const bc = (sel: string) =>
+        alphaOf(getComputedStyle(document.querySelector(sel)!).borderTopColor)
+      const measure = () => ({
+        unifiedCard: bc('[data-framing-demo="unified"] [data-slot="card"]'),
+        nestedOuter: bc('[data-framing-demo="nested"] [data-slot="card"]'),
+        nestedSurface: bc(
+          '[data-framing-demo="nested"] [data-slot="card-surface"]'
+        ),
+        segmentedTile: bc(
+          '[data-framing-demo="segmented"] [data-slot="card-content"]'
+        ),
+        outboardBody: bc(
+          '[data-framing-demo="outboard"] [data-slot="card-content"]'
+        ),
+        openRule: alphaOf(
+          getComputedStyle(
+            document.querySelector(
+              '[data-framing-demo="open"] [data-slot="card"]'
+            )!
+          ).borderInlineStartColor
+        ),
+        detachedSurface: bc(
+          '[data-framing-demo="detached"] [data-slot="card-surface"]'
+        ),
+        detachedFooter: bc(
+          '[data-framing-demo="detached"] [data-slot="card-footer"]'
+        ),
+        immersiveCard: bc('[data-framing-demo="immersive"] [data-slot="card"]'),
+        sleeveSurface: bc(
+          '[data-framing-demo="sleeve"] [data-slot="card-surface"]'
+        ),
+        sleeveLip: alphaOf(
+          getComputedStyle(
+            document.querySelector(
+              '[data-framing-demo="sleeve"] [data-slot="card-footer"]'
+            )!
+          ).borderBottomColor
+        ),
+        outlineButton: bc(
+          '[data-framing-demo="nested"] [data-slot="button"].border-border'
+        ),
+        outlineBadge: bc(
+          'section#sec-framing [data-slot="badge"].border-border'
+        ),
+        separator: alphaOf(
+          getComputedStyle(
+            document.querySelector(
+              'section#sec-framing [data-slot="separator"]'
+            )!
+          ).backgroundColor
+        ),
+        tableRow: alphaOf(
+          getComputedStyle(
+            document.querySelector('section#sec-data [data-slot="table-row"]')!
+          ).borderBottomColor
+        ),
+        outlinedInput: bc('section#sec-forms [data-slot="input"]'),
+      })
+
+      html.style.setProperty("--surface-hairline", "var(--border)")
+      html.style.setProperty("--ui-border-opacity", "100%")
+      const fullOpacity = measure()
+
+      html.style.setProperty(
+        "--surface-hairline",
+        "color-mix(in oklab, var(--border) 0%, transparent)"
+      )
+      html.style.setProperty("--ui-border-opacity", "0%")
+      const zeroOpacity = measure()
+
+      html.setAttribute("data-ui-border-style", "hairline-ring")
+      html.style.removeProperty("--border-width")
+      html.style.removeProperty("--surface-hairline")
+      html.style.removeProperty("--ui-border-opacity")
+      return { fullOpacity, zeroOpacity }
+    })
+    for (const [label, alpha] of Object.entries(opacityProbe.fullOpacity)) {
+      expect(
+        alpha,
+        `${label} must be visible at 100% border opacity`
+      ).toBeGreaterThan(0)
+    }
+    for (const [label, alpha] of Object.entries(opacityProbe.zeroOpacity)) {
+      expect(alpha, `${label} must be transparent at 0% border opacity`).toBe(0)
+    }
+  })
+
   for (const pageMode of ["light", "dark"] as const) {
     test(`Split L/D pins independent light & dark Clean tokens when the page is in ${pageMode} mode`, async ({
       page,

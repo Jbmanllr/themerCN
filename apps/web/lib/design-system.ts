@@ -90,7 +90,7 @@ export const CONTAINER_FRAMINGS: readonly ContainerFramingSpec[] = [
   {
     id: "immersive",
     label: "Immersive",
-    summary: "Full-bleed canvas with translucent floating pills.",
+    summary: "Full-bleed canvas with translucent floating bars.",
     usesCardSurface: false,
   },
 ] as const

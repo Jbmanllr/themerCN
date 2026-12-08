@@ -11,6 +11,15 @@ import {
 import { useState } from "react"
 
 import { ComponentSlot } from "@/components/playground/component-slot"
+import { frameProps } from "@/components/primitives/frame-props"
+import { ItemBody } from "@/components/primitives/item-body"
+import {
+  Section,
+  SectionBody,
+  SectionDescription,
+  SectionHeader,
+  SectionTitle,
+} from "@/components/primitives/section"
 import type { PlaygroundFilterResult } from "@/lib/design-system"
 import {
   Alert,
@@ -46,7 +55,9 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemFooter,
   ItemGroup,
+  ItemHeader,
   ItemMedia,
   ItemSeparator,
   ItemTitle,
@@ -142,15 +153,15 @@ export function SectionMedia({ filter }: { filter: PlaygroundFilterResult }) {
       </ComponentSlot>
 
       <ComponentSlot slug="item" filter={filter}>
-        <Card>
-          <CardHeader>
-            <CardTitle>Release Activity ItemGroup</CardTitle>
-            <CardDescription>
-              Dense structured rows with icon media, descriptions, and inline
-              actions.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+        <Section data-testid="playground-section-items">
+          <SectionHeader>
+            <SectionTitle>Release Activity ItemGroup</SectionTitle>
+            <SectionDescription>
+              Dense unframed rows inside &lt;Section&gt; plus one opted-in
+              segmented &lt;Item&gt; composing &lt;ItemBody&gt;.
+            </SectionDescription>
+          </SectionHeader>
+          <SectionBody>
             <ItemGroup>
               {RELEASE_ITEMS.map((entry, index) => (
                 <div key={entry.id} role="listitem">
@@ -171,9 +182,49 @@ export function SectionMedia({ filter }: { filter: PlaygroundFilterResult }) {
                   </Item>
                 </div>
               ))}
+
+              <div role="listitem">
+                <ItemSeparator />
+                <Item
+                  size="sm"
+                  data-testid="playground-item-body-demo"
+                  {...frameProps("segmented")}
+                >
+                  <ItemHeader>
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Opt-in segmented Item · frameProps(&quot;segmented&quot;)
+                    </span>
+                    <Badge variant="secondary">&lt;ItemBody&gt;</Badge>
+                  </ItemHeader>
+                  <ItemBody>
+                    <ItemMedia variant="icon">
+                      <LayersIcon />
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>Horizontal Row Preserved</ItemTitle>
+                      <ItemDescription>
+                        &lt;ItemBody&gt; keeps flex-wrap alignment intact while
+                        the outer &lt;Item&gt; runs vertical Envelope × Caps
+                        framing.
+                      </ItemDescription>
+                    </ItemContent>
+                    <ItemActions>
+                      <Button size="xs" variant="outline">
+                        Inspect
+                      </Button>
+                    </ItemActions>
+                  </ItemBody>
+                  <ItemFooter>
+                    <span className="text-xs text-muted-foreground">
+                      e-split h-segmented f-segmented
+                    </span>
+                    <Badge variant="outline">Self-only</Badge>
+                  </ItemFooter>
+                </Item>
+              </div>
             </ItemGroup>
-          </CardContent>
-        </Card>
+          </SectionBody>
+        </Section>
       </ComponentSlot>
     </div>
   )

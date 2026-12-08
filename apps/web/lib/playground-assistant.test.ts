@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  CODE_DIFF_SNIPPET,
   INITIAL_AI_ATTACHMENTS,
   INITIAL_AI_MESSAGES,
   INITIAL_AI_TRACE_STEPS,
@@ -11,7 +12,7 @@ import {
 } from "./playground-assistant"
 
 describe("Design System Assistant scripted model", () => {
-  it("seeds realistic thread messages, trace steps, attachments, and 3 questionnaire steps", () => {
+  it("seeds realistic thread messages, trace steps, attachments, v2 snippets, and 3 questionnaire steps", () => {
     expect(INITIAL_AI_MESSAGES.length).toBeGreaterThanOrEqual(3)
     expect(INITIAL_AI_TRACE_STEPS.map((step) => step.status)).toEqual([
       "done",
@@ -25,6 +26,18 @@ describe("Design System Assistant scripted model", () => {
       "idle",
     ])
     expect(QUESTIONNAIRE_STEPS).toHaveLength(3)
+    expect(CODE_DIFF_SNIPPET).toContain('frameProps("sleeve")')
+    expect(CODE_DIFF_SNIPPET).toContain("<CardSurface>")
+
+    const familiesStep = QUESTIONNAIRE_STEPS.find(
+      (step) => step.name === "families"
+    )
+    expect(familiesStep?.kind).toBe("checkbox")
+    if (familiesStep?.kind === "checkbox") {
+      const cardsOption = familiesStep.options.find((o) => o.value === "cards")
+      expect(cardsOption?.description).toContain("--cards-pad")
+      expect(cardsOption?.description).toContain("data-ui-families")
+    }
   })
 
   it("matches contrast, framing, dark mode, export/registry, and primitive topics deterministically", () => {
@@ -37,14 +50,25 @@ describe("Design System Assistant scripted model", () => {
     )
     expect(framing.topic).toBe("framing")
     expect(framing.text).toContain("CardSurface")
+    expect(framing.text).toContain("frameProps")
 
     const dark = answerDesignQuery("Verify dark mode elevation and Law 4")
     expect(dark.topic).toBe("dark-mode")
     expect(dark.text).toMatch(/dark|Law 4|elevation/i)
+    expect(dark.text).toContain("Live Theme Island")
+    expect(dark.text).not.toContain("Split L/D")
 
     const exportReply = answerDesignQuery("How do I export registry-item.json?")
     expect(exportReply.topic).toBe("export")
     expect(exportReply.text).toMatch(/registry-item\.json|Tailwind v4/i)
+
+    const primitives = answerDesignQuery("What Local Primitives exist?")
+    expect(primitives.topic).toBe("primitives")
+    expect(primitives.text).toContain("7")
+    expect(primitives.text).toContain("frameProps")
+    expect(primitives.text).toContain("<Section>")
+    expect(primitives.text).toContain("<AppSidebar>")
+    expect(primitives.text).toContain("<ItemBody>")
 
     const fallback = answerDesignQuery("Hello there!")
     expect(fallback.topic).toBe("fallback")

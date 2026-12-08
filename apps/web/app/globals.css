@@ -133,3 +133,10 @@
 [data-slot="toast-viewport"] {
   z-index: 100;
 }
+
+/* Playground Section 01 Escape Hatch Lane 2 proof: unlayered author CSS
+   outranks layered utilities and @layer themer-bridge with zero !important. */
+[data-escape-hatch="unlayered-css"] [data-slot="card"] {
+  border: 2px dashed var(--ring);
+  border-radius: 4px;
+}

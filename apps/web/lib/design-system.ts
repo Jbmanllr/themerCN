@@ -158,7 +158,7 @@ const RAW_SECTIONS: readonly RawSection[] = [
     shortLabel: "Framing & Surfaces",
     eyebrow: "Section 01 · Cards & Local Primitives",
     description:
-      "All 8 Container Framings side-by-side plus consumer-side CardSurface, BentoGrid (seamless + marks), Well (sunken), AspectRatio, Accordion, Collapsible, Empty, and Separator.",
+      "All 8 Container Framings via frameProps, global <Section>/<SectionSurface> Tier 3 probes, asymmetric CardSurface, open Section scoping isolation, Utility & Token Escape Hatches, BentoGrid, Well, AspectRatio, Accordion, Collapsible, Empty, and Separator.",
     entries: [
       [
         "card",
@@ -303,7 +303,7 @@ const RAW_SECTIONS: readonly RawSection[] = [
     shortLabel: "Navigation & Chrome",
     eyebrow: "Section 05 · Navigation & Shell",
     description:
-      "Live App Shell Sidebar controls alongside Tabs, Breadcrumb, NavigationMenu flyout, Menubar, interactive Pagination, draggable Resizable split pane, and ScrollArea.",
+      "Live App Shell <AppSidebar> controls alongside Tabs, Breadcrumb, NavigationMenu flyout, Menubar, interactive Pagination, draggable Resizable split pane, and ScrollArea.",
     entries: [
       [
         "tabs",
@@ -406,7 +406,7 @@ const RAW_SECTIONS: readonly RawSection[] = [
     shortLabel: "Media & Lists",
     eyebrow: "Section 08 · Carousel & Dense Rows",
     description:
-      "Interactive Flagship showcase Carousel and dense ItemGroup release-activity list with media icons and actions.",
+      "Interactive Flagship showcase Carousel and <Section>-wrapped ItemGroup release-activity list with an opted-in segmented <Item> + <ItemBody>.",
     entries: [
       [
         "carousel",

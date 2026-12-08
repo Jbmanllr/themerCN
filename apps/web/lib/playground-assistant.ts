@@ -124,7 +124,7 @@ export const INITIAL_AI_ATTACHMENTS: readonly AiAttachmentItem[] = [
   },
 ] as const
 
-export const CODE_DIFF_SNIPPET = `<Card data-ui-framing="sleeve">
+export const CODE_DIFF_SNIPPET = `<Card {...frameProps("sleeve")}>
   <CardSurface>
     <CardHeader><CardTitle>Release v2.4</CardTitle></CardHeader>
     <CardContent>{summary}</CardContent>
@@ -199,7 +199,7 @@ export const QUESTIONNAIRE_STEPS: readonly QuestionnaireStepSpec[] = [
       {
         value: "cards",
         label: "Cards & Containers",
-        description: "Scopes --card-pad and data-ui-card-framing",
+        description: "Scopes --cards-pad and data-ui-families",
         shortcut: "1",
       },
       {
@@ -247,23 +247,24 @@ const TOPIC_RULES: readonly {
   {
     topic: "framing",
     pattern:
-      /\b(fram(e|ing)|sleeve|detached|nested|outboard|segmented|immersive|cardsurface)\b/i,
-    text: "All 8 Container Framings run via @scope ([data-ui-framing]) without editing packages/ui. Wrapping CardHeader + CardContent in <CardSurface> unlocks continuous elevated planes for nested, detached, and sleeve framings.",
+      /\b(fram(e|ing)|sleeve|detached|nested|outboard|segmented|immersive|cardsurface|frameprops)\b/i,
+    text: 'All 8 Container Framings and 50 legal Envelope × Caps tuples run via complete three-token data-ui-framing (emitted by frameProps("sleeve")) without editing packages/ui. Wrapping CardHeader + CardContent in <CardSurface> unlocks continuous elevated planes for nested, detached, sleeve, and asymmetric framings.',
   },
   {
     topic: "dark-mode",
-    pattern: /\b(dark|law 4|elevation|halation|split|mode)\b/i,
-    text: "Law 4 dark craftsmanship steps card lightness above the canvas, scales dark shadow-opacity independently, and adds a rim highlight on black-floor sunken wells. Toggle Split L/D in the top bar to inspect both modes side by side.",
+    pattern: /\b(dark|law 4|elevation|halation|split|island|mode)\b/i,
+    text: 'Law 4 dark craftsmanship steps card lightness above the canvas, scales dark shadow-opacity independently, and adds a rim highlight on black-floor sunken wells. Inspect the always-visible Live Theme Island ([data-ui-mode="dark"] with nested light card and portalled overlays) at the top of the canvas to edit both modes live.',
   },
   {
     topic: "export",
     pattern: /\b(export|registry|dtcg|share|base62|tailwind|css|import)\b/i,
-    text: "Open Code in the Themer to export Tailwind v4 globals.css (Full or Minimal Diff), PostCSS-idempotent registry-item.json, Next.js layout.tsx, W3C DTCG 2025.10 tokens, or a compact Base62 share code.",
+    text: "Open Code in the Themer to export Tailwind v4 globals.css (Full or Minimal Diff), PostCSS-idempotent registry-item.json with the 7 Local Primitives, Next.js layout.tsx, dual-contract W3C DTCG 2025.10 tokens, or a 64-bit Share Code v2.",
   },
   {
     topic: "primitives",
-    pattern: /\b(bento|well|sunken|primitive|marks|grid)\b/i,
-    text: "The 3 consumer-side Local Primitives—<CardSurface>, <BentoGrid variant='seamless' marks>, and <Well data-depth='sunken'>—live in apps/web/components/primitives/ and stay off <html> per ADR 0004.",
+    pattern:
+      /\b(bento|well|sunken|primitives?|marks|grid|section|sidebar|itembody)\b/i,
+    text: "The 7 consumer-side Local Primitives—frameProps, <Section>/<SectionSurface>, <CardSurface>, <AppSidebar>, <ItemBody>, <BentoGrid>, and <Well>—live in apps/web/components/primitives/ with zero themercn runtime imports and stay off <html> per ADR 0004.",
   },
 ]
 
@@ -277,7 +278,7 @@ export function answerDesignQuery(rawPrompt: string): AssistantReply {
   }
   return {
     topic: "fallback",
-    text: "Try asking about WCAG contrast, sleeve/CardSurface framing, Law 4 dark mode elevation, Local Primitives (BentoGrid/Well), or Tailwind v4 & registry-item.json export.",
+    text: "Try asking about WCAG contrast, frameProps/CardSurface framing, Law 4 Live Theme Island dark mode, the 7 Local Primitives, or Tailwind v4, DTCG 2025.10 & registry-item.json export.",
   }
 }
 

@@ -12,6 +12,36 @@ export default [
       mergeFunctions: ["navigationMenuTriggerStyle"],
     },
   }),
+  {
+    // Section 01 "Utility & Token Escape Hatches" proof card intentionally
+    // demonstrates inline CSS custom-property overrides (Lane 1) and native
+    // Tailwind v4 utility overrides on stock <Card> (Lane 3).
+    files: ["components/playground/escape-hatches-card.tsx"],
+    rules: {
+      "shadcn/no-inline-styles": [
+        "error",
+        { allow: ["--card-radius", "--button-bg", "--button-fg"] },
+      ],
+      "shadcn/no-restyle": [
+        "error",
+        {
+          allow: ["layout"],
+          contracts: [
+            {
+              pattern: "^Card$",
+              allow: [
+                "layout",
+                "spacing",
+                "md:shadow-xl",
+                "rounded-t-none",
+                "border-b-2",
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
   // The Playground's import layers: routes over components over lib.
   ...importLayers({
     root: "",

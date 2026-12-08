@@ -410,7 +410,7 @@ export function SectionAi({ filter }: { filter: PlaygroundFilterResult }) {
                                           </CodeBlockHeader>
                                           <CodeBlockContent lineNumbers>
                                             <CodeBlockLine>
-                                              {`<Card data-ui-framing="sleeve">`}
+                                              {`<Card {...frameProps("sleeve")}>`}
                                             </CodeBlockLine>
                                             <CodeBlockLine variant="removed">
                                               {`  <CardHeader>...</CardHeader>`}

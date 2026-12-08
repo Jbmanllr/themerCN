@@ -100,16 +100,19 @@ describe("STOCK_SHADCN_V4_BASELINE parity", () => {
 })
 
 describe("generateThemeCss (full mode)", () => {
-  it("emits themercn-code header, Tailwind v4 imports, 5-layer order, and top-level @property rules", () => {
+  it("emits themercn-code header, Tailwind v4 imports, 7-layer order, Tier A radii marker, and top-level @property rules", () => {
     const css = generateThemeCss(defaultThemeState)
 
     expect(css.startsWith("/* themercn-code: a0 */\n")).toBe(true)
     expect(css).toContain('@import "tailwindcss";')
     expect(css).toContain('@import "tw-animate-css";')
     expect(css).toContain('@import "shadcn/tailwind.css";')
-    expect(css).toContain("@custom-variant dark (&:is(.dark *));")
     expect(css).toContain(
-      "@layer theme, base, components, utilities, themer-bridge;"
+      '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"], [data-ui-mode="dark"] *):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)));'
+    )
+    expect(css).toContain("--themer-tier-a-radii: 1;")
+    expect(css).toContain(
+      "@layer theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants;"
     )
     expect(css).not.toContain("@tailwind ")
     expect(css).not.toContain("!important")
@@ -122,8 +125,10 @@ describe("generateThemeCss (full mode)", () => {
         topLevelProperties.push(node.params.trim())
       }
     })
-    expect(topLevelProperties.length).toBeGreaterThanOrEqual(14)
+    expect(topLevelProperties.length).toBeGreaterThanOrEqual(20)
     expect(topLevelProperties).toContain("--_ui-bg")
+    expect(topLevelProperties).toContain("--_ui-r-sm")
+    expect(topLevelProperties).toContain("--_ui-r-4xl")
     expect(topLevelProperties).toContain("--_ui-shadow")
   })
 
@@ -194,10 +199,16 @@ describe("generateThemeCss (full mode)", () => {
   // scope 4-way parity strictly to those 7 steps against untouched
   // `packages/ui/src/styles/globals.css`, while validating extended concentric
   // geometry radius tokens independently.
-  it("preserves exact 4-way parity for the 7 shadcn radius steps (sm..4xl) and exports extended concentric radius tokens", () => {
+  it("preserves exact Tier A 7-step radius parity (sm..4xl) and exports extended concentric radius tokens", () => {
     const css = generateThemeCss(defaultThemeState, { colorFormat: "oklch" })
     const themeInline = block(css, "@theme inline")
     const exportedStock = stockRadiusScale(themeInline)
+    const uiStock = stockRadiusScale(
+      stylesheet("../../../ui/src/styles/globals.css")
+    )
+    const expectedTierA = uiStock.map(
+      ([step, stockVal]) => [step, `var(--_ui-r-${step}, ${stockVal})`] as const
+    )
 
     expect(exportedStock.map(([step]) => step)).toEqual([
       "sm",
@@ -208,20 +219,19 @@ describe("generateThemeCss (full mode)", () => {
       "3xl",
       "4xl",
     ])
+    expect(exportedStock).toEqual(expectedTierA)
     expect(Object.fromEntries(exportedStock)).toMatchObject({
-      sm: "calc(var(--radius) * 0.6)",
-      lg: "var(--radius)",
+      sm: "var(--_ui-r-sm, calc(var(--radius) * 0.6))",
+      lg: "var(--_ui-r-lg, var(--radius))",
     })
     const themerCss = stylesheet("../styles/themer.css")
     expect(stockRadiusScale(block(themerCss, "@theme inline"))).toEqual(
-      exportedStock
+      expectedTierA
     )
+    // Default neutral Themer UI surface keeps bare stock radii so editor chrome stays immune.
     expect(
       stockRadiusScale(themerCss.slice(themerCss.indexOf("@layer base")))
-    ).toEqual(exportedStock)
-    expect(
-      stockRadiusScale(stylesheet("../../../ui/src/styles/globals.css"))
-    ).toEqual(exportedStock)
+    ).toEqual(uiStock)
 
     // Never emit `--radius-xs` (would alter Host `rounded-xs`).
     expect(themeInline).not.toContain("--radius-xs:")

@@ -3,6 +3,11 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
+import {
+  BRIDGE_LAYERS_PRETTY_CSS,
+  BRIDGE_LAYER_ORDER_CSS,
+  BRIDGE_PROPERTIES_PRETTY_CSS,
+} from "../../../../packages/themer/src/utils/css-bridge-export"
 import { flagshipThemePresets } from "../../../../packages/themer/src/config/flagship-presets"
 import { resolvePreset } from "../../../../packages/themer/src/config/presets"
 import { deriveSurfaceProperties } from "../../../../packages/themer/src/utils/derive-surface"
@@ -107,22 +112,34 @@ describe("Clean baseline CSS & CSS Bridge parity", () => {
     }
   })
 
-  it("app/themer-bridge.css stays in exact sync with packages/themer CSS Bridge and has no !important or data-themer*", () => {
+  it("app/themer-bridge.css stays in exact sync with packages/themer Tier-A static CSS Bridge and has no !important or data-themer*", () => {
     const appBridge = readFileSync(
       join(webRoot, "app/themer-bridge.css"),
       "utf8"
     )
-    const packageBridge = readFileSync(
-      join(repoRoot, "packages/themer/src/styles/css-bridge.css"),
-      "utf8"
-    )
+    const expectedStaticBridge = `${BRIDGE_PROPERTIES_PRETTY_CSS}\n\n${BRIDGE_LAYER_ORDER_CSS}\n\n${BRIDGE_LAYERS_PRETTY_CSS}\n`
+    const compact = (css: string) =>
+      css
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\s+/g, " ")
+        .replace(/\s*([{};,:])\s*/g, "$1")
+        .replace(/\(\s+/g, "(")
+        .replace(/\s+\)/g, ")")
+        .replace(/;}/g, "}")
+        .trim()
 
-    expect(appBridge).toBe(packageBridge)
+    expect(compact(appBridge)).toBe(compact(expectedStaticBridge))
     const stripped = appBridge.replace(/\/\*[\s\S]*?\*\//g, "")
     expect(stripped).not.toContain("!important")
     expect(stripped).not.toContain("data-themer")
+    expect(stripped).not.toMatch(/\[class\s*\*=/)
+    expect(stripped).toContain(
+      "@layer theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants;"
+    )
     expect(stripped).toContain("@layer themer-bridge")
     expect(stripped).toContain("@property --_ui-bg")
+    expect(stripped).toContain("@property --_ui-r-sm")
+    expect(stripped).toContain("@property --_ui-r-4xl")
   })
 
   it("stamps Clean data-ui-* attributes and Next.js font variables on <html>, references them in clean.css, and maps Tier A tokens in globals.css", () => {

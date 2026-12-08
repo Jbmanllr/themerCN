@@ -37,6 +37,30 @@
   syntax: "*";
   inherits: false;
 }
+@property --_ui-r-sm {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-r-md {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-r-lg {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-r-xl {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-r-2xl {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-r-3xl {
+  syntax: "*";
+  inherits: false;
+}
 @property --_ui-r-4xl {
   syntax: "*";
   inherits: false;
@@ -98,8 +122,8 @@
   inherits: false;
 }
 
-/* --- 2. 5-layer cascade declaration (`themer-bridge` after `utilities`) --- */
-@layer theme, base, components, utilities, themer-bridge;
+/* --- 2. 7-layer cascade declaration (`themer-shadow-base` < `themer-bridge` < `themer-shadow-variants`) --- */
+@layer theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants;
 
 /* --- 3. Semantic axes, 8 Container Framings, 10 Families, & Primitives --- */
 @layer components {
@@ -118,6 +142,7 @@
 
     /* 1. cards family (no stock border utility on Card; 0px neutral default matches stock) */
     [data-slot="card"] {
+      --_ui-r-4xl: var(--_ui-radius, var(--card-radius));
       --_ui-shadow: var(--card-shadow);
       background-image: var(--_ui-contour-bg, none);
       border-width: var(--_ui-border-w, var(--card-border-width, 0px));
@@ -127,8 +152,21 @@
         var(--card-border-color, var(--surface-hairline, var(--border)))
       );
     }
+    /* Propagate card outer radius onto leading/trailing img and cap slots (non-inheritable --_ui-r-4xl) */
+    [data-slot="card"] > img:first-child,
+    [data-slot="card"] > img:last-child,
+    [data-slot="card-surface"] > img:first-child,
+    [data-slot="card-header"],
+    [data-slot="card-footer"] {
+      --_ui-r-4xl: var(--_ui-radius, var(--card-radius));
+    }
     [data-slot="card"][data-depth="sunken"] {
       background-image: none;
+    }
+    [data-slot="accordion"],
+    [data-slot="item"],
+    [data-slot="empty"] {
+      --_ui-r-2xl: var(--_ui-radius, var(--card-radius));
     }
     [data-slot="accordion"],
     [data-slot="accordion-item"],
@@ -142,11 +180,22 @@
     /* 2. buttons family (includes all <Button>/buttonVariants wrappers carrying .group/button) */
     [data-slot="button"],
     .group\/button {
-      --_ui-r-4xl: var(--button-radius);
+      --_ui-r-4xl: var(--_ui-radius, var(--button-radius));
+      --_ui-r-3xl: var(--_ui-radius, var(--button-radius));
+      --_ui-r-xl: var(--_ui-radius, var(--button-radius));
       box-shadow: var(--button-shadow, none);
     }
+    [data-slot="input-group-button"] {
+      --_ui-r-xl: var(--_ui-radius, var(--button-radius));
+    }
+    [data-slot="button-group-text"],
+    [data-slot="toggle"],
+    [data-slot="toggle-group-item"],
+    [data-slot="toggle-group"][data-spacing="0"] {
+      --_ui-r-4xl: var(--_ui-radius, var(--button-radius));
+      --_ui-r-3xl: var(--_ui-radius, var(--button-radius));
+    }
     [data-slot="button-group-text"] {
-      --_ui-r-4xl: var(--button-radius);
       border-color: var(--surface-hairline, var(--border));
     }
     [data-slot="menubar"] {
@@ -160,12 +209,27 @@
     [data-slot="native-select"],
     [data-slot="input-group"],
     [data-slot="combobox-chips"],
+    [data-slot="input-otp-group"],
+    [data-slot="input-otp-slot"],
+    [data-slot="questionnaire-input"],
+    [data-slot="questionnaire-choice"],
+    [data-slot="sidebar-input"],
+    [data-slot="field-label"] {
+      --_ui-r-4xl: var(--_ui-radius, var(--field-radius));
+      --_ui-r-3xl: var(--_ui-radius, var(--field-radius));
+      --_ui-r-2xl: var(--_ui-radius, var(--field-radius));
+    }
+    [data-slot="input"],
+    [data-slot="textarea"],
+    [data-slot="select-trigger"],
+    [data-slot="native-select"],
+    [data-slot="input-group"],
+    [data-slot="combobox-chips"],
     [data-slot="questionnaire-input"] {
-      --_ui-r-4xl: var(--field-radius);
       box-shadow: var(--field-shadow, none);
     }
 
-    /* 4. overlays family (shadow & --_ui-r-4xl pipe; borderless overlays accept overrides under flat) */
+    /* 4. overlays family (shadow & all-7 Tier A radius pipes; borderless overlays accept overrides under flat) */
     [data-slot="dialog-content"],
     [data-slot="alert-dialog-content"],
     [data-slot="sheet-content"],
@@ -184,8 +248,80 @@
     [data-slot="toast"],
     [data-slot="navigation-menu-content"],
     .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
-      --_ui-r-4xl: var(--overlay-radius);
+      --_ui-r-4xl: var(--_ui-radius, var(--overlay-radius));
+      --_ui-r-3xl: var(--_ui-radius, var(--overlay-radius));
+      --_ui-r-2xl: var(--_ui-radius, var(--overlay-radius));
+      --_ui-r-xl: var(--_ui-radius, var(--overlay-radius));
       --_ui-shadow: var(--overlay-shadow);
+    }
+    [data-slot="tooltip-content"],
+    [data-slot="dropdown-menu-item"],
+    [data-slot="dropdown-menu-sub-trigger"],
+    [data-slot="dropdown-menu-checkbox-item"],
+    [data-slot="dropdown-menu-radio-item"],
+    [data-slot="context-menu-item"],
+    [data-slot="context-menu-sub-trigger"],
+    [data-slot="context-menu-checkbox-item"],
+    [data-slot="context-menu-radio-item"],
+    [data-slot="menubar-item"],
+    [data-slot="menubar-sub-trigger"],
+    [data-slot="menubar-checkbox-item"],
+    [data-slot="menubar-radio-item"],
+    [data-slot="select-item"],
+    [data-slot="combobox-item"],
+    [data-slot="command-item"],
+    [data-slot="navigation-menu-content"] [data-slot="navigation-menu-link"] {
+      --_ui-r-3xl: var(--_ui-radius, var(--overlay-radius));
+      --_ui-r-2xl: var(--_ui-radius, var(--overlay-radius));
+      --_ui-r-xl: var(--_ui-radius, var(--overlay-radius));
+    }
+    [data-slot="sidebar-inner"],
+    [data-slot="sidebar-inset"],
+    [data-slot="sidebar-group-label"],
+    [data-slot="sidebar-group-action"],
+    [data-slot="sidebar-menu-button"],
+    [data-slot="sidebar-menu-sub-button"],
+    [data-slot="sidebar-menu-action"],
+    [data-slot="sidebar-menu-badge"],
+    [data-slot="sidebar-menu-skeleton"],
+    [data-slot="sidebar-menu-skeleton"] > [data-slot="skeleton"] {
+      --_ui-r-2xl: var(--_ui-radius, var(--shell-radius));
+      --_ui-r-xl: var(--_ui-radius, var(--shell-radius));
+    }
+    [data-slot="badge"],
+    [data-slot="combobox-chip"],
+    [data-slot="kbd"] {
+      --_ui-r-3xl: var(--_ui-radius, var(--badge-radius));
+      --_ui-r-lg: var(--_ui-radius, var(--badge-radius));
+    }
+    [data-slot="alert"],
+    [data-slot="skeleton"] {
+      --_ui-r-2xl: var(--_ui-radius, var(--feedback-radius));
+    }
+    [data-slot="code-block"] {
+      --_ui-r-2xl: var(--_ui-radius, var(--data-radius));
+      --_ui-r-xl: var(--_ui-radius, var(--data-radius));
+    }
+    [data-slot="menubar"],
+    [data-slot="menubar-trigger"],
+    [data-slot="navigation-menu-trigger"],
+    [data-slot="navigation-menu-link"],
+    [data-slot="tabs-list"],
+    [data-slot="tabs-trigger"] {
+      --_ui-r-3xl: var(--_ui-radius, var(--nav-radius));
+      --_ui-r-2xl: var(--_ui-radius, var(--nav-radius));
+      --_ui-r-md: var(--_ui-radius, var(--nav-radius));
+      --_ui-r-sm: var(--_ui-radius, var(--nav-radius));
+    }
+    [data-slot="attachment"],
+    [data-slot="attachment-media"] {
+      --_ui-r-3xl: var(--_ui-radius, var(--conversation-attachment-radius));
+      --_ui-r-2xl: var(--_ui-radius, var(--conversation-attachment-radius));
+      --_ui-r-xl: var(--_ui-radius, var(--conversation-attachment-radius));
+    }
+    [data-slot="bubble"]:not([data-variant="ghost"])
+      > [data-slot="bubble-content"] {
+      --_ui-r-3xl: var(--_ui-radius, var(--conversation-bubble-radius));
     }
     [data-slot="dialog-content"],
     [data-slot="alert-dialog-content"],
@@ -411,6 +547,11 @@
         --card-border-color,
         var(--surface-hairline, var(--border))
       );
+    }
+    [data-slot="card"] > img:first-child,
+    [data-slot="card"] > img:last-child,
+    [data-slot="card-surface"] > img:first-child {
+      --_ui-r-4xl: var(--card-radius, var(--radius-outer));
     }
     [data-slot="card"] > [data-slot="card-header"].border-b {
       border-bottom: var(--hairline-width, 1px) var(--_ui-border-style, solid)
@@ -824,6 +965,11 @@
       border-inline-start: max(2px, var(--border-width, 1px))
         var(--_ui-border-style, solid)
         var(--card-border-color, var(--surface-hairline, var(--border)));
+    }
+    [data-slot="card"] > img:first-child,
+    [data-slot="card"] > img:last-child,
+    [data-slot="card-surface"] > img:first-child {
+      --_ui-r-4xl: 0px;
     }
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-surface"] > [data-slot="card-header"],
@@ -2098,6 +2244,11 @@
       --_ui-border-w: 0px;
       border-width: 0px;
     }
+    :scope > [data-slot="card"] > img:first-child,
+    :scope > [data-slot="card"] > img:last-child,
+    :scope > [data-slot="card"] > [data-slot="card-surface"] > img:first-child {
+      --_ui-r-4xl: 0px;
+    }
   }
 
   /* === Local Primitive: Well (`data-depth="sunken"`, forbidden on <html> & all 14 floating portals) === */
@@ -2178,7 +2329,7 @@
     :where([data-slot="card"]).text-card-foreground {
       color: var(--card-fg, var(--card-foreground));
     }
-    :where([data-slot="card"]).ring-1 {
+    :where([data-slot="card"]:not(:focus-visible)).ring-1 {
       --tw-ring-shadow: var(
         --_ui-ring-shadow,
         var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width))
@@ -2222,6 +2373,7 @@
     :where([data-slot="card"]).gap-\(--card-spacing\) {
       gap: var(--_ui-card-gap, var(--card-spacing));
     }
+    /* @themer-radii-fallback-start */
     :where([data-slot="card"]).rounded-4xl {
       border-radius: var(
         --_ui-radius,
@@ -2248,6 +2400,7 @@
         var(--_ui-r-4xl, calc(var(--radius) * 2.6))
       );
     }
+    /* @themer-radii-fallback-end */
     :where([data-slot="accordion"]).border {
       border-width: var(--card-border-width, 1px);
     }
@@ -2388,6 +2541,10 @@
       );
     }
 
+    :where(.group\/calendar).\[--cell-radius\:var\(--radius-4xl\)\] {
+      --cell-radius: var(--_ui-radius, var(--button-radius, var(--radius-4xl)));
+    }
+    /* @themer-radii-fallback-start */
     /* Control, Field, Overlay, Navigation, Data, Badges, Feedback, & Conversation radii fallbacks */
     :where(
       [data-slot="button"]:not([data-range-middle="true"]),
@@ -2408,9 +2565,6 @@
         --_ui-radius,
         var(--button-radius, calc(var(--radius) * 1.4))
       );
-    }
-    :where(.group\/calendar).\[--cell-radius\:var\(--radius-4xl\)\] {
-      --cell-radius: var(--_ui-radius, var(--button-radius, var(--radius-4xl)));
     }
     :where([data-slot="input-group"]).rounded-4xl {
       border-radius: var(
@@ -2746,15 +2900,6 @@
       border-radius: var(--badge-radius, var(--radius));
     }
     :where(
-      [data-slot="tabs"]:not([data-orientation="vertical"])
-        [data-slot="tabs-list"]:not([data-variant="line"]),
-      [data-slot="tabs"]:not([data-orientation="vertical"])
-        [data-slot="tabs-list"]:not([data-variant="line"])
-        > [data-slot="tabs-trigger"]
-    ).rounded-full {
-      border-radius: var(--_ui-radius, var(--nav-radius, calc(infinity * 1px)));
-    }
-    :where(
       [data-slot="tabs"][data-orientation="vertical"]
         [data-slot="tabs-list"]:not([data-variant="line"]),
       [data-slot="tabs"][data-orientation="vertical"]
@@ -2765,6 +2910,16 @@
         --_ui-radius,
         var(--nav-radius, calc(var(--radius) * 1.8))
       );
+    }
+    /* @themer-radii-fallback-end */
+    :where(
+      [data-slot="tabs"]:not([data-orientation="vertical"])
+        [data-slot="tabs-list"]:not([data-variant="line"]),
+      [data-slot="tabs"]:not([data-orientation="vertical"])
+        [data-slot="tabs-list"]:not([data-variant="line"])
+        > [data-slot="tabs-trigger"]
+    ).rounded-full {
+      border-radius: var(--_ui-radius, var(--nav-radius, calc(infinity * 1px)));
     }
     :where(
       [data-slot="checkbox"],
@@ -3020,6 +3175,7 @@
       color: var(--shell-fg, var(--sidebar-foreground));
       border-color: var(--shell-border-color, var(--sidebar-border));
     }
+    /* @themer-radii-fallback-start */
     @media (width >= 48rem) {
       :where(
           [data-variant="inset"] ~ [data-slot="sidebar-inset"]
@@ -3030,6 +3186,7 @@
         );
       }
     }
+    /* @themer-radii-fallback-end */
     :where([data-slot="separator"], [data-slot="resizable-handle"]).bg-border {
       background-color: var(
         --shell-border-color,
@@ -3098,8 +3255,17 @@
     :where([data-slot="button"], .group\/button).h-10 {
       height: var(--_ui-control-h-lg, calc(var(--spacing) * 10));
     }
-    :where([data-slot="button"], .group\/button).px-3 {
-      padding-inline: var(--button-pad-x, calc(var(--spacing) * 3));
+    :where(
+      [data-slot="button"]:not(:has([data-icon="inline-start"])),
+      .group\/button:not(:has([data-icon="inline-start"]))
+    ).px-3 {
+      padding-inline-start: var(--button-pad-x, calc(var(--spacing) * 3));
+    }
+    :where(
+      [data-slot="button"]:not(:has([data-icon="inline-end"])),
+      .group\/button:not(:has([data-icon="inline-end"]))
+    ).px-3 {
+      padding-inline-end: var(--button-pad-x, calc(var(--spacing) * 3));
     }
     :where(
       [data-slot="input"],

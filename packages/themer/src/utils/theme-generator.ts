@@ -46,7 +46,7 @@ import {
   BRIDGE_LAYERS_PRETTY_CSS,
   BRIDGE_LAYER_ORDER_CSS,
   BRIDGE_PROPERTIES_PRETTY_CSS,
-} from "./css-bridge"
+} from "./css-bridge-export"
 import {
   KNOWN_DERIVED_GLOBAL_PROPERTIES,
   computeThemeAttributes,
@@ -64,38 +64,13 @@ import {
 } from "./shadows"
 import { encodeShareCode } from "./share-code"
 
-/**
- * shadcn v4's multiplicative radius scale, as the previewed host and the
- * Themer's own CSS declare it (`packages/ui/src/styles/globals.css`,
- * `styles/themer.css`), so an export rounds like the preview; `null` is
- * `var(--radius)` itself.
- */
-export const RADIUS_SCALE = [
-  ["sm", "0.6"],
-  ["md", "0.8"],
-  ["lg", null],
-  ["xl", "1.4"],
-  ["2xl", "1.8"],
-  ["3xl", "2.2"],
-  ["4xl", "2.6"],
-] as const
+import {
+  EXTENDED_RADIUS_TOKENS,
+  EXTENDED_SURFACE_COLOR_KEYS,
+  RADIUS_SCALE,
+} from "./theme-scale-constants"
 
-/** Extended concentric geometry radius tokens exported alongside `RADIUS_SCALE`. */
-export const EXTENDED_RADIUS_TOKENS = [
-  "outer",
-  "inner",
-  "control",
-  "textarea",
-  "segment",
-] as const
-
-/** Derived surface colour tokens mapped into `@theme inline` (`--color-surface-*`). */
-export const EXTENDED_SURFACE_COLOR_KEYS = [
-  "surface-tray",
-  "surface-well",
-  "surface-floating",
-  "surface-hairline",
-] as const
+export { EXTENDED_RADIUS_TOKENS, EXTENDED_SURFACE_COLOR_KEYS, RADIUS_SCALE }
 
 /** Derived elevation shadow tokens mapped into `@theme inline`. */
 export const EXTENDED_SHADOW_KEYS = [
@@ -590,6 +565,9 @@ function buildFullModeBlock(
   const lightDerived =
     mode === "dark" ? deriveSurfaceProperties(themeState, "light") : null
   const decls: string[] = []
+  if (mode === "light") {
+    decls.push("  --themer-tier-a-radii: 1;")
+  }
 
   // 1. 32 shadcn colour tokens (applying light-mode region polarity overrides in place so no key duplicates)
   for (const key of THEME_COLOR_KEYS) {
@@ -669,7 +647,8 @@ function buildFullThemeInline(
   const fontLines = THEME_FONT_KEYS.map((key) => `  --${key}: var(--${key});`)
   const radiusLines = [
     ...RADIUS_SCALE.map(
-      ([size, factor]) => `  --radius-${size}: ${radiusValue(factor)};`
+      ([size, factor]) =>
+        `  --radius-${size}: var(--_ui-r-${size}, ${radiusValue(factor)});`
     ),
     ...EXTENDED_RADIUS_TOKENS.map((token) =>
       token === "outer"
@@ -872,10 +851,18 @@ function buildMinimalDiffCss(
     darkDecls.push(...darkFamilyLines)
   }
 
-  // 8. Added `@theme inline` mappings (omit stock 32 colors & 7 stock radii)
+  // 8. Added `@theme inline` mappings (omit stock 32 colors; emit Tier A radii when bridge active)
   for (const key of EXTENDED_SURFACE_COLOR_KEYS) {
     if (emittedDerived.has(`--${key}`)) {
       addedThemeInline.push(`  --color-${key}: var(--${key});`)
+    }
+  }
+  if (includeBridge) {
+    lightDecls.push("  --themer-tier-a-radii: 1;")
+    for (const [size, factor] of RADIUS_SCALE) {
+      addedThemeInline.push(
+        `  --radius-${size}: var(--_ui-r-${size}, ${radiusValue(factor)});`
+      )
     }
   }
   for (const token of EXTENDED_RADIUS_TOKENS) {
@@ -997,7 +984,9 @@ export function generateThemeCss(
   } else {
     sections.push(preamble)
   }
-  sections.push("@custom-variant dark (&:is(.dark *));")
+  sections.push(
+    '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"], [data-ui-mode="dark"] *):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)));'
+  )
   sections.push(BRIDGE_LAYER_ORDER_CSS)
   sections.push(BRIDGE_PROPERTIES_PRETTY_CSS)
   sections.push(lightBlock)

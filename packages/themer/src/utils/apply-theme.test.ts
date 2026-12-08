@@ -292,7 +292,7 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
     )
   })
 
-  it("injects one shadow override sheet per document and removes it", () => {
+  it("injects one 7-layer shadow override sheet per document (zero !important, zero --_ui-shadow) and removes it", () => {
     const doc = new FakeDocument()
     const html = root(doc)
 
@@ -303,15 +303,22 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
     expect(sheets).toHaveLength(1)
     expect(sheets[0]!.getAttribute(THEMER_OVERRIDES_ATTRIBUTE)).toBe("")
     expect(sheets[0]!.textContent).toBe(SHADOW_OVERRIDE_CSS)
+    expect(SHADOW_OVERRIDE_CSS).not.toContain("!important")
+    expect(SHADOW_OVERRIDE_CSS).not.toContain("--_ui-shadow")
     expect(SHADOW_OVERRIDE_CSS).toContain(
-      ".shadow-sm { --tw-shadow: var(--_ui-shadow, var(--shadow-sm)) !important; }"
+      "@layer theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants;"
+    )
+    expect(SHADOW_OVERRIDE_CSS).toContain("@layer themer-shadow-base")
+    expect(SHADOW_OVERRIDE_CSS).toContain(
+      ".shadow-sm { --tw-shadow: var(--shadow-sm); }"
     )
     expect(SHADOW_OVERRIDE_CSS).toContain(
-      ".shadow { --tw-shadow: var(--_ui-shadow, var(--shadow)) !important; }"
+      ".shadow { --tw-shadow: var(--shadow); }"
     )
-    // A hover size still wins over the base size.
+    // State variants live in @layer themer-shadow-variants above @layer themer-bridge.
+    expect(SHADOW_OVERRIDE_CSS).toContain("@layer themer-shadow-variants")
     expect(SHADOW_OVERRIDE_CSS).toContain(
-      String.raw`.hover\:shadow-md:hover { --tw-shadow: var(--_ui-shadow, var(--shadow-md)) !important; }`
+      String.raw`.hover\:shadow-md:hover { --tw-shadow: var(--shadow-md); }`
     )
 
     removeThemeFromElement(html)
@@ -319,13 +326,16 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
   })
 
   // Tailwind inlines shadow values, so a host variant rule left alone shows
-  // the stock shadow, or loses to the base size's `!important`.
-  it("mirrors the host's variant shadow rules into the sheet, keeping their @media", () => {
+  // the stock shadow; mirrored rules live in `@layer themer-shadow-variants`
+  // with zero `!important`, zero `--_ui-shadow`, preserving `@media`,
+  // `@supports`, `@container`, and `shadow-none`.
+  it("mirrors the host's variant shadow rules into @layer themer-shadow-variants, keeping @media, @container, and shadow-none", () => {
     const doc = new FakeDocument()
     const hover = String.raw`.\[button\]\:not-disabled\:hover\:shadow-md:is(button):not(:disabled):hover`
     const active = String.raw`.data-active\:shadow-sm[data-active]`
-    // The CSSOM writes a leading digit as a hex escape.
+    const hoverNone = String.raw`.hover\:shadow-none:hover`
     const wide = String.raw`.\32 xl\:shadow-lg`
+    const inCard = String.raw`.\@md\/card\:shadow-xl`
     doc.styleSheets = [
       {
         cssRules: [
@@ -335,7 +345,7 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
             cssRules: [
               shadowRule(".shadow-xs"),
               shadowRule(active),
-              shadowRule(String.raw`.hover\:shadow-none:hover`),
+              shadowRule(hoverNone),
               shadowRule(String.raw`.hover\:shadow-md\/50:hover`),
               {
                 cssText: "@media (hover: hover) {}",
@@ -344,6 +354,12 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
               {
                 cssText: "@media (width >= 96rem) {}",
                 cssRules: [shadowRule(wide)],
+              },
+              {
+                containerName: "card",
+                containerQuery: "(width >= 28rem)",
+                cssText: "@container card (width >= 28rem) {}",
+                cssRules: [shadowRule(inCard)],
               },
             ],
           },
@@ -361,15 +377,23 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
 
     const text = doc.headChildren("style")[0]!.textContent
     expect(text.startsWith(SHADOW_OVERRIDE_CSS)).toBe(true)
+    expect(text).not.toContain("!important")
+    expect(text).not.toContain("--_ui-shadow")
     expect(text.slice(SHADOW_OVERRIDE_CSS.length)).toBe(
       [
         "",
-        `${active} { --tw-shadow: var(--_ui-shadow, var(--shadow-sm)) !important; }`,
+        "@layer themer-shadow-variants {",
+        `${active} { --tw-shadow: var(--shadow-sm); }`,
+        `${hoverNone} { --tw-shadow: 0 0 #0000; }`,
         "@media (hover: hover) {",
-        `${hover} { --tw-shadow: var(--_ui-shadow, var(--shadow-md)) !important; }`,
+        `${hover} { --tw-shadow: var(--shadow-md); }`,
         "}",
         "@media (width >= 96rem) {",
-        `${wide} { --tw-shadow: var(--_ui-shadow, var(--shadow-lg)) !important; }`,
+        `${wide} { --tw-shadow: var(--shadow-lg); }`,
+        "}",
+        "@container card (width >= 28rem) {",
+        `${inCard} { --tw-shadow: var(--shadow-xl); }`,
+        "}",
         "}",
       ].join("\n")
     )
@@ -389,7 +413,7 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
     const sheets = doc.headChildren("style")
     expect(sheets).toHaveLength(1)
     expect(sheets[0]!.textContent).toBe(
-      `${SHADOW_OVERRIDE_CSS}\n${active} { --tw-shadow: var(--_ui-shadow, var(--shadow)) !important; }`
+      `${SHADOW_OVERRIDE_CSS}\n@layer themer-shadow-variants {\n${active} { --tw-shadow: var(--shadow); }\n}`
     )
   })
   // The Themer's own sheet holds variant shadow rules scoped to its UI; on a
@@ -418,7 +442,7 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
     applyThemeToElement(themeWith({ "shadow-opacity": "0.3" }), root(doc))
 
     expect(doc.headChildren("style")[0]!.textContent).toBe(
-      `${SHADOW_OVERRIDE_CSS}\n${active} { --tw-shadow: var(--_ui-shadow, var(--shadow-sm)) !important; }`
+      `${SHADOW_OVERRIDE_CSS}\n@layer themer-shadow-variants {\n${active} { --tw-shadow: var(--shadow-sm); }\n}`
     )
   })
 
@@ -576,7 +600,9 @@ describe("startThemedDocument", () => {
     const styles = doc.headChildren("style")
     expect(styles).toHaveLength(2)
     expect(styles[0]!.getAttribute(THEMER_BRIDGE_ATTRIBUTE)).toBe("")
-    expect(styles[0]!.textContent).toBe(getRuntimeBridgeCss())
+    expect(styles[0]!.textContent).toBe(
+      getRuntimeBridgeCss({ tierARadii: false })
+    )
     expect(styles[1]!.getAttribute(THEMER_OVERRIDES_ATTRIBUTE)).toBe("")
 
     // Re-applies reuse the existing bridge sheet without inserting another.
@@ -593,6 +619,39 @@ describe("startThemedDocument", () => {
 
     stop()
     expect(doc.headChildren("style")).toEqual([])
+  })
+
+  it("omits fallback radii when Host signals --themer-tier-a-radii: 1 and omits Workspace preview mirror in frame documents", () => {
+    const tierADoc = new FakeDocument()
+    tierADoc.view = {
+      getComputedStyle: () => ({
+        getPropertyValue: (prop: string) =>
+          prop === "--themer-tier-a-radii" ? "1" : "",
+      }),
+    }
+    const store = createStore(() => ({ themeState: themeWith({}) }))
+    const stopTierA = startThemedDocument(tierADoc.asDocument, store)
+    const tierABridge = tierADoc.headChildren("style")[0]!.textContent
+    expect(tierABridge).toBe(
+      getRuntimeBridgeCss({ tierARadii: true, includePreviewMirror: true })
+    )
+    stopTierA()
+
+    const frameDoc = new FakeDocument()
+    frameDoc.view = {
+      frameElement: {},
+      getComputedStyle: () => ({
+        getPropertyValue: (prop: string) =>
+          prop === "--themer-tier-a-radii" ? "1" : "",
+      }),
+    }
+    const stopFrame = startThemedDocument(frameDoc.asDocument, store)
+    const frameBridge = frameDoc.headChildren("style")[0]!.textContent
+    expect(frameBridge).toBe(
+      getRuntimeBridgeCss({ tierARadii: true, includePreviewMirror: false })
+    )
+    expect(frameBridge).not.toContain("[data-themer-preview-canvas]")
+    stopFrame()
   })
 
   it("lets a fault in an apply to a shown document reach the caller", () => {

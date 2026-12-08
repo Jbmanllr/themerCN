@@ -186,10 +186,19 @@ describe("generateRegistryItem schema and contract invariants", () => {
       "inset-shadow-specular",
       "var(--inset-shadow-specular)"
     )
+    expect(result.item.cssVars.theme).toHaveProperty(
+      "radius-sm",
+      "var(--_ui-r-sm, calc(var(--radius) * 0.6))"
+    )
+    expect(result.item.cssVars.theme).toHaveProperty(
+      "radius-4xl",
+      "var(--_ui-r-4xl, calc(var(--radius) * 2.6))"
+    )
 
     // Derived, shadow sentinel, and family vars live in css[":root"] / css[".dark"]
     const rootCss = result.item.css[":root"] as Record<string, string>
     const darkCss = result.item.css[".dark"] as Record<string, string>
+    expect(rootCss["--themer-tier-a-radii"]).toBe("1")
     expect(rootCss["--shadow-md"]).toBe("0 0 #0000")
     expect(rootCss["--surface-tray"]).toContain("color-mix(")
     expect(rootCss["--card-radius"]).toBe("18px")
@@ -325,7 +334,7 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
 
       expect(run1).toContain('@import "./themer-properties.css";')
       expect(run1).toContain(
-        "@layer theme, base, components, utilities, themer-bridge;"
+        "@layer theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants;"
       )
       expect(run1).toContain("@layer themer-bridge")
       expect(run1).toContain("(forced-colors: active)")

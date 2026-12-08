@@ -44,7 +44,7 @@ import {
   BRIDGE_PROPERTIES_PRETTY_CSS,
   BRIDGE_REGISTRY_CSS,
   type BridgeRegistryCssTree,
-} from "./css-bridge"
+} from "./css-bridge-export"
 import {
   KNOWN_DERIVED_GLOBAL_PROPERTIES,
   deriveSurfaceProperties,
@@ -57,6 +57,7 @@ import {
   EXTENDED_SHADOW_KEYS,
   EXTENDED_SURFACE_COLOR_KEYS,
   INSET_SHADOW_KEYS,
+  RADIUS_SCALE,
   exportedExtraKeys,
   getExportShadowMap,
   hasLetterSpacing,
@@ -447,6 +448,11 @@ export function generateRegistryItem(
   for (const key of EXTENDED_SURFACE_COLOR_KEYS) {
     themeVars[`color-${key}`] = `var(--${key})`
   }
+  for (const [size, factor] of RADIUS_SCALE) {
+    const fallback =
+      factor === null ? "var(--radius)" : `calc(var(--radius) * ${factor})`
+    themeVars[`radius-${size}`] = `var(--_ui-r-${size}, ${fallback})`
+  }
   for (const token of EXTENDED_RADIUS_TOKENS) {
     themeVars[`radius-${token}`] = `var(--radius-${token})`
   }
@@ -467,7 +473,10 @@ export function generateRegistryItem(
 
   // 3. css: companion `@import`, `:root`/`.dark` non-color/derived/family vars,
   //    normalized `BRIDGE_REGISTRY_CSS`, and top-level A11y `@media` blocks.
-  const rootCss = buildCssModeDeclarations(themeState, "light", formatColor)
+  const rootCss = {
+    "--themer-tier-a-radii": "1",
+    ...buildCssModeDeclarations(themeState, "light", formatColor),
+  }
   const darkCss = buildCssModeDeclarations(themeState, "dark", formatColor)
 
   const css: Record<string, string | BridgeRegistryCssTree> = {

@@ -82,7 +82,7 @@ import {
   EXTENDED_RADIUS_TOKENS,
   EXTENDED_SURFACE_COLOR_KEYS,
   RADIUS_SCALE,
-} from "./theme-generator"
+} from "./theme-scale-constants"
 
 export interface ParseThemeCssOptions {
   /**
@@ -141,6 +141,7 @@ const DERIVED_RADIUS_NAMES = new Set<string>([
 ])
 
 const KNOWN_DERIVED_TOKEN_SET = new Set<string>([
+  "--themer-tier-a-radii",
   ...KNOWN_DERIVED_GLOBAL_PROPERTIES,
   ...DERIVED_RADIUS_NAMES,
   ...SHADOW_SCALE_KEYS.map((key) => `--${key}`),

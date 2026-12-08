@@ -71,16 +71,19 @@ import { SHADOW_SCALE_KEYS, getShadowMap, type ShadowMap } from "./shadows"
 
 export { THEMER_BRIDGE_ATTRIBUTE, computeThemeAttributes }
 
+const SHADOW_LAYER_ORDER_CSS =
+  "@layer theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants;"
+
 /** Tailwind shadow utilities the override sheet rewires, by variable name. */
 const SHADOW_VARIABLE_SET: ReadonlySet<string> = new Set(SHADOW_SCALE_KEYS)
 
 export const THEMER_OVERRIDES_ATTRIBUTE = "data-themer-overrides"
 
 /**
- * Variant classes the sheet always covers. The sheet's `!important` would
- * otherwise freeze an element on its base size (`shadow-xs hover:shadow-md`
- * never growing); these rules come later and are more specific. Any other
- * variant the host's CSS uses is mirrored from it (collectVariantShadowRules).
+ * Variant classes covered statically inside `@layer themer-shadow-variants`
+ * (above `@layer themer-bridge`). Any other responsive/container/variant
+ * shadow rule in the Host's CSS is mirrored into the same layer by
+ * `collectVariantShadowRules`.
  */
 const SHADOW_STATE_VARIANTS = [
   ["hover", ":hover"],
@@ -90,41 +93,30 @@ const SHADOW_STATE_VARIANTS = [
 ] as const
 
 /**
- * Variant shadow rules of the Themer's own sheet that sit on an element with
- * a base size, as `[selector, size]`. The CSSOM walk skips that sheet, so
- * without these the base size's `!important` would win. The Dashboard
- * preview's section cards: Card's `shadow-md` under the grid's
- * `*:data-[slot=card]:shadow-xs`. The Themer's other variant shadows sit on
- * elements without a base size, or are `shadow-none!`. The selector is
- * Tailwind's compiled one; themer-css.test.ts checks it is in THEMER_CSS.
- */
-export const THEMER_VARIANT_SHADOWS = [
-  [
-    String.raw`:is(.\*\:data-\[slot\=card\]\:shadow-xs > *)[data-slot=card]`,
-    "shadow-xs",
-  ],
-] as const
-
-/**
- * The override sheet's fixed part: it reads the `--shadow-*` variables set on
- * the root, so a shadow change only rewrites variables, never the sheet.
- * `!important` beats the utility's own `--tw-shadow` regardless of layer.
+ * 7-layer cascade shadow overrides (ADR 0006): zero `!important`, zero
+ * `--_ui-shadow`, leaving `--tw-ring-shadow` and `--tw-inset-shadow` untouched.
+ * - Base `.shadow-*` live in `@layer themer-shadow-base` (below
+ *   `@layer themer-bridge`), so stock `<Card>` `.shadow-md` takes Finish/Framing
+ *   shadows while explicit `<Card className="shadow-xl">` wins cleanly.
+ * - State variants (`hover:`, `focus:`, `focus-visible:`, `active:`) + mirrored
+ *   Host responsive/container/variant shadow rules live in
+ *   `@layer themer-shadow-variants` (above `@layer themer-bridge`).
  */
 export const SHADOW_OVERRIDE_CSS = [
+  SHADOW_LAYER_ORDER_CSS,
+  "@layer themer-shadow-base {",
   ...SHADOW_SCALE_KEYS.map(
-    (name) =>
-      `.${name} { --tw-shadow: var(--_ui-shadow, var(--${name})) !important; }`
+    (name) => `  .${name} { --tw-shadow: var(--${name}); }`
   ),
+  "}",
+  "@layer themer-shadow-variants {",
   ...SHADOW_STATE_VARIANTS.flatMap(([variant, pseudo]) =>
     SHADOW_SCALE_KEYS.map(
       (name) =>
-        `.${variant}\\:${name}${pseudo} { --tw-shadow: var(--_ui-shadow, var(--${name})) !important; }`
+        `  .${variant}\\:${name}${pseudo} { --tw-shadow: var(--${name}); }`
     )
   ),
-  ...THEMER_VARIANT_SHADOWS.map(
-    ([selector, name]) =>
-      `${selector} { --tw-shadow: var(--_ui-shadow, var(--${name})) !important; }`
-  ),
+  "}",
 ].join("\n")
 
 /** The value last written per property, per element (custom properties
@@ -239,6 +231,10 @@ type CssRuleLike = {
   cssRules?: ArrayLike<CssRuleLike>
   /** A layer block's (or keyframes') name. */
   name?: string
+  /** A `@container` rule's optional container name (`CSSContainerRule.containerName`). */
+  containerName?: string
+  /** A `@container` rule's query (`CSSContainerRule.containerQuery`). */
+  containerQuery?: string
 }
 
 /**
@@ -256,18 +252,28 @@ function unescapeClass(escaped: string): string {
   )
 }
 
-/** The one shadow size a rule's variant classes set, if any. */
+/** The one shadow size a rule's variant classes set, if any (including `shadow-none`). */
 function variantShadowSize(selectorText: string): string | null {
   let size: string | null = null
   for (const [, escaped = ""] of selectorText.matchAll(SELECTOR_CLASS)) {
     const unescaped = unescapeClass(escaped)
     const colon = unescaped.lastIndexOf(":")
     const found = colon >= 0 ? unescaped.slice(colon + 1) : ""
-    if (!SHADOW_VARIABLE_SET.has(found)) continue
+    if (found !== "shadow-none" && !SHADOW_VARIABLE_SET.has(found)) continue
     if (size !== null && size !== found) return null
     size = found
   }
   return size
+}
+
+function groupRulePrelude(rule: CssRuleLike): string {
+  const brace = rule.cssText.indexOf("{")
+  if (brace >= 0) return rule.cssText.slice(0, brace).trim()
+  if (rule.containerName !== undefined) {
+    const namePart = rule.containerName ? `${rule.containerName} ` : ""
+    return `@container ${namePart}${rule.containerQuery ?? ""}`.trim()
+  }
+  return ""
 }
 
 function mirrorShadowRules(rules: ArrayLike<CssRuleLike>, out: string[]) {
@@ -276,22 +282,25 @@ function mirrorShadowRules(rules: ArrayLike<CssRuleLike>, out: string[]) {
       const size = rule.style?.getPropertyValue("--tw-shadow")
         ? variantShadowSize(rule.selectorText)
         : null
-      if (size)
-        out.push(
-          `${rule.selectorText} { --tw-shadow: var(--_ui-shadow, var(--${size})) !important; }`
-        )
+      if (size) {
+        const value = size === "shadow-none" ? "0 0 #0000" : `var(--${size})`
+        out.push(`${rule.selectorText} { --tw-shadow: ${value}; }`)
+      }
       continue
     }
     if (!rule.cssRules) continue
     const inner: string[] = []
     mirrorShadowRules(rule.cssRules, inner)
     if (inner.length === 0) continue
-    // A layer block's rules go in unwrapped (the sheet stays unlayered); any
-    // other group (@media, @supports, @container) keeps its own condition.
-    if (typeof rule.name === "string") out.push(...inner)
-    else {
-      const prelude = rule.cssText.slice(0, rule.cssText.indexOf("{")).trim()
-      out.push(`${prelude} {\n${inner.join("\n")}\n}`)
+    // Unwrap `@layer` blocks so mirrored rules land directly inside
+    // `@layer themer-shadow-variants`; preserve `@media`, `@supports`, and
+    // `@container` (`CSSContainerRule.containerName`) wrappers.
+    if (typeof rule.name === "string" && rule.containerName === undefined) {
+      out.push(...inner)
+    } else {
+      const prelude = groupRulePrelude(rule)
+      if (prelude) out.push(`${prelude} {\n${inner.join("\n")}\n}`)
+      else out.push(...inner)
     }
   }
 }
@@ -313,16 +322,38 @@ function isThemerSheet(owner: CSSStyleSheet["ownerNode"]): boolean {
 
 /**
  * Mounts the static runtime CSS Bridge sheet once per themed document.
+ * Checks `--themer-tier-a-radii: 1` once on document mount so Tier A Hosts
+ * omit `BRIDGE_RADII_FALLBACK_CSS` while unpatched Hosts receive it cleanly,
+ * and omits `WORKSPACE_PREVIEW_BRIDGE_CSS` inside Live frame documents that
+ * contain no Workspace canvas.
  * Must run before `ensureOverrideStyle` caches `doc.styleSheets.length` so
  * steady-state edits incur zero extra CSSOM walks or override sheet writes.
  */
-function ensureBridgeStyle(doc: Document): void {
+function ensureBridgeStyle(
+  doc: Document,
+  includePreviewMirror?: boolean
+): void {
   const existing = bridgeStyles.get(doc)
   if (existing?.isConnected === true) return
 
+  const view = doc.defaultView
+  const tierARadii =
+    view !== null &&
+    typeof view.getComputedStyle === "function" &&
+    view
+      .getComputedStyle(doc.documentElement)
+      .getPropertyValue("--themer-tier-a-radii")
+      .trim() === "1"
+  const isIframeDoc =
+    view !== null && "frameElement" in view && view.frameElement !== null
+  const withPreviewMirror = includePreviewMirror ?? !isIframeDoc
+
   const style = doc.createElement("style")
   style.setAttribute(THEMER_BRIDGE_ATTRIBUTE, "")
-  style.textContent = getRuntimeBridgeCss()
+  style.textContent = getRuntimeBridgeCss({
+    tierARadii,
+    includePreviewMirror: withPreviewMirror,
+  })
   doc.head.appendChild(style)
   bridgeStyles.set(doc, style)
 }
@@ -370,7 +401,7 @@ function ensureOverrideStyle(doc: Document): void {
 
   const mirrored = collectVariantShadowRules(doc)
   const css = mirrored
-    ? `${SHADOW_OVERRIDE_CSS}\n${mirrored}`
+    ? `${SHADOW_OVERRIDE_CSS}\n@layer themer-shadow-variants {\n${mirrored}\n}`
     : SHADOW_OVERRIDE_CSS
   if (existing && connected) {
     existing.textContent = css
@@ -603,13 +634,20 @@ type ThemeStateSource = Pick<
  * the new document. Stopping still removes what was written to it. Any error
  * from an apply to a live document is the caller's.
  */
+/** Options for `startThemedDocument`. */
+export interface StartThemedDocumentOptions {
+  /** Override whether `WORKSPACE_PREVIEW_BRIDGE_CSS` is mounted (default: true for Host page, false for iframes). */
+  includePreviewMirror?: boolean
+}
+
 export function startThemedDocument(
   doc: Document,
-  store: ThemeStateSource
+  store: ThemeStateSource,
+  options?: StartThemedDocumentOptions
 ): () => void {
   const apply = (themeState: ThemeEditorState) => {
     if (isGone(doc)) return
-    ensureBridgeStyle(doc)
+    ensureBridgeStyle(doc, options?.includePreviewMirror)
     applyThemeToDocument(doc, themeState)
   }
 

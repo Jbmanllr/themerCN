@@ -29,11 +29,12 @@
 import { TRACKING_OFFSETS } from "../config/constants"
 import type {
   ColorFormat,
+  FrameComposition,
   PackageManager,
   ThemeMode,
   ThemeState,
 } from "../types"
-import { matchFramingRecipe } from "../types/design-axes"
+import { FRAMING_RECIPES } from "../types/design-axes"
 import {
   COMPONENT_OVERRIDE_REGISTRY,
   FAMILY_OVERRIDE_SCHEMA,
@@ -55,12 +56,13 @@ import {
   deriveSurfaceProperties,
 } from "./derive-surface"
 import { resolveModeFonts } from "./font-names"
+import { LOCAL_PRIMITIVE_FILES } from "./local-primitives-export"
 import {
   SHADOW_CSS_ALIASES,
   SHADOW_SCALE_KEYS,
   resolveModeShadowInputs,
 } from "./shadows"
-import { encodeShareCode } from "./share-code"
+import { encodeShareCode, type ShareCodeFidelity } from "./share-code"
 import {
   A11Y_MEDIA_BLOCKS,
   EXTENDED_RADIUS_TOKENS,
@@ -68,6 +70,7 @@ import {
   EXTENDED_SURFACE_COLOR_KEYS,
   INSET_SHADOW_KEYS,
   RADIUS_SCALE,
+  buildCanonicalV2HtmlAttributes,
   exportedExtraKeys,
   getExportShadowMap,
   hasLetterSpacing,
@@ -80,7 +83,7 @@ export type RegistryCssTargetDir = "app" | "" | "styles"
 export interface RegistryItemFile {
   readonly path: string
   readonly target: string
-  readonly type: "registry:file" | "registry:component"
+  readonly type: "registry:file" | "registry:component" | "registry:lib"
   readonly content: string
 }
 
@@ -94,6 +97,8 @@ export interface ShadcnRegistryThemeItem {
   readonly meta: {
     readonly shareCode: string
     readonly shareCodeCompact: string
+    readonly shareCodeFidelity: ShareCodeFidelity
+    readonly htmlAttributes: Readonly<Record<string, string>>
   }
   readonly cssVars: {
     readonly theme: Record<string, string>
@@ -116,7 +121,7 @@ export interface GenerateRegistryItemOptions {
   title?: string
   /** Target directory prefix for `themer-properties.css` (default `"app"`). */
   cssTargetDir?: RegistryCssTargetDir
-  /** Bundle `<CardSurface>`, `<BentoGrid>`, and `<Well>` TSX files (default: auto for `detached`/`sleeve`). */
+  /** Bundle the 7 opt-in Local Primitives (default: auto when shared plane, shell, or section overrides are active). */
   includePrimitives?: boolean
 }
 
@@ -154,110 +159,6 @@ const FAMILY_VAR_METADATA = (() => {
   return { all, colorVars }
 })()
 
-const CARD_SURFACE_TSX = `import * as React from "react"
-import { cn } from "@/lib/utils"
-
-export type CardSurfaceProps = React.ComponentProps<"div">
-
-export function CardSurface({ className, ...props }: CardSurfaceProps) {
-  return (
-    <div
-      data-slot="card-surface"
-      className={cn(
-        "group/card-surface flex flex-col gap-(--card-spacing) has-[>img:first-child]:pt-0",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-`
-
-const BENTO_GRID_TSX = `import * as React from "react"
-import { cn } from "@/lib/utils"
-
-export type BentoGridVariant = "gapped" | "seamless"
-
-export interface BentoGridProps extends React.ComponentProps<"div"> {
-  variant?: BentoGridVariant
-  marks?: boolean
-}
-
-const MARK_POSITIONS = ["tl", "tr", "bl", "br"] as const
-
-export function BentoGrid({
-  variant = "gapped",
-  marks = false,
-  className,
-  children,
-  ...props
-}: BentoGridProps) {
-  const showMarks = variant === "seamless" && marks
-  return (
-    <div
-      data-grid={variant}
-      data-grid-marks={showMarks ? "true" : undefined}
-      className={cn("grid", className)}
-      {...props}
-    >
-      {children}
-      {showMarks &&
-        MARK_POSITIONS.map((pos) => (
-          <span
-            key={pos}
-            aria-hidden="true"
-            data-grid-mark={pos}
-            className="pointer-events-none absolute z-10 size-2.5"
-          />
-        ))}
-    </div>
-  )
-}
-`
-
-const WELL_TSX = `import * as React from "react"
-import { cn } from "@/lib/utils"
-
-export interface WellProps extends React.ComponentProps<"div"> {
-  size?: "sm" | "default"
-}
-
-export function Well({ size = "default", className, ...props }: WellProps) {
-  return (
-    <div
-      data-depth="sunken"
-      data-size={size}
-      className={cn(
-        "relative rounded-(--radius-inner) p-4 data-[size=sm]:p-2.5",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-`
-
-const LOCAL_PRIMITIVE_FILES: readonly RegistryItemFile[] = [
-  {
-    path: "components/themer/card-surface.tsx",
-    target: "@components/themer/card-surface.tsx",
-    type: "registry:component",
-    content: CARD_SURFACE_TSX,
-  },
-  {
-    path: "components/themer/bento-grid.tsx",
-    target: "@components/themer/bento-grid.tsx",
-    type: "registry:component",
-    content: BENTO_GRID_TSX,
-  },
-  {
-    path: "components/themer/well.tsx",
-    target: "@components/themer/well.tsx",
-    type: "registry:component",
-    content: WELL_TSX,
-  },
-]
-
 const CLI_PREFIX_BY_PACKAGE_MANAGER: Readonly<Record<PackageManager, string>> =
   {
     npm: "npx",
@@ -266,18 +167,49 @@ const CLI_PREFIX_BY_PACKAGE_MANAGER: Readonly<Record<PackageManager, string>> =
     bun: "bunx",
   }
 
+function framingNeedsSharedSurface(
+  composition: Readonly<FrameComposition>
+): boolean {
+  if (composition.envelope === "split") {
+    return (
+      (composition.header === "integrated") !==
+      (composition.footer === "integrated")
+    )
+  }
+  if (composition.envelope === "nested") {
+    return (
+      (composition.header === "integrated" &&
+        composition.footer === "nested") ||
+      (composition.header === "nested" && composition.footer === "integrated")
+    )
+  }
+  return false
+}
+
 /**
- * Whether `<CardSurface>`, `<BentoGrid>`, and `<Well>` should be bundled by
- * default (`true` when `framing` or `familyOverrides.cards.framing` is
- * `"detached"` or `"sleeve"`).
+ * Whether the 7 opt-in Local Primitives (`frame-props.ts`, `<Section>`,
+ * `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<BentoGrid>`, `<Well>`)
+ * should be bundled by default: `true` when global or `cards` framing requires
+ * a shared surface (asymmetric `split` or asymmetric `nested`), Macro App Shell
+ * is non-`"auto"`, or Tier 3 `section` overrides are active.
  */
 export function shouldDefaultIncludePrimitives(
   themeState: ThemeState
 ): boolean {
-  const effectiveFraming =
-    themeState.familyOverrides.cards?.framing ??
-    matchFramingRecipe(themeState.framing)
-  return effectiveFraming === "detached" || effectiveFraming === "sleeve"
+  if (framingNeedsSharedSurface(themeState.framing)) return true
+  const cardsRecipe = themeState.familyOverrides.cards?.framing
+  if (cardsRecipe && framingNeedsSharedSurface(FRAMING_RECIPES[cardsRecipe])) {
+    return true
+  }
+  if (themeState.framing.shell !== "auto") return true
+  const sectionOverrides = themeState.componentOverrides.section
+  if (
+    sectionOverrides &&
+    Object.values(sectionOverrides).some((val) => val !== undefined)
+  ) {
+    return true
+  }
+  return false
 }
 
 export function toThemeSlug(
@@ -342,15 +274,17 @@ function buildCssModeDeclarations(
   const modeFonts = resolveModeFonts(themeState.typography, mode)
   const lightFonts = resolveModeFonts(themeState.typography, "light")
   const derived = deriveSurfaceProperties(themeState, mode)
-  const lightDerived =
-    mode === "dark" ? deriveSurfaceProperties(themeState, "light") : null
+  const otherDerived = deriveSurfaceProperties(
+    themeState,
+    mode === "dark" ? "light" : "dark"
+  )
   const out: Record<string, string> = {}
 
   // 1. Fonts (always in `:root`; in `.dark` only when divergent from light)
   for (const key of THEME_FONT_KEYS) {
     const slot = CSS_KEY_TO_FONT_SLOT[key]
     const val = modeFonts[slot]
-    if (mode === "dark" && val === lightFonts[slot]) continue
+    if (mode === "dark" && val.trim() === lightFonts[slot].trim()) continue
     out[`--${key}`] = val
   }
 
@@ -360,34 +294,47 @@ function buildCssModeDeclarations(
     out["--tracking-normal"] = themeState.typography.letterSpacing
   }
 
-  // 3. Per-mode raw shadow params + Tailwind v4 shadow scale (with `0 0 #0000` sentinel)
-  const shadowInputs = resolveModeShadowInputs(themeState.finish.shadows, mode)
-  for (const [alias, key] of SHADOW_CSS_ALIASES) {
-    const raw = shadowInputValue(shadowInputs, key)
-    out[`--shadow-${alias}`] = key === "shadow-color" ? formatColor(raw) : raw
-  }
-  const shadowMap = getExportShadowMap(themeState, mode)
-  for (const key of SHADOW_SCALE_KEYS) {
-    out[`--${key}`] = shadowMap[key]
+  // 3. Optional per-mode raw shadow params + Tailwind v4 shadow scale (with `0 0 #0000` sentinel)
+  if (themeState.finish.shadows !== undefined) {
+    const shadowInputs = resolveModeShadowInputs(
+      themeState.finish.shadows,
+      mode
+    )
+    for (const [alias, key] of SHADOW_CSS_ALIASES) {
+      const raw = shadowInputValue(shadowInputs, key)
+      out[`--shadow-${alias}`] = key === "shadow-color" ? formatColor(raw) : raw
+    }
+    const shadowMap = getExportShadowMap(themeState, mode)
+    for (const key of SHADOW_SCALE_KEYS) {
+      out[`--${key}`] = shadowMap[key]
+    }
   }
 
-  // 4. Derived Layer 2/3 tokens (all in `:root`; dark-divergent only in `.dark`)
+  // 4. Derived Layer 2/3 tokens (all in `:root`; dark-divergent + opposing-mode `initial`)
   for (const prop of KNOWN_DERIVED_GLOBAL_PROPERTIES) {
     const val = derived.properties[prop]
-    if (val === undefined) continue
-    if (lightDerived && lightDerived.properties[prop] === val) continue
-    out[prop] = val
+    const otherVal = otherDerived.properties[prop]
+    if (val !== undefined) {
+      if (mode === "dark" && otherVal === val) continue
+      out[prop] = val
+    } else if (otherVal !== undefined) {
+      out[prop] = "initial"
+    }
   }
 
-  // 5. Active Component Family override vars (only overridden families)
+  // 5. Active Component Family & Tier 3 Component override vars (with opposing-mode `initial`)
   for (const cssVar of FAMILY_VAR_METADATA.all) {
     const val = derived.properties[cssVar]
-    if (val === undefined) continue
-    if (lightDerived && lightDerived.properties[cssVar] === val) continue
-    out[cssVar] =
-      FAMILY_VAR_METADATA.colorVars.has(cssVar) && isValidColor(val)
-        ? formatColor(val)
-        : val
+    const otherVal = otherDerived.properties[cssVar]
+    if (val !== undefined) {
+      if (mode === "dark" && otherVal === val) continue
+      out[cssVar] =
+        FAMILY_VAR_METADATA.colorVars.has(cssVar) && isValidColor(val)
+          ? formatColor(val)
+          : val
+    } else if (otherVal !== undefined) {
+      out[cssVar] = "initial"
+    }
   }
 
   return out
@@ -473,7 +420,7 @@ export function generateRegistryItem(
     themeVars[`radius-${token}`] = `var(--radius-${token})`
   }
   for (const key of [
-    ...SHADOW_SCALE_KEYS,
+    ...(themeState.finish.shadows !== undefined ? SHADOW_SCALE_KEYS : []),
     ...EXTENDED_SHADOW_KEYS,
     ...INSET_SHADOW_KEYS,
   ]) {
@@ -487,7 +434,8 @@ export function generateRegistryItem(
     }
   }
 
-  // 3. css: companion `@import`, `:root`/`.dark` non-color/derived/family vars,
+  // 3. css: companion `@import`, `[data-ui-mode]`-aware dark variant, `:root`/`.dark`
+  //    non-color/derived/family vars, localized `[data-ui-mode]` islands,
   //    normalized `BRIDGE_REGISTRY_CSS`, and top-level A11y `@media` blocks.
   const rootCss = {
     "--themer-tier-a-radii": "1",
@@ -495,15 +443,37 @@ export function generateRegistryItem(
   }
   const darkCss = buildCssModeDeclarations(themeState, "dark", formatColor)
 
+  const lightIslandCss: Record<string, string> = { "color-scheme": "light" }
+  for (const [key, val] of Object.entries(lightVars)) {
+    lightIslandCss[`--${key}`] = val
+  }
+  for (const [prop, val] of Object.entries(rootCss)) {
+    if (prop !== "--themer-tier-a-radii") {
+      lightIslandCss[prop] = val
+    }
+  }
+
+  const darkIslandCss: Record<string, string> = { "color-scheme": "dark" }
+  for (const [key, val] of Object.entries(darkVars)) {
+    darkIslandCss[`--${key}`] = val
+  }
+  for (const [prop, val] of Object.entries(darkCss)) {
+    darkIslandCss[prop] = val
+  }
+
   const css: Record<string, string | BridgeRegistryCssTree> = {
     '@import "./themer-properties.css"': {},
+    '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"], [data-ui-mode="dark"] *):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)))':
+      {},
     ":root": rootCss,
     ".dark": darkCss,
+    '[data-ui-mode="light"]': lightIslandCss,
+    '[data-ui-mode="dark"]': darkIslandCss,
     ...BRIDGE_REGISTRY_CSS,
     ...buildA11yRegistryCss(),
   }
 
-  // 4. files: companion `themer-properties.css` + optional Local Primitive TSX components
+  // 4. files: companion `themer-properties.css` + optional 7 Local Primitives
   const propertiesTarget = cssTargetDir
     ? `${cssTargetDir}/themer-properties.css`
     : "themer-properties.css"
@@ -526,6 +496,8 @@ export function generateRegistryItem(
     meta: {
       shareCode: shareCode.full ?? shareCode.compact,
       shareCodeCompact: shareCode.compact,
+      shareCodeFidelity: shareCode.fidelity,
+      htmlAttributes: buildCanonicalV2HtmlAttributes(themeState),
     },
     cssVars: {
       theme: themeVars,

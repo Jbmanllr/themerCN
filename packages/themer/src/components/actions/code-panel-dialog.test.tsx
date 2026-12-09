@@ -19,7 +19,9 @@ import { defaultThemeState } from "../../config/defaults"
 import { configurePresets } from "../../config/presets"
 import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
+import { useThemerUIStore } from "../../stores/themer-ui-store"
 import { CodePanelDialog } from "./code-panel-dialog"
+import { ThemerDialogs } from "./themer-dialogs"
 
 ;(
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -241,5 +243,33 @@ describe("CodePanelDialog", () => {
     await act(async () => resolverBtn.click())
     expect(dtcgPanel?.textContent).toContain('"version": "2025.10"')
     expect(dtcgPanel?.textContent).toContain('"#/modifiers/contrast"')
+  })
+
+  it("mounts CodePanelDialog lazily through ThemerDialogs Suspense seam only when dialog === 'code'", async () => {
+    useThemerUIStore.setState({
+      ...useThemerUIStore.getInitialState(),
+      dialog: null,
+    })
+    container = document.createElement("div")
+    document.body.append(container)
+    root = createRoot(container)
+    await act(async () => root?.render(<ThemerDialogs />))
+
+    expect(
+      document.querySelector('[data-testid="themer-theme-code-dialog"]')
+    ).toBeNull()
+
+    await act(async () => {
+      useThemerUIStore.getState().openDialog("code")
+    })
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="themer-theme-code-dialog"]')
+      ).not.toBeNull()
+    })
+    expect(
+      document.querySelector('[data-testid="themer-code-share-bar"]')
+        ?.textContent
+    ).toContain("b0")
   })
 })

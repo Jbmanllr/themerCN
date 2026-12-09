@@ -999,7 +999,8 @@ function recordFamilyOverrideValue(
   familyOverrides: ThemeFamilyOverrides,
   target: FamilyVarTarget,
   mode: Mode,
-  value: string
+  value: string,
+  opposingInitial = false
 ): void {
   const existingFamily = (familyOverrides[target.family] ?? {}) as Record<
     string,
@@ -1016,6 +1017,8 @@ function recordFamilyOverrideValue(
           prev.dark === normalized
             ? normalized
             : { light: normalized, dark: prev.dark }
+      } else if (opposingInitial) {
+        nextValue = { light: normalized }
       } else {
         nextValue = normalized
       }
@@ -1047,7 +1050,8 @@ function recordComponentOverrideValue(
   componentOverrides: ThemeComponentOverrides,
   target: ComponentVarTarget,
   mode: Mode,
-  value: string
+  value: string,
+  opposingInitial = false
 ): void {
   const existing = (componentOverrides[target.component] ?? {}) as Record<
     string,
@@ -1064,6 +1068,8 @@ function recordComponentOverrideValue(
           prev.dark === normalized
             ? normalized
             : { light: normalized, dark: prev.dark }
+      } else if (opposingInitial) {
+        nextValue = { light: normalized }
       } else {
         nextValue = normalized
       }
@@ -1485,11 +1491,16 @@ export function parseThemeCss(
             delete existingFam[familyTarget.prop]
           }
         }
+        const opposingInitial =
+          (d.mode === "light" ? maps.dark.get(d.name) : maps.light.get(d.name))
+            ?.trim()
+            .toLowerCase() === "initial"
         recordFamilyOverrideValue(
           domains.familyOverrides,
           familyTarget,
           d.mode,
-          d.value
+          d.value,
+          opposingInitial
         )
       }
       continue
@@ -1507,11 +1518,16 @@ export function parseThemeCss(
             delete existingComp[componentTarget.prop]
           }
         }
+        const opposingInitial =
+          (d.mode === "light" ? maps.dark.get(d.name) : maps.light.get(d.name))
+            ?.trim()
+            .toLowerCase() === "initial"
         recordComponentOverrideValue(
           componentOverrides,
           componentTarget,
           d.mode,
-          d.value
+          d.value,
+          opposingInitial
         )
       }
       continue

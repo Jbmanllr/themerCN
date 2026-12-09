@@ -29,6 +29,7 @@ import type {
   ThemeTypographyDomain,
 } from "../types"
 import { FRAMING_RECIPES } from "../types/design-axes"
+import { parseImportInput } from "./parse-css"
 import {
   generateRegistryItem,
   getRegistryInstallCommand,
@@ -93,6 +94,7 @@ function withState(patch: {
   finish?: Partial<ThemeFinishDomain>
   interaction?: Partial<ThemeInteractionDomain>
   familyOverrides?: ThemeState["familyOverrides"]
+  componentOverrides?: ThemeState["componentOverrides"]
   light?: Partial<ThemeState["color"]["light"]>
   dark?: Partial<ThemeState["color"]["dark"]>
 }): ThemeState {
@@ -124,6 +126,8 @@ function withState(patch: {
       ...patch.interaction,
     },
     familyOverrides: patch.familyOverrides ?? defaultThemeState.familyOverrides,
+    componentOverrides:
+      patch.componentOverrides ?? defaultThemeState.componentOverrides,
   }
 }
 
@@ -248,6 +252,29 @@ describe("generateRegistryItem schema and contract invariants", () => {
     expect(result.item.css['@import "./themer-properties.css"']).toEqual({})
     expect(result.needsPropertiesFile).toBe(true)
 
+    // meta carries Share Code v"b", fidelity, and canonical v2 htmlAttributes.
+    expect(result.item.meta.shareCode.startsWith("b")).toBe(true)
+    expect(result.item.meta.shareCodeCompact.startsWith("b")).toBe(true)
+    expect(result.item.meta.shareCodeFidelity).toBe("extended")
+    expect(result.item.meta.htmlAttributes["data-ui-framing"]).toBe(
+      "e-nested h-nested f-nested"
+    )
+    expect(result.item.meta.htmlAttributes).not.toHaveProperty("data-ui-mode")
+
+    // Localized [data-ui-mode] island blocks live in css alongside :root / .dark.
+    const lightIsland = result.item.css['[data-ui-mode="light"]'] as Record<
+      string,
+      string
+    >
+    const darkIsland = result.item.css['[data-ui-mode="dark"]'] as Record<
+      string,
+      string
+    >
+    expect(lightIsland["color-scheme"]).toBe("light")
+    expect(darkIsland["color-scheme"]).toBe("dark")
+    expect(lightIsland["--primary"]).toBeDefined()
+    expect(darkIsland["--primary"]).toBeDefined()
+
     // Companion file defaults to app/themer-properties.css
     const propFile = result.item.files?.find(
       (f) => f.path === "themer-properties.css"
@@ -257,8 +284,16 @@ describe("generateRegistryItem schema and contract invariants", () => {
     expect(propFile?.content).toContain("@property --_ui-bg")
   })
 
-  it("supports cssTargetDir options ('app', '', 'styles') and auto-enables Local Primitives for detached/sleeve framings", () => {
+  it("supports cssTargetDir options ('app', '', 'styles') and auto-enables all 7 Local Primitives for asymmetric framing, non-auto App Shell, or section overrides (while staying false on symmetric Classic)", () => {
     expect(shouldDefaultIncludePrimitives(defaultThemeState)).toBe(false)
+    // Classic symmetric nested + shell: auto -> false!
+    expect(
+      shouldDefaultIncludePrimitives({
+        currentMode: "light",
+        presetId: "classic",
+        ...resolvePreset("classic"),
+      })
+    ).toBe(false)
     expect(
       shouldDefaultIncludePrimitives(
         withState({ framing: { recipe: "detached" } })
@@ -269,12 +304,52 @@ describe("generateRegistryItem schema and contract invariants", () => {
         withState({ familyOverrides: { cards: { framing: "sleeve" } } })
       )
     ).toBe(true)
+    // Asymmetric split / asymmetric nested -> true
+    expect(
+      shouldDefaultIncludePrimitives(
+        withState({
+          framing: {
+            envelope: "split",
+            header: "segmented",
+            footer: "integrated",
+          },
+        })
+      )
+    ).toBe(true)
+    expect(
+      shouldDefaultIncludePrimitives(
+        withState({
+          framing: {
+            envelope: "nested",
+            header: "integrated",
+            footer: "nested",
+          },
+        })
+      )
+    ).toBe(true)
+    // Non-auto App Shell -> true
+    expect(
+      shouldDefaultIncludePrimitives(
+        withState({ framing: { shell: "floating" } })
+      )
+    ).toBe(true)
+    // Active Tier 3 section overrides -> true
+    expect(
+      shouldDefaultIncludePrimitives(
+        withState({ componentOverrides: { section: { pad: "16px" } } })
+      )
+    ).toBe(true)
 
     const viteItem = generateRegistryItem(defaultThemeState, {
       cssTargetDir: "",
     })
     expect(viteItem.item.files?.[0]?.target).toBe("themer-properties.css")
     expect(viteItem.item.files).toHaveLength(1)
+    // Default theme without custom shadows omits raw --shadow-opacity / --shadow-md.
+    expect(
+      (viteItem.item.css[":root"] as Record<string, string>)["--shadow-opacity"]
+    ).toBeUndefined()
+    expect(viteItem.item.cssVars.theme).not.toHaveProperty("shadow-md")
 
     const stylesItem = generateRegistryItem(defaultThemeState, {
       cssTargetDir: "styles",
@@ -287,18 +362,86 @@ describe("generateRegistryItem schema and contract invariants", () => {
       withState({ framing: { recipe: "detached" } })
     )
     expect(registryItemSchema.safeParse(detachedItem.item).success).toBe(true)
-    const componentFiles = (detachedItem.item.files ?? []).filter(
-      (f) => f.type === "registry:component"
+    const primitiveFiles = (detachedItem.item.files ?? []).filter(
+      (f) => f.type === "registry:lib" || f.type === "registry:component"
     )
-    expect(componentFiles.map((f) => f.target)).toEqual([
-      "@components/themer/card-surface.tsx",
-      "@components/themer/bento-grid.tsx",
-      "@components/themer/well.tsx",
+    expect(
+      primitiveFiles.map((f) => ({ type: f.type, target: f.target }))
+    ).toEqual([
+      { type: "registry:lib", target: "@lib/frame-props.ts" },
+      { type: "registry:component", target: "@components/themer/section.tsx" },
+      {
+        type: "registry:component",
+        target: "@components/themer/card-surface.tsx",
+      },
+      {
+        type: "registry:component",
+        target: "@components/themer/app-sidebar.tsx",
+      },
+      {
+        type: "registry:component",
+        target: "@components/themer/item-body.tsx",
+      },
+      {
+        type: "registry:component",
+        target: "@components/themer/bento-grid.tsx",
+      },
+      { type: "registry:component", target: "@components/themer/well.tsx" },
     ])
-    for (const file of componentFiles) {
-      expect(file.content).toContain('import { cn } from "@/lib/utils"')
+    for (const file of primitiveFiles) {
       expect(file.content).not.toContain("data-themer")
+      expect(file.content).not.toContain("!important")
+      expect(file.content).not.toContain("@workspace/ui")
     }
+    const sectionFile = primitiveFiles.find((f) =>
+      f.path.endsWith("section.tsx")
+    )
+    expect(sectionFile?.content).toContain('from "@/lib/frame-props"')
+    expect(sectionFile?.content).toContain('from "@/lib/utils"')
+    const sidebarFile = primitiveFiles.find((f) =>
+      f.path.endsWith("app-sidebar.tsx")
+    )
+    expect(sidebarFile?.content).toContain('from "@/components/ui/sidebar"')
+  })
+
+  it("round-trips losslessly through parseImportInput with zero warnings and zero ignored tokens", () => {
+    const complexState = withState({
+      presetId: "luminous",
+      framing: {
+        envelope: "split",
+        header: "outboard",
+        footer: "detached",
+        shell: "inset",
+      },
+      finish: { profile: "glazed" },
+      typography: { darkFonts: { mono: '"Fira Code", monospace' } },
+      familyOverrides: {
+        cards: { bg: { light: "#fafafa" }, framing: "sleeve" },
+        buttons: { bevel: "machined" },
+      },
+      componentOverrides: {
+        section: { pad: "20px" },
+        card: { bg: { dark: "#111116" } },
+      },
+    })
+    const generated = generateRegistryItem(complexState, {
+      colorFormat: "hex",
+      isCustomized: true,
+    })
+    const parsed = parseImportInput(generated.json)
+    expect(parsed.source).toBe("registry-json")
+    expect(parsed.warnings).toEqual([])
+    expect(parsed.ignored).toEqual([])
+    expect(parsed.framing.shell).toBe("inset")
+    expect(parsed.framing.envelope).toBe("split")
+    expect(parsed.framing.header).toBe("outboard")
+    expect(parsed.framing.footer).toBe("detached")
+    expect(parsed.typography.darkFonts?.mono).toBe('"Fira Code", monospace')
+    expect(parsed.familyOverrides.cards?.framing).toBe("sleeve")
+    expect(parsed.familyOverrides.cards?.bg).toEqual({ light: "#fafafa" })
+    expect(parsed.familyOverrides.buttons?.bevel).toBe("machined")
+    expect(parsed.componentOverrides.section?.pad).toBe("20px")
+    expect(parsed.componentOverrides.card?.bg).toEqual({ dark: "#111116" })
   })
 })
 

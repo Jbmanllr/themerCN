@@ -621,8 +621,8 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     expect(parsed.color.dark?.primary).toBe("#eeeeee")
     expect(parsed.framing.radiusInnerPx).toBe(6)
     expect(parsed.framing.segmentedGapPx).toBe(5)
-    // Light-only cards.bg must NOT have dark: "initial"; dark-only card.bg must NOT have light: "initial"
-    expect(parsed.familyOverrides.cards?.bg).toBe("#fafafa")
+    // Light-only cards.bg preserves { light } (never dark: "initial"); dark-only card.bg preserves { dark }
+    expect(parsed.familyOverrides.cards?.bg).toEqual({ light: "#fafafa" })
     expect(parsed.componentOverrides.card?.bg).toEqual({ dark: "#141418" })
   })
 

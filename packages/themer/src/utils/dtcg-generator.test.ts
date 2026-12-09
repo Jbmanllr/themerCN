@@ -24,21 +24,25 @@ import type {
   ThemeTypographyDomain,
 } from "../types"
 import { generateDtcgExport } from "./dtcg-generator"
+import { parseImportInput } from "./parse-css"
 
 function withState(patch: {
   presetId?: string | null
+  appliedMix?: ThemeState["appliedMix"]
   color?: Partial<ThemeColorDomain>
   typography?: Partial<ThemeTypographyDomain>
   framing?: Partial<ThemeFramingDomain>
   finish?: Partial<ThemeFinishDomain>
   interaction?: Partial<ThemeInteractionDomain>
   familyOverrides?: ThemeState["familyOverrides"]
+  componentOverrides?: ThemeState["componentOverrides"]
   light?: Partial<ThemeState["color"]["light"]>
   dark?: Partial<ThemeState["color"]["dark"]>
 }): ThemeState {
   return {
     ...defaultThemeState,
     ...(patch.presetId !== undefined ? { presetId: patch.presetId } : {}),
+    ...(patch.appliedMix !== undefined ? { appliedMix: patch.appliedMix } : {}),
     color: {
       ...defaultThemeState.color,
       ...patch.color,
@@ -62,6 +66,8 @@ function withState(patch: {
       ...patch.interaction,
     },
     familyOverrides: patch.familyOverrides ?? defaultThemeState.familyOverrides,
+    componentOverrides:
+      patch.componentOverrides ?? defaultThemeState.componentOverrides,
   }
 }
 
@@ -303,13 +309,17 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
     )
     expect(resolver.version).toBe("2025.10")
 
-    // Orthogonal modifiers: >= 2 contexts each, valid default in contexts, ZERO cross-modifier $refs
+    // Orthogonal modifiers: 9 strictly single-axis modifiers, >= 2 contexts each, valid default, ZERO cross-modifier $refs
     const modifierNames = Object.keys(resolver.modifiers)
     expect(modifierNames).toEqual([
       "colorMode",
       "neutralTint",
+      "typographyPairing",
+      "typeScale",
+      "controlShape",
       "finish",
       "density",
+      "motion",
       "contrast",
     ])
     for (const [modName, mod] of Object.entries(resolver.modifiers)) {
@@ -336,23 +346,43 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
       []
     )
 
-    // contrast MUST be strictly last in resolutionOrder; sets.components omitted when familyOverrides is empty
+    // contrast MUST be strictly last in resolutionOrder; sets.families & sets.components omitted when untouched
+    expect(resolver.sets.families).toBeUndefined()
     expect(resolver.sets.components).toBeUndefined()
     const orderRefs = resolver.resolutionOrder.map((entry) => entry.$ref)
     expect(orderRefs[orderRefs.length - 1]).toBe("#/modifiers/contrast")
+    expect(orderRefs).not.toContain("#/sets/families")
     expect(orderRefs).not.toContain("#/sets/components")
 
-    // Figma Variables metadata on both tokens & resolver: EVERY collection <= 4 modes
+    // Honest Contract A $description disclosures & zero WCAG 3 claims (ADR 0005)
+    expect(resolverJson).not.toMatch(/WCAG\s*3/i)
+    expect(resolver.modifiers.neutralTint.description).toMatch(/border/i)
+    expect(resolver.modifiers.contrast.description).toMatch(/WCAG 2\.2/i)
+    expect(resolver.modifiers.contrast.description).toMatch(/advisory/i)
+    const innerRadiusNode = (
+      tokens.radius as Record<string, Record<string, unknown>>
+    ).inner
+    expect(String(innerRadiusNode?.$description ?? "")).toMatch(/static/i)
+
+    // Figma Variables metadata + Contract B schemaVersion: 2 on both tokens & resolver: EVERY collection <= 4 modes
     for (const doc of [tokens, resolver]) {
-      const figma = (
+      const ext = (
         doc.$extensions as {
           "dev.themercn": {
+            schemaVersion: number
+            shareCode: string
+            shareCodeCompact: string
+            shareCodeFidelity: string
             figma: { collections: { name: string; modes: string[] }[] }
           }
         }
-      )["dev.themercn"].figma
-      expect(figma.collections.length).toBeGreaterThanOrEqual(4)
-      for (const col of figma.collections) {
+      )["dev.themercn"]
+      expect(ext.schemaVersion).toBe(2)
+      expect(ext.shareCode.startsWith("b")).toBe(true)
+      expect(ext.shareCodeCompact.startsWith("b")).toBe(true)
+      expect(ext.shareCodeFidelity).toBe("exact")
+      expect(ext.figma.collections.length).toBeGreaterThanOrEqual(4)
+      for (const col of ext.figma.collections) {
         expect(
           col.modes.length,
           `Figma collection ${col.name} exceeds 4-mode cap`
@@ -362,23 +392,158 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
     }
   })
 
-  it("includes sets.components BEFORE #/modifiers/contrast when Component Family overrides are active", () => {
+  it("orders sets.families and sets.components strictly BEFORE #/modifiers/colorMode, preserves dark-only overrides, guards $extends in resolver, and pre-flattens tokens.json with zero $extends", () => {
     const state = withState({
       familyOverrides: {
-        cards: { radius: "18px", bg: { light: "#fafafa", dark: "#17171a" } },
+        cards: { radius: "18px", bg: { dark: "#17171a" } },
         buttons: { fontWeight: "700" },
       },
+      componentOverrides: {
+        card: { bg: { dark: "#121216" } },
+        input: { radius: "6px" },
+      },
     })
-    const { tokens, resolver } = generateDtcgExport(state)
+    const { tokens, tokensJson, resolver } = generateDtcgExport(state)
 
+    // Pre-flattened tokens.json MUST have zero $extends keys (Style Dictionary v4 compatibility)
+    expect(tokensJson).not.toContain('"$extends"')
+    expect(tokens.family).toBeDefined()
     expect(tokens.component).toBeDefined()
+    // Pre-flattened component.card inherits cards.radius from family.cards!
+    const tokenComponents = tokens.component as Record<
+      string,
+      Record<string, unknown>
+    >
+    expect(tokenComponents.card?.radius).toEqual({
+      $type: "dimension",
+      $value: { value: 18, unit: "px" },
+    })
+
+    // Resolver orders sets.families -> sets.components STRICTLY BEFORE modifiers.colorMode, and contrast LAST
+    expect(resolver.sets.families).toBeDefined()
     expect(resolver.sets.components).toBeDefined()
     const orderRefs = resolver.resolutionOrder.map((entry) => entry.$ref)
+    const familiesIdx = orderRefs.indexOf("#/sets/families")
     const componentsIdx = orderRefs.indexOf("#/sets/components")
+    const colorModeIdx = orderRefs.indexOf("#/modifiers/colorMode")
     const contrastIdx = orderRefs.indexOf("#/modifiers/contrast")
-    expect(componentsIdx).toBeGreaterThan(-1)
+    expect(familiesIdx).toBeGreaterThan(-1)
+    expect(componentsIdx).toBeGreaterThan(familiesIdx)
+    expect(componentsIdx).toBeLessThan(colorModeIdx)
     expect(contrastIdx).toBe(orderRefs.length - 1)
-    expect(componentsIdx).toBeLessThan(contrastIdx)
+
+    // Safe $extends in resolver sets.components ONLY when parent family exists in sets.families:
+    // card -> parent `cards` exists in sets.families -> has $extends: "{family.cards}"
+    // input -> parent `fields` does NOT exist in sets.families -> MUST NOT have $extends!
+    const resolverCompSource = resolver.sets.components?.sources[0] as {
+      component: Record<string, Record<string, unknown>>
+    }
+    expect(resolverCompSource.component.card?.$extends).toBe("{family.cards}")
+    expect(resolverCompSource.component.input?.$extends).toBeUndefined()
+
+    // Dark-only overrides survive in modifiers.colorMode.contexts.dark (never dropped!)
+    const darkDelta = resolver.modifiers.colorMode.contexts.dark?.[0] as {
+      family?: Record<string, Record<string, { $value: { hex: string } }>>
+      component?: Record<string, Record<string, { $value: { hex: string } }>>
+    }
+    expect(darkDelta.family?.cards?.bg?.$value.hex).toBe("#17171a")
+    expect(darkDelta.component?.card?.bg?.$value.hex).toBe("#121216")
+  })
+
+  it("preserves sparse darkFonts and doom-64 mode-aware shadow blur in dark colorMode context", () => {
+    const doomState: ThemeState = {
+      currentMode: "light",
+      presetId: "doom-64",
+      ...resolvePreset("doom-64"),
+      typography: {
+        ...resolvePreset("doom-64").typography,
+        darkFonts: { mono: '"Fira Code", monospace' },
+      },
+    }
+    const { resolver } = generateDtcgExport(doomState)
+    const darkDelta = resolver.modifiers.colorMode.contexts.dark?.[0] as {
+      font?: Record<string, { $type: string; $value: string[] }>
+      shadow?: Record<
+        string,
+        {
+          $value: { blur: { value: number } } | { blur: { value: number } }[]
+        }
+      >
+    }
+    expect(darkDelta.font?.mono?.$value[0]).toBe("Fira Code")
+    expect(darkDelta.font?.sans).toBeUndefined()
+    // doom-64 has 4px light blur vs 5px dark blur
+    const lightSemantic = resolver.sets.semantic.sources[0] as {
+      shadow: Record<
+        string,
+        {
+          $value: { blur: { value: number } } | { blur: { value: number } }[]
+        }
+      >
+    }
+    const firstLayer = (
+      v: { blur: { value: number } } | { blur: { value: number } }[] | undefined
+    ) => (Array.isArray(v) ? v[0] : v)
+    expect(firstLayer(lightSemantic.shadow.base?.$value)?.blur.value).toBe(4)
+    expect(firstLayer(darkDelta.shadow?.base?.$value)?.blur.value).toBe(5)
+  })
+
+  it("round-trips Contract B metadata (appliedMix, discreteOverrides, darkFonts, mode-aware shadows, opposing-mode overrides, and axes-only overflow) losslessly through parseImportInput", () => {
+    const richState = withState({
+      presetId: "luminous",
+      appliedMix: { color: "amethyst-haze", framing: "luminous" },
+      framing: {
+        envelope: "split",
+        header: "outboard",
+        footer: "detached",
+        shell: "floating",
+      },
+      typography: {
+        darkFonts: { sans: '"Space Grotesk", sans-serif' },
+      },
+      finish: {
+        profile: "glazed",
+        shadows: resolvePreset("doom-64").finish.shadows,
+      },
+      familyOverrides: {
+        cards: { framing: "sleeve", bg: { dark: "#17171a" } },
+        buttons: { bevel: "machined" },
+        overlays: { material: "liquid-glass" },
+      },
+      componentOverrides: {
+        section: { pad: "24px" },
+        card: { bg: { dark: "#121216" } },
+      },
+    })
+
+    const { tokensJson, resolverJson } = generateDtcgExport(richState, {
+      isCustomized: true,
+    })
+
+    for (const json of [tokensJson, resolverJson]) {
+      const imported = parseImportInput(json)
+      expect(imported.source).toBe("dtcg-json")
+      expect(imported.warnings).toEqual([])
+      expect(imported.presetId).toBe("luminous")
+      expect(imported.appliedMix).toEqual({
+        color: "amethyst-haze",
+        framing: "luminous",
+      })
+      expect(imported.framing.shell).toBe("floating")
+      expect(imported.framing.envelope).toBe("split")
+      expect(imported.framing.header).toBe("outboard")
+      expect(imported.framing.footer).toBe("detached")
+      expect(imported.typography.darkFonts?.sans).toBe(
+        '"Space Grotesk", sans-serif'
+      )
+      expect(imported.finish.shadows?.dark?.blur).toBe("5px")
+      expect(imported.familyOverrides.cards?.framing).toBe("sleeve")
+      expect(imported.familyOverrides.cards?.bg).toEqual({ dark: "#17171a" })
+      expect(imported.familyOverrides.buttons?.bevel).toBe("machined")
+      expect(imported.familyOverrides.overlays?.material).toBe("liquid-glass")
+      expect(imported.componentOverrides.section?.pad).toBe("24px")
+      expect(imported.componentOverrides.card?.bg).toEqual({ dark: "#121216" })
+    }
   })
 
   it("classifies overlays.blur, buttons.padX, and data.cellPadY as dimension tokens in tokens.json", () => {
@@ -390,19 +555,19 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
       },
     })
     const { tokens } = generateDtcgExport(state)
-    const comp = tokens.component as Record<
+    const fam = tokens.family as Record<
       string,
       Record<string, { $type: string; $value: unknown }>
     >
-    expect(comp.overlays?.blur).toEqual({
+    expect(fam.overlays?.blur).toEqual({
       $type: "dimension",
       $value: { value: 16, unit: "px" },
     })
-    expect(comp.buttons?.padX).toEqual({
+    expect(fam.buttons?.padX).toEqual({
       $type: "dimension",
       $value: { value: 12, unit: "px" },
     })
-    expect(comp.data?.cellPadY).toEqual({
+    expect(fam.data?.cellPadY).toEqual({
       $type: "dimension",
       $value: { value: 6, unit: "px" },
     })

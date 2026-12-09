@@ -752,8 +752,82 @@ describe("generateLayoutCode", () => {
     // S2-F21: Direct `*, *::before, *::after` (not invalid `:where(*, *::before, *::after)`)
     expect(css).not.toContain(":where(*, *::before, *::after)")
     expect(css).toContain("*, *::before, *::after {")
-    // S2-P1#2: No cyclic `--border-width: max(1.5px, var(--border-width, 1px))`
+    // S2-P1#2 + P3: Non-cyclic `--border-width` reads `--ui-border-width-base` so all 45+ bridge consumers & concentric radii stay synced
     expect(css).not.toContain("--border-width: max(1.5px, var(--border-width")
-    expect(css).toContain("border-width: max(1.5px, var(--border-width, 1px));")
+    expect(css).toContain(
+      "--border-width: max(1.5px, var(--ui-border-width-base, 1px));"
+    )
+    expect(css).toContain("border-width: var(--border-width);")
+  })
+
+  it("re-emits mode-bound derived and var()-bearing family tokens in dark blocks for dark Theme Islands (P4)", () => {
+    const theme: ThemeState = {
+      ...defaultThemeState,
+      finish: { ...defaultThemeState.finish, profile: "soft" },
+      familyOverrides: {
+        cards: { bg: "color-mix(in oklab, var(--card) 92%, var(--primary))" },
+      },
+    }
+    for (const mode of ["full", "minimal"] as const) {
+      const css = generateThemeCss(theme, { mode })
+      const darkBlock = block(css, ".dark")
+      expect(darkBlock, `${mode}: --surface-floating`).toContain(
+        "--surface-floating: var(--popover);"
+      )
+      expect(darkBlock, `${mode}: --surface-hairline`).toContain(
+        "--surface-hairline:"
+      )
+      expect(darkBlock, `${mode}: --ui-surface-current`).toContain(
+        "--ui-surface-current: var(--background);"
+      )
+      expect(darkBlock, `${mode}: --ui-state-hover`).toContain(
+        "--ui-state-hover:"
+      )
+      expect(darkBlock, `${mode}: --ui-state-active`).toContain(
+        "--ui-state-active:"
+      )
+      expect(darkBlock, `${mode}: --cards-bg`).toContain(
+        "--cards-bg: color-mix(in oklab, var(--card) 92%, var(--primary));"
+      )
+    }
+  })
+
+  it("uses options.fontCatalog in generateLayoutCode so non-bundled variable fonts omit weight and Buda emits weight '300' (S8, P7)", () => {
+    const theme: ThemeState = {
+      ...defaultThemeState,
+      typography: {
+        ...defaultThemeState.typography,
+        fonts: {
+          ...defaultThemeState.typography.fonts,
+          sans: '"Schibsted Grotesk", sans-serif',
+          serif: '"Buda", serif',
+        },
+      },
+    }
+    const code = generateLayoutCode(theme, {
+      fontCatalog: [
+        {
+          family: "Schibsted Grotesk",
+          category: "sans-serif",
+          variants: ["400", "500", "600", "700"],
+          variable: true,
+        },
+        {
+          family: "Buda",
+          category: "display",
+          variants: ["300"],
+          variable: false,
+        },
+      ],
+    })
+    expect(code).toContain("Schibsted_Grotesk")
+    const schibstedCall =
+      code.match(/const fontSans = Schibsted_Grotesk\(\{[\s\S]*?\}\)/)?.[0] ??
+      ""
+    expect(schibstedCall).not.toContain("weight:")
+
+    const budaCall =
+      code.match(/const fontSerif = Buda\(\{[\s\S]*?\}\)/)?.[0] ?? ""
+    expect(budaCall).toContain('weight: "300"')
   })
 })

@@ -4,6 +4,7 @@
 
 import { THEMER_PREVIEW_BRIDGE_ATTRIBUTE } from "../config/constants"
 import { WORKSPACE_PREVIEW_BRIDGE_CSS } from "../generated/bridge-preview-css"
+import { findHeadStyle } from "./apply-theme"
 
 export { WORKSPACE_PREVIEW_BRIDGE_CSS }
 
@@ -14,23 +15,6 @@ interface PreviewBridgeEntry {
 
 const mountedPreviewBridges = new WeakMap<Document, PreviewBridgeEntry>()
 
-function findPreviewBridgeStyle(doc: Document): HTMLStyleElement | undefined {
-  const children = doc.head?.children
-  if (!children) return undefined
-  for (let i = 0; i < children.length; i += 1) {
-    const child = children[i]
-    if (
-      child &&
-      "hasAttribute" in child &&
-      typeof child.hasAttribute === "function" &&
-      child.hasAttribute(THEMER_PREVIEW_BRIDGE_ATTRIBUTE)
-    ) {
-      return child as HTMLStyleElement
-    }
-  }
-  return undefined
-}
-
 /**
  * Mounts `<style data-themer-preview-bridge>` into `doc.head` with reference
  * counting and returns an idempotent cleanup function that unmounts it once
@@ -39,7 +23,7 @@ function findPreviewBridgeStyle(doc: Document): HTMLStyleElement | undefined {
 export function mountWorkspacePreviewBridge(doc: Document): () => void {
   let entry = mountedPreviewBridges.get(doc)
   if (!entry || !entry.style.isConnected) {
-    const existing = findPreviewBridgeStyle(doc)
+    const existing = findHeadStyle(doc, THEMER_PREVIEW_BRIDGE_ATTRIBUTE)
     const style = existing ?? doc.createElement("style")
     if (!existing) {
       style.setAttribute(THEMER_PREVIEW_BRIDGE_ATTRIBUTE, "")

@@ -31,7 +31,7 @@ import type {
   WCAGLevel,
 } from "../types"
 import { classifyApcaBand, computeApcaLc, formatApcaLc } from "./apca"
-import { shouldInvertPrimaryInk } from "./color-transforms"
+import { isYellowInkOklch } from "./derive-surface"
 import { isProduction } from "./is-production"
 
 export type { WCAGLevel, ContrastResult }
@@ -262,7 +262,7 @@ export function isYellowInkBand(lch: {
   readonly c: number
   readonly h: number
 }): boolean {
-  return shouldInvertPrimaryInk(lch)
+  return isYellowInkOklch(lch.l, lch.c, lch.h)
 }
 
 /** A ratio as shown in the Guardrails UI: two decimals, e.g. `4.50:1`. */

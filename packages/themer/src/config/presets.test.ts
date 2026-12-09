@@ -28,7 +28,7 @@ import {
 } from "./presets"
 import { FLAGSHIP_PRESET_IDS } from "./flagship-presets"
 import { tweakcnThemePresets } from "./tweakcn-presets"
-import { resolveDisplayedColor } from "../utils/derive-surface"
+import { resolveEffectiveColor } from "../utils/effective-color"
 
 afterEach(() => {
   configurePresets({})
@@ -420,13 +420,17 @@ describe("resolvePreset (5-domain resolution)", () => {
     expect(resolved.color.light.sidebar).toBe("#000000")
     expect(resolved.color.dark.sidebar).toBe("#ffffff")
     // ...while deriving displayed sidebar tokens read-only from base tokens.
-    expect(resolveDisplayedColor(resolved, "light", "sidebar")).toBe("#fafaf9")
-    expect(resolveDisplayedColor(resolved, "light", "sidebar-primary")).toBe(
-      "#222222"
+    expect(resolveEffectiveColor(resolved, "light", "sidebar").value).toBe(
+      "#fafaf9"
     )
-    expect(resolveDisplayedColor(resolved, "dark", "sidebar")).toBe("#111111")
-    expect(resolveDisplayedColor(resolved, "dark", "sidebar-primary")).toBe(
-      "#eeeeee"
+    expect(
+      resolveEffectiveColor(resolved, "light", "sidebar-primary").value
+    ).toBe("#222222")
+    expect(resolveEffectiveColor(resolved, "dark", "sidebar").value).toBe(
+      "#111111"
     )
+    expect(
+      resolveEffectiveColor(resolved, "dark", "sidebar-primary").value
+    ).toBe("#eeeeee")
   })
 })

@@ -30,6 +30,7 @@ import {
   computeInnerRadiusPx,
   computeThemeAttributes,
   deriveSurfaceProperties,
+  isYellowInkOklch,
   isYellowInkPrimary,
   resolveEffectivePhysics,
   resolveFinishDefaults,
@@ -498,6 +499,25 @@ describe("deriveSurfaceProperties formulas", () => {
     ]) {
       expect(isYellowInkPrimary(nonYellow), nonYellow).toBe(false)
     }
+
+    // Boundary parity with color-transforms/contrast-checker: c = 0.055 is excluded, c = 0.06 is included.
+    expect(isYellowInkOklch(0.8, 0.055, 95)).toBe(false)
+    expect(isYellowInkPrimary("oklch(0.8 0.055 95)")).toBe(false)
+    expect(
+      deriveSurfaceProperties(
+        makeTheme({ light: { primary: "oklch(0.8 0.055 95)" } }),
+        "light"
+      ).properties["--ui-link-color"]
+    ).toBeUndefined()
+
+    expect(isYellowInkOklch(0.8, 0.06, 95)).toBe(true)
+    expect(isYellowInkPrimary("oklch(0.8 0.06 95)")).toBe(true)
+    expect(
+      deriveSurfaceProperties(
+        makeTheme({ light: { primary: "oklch(0.8 0.06 95)" } }),
+        "light"
+      ).properties["--ui-link-color"]
+    ).toBe("var(--foreground)")
   })
 
   it("preserves exact shadow alpha without 2a-a^2 inflation on dark surface-tinted and primary-tinted shadows (Neon P2#8)", () => {
@@ -795,5 +815,23 @@ describe("buildResolvedRestore", () => {
         },
       })
     ).toBe(2)
+  })
+
+  it("scopes single-mode Host-owned optional tokens into resolvedRestore.lightOnly / darkOnly without writing initial onto .dark or :root", () => {
+    const lightExtraOnly = makeTheme({
+      light: { brand: "#2563eb" } as Partial<ThemeState["color"]["light"]>,
+    })
+    const restoreLight = buildResolvedRestore(lightExtraOnly)
+    expect(restoreLight.lightOnly?.brand).toBe("#2563eb")
+    expect(restoreLight.light.brand).toBeUndefined()
+    expect(restoreLight.dark.brand).toBeUndefined()
+
+    const darkExtraOnly = makeTheme({
+      dark: { accent2: "#f59e0b" } as Partial<ThemeState["color"]["dark"]>,
+    })
+    const restoreDark = buildResolvedRestore(darkExtraOnly)
+    expect(restoreDark.darkOnly?.accent2).toBe("#f59e0b")
+    expect(restoreDark.dark.accent2).toBeUndefined()
+    expect(restoreDark.light.accent2).toBeUndefined()
   })
 })

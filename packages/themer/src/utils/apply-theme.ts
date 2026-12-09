@@ -50,11 +50,7 @@ import {
 import { THEMER_STYLE_ATTRIBUTE } from "../config/themer-style-attribute"
 import type { ThemeMode, ThemeState } from "../types"
 import { KNOWN_DATA_UI_ATTRIBUTES } from "../types/design-axes"
-import {
-  FONT_SLOT_KEYS,
-  FONT_SLOT_TO_CSS_KEY,
-  THEME_COLOR_KEYS,
-} from "../types/theme"
+import { FONT_SLOT_KEYS, FONT_SLOT_TO_CSS_KEY } from "../types/theme"
 import {
   BRIDGE_RADII_FALLBACK_CSS,
   TRANSPARENT_OUTER_FRAMING_LIMIT,
@@ -66,6 +62,7 @@ import {
   computeThemeAttributes,
   deriveSurfaceProperties,
   hasOwnShadowsForMode,
+  isHostOwnedOptionalToken,
   isModeBoundProperty,
 } from "./derive-surface"
 import { clearThemeFonts, setThemeFonts } from "./font-links"
@@ -88,7 +85,6 @@ const SHADOW_LAYER_ORDER_CSS =
 
 /** Tailwind shadow utilities the override sheet rewires, by variable name. */
 const SHADOW_VARIABLE_SET: ReadonlySet<string> = new Set(SHADOW_SCALE_KEYS)
-const BUILTIN_COLOR_KEY_SET: ReadonlySet<string> = new Set(THEME_COLOR_KEYS)
 
 export const THEMER_OVERRIDES_ATTRIBUTE = "data-themer-overrides"
 
@@ -311,20 +307,6 @@ function isSafeDeclaration(key: string, value: string): boolean {
   return SAFE_PROP_KEY_RE.test(key) && isSafeCssValue(value)
 }
 
-function isHostOwnedOptionalToken(
-  key: string,
-  themeState: Pick<ThemeState, "color">
-): boolean {
-  if (!key.startsWith("--")) return false
-  const bare = key.slice(2)
-  if (SHADOW_VARIABLE_SET.has(bare)) return true
-  if (BUILTIN_COLOR_KEY_SET.has(bare)) return false
-  return (
-    Object.hasOwn(themeState.color.light, bare) ||
-    Object.hasOwn(themeState.color.dark, bare)
-  )
-}
-
 function filterSafeProps(
   props: Readonly<Record<string, string>>
 ): Record<string, string> {
@@ -486,10 +468,55 @@ function groupRulePrelude(rule: CssRuleLike): string {
   return ""
 }
 
+const SINGLE_CLASS_SELECTOR_RE =
+  /^(\.(?:\\[\da-f]{1,6} ?|\\.|[\w-])+)(::[\w-]+)?$/i
+
+function boostSingleClassSelector(selector: string): string {
+  return selector
+    .split(",")
+    .map((part) => {
+      const trimmed = part.trim()
+      const match = SINGLE_CLASS_SELECTOR_RE.exec(trimmed)
+      if (!match) return trimmed
+      const cls = match[1]
+      const pseudoEl = match[2] ?? ""
+      return `${cls}${cls}${pseudoEl}`
+    })
+    .join(", ")
+}
+
+type DirectShadowEntry =
+  | {
+      readonly kind: "decl"
+      readonly selector: string
+      readonly value: string
+    }
+  | {
+      readonly kind: "wrap"
+      readonly prelude: string
+      readonly children: readonly DirectShadowEntry[]
+    }
+
+function renderDirectShadowEntry(
+  entry: DirectShadowEntry,
+  boostSingleClass: boolean
+): string {
+  if (entry.kind === "decl") {
+    const selector = boostSingleClass
+      ? boostSingleClassSelector(entry.selector)
+      : entry.selector
+    return `${selector} { --tw-shadow: ${entry.value}; }`
+  }
+  const body = entry.children
+    .map((child) => renderDirectShadowEntry(child, boostSingleClass))
+    .join("\n")
+  return entry.prelude ? `${entry.prelude} {\n${body}\n}` : body
+}
+
 interface MirrorBuckets {
   readonly wildcardOut: string[]
   readonly wildcardSelectors: string[]
-  readonly directOut: string[]
+  readonly directOut: DirectShadowEntry[]
 }
 
 function mirrorShadowRules(
@@ -498,23 +525,29 @@ function mirrorShadowRules(
   inheritedInfo: VariantShadowInfo | null = null
 ) {
   for (const rule of Array.from(rules)) {
-    if (rule.selectorText !== undefined) {
-      const ownInfo = variantShadowInfo(rule.selectorText)
+    const parentSelector = rule.selectorText
+    if (parentSelector !== undefined) {
+      const ownInfo = variantShadowInfo(parentSelector)
       const effectiveInfo = ownInfo ?? inheritedInfo
       if (effectiveInfo && rule.style?.getPropertyValue("--tw-shadow")) {
         const value =
           effectiveInfo.size === "shadow-none"
             ? "0 0 #0000"
             : `var(--${effectiveInfo.size})`
-        const decl = `${rule.selectorText} { --tw-shadow: ${value}; }`
         if (
           effectiveInfo.isWildcardCardDescendant &&
           effectiveInfo.size !== "shadow-none"
         ) {
-          buckets.wildcardOut.push(decl)
-          buckets.wildcardSelectors.push(rule.selectorText)
+          buckets.wildcardOut.push(
+            `${parentSelector} { --tw-shadow: ${value}; }`
+          )
+          buckets.wildcardSelectors.push(parentSelector)
         } else {
-          buckets.directOut.push(decl)
+          buckets.directOut.push({
+            kind: "decl",
+            selector: parentSelector,
+            value,
+          })
         }
       }
       if (rule.cssRules && rule.cssRules.length > 0) {
@@ -526,20 +559,22 @@ function mirrorShadowRules(
         mirrorShadowRules(rule.cssRules, nested, effectiveInfo)
         if (nested.wildcardOut.length > 0) {
           buckets.wildcardOut.push(
-            `${rule.selectorText} {\n${nested.wildcardOut.join("\n")}\n}`
+            `${parentSelector} {\n${nested.wildcardOut.join("\n")}\n}`
           )
           buckets.wildcardSelectors.push(
             ...nested.wildcardSelectors.map((sel) =>
               sel.includes("&")
-                ? sel.replaceAll("&", rule.selectorText!)
-                : `${rule.selectorText} ${sel}`
+                ? sel.replaceAll("&", parentSelector)
+                : `${parentSelector} ${sel}`
             )
           )
         }
         if (nested.directOut.length > 0) {
-          buckets.directOut.push(
-            `${rule.selectorText} {\n${nested.directOut.join("\n")}\n}`
-          )
+          buckets.directOut.push({
+            kind: "wrap",
+            prelude: parentSelector,
+            children: nested.directOut,
+          })
         }
       }
       continue
@@ -570,11 +605,11 @@ function mirrorShadowRules(
         buckets.wildcardSelectors.push(...inner.wildcardSelectors)
       }
       if (inner.directOut.length > 0) {
-        buckets.directOut.push(
-          prelude
-            ? `${prelude} {\n${inner.directOut.join("\n")}\n}`
-            : inner.directOut.join("\n")
-        )
+        buckets.directOut.push({
+          kind: "wrap",
+          prelude,
+          children: inner.directOut,
+        })
       }
     }
   }
@@ -598,7 +633,13 @@ function isThemerSheet(owner: CSSStyleSheet["ownerNode"]): boolean {
   )
 }
 
-function findHeadStyle(
+/** Realm-safe `<style>` element check (works across Live iframe documents). */
+function isStyleElement(node: Element): node is HTMLStyleElement {
+  return node.tagName.toLowerCase() === "style"
+}
+
+/** Locate a Themer-managed `<style>` element in `doc.head` by attribute name. */
+export function findHeadStyle(
   doc: Document,
   attribute: string
 ): HTMLStyleElement | undefined {
@@ -608,11 +649,11 @@ function findHeadStyle(
     const child = children[i]
     if (
       child &&
-      "hasAttribute" in child &&
+      isStyleElement(child) &&
       typeof child.hasAttribute === "function" &&
       child.hasAttribute(attribute)
     ) {
-      return child as HTMLStyleElement
+      return child
     }
   }
   return undefined
@@ -728,8 +769,8 @@ function isThemerStyleSheet(doc: Document, sheet: CSSStyleSheet): boolean {
   const children = doc.head?.children
   if (children) {
     for (let i = 0; i < children.length; i += 1) {
-      const child = children[i] as (Element & { sheet?: unknown }) | undefined
-      if (child && child.sheet === sheet) {
+      const child = children[i]
+      if (child && "sheet" in child && child.sheet === sheet) {
         if (isThemerSheet(child)) {
           themerStyleSheets.add(sheet)
           return true
@@ -780,7 +821,7 @@ function snapshotNonThemerStyleSheets(doc: Document): CSSStyleSheet[] {
 function collectVariantShadowRules(doc: Document): string {
   const wildcardOut: string[] = []
   const wildcardSelectors: string[] = []
-  const directOut: string[] = []
+  const directOut: DirectShadowEntry[] = []
 
   for (const sheet of Array.from(doc.styleSheets)) {
     if (sheet.disabled || isThemerStyleSheet(doc, sheet)) continue
@@ -807,22 +848,29 @@ function collectVariantShadowRules(doc: Document): string {
       wildcardSelectors.push(...sheetBuckets.wildcardSelectors)
     }
     if (sheetBuckets.directOut.length > 0) {
-      directOut.push(
-        wrapMedia
-          ? `@media ${mediaText} {\n${sheetBuckets.directOut.join("\n")}\n}`
-          : sheetBuckets.directOut.join("\n")
-      )
+      if (wrapMedia) {
+        directOut.push({
+          kind: "wrap",
+          prelude: `@media ${mediaText}`,
+          children: sheetBuckets.directOut,
+        })
+      } else {
+        directOut.push(...sheetBuckets.directOut)
+      }
     }
   }
 
   const out: string[] = [...wildcardOut]
-  if (wildcardSelectors.length > 0) {
+  const hasWildcards = wildcardSelectors.length > 0
+  if (hasWildcards) {
     const uniqueWildcard = [...new Set(wildcardSelectors)].join(", ")
     out.push(
       `@scope (${TRANSPARENT_OUTER_FRAMING_SELECTORS.join(", ")}) to (${TRANSPARENT_OUTER_FRAMING_LIMIT}) {\n${uniqueWildcard} { --tw-shadow: 0 0 #0000; }\n}`
     )
   }
-  out.push(...directOut)
+  for (const entry of directOut) {
+    out.push(renderDirectShadowEntry(entry, hasWildcards))
+  }
   return out.join("\n")
 }
 
@@ -1115,21 +1163,10 @@ type ThemeStateSource = Pick<
   "getState" | "subscribe"
 >
 
-/** Options for `startThemedDocument`. */
-export interface StartThemedDocumentOptions {
-  /**
-   * Retained for Live frame callers; Workspace Preview bridge CSS is lazy-loaded
-   * strictly by `WorkspaceLayout` into `<style data-themer-preview-bridge>`.
-   */
-  includePreviewMirror?: boolean
-}
-
 export function startThemedDocument(
   doc: Document,
-  store: ThemeStateSource,
-  options?: StartThemedDocumentOptions
+  store: ThemeStateSource
 ): () => void {
-  void options?.includePreviewMirror
   const apply = (themeState: ThemeState) => {
     if (isGone(doc)) return
     ensureBridgeStyle(doc)

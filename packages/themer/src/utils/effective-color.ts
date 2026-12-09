@@ -9,6 +9,7 @@
 //   (`editor-store.ts`), and Guardrails / UI consumers.
 
 import type {
+  ThemeColorDomain,
   ThemeColorKey,
   ThemeColorTokens,
   ThemeMode,
@@ -30,9 +31,68 @@ export const SIDEBAR_SYNC_MAP = {
 /** Union of the 8 sidebar colour role keys. */
 export type SidebarColorKey = keyof typeof SIDEBAR_SYNC_MAP
 
-const SIDEBAR_SYNC_ENTRIES = Object.entries(SIDEBAR_SYNC_MAP) as Array<
+/** Ordered `[sidebarKey, canvasKey]` tuples derived from `SIDEBAR_SYNC_MAP`. */
+export const SIDEBAR_SYNC_ENTRIES: readonly (readonly [
+  SidebarColorKey,
+  (typeof SIDEBAR_SYNC_MAP)[SidebarColorKey],
+])[] = Object.entries(SIDEBAR_SYNC_MAP) as Array<
   [SidebarColorKey, (typeof SIDEBAR_SYNC_MAP)[SidebarColorKey]]
 >
+
+function nonEmptyColor(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : undefined
+}
+
+/**
+ * Copy non-empty canvas colour tokens onto the 8 sidebar keys so switching out
+ * of `synced-sidebar` preserves the currently visible sidebar palette.
+ */
+export function materializeSyncedSidebarTokens(
+  tokens: ThemeColorTokens
+): ThemeColorTokens {
+  const next: ThemeColorTokens = { ...tokens }
+  for (const [sidebarKey, baseKey] of SIDEBAR_SYNC_ENTRIES) {
+    const synced = nonEmptyColor(tokens[baseKey])
+    if (synced !== undefined) {
+      next[sidebarKey] = synced
+    }
+  }
+  return next
+}
+
+/**
+ * Unbind `regionPolarity: "synced-sidebar"` into `"matched"` while
+ * materializing the 8 sidebar tokens across `light`, `dark`, and any active
+ * `checkpoint` without mutating the input.
+ */
+export function unbindSyncedSidebar(color: ThemeColorDomain): ThemeColorDomain {
+  if (color.regionPolarity !== "synced-sidebar") return color
+  const light = materializeSyncedSidebarTokens(color.light)
+  const dark = materializeSyncedSidebarTokens(color.dark)
+  if (color.checkpoint) {
+    return {
+      ...color,
+      light,
+      dark,
+      regionPolarity: "matched",
+      checkpoint: {
+        ...color.checkpoint,
+        light: materializeSyncedSidebarTokens(color.checkpoint.light),
+        dark: materializeSyncedSidebarTokens(color.checkpoint.dark),
+      },
+    }
+  }
+  const next: ThemeColorDomain = {
+    ...color,
+    light,
+    dark,
+    regionPolarity: "matched",
+  }
+  delete next.checkpoint
+  return next
+}
 
 /** Type guard for the 8 sidebar colour token keys. */
 export function isSidebarColorKey(key: string): key is SidebarColorKey {
@@ -64,7 +124,9 @@ export function resolveEffectiveColor(
   if (polarity === "synced-sidebar" && isSidebarColorKey(token)) {
     const ownerToken = SIDEBAR_SYNC_MAP[token]
     return {
-      value: themeState.color[mode][ownerToken],
+      value:
+        nonEmptyColor(themeState.color[mode][ownerToken]) ??
+        themeState.color[mode][token],
       ownerMode: mode,
       ownerToken,
       isAliased: true,
@@ -76,7 +138,9 @@ export function resolveEffectiveColor(
     isSidebarColorKey(token)
   ) {
     return {
-      value: themeState.color.dark[token] ?? themeState.color.light[token],
+      value:
+        nonEmptyColor(themeState.color.dark[token]) ??
+        themeState.color.light[token],
       ownerMode: "dark",
       ownerToken: token,
       isAliased: true,
@@ -88,7 +152,9 @@ export function resolveEffectiveColor(
     (token === "popover" || token === "popover-foreground")
   ) {
     return {
-      value: themeState.color.dark[token] ?? themeState.color.light[token],
+      value:
+        nonEmptyColor(themeState.color.dark[token]) ??
+        themeState.color.light[token],
       ownerMode: "dark",
       ownerToken: token,
       isAliased: true,
@@ -117,7 +183,10 @@ export function resolveEffectiveModeColors(
   if (polarity === "synced-sidebar") {
     const resolved: ThemeColorTokens = { ...base }
     for (const [sidebarKey, canvasKey] of SIDEBAR_SYNC_ENTRIES) {
-      resolved[sidebarKey] = base[canvasKey]
+      const synced = nonEmptyColor(base[canvasKey])
+      if (synced !== undefined) {
+        resolved[sidebarKey] = synced
+      }
     }
     return resolved
   }
@@ -126,7 +195,7 @@ export function resolveEffectiveModeColors(
     const dark = themeState.color.dark
     const resolved: ThemeColorTokens = { ...base }
     for (const [sidebarKey] of SIDEBAR_SYNC_ENTRIES) {
-      const darkValue = dark[sidebarKey]
+      const darkValue = nonEmptyColor(dark[sidebarKey])
       if (darkValue !== undefined) {
         resolved[sidebarKey] = darkValue
       }
@@ -137,11 +206,13 @@ export function resolveEffectiveModeColors(
   if (mode === "light" && polarity === "inverted-overlays") {
     const dark = themeState.color.dark
     const resolved: ThemeColorTokens = { ...base }
-    if (dark.popover !== undefined) {
-      resolved.popover = dark.popover
+    const darkPopover = nonEmptyColor(dark.popover)
+    if (darkPopover !== undefined) {
+      resolved.popover = darkPopover
     }
-    if (dark["popover-foreground"] !== undefined) {
-      resolved["popover-foreground"] = dark["popover-foreground"]
+    const darkPopoverFg = nonEmptyColor(dark["popover-foreground"])
+    if (darkPopoverFg !== undefined) {
+      resolved["popover-foreground"] = darkPopoverFg
     }
     return resolved
   }

@@ -50,6 +50,7 @@ import { isSafeCssValue } from "./css-value-safety"
 import {
   KNOWN_DERIVED_GLOBAL_PROPERTIES,
   deriveSurfaceProperties,
+  isModeBoundProperty,
 } from "./derive-surface"
 import { resolveModeFonts } from "./font-names"
 import { LOCAL_PRIMITIVE_FILES } from "./local-primitives-export"
@@ -297,24 +298,36 @@ function buildCssModeDeclarations(
     }
   }
 
-  // 4. Derived Layer 2/3 tokens (all in `:root`; dark-divergent + opposing-mode `initial`)
+  // 4. Derived Layer 2/3 tokens (all in `:root`; dark-divergent, mode-bound, + opposing-mode `initial`)
   for (const prop of KNOWN_DERIVED_GLOBAL_PROPERTIES) {
     const val = derived.properties[prop]
     const otherVal = otherDerived.properties[prop]
     if (val !== undefined) {
-      if (mode === "dark" && otherVal === val) continue
+      if (
+        mode === "dark" &&
+        otherVal === val &&
+        !isModeBoundProperty(prop, val, themeState)
+      ) {
+        continue
+      }
       setSafeProp(out, prop, val)
     } else if (otherVal !== undefined) {
       out[prop] = "initial"
     }
   }
 
-  // 5. Active Component Family & Tier 3 Component override vars (with opposing-mode `initial`)
+  // 5. Active Component Family & Tier 3 Component override vars (with mode-bound + opposing-mode `initial`)
   for (const cssVar of FAMILY_VAR_METADATA.all) {
     const val = derived.properties[cssVar]
     const otherVal = otherDerived.properties[cssVar]
     if (val !== undefined) {
-      if (mode === "dark" && otherVal === val) continue
+      if (
+        mode === "dark" &&
+        otherVal === val &&
+        !isModeBoundProperty(cssVar, val, themeState)
+      ) {
+        continue
+      }
       setSafeProp(
         out,
         cssVar,

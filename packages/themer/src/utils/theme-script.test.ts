@@ -29,7 +29,7 @@ import {
   PREFERENCES_VERSION,
   RESTORE_ATTRS_RECORD,
   getStorageKeys,
-  restoreAttrsRecordHost,
+  type RestoreAttrsRecordHost,
 } from "../config/constants"
 import {
   saveColorMode as saveColorModeOf,
@@ -123,7 +123,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   localStorage.clear()
-  delete restoreAttrsRecordHost()[RESTORE_ATTRS_RECORD]
+  delete (window as RestoreAttrsRecordHost)[RESTORE_ATTRS_RECORD]
   document.documentElement.removeAttribute("style")
   document.documentElement.className = ""
   for (const name of document.documentElement.getAttributeNames()) {
@@ -395,7 +395,9 @@ describe("generateThemeScript", () => {
         .getAttributeNames()
         .filter((name) => name.startsWith("data-ui-"))
     ).toEqual([])
-    expect(restoreAttrsRecordHost()[RESTORE_ATTRS_RECORD]).toBeUndefined()
+    expect(
+      (window as RestoreAttrsRecordHost)[RESTORE_ATTRS_RECORD]
+    ).toBeUndefined()
   })
 
   it("snapshots preexisting Host data-ui-* attributes into window memory before mutating <html> and preserves the original baseline across reruns", () => {
@@ -423,7 +425,7 @@ describe("generateThemeScript", () => {
     expect(document.documentElement.getAttribute("data-ui-shell")).toBe(
       "floating"
     )
-    expect(restoreAttrsRecordHost()[RESTORE_ATTRS_RECORD]).toEqual({
+    expect((window as RestoreAttrsRecordHost)[RESTORE_ATTRS_RECORD]).toEqual({
       "data-ui-finish": "hairline",
       "data-ui-framing": "e-unified h-integrated f-integrated",
       "data-ui-shell": null,
@@ -441,7 +443,7 @@ describe("generateThemeScript", () => {
       fonts: { light: [], dark: [] },
     })
     runScript()
-    expect(restoreAttrsRecordHost()[RESTORE_ATTRS_RECORD]).toEqual({
+    expect((window as RestoreAttrsRecordHost)[RESTORE_ATTRS_RECORD]).toEqual({
       "data-ui-finish": "hairline",
       "data-ui-framing": "e-unified h-integrated f-integrated",
       "data-ui-shell": null,
@@ -529,6 +531,44 @@ describe("generateThemeScript", () => {
       "--good-mix: color-mix(in oklab, var(--card) 72%, transparent);"
     )
     expect(primary()).toBe("#123456")
+  })
+
+  it("scopes single-mode Host-owned optional tokens off .dark / light :root matching buildTokenSheetCss (BR-2)", () => {
+    saveEditorByHand({
+      attrs: {},
+      common: {},
+      light: { primary: "#123456" },
+      dark: { primary: "#abcdef" },
+      lightOnly: { brand: "#2563eb" },
+      darkOnly: { accent2: "#f59e0b" },
+      fonts: { light: [], dark: [] },
+    })
+
+    runScript()
+    const css = document.getElementById("themercn-restore")?.textContent ?? ""
+    // Light-only extra color is scoped to `:root:not(.dark)` + `:where([data-ui-mode="dark"])`, never writing `initial` onto `.dark.dark`.
+    expect(css).toContain(
+      ':root:not(.dark), [data-ui-mode="light"][data-ui-mode="light"] {\n  --brand: #2563eb;\n}'
+    )
+    expect(css).toContain(
+      ':where([data-ui-mode="dark"]) {\n  --brand: initial;\n}'
+    )
+    const darkBlock =
+      css.match(
+        /\.dark\.dark, \[data-ui-mode="dark"\]\[data-ui-mode="dark"\] \{[\s\S]*?\}/
+      )?.[0] ?? ""
+    expect(darkBlock).not.toContain("--brand: initial;")
+    expect(darkBlock).toContain("--accent2: #f59e0b;")
+
+    // Dark-only extra color leaves light `:root` untouched and resets light islands at `(0,0,0)`.
+    const lightBlock =
+      css.match(
+        /:root:root, \[data-ui-mode="light"\]\[data-ui-mode="light"\] \{[\s\S]*?\}/
+      )?.[0] ?? ""
+    expect(lightBlock).not.toContain("--accent2: initial;")
+    expect(css).toContain(
+      ':where([data-ui-mode="light"]) {\n  --accent2: initial;\n}'
+    )
   })
 })
 

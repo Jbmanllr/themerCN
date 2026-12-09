@@ -91,9 +91,6 @@ export type RestoreAttrsRecordHost = {
   [RESTORE_ATTRS_RECORD]?: Record<string, string | null>
 }
 
-export const restoreAttrsRecordHost = (): RestoreAttrsRecordHost =>
-  window as RestoreAttrsRecordHost
-
 // Persisted store versions (zustand persist `version`); bumped on persisted
 // shape changes with no migrations (pre-release). Kept here so head-script
 // reaches no store code (scripts/check-entries.mjs).

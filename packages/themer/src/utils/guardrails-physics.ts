@@ -26,7 +26,10 @@ import {
   wcagContrastRatio,
   type ColorParseCache,
 } from "./contrast-checker"
-import { resolveEffectivePhysics } from "./derive-surface"
+import {
+  DEFAULT_ELEVATION_DEPTH_PX,
+  resolveEffectivePhysics,
+} from "./derive-surface"
 import { resolveEffectiveModeColors } from "./effective-color"
 import { parseLength } from "./length"
 
@@ -39,15 +42,6 @@ const W_ELEVATION: Readonly<Record<Elevation, number>> = {
   diffused: 1.5,
   stepped: 1.5,
   hard: 2.0,
-}
-
-const DEFAULT_ELEVATION_DEPTH_PX: Readonly<Record<Elevation, number>> = {
-  none: 0,
-  hairline: 2,
-  soft: 1,
-  diffused: 8,
-  stepped: 3,
-  hard: 3,
 }
 
 const W_CONTOUR: Readonly<

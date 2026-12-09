@@ -696,12 +696,13 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
     expect(text).toContain(
       `${nestedParent} {\n${nestedHover} { --tw-shadow: var(--shadow-md); }\n}`
     )
-    // Wildcard card shadow rule is guarded by transparent outer framing @scope before direct rules.
+    // Wildcard card shadow rule is guarded by transparent outer framing @scope before direct rules,
+    // and single-class direct utilities are boosted to (0,2,0) so they beat the (0,2,0) guard.
     const wildcardGuardIdx = text.indexOf(
       '@scope ([data-ui-framing~="e-split"]'
     )
     const directWideIdx = text.indexOf(
-      `${directWide} { --tw-shadow: var(--shadow-lg); }`
+      `${directWide}${directWide} { --tw-shadow: var(--shadow-lg); }`
     )
     expect(wildcardGuardIdx).toBeGreaterThan(-1)
     expect(text).toContain(`${wildcardCard} { --tw-shadow: 0 0 #0000; }`)
@@ -944,9 +945,7 @@ describe("startThemedDocument", () => {
           prop === "--themer-tier-a-radii" ? "1" : "",
       }),
     }
-    const stopFrame = startThemedDocument(frameDoc.asDocument, store, {
-      includePreviewMirror: false,
-    })
+    const stopFrame = startThemedDocument(frameDoc.asDocument, store)
     const frameBridge = bridgeSheet(frameDoc)!.textContent
     expect(frameBridge).toBe(getRuntimeBridgeCss({ tierARadii: true }))
     expect(frameBridge).not.toContain("[data-themer-preview-canvas]")

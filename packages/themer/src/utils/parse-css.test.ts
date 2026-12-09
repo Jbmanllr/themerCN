@@ -1101,4 +1101,34 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     expect(parsedReg.color.hslAdjustments).toEqual(hslAdjustments)
     expect(parsedReg.finish.shadows?.light?.blur).toBe("12px")
   })
+
+  it("preserves distinct wide-gamut OKLCH, sub-percent alpha, and transparent Stage 3 edits during Stage 1+3 reconciliation (S5, P9)", () => {
+    const baseState: ThemeState = {
+      ...defaultThemeState,
+      color: {
+        ...defaultThemeState.color,
+        light: {
+          ...defaultThemeState.color.light,
+          primary: "oklch(1 0 0 / 10%)",
+          accent: "oklch(0.7 0.28 145)",
+          border: "transparent",
+        },
+      },
+    }
+    const exported = generateThemeCss(baseState, {
+      mode: "full",
+      colorFormat: "oklch",
+    })
+    const edited = exported
+      .replace(
+        /--primary:\s*oklch\([^)]+\);/,
+        "--primary: oklch(1 0 0 / 10.1%);"
+      )
+      .replace(/--accent:\s*oklch\([^)]+\);/, "--accent: oklch(0.7 0.32 145);")
+      .replace(/--border:\s*[^;]+;/, "--border: oklch(0 0 0 / 0%);")
+    const parsed = parseThemeCss(edited)
+    expect(parsed.color.light?.primary).toBe("oklch(1 0 0 / 10.1%)")
+    expect(parsed.color.light?.accent).toBe("oklch(0.7 0.32 145)")
+    expect(parsed.color.light?.border).toBe("oklch(0 0 0 / 0%)")
+  })
 })

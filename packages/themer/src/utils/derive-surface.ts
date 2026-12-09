@@ -37,7 +37,6 @@ import type {
   ResolvedSurfacePhysics,
   ShadowTint,
   SpecularRim,
-  ThemeColorKey,
   ThemeFamilyOverrides,
   ThemeFinishDomain,
   ThemeFramingDomain,
@@ -52,8 +51,13 @@ import {
   FAMILY_OVERRIDE_SCHEMA,
   type FamilyOverrideDescriptor,
 } from "../types/slot-registry"
-import { FONT_SLOT_KEYS, FONT_SLOT_TO_CSS_KEY } from "../types/theme"
+import {
+  FONT_SLOT_KEYS,
+  FONT_SLOT_TO_CSS_KEY,
+  THEME_COLOR_KEYS,
+} from "../types/theme"
 import { isSafeCssValue } from "./css-value-safety"
+import { SIDEBAR_SYNC_ENTRIES, resolveEffectiveColor } from "./effective-color"
 import { getThemeFonts, resolveModeFonts } from "./font-names"
 import { formatCssNumber, parseLength } from "./length"
 
@@ -67,55 +71,19 @@ export interface DerivedSurfaceOutput {
   readonly attributes: Readonly<Record<string, string>>
 }
 
-/** Pairings of the 8 sidebar colour keys to their synced canvas twins. */
-export const SIDEBAR_SYNC_MAP = {
-  sidebar: "background",
-  "sidebar-foreground": "foreground",
-  "sidebar-primary": "primary",
-  "sidebar-primary-foreground": "primary-foreground",
-  "sidebar-accent": "accent",
-  "sidebar-accent-foreground": "accent-foreground",
-  "sidebar-border": "border",
-  "sidebar-ring": "ring",
-} as const satisfies Partial<Record<ThemeColorKey, ThemeColorKey>>
-
-/** Union of the 8 sidebar colour role keys. */
-export type SidebarColorKey = keyof typeof SIDEBAR_SYNC_MAP
-
-const SIDEBAR_SYNC_ENTRIES = Object.entries(SIDEBAR_SYNC_MAP) as Array<
-  [SidebarColorKey, (typeof SIDEBAR_SYNC_MAP)[SidebarColorKey]]
->
-
 /**
- * Resolve the displayed colour value for `key` in `mode`, honoring read-only
- * `RegionPolarity` (`synced-sidebar`, `inverted-sidebar`, `inverted-overlays`)
- * in O(1) with zero colour parsing and zero state mutation.
+ * Canonical surface shadow elevation depth defaults (px) shared across
+ * `deriveSurfaceShadow`, Guardrails physics (`isShadowActive` / visual weight),
+ * and `FinishPanel`. `hairline` keeps `2` because it renders a subtle
+ * `0 1px 2px` drop shadow.
  */
-export function resolveDisplayedColor(
-  themeState: Pick<ThemeState, "color">,
-  mode: ThemeMode,
-  key: string
-): string | undefined {
-  const polarity = themeState.color.regionPolarity
-  if (polarity === "synced-sidebar" && Object.hasOwn(SIDEBAR_SYNC_MAP, key)) {
-    const baseKey = SIDEBAR_SYNC_MAP[key as SidebarColorKey]
-    return themeState.color[mode][baseKey]
-  }
-  if (
-    mode === "light" &&
-    polarity === "inverted-sidebar" &&
-    Object.hasOwn(SIDEBAR_SYNC_MAP, key)
-  ) {
-    return themeState.color.dark[key] ?? themeState.color.light[key]
-  }
-  if (
-    mode === "light" &&
-    polarity === "inverted-overlays" &&
-    (key === "popover" || key === "popover-foreground")
-  ) {
-    return themeState.color.dark[key] ?? themeState.color.light[key]
-  }
-  return themeState.color[mode][key]
+export const DEFAULT_ELEVATION_DEPTH_PX: Readonly<Record<Elevation, number>> = {
+  none: 0,
+  hairline: 2,
+  soft: 1,
+  diffused: 8,
+  stepped: 3,
+  hard: 3,
 }
 
 interface FinishProfile {
@@ -476,8 +444,26 @@ function srgbToOklch(
 }
 
 /**
+ * Canonical Law 4 bright yellow/lime ink-inversion band predicate
+ * (`L >= 0.68`, `C >= 0.06`, `H` in `[65, 125]`). Pure zero-`culori` helper
+ * shared across `derive-surface.ts`, `color-transforms.ts`, and
+ * `contrast-checker.ts`.
+ */
+export function isYellowInkOklch(l: number, c: number, h: number): boolean {
+  return (
+    Number.isFinite(l) &&
+    Number.isFinite(c) &&
+    Number.isFinite(h) &&
+    l >= 0.68 &&
+    c >= 0.06 &&
+    h >= 65 &&
+    h <= 125
+  )
+}
+
+/**
  * Pure zero-`culori` check for bright yellow-band primaries (`L >= 0.68`,
- * `C > 0.05`, `H` in `[65, 125]`) across `oklch()`, `#rgb`/`#rgba`/`#rrggbb`/
+ * `C >= 0.06`, `H` in `[65, 125]`) across `oklch()`, `#rgb`/`#rgba`/`#rrggbb`/
  * `#rrggbbaa`, `rgb()`/`rgba()`, and `hsl()`/`hsla()` whose link text needs
  * dark foreground ink on light backgrounds (Law 4 / `Ink`).
  */
@@ -490,21 +476,13 @@ export function isYellowInkPrimary(primary: string | undefined): boolean {
     const l = match[2] === "%" ? rawL / 100 : rawL
     const c = Number.parseFloat(match[3]!)
     const h = Number.parseFloat(match[4]!)
-    return (
-      Number.isFinite(l) &&
-      Number.isFinite(c) &&
-      Number.isFinite(h) &&
-      l >= 0.68 &&
-      c > 0.05 &&
-      h >= 65 &&
-      h <= 125
-    )
+    return isYellowInkOklch(l, c, h)
   }
 
   const srgb = parseSrgbChannels(trimmed)
   if (!srgb) return false
   const { l, c, h } = srgbToOklch(srgb[0], srgb[1], srgb[2])
-  return l >= 0.68 && c > 0.05 && h >= 65 && h <= 125
+  return isYellowInkOklch(l, c, h)
 }
 
 /**
@@ -721,9 +699,12 @@ export function resolveLengthPhysicsValue(
   )
 }
 
-/** Narrow physics slice for FramingPanel radius calculations (zero color/type deps). */
+/** Narrow physics slice for FramingPanel & Inspector radius calculations (zero color/type deps). */
 export function resolveFramingPhysics(
-  framing: ThemeFramingDomain,
+  framing: Pick<
+    ThemeFramingDomain,
+    "radiusMode" | "cornerShape" | "framePad" | "density"
+  >,
   finishProfile: Finish,
   finishBorderWidth: string | undefined
 ): Pick<
@@ -826,14 +807,15 @@ function deriveSurfaceShadow(
       return `0 0 0 0.5px oklch(0 0 0 / ${scaledRimAlpha(0.08, borderScale)}), ${drop}`
     }
     case "soft": {
-      const y = finish.elevationDepthPx ?? 1
+      const y = finish.elevationDepthPx ?? DEFAULT_ELEVATION_DEPTH_PX.soft
       const blur = Math.max(2, y * 2)
       const drop = `0 ${formatCssNumber(y)}px ${formatCssNumber(blur)}px ${sc(mode === "dark" ? 0.3 : 0.04)}`
       if (borderScale === 0) return drop
       return `0 0 0 1px var(--surface-hairline), ${drop}`
     }
     case "diffused": {
-      const depth = finish.elevationDepthPx ?? 8
+      const depth =
+        finish.elevationDepthPx ?? DEFAULT_ELEVATION_DEPTH_PX.diffused
       const blur = depth * 3
       const spread = -Math.round(depth * 0.5)
       let rim: string
@@ -847,11 +829,11 @@ function deriveSurfaceShadow(
       return `${rim}0 ${formatCssNumber(depth)}px ${formatCssNumber(blur)}px ${formatCssNumber(spread)}px ${sc(mode === "dark" ? 0.42 : 0.09)}`
     }
     case "stepped": {
-      const step = finish.elevationDepthPx ?? 3
+      const step = finish.elevationDepthPx ?? DEFAULT_ELEVATION_DEPTH_PX.stepped
       return `0 ${formatCssNumber(step)}px 0 ${sc(mode === "dark" ? 0.45 : 0.14)}, 0 1px 2px ${sc(mode === "dark" ? 0.3 : 0.06)}`
     }
     case "hard": {
-      const offset = finish.elevationDepthPx ?? 3
+      const offset = finish.elevationDepthPx ?? DEFAULT_ELEVATION_DEPTH_PX.hard
       const dx = topLeft ? `${formatCssNumber(offset)}px` : "0px"
       const dy = `${formatCssNumber(offset)}px`
       return `${dx} ${dy} 0 var(--border)`
@@ -1072,6 +1054,7 @@ export function computeThemeAttributes(
 const CHAMFER_INSET_FACTOR = 0.586
 const INNER_RADIUS_FLOOR_PX = 2
 const INSET_OUTER_MULTIPLIER = 3
+const CONTROL_RADIUS_MAX_PX = 12
 
 /**
  * Resolve the effective outer corner radius in pixels from a CSS radius token
@@ -1119,6 +1102,26 @@ export function computeInnerRadiusPx(args: {
   return Math.max(
     Math.min(INNER_RADIUS_FLOOR_PX, outerPx),
     outerPx - factor * effectiveInset
+  )
+}
+
+/**
+ * Canonical `--radius-control` pixel computation matching `deriveSurfaceProperties`
+ * (`min(12px, max(min(2px, outer), inner))` for concentric framing, `outerPx` for
+ * uniform, and `9999` for `pill`), shared with `family-override-schema.ts` and
+ * `dtcg-generator.ts`.
+ */
+export function computeControlRadiusPx(args: {
+  controlShape: ThemeFramingDomain["controlShape"]
+  radiusMode: ResolvedSurfacePhysics["radiusMode"]
+  outerPx: number
+  innerPx: number
+}): number {
+  if (args.controlShape === "pill") return 9999
+  if (args.radiusMode === "uniform") return args.outerPx
+  return Math.min(
+    CONTROL_RADIUS_MAX_PX,
+    Math.max(Math.min(INNER_RADIUS_FLOOR_PX, args.outerPx), args.innerPx)
   )
 }
 
@@ -1325,8 +1328,12 @@ function buildDerivedSurface(
 
   // Region Polarity read-only aliases & inversions (0 culori parses, non-destructive).
   if (physics.regionPolarity === "synced-sidebar") {
-    for (const [sidebarKey, baseKey] of SIDEBAR_SYNC_ENTRIES) {
-      const syncedValue = modeColors[baseKey]?.trim()
+    for (const [sidebarKey] of SIDEBAR_SYNC_ENTRIES) {
+      const syncedValue = resolveEffectiveColor(
+        themeState,
+        mode,
+        sidebarKey
+      ).value?.trim()
       if (syncedValue) properties[`--${sidebarKey}`] = syncedValue
     }
   } else if (
@@ -1469,6 +1476,39 @@ const MODE_SCOPED_OVERRIDE_KEYS: ReadonlySet<string> = (() => {
  * island's local mode and Host static mode blocks (e.g. `clean.css`) never
  * shadow equal color/shadow/override tokens inside Live Theme Islands.
  */
+const SHADOW_SCALE_KEY_SET: ReadonlySet<string> = new Set([
+  "shadow-2xs",
+  "shadow-xs",
+  "shadow-sm",
+  "shadow",
+  "shadow-md",
+  "shadow-lg",
+  "shadow-xl",
+  "shadow-2xl",
+])
+
+const BUILTIN_COLOR_KEY_SET: ReadonlySet<string> = new Set(THEME_COLOR_KEYS)
+
+/**
+ * Whether `key` (with or without leading `--`) is a Host-owned optional token
+ * (an extra Host colour or a Tailwind shadow-scale variable) that must NOT
+ * write `--<key>: initial;` onto `.dark.dark` or `:root:root` when set in only
+ * one mode so untouched Host stylesheet values are never clobbered.
+ */
+export function isHostOwnedOptionalToken(
+  key: string,
+  themeState: Pick<ThemeState, "color">
+): boolean {
+  if (key === "letter-spacing") return false
+  const bare = key.startsWith("--") ? key.slice(2) : key
+  if (SHADOW_SCALE_KEY_SET.has(bare)) return true
+  if (BUILTIN_COLOR_KEY_SET.has(bare)) return false
+  return (
+    Object.hasOwn(themeState.color.light, bare) ||
+    Object.hasOwn(themeState.color.dark, bare)
+  )
+}
+
 export function isModeBoundProperty(
   key: string,
   value: string,
@@ -1614,6 +1654,8 @@ export function buildResolvedRestore(
   const common: Record<string, string> = {}
   const light: Record<string, string> = {}
   const dark: Record<string, string> = {}
+  const lightOnly: Record<string, string> = {}
+  const darkOnly: Record<string, string> = {}
 
   for (const [key, lightVal] of Object.entries(lightTokens)) {
     const darkVal = darkTokens[key]
@@ -1624,19 +1666,25 @@ export function buildResolvedRestore(
       } else {
         common[key] = lightVal
       }
+    } else if (darkVal !== undefined) {
+      light[key] = lightVal
+    } else if (isHostOwnedOptionalToken(key, themeState)) {
+      lightOnly[key] = lightVal
     } else {
       light[key] = lightVal
-      if (darkVal === undefined) {
-        dark[key] = "initial"
-      }
+      dark[key] = "initial"
     }
   }
 
   for (const [key, darkVal] of Object.entries(darkTokens)) {
     if (lightTokens[key] === darkVal) continue
-    dark[key] = darkVal
-    if (!(key in lightTokens)) {
-      light[key] = "initial"
+    if (!(key in lightTokens) && isHostOwnedOptionalToken(key, themeState)) {
+      darkOnly[key] = darkVal
+    } else {
+      dark[key] = darkVal
+      if (!(key in lightTokens)) {
+        light[key] = "initial"
+      }
     }
   }
 
@@ -1646,6 +1694,12 @@ export function buildResolvedRestore(
     common: Object.freeze(common),
     light: Object.freeze(light),
     dark: Object.freeze(dark),
+    ...(Object.keys(lightOnly).length > 0
+      ? { lightOnly: Object.freeze(lightOnly) }
+      : {}),
+    ...(Object.keys(darkOnly).length > 0
+      ? { darkOnly: Object.freeze(darkOnly) }
+      : {}),
     fonts: Object.freeze({
       light: Object.freeze([...themeFonts.lightFamilies]),
       dark: Object.freeze([...themeFonts.darkFamilies]),

@@ -690,6 +690,10 @@ export interface ResolvedRestoreCache {
   readonly light: Readonly<Record<string, string>>
   /** Dark-mode-specific CSS variables and opposing-mode `initial` resets (keys without `--`). */
   readonly dark: Readonly<Record<string, string>>
+  /** Single-mode light-only Host-owned optional tokens scoped off `.dark` (keys without `--`). */
+  readonly lightOnly?: Readonly<Record<string, string>>
+  /** Single-mode dark-only Host-owned optional tokens scoped off light `:root` (keys without `--`). */
+  readonly darkOnly?: Readonly<Record<string, string>>
   /** Pre-extracted Google font family names per Color mode (`<= 4` per mode). */
   readonly fonts: ResolvedRestoreFonts
 }

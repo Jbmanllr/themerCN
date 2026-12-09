@@ -27,7 +27,7 @@ import {
   APPLY_SCOPE_SURFACE_ARCHITECTURE,
   APPLY_SCOPE_VISUAL_IDENTITY,
 } from "../types/design-axes"
-import { resolveDisplayedColor } from "../utils/derive-surface"
+import { resolveEffectiveColor } from "../utils/effective-color"
 import { useEditorStore } from "./editor-store"
 import { hydrateThemerStores } from "./hydrate"
 import { usePreferencesStore } from "./preferences-store"
@@ -1000,16 +1000,17 @@ describe("v2 orthogonal 5-domain contracts (#263)", () => {
       authoredSidebar
     )
     expect(
-      resolveDisplayedColor(store.getState().themeState, "light", "sidebar")
+      resolveEffectiveColor(store.getState().themeState, "light", "sidebar")
+        .value
     ).toBe("#f5f5f4")
 
     store.getState().updateColor("primary", "#224488")
     expect(
-      resolveDisplayedColor(
+      resolveEffectiveColor(
         store.getState().themeState,
         "light",
         "sidebar-primary"
-      )
+      ).value
     ).toBe("#224488")
 
     // Directly editing a synced sidebar swatch auto-unbinds atomically in ONE undo step.
@@ -1358,11 +1359,11 @@ describe("audit remediation store contracts (F03, F04, F07, F08, F10, F11, N03, 
       lightPopoverBefore
     )
     expect(
-      resolveDisplayedColor(
+      resolveEffectiveColor(
         store.getState().themeState,
         "light",
         "popover-foreground"
-      )
+      ).value
     ).toBe("#abcdef")
 
     // applyHarmonizePatch targeting light-mode inverted popover also routes to color.dark.
@@ -1576,5 +1577,67 @@ describe("audit remediation store contracts (F03, F04, F07, F08, F10, F11, N03, 
     expect(
       store.getState().themeState.finish.shadows?.dark.blur
     ).toBeUndefined()
+  })
+
+  it("P5: surgical applyHarmonizePatch updates checkpoint in lockstep for unaffected roles, bakes affected roles, and materializes checkpoint when unbinding synced-sidebar", () => {
+    store.getState().setColorTransform("neutralTint", "warm")
+    expect(store.getState().themeState.color.checkpoint).toBeDefined()
+    const baseBg =
+      store.getState().themeState.color.checkpoint!.light.background
+
+    // primary-foreground is NOT affected by neutralTint -> checkpoint updates in lockstep and stays reversible.
+    store.getState().applyHarmonizePatch({
+      color: { light: { "primary-foreground": "#001122" } },
+    })
+    expect(store.getState().themeState.color.checkpoint).toBeDefined()
+    expect(
+      store.getState().themeState.color.checkpoint?.light["primary-foreground"]
+    ).toBe("#001122")
+    expect(store.getState().themeState.color.light["primary-foreground"]).toBe(
+      "#001122"
+    )
+
+    // Reverting neutralTint back to neutral restores base background while preserving the Auto-Fix primary-foreground!
+    store.getState().setColorTransform("neutralTint", "neutral")
+    expect(store.getState().themeState.color.checkpoint).toBeUndefined()
+    expect(store.getState().themeState.color.light.background).toBe(baseBg)
+    expect(store.getState().themeState.color.light["primary-foreground"]).toBe(
+      "#001122"
+    )
+
+    // Patching an affected role (`background`) under neutralTint: "warm" bakes and deletes checkpoint.
+    store.getState().setColorTransform("neutralTint", "warm")
+    expect(store.getState().themeState.color.checkpoint).toBeDefined()
+    store.getState().applyHarmonizePatch({
+      color: { light: { background: "#fcfcfc" } },
+    })
+    expect(store.getState().themeState.color.checkpoint).toBeUndefined()
+    expect(store.getState().themeState.color.light.background).toBe("#fcfcfc")
+
+    // Explicit `regionPolarity: "matched"` from routeContrastFixesToPatch while `synced-sidebar` + checkpoint active
+    // must materialize checkpoint sidebar tokens too (and keep checkpoint when only unaffected sidebar-foreground changed).
+    store.setState(store.getInitialState(), true)
+    store.getState().updateColor("background", "#f0f9ff", "light")
+    store.getState().updateColor("sidebar", "#111111", "light")
+    store.getState().setRegionPolarity("synced-sidebar")
+    store.getState().setColorTransform("accentChroma", "vivid")
+    const cpBefore = store.getState().themeState.color.checkpoint!
+    expect(cpBefore.light.background).toBe("#f0f9ff")
+    expect(cpBefore.light.sidebar).toBe("#111111")
+
+    store.getState().applyHarmonizePatch({
+      color: {
+        regionPolarity: "matched",
+        light: {
+          sidebar: store.getState().themeState.color.light.background,
+          "sidebar-foreground": "#09090b",
+        },
+      },
+    })
+    const afterUnbind = store.getState().themeState.color
+    expect(afterUnbind.regionPolarity).toBe("matched")
+    expect(afterUnbind.checkpoint).toBeDefined()
+    expect(afterUnbind.checkpoint?.light.sidebar).toBe("#f0f9ff")
+    expect(afterUnbind.checkpoint?.light["sidebar-foreground"]).toBe("#09090b")
   })
 })

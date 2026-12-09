@@ -526,4 +526,70 @@ describe("GuardrailsDialog", () => {
       )
     ).toBeNull()
   })
+
+  it("treats unresolved CSS var() tokens on required pairs as advisory (not failing), hides Auto-Fix, and renders Unresolved badge", async () => {
+    useEditorStore.setState({
+      ...useEditorStore.getInitialState(),
+      themeState: {
+        ...defaultThemeState,
+        currentMode: "light",
+        color: {
+          ...defaultThemeState.color,
+          light: {
+            ...defaultThemeState.color.light,
+            "primary-foreground": "var(--brand-ink)",
+          },
+        },
+      },
+    })
+
+    await mount(
+      <>
+        <GuardrailsStatusPill />
+        <GuardrailsDialog open={true} onOpenChange={onOpenChange} />
+      </>
+    )
+    await vi.waitFor(() => expect(dialog()).not.toBeNull())
+
+    // Resolve all unrelated baseline contrast failures first so only the unresolved pair remains.
+    const fixAllBtn = document.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-guardrails-fix-all"]'
+    )
+    await act(async () => fixAllBtn?.click())
+
+    const pill = document.querySelector(
+      '[data-testid="themer-guardrails-pill"]'
+    )
+    expect(pill?.getAttribute("data-status")).not.toBe("error")
+    expect(dialog()?.textContent).toContain("0 failing")
+    expect(dialog()?.textContent).toContain("advisory")
+    expect(fixAllBtn?.disabled).toBe(true)
+
+    // Unresolved row must NOT show an Auto-Fix button, 0.00:1, or Fail badge.
+    expect(
+      document.querySelector(
+        '[data-testid="themer-guardrails-autofix-primary-fg/primary"]'
+      )
+    ).toBeNull()
+    const allItems = [...document.querySelectorAll('[role="listitem"]')]
+    const primaryRow = allItems.find((item) =>
+      item.textContent?.includes("Primary Button Text")
+    )
+    expect(primaryRow?.textContent).toContain("Unresolved")
+    expect(primaryRow?.textContent).toContain("—")
+    expect(primaryRow?.textContent).not.toContain("0.00:1")
+    expect(primaryRow?.textContent).not.toContain("Fail")
+
+    // Failing filter excludes unresolved rows; Advisory filter includes them.
+    await act(async () => buttonNamed("Failing")?.click())
+    expect(document.querySelectorAll('[role="listitem"]')).toHaveLength(0)
+
+    await act(async () => buttonNamed("Advisory")?.click())
+    const advisoryItems = [...document.querySelectorAll('[role="listitem"]')]
+    expect(
+      advisoryItems.some((item) =>
+        item.textContent?.includes("Primary Button Text")
+      )
+    ).toBe(true)
+  })
 })

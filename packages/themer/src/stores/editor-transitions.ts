@@ -17,6 +17,7 @@ import {
 } from "../config/defaults"
 import { getExtraColorKeys } from "../config/extra-colors"
 import { collapseAppliedMix, hasPreset, resolvePreset } from "../config/presets"
+import { isRecord } from "../config/settings"
 import {
   omitUndefinedKeys,
   pruneComponentOverrides,
@@ -61,17 +62,12 @@ import {
   isColorRoleAffectedByActiveTransforms,
 } from "../utils/color-transforms"
 import {
-  SIDEBAR_SYNC_MAP,
   isSidebarColorKey,
   resolveEffectiveColor,
-  type SidebarColorKey,
+  unbindSyncedSidebar,
 } from "../utils/effective-color"
 import { isIdentityHslAdjustment } from "../utils/hsl-adjust"
 import { baselineOf } from "./persisted-state"
-
-const SIDEBAR_SYNC_ENTRIES = Object.entries(SIDEBAR_SYNC_MAP) as Array<
-  [SidebarColorKey, (typeof SIDEBAR_SYNC_MAP)[SidebarColorKey]]
->
 
 export function putOnPreset(
   presetId: string,
@@ -174,38 +170,6 @@ export function reduceScopedPreset(
     },
     collapsedMix
   )
-}
-
-function materializeSyncedSidebarTokens(
-  tokens: ThemeColorTokens
-): ThemeColorTokens {
-  const next: ThemeColorTokens = { ...tokens }
-  for (const [sidebarKey, baseKey] of SIDEBAR_SYNC_ENTRIES) {
-    next[sidebarKey] = tokens[baseKey]
-  }
-  return next
-}
-
-export function unbindSyncedSidebarOnColor(
-  color: ThemeColorDomain
-): ThemeColorDomain {
-  if (color.regionPolarity !== "synced-sidebar") return color
-  const light = materializeSyncedSidebarTokens(color.light)
-  const dark = materializeSyncedSidebarTokens(color.dark)
-  const checkpoint = color.checkpoint
-    ? {
-        ...color.checkpoint,
-        light: materializeSyncedSidebarTokens(color.checkpoint.light),
-        dark: materializeSyncedSidebarTokens(color.checkpoint.dark),
-      }
-    : undefined
-  return omitUndefinedKeys({
-    ...color,
-    light,
-    dark,
-    regionPolarity: "matched" as const,
-    checkpoint,
-  })
 }
 
 export function applyReversibleColorTransforms(
@@ -529,13 +493,12 @@ function mergeModeScopedLeaf(existing: unknown, incoming: unknown): unknown {
  * preserves sibling token keys and opposing `ModeScopedValue` modes while
  * treating explicit `undefined` values (at scope or key level) as deletions.
  */
-function mergeScopedOverridesMap(
-  base: Record<string, Record<string, unknown> | undefined>,
-  patch: Record<string, Record<string, unknown> | undefined>
-): Record<string, Record<string, unknown>> {
+function mergeScopedOverridesMap<
+  T extends Partial<Record<string, object | undefined>>,
+>(base: T, patch: { [K in keyof T]?: T[K] | undefined }): T {
   const merged: Record<string, Record<string, unknown>> = {}
   for (const [scopeId, existing] of Object.entries(base)) {
-    if (existing) {
+    if (isRecord(existing)) {
       merged[scopeId] = { ...existing }
     }
   }
@@ -544,6 +507,7 @@ function mergeScopedOverridesMap(
       delete merged[scopeId]
       continue
     }
+    if (!isRecord(patchEntry)) continue
     const nextEntry: Record<string, unknown> = { ...(merged[scopeId] ?? {}) }
     for (const [key, incoming] of Object.entries(patchEntry)) {
       if (incoming === undefined) {
@@ -556,7 +520,7 @@ function mergeScopedOverridesMap(
     }
     merged[scopeId] = nextEntry
   }
-  return merged
+  return merged as T
 }
 
 function mergeCustomShadowScale(
@@ -698,16 +662,7 @@ export function mergeImportedPayload(
 
   const nextFamilyOverrides: ThemeFamilyOverrides = payload.familyOverrides
     ? pruneFamilyOverrides(
-        mergeScopedOverridesMap(
-          base.familyOverrides as Record<
-            string,
-            Record<string, unknown> | undefined
-          >,
-          payload.familyOverrides as Record<
-            string,
-            Record<string, unknown> | undefined
-          >
-        ) as ThemeFamilyOverrides
+        mergeScopedOverridesMap(base.familyOverrides, payload.familyOverrides)
       )
     : base.familyOverrides
 
@@ -715,15 +670,9 @@ export function mergeImportedPayload(
     payload.componentOverrides
       ? pruneComponentOverrides(
           mergeScopedOverridesMap(
-            base.componentOverrides as Record<
-              string,
-              Record<string, unknown> | undefined
-            >,
-            payload.componentOverrides as Record<
-              string,
-              Record<string, unknown> | undefined
-            >
-          ) as ThemeComponentOverrides
+            base.componentOverrides,
+            payload.componentOverrides
+          )
         )
       : base.componentOverrides
 
@@ -787,12 +736,154 @@ function patchTouchesSidebarToken(
   return false
 }
 
+function applySurgicalColorPatch(
+  baseColor: ThemeColorDomain,
+  colorPatch: NonNullable<HarmonizePatch["color"]>
+): ThemeColorDomain {
+  let nextColor = baseColor
+  if (
+    colorPatch.regionPolarity !== undefined &&
+    colorPatch.regionPolarity !== nextColor.regionPolarity
+  ) {
+    nextColor = { ...nextColor, regionPolarity: colorPatch.regionPolarity }
+  }
+
+  const lightChanges: Array<[string, string]> = []
+  if (colorPatch.light) {
+    for (const [key, value] of Object.entries(colorPatch.light)) {
+      if (value !== undefined && nextColor.light[key] !== value) {
+        lightChanges.push([key, value])
+      }
+    }
+  }
+  const darkChanges: Array<[string, string]> = []
+  if (colorPatch.dark) {
+    for (const [key, value] of Object.entries(colorPatch.dark)) {
+      if (value !== undefined && nextColor.dark[key] !== value) {
+        darkChanges.push([key, value])
+      }
+    }
+  }
+
+  if (lightChanges.length === 0 && darkChanges.length === 0) {
+    return nextColor
+  }
+
+  const extraColorKeys = getExtraColorKeys()
+  const cp = nextColor.checkpoint
+  if (cp) {
+    const anyAffected =
+      lightChanges.some(([key]) =>
+        isColorRoleAffectedByActiveTransforms(key, nextColor)
+      ) ||
+      darkChanges.some(([key]) =>
+        isColorRoleAffectedByActiveTransforms(key, nextColor)
+      )
+    if (!anyAffected) {
+      let nextCpLight: ThemeColorTokens =
+        lightChanges.length > 0
+          ? { ...cp.light, ...Object.fromEntries(lightChanges) }
+          : cp.light
+      let nextCpDark: ThemeColorTokens =
+        darkChanges.length > 0
+          ? { ...cp.dark, ...Object.fromEntries(darkChanges) }
+          : cp.dark
+      if (nextColor.neutralTint === "auto" && cp.baseNeutralTint === "auto") {
+        if (lightChanges.some(([k]) => k === "primary")) {
+          nextCpLight = applyNeutralTintToMode(nextCpLight, "auto")
+        }
+        if (darkChanges.some(([k]) => k === "primary")) {
+          nextCpDark = applyNeutralTintToMode(nextCpDark, "auto")
+        }
+      }
+      const nextCheckpoint: ColorTransformCheckpoint = {
+        ...cp,
+        light: nextCpLight,
+        dark: nextCpDark,
+      }
+      const recomputed = applyColorTransforms(
+        { light: nextCheckpoint.light, dark: nextCheckpoint.dark },
+        {
+          neutralTint: nextColor.neutralTint,
+          baseNeutralTint: nextCheckpoint.baseNeutralTint,
+          contrastLevel: nextColor.contrastLevel,
+          baseContrastLevel: nextCheckpoint.baseContrastLevel,
+          accentChroma: nextColor.accentChroma,
+          baseAccentChroma: nextCheckpoint.baseAccentChroma,
+          hslAdjustments: nextColor.hslAdjustments,
+          extraColorKeys,
+        }
+      )
+      return {
+        ...nextColor,
+        light: recomputed.light,
+        dark: recomputed.dark,
+        checkpoint: nextCheckpoint,
+      }
+    }
+
+    let nextLight: ThemeColorTokens =
+      lightChanges.length > 0
+        ? { ...nextColor.light, ...Object.fromEntries(lightChanges) }
+        : nextColor.light
+    let nextDark: ThemeColorTokens =
+      darkChanges.length > 0
+        ? { ...nextColor.dark, ...Object.fromEntries(darkChanges) }
+        : nextColor.dark
+    if (nextColor.neutralTint === "auto") {
+      if (lightChanges.some(([k]) => k === "primary")) {
+        nextLight = applyNeutralTintToMode(nextLight, "auto")
+      }
+      if (darkChanges.some(([k]) => k === "primary")) {
+        nextDark = applyNeutralTintToMode(nextDark, "auto")
+      }
+    }
+    const rest = { ...nextColor }
+    delete rest.checkpoint
+    return {
+      ...rest,
+      light: nextLight,
+      dark: nextDark,
+      hslAdjustments: defaultHSLAdjustments,
+    }
+  }
+
+  let nextLight: ThemeColorTokens =
+    lightChanges.length > 0
+      ? { ...nextColor.light, ...Object.fromEntries(lightChanges) }
+      : nextColor.light
+  let nextDark: ThemeColorTokens =
+    darkChanges.length > 0
+      ? { ...nextColor.dark, ...Object.fromEntries(darkChanges) }
+      : nextColor.dark
+  if (nextColor.neutralTint === "auto") {
+    if (lightChanges.some(([k]) => k === "primary")) {
+      nextLight = applyNeutralTintToMode(nextLight, "auto")
+    }
+    if (darkChanges.some(([k]) => k === "primary")) {
+      nextDark = applyNeutralTintToMode(nextDark, "auto")
+    }
+  }
+  return {
+    ...nextColor,
+    light: nextLight,
+    dark: nextDark,
+    hslAdjustments: isIdentityHslAdjustment(nextColor.hslAdjustments)
+      ? nextColor.hslAdjustments
+      : defaultHSLAdjustments,
+  }
+}
+
 /**
  * Apply a multi-domain Guardrails Harmonize or Auto-Fix patch onto `current`:
- * - Unbinds `synced-sidebar` atomically when patching any sidebar token.
+ * - Unbinds `synced-sidebar` atomically (materializing `checkpoint` too)
+ *   whether `regionPolarity: "matched"` is explicitly in the patch or implied
+ *   by sidebar token edits.
  * - Routes light-mode inverted-sidebar / inverted-overlays patches to `dark`
  *   so visible tokens actually change.
- * - Preserves `color.checkpoint` & `hslAdjustments` on non-color patches.
+ * - Preserves reversible `color.checkpoint` in lockstep via
+ *   `isColorRoleAffectedByActiveTransforms` for surgical colour-token patches
+ *   that do not touch affected transform roles, and bakes cleanly otherwise.
  * - Shares leaf-level override merge & `undefined` deletion across Tier 2/3.
  */
 export function applyHarmonizePatchToState(
@@ -802,16 +893,19 @@ export function applyHarmonizePatchToState(
   let effectiveBase = current
   let normalizedColorPatch = patch.color
 
-  if (patch.color && patch.color.regionPolarity === undefined) {
-    if (
+  if (patch.color) {
+    const shouldUnbindSyncedSidebar =
       current.color.regionPolarity === "synced-sidebar" &&
-      patchTouchesSidebarToken(patch.color)
-    ) {
+      (patch.color.regionPolarity === "matched" ||
+        (patch.color.regionPolarity === undefined &&
+          patchTouchesSidebarToken(patch.color)))
+    if (shouldUnbindSyncedSidebar) {
       effectiveBase = {
         ...current,
-        color: unbindSyncedSidebarOnColor(current.color),
+        color: unbindSyncedSidebar(current.color),
       }
     } else if (
+      patch.color.regionPolarity === undefined &&
       patch.color.light &&
       (current.color.regionPolarity === "inverted-sidebar" ||
         current.color.regionPolarity === "inverted-overlays")
@@ -846,14 +940,32 @@ export function applyHarmonizePatchToState(
     }
   }
 
+  if (
+    normalizedColorPatch !== undefined &&
+    normalizedColorPatch.paletteId === undefined &&
+    normalizedColorPatch.neutralTint === undefined &&
+    normalizedColorPatch.contrastLevel === undefined &&
+    normalizedColorPatch.accentChroma === undefined &&
+    normalizedColorPatch.hslAdjustments === undefined
+  ) {
+    const nextColor = applySurgicalColorPatch(
+      effectiveBase.color,
+      normalizedColorPatch
+    )
+    effectiveBase =
+      nextColor === effectiveBase.color
+        ? effectiveBase
+        : { ...effectiveBase, color: nextColor }
+    normalizedColorPatch = undefined
+  }
+
   return mergeImportedPayload(effectiveBase, {
     color: normalizedColorPatch,
     typography: patch.typography,
     framing: patch.framing,
     finish: patch.finish,
     interaction: patch.interaction,
-    familyOverrides: patch.familyOverrides as ThemeFamilyOverrides | undefined,
-    componentOverrides: patch.componentOverrides as
-      ThemeComponentOverrides | undefined,
+    familyOverrides: patch.familyOverrides,
+    componentOverrides: patch.componentOverrides,
   })
 }

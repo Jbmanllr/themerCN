@@ -26,6 +26,7 @@ import type {
   ThemeColorTokens,
   ThemeMode,
 } from "../types"
+import { isYellowInkOklch } from "./derive-surface"
 import {
   adjustThemeColors,
   isIdentityHslAdjustment,
@@ -119,10 +120,7 @@ export function shouldInvertPrimaryInk(oklch: {
   return (
     oklch.h !== undefined &&
     oklch.c !== undefined &&
-    oklch.l >= 0.68 &&
-    oklch.c >= 0.06 &&
-    oklch.h >= 65 &&
-    oklch.h <= 125
+    isYellowInkOklch(oklch.l, oklch.c, oklch.h)
   )
 }
 

@@ -13,7 +13,7 @@ import {
   HEAD_FONT_LINK_ATTRIBUTE,
   PREFERENCES_VERSION,
   RESTORE_ATTRS_RECORD,
-  restoreAttrsRecordHost,
+  type RestoreAttrsRecordHost,
 } from "./config/constants"
 import { defaultThemeState } from "./config/defaults"
 import { selectCanUndo } from "./selectors/editor-selectors"
@@ -126,7 +126,7 @@ function runHeadScript(storageNamespace: string) {
 // The stores are module singletons: start every test from a fresh Themer.
 beforeEach(() => {
   delete colorModeRecordHost()[COLOR_MODE_RECORD]
-  delete restoreAttrsRecordHost()[RESTORE_ATTRS_RECORD]
+  delete (window as RestoreAttrsRecordHost)[RESTORE_ATTRS_RECORD]
   useEditorStore.setState(useEditorStore.getInitialState(), true)
   usePreferencesStore.setState(usePreferencesStore.getInitialState(), true)
   useThemerUIStore.setState(useThemerUIStore.getInitialState(), true)
@@ -262,7 +262,7 @@ describe("Themer", () => {
         "data-ui-framing",
         "e-nested h-nested f-nested"
       )
-      restoreAttrsRecordHost()[RESTORE_ATTRS_RECORD] = {
+      ;(window as RestoreAttrsRecordHost)[RESTORE_ATTRS_RECORD] = {
         "data-ui-finish": "hairline",
         "data-ui-framing": null,
       }

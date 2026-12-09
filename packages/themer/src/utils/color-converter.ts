@@ -19,7 +19,27 @@ import { formatCssNumber } from "./length"
 
 const toHsl = culori.converter("hsl")
 const toOklch = culori.converter("oklch")
+const toRgb = culori.converter("rgb")
 const isInRgbGamut = culori.inGamut("rgb")
+
+// ~0.5 / 255: absorbs 4-decimal OKLCH/HSL rounding jitter on sRGB edges
+// (e.g. `#e7000b` -> `oklch(0.583 0.2387 28.4765)`) without collapsing real
+// out-of-sRGB wide-gamut P3 colours.
+const SRGB_ROUNDING_EPSILON = 0.002
+
+function isNearlyInRgbGamut(parsed: culori.Color): boolean {
+  if (isInRgbGamut(parsed)) return true
+  const rgb = toRgb(parsed)
+  if (!rgb) return false
+  return (
+    rgb.r >= -SRGB_ROUNDING_EPSILON &&
+    rgb.r <= 1 + SRGB_ROUNDING_EPSILON &&
+    rgb.g >= -SRGB_ROUNDING_EPSILON &&
+    rgb.g <= 1 + SRGB_ROUNDING_EPSILON &&
+    rgb.b >= -SRGB_ROUNDING_EPSILON &&
+    rgb.b <= 1 + SRGB_ROUNDING_EPSILON
+  )
+}
 
 function clampUnit(value: number | undefined): number {
   if (value === undefined || !Number.isFinite(value)) return 0
@@ -179,7 +199,7 @@ export function normalizeColorForCompare(color: string): string {
   try {
     const parsed = culori.parse(trimmed)
     if (!parsed) return trimmed
-    if (isInRgbGamut(parsed)) {
+    if (isNearlyInRgbGamut(parsed)) {
       const hex = culori.formatHex(parsed)
       if (!hex) return trimmed
       return `${hex}${alphaSuffix(parsed.alpha)}`

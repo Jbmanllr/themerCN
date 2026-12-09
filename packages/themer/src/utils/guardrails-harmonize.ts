@@ -3,6 +3,7 @@
 
 import * as culori from "culori"
 import { VISUAL_WEIGHT_BUDGET } from "../config/constants"
+import { isRecord } from "../config/settings"
 import {
   pruneFamilyOverrides,
   pruneFinishDomain,
@@ -16,7 +17,6 @@ import type {
   GuardrailsHarmonizePreview,
   HarmonizeDiffItem,
   HarmonizePatch,
-  ModeScopedValue,
   ThemeColorTokens,
   ThemeFamilyOverrides,
   ThemeFinishDomain,
@@ -39,9 +39,11 @@ import {
   resolveFinishDefaults,
 } from "./derive-surface"
 import {
-  SIDEBAR_SYNC_MAP,
+  SIDEBAR_SYNC_ENTRIES,
   isSidebarColorKey,
+  materializeSyncedSidebarTokens,
   resolveEffectiveColor,
+  unbindSyncedSidebar,
 } from "./effective-color"
 import { evaluateGuardrails } from "./guardrails-eval"
 import {
@@ -96,16 +98,19 @@ function clearInvalidModeScoped(
   mode: ThemeMode,
   isInvalid: (value: string | undefined) => boolean
 ): boolean {
-  const raw = bag[key] as ModeScopedValue | undefined
+  const raw = bag[key]
   if (raw === undefined) return false
   if (typeof raw === "string") {
     if (!isInvalid(raw)) return false
     delete bag[key]
     return true
   }
+  if (!isRecord(raw)) return false
   const otherMode: ThemeMode = mode === "dark" ? "light" : "dark"
   let mutated = false
-  const next: { light?: string; dark?: string } = { ...raw }
+  const next: { light?: string; dark?: string } = {}
+  if (typeof raw.light === "string") next.light = raw.light
+  if (typeof raw.dark === "string") next.dark = raw.dark
   if (next[mode] !== undefined && isInvalid(next[mode])) {
     delete next[mode]
     mutated = true
@@ -151,17 +156,10 @@ function customShadowsEqual(
 
 function modeScopedValuesEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true
-  if (
-    typeof a === "object" &&
-    a !== null &&
-    typeof b === "object" &&
-    b !== null
-  ) {
-    const ao = a as Record<string, unknown>
-    const bo = b as Record<string, unknown>
-    const keys = new Set([...Object.keys(ao), ...Object.keys(bo)])
+  if (isRecord(a) && isRecord(b)) {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)])
     for (const k of keys) {
-      if (ao[k] !== bo[k]) return false
+      if (a[k] !== b[k]) return false
     }
     return true
   }
@@ -228,14 +226,8 @@ export function harmonizeTheme(
 
   const setModeColor = (token: string, value: string) => {
     if (regionPolarity === "synced-sidebar" && isSidebarColorKey(token)) {
-      const nextLight: ThemeColorTokens = { ...lightColors }
-      const nextDark: ThemeColorTokens = { ...darkColors }
-      for (const [sidebarKey, canvasKey] of Object.entries(SIDEBAR_SYNC_MAP)) {
-        nextLight[sidebarKey] = lightColors[canvasKey]
-        nextDark[sidebarKey] = darkColors[canvasKey]
-      }
-      lightColors = nextLight
-      darkColors = nextDark
+      lightColors = materializeSyncedSidebarTokens(lightColors)
+      darkColors = materializeSyncedSidebarTokens(darkColors)
       regionPolarity = "matched"
       changed = true
     }
@@ -860,10 +852,7 @@ function buildHarmonizePatchAndDiffs(
     const nextVal = (next.finish as unknown as Record<string, unknown>)[key]
     const equal =
       key === "shadows"
-        ? customShadowsEqual(
-            prevVal as CustomShadowScale | undefined,
-            nextVal as CustomShadowScale | undefined
-          )
+        ? customShadowsEqual(themeState.finish.shadows, next.finish.shadows)
         : prevVal === nextVal
     if (!equal) {
       finishDiff[key] = nextVal
@@ -1011,11 +1000,12 @@ function routeContrastFixesToPatch(
     themeState.color.regionPolarity === "synced-sidebar" &&
     entries.some(([token]) => isSidebarColorKey(token))
   ) {
-    nextRegionPolarity = "matched"
-    for (const [sidebarKey, canvasKey] of Object.entries(SIDEBAR_SYNC_MAP)) {
-      const lightCanvas = themeState.color.light[canvasKey]
+    const unbound = unbindSyncedSidebar(themeState.color)
+    nextRegionPolarity = unbound.regionPolarity
+    for (const [sidebarKey] of SIDEBAR_SYNC_ENTRIES) {
+      const lightCanvas = unbound.light[sidebarKey]
       if (lightCanvas !== undefined) lightPatch[sidebarKey] = lightCanvas
-      const darkCanvas = themeState.color.dark[canvasKey]
+      const darkCanvas = unbound.dark[sidebarKey]
       if (darkCanvas !== undefined) darkPatch[sidebarKey] = darkCanvas
     }
     for (const [token, value] of entries) {

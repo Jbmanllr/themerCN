@@ -630,14 +630,26 @@ function normalizeRegistryText(value) {
     .trim()
 }
 
-function deepMergeRegistryCss(target, source) {
-  const merged = { ...target }
+export function deepMergeRegistryCss(target, source, pathLabel = "<root>") {
+  const merged = Object.create(null)
+  let lastKey = null
+  for (const [k, v] of Object.entries(target)) {
+    merged[k] = v
+    lastKey = k
+  }
   for (const [k, v] of Object.entries(source)) {
-    const prev = merged[k]
+    const hasPrev = Object.hasOwn(merged, k)
+    const prev = hasPrev ? merged[k] : undefined
     if (prev && typeof prev === "object" && v && typeof v === "object") {
-      merged[k] = deepMergeRegistryCss(prev, v)
+      if (lastKey !== k) {
+        throw new Error(
+          `astToRegistryCss: non-adjacent nested duplicate "${k}" inside ${pathLabel} would reorder CSS`
+        )
+      }
+      merged[k] = deepMergeRegistryCss(prev, v, `${pathLabel} > ${k}`)
     } else {
       merged[k] = v
+      if (!hasPrev) lastKey = k
     }
   }
   return merged
@@ -650,26 +662,28 @@ function deepMergeRegistryCss(target, source) {
  * repeated `npx shadcn@latest add` runs are byte-for-byte idempotent.
  *
  * Uses recursive deep-merge for adjacent duplicate keys and throws if a
- * duplicate rule or at-rule key crosses an intervening sibling block (which
- * would silently hoist late CSS rules above earlier ones).
+ * duplicate rule or at-rule key (including nested overlapping blocks) crosses
+ * an intervening sibling block (which would silently hoist late CSS rules above
+ * earlier ones).
  */
-function astToRegistryCss(container, pathLabel = "<root>") {
-  const out = {}
+export function astToRegistryCss(container, pathLabel = "<root>") {
+  const out = Object.create(null)
   let lastKey = null
   container.each((node) => {
     if (node.type === "decl") {
       out[node.prop] = normalizeRegistryText(node.value)
     } else if (node.type === "rule") {
       const key = normalizeRegistryText(node.selector)
-      if (key in out && lastKey !== key) {
+      if (Object.hasOwn(out, key) && lastKey !== key) {
         throw new Error(
           `astToRegistryCss: non-adjacent duplicate rule "${key}" inside ${pathLabel} would reorder CSS`
         )
       }
       const val = astToRegistryCss(node, `${pathLabel} > ${key}`)
+      const prev = Object.hasOwn(out, key) ? out[key] : undefined
       out[key] =
-        out[key] && typeof out[key] === "object"
-          ? deepMergeRegistryCss(out[key], val)
+        prev && typeof prev === "object"
+          ? deepMergeRegistryCss(prev, val, `${pathLabel} > ${key}`)
           : val
       lastKey = key
     } else if (node.type === "atrule") {
@@ -677,17 +691,18 @@ function astToRegistryCss(container, pathLabel = "<root>") {
       const key = node.params
         ? `@${node.name} ${normalizeRegistryText(node.params)}`
         : `@${node.name}`
-      if (key in out && lastKey !== key) {
+      if (Object.hasOwn(out, key) && lastKey !== key) {
         throw new Error(
           `astToRegistryCss: non-adjacent duplicate at-rule "${key}" inside ${pathLabel} would reorder CSS`
         )
       }
       const val = node.nodes
         ? astToRegistryCss(node, `${pathLabel} > ${key}`)
-        : {}
+        : Object.create(null)
+      const prev = Object.hasOwn(out, key) ? out[key] : undefined
       out[key] =
-        out[key] && typeof out[key] === "object"
-          ? deepMergeRegistryCss(out[key], val)
+        prev && typeof prev === "object"
+          ? deepMergeRegistryCss(prev, val, `${pathLabel} > ${key}`)
           : val
       lastKey = key
     }
@@ -746,12 +761,17 @@ function buildBridgeModules(previewShadows) {
 
   const propertiesPrettyCss = propertyRoot.toString().trim()
   // Append static-only marker `@layer themer-bridge { :root { --themer-static-bridge: 1; } }`
-  // to `BRIDGE_LAYERS_PRETTY_CSS` (synced into static Host `themer-bridge.css`
-  // and exported CSS, NEVER in runtime `HOST_BRIDGE_CSS`) so `ensureBridgeStyle`
-  // avoids duplicating 200+ KB of Host bridge CSS on Tier A static Hosts while
+  // to BOTH `BRIDGE_LAYERS_PRETTY_CSS` (synced into static Host `themer-bridge.css`
+  // and exported CSS) AND `BRIDGE_REGISTRY_CSS` (installed via `registry-item.json`),
+  // NEVER in runtime `HOST_BRIDGE_CSS`, so `ensureBridgeStyle` avoids duplicating
+  // 200+ KB of Host bridge CSS on Tier A / registry-installed Hosts while
   // `parseThemeCss` silently skips `@layer themer-bridge` with 0 ignored tokens.
-  const layersPrettyCss = `${layersRoot.toString().trim()}\n\n@layer themer-bridge {\n  :root {\n    --themer-static-bridge: 1;\n  }\n}`
-  const registryCss = astToRegistryCss(rulesRoot)
+  const staticBridgeMarkerCss =
+    "@layer themer-bridge {\n  :root {\n    --themer-static-bridge: 1;\n  }\n}"
+  const layersPrettyCss = `${layersRoot.toString().trim()}\n\n${staticBridgeMarkerCss}`
+  const registryRoot = rulesRoot.clone()
+  registryRoot.append(postcss.parse(staticBridgeMarkerCss).nodes)
+  const registryCss = astToRegistryCss(registryRoot)
 
   const propertiesCss = compactCss(propertiesPrettyCss)
   const rulesCss = compactCss(rulesRoot.toString())

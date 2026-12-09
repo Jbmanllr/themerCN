@@ -153,9 +153,7 @@ function useThemeInjectedIframe(
       themed = {
         doc,
         root,
-        stop: startThemedDocument(doc, useEditorStore, {
-          includePreviewMirror: false,
-        }),
+        stop: startThemedDocument(doc, useEditorStore),
       }
     }
 

@@ -234,8 +234,12 @@ export interface ImportedThemePayload {
   framing?: PartialThemeFramingDomain
   finish?: PartialThemeFinishDomain
   interaction?: PartialThemeInteractionDomain
-  familyOverrides?: ThemeFamilyOverrides
-  componentOverrides?: ThemeComponentOverrides
+  familyOverrides?: {
+    [F in ComponentFamilyId]?: ThemeFamilyOverrides[F] | undefined
+  }
+  componentOverrides?: {
+    [C in ComponentOverrideId]?: ThemeComponentOverrides[C] | undefined
+  }
   presetId?: string | null
   appliedMix?: Partial<Record<ThemeDomain, string>>
 }

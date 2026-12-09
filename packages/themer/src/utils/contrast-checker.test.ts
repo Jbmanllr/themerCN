@@ -429,7 +429,7 @@ describe("a colour culori cannot parse", () => {
     expect(fix).not.toBeNull()
     expect(fix!.token).toBe("foreground")
 
-    // Low-chroma warm grey (c = 0.055 < 0.06) must NOT trigger yellowLinkRemapped.
+    // Low-chroma warm grey (c = 0.055 < 0.06) must NOT trigger yellowLinkRemapped; c = 0.06 MUST.
     const lowChroma = checkThemeContrast(
       {
         background: "#ffffff",
@@ -441,5 +441,17 @@ describe("a colour culori cannot parse", () => {
     expect(
       lowChroma.find((r) => r.id === "primary/bg")?.yellowLinkRemapped
     ).toBeUndefined()
+
+    const boundaryYellow = checkThemeContrast(
+      {
+        background: "#ffffff",
+        foreground: "#111111",
+        primary: "oklch(0.8 0.06 95)",
+      },
+      { mode: "light" }
+    )
+    expect(
+      boundaryYellow.find((r) => r.id === "primary/bg")?.yellowLinkRemapped
+    ).toBe(true)
   })
 })

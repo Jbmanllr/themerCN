@@ -87,6 +87,7 @@ import { isDeepEqual } from "../utils/deep-equal"
 import {
   isSidebarColorKey,
   resolveEffectiveColor,
+  unbindSyncedSidebar,
 } from "../utils/effective-color"
 import {
   applyHarmonizePatchToState,
@@ -97,7 +98,6 @@ import {
   normalizeThemeSnapshot,
   putOnPreset,
   reduceScopedPreset,
-  unbindSyncedSidebarOnColor,
   updateCustomShadowScale,
   withOptionalAppliedMix,
 } from "./editor-transitions"
@@ -313,7 +313,7 @@ export const useEditorStore = create<EditorStore>()(
           if (current.color.regionPolarity !== "synced-sidebar" && !edit) {
             return
           }
-          let nextColor = unbindSyncedSidebarOnColor(current.color)
+          let nextColor = unbindSyncedSidebar(current.color)
           if (edit) {
             const targetMode = edit.mode ?? current.currentMode
             nextColor = applySingleColorEdit(
@@ -335,7 +335,7 @@ export const useEditorStore = create<EditorStore>()(
             current.color.regionPolarity === "synced-sidebar" &&
             isSidebarColorKey(key)
           ) {
-            const unbound = unbindSyncedSidebarOnColor(current.color)
+            const unbound = unbindSyncedSidebar(current.color)
             const edited = applySingleColorEdit(unbound, activeMode, key, value)
             commitAtomic({ ...current, color: edited })
             return

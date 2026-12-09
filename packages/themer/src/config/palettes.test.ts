@@ -36,10 +36,8 @@ import {
   parseFramingAttr,
 } from "../types/design-axes"
 import { parseColorCached, wcagContrastRatio } from "../utils/contrast-checker"
-import {
-  deriveSurfaceProperties,
-  resolveDisplayedColor,
-} from "../utils/derive-surface"
+import { deriveSurfaceProperties } from "../utils/derive-surface"
+import { resolveEffectiveColor } from "../utils/effective-color"
 
 beforeEach(() => {
   useEditorStore.setState(useEditorStore.getInitialState(), true)
@@ -393,7 +391,7 @@ describe("v2 5-domain store contracts", () => {
     // Authored sidebar token is NOT overwritten!
     expect(syncedState.color.light.sidebar).toBe(authoredSidebarLight)
     // Derived display color and CSS property resolve to canvas background.
-    expect(resolveDisplayedColor(syncedState, "light", "sidebar")).toBe(
+    expect(resolveEffectiveColor(syncedState, "light", "sidebar").value).toBe(
       canvasBgLight
     )
     expect(
@@ -403,11 +401,11 @@ describe("v2 5-domain store contracts", () => {
     // Switching back to matched restores original sidebar without loss.
     useEditorStore.getState().setRegionPolarity("matched")
     expect(
-      resolveDisplayedColor(
+      resolveEffectiveColor(
         useEditorStore.getState().themeState,
         "light",
         "sidebar"
-      )
+      ).value
     ).toBe(authoredSidebarLight)
 
     // Direct edit on a synced sidebar swatch unbinds atomically in 1 undo step.

@@ -86,10 +86,12 @@ export function GuardrailsContrastTab({
   const results = report.contrastResults
   const passingCount = results.filter((result) => result.passes).length
   const failingCount = results.filter(
-    (result) => !result.passes && result.tier === "required"
+    (result) =>
+      !result.passes && !result.unresolved && result.tier === "required"
   ).length
   const advisoryCount = results.filter(
     (result) =>
+      Boolean(result.unresolved) ||
       (!result.passes && result.tier === "advisory") ||
       result.apcaAdvisoryBelowTarget
   ).length
@@ -102,9 +104,12 @@ export function GuardrailsContrastTab({
       case "passing":
         return result.passes
       case "failing":
-        return !result.passes && result.tier === "required"
+        return (
+          !result.passes && !result.unresolved && result.tier === "required"
+        )
       case "advisory":
         return (
+          Boolean(result.unresolved) ||
           (!result.passes && result.tier === "advisory") ||
           result.apcaAdvisoryBelowTarget
         )
@@ -272,7 +277,7 @@ function ContrastResultItem({
 }) {
   const { level, passes, ratio, foreground, background, label, group, tier } =
     result
-  const canAutoFix = !passes && tier !== "informational"
+  const canAutoFix = !passes && !result.unresolved && tier !== "informational"
 
   return (
     <Item role="listitem" variant={passes ? "muted" : "outline"} size="sm">
@@ -328,7 +333,7 @@ function ContrastResultItem({
           ) : (
             <span className="px-1 text-muted-foreground">{result.bg}</span>
           )}
-          {tier === "advisory" && !passes ? (
+          {!result.unresolved && tier === "advisory" && !passes ? (
             <Badge variant="outline">Advisory</Badge>
           ) : null}
           {tier === "informational" ? (
@@ -342,12 +347,19 @@ function ContrastResultItem({
           className="text-xs text-muted-foreground tabular-nums"
           title="APCA (Advisory Beta)"
         >
-          {result.apcaFormatted}
+          {result.unresolved ? "—" : result.apcaFormatted}
         </span>
         <span className="text-sm text-muted-foreground tabular-nums">
-          {formatContrastRatio(ratio)}
+          {result.unresolved ? "—" : formatContrastRatio(ratio)}
         </span>
-        <ContrastBadge level={level} />
+        {result.unresolved ? (
+          <Badge variant="outline">
+            <AlertCircle aria-hidden />
+            Unresolved
+          </Badge>
+        ) : (
+          <ContrastBadge level={level} />
+        )}
         {canAutoFix ? (
           <Button
             variant="outline"

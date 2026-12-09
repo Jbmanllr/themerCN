@@ -644,4 +644,43 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
       )
     }
   })
+
+  it("emits non-cyclic prefers-contrast: more --border-width and dark mode-bound tokens for dark Theme Islands (P3, P4)", () => {
+    const theme = withState({
+      familyOverrides: {
+        cards: { bg: "color-mix(in oklab, var(--card) 90%, var(--primary))" },
+      },
+    })
+    const { item } = generateRegistryItem(theme)
+
+    const contrastMore = item.css["@media (prefers-contrast: more)"] as Record<
+      string,
+      Record<string, string>
+    >
+    expect(
+      contrastMore[
+        ':root, .dark, [data-ui-mode="light"], [data-ui-mode="dark"]'
+      ]?.["--border-width"]
+    ).toBe("max(1.5px, var(--ui-border-width-base, 1px))")
+
+    for (const darkKey of [".dark", '[data-ui-mode="dark"]'] as const) {
+      const darkBlock = item.css[darkKey] as Record<string, string>
+      expect(darkBlock["--surface-floating"]).toBe("var(--popover)")
+      expect(darkBlock["--surface-hairline"]).toBeTruthy()
+      expect(darkBlock["--ui-surface-current"]).toBe("var(--background)")
+      expect(darkBlock["--ui-state-hover"]).toBeTruthy()
+      expect(darkBlock["--ui-state-active"]).toBeTruthy()
+      expect(darkBlock["--cards-bg"]).toBe(
+        "color-mix(in oklab, var(--card) 90%, var(--primary))"
+      )
+    }
+
+    // BR-3: Registry CSS includes `--themer-static-bridge: 1` inside `@layer themer-bridge`
+    // so registry-installed Hosts mounting `<Themer>` skip redundant runtime bridge injection.
+    const bridgeLayer = item.css["@layer themer-bridge"] as Record<
+      string,
+      Record<string, string>
+    >
+    expect(bridgeLayer[":root"]?.["--themer-static-bridge"]).toBe("1")
+  })
 })

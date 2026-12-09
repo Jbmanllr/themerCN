@@ -24,7 +24,10 @@ import type {
   SpecularRim,
   SurfaceContour,
 } from "../../types"
-import { FINISH_PROFILES } from "../../utils/derive-surface"
+import {
+  DEFAULT_ELEVATION_DEPTH_PX,
+  FINISH_PROFILES,
+} from "../../utils/derive-surface"
 import { ControlSection } from "../editor/control-section"
 import { ShadowControl } from "../editor/shadow-control"
 import {
@@ -121,22 +124,6 @@ const BORDER_WIDTH_PRESETS = ["0px", "1px", "1.5px", "2px", "3px"] as const
 const GLASS_BLUR_PRESETS = [0, 8, 12, 20, 32] as const
 const ELEVATION_STRENGTH_PRESETS = [0, 50, 100, 150, 200] as const
 
-/** Surface shadow elevation depth defaults matching `deriveSurfaceShadow` in `utils/derive-surface.ts`. */
-function getDefaultElevationDepthPx(elevation: Elevation): number {
-  switch (elevation) {
-    case "soft":
-      return 1
-    case "diffused":
-      return 8
-    case "stepped":
-    case "hard":
-      return 3
-    case "none":
-    case "hairline":
-      return 0
-  }
-}
-
 export function FinishPanel() {
   const {
     profile: profileId,
@@ -167,7 +154,7 @@ export function FinishPanel() {
 
   const defaultGlassBlur =
     material === "liquid-glass" ? 20 : material === "frosted" ? 12 : 0
-  const defaultElevationDepth = getDefaultElevationDepthPx(elevation)
+  const defaultElevationDepth = DEFAULT_ELEVATION_DEPTH_PX[elevation]
   const defaultLightDeg = lightAngle === "top-left" ? 135 : 180
 
   return (

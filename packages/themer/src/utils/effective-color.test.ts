@@ -141,4 +141,24 @@ describe("resolveEffectiveColor", () => {
     expect(lightMap.sidebar).toBe("#f4f4f5")
     expect(resolveEffectiveModeColors(state, "dark")).toBe(state.color.dark)
   })
+
+  it("ignores whitespace-only dark tokens under inverted-overlays and inverted-sidebar matching deriveSurfaceProperties", () => {
+    const invertedOverlays = stateWithColors("inverted-overlays")
+    invertedOverlays.color.dark.popover = "   "
+    expect(
+      resolveEffectiveColor(invertedOverlays, "light", "popover").value
+    ).toBe("#fefefe")
+    expect(resolveEffectiveModeColors(invertedOverlays, "light").popover).toBe(
+      "#fefefe"
+    )
+
+    const invertedSidebar = stateWithColors("inverted-sidebar")
+    invertedSidebar.color.dark.sidebar = "  "
+    expect(
+      resolveEffectiveColor(invertedSidebar, "light", "sidebar").value
+    ).toBe("#f4f4f5")
+    expect(resolveEffectiveModeColors(invertedSidebar, "light").sidebar).toBe(
+      "#f4f4f5"
+    )
+  })
 })

@@ -475,8 +475,12 @@ describe("Panel 3 — FinishPanel", () => {
     }
 
     const expected: ReadonlyArray<
-      readonly ["soft" | "diffused" | "stepped" | "hard" | "none", number]
+      readonly [
+        "hairline" | "soft" | "diffused" | "stepped" | "hard" | "none",
+        number,
+      ]
     > = [
+      ["hairline", 2],
       ["soft", 1],
       ["diffused", 8],
       ["stepped", 3],

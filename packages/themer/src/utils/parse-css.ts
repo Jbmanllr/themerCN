@@ -101,9 +101,9 @@ import {
   THEME_COLOR_KEYS,
   THEME_FONT_KEYS,
   THEME_STYLE_KEYS,
-  type ThemeFontKey,
   type ThemeShadowKey,
 } from "../types/theme"
+import { normalizeColorForCompare } from "./color-converter"
 import { isSafeCssValue } from "./css-value-safety"
 import {
   KNOWN_DERIVED_GLOBAL_PROPERTIES,
@@ -180,7 +180,7 @@ type Mode = "light" | "dark"
 
 const COLOR_KEYS = new Set<string>([...THEME_COLOR_KEYS, "shadow-color"])
 const PURE_COLOR_KEYS = new Set<string>(THEME_COLOR_KEYS)
-const FONT_KEYS = new Set<string>(THEME_FONT_KEYS)
+const isThemeFontKey = (value: string) => isOneOf(THEME_FONT_KEYS, value)
 const SHADOW_LENGTH_KEYS = new Set<string>([
   "shadow-blur",
   "shadow-spread",
@@ -1285,17 +1285,11 @@ function recoverLayer3FromDerivedDecls(
   }
 }
 
-function normalizeColorHex8(value: string | undefined): string | null {
-  if (!value) return null
-  const parsed = culori.parse(value.trim())
-  return parsed ? culori.formatHex8(parsed) : null
-}
-
 let cachedBuiltInPaletteFingerprints:
   | readonly {
       readonly id: string
-      readonly light: Readonly<Record<string, string | null>>
-      readonly dark: Readonly<Record<string, string | null>>
+      readonly light: Readonly<Record<string, string>>
+      readonly dark: Readonly<Record<string, string>>
     }[]
   | null = null
 
@@ -1303,11 +1297,11 @@ function getBuiltInPaletteFingerprints() {
   if (cachedBuiltInPaletteFingerprints) return cachedBuiltInPaletteFingerprints
   cachedBuiltInPaletteFingerprints = BUILT_IN_PALETTE_IDS.map((id) => {
     const palette = resolveColorPalette(id)
-    const light: Record<string, string | null> = {}
-    const dark: Record<string, string | null> = {}
+    const light: Record<string, string> = {}
+    const dark: Record<string, string> = {}
     for (const key of THEME_COLOR_KEYS) {
-      light[key] = normalizeColorHex8(palette.light[key])
-      dark[key] = normalizeColorHex8(palette.dark[key])
+      light[key] = normalizeColorForCompare(palette.light[key])
+      dark[key] = normalizeColorForCompare(palette.dark[key])
     }
     return { id, light, dark }
   })
@@ -1318,21 +1312,21 @@ function matchBuiltInPaletteId(
   lightColors: PartialThemeColorTokens,
   darkColors: PartialThemeColorTokens
 ): string | null {
+  const lightNorm: Record<string, string> = {}
+  const darkNorm: Record<string, string> = {}
   for (const key of THEME_COLOR_KEYS) {
-    if (!lightColors[key] || !darkColors[key]) return null
-  }
-  const lightHex: Record<string, string | null> = {}
-  const darkHex: Record<string, string | null> = {}
-  for (const key of THEME_COLOR_KEYS) {
-    lightHex[key] = normalizeColorHex8(lightColors[key])
-    darkHex[key] = normalizeColorHex8(darkColors[key])
+    const lightVal = lightColors[key]
+    const darkVal = darkColors[key]
+    if (!lightVal || !darkVal) return null
+    lightNorm[key] = normalizeColorForCompare(lightVal)
+    darkNorm[key] = normalizeColorForCompare(darkVal)
   }
   for (const entry of getBuiltInPaletteFingerprints()) {
     let matches = true
     for (const key of THEME_COLOR_KEYS) {
       if (
-        entry.light[key] !== lightHex[key] ||
-        entry.dark[key] !== darkHex[key]
+        entry.light[key] !== lightNorm[key] ||
+        entry.dark[key] !== darkNorm[key]
       ) {
         matches = false
         break
@@ -1349,8 +1343,8 @@ function shadowModeMatches(
 ): boolean {
   if (
     stage3["shadow-color"] !== undefined &&
-    normalizeColorHex8(stage3["shadow-color"]) !==
-      normalizeColorHex8(expected.color)
+    normalizeColorForCompare(stage3["shadow-color"]) !==
+      normalizeColorForCompare(expected.color)
   ) {
     return false
   }
@@ -1688,7 +1682,7 @@ export function parseThemeCss(
     }
 
     if (unresolved.size > 0) {
-      if (FONT_KEYS.has(key)) {
+      if (isThemeFontKey(key)) {
         const isRuntimeFont = (n: string) => n.startsWith("--font-")
         const foreign = [...unresolved].filter((n) => !isRuntimeFont(n))
         if (foreign.length > 0) {
@@ -1733,10 +1727,12 @@ export function parseThemeCss(
   // Stage 3 declarations against the expected exported projection so region
   // polarity (`inverted-sidebar` / `synced-sidebar` / `inverted-overlays`),
   // `darkFonts`, `color.checkpoint`, and per-mode shadow pins survive losslessly.
-  const canReconcileStage1Colors =
+  const stage1Colors =
     stage1Decoded !== null &&
     stage1ProjectedColors !== null &&
     domains.color.regionPolarity === stage1Decoded.color.regionPolarity
+      ? stage1ProjectedColors
+      : null
   const lightColors: PartialThemeColorTokens = stage1Decoded
     ? { ...stage1Decoded.color.light }
     : {}
@@ -1755,8 +1751,8 @@ export function parseThemeCss(
   let stage3OverrodeColor = false
 
   for (const [k, v] of Object.entries(result.light)) {
-    if (FONT_KEYS.has(k)) {
-      const slot = CSS_KEY_TO_FONT_SLOT[k as ThemeFontKey]
+    if (isThemeFontKey(k)) {
+      const slot = CSS_KEY_TO_FONT_SLOT[k]
       fonts[slot] = v
       if (darkFonts[slot]?.trim() === v.trim()) {
         delete darkFonts[slot]
@@ -1771,12 +1767,10 @@ export function parseThemeCss(
       shadowLight[k] = v
       hasShadows = true
     } else if (PURE_COLOR_KEYS.has(k) || keys.colors.has(k)) {
-      const expected = canReconcileStage1Colors
-        ? stage1ProjectedColors!.light[k]
-        : undefined
+      const expected = stage1Colors?.light[k]
       if (
         expected !== undefined &&
-        normalizeColorHex8(v) === normalizeColorHex8(expected)
+        normalizeColorForCompare(v) === normalizeColorForCompare(expected)
       ) {
         // Matches Stage 1 exported projection: keep true authored pre-polarity color.
         continue
@@ -1787,8 +1781,8 @@ export function parseThemeCss(
   }
 
   for (const [k, v] of Object.entries(result.dark)) {
-    if (FONT_KEYS.has(k)) {
-      const slot = CSS_KEY_TO_FONT_SLOT[k as ThemeFontKey]
+    if (isThemeFontKey(k)) {
+      const slot = CSS_KEY_TO_FONT_SLOT[k]
       const lightVal = fonts[slot]
       if (lightVal === undefined || v.trim() !== lightVal.trim()) {
         darkFonts[slot] = v
@@ -1808,12 +1802,10 @@ export function parseThemeCss(
       shadowDark[k] = v
       hasShadows = true
     } else if (PURE_COLOR_KEYS.has(k) || keys.colors.has(k)) {
-      const expected = canReconcileStage1Colors
-        ? stage1ProjectedColors!.dark[k]
-        : undefined
+      const expected = stage1Colors?.dark[k]
       if (
         expected !== undefined &&
-        normalizeColorHex8(v) === normalizeColorHex8(expected)
+        normalizeColorForCompare(v) === normalizeColorForCompare(expected)
       ) {
         continue
       }

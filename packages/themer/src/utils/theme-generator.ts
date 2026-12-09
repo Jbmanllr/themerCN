@@ -66,6 +66,7 @@ import {
   computeThemeAttributes,
   deriveSurfaceProperties,
   hasOwnShadowsForMode,
+  isModeBoundProperty,
 } from "./derive-surface"
 import { FALLBACK_FONTS } from "./font-catalog-data"
 import {
@@ -265,10 +266,16 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
     params: "(prefers-contrast: more)",
     rules: [
       {
+        selector: ':root, .dark, [data-ui-mode="light"], [data-ui-mode="dark"]',
+        declarations: {
+          "--border-width": "max(1.5px, var(--ui-border-width-base, 1px))",
+        },
+      },
+      {
         selector:
           ':where([data-slot="card"], [data-frame="section"], [data-slot="button"], [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="dialog-content"], [data-slot="popover-content"])',
         declarations: {
-          "border-width": "max(1.5px, var(--border-width, 1px))",
+          "border-width": "var(--border-width)",
           "border-style": "solid",
           "border-color": "var(--foreground)",
         },
@@ -630,14 +637,21 @@ function collectFamilyEntries(
   derivedProps: Readonly<Record<string, string>>,
   otherDerivedProps: Readonly<Record<string, string>>,
   mode: ThemeMode,
-  formatColor: (color: string) => string
+  formatColor: (color: string) => string,
+  themeState: Pick<ThemeState, "color">
 ): string[] {
   const lines: string[] = []
   for (const cssVar of FAMILY_VAR_METADATA.all) {
     const value = derivedProps[cssVar]
     const otherValue = otherDerivedProps[cssVar]
     if (value !== undefined) {
-      if (mode === "dark" && otherValue === value) continue
+      if (
+        mode === "dark" &&
+        otherValue === value &&
+        !isModeBoundProperty(cssVar, value, themeState)
+      ) {
+        continue
+      }
       pushSafeCssDecl(
         lines,
         cssVar,
@@ -725,12 +739,18 @@ function buildFullModeBlock(
     pushSafeCssDecl(decls, "--spacing", themeState.framing.spacing)
   }
 
-  // 5. Derived semantic tokens (all in light; dark-divergent + opposing-mode `initial` resets)
+  // 5. Derived semantic tokens (all in light; dark-divergent, mode-bound, + opposing-mode `initial` resets)
   for (const prop of KNOWN_DERIVED_GLOBAL_PROPERTIES) {
     const value = derived.properties[prop]
     const otherValue = otherDerived.properties[prop]
     if (value !== undefined) {
-      if (mode === "dark" && otherValue === value) continue
+      if (
+        mode === "dark" &&
+        otherValue === value &&
+        !isModeBoundProperty(prop, value, themeState)
+      ) {
+        continue
+      }
       pushSafeCssDecl(decls, prop, value)
     } else if (otherValue !== undefined) {
       decls.push(`  ${prop}: initial;`)
@@ -742,7 +762,8 @@ function buildFullModeBlock(
     derived.properties,
     otherDerived.properties,
     mode,
-    formatColor
+    formatColor,
+    themeState
   )
   if (familyLines.length > 0) {
     decls.push("")
@@ -959,8 +980,9 @@ function buildMinimalDiffCss(
     }
     if (
       darkVal !== undefined &&
-      darkVal !== lightVal &&
-      (includeBridge || darkChanged)
+      ((darkVal !== lightVal && (includeBridge || darkChanged)) ||
+        (isModeBoundProperty(prop, darkVal, themeState) &&
+          (includeBridge || lightChanged || darkChanged)))
     ) {
       if (pushSafeCssDecl(darkDecls, prop, darkVal)) {
         emittedDerived.add(prop)
@@ -979,13 +1001,15 @@ function buildMinimalDiffCss(
     lightDerived.properties,
     darkDerived.properties,
     "light",
-    formatColor
+    formatColor,
+    themeState
   )
   const darkFamilyLines = collectFamilyEntries(
     darkDerived.properties,
     lightDerived.properties,
     "dark",
-    formatColor
+    formatColor,
+    themeState
   )
   if (lightFamilyLines.length > 0) {
     lightDecls.push("")

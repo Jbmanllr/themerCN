@@ -624,10 +624,14 @@ function FontPickerContent({
 
           {inputValue && (
             <Button
+              type="button"
               aria-label="Clear search"
               variant="ghost"
               size="icon-xs"
               className="absolute end-2 top-2"
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.stopPropagation()
+              }}
               onClick={() => setInputValue("")}
             >
               <FunnelX className="opacity-70" />
@@ -637,6 +641,7 @@ function FontPickerContent({
 
         <div className="px-2 py-1">
           <Select
+            items={FILTER_FONT_CATEGORY_OPTIONS}
             value={selectedCategory}
             onValueChange={(nextCategory) => {
               if (isFilterFontCategory(nextCategory)) {
@@ -645,8 +650,16 @@ function FontPickerContent({
               }
             }}
           >
-            <SelectTrigger size="sm" className="w-full">
-              <SelectValue />
+            <SelectTrigger
+              size="sm"
+              className="w-full"
+              aria-label="Font category"
+            >
+              <SelectValue>
+                {FILTER_FONT_CATEGORY_OPTIONS.find(
+                  (option) => option.value === selectedCategory
+                )?.label ?? selectedCategory}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent alignItemWithTrigger={false} side="bottom">
               <SelectGroup>

@@ -999,6 +999,24 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
     ).not.toBeNull()
     expect(usePreferencesStore.getState().toggleShortcut).toBeNull()
 
+    // Built-in action shortcut (Ctrl+Z for Undo) is rejected with a conflict error (A-F18).
+    await act(async () => {
+      input?.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "z",
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        })
+      )
+    })
+    const conflictError = query(
+      '[data-testid="themer-settings-shortcut-error"]'
+    )
+    expect(conflictError).not.toBeNull()
+    expect(conflictError?.textContent?.toLowerCase()).toContain("undo")
+    expect(usePreferencesStore.getState().toggleShortcut).toBeNull()
+
     // Escape cancels recording without closing SettingsDialog.
     await act(async () => {
       input?.dispatchEvent(

@@ -35,8 +35,11 @@ export function segmentClassName(className: string): ClassNameSegments {
   let baseClass = remaining
   let opacity = ""
   if (opacityMatch) {
-    baseClass = opacityMatch[1]!
-    opacity = opacityMatch[2]!
+    const [, matchedBase, matchedOpacity] = opacityMatch
+    if (matchedBase !== undefined && matchedOpacity !== undefined) {
+      baseClass = matchedBase
+      opacity = matchedOpacity
+    }
   }
 
   // Split into prefix and value on a known colour utility; otherwise on the

@@ -22,6 +22,7 @@ import {
 } from "../../types/slot-registry"
 import {
   FAMILY_FIELD_EDITORS,
+  clearModeScoped,
   readModeScoped,
   writeModeScoped,
   type FamilyFieldEditor,
@@ -93,7 +94,11 @@ function modeRow(
     activeValue: readModeScoped(ownRaw, mode),
     familyValue: readModeScoped(familyRaw, mode),
     onSet: (next) => commit(writeModeScoped(ownRaw, mode, next)),
-    onReset: reset,
+    onReset: () => {
+      const remaining = clearModeScoped(ownRaw, mode)
+      if (remaining !== undefined) commit(remaining)
+      else reset()
+    },
   }
 }
 

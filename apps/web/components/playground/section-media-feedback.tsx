@@ -112,7 +112,13 @@ const RELEASE_ITEMS = [
   },
 ] as const
 
-export function SectionMedia({ filter }: { filter: PlaygroundFilterResult }) {
+export function SectionMedia({
+  filter,
+  direction = "ltr",
+}: {
+  filter: PlaygroundFilterResult
+  direction?: "ltr" | "rtl"
+}) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <ComponentSlot slug="carousel" filter={filter}>
@@ -125,7 +131,7 @@ export function SectionMedia({ filter }: { filter: PlaygroundFilterResult }) {
           </CardHeader>
           <CardContent>
             <div className="px-10">
-              <Carousel className="min-w-0">
+              <Carousel opts={{ direction }} className="min-w-0">
                 <CarouselContent>
                   {CAROUSEL_SLIDES.map((slide) => (
                     <CarouselItem

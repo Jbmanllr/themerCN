@@ -373,7 +373,9 @@ describe("Local Primitives", () => {
     )
     expect(inlineDocked).toContain('data-variant="sidebar"')
     expect(inlineDocked).toContain('data-app-sidebar-inline="docked"')
-    expect(inlineDocked).toContain("border-e")
+    // Physical border edges so RTL docked sidebars keep their divider on the inner edge (A-F23).
+    expect(inlineDocked).toContain("border-r")
+    expect(inlineDocked).not.toContain("border-e")
 
     const inlineDockedRight = renderToStaticMarkup(
       <SidebarProvider>
@@ -382,8 +384,21 @@ describe("Local Primitives", () => {
         </AppSidebar>
       </SidebarProvider>
     )
-    expect(inlineDockedRight).toContain("border-s")
-    expect(inlineDockedRight).not.toContain("border-e ")
+    expect(inlineDockedRight).toContain("border-l")
+    expect(inlineDockedRight).not.toContain("border-s ")
+    expect(inlineDockedRight).not.toContain("border-r")
+
+    // Inline collapsible="none" keeps identical wrapper depth across docked,
+    // floating, and inset so switching App Shell never remounts children (A-F10).
+    for (const [label, html] of [
+      ["docked", inlineDocked],
+      ["floating", inlineFloating],
+      ["inset", inlineInset],
+    ] as const) {
+      expect(html, `inline ${label} wrapper structure`).toMatch(
+        /data-app-sidebar-inline="[^"]+"[^>]*><div class="[^"]*flex min-h-0 flex-1 flex-col[^"]*"><div data-slot="sidebar"/
+      )
+    }
 
     // Mobile Sheet path strips unknown framing/depth attributes while preserving standard props.
     expect(
@@ -465,6 +480,21 @@ describe("Local Primitives", () => {
       expect(disconnectCount).toBe(0)
       unsubB()
       expect(disconnectCount).toBe(1)
+
+      // Late subscriber arriving after an attribute mutation but before the
+      // MutationObserver microtask flushes must not suppress notification for
+      // earlier subscribers (A-F11).
+      attrValue = null
+      const earlyListener = vi.fn()
+      const lateListener = vi.fn()
+      const unsubEarly = subscribeAppShell(earlyListener)
+      attrValue = "inset"
+      const unsubLate = subscribeAppShell(lateListener)
+      triggerMutation()
+      expect(earlyListener).toHaveBeenCalledTimes(1)
+      expect(lateListener).toHaveBeenCalledTimes(1)
+      unsubEarly()
+      unsubLate()
     } finally {
       vi.unstubAllGlobals()
     }

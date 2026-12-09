@@ -54,8 +54,8 @@ import {
   isOneOf,
   isPackageManager,
 } from "../../config/settings"
-import { useCopyFeedback } from "../../hooks/use-copy-feedback"
 import { useIsOnPreset } from "../../hooks/use-editor-selectors"
+import { CopyButton as SharedCopyButton } from "../ui/copy-button"
 import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
 import type { PackageManager } from "../../types"
@@ -312,6 +312,7 @@ function CodePanelDialogBody() {
             }}
           >
             <SelectTrigger
+              aria-label="Color format"
               className="min-w-24"
               data-testid="themer-code-format-select"
             >
@@ -383,6 +384,7 @@ function CodePanelDialogBody() {
                   }}
                 >
                   <SelectTrigger
+                    aria-label="CSS target directory"
                     className="min-w-36"
                     data-testid="themer-code-css-target-dir"
                   >
@@ -453,27 +455,32 @@ function CodePanelDialogBody() {
             }}
             value={activeTab}
           >
-            <div className="flex flex-none items-center justify-between gap-3 border-b bg-muted/50 px-4 py-3">
-              <TabsList variant="line">
-                <TabsTrigger className="px-3" value="globals.css">
-                  <span className="text-sm font-medium">globals.css</span>
-                </TabsTrigger>
-                <TabsTrigger className="px-3" value="registry-item.json">
-                  <span className="text-sm font-medium">
-                    registry-item.json
-                  </span>
-                </TabsTrigger>
-                <TabsTrigger className="px-3" value="layout.tsx">
-                  <span className="text-sm font-medium">
-                    layout.tsx (Next.js)
-                  </span>
-                </TabsTrigger>
-                <TabsTrigger className="px-3" value="dtcg">
-                  <span className="text-sm font-medium">DTCG 2025.10</span>
-                </TabsTrigger>
-              </TabsList>
+            <div
+              data-testid="themer-code-tabs-header"
+              className="flex flex-none flex-col gap-2 border-b bg-muted/50 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-3"
+            >
+              <div className="max-w-full min-w-0 overflow-x-auto">
+                <TabsList variant="line">
+                  <TabsTrigger className="px-3" value="globals.css">
+                    <span className="text-sm font-medium">globals.css</span>
+                  </TabsTrigger>
+                  <TabsTrigger className="px-3" value="registry-item.json">
+                    <span className="text-sm font-medium">
+                      registry-item.json
+                    </span>
+                  </TabsTrigger>
+                  <TabsTrigger className="px-3" value="layout.tsx">
+                    <span className="text-sm font-medium">
+                      layout.tsx (Next.js)
+                    </span>
+                  </TabsTrigger>
+                  <TabsTrigger className="px-3" value="dtcg">
+                    <span className="text-sm font-medium">DTCG 2025.10</span>
+                  </TabsTrigger>
+                </TabsList>
+              </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center justify-end gap-2">
                 <Button
                   type="button"
                   aria-label="Download code"
@@ -599,21 +606,26 @@ function CopyButton({
   size: React.ComponentProps<typeof Button>["size"]
   variant: React.ComponentProps<typeof Button>["variant"]
 }) {
-  const [copied, copy] = useCopyFeedback()
-  const Icon = copied ? Check : Copy
-
   return (
-    <Button
-      type="button"
-      aria-label={copied ? copiedLabel : label}
+    <SharedCopyButton
+      textToCopy={text}
+      aria-label={label}
+      copiedAriaLabel={copiedLabel}
+      showTooltip={false}
       className={className}
-      onClick={() => copy(text)}
       size={size}
       variant={variant}
     >
-      <Icon data-icon={showText ? "inline-start" : undefined} />
-      {showText ? <span>{copied ? "Copied" : textLabel}</span> : null}
-    </Button>
+      {({ copied }) => {
+        const Icon = copied ? Check : Copy
+        return (
+          <>
+            <Icon data-icon={showText ? "inline-start" : undefined} />
+            {showText ? <span>{copied ? "Copied" : textLabel}</span> : null}
+          </>
+        )
+      }}
+    </SharedCopyButton>
   )
 }
 
@@ -707,22 +719,23 @@ function CodeTabPanel({
   )
 }
 
-function CodeBlock({
+const CodeBlock = React.memo(function CodeBlock({
   code,
   language,
 }: {
   code: string
   language: "css" | "json" | "tsx"
 }) {
+  const highlighted = React.useMemo(() => renderHighlightedCode(code), [code])
   return (
     <pre
       className="m-0 min-h-full p-6 font-mono text-sm leading-7 whitespace-pre text-foreground"
       data-language={language}
     >
-      <code>{renderHighlightedCode(code)}</code>
+      <code>{highlighted}</code>
     </pre>
   )
-}
+})
 
 function renderHighlightedCode(code: string) {
   const parts: React.ReactNode[] = []

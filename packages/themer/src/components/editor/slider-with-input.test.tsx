@@ -131,4 +131,34 @@ describe("SliderWithInput", () => {
     expect(field().value).toBe("1.7")
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  it("does not commit or clamp an out-of-range stored value on passive focus and blur", async () => {
+    await mount(624.9375)
+    expect(field().value).toBe("624.9375")
+
+    await leaveField()
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(field().value).toBe("624.9375")
+  })
+
+  it("does not commit an unmodified in-range value when tabbing through the field", async () => {
+    await mount(1)
+
+    await leaveField()
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(field().value).toBe("1")
+  })
+
+  it("does not commit a redundant change when clamping returns to the current value", async () => {
+    await mount(2)
+    await type("5")
+    expect(onChange).not.toHaveBeenCalled()
+
+    await leaveField()
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(field().value).toBe("2")
+  })
 })

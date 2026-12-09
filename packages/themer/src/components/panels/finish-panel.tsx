@@ -8,6 +8,7 @@
 //   Control Bevel + Depth, Specular Rim + Intensity, Light Angle + Azimuth,
 //   Shadow Tint) and Shadows (with per-mode shadow-opacity).
 
+import { useShallow } from "zustand/react/shallow"
 import { useEditorStore } from "../../stores/editor-store"
 import type {
   BorderStyle,
@@ -120,17 +121,53 @@ const BORDER_WIDTH_PRESETS = ["0px", "1px", "1.5px", "2px", "3px"] as const
 const GLASS_BLUR_PRESETS = [0, 8, 12, 20, 32] as const
 const ELEVATION_STRENGTH_PRESETS = [0, 50, 100, 150, 200] as const
 
+/** Surface shadow elevation depth defaults matching `deriveSurfaceShadow` in `utils/derive-surface.ts`. */
+function getDefaultElevationDepthPx(elevation: Elevation): number {
+  switch (elevation) {
+    case "soft":
+      return 1
+    case "diffused":
+      return 8
+    case "stepped":
+    case "hard":
+      return 3
+    case "none":
+    case "hairline":
+      return 0
+  }
+}
+
 export function FinishPanel() {
-  const finish = useEditorStore((state) => state.themeState.finish)
-  const profile = FINISH_PROFILES[finish.profile]
-  const material = finish.material ?? profile.material
-  const lightAngle = finish.lightAngle ?? profile.lightAngle
-  const surfaceContour = finish.surfaceContour ?? profile.surfaceContour
-  const controlBevel = finish.controlBevel ?? profile.controlBevel
-  const specularRim = finish.specularRim ?? profile.specularRim
+  const {
+    profile: profileId,
+    material: materialPin,
+    elevation: elevationPin,
+    lightAngle: lightAnglePin,
+    surfaceContour: surfaceContourPin,
+    controlBevel: controlBevelPin,
+    specularRim: specularRimPin,
+  } = useEditorStore(
+    useShallow((state) => ({
+      profile: state.themeState.finish.profile,
+      material: state.themeState.finish.material,
+      elevation: state.themeState.finish.elevation,
+      lightAngle: state.themeState.finish.lightAngle,
+      surfaceContour: state.themeState.finish.surfaceContour,
+      controlBevel: state.themeState.finish.controlBevel,
+      specularRim: state.themeState.finish.specularRim,
+    }))
+  )
+  const profile = FINISH_PROFILES[profileId]
+  const material = materialPin ?? profile.material
+  const elevation = elevationPin ?? profile.elevation
+  const lightAngle = lightAnglePin ?? profile.lightAngle
+  const surfaceContour = surfaceContourPin ?? profile.surfaceContour
+  const controlBevel = controlBevelPin ?? profile.controlBevel
+  const specularRim = specularRimPin ?? profile.specularRim
 
   const defaultGlassBlur =
     material === "liquid-glass" ? 20 : material === "frosted" ? 12 : 0
+  const defaultElevationDepth = getDefaultElevationDepthPx(elevation)
   const defaultLightDeg = lightAngle === "top-left" ? 135 : 180
 
   return (
@@ -230,7 +267,7 @@ export function FinishPanel() {
             <OverrideNumericControl
               overrideKey="elevationDepthPx"
               label="Elevation Depth"
-              defaultValue={12}
+              defaultValue={defaultElevationDepth}
               step={2}
               unit="px"
               source="Finish"

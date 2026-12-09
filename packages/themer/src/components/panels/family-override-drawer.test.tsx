@@ -456,6 +456,187 @@ describe("FamilyOverrideDrawer views", () => {
     )
     expect(bgInput?.value.toLowerCase()).toBe("#112233")
   })
+
+  it("buffers spaces while typing length and shadow values and commits trimmed values on blur or Enter (N-02)", async () => {
+    await mount(
+      <FamilyOverrideView family="cards" backLabel="Global" onBack={() => {}} />
+    )
+
+    const shadowInput = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Shadow value"]'
+    )!
+    const radiusInput = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Radius value"]'
+    )!
+
+    // Type a multi-token CSS shadow incrementally with trailing spaces.
+    for (const partial of ["0 ", "0 2px ", "0 2px 4px #000"]) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value"
+        )?.set?.call(shadowInput, partial)
+        shadowInput.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      expect(shadowInput.value).toBe(partial)
+    }
+    // Not committed yet while typing.
+    expect(
+      useEditorStore.getState().themeState.familyOverrides.cards?.shadow
+    ).toBeUndefined()
+
+    // Commits trimmed value on Enter.
+    await act(async () => {
+      shadowInput.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+      )
+    })
+    expect(
+      useEditorStore.getState().themeState.familyOverrides.cards?.shadow
+    ).toEqual({ light: "0 2px 4px #000" })
+
+    // Type a calc(...) length with spaces and commit on blur.
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(radiusInput, "  calc(1rem + 2px)  ")
+      radiusInput.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    expect(radiusInput.value).toBe("  calc(1rem + 2px)  ")
+    await act(async () => {
+      radiusInput.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))
+    })
+    expect(
+      useEditorStore.getState().themeState.familyOverrides.cards?.radius
+    ).toBe("calc(1rem + 2px)")
+
+    // Clearing to empty and blurring resets the field.
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(radiusInput, "   ")
+      radiusInput.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    await act(async () => {
+      radiusInput.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))
+    })
+    expect(
+      useEditorStore.getState().themeState.familyOverrides.cards?.radius
+    ).toBeUndefined()
+  })
+
+  it("resets only the active Color mode half on mode-scoped overrides and prunes once both halves clear (N-07)", async () => {
+    useEditorStore.getState().setFamilyOverride("cards", "bg", {
+      light: "#fef3c7",
+      dark: "#1e293b",
+    })
+    useEditorStore.getState().setCurrentMode("dark")
+
+    await mount(
+      <FamilyOverrideView family="cards" backLabel="Global" onBack={() => {}} />
+    )
+
+    const resetBgDark = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Reset Background"]'
+    )!
+    await act(async () => resetBgDark.click())
+
+    // Dark half cleared; Light half preserved!
+    expect(
+      useEditorStore.getState().themeState.familyOverrides.cards?.bg
+    ).toEqual({ light: "#fef3c7" })
+
+    // Switch to Light and reset -> entire entry pruned cleanly.
+    await act(async () => {
+      useEditorStore.getState().setCurrentMode("light")
+    })
+    const resetBgLight = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Reset Background"]'
+    )!
+    await act(async () => resetBgLight.click())
+    expect(
+      useEditorStore.getState().themeState.familyOverrides.cards
+    ).toBeUndefined()
+  })
+
+  it("keeps ColorPicker debounce intact when FamilyOverrideView re-renders mid-edit (N-03)", async () => {
+    vi.useFakeTimers()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+    useEditorStore.getState().setFamilyOverride("cards", "radius", "1rem")
+
+    await mount(
+      <FamilyOverrideView family="cards" backLabel="Global" onBack={() => {}} />
+    )
+
+    const bgInput = container.querySelector<HTMLInputElement>(
+      '[data-color-picker="family-cards-bg"] input:not([type="color"])'
+    )!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(bgInput, "#aabbcc")
+      bgInput.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    expect(
+      useEditorStore.getState().themeState.familyOverrides.cards?.bg
+    ).toBeUndefined()
+
+    // Trigger parent re-render via Copy CSS button while debounce is still pending.
+    const copyBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-drawer-copy-css"]'
+    )!
+    await act(async () => copyBtn.click())
+
+    // Must NOT flush early on parent re-render.
+    expect(
+      useEditorStore.getState().themeState.familyOverrides.cards?.bg
+    ).toBeUndefined()
+
+    // Commits once debounce elapses.
+    await act(async () => vi.advanceTimersByTime(200))
+    expect(
+      useEditorStore.getState().themeState.familyOverrides.cards?.bg
+    ).toEqual({ light: "#aabbcc" })
+  })
+
+  it("reports true derived global radius values for pinned radiusOuterPx and pill controls (N-10)", async () => {
+    useEditorStore.getState().updateFraming({
+      radius: "0.5rem",
+      radiusOuterPx: 24,
+      controlShape: "pill",
+    })
+
+    await mount(
+      <FamilyOverrideView family="cards" backLabel="Global" onBack={() => {}} />
+    )
+    expect(
+      container.querySelector('[data-testid="themer-drawer-configured-radius"]')
+        ?.textContent
+    ).toContain("Configured: Global (24px)")
+
+    await act(async () => root?.unmount())
+    root = null
+    container.remove()
+
+    await mount(
+      <FamilyOverrideView
+        family="buttons"
+        backLabel="Global"
+        onBack={() => {}}
+      />
+    )
+    expect(
+      container.querySelector('[data-testid="themer-drawer-configured-radius"]')
+        ?.textContent
+    ).toContain("Configured: Global (9999px)")
+  })
 })
 
 describe("Family and component scope row store wiring", () => {

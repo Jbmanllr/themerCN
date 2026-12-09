@@ -47,10 +47,6 @@ import type {
 } from "../../types"
 import { CONTINUOUS_OVERRIDE_BOUNDS } from "../../types/design-axes"
 import {
-  COMPONENT_OVERRIDE_IDS,
-  COMPONENT_OVERRIDE_REGISTRY,
-} from "../../types/slot-registry"
-import {
   resolveDiscretePhysicsValue,
   resolveLengthPhysicsValue,
   type DiscretePhysicsKey,
@@ -58,6 +54,11 @@ import {
 import { parseLength } from "../../utils/length"
 import { singleToggleProps } from "../../utils/single-toggle"
 import { SliderWithInput } from "../editor/slider-with-input"
+import {
+  FAMILY_SHORT_LABELS,
+  countFamilyChildOverrides,
+  countFamilyOverrides,
+} from "./family-override-schema"
 
 interface AxisChipMap {
   neutralTint: NeutralTint
@@ -133,19 +134,6 @@ export interface ChipOption<T extends string> {
 }
 
 type GridCols = 2 | 3 | 4 | "wrap"
-
-const SHORT_FAMILY_LABELS: Readonly<Record<ComponentFamilyId, string>> = {
-  cards: "Cards",
-  buttons: "Buttons",
-  fields: "Fields",
-  overlays: "Overlays",
-  navigation: "Nav",
-  shell: "Shell",
-  data: "Data",
-  badges: "Badges",
-  feedback: "Feedback",
-  conversation: "AI",
-}
 
 interface AxisChipGroupProps<K extends AxisChipKey> {
   axis: K
@@ -224,6 +212,7 @@ interface OverrideRowHeaderProps {
   onReset: () => void
   meta?: string
   source?: string
+  activeBadgeLabel?: string
 }
 
 /** Header row for any Layer 3 precision control: label + Derived (<Source>)/Pinned badge + 1-click Reset. */
@@ -233,6 +222,7 @@ function OverrideRowHeader({
   onReset,
   meta,
   source,
+  activeBadgeLabel = "Pinned",
 }: OverrideRowHeaderProps) {
   return (
     <div className="flex items-center justify-between gap-2">
@@ -244,7 +234,11 @@ function OverrideRowHeader({
           </span>
         ) : null}
         <Badge variant={isOverridden ? "default" : "secondary"}>
-          {isOverridden ? "Pinned" : source ? `Derived (${source})` : "Derived"}
+          {isOverridden
+            ? activeBadgeLabel
+            : source
+              ? `Derived (${source})`
+              : "Derived"}
         </Badge>
         {isOverridden ? (
           <Button
@@ -266,6 +260,8 @@ type DiscreteEnumOverrideKey = DiscretePhysicsKey
 interface DiscretePinAccessor<K extends DiscreteEnumOverrideKey> {
   readonly isOverridden: (theme: ThemeState) => boolean
   readonly write: (value: ResolvedSurfacePhysics[K] | undefined) => void
+  /** Badge label when non-default; defaults to `"Pinned"` for precision pins cleared by `resetRecipeDefaults`. */
+  readonly activeBadgeLabel?: string
 }
 
 const DISCRETE_PIN_ACCESSORS: {
@@ -277,11 +273,13 @@ const DISCRETE_PIN_ACCESSORS: {
       useEditorStore
         .getState()
         .setColorTransform("accentChroma", value ?? "balanced"),
+    activeBadgeLabel: "Custom",
   },
   regionPolarity: {
     isOverridden: (theme) => theme.color.regionPolarity !== "matched",
     write: (value) =>
       useEditorStore.getState().setRegionPolarity(value ?? "matched"),
+    activeBadgeLabel: "Custom",
   },
   typeScale: {
     isOverridden: (theme) => theme.typography.typeScale !== undefined,
@@ -461,6 +459,7 @@ export function OverrideChipGroup<K extends DiscreteEnumOverrideKey>({
         isOverridden={isOverridden}
         onReset={handleReset}
         source={source}
+        activeBadgeLabel={DISCRETE_PIN_ACCESSORS[overrideKey].activeBadgeLabel}
       />
       <ToggleGroup
         aria-label={label}
@@ -736,15 +735,9 @@ export function InlineFamilyChips({
       </span>
       <div className="flex flex-wrap items-center gap-1">
         {families.map((familyId) => {
-          const entry = familyOverrides[familyId]
-          let count = entry ? Object.keys(entry).length : 0
-          for (const compId of COMPONENT_OVERRIDE_IDS) {
-            if (COMPONENT_OVERRIDE_REGISTRY[compId].family !== familyId) {
-              continue
-            }
-            const compEntry = componentOverrides[compId]
-            if (compEntry) count += Object.keys(compEntry).length
-          }
+          const count =
+            countFamilyOverrides(familyOverrides, familyId) +
+            countFamilyChildOverrides(componentOverrides, familyId)
           return (
             <Button
               key={familyId}
@@ -754,7 +747,7 @@ export function InlineFamilyChips({
               onClick={() => openFamilyDrawer(familyId)}
             >
               <SlidersHorizontal data-icon="inline-start" aria-hidden />
-              <span>{SHORT_FAMILY_LABELS[familyId]}</span>
+              <span>{FAMILY_SHORT_LABELS[familyId]}</span>
               {count > 0 ? (
                 <span className="tabular-nums">· {count}</span>
               ) : null}

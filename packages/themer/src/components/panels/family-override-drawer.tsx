@@ -152,16 +152,26 @@ export function FamilyOverrideView({
     ]
   )
 
-  const rows =
-    effectiveScope === "all"
-      ? buildFamilyScopeRows(family, familyOverrides, currentMode, actions)
-      : buildComponentScopeRows(
-          effectiveScope,
-          componentOverrides,
-          familyOverrides,
-          currentMode,
-          actions
-        )
+  const rows = React.useMemo(
+    () =>
+      effectiveScope === "all"
+        ? buildFamilyScopeRows(family, familyOverrides, currentMode, actions)
+        : buildComponentScopeRows(
+            effectiveScope,
+            componentOverrides,
+            familyOverrides,
+            currentMode,
+            actions
+          ),
+    [
+      actions,
+      componentOverrides,
+      currentMode,
+      effectiveScope,
+      family,
+      familyOverrides,
+    ]
+  )
 
   const scopeValueLabel = activeCompSpec
     ? `${activeCompSpec.label}${compCount > 0 ? ` (${compCount})` : ""}`

@@ -165,10 +165,34 @@ describe("LivePreview address bar", () => {
     // The URL parser drops tabs and line breaks inside the scheme.
     "java\tscript:alert(1)",
     "java\nscript:alert(1)",
-  ])("refuses the script address %j", async (address) => {
+    "data:text/html,<script>alert(1)</script>",
+    "blob:https://example.com/550e8400-e29b-41d4-a716-446655440000",
+    "vbscript:msgbox(1)",
+    "file:///etc/passwd",
+  ])("refuses the disallowed address %j", async (address) => {
     const writes = recordSrcWrites()
     await submit(address)
     expect(writes).toEqual([])
+  })
+
+  it("refuses opening disallowed iframe src protocols in a new tab (N-09)", async () => {
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(null)
+    const iframe = frame()
+    Object.defineProperty(iframe, "contentDocument", {
+      configurable: true,
+      get: () => null,
+    })
+    Object.defineProperty(iframe, "src", {
+      configurable: true,
+      get: () => "data:text/html,<script>1</script>",
+      set: () => {},
+    })
+    const openButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Open in a new tab"]'
+    )!
+    await act(async () => openButton.click())
+    expect(openSpy).not.toHaveBeenCalled()
+    openSpy.mockRestore()
   })
 
   it("still loads addresses that merely mention javascript", async () => {
@@ -265,12 +289,42 @@ describe("LivePreview address bar follows the frame", () => {
       frame().dispatchEvent(new Event("load"))
     })
 
-    win.history.pushState({}, "", "/pricing?plan=pro")
     await act(async () => {
+      win.history.pushState({}, "", "/pricing?plan=pro")
       win.dispatchEvent(new PopStateEvent("popstate"))
     })
 
     expect(urlBar().value).toBe("/pricing?plan=pro")
+  })
+
+  it("tracks ordinary history.pushState and replaceState SPA navigation without synthetic popstate and restores originals on unmount (A-F23)", async () => {
+    const win = await loadedFrameWindow()
+    const historyProto = Object.getPrototypeOf(win.history) as History
+    const origPush = historyProto.pushState
+    const origReplace = historyProto.replaceState
+    await act(async () => {
+      frame().dispatchEvent(new Event("load"))
+    })
+
+    expect(win.history.pushState).not.toBe(origPush)
+    expect(win.history.replaceState).not.toBe(origReplace)
+
+    await act(async () => {
+      win.history.pushState({}, "", "/docs/themes?tab=colors")
+    })
+    expect(urlBar().value).toBe("/docs/themes?tab=colors")
+
+    await act(async () => {
+      win.history.replaceState({}, "", "/docs/themes#finish")
+    })
+    expect(urlBar().value).toBe("/docs/themes#finish")
+
+    await act(async () => root?.unmount())
+    root = null
+    expect(win.history.pushState).toBe(origPush)
+    expect(win.history.replaceState).toBe(origReplace)
+    expect(Object.hasOwn(win.history, "pushState")).toBe(false)
+    expect(Object.hasOwn(win.history, "replaceState")).toBe(false)
   })
 
   it("stops listening to the frame's window once the tab is gone", async () => {

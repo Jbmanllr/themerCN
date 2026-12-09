@@ -187,4 +187,46 @@ describe("FontPicker selection", () => {
     root = null
     expect(selections.cancelled).toBe(1)
   })
+
+  it("labels the category Select cleanly and keeps Enter on Clear search from selecting a font (A-F06, N-12)", async () => {
+    await openPicker()
+
+    const categoryTrigger = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Font category"]'
+    )
+    expect(categoryTrigger).not.toBeNull()
+    expect(categoryTrigger?.textContent).toContain("Sans Serif Fonts")
+    expect(categoryTrigger?.textContent).not.toBe("sans-serif")
+
+    // Type a search query, focus Clear search, press Enter -> clears search without picking a font.
+    const searchInput = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Search Google fonts..."]'
+    )!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(searchInput, "Inter")
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    const clearBtn = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Clear search"]'
+    )!
+    expect(clearBtn).not.toBeNull()
+    await act(async () => {
+      clearBtn.focus()
+      const enterEvent = new KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+      })
+      clearBtn.dispatchEvent(enterEvent)
+      if (!enterEvent.defaultPrevented) {
+        clearBtn.click()
+      }
+    })
+    expect(searchInput.value).toBe("")
+    expect(selections.pending).toHaveLength(0)
+    expect(onChange).not.toHaveBeenCalled()
+  })
 })

@@ -72,20 +72,32 @@ export function createThemeClassRegex(
   )
 }
 
-let cachedExtraKeys: readonly string[] | null = null
-let cachedRegex: RegExp = createThemeClassRegex()
+let cachedExtraKeys: readonly string[] = getExtraColorKeys()
+let cachedRegex: RegExp = createThemeClassRegex([
+  ...INSPECTABLE_COLOR_KEYS,
+  ...cachedExtraKeys,
+])
 
 /**
- * The regex for the built-in colour keys plus the registered host extras,
- * cached until the extras registration changes.
+ * Ensure the cached class regex reflects the currently registered Host extra
+ * colours. Called once when binding the inspector or when extra-colour
+ * registration changes so pointer moves compile zero regexes (ADR 0002).
  */
-function getThemeClassRegex(): RegExp {
+export function prepareThemeClassRegex(): RegExp {
   const extras = getExtraColorKeys()
   if (extras !== cachedExtraKeys) {
     cachedExtraKeys = extras
     cachedRegex = createThemeClassRegex([...INSPECTABLE_COLOR_KEYS, ...extras])
   }
   return cachedRegex
+}
+
+/**
+ * The regex for the built-in colour keys plus the registered host extras,
+ * cached until the extras registration changes.
+ */
+function getThemeClassRegex(): RegExp {
+  return prepareThemeClassRegex()
 }
 
 /** Duck-typed element: works across realms (iframe documents). */
@@ -123,11 +135,15 @@ function getClassString(element: ElementLike): string {
 /** The token classes of one class string, deduplicated, in source order. */
 export function matchThemeClasses(
   classString: string,
-  regex: RegExp = getThemeClassRegex()
+  regex: RegExp = getThemeClassRegex(),
+  tested?: Set<string>
 ): string[] {
   const seen = new Set<string>()
+  const localTested = tested ?? new Set<string>()
   for (const name of classString.split(/\s+/)) {
-    if (name && !seen.has(name) && regex.test(name)) seen.add(name)
+    if (!name || localTested.has(name)) continue
+    localTested.add(name)
+    if (regex.test(name)) seen.add(name)
   }
   return [...seen]
 }
@@ -153,6 +169,7 @@ export function findThemeClasses(
   boundary: unknown
 ): FoundThemeElement | null {
   const regex = getThemeClassRegex()
+  const tested = new Set<string>()
   let current: ElementLike | null = isElementLike(target) ? target : null
   let matchedElement: ElementLike | null = null
   let matchedClasses: string[] = []
@@ -188,7 +205,7 @@ export function findThemeClasses(
     }
 
     if (matchedElement === null) {
-      const matches = matchThemeClasses(getClassString(current), regex)
+      const matches = matchThemeClasses(getClassString(current), regex, tested)
       if (matches.length > 0) {
         matchedElement = current
         matchedClasses = matches

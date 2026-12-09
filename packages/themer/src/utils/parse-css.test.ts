@@ -11,9 +11,15 @@ import {
   DEFAULT_CUSTOM_SHADOW_SCALE,
   defaultThemeState,
 } from "../config/defaults"
+import { resolveColorPalette } from "../config/palettes"
 import { resolvePreset } from "../config/presets"
 import type { ThemeState } from "../types"
-import { FRAMING_RECIPES, matchFramingRecipe } from "../types/design-axes"
+import {
+  FRAMING_RECIPES,
+  formatFramingAttr,
+  matchFramingRecipe,
+} from "../types/design-axes"
+import { applyColorTransforms } from "./color-transforms"
 import { parseImportInput, parseThemeCss } from "./parse-css"
 import { generateRegistryItem } from "./registry-item-generator"
 import { encodeShareCode } from "./share-code"
@@ -427,7 +433,7 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
       /--primary:\s*[^;]+;/,
       "--primary: #ff1122;"
     )
-    const withHtmlAttr = `<html lang="en" data-ui-framing="nested" data-ui-density="compact">\n${css}`
+    const withHtmlAttr = `<html lang="en" data-ui-framing="e-nested h-nested f-nested" data-ui-density="compact">\n${css}`
     const parsed = parseThemeCss(withHtmlAttr)
 
     expect(parsed.color.light?.primary).toBe("#ff1122")
@@ -537,5 +543,332 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
       expect(bad.finish.contourStrengthPct).toBeUndefined()
       expect(bad.finish.bevelDepthPct).toBeUndefined()
     }
+  })
+
+  it('warns on legacy v"a" share-code comments and continues parsing Stages 2 and 3', () => {
+    const parsed = parseThemeCss(`
+      /* themercn-code: a0 */
+      <html data-ui-shell="floating" data-ui-framing="f-detached e-split h-integrated">
+      :root { --primary: #2255aa; }
+      .dark { --primary: #88aaff; }
+    `)
+    expect(parsed.warnings.join(" ")).toContain('v"a"')
+    expect(parsed.framing.shell).toBe("floating")
+    expect(parsed.framing.envelope).toBe("split")
+    expect(parsed.framing.header).toBe("integrated")
+    expect(parsed.framing.footer).toBe("detached")
+    expect(parsed.color.light?.primary).toBe("#2255aa")
+    expect(parsed.color.dark?.primary).toBe("#88aaff")
+  })
+
+  it("parses 3-token data-ui-framing, coerces invalid/partial tuples with warning, warns on legacy flat values, and parses data-ui-shell + data-ui-families", () => {
+    const valid = parseThemeCss(`
+      <html data-ui-framing="h-outboard e-split f-sleeve" data-ui-shell="inset" data-ui-families="buttons-bevel buttons-bevel-machined cards-e-split cards-f-sleeve cards-frame cards-h-integrated overlays-material overlays-material-frosted">
+      :root { --primary: #112233; }
+    `)
+    expect(valid.warnings).toEqual([])
+    expect(valid.framing.envelope).toBe("split")
+    expect(valid.framing.header).toBe("outboard")
+    expect(valid.framing.footer).toBe("sleeve")
+    expect(valid.framing.shell).toBe("inset")
+    expect(valid.familyOverrides.cards?.framing).toBe("sleeve")
+    expect(valid.familyOverrides.buttons?.bevel).toBe("machined")
+    expect(valid.familyOverrides.overlays?.material).toBe("frosted")
+
+    const invalidTuple = parseThemeCss(`
+      <html data-ui-framing="e-unified h-detached f-integrated" data-ui-families="cards-frame cards-e-unified cards-h-detached cards-f-integrated mystery-token">
+      :root { --primary: #112233; }
+    `)
+    expect(invalidTuple.framing.envelope).toBe("unified")
+    expect(invalidTuple.framing.header).toBe("integrated")
+    expect(invalidTuple.framing.footer).toBe("integrated")
+    expect(invalidTuple.familyOverrides.cards?.framing).toBe("unified")
+    expect(invalidTuple.warnings.length).toBeGreaterThanOrEqual(3)
+
+    const legacyFlat = parseThemeCss(
+      `<html data-ui-framing="nested">\n:root { --primary: #112233; }`
+    )
+    expect(legacyFlat.framing.envelope).toBe("nested")
+    expect(legacyFlat.framing.header).toBe("nested")
+    expect(legacyFlat.framing.footer).toBe("nested")
+    expect(legacyFlat.warnings.join(" ")).toContain("data-ui-framing")
+  })
+
+  it("recognizes (0,2,0) & [data-ui-mode] root selectors, skips shadow layers/non-root blocks, skips opposing-mode initial sentinels, and recovers -pin vars", () => {
+    const parsed = parseThemeCss(`
+      @layer themer-shadow-base { .shadow-md { --tw-shadow: 0 2px 4px black; } }
+      @layer themer-shadow-variants { .hover\\:shadow-lg:hover { --tw-shadow: 0 4px 8px black; } }
+      [data-frame="section"] [data-slot="card"] { --card-radius: 99px; }
+      [data-ui-mode="dark"] [data-slot="card"] { --card-radius: 88px; }
+      :root:root, [data-ui-mode="light"][data-ui-mode="light"] {
+        --primary: #111111;
+        --radius-inner-pin: 6px;
+        --segment-gap-pin: 5px;
+        --cards-bg: #fafafa;
+        --card-bg: initial;
+        --ui-link-color: var(--foreground);
+      }
+      .dark.dark, [data-ui-mode="dark"][data-ui-mode="dark"] {
+        --primary: #eeeeee;
+        --cards-bg: initial;
+        --card-bg: #141418;
+        --ui-link-color: initial;
+      }
+    `)
+    expect(parsed.warnings).toEqual([])
+    expect(parsed.ignored).toEqual([])
+    expect(parsed.color.light?.primary).toBe("#111111")
+    expect(parsed.color.dark?.primary).toBe("#eeeeee")
+    expect(parsed.framing.radiusInnerPx).toBe(6)
+    expect(parsed.framing.segmentedGapPx).toBe(5)
+    // Light-only cards.bg must NOT have dark: "initial"; dark-only card.bg must NOT have light: "initial"
+    expect(parsed.familyOverrides.cards?.bg).toBe("#fafafa")
+    expect(parsed.componentOverrides.card?.bg).toEqual({ dark: "#141418" })
+  })
+
+  it("clears Stage 1 hslAdjustments when Stage 3 explicitly overrides colors and matches raw 32x2 CSS against built-in palettes", () => {
+    const clean = resolvePreset("clean")
+    const hslAdjustments = {
+      hueShift: 25,
+      saturationScale: 1.1,
+      lightnessScale: 0.95,
+    }
+    const transformed = applyColorTransforms(
+      { light: clean.color.light, dark: clean.color.dark },
+      {
+        neutralTint: clean.color.neutralTint,
+        baseNeutralTint: clean.color.neutralTint,
+        contrastLevel: clean.color.contrastLevel,
+        baseContrastLevel: clean.color.contrastLevel,
+        accentChroma: clean.color.accentChroma,
+        baseAccentChroma: clean.color.accentChroma,
+        hslAdjustments,
+      }
+    )
+    const code = encodeShareCode({
+      ...defaultThemeState,
+      presetId: "clean",
+      ...clean,
+      color: {
+        ...clean.color,
+        light: transformed.light,
+        dark: transformed.dark,
+        hslAdjustments,
+        checkpoint: {
+          light: clean.color.light,
+          dark: clean.color.dark,
+          baseNeutralTint: clean.color.neutralTint,
+          baseContrastLevel: clean.color.contrastLevel,
+          baseAccentChroma: clean.color.accentChroma,
+        },
+      },
+    }).full!
+
+    const edited = parseThemeCss(
+      `/* themercn-code: ${code} */\n:root { --primary: #ff0055; }`
+    )
+    expect(edited.color.light?.primary).toBe("#ff0055")
+    expect(edited.color.hslAdjustments).toBeUndefined()
+
+    // Raw 32x2 CSS matching built-in amethyst-haze palette recovers paletteId automatically.
+    const amethyst = resolveColorPalette("amethyst-haze")
+    const lightDecls = Object.entries(amethyst.light)
+      .map(([k, v]) => `  --${k}: ${v};`)
+      .join("\n")
+    const darkDecls = Object.entries(amethyst.dark)
+      .map(([k, v]) => `  --${k}: ${v};`)
+      .join("\n")
+    const rawMatched = parseThemeCss(
+      `:root {\n${lightDecls}\n}\n.dark {\n${darkDecls}\n}`
+    )
+    expect(rawMatched.color.paletteId).toBe("amethyst-haze")
+  })
+
+  it("synthesizes meta.htmlAttributes and skips duplicate [data-ui-mode] island blocks when importing registry-item.json", () => {
+    const registryPayload = JSON.stringify({
+      $schema: "https://ui.shadcn.com/schema/registry-item.json",
+      name: "v2-test",
+      type: "registry:theme",
+      meta: {
+        htmlAttributes: {
+          "data-ui-framing": formatFramingAttr(FRAMING_RECIPES.outboard),
+          "data-ui-shell": "docked",
+          "data-ui-families": "buttons-bevel buttons-bevel-press",
+        },
+      },
+      cssVars: {
+        light: { primary: "#123456", radius: "0.75rem" },
+        dark: { primary: "#654321" },
+      },
+      css: {
+        ":root": { "--cards-radius": "16px", "--section-pad": "12px" },
+        ".dark": { "--cards-bg": "#18181b" },
+        '[data-ui-mode="light"]': {
+          "--primary": "#123456",
+          "color-scheme": "light",
+        },
+        '[data-ui-mode="dark"]': {
+          "--primary": "#654321",
+          "color-scheme": "dark",
+        },
+      },
+    })
+
+    const parsed = parseImportInput(registryPayload)
+    expect(parsed.source).toBe("registry-json")
+    expect(parsed.warnings).toEqual([])
+    expect(parsed.ignored).toEqual([])
+    expect(parsed.framing.shell).toBe("docked")
+    expect(parsed.framing.envelope).toBe("split")
+    expect(parsed.framing.header).toBe("outboard")
+    expect(parsed.framing.footer).toBe("outboard")
+    expect(parsed.familyOverrides.buttons?.bevel).toBe("press")
+    expect(parsed.familyOverrides.cards?.radius).toBe("16px")
+    expect(parsed.familyOverrides.cards?.bg).toEqual({ dark: "#18181b" })
+    expect(parsed.componentOverrides.section?.pad).toBe("12px")
+  })
+
+  it("round-trips W3C DTCG 2025.10 Contract B JSON (including axes-only modeOverrides & discreteOverrides recovery) and parses external third-party DTCG files", () => {
+    const code = encodeShareCode(customTheme).full!
+    const contractBJson = JSON.stringify({
+      $schema: "https://www.designtokens.org/schemas/2025.10/format.json",
+      $extensions: {
+        "dev.themercn": {
+          schemaVersion: 2,
+          shareCode: code,
+          shareCodeFidelity: "extended",
+          presetId: "luminous",
+          appliedMix: { color: "amethyst-haze" },
+          discreteOverrides: {
+            cards: { framing: "sleeve" },
+            buttons: { bevel: "machined" },
+            overlays: { material: "frosted" },
+          },
+          modeOverrides: {
+            darkFonts: { mono: '"Fira Code", monospace' },
+            shadows: {
+              blur: "4px",
+              spread: "0px",
+              offsetX: "0px",
+              offsetY: "2px",
+              light: { color: "#000000", opacity: "0.2" },
+              dark: { color: "#000000", opacity: "0.5", blur: "7px" },
+            },
+            familyOverrides: { cards: { bg: { dark: "#101014" } } },
+            componentOverrides: { card: { radius: "22px" } },
+          },
+        },
+      },
+    })
+
+    const fromContractB = parseImportInput(contractBJson)
+    expect(fromContractB.source).toBe("dtcg-json")
+    expect(fromContractB.warnings).toEqual([])
+    expect(fromContractB.presetId).toBe("luminous")
+    expect(fromContractB.appliedMix).toEqual({ color: "amethyst-haze" })
+    expect(fromContractB.familyOverrides.cards?.framing).toBe("sleeve")
+    expect(fromContractB.familyOverrides.buttons?.bevel).toBe("machined")
+    expect(fromContractB.familyOverrides.overlays?.material).toBe("frosted")
+
+    // Axes-only Contract B DTCG document recovers modeOverrides, discreteOverrides, and resolved token values.
+    const axesOnlyDtcg = JSON.stringify({
+      $schema: "https://www.designtokens.org/schemas/2025.10/format.json",
+      $extensions: {
+        "dev.themercn": {
+          schemaVersion: 2,
+          shareCode: encodeShareCode(customTheme).compact,
+          shareCodeFidelity: "axes-only",
+          mode: "light",
+          presetId: "luminous",
+          discreteOverrides: { cards: { framing: "sleeve" } },
+          modeOverrides: {
+            darkFonts: { serif: "Georgia, serif" },
+            shadows: {
+              blur: "4px",
+              spread: "0px",
+              offsetX: "0px",
+              offsetY: "2px",
+              light: { color: "#000000", opacity: "0.2" },
+              dark: { color: "#000000", opacity: "0.5", blur: "7px" },
+            },
+            familyOverrides: { cards: { bg: { dark: "#101014" } } },
+            componentOverrides: { section: { pad: "14px" } },
+          },
+        },
+      },
+      color: {
+        primary: {
+          $root: {
+            $type: "color",
+            $value: {
+              colorSpace: "oklch",
+              components: [0.55, 0.22, 260],
+              hex: "#4c51bf",
+            },
+          },
+        },
+      },
+    })
+    const fromAxesOnly = parseImportInput(axesOnlyDtcg)
+    expect(fromAxesOnly.source).toBe("dtcg-json")
+    expect(fromAxesOnly.shareCodeFidelity).toBe("axes-only")
+    expect(fromAxesOnly.typography.darkFonts?.serif).toBe("Georgia, serif")
+    expect(fromAxesOnly.finish.shadows?.dark?.blur).toBe("7px")
+    expect(fromAxesOnly.familyOverrides.cards?.framing).toBe("sleeve")
+    expect(fromAxesOnly.familyOverrides.cards?.bg).toEqual({ dark: "#101014" })
+    expect(fromAxesOnly.componentOverrides.section?.pad).toBe("14px")
+    expect(fromAxesOnly.color.light?.primary).toBe("oklch(0.55 0.22 260)")
+
+    // External third-party DTCG 2025.10 JSON (Figma / Tokens Studio / Style Dictionary)
+    const thirdPartyDtcg = JSON.stringify({
+      $schema: "https://www.designtokens.org/schemas/2025.10/format.json",
+      color: {
+        $type: "color",
+        background: { $value: "#ffffff" },
+        primary: {
+          $root: {
+            $value: {
+              colorSpace: "oklch",
+              components: [0.52, 0.2, 250],
+              hex: "#2563eb",
+            },
+          },
+          foreground: { $value: "#f8fafc" },
+        },
+        brokenAlias: { $value: "{color.doesNotExist}" },
+      },
+      mode: {
+        dark: {
+          color: {
+            background: { $type: "color", $value: "#09090b" },
+            primary: { $type: "color", $value: "#60a5fa" },
+          },
+        },
+      },
+      font: {
+        sans: { $type: "fontFamily", $value: ["Inter", "sans-serif"] },
+        mono: { $type: "fontFamily", $value: ["JetBrains Mono", "monospace"] },
+      },
+      radius: {
+        base: { $type: "dimension", $value: { value: 12, unit: "px" } },
+      },
+      mystery: {
+        wave: { $type: "cubicBezier", $value: [0.2, 0, 0, 1] },
+      },
+    })
+    const fromExternal = parseImportInput(thirdPartyDtcg)
+    expect(fromExternal.source).toBe("dtcg-json")
+    expect(fromExternal.color.light?.background).toBe("#ffffff")
+    expect(fromExternal.color.light?.primary).toBe("oklch(0.52 0.2 250)")
+    expect(fromExternal.color.light?.["primary-foreground"]).toBe("#f8fafc")
+    expect(fromExternal.color.dark?.background).toBe("#09090b")
+    expect(fromExternal.color.dark?.primary).toBe("#60a5fa")
+    expect(fromExternal.typography.fonts?.sans).toBe("Inter, sans-serif")
+    expect(fromExternal.typography.fonts?.mono).toBe(
+      '"JetBrains Mono", monospace'
+    )
+    expect(fromExternal.framing.radius).toBe("0.75rem")
+    expect(fromExternal.ignored).toContain("mystery.wave")
+    expect(fromExternal.warnings.join(" ")).toContain("color.doesNotExist")
   })
 })

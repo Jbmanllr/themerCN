@@ -128,7 +128,7 @@ describe("CodePanelDialog", () => {
       '[data-testid="themer-code-share-bar"]'
     )
     expect(shareBar).not.toBeNull()
-    expect(shareBar?.textContent).toContain("a0")
+    expect(shareBar?.textContent).toContain("b0")
     expect(
       document.querySelector('[data-testid="themer-code-share-fidelity"]')
         ?.textContent
@@ -138,7 +138,7 @@ describe("CodePanelDialog", () => {
       'button[aria-label="Copy share code"]'
     )!
     await act(async () => copyShare.click())
-    expect(writeText).toHaveBeenCalledWith("a0")
+    expect(writeText).toHaveBeenCalledWith("b0")
 
     // Custom edit produces lossless extended code + secondary compact axis copy button.
     await act(async () => {
@@ -153,7 +153,7 @@ describe("CodePanelDialog", () => {
     )
     expect(copyCompact).not.toBeNull()
     await act(async () => copyCompact?.click())
-    expect(writeText).toHaveBeenLastCalledWith("a0")
+    expect(writeText).toHaveBeenLastCalledWith("b0")
   })
 
   it("exposes all 4 Tailwind v4-only tabs (zero v3 controls), Full/Minimal Diff toggle, Registry options, layout.tsx, and DTCG 2025.10", async () => {

@@ -597,6 +597,9 @@ function mergeImportedPayload(
       regionPolarity:
         payload.color.regionPolarity ?? baseColorClean.regionPolarity,
       hslAdjustments: payload.color.hslAdjustments ?? defaultHSLAdjustments,
+      ...(payload.color.checkpoint
+        ? { checkpoint: payload.color.checkpoint }
+        : {}),
     }
   } else if ("checkpoint" in base.color) {
     const rest = { ...base.color }

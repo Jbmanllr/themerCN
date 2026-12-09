@@ -262,4 +262,35 @@ describe("CssImportDialog", () => {
       document.querySelector('[data-testid="themer-css-import-warnings"]')
     ).toBeNull()
   })
+
+  it("imports W3C DTCG 2025.10 JSON (Contract B and external fallback) atomically in one undo step", async () => {
+    const externalDtcg = JSON.stringify({
+      $schema: "https://www.designtokens.org/schemas/2025.10/format.json",
+      color: {
+        $type: "color",
+        primary: { $value: "#1d4ed8" },
+      },
+      radius: {
+        base: { $type: "dimension", $value: { value: 0.75, unit: "rem" } },
+      },
+    })
+
+    await paste(externalDtcg)
+    await act(async () => {
+      document
+        .querySelector("[role=dialog] form")
+        ?.dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true })
+        )
+    })
+
+    expect(useEditorStore.getState().themeState.color.light.primary).toBe(
+      "#1d4ed8"
+    )
+    expect(useEditorStore.getState().themeState.framing.radius).toBe("0.75rem")
+    expect(useEditorStore.getState().history).toHaveLength(1)
+    expect(
+      document.querySelector('[data-testid="themer-css-import-result"]')
+    ).not.toBeNull()
+  })
 })

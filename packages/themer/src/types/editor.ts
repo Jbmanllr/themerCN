@@ -30,6 +30,7 @@ import type {
 import type { A11ySimulatorKey, A11ySimulatorsState } from "./guardrails"
 import type {
   ColorFormat,
+  ColorTransformCheckpoint,
   CssExportMode,
   FontSlotKey,
   HSLAdjustments,
@@ -219,9 +220,12 @@ export type SetThemeStateArg = ThemeState | ((prev: ThemeState) => ThemeState)
 export type ColorTransformAxis =
   "neutralTint" | "contrastLevel" | "accentChroma"
 
-/** Sparse 5-domain theme payload parsed from imported CSS, Share Codes, or `registry-item.json`. */
+/** Sparse 5-domain theme payload parsed from imported CSS, Share Codes, `registry-item.json`, or W3C DTCG JSON. */
 export interface ImportedThemePayload {
-  color?: PartialThemeColorDomain & { hslAdjustments?: HSLAdjustments }
+  color?: PartialThemeColorDomain & {
+    hslAdjustments?: HSLAdjustments
+    checkpoint?: ColorTransformCheckpoint
+  }
   typography?: PartialThemeTypographyDomain
   framing?: PartialThemeFramingDomain
   finish?: PartialThemeFinishDomain

@@ -140,7 +140,7 @@ describe("generateThemeCss (full mode)", () => {
   it("emits themercn-code header, Tailwind v4 imports, 7-layer order, Tier A radii marker, and top-level @property rules", () => {
     const css = generateThemeCss(defaultThemeState)
 
-    expect(css.startsWith("/* themercn-code: a0 */\n")).toBe(true)
+    expect(css.startsWith("/* themercn-code: b0 */\n")).toBe(true)
     expect(css).toContain('@import "tailwindcss";')
     expect(css).toContain('@import "tw-animate-css";')
     expect(css).toContain('@import "shadcn/tailwind.css";')

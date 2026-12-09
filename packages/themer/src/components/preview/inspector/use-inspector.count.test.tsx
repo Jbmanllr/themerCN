@@ -46,6 +46,7 @@ import {
   type Counter,
   type Counts,
 } from "../../../../../../tests/counting"
+import { configureExtraColors } from "../../../config/extra-colors"
 import { configurePresets } from "../../../config/presets"
 import { Themer } from "../../../index"
 import { useEditorStore } from "../../../stores/editor-store"
@@ -605,6 +606,26 @@ describe("Inspector pointer move rows", () => {
       })
     }
   }
+  it("stays within caps on the first cold pointer move after extra-color registration and on duplicate non-matching classes (A-F16)", async () => {
+    configureExtraColors([
+      {
+        title: "Brand",
+        colors: [{ key: "signal", label: "Signal" }],
+      },
+    ])
+    try {
+      const bound = await bindPreviewTab()
+      bound.first.className = "flex flex p-2 p-2 bg-signal"
+      const counts = await measureMove(bound, moveOver(bound.first))
+
+      report("row: cold first move with duplicate negative classes", counts)
+      checkCounts({ path: PATH, outcomes: NEW, counts })
+      expect(counts["regex compiles"]).toBe(0)
+      expect(counts["class tests per class"]).toBe(1)
+    } finally {
+      configureExtraColors()
+    }
+  })
 })
 
 // --- Composition: each adapter in the mounted Themer -------------------------

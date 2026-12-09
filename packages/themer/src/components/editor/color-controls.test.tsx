@@ -6,8 +6,9 @@
 // back to computed values on <html>.
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { COLOR_INPUT_DEBOUNCE_MS } from "../../config/constants"
 import { defaultThemeState } from "../../config/defaults"
 import { configureExtraColors } from "../../config/extra-colors"
 import { useEditorStore } from "../../stores/editor-store"
@@ -118,5 +119,74 @@ describe("ColorControls", () => {
       '[data-color-picker="signal"] input[type="text"]'
     )!
     expect(signalInput.value).toBe("#3457ff")
+  })
+
+  it("displays and edits dark popover tokens in light mode under inverted-overlays", async () => {
+    vi.useFakeTimers()
+    try {
+      useEditorStore.getState().updateColor("popover", "#f8fafc", "light")
+      useEditorStore.getState().updateColor("popover", "#111827", "dark")
+      useEditorStore.getState().setRegionPolarity("inverted-overlays")
+      await mount()
+
+      const popoverInput = container.querySelector<HTMLInputElement>(
+        '[data-color-picker="popover"] input[type="text"]'
+      )!
+      expect(popoverInput.value).toBe("#111827")
+      expect(
+        container.querySelector(
+          '[data-testid="themer-overlays-inverted-indicator"]'
+        )?.textContent
+      ).toContain("Showing Dark popover")
+
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value"
+        )?.set?.call(popoverInput, "#223344")
+        popoverInput.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+      await act(async () => vi.advanceTimersByTime(COLOR_INPUT_DEBOUNCE_MS))
+
+      const { light, dark } = useEditorStore.getState().themeState.color
+      expect(dark.popover).toBe("#223344")
+      expect(light.popover).toBe("#f8fafc")
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("cancels a pending debounced edit when switching Color mode so it never writes into the new mode", async () => {
+    vi.useFakeTimers()
+    try {
+      useEditorStore.getState().updateColor("primary", "#112233", "light")
+      useEditorStore.getState().updateColor("primary", "#112233", "dark")
+      await mount()
+
+      const primaryInput = container.querySelector<HTMLInputElement>(
+        '[data-color-picker="primary"] input[type="text"]'
+      )!
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value"
+        )?.set?.call(primaryInput, "#ff0000")
+        primaryInput.dispatchEvent(new Event("input", { bubbles: true }))
+      })
+
+      await act(async () => {
+        useEditorStore.getState().setCurrentMode("dark")
+      })
+      await act(async () => vi.advanceTimersByTime(COLOR_INPUT_DEBOUNCE_MS * 2))
+
+      expect(useEditorStore.getState().themeState.color.dark.primary).toBe(
+        "#112233"
+      )
+      expect(useEditorStore.getState().themeState.color.light.primary).toBe(
+        "#112233"
+      )
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

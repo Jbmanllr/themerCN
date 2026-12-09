@@ -13,8 +13,10 @@
 //
 // See: packages/themer/ARCHITECTURE.md (Preview System)
 
-import { lazy } from "react"
+import { lazy, useMemo } from "react"
+import { useShallow } from "zustand/react/shallow"
 import { useEditorStore } from "../../stores/editor-store"
+import { resolveEffectiveModeColors } from "../../utils/effective-color"
 import ColorPreview from "./theme-preview/color-preview"
 import { LivePreview } from "./live-preview"
 import type { BuiltinPreviewTab } from "./preview-tab-registry"
@@ -49,8 +51,15 @@ function MailTab() {
  * theme, and only to the part it shows.
  */
 function ColorPaletteTab() {
-  const modeStyles = useEditorStore(
-    (state) => state.themeState.color[state.themeState.currentMode]
+  const { color, currentMode } = useEditorStore(
+    useShallow((state) => {
+      const active = state.previewThemeState ?? state.themeState
+      return { color: active.color, currentMode: active.currentMode }
+    })
+  )
+  const modeStyles = useMemo(
+    () => resolveEffectiveModeColors({ color }, currentMode),
+    [color, currentMode]
   )
   return (
     <div className="p-4">

@@ -4,6 +4,7 @@
 // displaying `Configured: <Tier> (<token>)`, the 3-node Cascade Trace, optional
 // `Inspector-sampled (at pick)` telemetry, and the appropriate control editor.
 
+import * as React from "react"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
@@ -25,7 +26,7 @@ import {
   COMPONENT_FAMILIES,
   COMPONENT_OVERRIDE_REGISTRY,
 } from "../../types/slot-registry"
-import { resolveDisplayedColor } from "../../utils/derive-surface"
+import { resolveEffectiveColor } from "../../utils/effective-color"
 import { singleToggleProps } from "../../utils/single-toggle"
 import { ColorPicker } from "../editor/color-picker"
 import type { ScopeRowModel } from "./family-override-rows"
@@ -36,6 +37,63 @@ import {
 } from "./family-override-schema"
 
 const HEADING_WEIGHT_SET: ReadonlySet<string> = new Set(HEADING_WEIGHTS)
+
+interface BufferedOverrideInputProps {
+  ariaLabel: string
+  activeValue: string | undefined
+  placeholder: string
+  onSet: (next: string) => void
+  onReset: () => void
+}
+
+function BufferedOverrideInput({
+  ariaLabel,
+  activeValue,
+  placeholder,
+  onSet,
+  onReset,
+}: BufferedOverrideInputProps) {
+  const stored = activeValue ?? ""
+  const [draft, setDraft] = React.useState(stored)
+  const [prevStored, setPrevStored] = React.useState(stored)
+  if (stored !== prevStored) {
+    setPrevStored(stored)
+    setDraft(stored)
+  }
+
+  const commitDraft = () => {
+    const trimmed = draft.trim()
+    if (trimmed === stored) {
+      if (draft !== stored) setDraft(stored)
+      return
+    }
+    if (trimmed) {
+      setDraft(trimmed)
+      onSet(trimmed)
+    } else {
+      setDraft("")
+      onReset()
+    }
+  }
+
+  return (
+    <Input
+      type="text"
+      aria-label={ariaLabel}
+      value={draft}
+      placeholder={placeholder}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commitDraft}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault()
+          commitDraft()
+        }
+      }}
+      className="font-mono text-xs md:text-xs"
+    />
+  )
+}
 
 interface ScopeFieldRowProps {
   family: ComponentFamilyId
@@ -67,11 +125,11 @@ export function ScopeFieldRow({
   } = row
   const fallbackColor = useEditorStore((state) =>
     editor.kind === "color" && editor.fallbackToken
-      ? (resolveDisplayedColor(
+      ? (resolveEffectiveColor(
           state.themeState,
           state.themeState.currentMode,
           editor.fallbackToken
-        ) ?? "")
+        ).value ?? "")
       : ""
   )
 
@@ -256,17 +314,12 @@ export function ScopeFieldRow({
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-          <Input
-            type="text"
-            aria-label={`${editor.label} value`}
-            value={activeValue ?? ""}
+          <BufferedOverrideInput
+            ariaLabel={`${editor.label} value`}
+            activeValue={activeValue}
             placeholder={`Inherits (${editor.placeholder})`}
-            onChange={(event) => {
-              const next = event.target.value.trim()
-              if (next) onSet(next)
-              else onReset()
-            }}
-            className="font-mono text-xs md:text-xs"
+            onSet={onSet}
+            onReset={onReset}
           />
         </div>
       ) : null}
@@ -299,6 +352,7 @@ export function ScopeFieldRow({
           name={pickerScopeName}
           label={`${editor.label} (${currentMode === "dark" ? "Dark" : "Light"})`}
           color={activeValue ?? familyValue ?? fallbackColor}
+          editContext={`${scope}:${currentMode}`}
           onChange={onSet}
         />
       ) : null}
@@ -325,17 +379,12 @@ export function ScopeFieldRow({
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-          <Input
-            type="text"
-            aria-label={`${editor.label} value`}
-            value={activeValue ?? ""}
+          <BufferedOverrideInput
+            ariaLabel={`${editor.label} value`}
+            activeValue={activeValue}
             placeholder="Inherits global shadow"
-            onChange={(event) => {
-              const next = event.target.value.trim()
-              if (next) onSet(next)
-              else onReset()
-            }}
-            className="font-mono text-xs md:text-xs"
+            onSet={onSet}
+            onReset={onReset}
           />
         </div>
       ) : null}

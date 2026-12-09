@@ -32,12 +32,17 @@
 // tells the toggle to disable itself.
 
 import { useCallback, useEffect, useEffectEvent, useState } from "react"
+import { getExtraColorKeys } from "../../../config/extra-colors"
 import type {
   ComponentFamilyId,
   ComponentOverrideId,
   InspectorSampledTelemetry,
 } from "../../../types"
-import { findThemeClasses, type ElementLike } from "./theme-class-regex"
+import {
+  findThemeClasses,
+  prepareThemeClassRegex,
+  type ElementLike,
+} from "./theme-class-regex"
 
 /** Attribute on the overlay card: pointer events there are the editor's. */
 export const INSPECTOR_CARD_ATTRIBUTE = "data-themer-inspector-card"
@@ -110,16 +115,46 @@ function sameState(a: InspectorState, b: InspectorState): boolean {
   )
 }
 
+function sameStringList(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
+function hasClosest(
+  value: unknown
+): value is { closest: (selector: string) => Element | null } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "closest" in value &&
+    typeof value.closest === "function"
+  )
+}
+
+function getEventKey(event: Event): string | undefined {
+  return "key" in event && typeof event.key === "string" ? event.key : undefined
+}
+
+function isDomElement(value: ElementLike): value is Element {
+  return (
+    "ownerDocument" in value &&
+    typeof value.ownerDocument === "object" &&
+    value.ownerDocument !== null
+  )
+}
+
 /** Sample rendered `border-radius` once at element pick (never called on `mousemove`). */
 function sampleElementTelemetry(
   element: ElementLike | null,
   slot: string | null
 ): InspectorSampledTelemetry | null {
-  if (!element || !slot) return null
+  if (!element || !slot || !isDomElement(element)) return null
   try {
-    const el = element as unknown as Element
-    const view = el.ownerDocument?.defaultView ?? window
-    const computed = view.getComputedStyle?.(el)
+    const view = element.ownerDocument.defaultView ?? window
+    const computed = view.getComputedStyle?.(element)
     const renderedValue = computed?.borderRadius?.trim() || "0px"
     return {
       slot,
@@ -178,10 +213,18 @@ export function useInspector({
   const [state, setState] = useState<InspectorState>(EMPTY_INSPECTOR_STATE)
   const [frameBlocked, setFrameBlocked] = useState(false)
   const handlePick = useEffectEvent((className: string) => onPick(className))
+  const extraColorKeys = getExtraColorKeys()
 
   const update = useCallback((next: InspectorState) => {
     setState((prev) => (sameState(prev, next) ? prev : next))
   }, [])
+
+  // Pre-warm the theme-class regex whenever the inspector turns on or Host
+  // extra-colour registration changes so pointer moves compile zero regexes.
+  useEffect(() => {
+    if (!enabled) return
+    prepareThemeClassRegex()
+  }, [enabled, extraColorKeys])
 
   // Frame readability, tracked even while the inspector is off so the toggle
   // can say why it is disabled. Checked on each load (navigation).
@@ -206,6 +249,8 @@ export function useInspector({
     const iframe = frame ? host.querySelector("iframe") : null
     if (frame && !iframe) return undefined
 
+    prepareThemeClassRegex()
+
     let current: ElementLike | null = null
     let familyElement: ElementLike | null = null
     let classes: readonly string[] = []
@@ -215,6 +260,8 @@ export function useInspector({
     let sampled: InspectorSampledTelemetry | null = null
     let pinned = false
     let frameDoc: Document | null = null
+    let lastMeasuredRect: InspectorRect | null = null
+    let lastMeasuredBounds = { width: 0, height: 0 }
     let raf = 0
 
     const measure = () => {
@@ -233,19 +280,21 @@ export function useInspector({
         dx += frameBox.left + iframe.clientLeft
         dy += frameBox.top + iframe.clientTop
       }
+      lastMeasuredRect = {
+        top: box.top + dy,
+        left: box.left + dx,
+        width: box.width,
+        height: box.height,
+      }
+      lastMeasuredBounds = { width: origin.width, height: origin.height }
       update({
-        rect: {
-          top: box.top + dy,
-          left: box.left + dx,
-          width: box.width,
-          height: box.height,
-        },
+        rect: lastMeasuredRect,
         classes,
         family,
         component,
         slot,
         sampled,
-        bounds: { width: origin.width, height: origin.height },
+        bounds: lastMeasuredBounds,
         pinned,
       })
     }
@@ -264,6 +313,8 @@ export function useInspector({
       slot = null
       sampled = null
       pinned = false
+      lastMeasuredRect = null
+      lastMeasuredBounds = { width: 0, height: 0 }
       if (raf) window.cancelAnimationFrame(raf)
       raf = 0
       update(EMPTY_INSPECTOR_STATE)
@@ -282,6 +333,24 @@ export function useInspector({
         found.component === component &&
         found.slot === slot
       ) {
+        if (sameStringList(classes, found.matches)) {
+          return true
+        }
+        classes = found.matches
+        if (lastMeasuredRect) {
+          update({
+            rect: lastMeasuredRect,
+            classes,
+            family,
+            component,
+            slot,
+            sampled,
+            bounds: lastMeasuredBounds,
+            pinned,
+          })
+        } else {
+          schedule()
+        }
         return true
       }
       current = found.element
@@ -291,13 +360,15 @@ export function useInspector({
       component = found.component
       slot = found.slot
       sampled = null
+      lastMeasuredRect = null
       schedule()
       return true
     }
 
     const isIgnored = (target: EventTarget | null) =>
       ignore !== undefined &&
-      Boolean((target as Element | null)?.closest?.(ignore))
+      hasClosest(target) &&
+      Boolean(target.closest(ignore))
 
     // The last move the surface's handler inspected. The surface's listener
     // runs before the document's on the same move, and a framed surface's
@@ -328,9 +399,8 @@ export function useInspector({
     const handleOutsideMove = (event: Event) => {
       if (pinned || !current || event === inspected) return
       if (
-        (event.target as Element | null)?.closest?.(
-          `[${INSPECTOR_CARD_ATTRIBUTE}]`
-        )
+        hasClosest(event.target) &&
+        event.target.closest(`[${INSPECTOR_CARD_ATTRIBUTE}]`)
       ) {
         return
       }
@@ -341,7 +411,7 @@ export function useInspector({
     // the editor's own Esc handling (the fallback fullscreen's exit) skips a
     // prevented key. A hover card does not claim it.
     const handleKeyDown = (event: Event) => {
-      if ((event as KeyboardEvent).key !== "Escape" || !current) return
+      if (getEventKey(event) !== "Escape" || !current) return
       if (pinned) event.preventDefault()
       clear()
     }
@@ -364,9 +434,19 @@ export function useInspector({
     }
 
     let unbindFrame: (() => void) | null = null
-    const bindFrame = () => {
-      unbindFrame?.()
+    const disposeFrame = () => {
+      const prev = unbindFrame
       unbindFrame = null
+      if (!prev) return
+      try {
+        prev()
+      } catch {
+        // The iframe navigated cross-origin; the browser already dropped the
+        // previous document's listeners when its browsing context switched.
+      }
+    }
+    const bindFrame = () => {
+      disposeFrame()
       clear()
       frameDoc = readFrameDocument(iframe)
       const frameWindow = frameDoc?.defaultView
@@ -379,9 +459,17 @@ export function useInspector({
       })
       doc.addEventListener("keydown", handleKeyDown)
       unbindFrame = () => {
-        unbindSurface()
-        doc.removeEventListener("scroll", schedule, { capture: true })
-        doc.removeEventListener("keydown", handleKeyDown)
+        try {
+          unbindSurface()
+        } catch {
+          // Cross-origin WindowProxy teardown throws SecurityError.
+        }
+        try {
+          doc.removeEventListener("scroll", schedule, { capture: true })
+          doc.removeEventListener("keydown", handleKeyDown)
+        } catch {
+          // Cross-origin document teardown throws SecurityError.
+        }
       }
     }
 
@@ -408,7 +496,7 @@ export function useInspector({
     return () => {
       if (raf) window.cancelAnimationFrame(raf)
       iframe?.removeEventListener("load", bindFrame)
-      unbindFrame?.()
+      disposeFrame()
       unbindHost?.()
       ownerDoc.removeEventListener("mousemove", handleOutsideMove)
       ownerWindow.removeEventListener("keydown", handleKeyDown, true)

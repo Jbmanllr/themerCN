@@ -37,7 +37,7 @@ import {
 } from "../../utils/color-groups"
 import { getExtraColorKeys } from "../../config/extra-colors"
 import type { ThemeColorTokens } from "../../types"
-import { resolveDisplayedColor } from "../../utils/derive-surface"
+import { resolveEffectiveColor } from "../../utils/effective-color"
 
 const NO_HOST_VALUES: Readonly<Record<string, string>> = {}
 
@@ -100,13 +100,30 @@ export function ColorControls() {
   )
   const search = useThemerUIStore((state) => state.colorSearch)
   const setSearch = useThemerUIStore((state) => state.setColorSearch)
-  const isSyncedSidebar = colorDomain.regionPolarity === "synced-sidebar"
+  const regionPolarity = colorDomain.regionPolarity
+  const isSyncedSidebar = regionPolarity === "synced-sidebar"
   const isInvertedLightSidebar =
-    currentMode === "light" && colorDomain.regionPolarity === "inverted-sidebar"
+    currentMode === "light" && regionPolarity === "inverted-sidebar"
+  const isInvertedLightOverlays =
+    currentMode === "light" && regionPolarity === "inverted-overlays"
+  const editContext = `${currentMode}:${regionPolarity}`
 
   const handleColorChange = React.useCallback(
-    (value: string, name: string) => updateColor(name, value),
-    [updateColor]
+    (value: string, name: string) => {
+      const current = useEditorStore.getState().themeState
+      const { ownerMode } = resolveEffectiveColor(
+        {
+          color: {
+            ...current.color,
+            regionPolarity,
+          },
+        },
+        currentMode,
+        name
+      )
+      updateColor(name, value, ownerMode)
+    },
+    [currentMode, regionPolarity, updateColor]
   )
 
   const isSearching = search.trim() !== ""
@@ -153,6 +170,7 @@ export function ColorControls() {
 
       {groups.map((group) => {
         const isSidebarGroup = group.title === "Sidebar"
+        const isBaseGroup = group.title === "Base"
         const headerAction =
           isSidebarGroup && isSyncedSidebar ? (
             <Badge variant="secondary">Synced</Badge>
@@ -197,24 +215,45 @@ export function ColorControls() {
               </div>
             ) : null}
 
-            {group.colors.map(({ key, label }) => (
-              <ColorPicker
-                key={key}
-                name={key}
-                label={label}
-                badge={isSidebarGroup && isSyncedSidebar ? "Synced" : undefined}
-                color={
-                  resolveDisplayedColor(
-                    { color: colorDomain },
-                    currentMode,
-                    key
-                  ) ||
-                  hostValues[key] ||
-                  ""
-                }
-                onChange={handleColorChange}
-              />
-            ))}
+            {isBaseGroup && isInvertedLightOverlays ? (
+              <div
+                data-testid="themer-overlays-inverted-indicator"
+                className="mb-3 rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground"
+              >
+                Showing Dark popover
+              </div>
+            ) : null}
+
+            {group.colors.map(({ key, label }) => {
+              const isDarkOverlayToken =
+                isInvertedLightOverlays &&
+                (key === "popover" || key === "popover-foreground")
+              return (
+                <ColorPicker
+                  key={key}
+                  name={key}
+                  label={label}
+                  badge={
+                    isSidebarGroup && isSyncedSidebar
+                      ? "Synced"
+                      : isDarkOverlayToken
+                        ? "Dark"
+                        : undefined
+                  }
+                  color={
+                    resolveEffectiveColor(
+                      { color: colorDomain },
+                      currentMode,
+                      key
+                    ).value ||
+                    hostValues[key] ||
+                    ""
+                  }
+                  editContext={editContext}
+                  onChange={handleColorChange}
+                />
+              )
+            })}
           </ControlSection>
         )
       })}

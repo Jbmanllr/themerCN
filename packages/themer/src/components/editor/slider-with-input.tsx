@@ -37,14 +37,16 @@ export function SliderWithInput({
   const [draft, setDraft] = React.useState({
     propValue: value,
     inputValue: value.toString(),
+    dirty: false,
   })
   // A new value from outside (undo, preset, other mode) replaces the draft.
-  const inputValue =
-    draft.propValue === value ? draft.inputValue : value.toString()
+  const isCurrentProp = draft.propValue === value
+  const inputValue = isCurrentProp ? draft.inputValue : value.toString()
+  const isDirty = isCurrentProp && draft.dirty
 
   const setInputValue = React.useCallback(
-    (input: string, committed: number = value) =>
-      setDraft({ propValue: committed, inputValue: input }),
+    (input: string, committed: number = value, dirty = false) =>
+      setDraft({ propValue: committed, inputValue: input, dirty }),
     [value]
   )
 
@@ -56,7 +58,7 @@ export function SliderWithInput({
     // Base UI Slider can return either number or number[]
     const val = Array.isArray(newValue) ? newValue[0] : newValue
     if (val !== undefined) {
-      setInputValue(val.toString(), val)
+      setInputValue(val.toString(), val, false)
       onChange(val)
     }
   }
@@ -65,21 +67,24 @@ export function SliderWithInput({
     const raw = e.target.value
     const parsed = parseFloat(raw)
     if (!isNaN(parsed) && parsed >= min && parsed <= max) {
-      setInputValue(raw, parsed)
+      setInputValue(raw, parsed, true)
       onChange(parsed)
     } else {
-      setInputValue(raw)
+      setInputValue(raw, value, true)
     }
   }
 
   const handleInputBlur = () => {
+    if (!isDirty) return
     const parsed = parseFloat(inputValue)
     if (isNaN(parsed)) {
-      setInputValue(value.toString())
+      setInputValue(value.toString(), value, false)
     } else {
       const clamped = clampToRange(parsed, min, max)
-      setInputValue(clamped.toString(), clamped)
-      onChange(clamped)
+      setInputValue(clamped.toString(), clamped, false)
+      if (clamped !== value) {
+        onChange(clamped)
+      }
     }
   }
 

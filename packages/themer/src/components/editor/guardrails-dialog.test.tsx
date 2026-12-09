@@ -428,4 +428,102 @@ describe("GuardrailsDialog", () => {
     const badge = physicsTab?.querySelector('[data-slot="badge"]')
     expect(badge?.getAttribute("data-variant")).toBe("secondary")
   })
+
+  it("renders law: 'weight' findings on Tab 2 so visible finding rows match physicsNoticeCount (N-05)", async () => {
+    // Configure an overloaded visual weight theme (W > 4.5) so `visual-weight-overload` emits.
+    useEditorStore.getState().updateFinish({
+      material: "frosted",
+      elevation: "diffused",
+      surfaceContour: "pillow",
+      controlBevel: "press",
+      specularRim: "crisp",
+      borderWidth: "3px",
+    })
+    await mount(<GuardrailsDialog open={true} onOpenChange={onOpenChange} />)
+    await vi.waitFor(() => expect(dialog()).not.toBeNull())
+
+    // Grab physics notice count from Tab 1's advisory jump link.
+    const noticeLink = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ].find((btn) => btn.textContent?.includes("physical-style"))
+    expect(noticeLink).toBeTruthy()
+    const match = noticeLink?.textContent?.match(/(\d+)\s+physical-style/)
+    const noticeCount = Number(match?.[1] ?? 0)
+    expect(noticeCount).toBeGreaterThan(0)
+
+    await act(async () => tabNamed("Physics")?.click())
+    expect(
+      document.querySelector(
+        '[data-testid="themer-guardrails-weight-findings"]'
+      )
+    ).not.toBeNull()
+    const renderedFindings = document.querySelectorAll(
+      '[data-testid="themer-guardrails-physics-finding"]'
+    )
+    expect(renderedFindings.length).toBe(noticeCount)
+  })
+
+  it("reconciles harmonizePreview when Undo or Contrast Fix All mutates EditorStore (N-06 / A-F05)", async () => {
+    // Seed both a contrast failure and a physics conflict.
+    useEditorStore.getState().updateColor("primary", "#ffffff")
+    useEditorStore.getState().updateColor("primary-foreground", "#ffffff")
+    useEditorStore.getState().updateFinish({
+      material: "frosted",
+      elevation: "hard",
+    })
+
+    await mount(<GuardrailsDialog open={true} onOpenChange={onOpenChange} />)
+    await vi.waitFor(() => expect(dialog()).not.toBeNull())
+
+    await act(async () => tabNamed("Physics")?.click())
+    const previewBtn = () =>
+      document.querySelector<HTMLButtonElement>(
+        '[data-testid="themer-guardrails-preview-harmonize"]'
+      )
+    await act(async () => previewBtn()?.click())
+    expect(
+      document.querySelector(
+        '[data-testid="themer-guardrails-harmonize-preview"]'
+      )
+    ).not.toBeNull()
+
+    // Trigger Undo while harmonize preview is active -> preview UI must vanish immediately!
+    await act(async () => {
+      useEditorStore.getState().undo()
+      flushGuardrails("light")
+    })
+    expect(
+      document.querySelector(
+        '[data-testid="themer-guardrails-harmonize-preview"]'
+      )
+    ).toBeNull()
+
+    // Re-seed physics conflict, activate Preview Harmonize, then switch to Contrast and click Fix All.
+    await act(async () => {
+      useEditorStore.getState().updateFinish({
+        material: "frosted",
+        elevation: "hard",
+      })
+      flushGuardrails("light")
+    })
+    await act(async () => previewBtn()?.click())
+    expect(
+      document.querySelector(
+        '[data-testid="themer-guardrails-harmonize-preview"]'
+      )
+    ).not.toBeNull()
+
+    await act(async () => tabNamed("Contrast")?.click())
+    const fixAllBtn = document.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-guardrails-fix-all"]'
+    )!
+    await act(async () => fixAllBtn.click())
+
+    await act(async () => tabNamed("Physics")?.click())
+    expect(
+      document.querySelector(
+        '[data-testid="themer-guardrails-harmonize-preview"]'
+      )
+    ).toBeNull()
+  })
 })

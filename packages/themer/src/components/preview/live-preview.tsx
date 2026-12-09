@@ -86,13 +86,15 @@ function readFramePath(iframe: HTMLIFrameElement): string | null {
 }
 
 /**
- * Whether a typed address would run script in the frame. React blocks these
- * URLs in a src prop; the URL bar writes the frame's src itself, so it must
- * refuse them too.
+ * Fail-closed protocol allowlist for preview navigation and new-tab opening:
+ * only relative paths or explicit `http:` / `https:` URLs are permitted,
+ * blocking `javascript:`, `data:`, `blob:`, `vbscript:`, `file:`, and
+ * malformed URLs.
  */
-function isScriptUrl(address: string): boolean {
+function isAllowedPreviewUrl(address: string): boolean {
   try {
-    return new URL(address, window.location.href).protocol === "javascript:"
+    const parsed = new URL(address, window.location.href)
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
   } catch {
     return false
   }
@@ -242,6 +244,7 @@ export function LivePreview() {
     const iframe = iframeRef.current
     if (!iframe) return undefined
     let boundWindow: Window | null = null
+    let restoreHistory: (() => void) | null = null
 
     const syncLocation = () => {
       const path = readFramePath(iframe)
@@ -250,9 +253,12 @@ export function LivePreview() {
 
     const unbindWindow = () => {
       const win = boundWindow
+      const restore = restoreHistory
       boundWindow = null
+      restoreHistory = null
       if (!win) return
       try {
+        restore?.()
         const navigation = readNavigation(win)
         if (navigation) {
           navigation.removeEventListener("currententrychange", syncLocation)
@@ -277,6 +283,32 @@ export function LivePreview() {
         } else {
           win.addEventListener("popstate", syncLocation)
           win.addEventListener("hashchange", syncLocation)
+
+          const { history } = win
+          const hadOwnPush = Object.hasOwn(history, "pushState")
+          const hadOwnReplace = Object.hasOwn(history, "replaceState")
+          const originalPushState = history.pushState
+          const originalReplaceState = history.replaceState
+          const wrappedPushState: History["pushState"] = (...args) => {
+            originalPushState.apply(history, args)
+            syncLocation()
+          }
+          const wrappedReplaceState: History["replaceState"] = (...args) => {
+            originalReplaceState.apply(history, args)
+            syncLocation()
+          }
+          history.pushState = wrappedPushState
+          history.replaceState = wrappedReplaceState
+          restoreHistory = () => {
+            if (history.pushState === wrappedPushState) {
+              if (hadOwnPush) history.pushState = originalPushState
+              else Reflect.deleteProperty(history, "pushState")
+            }
+            if (history.replaceState === wrappedReplaceState) {
+              if (hadOwnReplace) history.replaceState = originalReplaceState
+              else Reflect.deleteProperty(history, "replaceState")
+            }
+          }
         }
         boundWindow = win
       } catch {
@@ -301,7 +333,7 @@ export function LivePreview() {
     const iframe = iframeRef.current
     if (!iframe) return
     const target = inputValue.trim() || "/"
-    if (isScriptUrl(target)) return
+    if (!isAllowedPreviewUrl(target)) return
     // Setting src navigates even when the value is unchanged, so the frame's
     // first page can be reached again after the frame moved away from it.
     iframe.src = target
@@ -317,6 +349,7 @@ export function LivePreview() {
     }
     // Cross-origin: reload by resetting the source.
     const currentSrc = iframe.src
+    if (!isAllowedPreviewUrl(currentSrc)) return
     iframe.src = "about:blank"
     iframe.src = currentSrc
   }, [])
@@ -343,6 +376,7 @@ export function LivePreview() {
     if (!iframe) return
     // Cross-origin: the address last sent to the frame.
     const target = readFramePath(iframe) ?? iframe.src
+    if (!isAllowedPreviewUrl(target)) return
     window.open(target, "_blank", "noopener,noreferrer")
   }, [])
 

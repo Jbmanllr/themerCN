@@ -27,7 +27,7 @@ import type {
   ThemeMode,
   ThemeState,
 } from "../types"
-import { evaluateGuardrails } from "../utils/guardrails"
+import { evaluateGuardrails } from "../utils/guardrails-eval"
 import { useColorMode } from "./use-color-mode"
 
 interface ModeChannel {

@@ -271,5 +271,69 @@ describe("CodePanelDialog", () => {
       document.querySelector('[data-testid="themer-code-share-bar"]')
         ?.textContent
     ).toContain("b0")
+
+    // Closing keeps the lazy dialog mounted with open=false instead of unmounting synchronously (N-13).
+    await act(async () => {
+      useThemerUIStore.getState().closeDialog()
+    })
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="themer-theme-code-dialog"]')
+      ).toBeNull()
+    })
+
+    // Import and Guardrails dialogs also load lazily on first open (S3-18 / Neon #7).
+    await act(async () => {
+      useThemerUIStore.getState().openDialog("guardrails")
+    })
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="themer-guardrails-dialog"]')
+      ).not.toBeNull()
+    })
+
+    await act(async () => {
+      useThemerUIStore.getState().openDialog("importCss")
+    })
+    await vi.waitFor(() => {
+      expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+        "Import"
+      )
+    })
+  })
+
+  it("names Color format and CSS target directory selects, stacks/scrolls header at phone widths, and memoizes syntax highlighting across package manager switches (N-11, N-12, A-F19)", async () => {
+    await mount()
+
+    expect(
+      document
+        .querySelector('[data-testid="themer-code-format-select"]')
+        ?.getAttribute("aria-label")
+    ).toBe("Color format")
+
+    const tabsHeader = document.querySelector(
+      '[data-testid="themer-code-tabs-header"]'
+    )
+    expect(tabsHeader?.className).toContain("flex-col")
+    expect(tabsHeader?.className).toContain("sm:flex-row")
+    expect(tabsHeader?.querySelector(".overflow-x-auto")).not.toBeNull()
+
+    // Switching package manager tabs keeps activeCode identical and does not re-run matchAll tokenization.
+    const matchAllSpy = vi.spyOn(String.prototype, "matchAll")
+    await act(async () => {
+      document
+        .querySelector<HTMLElement>('[data-testid="themer-code-package-npm"]')
+        ?.click()
+    })
+    expect(matchAllSpy).not.toHaveBeenCalled()
+    matchAllSpy.mockRestore()
+
+    // Switch to registry-item.json tab -> CSS target directory select is named.
+    await act(async () => tabNamed("registry-item.json")?.click())
+    expect(
+      document
+        .querySelector('[data-testid="themer-code-css-target-dir"]')
+        ?.getAttribute("aria-label")
+    ).toBe("CSS target directory")
   })
 })

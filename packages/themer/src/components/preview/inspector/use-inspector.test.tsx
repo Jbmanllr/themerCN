@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+// @vitest-environment-options { "settings": { "enableIframePageLoading": true, "handleDisabledFileLoadingAsSuccess": true } }
 
 // The inspector binds to the preview and must give everything back when it
 // turns off or unmounts. Its Esc handling shares the key with the editor's
@@ -8,7 +9,9 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { useEditorStore } from "../../../stores/editor-store"
 import { subscribeFullscreen } from "../../../utils/fullscreen"
+import { InspectorOverlay } from "./inspector-overlay"
 import {
   INSPECTOR_CARD_ATTRIBUTE,
   useInspector,
@@ -359,5 +362,203 @@ describe("useInspector", () => {
 
       expect(exposed.state).toMatchObject({ rect: null, classes: [] })
     })
+  })
+
+  it("refreshes hovered tokens and picked class when the hovered element mutates className (A-F15)", async () => {
+    const onPick = vi.fn()
+    const { exposed } = await mount(onPick)
+
+    await showCardFor(target)
+    expect(exposed.state?.classes).toEqual([
+      "bg-primary",
+      "text-primary-foreground",
+    ])
+
+    target.className = "bg-destructive text-destructive-foreground"
+    moveOnto(target)
+
+    expect(exposed.state?.classes).toEqual([
+      "bg-destructive",
+      "text-destructive-foreground",
+    ])
+
+    click()
+    expect(onPick).toHaveBeenCalledExactlyOnceWith("bg-destructive")
+  })
+
+  it("recovers cleanly when an iframe navigates cross-origin and throws SecurityError during teardown (A-F14)", async () => {
+    const iframe = document.createElement("iframe")
+    const fakeFrameDoc = document.implementation.createHTMLDocument("frame")
+    const frameTarget = fakeFrameDoc.createElement("button")
+    frameTarget.className = "bg-primary"
+    fakeFrameDoc.body.append(frameTarget)
+
+    let crossOrigin = false
+    const frameWindow = new EventTarget()
+    const origRemove = frameWindow.removeEventListener.bind(frameWindow)
+    frameWindow.removeEventListener = ((
+      ...args: Parameters<EventTarget["removeEventListener"]>
+    ) => {
+      if (crossOrigin) {
+        throw new DOMException(
+          "Blocked a frame with origin from accessing a cross-origin frame.",
+          "SecurityError"
+        )
+      }
+      return origRemove(...args)
+    }) as EventTarget["removeEventListener"]
+
+    Object.defineProperty(fakeFrameDoc, "defaultView", {
+      value: frameWindow,
+      configurable: true,
+    })
+    Object.defineProperty(iframe, "contentDocument", {
+      get: () => {
+        if (crossOrigin) {
+          throw new DOMException("Blocked cross-origin", "SecurityError")
+        }
+        return fakeFrameDoc
+      },
+      configurable: true,
+    })
+    host.append(iframe)
+
+    const exposed: Exposed = { state: null }
+    const hostRef = { current: host }
+    const containerRef = { current: host }
+    function FrameHarness({ enabled }: { enabled: boolean }) {
+      exposed.state = useInspector({
+        enabled,
+        frame: true,
+        bindingKey: "live",
+        hostRef,
+        containerRef,
+        onPick: () => {},
+      }).state
+      return null
+    }
+
+    root = createRoot(document.createElement("div"))
+    await act(async () => root?.render(<FrameHarness enabled />))
+
+    // Hover an element inside the same-origin frame.
+    act(() => {
+      const ev = new MouseEvent("mousemove", { bubbles: true })
+      Object.defineProperty(ev, "target", { value: frameTarget })
+      frameWindow.dispatchEvent(ev)
+    })
+    await act(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    )
+    expect(exposed.state?.classes).toEqual(["bg-primary"])
+
+    // Frame navigates cross-origin: load fires, removeEventListener throws SecurityError.
+    crossOrigin = true
+    await act(async () => {
+      iframe.dispatchEvent(new Event("load"))
+    })
+    expect(exposed.state?.rect).toBeNull()
+    expect(exposed.state?.classes).toEqual([])
+
+    // Disabling/unmounting also cleans up parent listeners without throwing.
+    const removeDocSpy = vi.spyOn(document, "removeEventListener")
+    await act(async () => root?.render(<FrameHarness enabled={false} />))
+    expect(removeDocSpy).toHaveBeenCalledWith("mousemove", expect.any(Function))
+    removeDocSpy.mockRestore()
+  })
+})
+
+describe("InspectorOverlay", () => {
+  beforeEach(() => {
+    useEditorStore.setState(useEditorStore.getInitialState(), true)
+  })
+
+  it("bottom-anchors and caps height inside the overlay for viewport-filling targets without layout reads (N-04)", async () => {
+    const wrapper = document.createElement("div")
+    document.body.append(wrapper)
+    outside.push(wrapper)
+    root = createRoot(wrapper)
+
+    const tallState: InspectorState = {
+      rect: { top: 0, left: 0, width: 320, height: 900 },
+      classes: ["bg-card"],
+      family: "cards",
+      component: "card",
+      slot: "card",
+      sampled: null,
+      bounds: { width: 1280, height: 900 },
+      pinned: true,
+    }
+    await act(async () =>
+      root?.render(
+        <InspectorOverlay state={tallState} onFocusColor={() => {}} />
+      )
+    )
+
+    const card = wrapper.querySelector<HTMLElement>(
+      `[${INSPECTOR_CARD_ATTRIBUTE}]`
+    )!
+    expect(card.className).toContain("-translate-y-full")
+    expect(card.className).toContain("overflow-y-auto")
+    expect(card.style.getPropertyValue("--inspector-card-top")).toBe("892px")
+    expect(card.style.getPropertyValue("--inspector-card-max-h")).toBe("884px")
+  })
+
+  it("reports true derived global radius token and value for pinned outer radius and pill controls (N-10)", async () => {
+    const wrapper = document.createElement("div")
+    document.body.append(wrapper)
+    outside.push(wrapper)
+    root = createRoot(wrapper)
+
+    useEditorStore.getState().updateFraming({
+      radius: "0.5rem",
+      radiusOuterPx: 24,
+      controlShape: "pill",
+    })
+
+    const baseState: Omit<InspectorState, "family" | "component" | "slot"> = {
+      rect: { top: 200, left: 40, width: 160, height: 48 },
+      classes: ["bg-card"],
+      sampled: null,
+      bounds: { width: 1280, height: 900 },
+      pinned: true,
+    }
+
+    await act(async () =>
+      root?.render(
+        <InspectorOverlay
+          state={{
+            ...baseState,
+            family: "cards",
+            component: "card",
+            slot: "card",
+          }}
+          onFocusColor={() => {}}
+        />
+      )
+    )
+    expect(
+      wrapper.querySelector('[data-testid="themer-inspector-provenance"]')
+        ?.textContent
+    ).toContain("Global (--radius-outer: 24px)")
+
+    await act(async () =>
+      root?.render(
+        <InspectorOverlay
+          state={{
+            ...baseState,
+            family: "buttons",
+            component: "button",
+            slot: "button",
+          }}
+          onFocusColor={() => {}}
+        />
+      )
+    )
+    expect(
+      wrapper.querySelector('[data-testid="themer-inspector-provenance"]')
+        ?.textContent
+    ).toContain("Global (--radius-control: 9999px)")
   })
 })

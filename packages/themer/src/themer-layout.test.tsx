@@ -87,6 +87,16 @@ async function click(element: Element | null | undefined) {
   await act(async () => element.click())
 }
 
+/** Wait for a React.lazy dialog chunk to resolve and render its dialog content. */
+async function waitForDialog(selector = '[role="dialog"]') {
+  await vi.waitFor(async () => {
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(document.querySelector(selector)).not.toBeNull()
+  })
+}
+
 /** Dispatches a full pointer/focus/click sequence on a Host button outside the Themer. */
 async function pressOutside() {
   const page = document.createElement("button")
@@ -271,6 +281,7 @@ describe("Themer layout", () => {
           (item) => item.textContent?.trim() === "Import CSS"
         )
       )
+      await waitForDialog()
       expect(query('[role="dialog"]')?.textContent).toContain("Import")
     })
   })
@@ -311,6 +322,7 @@ describe("Themer layout", () => {
         await click(
           menuItems().find((item) => item.textContent?.trim() === "Import CSS")
         )
+        await waitForDialog()
         expect(query('[role="dialog"]')?.textContent).toContain("Import")
       })
 
@@ -374,6 +386,7 @@ describe("Themer layout", () => {
         await open()
 
         await runAction("Guardrails")
+        await waitForDialog('[data-slot="dialog-content"]')
         expect(dialog()?.textContent).toContain("Guardrails")
 
         const row = [...(dialog()?.querySelectorAll("button") ?? [])].find(
@@ -400,6 +413,7 @@ describe("Themer layout", () => {
         await open()
 
         await runAction("Import CSS")
+        await waitForDialog('[data-slot="dialog-content"]')
         const input = () =>
           query<HTMLTextAreaElement>('[data-testid="themer-css-import-input"]')
         await act(async () => {
@@ -872,6 +886,7 @@ describe("Themer layout", () => {
     await mount({ layout: "overlay" })
     await open()
     await act(async () => useThemerUIStore.getState().openDialog("importCss"))
+    await waitForDialog()
     expect(query('[role="dialog"]')?.textContent).toContain("Import")
 
     await act(async () => setViewport(767))

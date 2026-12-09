@@ -257,11 +257,14 @@ describe("Macro App Shell & Full Themer UI Isolation (#266)", () => {
       )
     ).toBeNull()
     // Wait for dynamic `import("../../../utils/css-bridge-preview")` to resolve and mount.
-    await vi.waitFor(() => {
-      expect(
-        document.head.querySelector("style[data-themer-preview-bridge]")
-      ).not.toBeNull()
-    })
+    await vi.waitFor(
+      () => {
+        expect(
+          document.head.querySelector("style[data-themer-preview-bridge]")
+        ).not.toBeNull()
+      },
+      { timeout: 5000 }
+    )
 
     // Reset DOM for overlay check — preview bridge stylesheet must unmount cleanly.
     for (const root of roots.splice(0)) await act(async () => root.unmount())

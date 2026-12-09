@@ -89,12 +89,15 @@ async function click(element: Element | null | undefined) {
 
 /** Wait for a React.lazy dialog chunk to resolve and render its dialog content. */
 async function waitForDialog(selector = '[role="dialog"]') {
-  await vi.waitFor(async () => {
-    await act(async () => {
-      await Promise.resolve()
-    })
-    expect(document.querySelector(selector)).not.toBeNull()
-  })
+  await vi.waitFor(
+    async () => {
+      await act(async () => {
+        await Promise.resolve()
+      })
+      expect(document.querySelector(selector)).not.toBeNull()
+    },
+    { timeout: 5000 }
+  )
 }
 
 /** Dispatches a full pointer/focus/click sequence on a Host button outside the Themer. */

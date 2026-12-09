@@ -293,4 +293,32 @@ describe("CssImportDialog", () => {
       document.querySelector('[data-testid="themer-css-import-result"]')
     ).not.toBeNull()
   })
+
+  it("imports Color-domain-axis-only stylesheets without rejecting them as empty", async () => {
+    await paste(
+      '/* <html data-ui-region-polarity="inverted-sidebar" data-ui-contrast="high"> */'
+    )
+    await act(async () => {
+      document
+        .querySelector("[role=dialog] form")
+        ?.dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true })
+        )
+    })
+
+    expect(
+      document.querySelector('[data-testid="themer-css-import-empty"]')
+    ).toBeNull()
+    const result = document.querySelector(
+      '[data-testid="themer-css-import-result"]'
+    )
+    expect(result).not.toBeNull()
+    expect(result?.textContent).toContain("2 axes imported")
+    expect(useEditorStore.getState().themeState.color.regionPolarity).toBe(
+      "inverted-sidebar"
+    )
+    expect(useEditorStore.getState().themeState.color.contrastLevel).toBe(
+      "high"
+    )
+  })
 })

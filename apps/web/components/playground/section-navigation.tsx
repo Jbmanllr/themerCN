@@ -172,8 +172,10 @@ export function SectionNavigation({
                 </TabsContent>
                 <TabsContent value="bridge">
                   <p className="text-sm text-muted-foreground">
-                    Class-guarded @layer themer-bridge lets consumer className
-                    utilities detach stock rules naturally.
+                    Zero-<code>[class*=]</code>{" "}
+                    <code>@layer themer-bridge</code> and Tier A variable
+                    cascades let consumer utilities override stock rules
+                    naturally.
                   </p>
                 </TabsContent>
               </Tabs>

@@ -2,9 +2,10 @@
 
 // One control for a shared length style (radius, spacing, letter spacing):
 // a row of named presets as a single-select ToggleGroup and a slider with a
-// numeric input. Reads the current mode's value narrowly from the store and
-// writes through updateCommonStyle, so both modes change together and every
-// write is a functional update (no stale snapshot of the theme state).
+// numeric input. Reads the domain field narrowly from the store and writes
+// through `updateFraming` (`radius`, `spacing`) or `updateTypography`
+// (`letter-spacing`), so every write is an atomic domain update (no stale
+// snapshot of the theme state).
 
 import * as React from "react"
 import {

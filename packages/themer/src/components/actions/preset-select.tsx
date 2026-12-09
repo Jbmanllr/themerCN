@@ -420,21 +420,45 @@ function PresetPickerContent({
     [clearPreview]
   )
 
+  const { commandValueToPresetId, firstCmdValue } = React.useMemo(() => {
+    const map = new Map<string, string>()
+    let first = ""
+    for (const group of filteredGroups) {
+      for (const presetId of group.presetIds) {
+        const preset = getPresetMeta(presetId)
+        if (!preset) continue
+        const cmdVal = `${presetId} ${preset.label}`.trim()
+        if (!first) first = cmdVal
+        map.set(cmdVal.toLowerCase(), presetId)
+      }
+    }
+    return { commandValueToPresetId: map, firstCmdValue: first }
+  }, [filteredGroups])
+
+  const [activeCmdValue, setActiveCmdValue] = React.useState("")
+  const effectiveCmdValue =
+    activeCmdValue &&
+    commandValueToPresetId.has(activeCmdValue.trim().toLowerCase())
+      ? activeCmdValue
+      : firstCmdValue
+
   const handleActiveValueChange = React.useCallback(
     (cmdValue: string) => {
+      setActiveCmdValue(cmdValue)
       if (!keyboardNavRef.current) return
       keyboardNavRef.current = false
-      const presetId = cmdValue.split(" ")[0]
+      const presetId = commandValueToPresetId.get(cmdValue.trim().toLowerCase())
       if (presetId) {
         showFocusPreview(() => buildScopedPreview(presetId))
       }
     },
-    [buildScopedPreview, showFocusPreview]
+    [buildScopedPreview, commandValueToPresetId, showFocusPreview]
   )
 
   return (
     <Command
       shouldFilter={false}
+      value={effectiveCmdValue}
       onKeyDown={handleCommandKeyDown}
       onValueChange={handleActiveValueChange}
       className="max-h-(--available-height) w-full overflow-hidden"
@@ -538,6 +562,7 @@ function PresetPickerContent({
         placeholder="Search themes..."
         value={searchValue}
         onValueChange={onSearchValueChange}
+        onBlur={clearPreview}
       />
       <div className="flex items-center justify-between px-3 py-1.5">
         <span

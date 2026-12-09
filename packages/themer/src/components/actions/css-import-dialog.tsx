@@ -3,10 +3,10 @@
 // Adapted from tweakcn (Apache-2.0, github.com/jnsahaj/tweakcn @ a3b47b37); modified for themercn.
 //
 // Universal paste-to-import dialog accepting Tailwind v4/v3 `globals.css`,
-// Base62 Share Codes (`a...` / `a....<delta>`), and custom shadcn
-// `registry-item.json`. Parsing happens on submit via `parseImportInput`, and
-// applies all 3 Theme layers atomically in one undo entry through
-// `EditorStore.importThemeStyles`.
+// Base62 Share Codes (`b...` / `b....<delta>`), W3C DTCG 2025.10 JSON, and
+// custom shadcn `registry-item.json`. Parsing happens on submit via
+// `parseImportInput`, and applies all 5 Theme domains plus overrides atomically
+// in one undo entry through `EditorStore.importThemeStyles`.
 
 import * as React from "react"
 import { AlertCircle, Check } from "lucide-react"
@@ -53,14 +53,30 @@ type ImportOutcome =
       warnings: string[]
     }
 
+const COLOR_MAP_KEYS = new Set(["light", "dark"])
+
+function countDefinedKeys(
+  record: object | undefined,
+  exclude?: ReadonlySet<string>
+): number {
+  if (!record) return 0
+  let count = 0
+  for (const [key, value] of Object.entries(record)) {
+    if (exclude?.has(key)) continue
+    if (value !== undefined) count += 1
+  }
+  return count
+}
+
 function summarize(parsed: ParsedThemeCss): ImportOutcome {
   const light = Object.keys(parsed.color?.light ?? {}).length
   const dark = Object.keys(parsed.color?.dark ?? {}).length
   const axes =
-    (parsed.typography ? Object.keys(parsed.typography).length : 0) +
-    (parsed.framing ? Object.keys(parsed.framing).length : 0) +
-    (parsed.finish ? Object.keys(parsed.finish).length : 0) +
-    (parsed.interaction ? Object.keys(parsed.interaction).length : 0)
+    countDefinedKeys(parsed.color, COLOR_MAP_KEYS) +
+    countDefinedKeys(parsed.typography) +
+    countDefinedKeys(parsed.framing) +
+    countDefinedKeys(parsed.finish) +
+    countDefinedKeys(parsed.interaction)
   const components = parsed.componentOverrides
     ? Object.keys(parsed.componentOverrides).length
     : 0

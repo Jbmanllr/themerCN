@@ -21,10 +21,11 @@ export function ExpandedContent() {
 
   return (
     <>
-      {/* Preset selector: h-12 like the action bar beside it (both sit under
-          an h-12 header), so their bottom borders line up. */}
-      <SidebarGroup className="h-12 shrink-0 border-b p-0">
-        <div className="flex h-full items-center px-2">
+      {/* Preset selector: min-h-12 matches the h-12 action bar beside it at full
+          scope (exact 48px bottom-border alignment) and expands cleanly when the
+          26px partial-scope strip is active. */}
+      <SidebarGroup className="min-h-12 shrink-0 justify-center border-b p-0">
+        <div className="flex items-center px-2">
           <PresetSelect />
         </div>
       </SidebarGroup>

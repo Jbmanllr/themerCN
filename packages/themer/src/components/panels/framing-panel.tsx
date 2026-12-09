@@ -53,7 +53,7 @@ import {
 import {
   computeInnerRadiusPx,
   computeOuterRadiusPx,
-  resolveEffectivePhysics,
+  resolveFramingPhysics,
 } from "../../utils/derive-surface"
 import { formatCssNumber, parseLength } from "../../utils/length"
 import { singleToggleProps } from "../../utils/single-toggle"
@@ -425,15 +425,25 @@ function EnvelopeCapsComposer({
 }
 
 function RadiusPreviewWithConcentricReadout({ radius }: { radius: string }) {
-  const themeState = useEditorStore((state) => state.themeState)
-  const physics = resolveEffectivePhysics(themeState)
+  const framing = useEditorStore((state) => state.themeState.framing)
+  const finishProfile = useEditorStore(
+    (state) => state.themeState.finish.profile
+  )
+  const finishBorderWidth = useEditorStore(
+    (state) => state.themeState.finish.borderWidth
+  )
+  const physics = resolveFramingPhysics(
+    framing,
+    finishProfile,
+    finishBorderWidth
+  )
 
   const radiusValue = radius || DEFAULT_FRAMING_DOMAIN.radius
-  const outerPx = computeOuterRadiusPx(radiusValue, themeState.framing)
+  const outerPx = computeOuterRadiusPx(radiusValue, framing)
   const innerPx = computeInnerRadiusPx({
     radius: radiusValue,
     physics,
-    framing: themeState.framing,
+    framing,
   })
 
   return (
@@ -479,7 +489,13 @@ function renderRadiusPreview(radius: string) {
 }
 
 export function FramingPanel() {
-  const themeState = useEditorStore((state) => state.themeState)
+  const framing = useEditorStore((state) => state.themeState.framing)
+  const finishProfile = useEditorStore(
+    (state) => state.themeState.finish.profile
+  )
+  const finishBorderWidth = useEditorStore(
+    (state) => state.themeState.finish.borderWidth
+  )
   const setFrameRecipe = useEditorStore((state) => state.setFrameRecipe)
   const setFrameEnvelope = useEditorStore((state) => state.setFrameEnvelope)
   const setFrameCap = useEditorStore((state) => state.setFrameCap)
@@ -487,8 +503,12 @@ export function FramingPanel() {
     null
   )
 
-  const radiusRaw = themeState.framing.radius
-  const physics = resolveEffectivePhysics(themeState)
+  const radiusRaw = framing.radius
+  const physics = resolveFramingPhysics(
+    framing,
+    finishProfile,
+    finishBorderWidth
+  )
 
   const radiusValue = radiusRaw || DEFAULT_FRAMING_DOMAIN.radius
   const defaultOuterPx = Math.min(
@@ -500,7 +520,7 @@ export function FramingPanel() {
     computeInnerRadiusPx({
       radius: radiusValue,
       physics,
-      framing: themeState.framing,
+      framing,
       ignoreInnerOverride: true,
     })
   )
@@ -562,7 +582,7 @@ export function FramingPanel() {
           cols={3}
         />
         <InlineFamilyChips families={SHAPE_FAMILIES} />
-        <DomainPinBar scope="framing" />
+        <DomainPinBar scope="framing" showGlobalReset />
       </div>
 
       <div className="flex flex-col">
@@ -572,7 +592,7 @@ export function FramingPanel() {
           description="Macro Host sidebar chrome (isolated from Themer UI)"
           headerAction={
             <Badge variant="secondary">
-              <span className="capitalize">{themeState.framing.shell}</span>
+              <span className="capitalize">{framing.shell}</span>
             </Badge>
           }
         >
@@ -582,7 +602,7 @@ export function FramingPanel() {
         <ControlSection
           id="framing-compose"
           title="Envelope × Compatible Caps"
-          description={formatFramingAttr(themeState.framing)}
+          description={formatFramingAttr(framing)}
         >
           <EnvelopeCapsComposer
             coercionNotice={coercionNotice}

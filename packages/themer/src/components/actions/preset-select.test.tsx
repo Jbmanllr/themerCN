@@ -453,4 +453,64 @@ describe("PresetSelect", () => {
     })
     expect(useEditorStore.getState().previewThemeState).toBeNull()
   })
+
+  it("previews uppercase and space-containing Host preset IDs on keyboard nav and clears preview when CommandInput blurs", async () => {
+    const hostPresets: readonly ThemePreset[] = [
+      {
+        id: "Acme Brand",
+        label: "Acme Brand",
+        color: { light: { primary: "#123456" } },
+      },
+      {
+        id: "StudioPro",
+        label: "Studio Pro",
+        color: { light: { primary: "#654321" } },
+      },
+    ]
+
+    configurePresets({ presets: hostPresets, defaultPreset: "Acme Brand" })
+    await act(async () => {
+      useEditorStore.getState().applyThemePreset("Acme Brand")
+      root?.render(<PresetSelect />)
+    })
+
+    await act(async () => byTestId("themer-preset-trigger").click())
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('input[placeholder="Search themes..."]')
+      ).not.toBeNull()
+    )
+
+    const search = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Search themes..."]'
+    )!
+
+    // ArrowDown moves active item to StudioPro (mixed-case ID) and triggers exact focus preview.
+    await act(async () => {
+      search.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })
+      )
+    })
+    expect(useEditorStore.getState().previewThemeState?.presetId).toBe(
+      "StudioPro"
+    )
+
+    // ArrowUp moves back to "Acme Brand" (uppercase + space ID) and resolves exact presetId.
+    await act(async () => {
+      search.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })
+      )
+    })
+    expect(useEditorStore.getState().previewThemeState?.presetId).toBe(
+      "Acme Brand"
+    )
+
+    // Blurring the search input clears previewThemeState so no stale preview leaks.
+    await act(async () => {
+      search.dispatchEvent(
+        new FocusEvent("focusout", { bubbles: true, relatedTarget: null })
+      )
+    })
+    expect(useEditorStore.getState().previewThemeState).toBeNull()
+  })
 })

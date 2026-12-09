@@ -278,6 +278,10 @@ describe("Panel 2 — FramingPanel", () => {
       '[data-testid="themer-pin-bar-framing"]'
     )
     expect(pinBar?.textContent).toContain("1 pinned")
+    // Theme-level global pin reset is surfaced on FramingPanel when pins exist.
+    expect(
+      container.querySelector('[data-testid="themer-reset-all-pins"]')
+    ).not.toBeNull()
     const historyBefore = useEditorStore.getState().history.length
     const resetPinsBtn = pinBar!.querySelector<HTMLButtonElement>("button")!
     await act(async () => resetPinsBtn.click())
@@ -285,6 +289,21 @@ describe("Panel 2 — FramingPanel", () => {
       useEditorStore.getState().themeState.framing.cornerShape
     ).toBeUndefined()
     expect(useEditorStore.getState().history.length).toBe(historyBefore + 1)
+
+    // Setting radiusMode to "uniform" counts as a Framing pin and resets back to "concentric".
+    await act(async () => {
+      useEditorStore.getState().updateFraming({ radiusMode: "uniform" })
+    })
+    const radiusPinBar = container.querySelector(
+      '[data-testid="themer-pin-bar-framing"]'
+    )
+    expect(radiusPinBar?.textContent).toContain("1 pinned")
+    await act(async () =>
+      radiusPinBar!.querySelector<HTMLButtonElement>("button")!.click()
+    )
+    expect(useEditorStore.getState().themeState.framing.radiusMode).toBe(
+      "concentric"
+    )
   })
 })
 
@@ -320,6 +339,10 @@ describe("Panel 3 — FinishPanel", () => {
       '[data-testid="themer-pin-bar-finish"]'
     )
     expect(pinBar?.textContent).toContain("1 pinned")
+    // Theme-level global pin reset is surfaced on FinishPanel when pins exist.
+    expect(
+      container.querySelector('[data-testid="themer-reset-all-pins"]')
+    ).not.toBeNull()
 
     // Mode-aware shadows on doom-64 (4px light vs 5px dark) show Sync modes button.
     const syncBtn = container.querySelector<HTMLButtonElement>(
@@ -391,5 +414,24 @@ describe("Panel 4 — TypePanel", () => {
       useEditorStore.getState().themeState.interaction.stateResponse
     ).toBeUndefined()
     expect(useEditorStore.getState().history.length).toBe(historyBefore + 1)
+  })
+
+  it("shows instant-motion State Response clamp hint when stateResponse is unpinned under Glazed/Soft/Molded finishes", async () => {
+    useEditorStore.setState({
+      ...useEditorStore.getState(),
+      themeState: {
+        ...defaultThemeState,
+        finish: { ...defaultThemeState.finish, profile: "glazed" },
+        interaction: { motion: "instant" },
+      },
+    })
+    usePreferencesStore.getState().setSectionOpen("type-precision", true)
+    await renderPanel(<TypePanel />)
+
+    expect(
+      container.querySelector(
+        '[data-testid="themer-state-response-clamp-hint"]'
+      )?.textContent
+    ).toContain("surface-tint")
   })
 })

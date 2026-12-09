@@ -688,7 +688,7 @@ const FONT_CONTROLS: Readonly<
 > = {
   "font-sans": { category: "sans", label: "Sans-serif" },
   // Headings usually take a display serif; presets without one resolve it
-  // to their serif (resolvePresetStyles).
+  // to their serif (`resolvePreset`).
   "font-heading": { category: "heading", label: "Heading" },
   "font-serif": { category: "serif", label: "Serif" },
   "font-mono": { category: "mono", label: "Monospace" },
@@ -696,8 +696,9 @@ const FONT_CONTROLS: Readonly<
 
 /**
  * One theme font slot, with its label and category from FONT_CONTROLS.
- * Fonts are shared by both modes, so the change goes through
- * updateCommonStyle; the slot reads only its own value.
+ * Writes through `updateFontSlot` for the active mode (with `clearDarkFontSlot`
+ * syncing a divergent dark override back to light); the slot reads only its own
+ * resolved value.
  */
 function FontSlotPicker({ slot }: Readonly<{ slot: ThemeFontKey }>) {
   const fontSlot = CSS_KEY_TO_FONT_SLOT[slot]
@@ -746,8 +747,9 @@ function FontSlotPicker({ slot }: Readonly<{ slot: ThemeFontKey }>) {
 }
 
 /**
- * The theme's font slots. Fonts are shared by both modes, so every change
- * goes through updateCommonStyle; each slot reads only its own value.
+ * The theme's four font slots (`sans`, `heading`, `serif`, `mono`). Each slot
+ * reads only its active-mode resolved family and writes through
+ * `updateFontSlot` / `clearDarkFontSlot`.
  */
 export function FontControls() {
   return (

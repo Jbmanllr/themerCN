@@ -1,11 +1,11 @@
 "use client"
 
 // Shadow parameters. Colour and opacity are per mode (a dark theme needs its
-// own shadow colour and opacity); blur, spread and offsets are shared by both
-// modes and go through updateCommonStyle. Every write is a functional store
-// update. The preview uses the computed `shadow` value from getModeShadowMap,
-// i.e. exactly what the theme exports for this mode, memoised on the current
-// mode and its six shadow inputs.
+// own shadow colour and opacity); blur, spread and offsets default to shared
+// values while supporting per-mode overrides through `updateShadow` (with
+// `syncShadowGeometry` unifying diverged mode geometry). The preview uses the
+// computed `shadow` value from getModeShadowMap, i.e. exactly what the theme
+// exports for this mode, memoised on the current mode and its six shadow inputs.
 
 import * as React from "react"
 import { Badge } from "@workspace/ui/components/badge"

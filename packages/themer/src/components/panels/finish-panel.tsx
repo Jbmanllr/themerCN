@@ -23,7 +23,7 @@ import type {
   SpecularRim,
   SurfaceContour,
 } from "../../types"
-import { resolveEffectivePhysics } from "../../utils/derive-surface"
+import { FINISH_PROFILES } from "../../utils/derive-surface"
 import { ControlSection } from "../editor/control-section"
 import { ShadowControl } from "../editor/shadow-control"
 import {
@@ -121,16 +121,17 @@ const GLASS_BLUR_PRESETS = [0, 8, 12, 20, 32] as const
 const ELEVATION_STRENGTH_PRESETS = [0, 50, 100, 150, 200] as const
 
 export function FinishPanel() {
-  const themeState = useEditorStore((state) => state.themeState)
-  const physics = resolveEffectivePhysics(themeState)
+  const finish = useEditorStore((state) => state.themeState.finish)
+  const profile = FINISH_PROFILES[finish.profile]
+  const material = finish.material ?? profile.material
+  const lightAngle = finish.lightAngle ?? profile.lightAngle
+  const surfaceContour = finish.surfaceContour ?? profile.surfaceContour
+  const controlBevel = finish.controlBevel ?? profile.controlBevel
+  const specularRim = finish.specularRim ?? profile.specularRim
 
   const defaultGlassBlur =
-    physics.material === "liquid-glass"
-      ? 20
-      : physics.material === "frosted"
-        ? 12
-        : 0
-  const defaultLightDeg = physics.lightAngle === "top-left" ? 135 : 180
+    material === "liquid-glass" ? 20 : material === "frosted" ? 12 : 0
+  const defaultLightDeg = lightAngle === "top-left" ? 135 : 180
 
   return (
     <div className="flex flex-col gap-4">
@@ -149,7 +150,7 @@ export function FinishPanel() {
           cols={2}
         />
         <InlineFamilyChips families={FINISH_FAMILIES} />
-        <DomainPinBar scope="finish" />
+        <DomainPinBar scope="finish" showGlobalReset />
       </div>
 
       <div className="flex flex-col">
@@ -251,7 +252,7 @@ export function FinishPanel() {
             <OverrideNumericControl
               overrideKey="contourStrengthPct"
               label="Contour Strength"
-              defaultValue={physics.surfaceContour === "pillow" ? 50 : 0}
+              defaultValue={surfaceContour === "pillow" ? 50 : 0}
               step={5}
               unit="%"
               source="Finish"
@@ -266,7 +267,7 @@ export function FinishPanel() {
             <OverrideNumericControl
               overrideKey="bevelDepthPct"
               label="Bevel Depth"
-              defaultValue={physics.controlBevel === "none" ? 0 : 50}
+              defaultValue={controlBevel === "none" ? 0 : 50}
               step={5}
               unit="%"
               source="Finish"
@@ -282,9 +283,9 @@ export function FinishPanel() {
               overrideKey="specularIntensityPct"
               label="Specular Intensity"
               defaultValue={
-                physics.specularRim === "crisp"
+                specularRim === "crisp"
                   ? 100
-                  : physics.specularRim === "subtle"
+                  : specularRim === "subtle"
                     ? 50
                     : 0
               }

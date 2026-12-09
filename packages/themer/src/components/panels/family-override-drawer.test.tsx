@@ -374,4 +374,76 @@ describe("FamilyOverrideDrawer views", () => {
         ?.textContent
     ).toContain("Configured: Data & Code (#1e293b)")
   })
+
+  it("enables FamilyBrowserView Reset all for Tier 3 component overrides and clears both tiers in 1 atomic undo step", async () => {
+    await mount(<FamilyBrowserView backLabel="Global" onBack={() => {}} />)
+
+    await act(async () => {
+      useEditorStore.getState().setComponentOverride("card", "radius", "16px")
+    })
+
+    const resetAll = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-family-reset-all"]'
+    )
+    expect(resetAll?.disabled).toBe(false)
+
+    // Add a Tier 2 override as well and verify Reset all clears both atomically.
+    await act(async () => {
+      useEditorStore.getState().setFamilyOverride("buttons", "bevel", "press")
+    })
+    const historyBefore = useEditorStore.getState().history.length
+    await act(async () => resetAll?.click())
+    expect(useEditorStore.getState().themeState.familyOverrides).toEqual({})
+    expect(useEditorStore.getState().themeState.componentOverrides).toEqual({})
+    expect(useEditorStore.getState().history.length).toBe(historyBefore + 1)
+  })
+
+  it("disables Copy CSS for section scope when global framing is neutral unified even if cards.framing is set", async () => {
+    useThemerUIStore.getState().openFamilyDrawer("cards", { scope: "section" })
+    useEditorStore.getState().setFamilyOverride("cards", "framing", "nested")
+
+    await mount(
+      <FamilyOverrideView family="cards" backLabel="Global" onBack={() => {}} />
+    )
+
+    const copyBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-drawer-copy-css"]'
+    )
+    expect(copyBtn?.disabled).toBe(true)
+  })
+
+  it("displays polarity-resolved fallback colors for overlays and shell in light mode", async () => {
+    useEditorStore.setState({
+      ...useEditorStore.getState(),
+      themeState: {
+        ...useEditorStore.getState().themeState,
+        currentMode: "light",
+        color: {
+          ...useEditorStore.getState().themeState.color,
+          regionPolarity: "inverted-overlays",
+          light: {
+            ...useEditorStore.getState().themeState.color.light,
+            popover: "#ffffff",
+          },
+          dark: {
+            ...useEditorStore.getState().themeState.color.dark,
+            popover: "#112233",
+          },
+        },
+      },
+    })
+
+    await mount(
+      <FamilyOverrideView
+        family="overlays"
+        backLabel="Global"
+        onBack={() => {}}
+      />
+    )
+
+    const bgInput = container.querySelector<HTMLInputElement>(
+      '[data-color-picker="family-overlays-bg"] input:not([type="color"])'
+    )
+    expect(bgInput?.value.toLowerCase()).toBe("#112233")
+  })
 })

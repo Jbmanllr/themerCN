@@ -22,7 +22,7 @@ import type {
   TypeScale,
   TypographyPairing,
 } from "../../types"
-import { resolveFinishDefaults } from "../../utils/derive-surface"
+import { FINISH_PROFILES } from "../../utils/derive-surface"
 import { ControlSection } from "../editor/control-section"
 import { FontControls } from "../editor/font-picker"
 import { PresetSliderControl } from "../editor/preset-slider-control"
@@ -109,12 +109,17 @@ function renderLetterSpacingPreview(letterSpacing: string) {
 }
 
 export function TypePanel() {
-  const themeState = useEditorStore((state) => state.themeState)
+  const motion = useEditorStore((state) => state.themeState.interaction.motion)
+  const pinnedStateResponse = useEditorStore(
+    (state) => state.themeState.interaction.stateResponse
+  )
+  const finishProfile = useEditorStore(
+    (state) => state.themeState.finish.profile
+  )
   const rawStateResponse =
-    themeState.interaction.stateResponse ??
-    resolveFinishDefaults(themeState).stateResponse
+    pinnedStateResponse ?? FINISH_PROFILES[finishProfile].stateResponse
   const isStateResponseClamped =
-    themeState.interaction.motion === "instant" &&
+    motion === "instant" &&
     (rawStateResponse === "lift" || rawStateResponse === "press-depress")
 
   return (

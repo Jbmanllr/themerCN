@@ -296,9 +296,11 @@ The Themer UI is styled by its own Tailwind v4 build, not by the Host's:
    `@font-face` stay at the top level; `view-transition.css` is appended
    outside the scope (it targets `<html>`). The result is written to the gitignored
    `src/generated/themer-css.ts` (`THEMER_CSS`). Separately, `build-css.mjs`
-   compiles [src/styles/css-bridge.css](src/styles/css-bridge.css) into the
-   gitignored `src/generated/bridge-css.ts` (re-exported via
-   [utils/css-bridge.ts](src/utils/css-bridge.ts)), keeping `themer.css` free of
+   compiles [src/styles/css-bridge.css](src/styles/css-bridge.css) into two
+   gitignored modules — `src/generated/bridge-runtime-css.ts` (loaded eagerly
+   via [utils/css-bridge.ts](src/utils/css-bridge.ts)) and
+   `src/generated/bridge-export-css.ts` (loaded lazily inside export generators
+   and kept out of eager `dist/index.js`) — keeping `themer.css` free of
    `@layer themer-bridge` and `--_ui-*` while supplying three cleanly split
    fragments: the Tier-A-stripped portable `HOST_BRIDGE_CSS` (7-layer cascade
    order, zero `!important`, zero `data-themer*`, zero `[class*=]` per
@@ -495,7 +497,7 @@ label reads `<html>` once per toggle.
   Themer saved one (otherwise the Host owns the class, and its script may
   run later), and records the value it read on `window[COLOR_MODE_RECORD]`
   for the colour-mode provider (no DOM write). It reads the schema-agnostic
-  `resolvedRestore` (`{ common, light, dark, attrs, lightFonts, darkFonts }`)
+  `resolvedRestore` (`{ common, light, dark, attrs, fonts: { light, dark } }`)
   persisted alongside `themeState` and emits one `<style id="themercn-restore">`
   (`RESTORE_STYLE_ID`) with `(0,2,0)` blocks (`:root:root`,
   `:root:root, [data-ui-mode="light"][data-ui-mode="light"]`, and
@@ -531,12 +533,13 @@ Zustand stores. Two persist; one is transient.
 
 [stores/editor-store.ts](src/stores/editor-store.ts). Persisted under
 `<ns>:editor`, `version: EDITOR_STATE_VERSION` (2; [ADR 0006](../../docs/adr/0006-v2-orthogonal-theme-architecture.md)).
-Only `themeState`, `themeCheckpoint`, `presetBaseline`, and the write-only
+Only `themeState`, `presetBaseline`, and the write-only
 `WeakMap`-memoized schema-agnostic `resolvedRestore` cache persist;
 `previewThemeState`, `history`, `future` and `restoredFromStorage` do not.
-`themeCheckpoint` and `presetBaseline` are stored only when they are not the
-Theme's own objects (an absent key reads back as the Theme, `null` as none), so
-an entry on its Preset holds one copy of the domains, not three. Persistence
+`presetBaseline` is stored only when it is not the Theme's own domain objects
+(an absent key reads back as the Theme, `null` as none), and the colour
+transform checkpoint lives inside `themeState.color.checkpoint` only when
+transforms are active, so an entry on its Preset holds one copy of the domains. Persistence
 decides by identity, never by a deep compare. A `setThemeState` whose updater
 returns the stored Theme keeps that object (and the same `resolvedRestore`
 reference), so it writes nothing. The head script reads `resolvedRestore`
@@ -550,7 +553,7 @@ and the head script).
     presetId: string | null,      // base Preset id (or null when custom-imported)
     appliedMix?: Partial<Record<ThemeDomain, string>>, // per-domain provenance when remixed
     currentMode: 'light' | 'dark',
-    color: ThemeColorDomain,      // light/dark tokens + neutralTint, contrastLevel, accentChroma, regionPolarity, hslAdjustments
+    color: ThemeColorDomain,      // light/dark tokens + neutralTint, contrastLevel, accentChroma, regionPolarity, hslAdjustments, optional checkpoint
     typography: ThemeTypographyDomain, // pairing, fonts (light + optional dark), opticalTracking, letterSpacing, scale/weight/iconStroke
     framing: ThemeFramingDomain,  // 3-scale Framing: shell, envelope, header, footer, controlShape, density, radius, spacing, precision pins
     finish: ThemeFinishDomain,    // profile, fieldFill, border*, material/elevation/contour/bevel/rim/light/shadowTint, per-mode shadows
@@ -559,8 +562,7 @@ and the head script).
     componentOverrides: ThemeComponentOverrides, // sparse curated Tier 3 overrides across 17 primitives
   },
   previewThemeState: ThemeState | null,  // transient live audition seam (Hover Preview & Harmonize Preview; 0 history, 0 storage writes)
-  themeCheckpoint: ThemeState | null,    // base HSL & colour-transform controls recompute from
-  presetBaseline: ThemePresetBaseline | null, // the Preset as last put on the Theme
+  presetBaseline: PresetBaseline | null, // the Preset as last put on the Theme
   history: HistoryEntry[],               // undo (configurable historyLimit, default 30, not persisted)
   future: HistoryEntry[],                // redo
   restoredFromStorage: boolean
@@ -733,8 +735,9 @@ document.
   `@layer components` + `@layer themer-bridge`, and 6 top-level unlayered
   A11y/input `@media` guardrails) and Next.js `layout.tsx` (auto-emitting
   `weight` for non-variable Google fonts, binding font variables on `<body>`,
-  and stamping `suppressHydrationWarning` plus only non-default `data-ui-*`
-  attributes on `<html>`). `CodePanelDialog` is `React.lazy`-loaded inside
+  and stamping `suppressHydrationWarning` plus the canonical `data-ui-*`
+  attributes on `<html>` returned by `computeThemeAttributes` when non-default
+  bridge state is present). `CodePanelDialog` is `React.lazy`-loaded inside
   `ThemerDialogs` so export bundles stay off initial load.
 - [utils/registry-item-generator.ts](src/utils/registry-item-generator.ts)
   builds a universal, PostCSS-idempotent shadcn `registry-item.json`
@@ -805,11 +808,11 @@ diffs against what the Theme holds; `clearThemeFonts` releases all. A failed
 link retries once with the default weight. A stack starting with a system
 family or `var(...)` names no Google family.
 
-The head script links the saved Theme's families for all four font slots
-(sans, heading, serif, mono) before first paint, with the same URLs (the
-weights and CSS API embedded from the Theme fonts module,
-`utils/font-names.ts`; its ES5 extractor is checked against the module by
-one table-driven parity test) and the same once-only retry, and marks each with
+The head script links the active mode's pre-extracted Google font families from
+`resolvedRestore.fonts[mode]` (built once by `buildResolvedRestore` via
+`utils/font-names.ts` so the isolated head script needs no runtime font
+extractor) before first paint, using the shared default weights and CSS API URL
+from `utils/font-names.ts` and the same once-only retry, and marks each with
 `data-tcn-head-font`. A family's first acquire in a document adopts a marked
 link (matched by its full or its default-weight href) instead of adding a
 second one; a Host's own link with the same href is unmarked and stays the
@@ -859,8 +862,9 @@ converts with `culori` for display and export formats.
 ### HSL Adjustments
 
 `{ hueShift (-180..180), saturationScale (0..2), lightnessScale (0.2..2) }`
-recomputed from `themeCheckpoint` by the editor store's `setHslAdjustments`,
-which moves the checkpoint to the Theme when an adjustment leaves neutral
+recomputed from `themeState.color.checkpoint` by the editor store's
+`setHslAdjustments` and `setColorTransform`, which capture the clean base
+colour map into `color.checkpoint` when transforms leave neutral
 ([hsl-adjust.ts](src/utils/hsl-adjust.ts) holds the maths); 15 presets in
 `hslPresets`.
 
@@ -961,8 +965,8 @@ packages/themer/
 │   ├── stores/                    # editor, preferences, themer-ui; persisted-state.ts, hydrate.ts
 │   ├── selectors/ hooks/ utils/ config/ types/   # imports point down: types ← config ← utils ← selectors ← stores ← hooks ← components
 │   ├── api/font-catalog.ts        # server catalog fetch, transform, cache, and response (no gating)
-│   ├── styles/                    # themer.css, view-transition.css (CSS build input)
-│   └── generated/                 # themer-css.ts (gitignored build output)
+│   ├── styles/                    # themer.css, css-bridge.css, view-transition.css (CSS build inputs)
+│   └── generated/                 # themer-css.ts, bridge-runtime-css.ts, bridge-export-css.ts (gitignored build outputs)
 ├── scripts/                       # build-css, check-pack, check-entries, publish-packed, doc tests
 ├── LICENSES/, LICENSE, NOTICE
 ├── README.md                      # npm-facing docs

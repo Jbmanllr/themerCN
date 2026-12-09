@@ -134,7 +134,7 @@ interface FinishProfile {
   readonly framePadPx: number
 }
 
-const FINISH_PROFILES: Readonly<Record<Finish, FinishProfile>> = {
+export const FINISH_PROFILES: Readonly<Record<Finish, FinishProfile>> = {
   flat: {
     material: "opaque",
     elevation: "none",
@@ -531,6 +531,112 @@ export function resolveEffectivePhysics(
   }
 
   return resolved
+}
+
+export type DiscretePhysicsKey = Exclude<
+  keyof ResolvedSurfacePhysics,
+  "borderWidth" | "framePad"
+>
+
+const DISCRETE_PHYSICS_RESOLVERS: {
+  readonly [K in DiscretePhysicsKey]: (
+    state: DomainInputs
+  ) => ResolvedSurfacePhysics[K]
+} = {
+  accentChroma: (s) => s.color.accentChroma,
+  regionPolarity: (s) => s.color.regionPolarity,
+  cornerShape: (s) =>
+    s.framing.cornerShape ?? FINISH_PROFILES[s.finish.profile].cornerShape,
+  borderStyle: (s) =>
+    s.finish.borderStyle ?? FINISH_PROFILES[s.finish.profile].borderStyle,
+  radiusMode: (s) => s.framing.radiusMode,
+  material: (s) =>
+    s.finish.material ?? FINISH_PROFILES[s.finish.profile].material,
+  elevation: (s) =>
+    s.finish.elevation ?? FINISH_PROFILES[s.finish.profile].elevation,
+  darkElevation: (s) =>
+    s.finish.darkElevation ?? FINISH_PROFILES[s.finish.profile].darkElevation,
+  surfaceContour: (s) =>
+    s.finish.surfaceContour ?? FINISH_PROFILES[s.finish.profile].surfaceContour,
+  controlBevel: (s) =>
+    s.finish.controlBevel ?? FINISH_PROFILES[s.finish.profile].controlBevel,
+  specularRim: (s) =>
+    s.finish.specularRim ?? FINISH_PROFILES[s.finish.profile].specularRim,
+  lightAngle: (s) =>
+    s.finish.lightAngle ?? FINISH_PROFILES[s.finish.profile].lightAngle,
+  shadowTint: (s) => {
+    if (s.finish.shadowTint !== undefined) return s.finish.shadowTint
+    return s.finish.profile === "flat" && s.color.neutralTint !== "neutral"
+      ? "surface-tinted"
+      : FINISH_PROFILES[s.finish.profile].shadowTint
+  },
+  typeScale: (s) =>
+    s.typography.typeScale ?? TYPE_SCALE_BY_DENSITY[s.framing.density],
+  headingWeight: (s) =>
+    s.typography.headingWeight ??
+    HEADING_WEIGHT_BY_PAIRING[s.typography.pairing],
+  iconStroke: (s) =>
+    s.typography.iconStroke ?? FINISH_PROFILES[s.finish.profile].iconStroke,
+  stateResponse: (s) => {
+    const raw =
+      s.interaction.stateResponse ??
+      FINISH_PROFILES[s.finish.profile].stateResponse
+    return s.interaction.motion === "instant" &&
+      (raw === "lift" || raw === "press-depress")
+      ? "surface-tint"
+      : raw
+  },
+  focusRing: (s) =>
+    s.interaction.focusRing ??
+    (s.color.contrastLevel === "high" ? "high-contrast" : "offset-ring"),
+}
+
+/** O(1) per-key resolver for narrow Zustand selectors in precision chip groups. */
+export function resolveDiscretePhysicsValue<K extends DiscretePhysicsKey>(
+  state: DomainInputs,
+  key: K
+): ResolvedSurfacePhysics[K] {
+  return DISCRETE_PHYSICS_RESOLVERS[key](state)
+}
+
+/** O(1) resolver for `borderWidth` / `framePad` narrow Zustand selectors. */
+export function resolveLengthPhysicsValue(
+  state: Pick<ThemeState, "framing" | "finish">,
+  key: "borderWidth" | "framePad"
+): string {
+  if (key === "framePad") {
+    return (
+      state.framing.framePad ??
+      densityAdjustedPad(
+        FINISH_PROFILES[state.finish.profile].framePadPx,
+        state.framing.density
+      )
+    )
+  }
+  return (
+    state.finish.borderWidth ??
+    FINISH_PROFILES[state.finish.profile].borderWidth
+  )
+}
+
+/** Narrow physics slice for FramingPanel radius calculations (zero color/type deps). */
+export function resolveFramingPhysics(
+  framing: ThemeFramingDomain,
+  finishProfile: Finish,
+  finishBorderWidth: string | undefined
+): Pick<
+  ResolvedSurfacePhysics,
+  "radiusMode" | "cornerShape" | "framePad" | "borderWidth"
+> {
+  const profile = FINISH_PROFILES[finishProfile]
+  return {
+    radiusMode: framing.radiusMode,
+    cornerShape: framing.cornerShape ?? profile.cornerShape,
+    framePad:
+      framing.framePad ??
+      densityAdjustedPad(profile.framePadPx, framing.density),
+    borderWidth: finishBorderWidth ?? profile.borderWidth,
+  }
 }
 
 function isTopLeftLight(

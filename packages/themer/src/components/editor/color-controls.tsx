@@ -5,10 +5,10 @@
 // The colour list: search, one ControlSection per group, and one memoised
 // ColorPicker per token.
 //
-// Store access is narrow: the current mode's styles object (stable until a
-// style changes) and UI search state. Every write is the store's
-// updateModeStyle, so the change handler is stable and pickers' debounces
-// survive re-renders.
+// Store access is narrow: the current mode's colour token map (stable until a
+// token changes) and UI search state. Every write is the store's `updateColor`
+// action, so the change handler is stable and pickers' debounces survive
+// re-renders.
 //
 // Host extra colours (ThemerConfig.extraColors) follow the built-in groups.
 // An extra the theme does not set shows the host's computed value (read from

@@ -9,7 +9,7 @@ Both remain physical properties, like the sidebar itself, which is pinned to the
 
 ## Consequences
 
-- The Host's `position: fixed` elements stay anchored to the viewport and sit under the sidebar unless the Host opts them in with `left: var(--themer-inset-left, 0)` (for left-docked Push) or `right: var(--themer-inset-right, 0)` (for right-docked Push). The Playground's `/app` AppShell sidebar is the reference example for left-docked Push.
+- The Host's `position: fixed` elements stay anchored to the viewport and sit under the sidebar unless the Host opts them in with `left: var(--themer-inset-left, 0)` (for left-docked Push) or `right: var(--themer-inset-right, 0)` (for right-docked Push). The Playground's single-route `/` sidebar (`AppSidebar`) is the reference example for opting into `--themer-inset-left` and `--themer-inset-right`.
 - The viewport does not shrink, so the page's breakpoints and viewport units do not react to Push. Seeing the Theme at other widths is what Workspace's Live frame is for.
 
 ## Considered Options

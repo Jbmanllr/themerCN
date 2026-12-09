@@ -97,12 +97,123 @@ describe("release.yml", () => {
     }
   )
 
-  it("installs an exact npm version for publishing", () => {
+  it("installs an exact npm version for publishing with --ignore-scripts", () => {
     const npmInstalls = steps
       .map((step) => step.run ?? "")
       .filter((run) => /npm (install|i) -g npm@/.test(run))
     expect(npmInstalls).toHaveLength(1)
     expect(npmInstalls[0]).toMatch(/npm@\d+\.\d+\.\d+(\s|$)/)
+    expect(npmInstalls[0]).toMatch(/(^|\s)--ignore-scripts(\s|$)/)
+  })
+
+  it("runs CI and release workflows on the same Node major version", () => {
+    const nodeVersions = (workflow: Workflow) =>
+      Object.values(workflow.jobs)
+        .flatMap((job) => job.steps)
+        .filter((step) => step.uses?.startsWith("actions/setup-node@"))
+        .map((step) => step.with?.["node-version"])
+    const ciNodes = nodeVersions(ci)
+    const releaseNodes = nodeVersions(release)
+    expect(ciNodes.length).toBeGreaterThan(0)
+    expect(releaseNodes.length).toBeGreaterThan(0)
+    expect(new Set([...ciNodes, ...releaseNodes])).toEqual(
+      new Set([releaseNodes[0]])
+    )
+  })
+
+  it("isolates ineligible workflow_run completions so they never displace a pending eligible release", () => {
+    const { concurrency } = release as unknown as {
+      concurrency: { group: string; "cancel-in-progress": boolean }
+    }
+    expect(concurrency["cancel-in-progress"]).toBe(false)
+    const base = {
+      workflow: "Release",
+      ref: "refs/heads/main",
+      sha: "a1",
+      repository: "Jbmanllr/themerCN",
+      run_id: "100",
+      event: {
+        workflow_run: {
+          conclusion: "success",
+          event: "push",
+          head_sha: "a1",
+          head_repository: { full_name: "Jbmanllr/themerCN" },
+        },
+      },
+    }
+    const eligible1 = evaluate(concurrency.group, { github: base })
+    const eligible2 = evaluate(concurrency.group, {
+      github: { ...base, run_id: "101" },
+    })
+    expect(eligible1).toBe(eligible2)
+
+    const ineligibleCases = [
+      {
+        label: "scheduled CI run",
+        github: {
+          ...base,
+          run_id: "201",
+          event: {
+            workflow_run: { ...base.event.workflow_run, event: "schedule" },
+          },
+        },
+      },
+      {
+        label: "workflow_dispatch CI run",
+        github: {
+          ...base,
+          run_id: "202",
+          event: {
+            workflow_run: {
+              ...base.event.workflow_run,
+              event: "workflow_dispatch",
+            },
+          },
+        },
+      },
+      {
+        label: "failed CI run",
+        github: {
+          ...base,
+          run_id: "203",
+          event: {
+            workflow_run: {
+              ...base.event.workflow_run,
+              conclusion: "failure",
+            },
+          },
+        },
+      },
+      {
+        label: "stale head_sha",
+        github: {
+          ...base,
+          run_id: "204",
+          event: {
+            workflow_run: { ...base.event.workflow_run, head_sha: "old0" },
+          },
+        },
+      },
+      {
+        label: "fork repository",
+        github: {
+          ...base,
+          run_id: "205",
+          event: {
+            workflow_run: {
+              ...base.event.workflow_run,
+              head_repository: { full_name: "other/themerCN" },
+            },
+          },
+        },
+      },
+    ]
+    const ineligibleGroups = ineligibleCases.map(({ label, github }) => {
+      const group = evaluate(concurrency.group, { github })
+      expect(group, label).not.toBe(eligible1)
+      return group
+    })
+    expect(new Set(ineligibleGroups).size).toBe(ineligibleCases.length)
   })
 
   it("opens the Version Packages PR with a GitHub App installation token", () => {

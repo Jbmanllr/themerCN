@@ -14,7 +14,7 @@ A pnpm + Turborepo monorepo.
 | -------------------------------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`packages/themer`](packages/themer)                                                                           | `themercn`            | The published package. Internals: [ARCHITECTURE.md](packages/themer/ARCHITECTURE.md).                                                                                                                                                                                     |
 | [`packages/ui`](packages/ui)                                                                                   | `@workspace/ui`       | The shadcn components (Base UI, style Luma) shared by the apps and bundled into `themercn`.                                                                                                                                                                               |
-| [`apps/web`](apps/web)                                                                                         | `web`                 | The Playground: an all-in-one Curated Canvas Next app exercising all 62 vendored components across 9 sections, all 8 Container Framings, 3 Local Primitives, and the built-in `Clean` Flagship Preset, with the Themer on everywhere. Runs the README's Next quick start. |
+| [`apps/web`](apps/web)                                                                                         | `web`                 | The Playground: an all-in-one Curated Canvas Next app exercising all 62 vendored components across 9 sections, all 8 Container Framings, 7 Local Primitives, and the built-in `Clean` Flagship Preset, with the Themer on everywhere. Runs the README's Next quick start. |
 | [`apps/vite`](apps/vite)                                                                                       | `vite-app`            | A React-only smoke app. Runs the README's Vite quick start and checks that nothing of the Themer ships when it is off.                                                                                                                                                    |
 | [`packages/eslint-config`](packages/eslint-config), [`packages/typescript-config`](packages/typescript-config) | `@workspace/*-config` | Shared lint and TypeScript settings.                                                                                                                                                                                                                                      |
 
@@ -73,7 +73,7 @@ before you push: [`TESTING.md`](TESTING.md), "Verification tiers".
 The e2e gate covers the Themer: opening it, editing tokens, its layouts and
 inspector, persistence, the Themer UI's accessibility and visual baselines,
 and its CSS isolation in the Vite app. Tests of the Playground's own Curated Canvas (`apps/web/e2e/playground.spec.ts`,
-62-component coverage, interactive AI workspace, Split L/D specimens, Playground
+62-component coverage, interactive AI workspace, Live Theme Island, Playground
 axe scans, and Playground-only visual screenshots) are tagged `@playground` and
 left out of every run, CI included, unless `PLAYGROUND_E2E=1` is set:
 
@@ -174,16 +174,12 @@ These need the npm and GitHub owner accounts, once, in this order:
    gh variable set RELEASE_APP_CLIENT_ID --repo Jbmanllr/themerCN --body <client-id>
    gh secret set RELEASE_APP_PRIVATE_KEY --repo Jbmanllr/themerCN < <app>.private-key.pem
    ```
-3. **Allow GitHub Actions to create pull requests.** Under repository
-   Settings → Actions → General → Workflow permissions, enable "Allow GitHub
-   Actions to create and approve pull requests". (It governs `GITHUB_TOKEN`;
-   the version step uses the App token.)
-4. **Protect `main`.** Under repository Settings → Branches, the `main` rule
+3. **Protect `main`.** Under repository Settings → Branches, the `main` rule
    requires one status check, `ci-gate` (CI's summary job: it fails when any
    other CI job fails or is cancelled), requires branches to be up to date
    before merging (strict), and is enforced for administrators ("Do not allow
    bypassing the above settings").
-5. **Publish a `0.0.0` placeholder** (trusted publishing can only be linked to
+4. **Publish a `0.0.0` placeholder** (trusted publishing can only be linked to
    a package that exists). Logged in to npm with 2FA:
    ```sh
    pnpm install --frozen-lockfile
@@ -193,11 +189,11 @@ These need the npm and GitHub owner accounts, once, in this order:
    npm publish themercn-0.0.0.tgz --access public
    rm themercn-0.0.0.tgz
    ```
-6. **Link the trusted publisher** on npmjs.com (package settings → Trusted
+5. **Link the trusted publisher** on npmjs.com (package settings → Trusted
    publishing → GitHub Actions): owner `Jbmanllr`, repository `themerCN`,
    workflow `release.yml`, no environment. With npm ≥ 11.15.0 the CLI does the
    same: `npm trust github themercn --repo Jbmanllr/themerCN --file release.yml --allow-publish`.
-7. **Run the first CI publish within 2 days** of linking it (npm expires an
+6. **Run the first CI publish within 2 days** of linking it (npm expires an
    unused trusted publisher): merge the Version Packages PR for `0.1.0` once
    its CI is green.
 

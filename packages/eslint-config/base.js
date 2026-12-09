@@ -20,6 +20,50 @@ export const sourceFiles = ["**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}"]
 export const scoped = (configs, files = sourceFiles) =>
   configs.map((block) => ({ ...block, files: block.files ?? files }))
 
+const importLayersPlugin = {
+  rules: {
+    "no-restricted-dynamic-import": {
+      meta: {
+        type: "problem",
+        schema: [
+          {
+            type: "object",
+            properties: {
+              regex: { type: "string" },
+              message: { type: "string" },
+            },
+            required: ["regex", "message"],
+            additionalProperties: false,
+          },
+        ],
+      },
+      create(context) {
+        const option = context.options[0]
+        if (!option) return {}
+        const pattern = new RegExp(option.regex)
+        return {
+          ImportExpression(node) {
+            const { source } = node
+            let specifier
+            if (source.type === "Literal" && typeof source.value === "string") {
+              specifier = source.value
+            } else if (
+              source.type === "TemplateLiteral" &&
+              source.expressions.length === 0 &&
+              source.quasis.length === 1
+            ) {
+              specifier = source.quasis[0]?.value.cooked ?? undefined
+            }
+            if (specifier !== undefined && pattern.test(specifier)) {
+              context.report({ node: source, message: option.message })
+            }
+          },
+        }
+      },
+    },
+  },
+}
+
 /**
  * Config blocks that keep a source tree's import layers
  * (docs/adr/0003-import-layers.md): a file under a layer directory may
@@ -44,22 +88,24 @@ export const importLayers = ({ root, layers, entries = [], alias }) =>
     )
     if (forbidden.length === 0) return []
     const prefix = alias ? `((\\.\\./)+|${alias}/)` : "(\\.\\./)+"
+    const regex = `^${prefix}(${forbidden.join("|")})(/|$)`
+    const message = `${root}${layer} imports only ${
+      allowed.join(", ") || "its own modules"
+    } (docs/adr/0003-import-layers.md).`
     return {
       files: [`${root}${layer}/**/*.{ts,tsx}`],
       ignores: ["**/*.test.{ts,tsx}", "**/*.test-helper.{ts,tsx}"],
+      plugins: { "import-layers": importLayersPlugin },
       rules: {
         "no-restricted-imports": [
           "error",
           {
-            patterns: [
-              {
-                regex: `^${prefix}(${forbidden.join("|")})(/|$)`,
-                message: `${root}${layer} imports only ${
-                  allowed.join(", ") || "its own modules"
-                } (docs/adr/0003-import-layers.md).`,
-              },
-            ],
+            patterns: [{ regex, message }],
           },
+        ],
+        "import-layers/no-restricted-dynamic-import": [
+          "error",
+          { regex, message },
         ],
       },
     }

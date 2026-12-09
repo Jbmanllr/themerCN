@@ -17,7 +17,7 @@
     "test:repo": "tsc -p tests && vitest run",
     "coverage": "turbo run test:coverage && node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/coverage.ts",
     "floor-guard": "node --experimental-strip-types --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/floor-guard.ts",
-    "e2e": "turbo e2e",
+    "e2e": "turbo e2e --concurrency=1 -- --workers=2",
     "e2e:smoke": "turbo e2e:smoke",
     "e2e:visual": "scripts/playwright-docker.sh",
     "e2e:update-snapshots": "scripts/playwright-docker.sh --update-snapshots"

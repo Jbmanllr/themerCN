@@ -22,8 +22,17 @@ on:
     types: [completed]
     branches: [main]
 
+# Only eligible push releases share the main concurrency group; ineligible CI
+# completions (schedule, dispatch, failures, stale commits, forks) get isolated
+# per-run groups so they can never displace a pending eligible release.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: >-
+    ${{ github.workflow }}-${{
+    (github.event.workflow_run.conclusion == 'success' &&
+    github.event.workflow_run.event == 'push' &&
+    github.event.workflow_run.head_sha == github.sha &&
+    github.event.workflow_run.head_repository.full_name == github.repository) &&
+    github.ref || github.run_id }}
   cancel-in-progress: false
 
 permissions: {}
@@ -161,7 +170,7 @@ jobs:
         with:
           node-version: 24
 
-      - run: npm install -g npm@11.21.0
+      - run: npm install -g npm@11.21.0 --ignore-scripts
 
       # Only the changeset CLI is needed here; no lifecycle scripts run in the
       # job that holds the OIDC token.

@@ -662,4 +662,194 @@ describe("Visual Weight Budget (W) & deterministic 2-phase idempotent harmonizeT
         .physicsErrorCount
     ).toBe(0)
   })
+
+  it("harmonizes Law 1 light separation, Law 4 yellow-ink, Law 2 family/angle conflicts, and Law 3 cards.innerRadius with complete preview diffs", () => {
+    const base = makeCleanState("light")
+    const broken: ThemeState = {
+      ...base,
+      framing: {
+        ...base.framing,
+        ...FRAMING_RECIPES.unified,
+        radiusOuterPx: 8,
+        radiusInnerPx: 16,
+      },
+      color: {
+        ...base.color,
+        light: {
+          ...base.color.light,
+          background: "#ffffff",
+          card: "#ffffff",
+          border: "#ffffff",
+          primary: "#ffde59",
+          "primary-foreground": "#ffffff",
+        },
+      },
+      finish: {
+        ...base.finish,
+        profile: "flat",
+        material: "frosted",
+        elevation: "hard",
+        elevationStrengthPct: 160,
+        elevationDepthPx: 12,
+        lightAngle: "top-left",
+        lightAngleDeg: 15,
+        borderWidth: "0px",
+        borderStyle: "solid",
+        shadows: {
+          ...(base.finish.shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE),
+          offsetX: "4px",
+          offsetY: "-4px",
+        },
+      },
+      familyOverrides: {
+        overlays: {
+          depth: "sunken",
+          shadow: {
+            light: "inset 0 2px 4px #000",
+            dark: "inset 0 2px 4px #000",
+          },
+        } as unknown as ThemeState["familyOverrides"]["overlays"],
+        cards: {
+          radius: "12px",
+          innerRadius: "24px",
+          material: "frosted",
+          depth: "sunken",
+          bg: { light: "oklch(1 0 0 / 0.5)", dark: "oklch(0 0 0 / 0.5)" },
+        } as unknown as ThemeState["familyOverrides"]["cards"],
+      },
+    }
+
+    const preview = computeHarmonizePreview(broken, "light")
+    expect(preview).not.toBeNull()
+    const next = preview!.previewState
+
+    // Law 4 yellow-ink fixed light primary-foreground color.
+    expect(next.color.light["primary-foreground"]).not.toBe("#ffffff")
+    // Law 2 + Law 3 cleared invalid family keys while preserving valid cards.radius.
+    expect(next.familyOverrides.overlays).toBeUndefined()
+    expect(next.familyOverrides.cards?.radius).toBe("12px")
+    expect(next.familyOverrides.cards?.innerRadius).toBeUndefined()
+    expect(next.framing.radiusInnerPx).toBeUndefined()
+    expect(next.finish.lightAngleDeg).toBeUndefined()
+    expect(next.finish.shadows?.offsetX).toBe("0px")
+
+    // Diffs report color, framing, finish, full family removal, and partial family removal.
+    const labels = preview!.diffs.map((d) => d.label)
+    expect(labels.some((l) => l.startsWith("Light --"))).toBe(true)
+    expect(labels).toContain("Inner radius (px)")
+    expect(labels.some((l) => l.startsWith("overlays."))).toBe(true)
+    expect(labels).toContain("cards.innerRadius")
+
+    const afterReport = evaluateGuardrails(next, "light")
+    expect(afterReport.summary.physicsErrorCount).toBe(0)
+    expect(harmonizeTheme(next, "light")).toBe(next)
+
+    // Law 1 opaque flat merged card: enables hairline-ring and nudges invisible light --border.
+    const flatMerged: ThemeState = {
+      ...base,
+      framing: { ...base.framing, ...FRAMING_RECIPES.unified },
+      color: {
+        ...base.color,
+        light: {
+          ...base.color.light,
+          background: "#ffffff",
+          card: "#ffffff",
+          border: "#ffffff",
+        },
+      },
+      finish: {
+        ...base.finish,
+        profile: "flat",
+        borderWidth: "0px",
+        borderStyle: "solid",
+        elevation: "none",
+      },
+    }
+    const sepHarmonized = harmonizeTheme(flatMerged, "light")
+    expect(sepHarmonized.finish.borderStyle).toBe("hairline-ring")
+    expect(sepHarmonized.color.light.border).not.toBe("#ffffff")
+    expect(
+      evaluateGuardrails(sepHarmonized, "light").summary.physicsErrorCount
+    ).toBe(0)
+  })
+
+  it("harmonizes Law 4 dark elevation and trims Phase 2 bevel and heavy border when W remains above 4.0", () => {
+    const base = makeCleanState("dark")
+    const darkBroken: ThemeState = {
+      ...base,
+      framing: { ...base.framing, ...FRAMING_RECIPES.unified },
+      color: {
+        ...base.color,
+        dark: {
+          ...base.color.dark,
+          background: "oklch(0.11 0 0)",
+          card: "oklch(0.12 0 0)",
+          border: "oklch(0.11 0 0)",
+          primary: "#ffde59",
+          "primary-foreground": "#ffffff",
+        },
+      },
+      finish: {
+        ...base.finish,
+        profile: "flat",
+        darkElevation: "shadow",
+        specularRim: "off",
+        borderWidth: "0px",
+        borderStyle: "solid",
+        elevation: "soft",
+      },
+    }
+
+    const darkPreview = computeHarmonizePreview(darkBroken, "dark")
+    expect(darkPreview).not.toBeNull()
+    expect(darkPreview!.previewState.finish.darkElevation).toBe("border-rim")
+    expect(darkPreview!.previewState.finish.specularRim).toBe("subtle")
+    expect(darkPreview!.previewState.color.dark.border).not.toBe(
+      "oklch(0.11 0 0)"
+    )
+    expect(darkPreview!.diffs.some((d) => d.label.startsWith("Dark --"))).toBe(
+      true
+    )
+    expect(
+      evaluateGuardrails(darkPreview!.previewState, "dark").summary
+        .physicsErrorCount
+    ).toBe(0)
+
+    // Phase 2 heavy border + bevel + glass + specular kept for separation -> trims bevel to "none" and borderWidth to "1px".
+    const heavyBorderLight: ThemeState = {
+      ...makeCleanState("light"),
+      color: {
+        ...makeCleanState("light").color,
+        contrastLevel: "high",
+        light: {
+          ...makeCleanState("light").color.light,
+          background: "#ffffff",
+          card: "#ffffff",
+          border: "#ffffff",
+        },
+      },
+      finish: {
+        ...makeCleanState("light").finish,
+        borderWidth: "4px",
+        borderStyle: "solid",
+        borderOpacityPct: 90,
+        elevation: "hard",
+        elevationStrengthPct: 180,
+        elevationDepthPx: 14,
+        surfaceContour: "pillow",
+        contourStrengthPct: 80,
+        controlBevel: "press",
+        bevelDepthPct: 90,
+        specularRim: "crisp",
+        specularIntensityPct: 90,
+        material: "liquid-glass",
+        glassBlurPx: 24,
+      },
+    }
+    const trimmed = harmonizeTheme(heavyBorderLight, "light")
+    expect(computeVisualWeight(trimmed).total).toBeLessThanOrEqual(4.0)
+    expect(evaluateGuardrails(trimmed, "light").summary.physicsErrorCount).toBe(
+      0
+    )
+  })
 })

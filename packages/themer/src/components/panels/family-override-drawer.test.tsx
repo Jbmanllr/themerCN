@@ -13,10 +13,20 @@ import { useEditorStore } from "../../stores/editor-store"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
 import { COMPONENT_FAMILIES, COMPONENT_FAMILY_IDS } from "../../types/families"
 import {
+  COMPONENT_OVERRIDE_IDS,
+  COMPONENT_OVERRIDE_REGISTRY,
+  FAMILY_OVERRIDE_SCHEMA,
+} from "../../types/slot-registry"
+import {
   FamilyBrowserView,
   FamilyOverrideFooter,
   FamilyOverrideView,
 } from "./family-override-drawer"
+import {
+  buildComponentScopeRows,
+  buildFamilyScopeRows,
+  type ScopeOverrideActions,
+} from "./family-override-rows"
 
 ;(
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -445,5 +455,158 @@ describe("FamilyOverrideDrawer views", () => {
       '[data-color-picker="family-overlays-bg"] input:not([type="color"])'
     )
     expect(bgInput?.value.toLowerCase()).toBe("#112233")
+  })
+})
+
+describe("Family and component scope row store wiring", () => {
+  function storeActions(): ScopeOverrideActions {
+    const s = useEditorStore.getState()
+    return {
+      setFamilyOverride: s.setFamilyOverride,
+      resetFamilyOverride: s.resetFamilyOverride,
+      setComponentOverride: s.setComponentOverride,
+      resetComponentOverride: s.resetComponentOverride,
+    }
+  }
+
+  function sampleValueForRow(kind: string, fieldKey: string): string {
+    if (kind === "enum") {
+      if (fieldKey === "framing") return "nested"
+      if (fieldKey === "bevel") return "press"
+      if (fieldKey === "material") return "frosted"
+    }
+    if (kind === "color") return "#334155"
+    if (kind === "shadow") return "0 4px 12px rgba(0, 0, 0, 0.25)"
+    if (kind === "weight") return "700"
+    return "12px"
+  }
+
+  it("wires every field of all 10 Component Families to the matching EditorStore override and reset without cross-field bleed", () => {
+    const actions = storeActions()
+
+    for (const familyId of COMPONENT_FAMILY_IDS) {
+      useEditorStore.setState(useEditorStore.getInitialState(), true)
+      const schema = FAMILY_OVERRIDE_SCHEMA[familyId] as Record<
+        string,
+        | { kind: "var"; cssVar: string; modeScoped?: boolean }
+        | { kind: "attr"; attr: string }
+      >
+      const rows = buildFamilyScopeRows(
+        familyId,
+        useEditorStore.getState().themeState.familyOverrides,
+        "light",
+        actions
+      )
+      expect(rows.map((r) => r.fieldKey).sort(), familyId).toEqual(
+        Object.keys(schema).sort()
+      )
+
+      for (const row of rows) {
+        const desc = schema[row.fieldKey]!
+        const expectedLabel = desc.kind === "var" ? desc.cssVar : desc.attr
+        expect(row.cssVarOrAttr, `${familyId}.${row.fieldKey}`).toBe(
+          expectedLabel
+        )
+
+        // Enum guards must ignore invalid candidates cleanly.
+        if (row.editor.kind === "enum") {
+          row.onSet("not-a-valid-enum-value")
+          expect(
+            useEditorStore.getState().themeState.familyOverrides[familyId],
+            `${familyId}.${row.fieldKey} invalid enum`
+          ).toBeUndefined()
+        }
+
+        const sample = sampleValueForRow(row.editor.kind, row.fieldKey)
+        row.onSet(sample)
+
+        const storedFamily = useEditorStore.getState().themeState
+          .familyOverrides[familyId] as Record<string, unknown> | undefined
+        expect(storedFamily, `${familyId}.${row.fieldKey} set`).toBeDefined()
+        if (desc.kind === "var" && desc.modeScoped) {
+          expect(storedFamily?.[row.fieldKey]).toEqual({ light: sample })
+        } else {
+          expect(storedFamily?.[row.fieldKey]).toBe(sample)
+        }
+
+        // Rebuilding rows reflects the stored active value in light mode.
+        const rebuilt = buildFamilyScopeRows(
+          familyId,
+          useEditorStore.getState().themeState.familyOverrides,
+          "light",
+          actions
+        ).find((r) => r.fieldKey === row.fieldKey)
+        expect(rebuilt?.activeValue).toBe(sample)
+
+        // Reset clears strictly this field back to undefined.
+        rebuilt!.onReset()
+        const afterReset = useEditorStore.getState().themeState.familyOverrides[
+          familyId
+        ] as Record<string, unknown> | undefined
+        expect(
+          afterReset?.[row.fieldKey],
+          `${familyId}.${row.fieldKey} reset`
+        ).toBeUndefined()
+      }
+    }
+  })
+
+  it("wires every token of all 17 curated Tier 3 components to the matching EditorStore override and preserves parent family inheritance", () => {
+    const actions = storeActions()
+
+    for (const compId of COMPONENT_OVERRIDE_IDS) {
+      useEditorStore.setState(useEditorStore.getInitialState(), true)
+      const entry = COMPONENT_OVERRIDE_REGISTRY[compId]
+      const tokens = entry.tokens as Record<
+        string,
+        { cssVar: string; modeScoped?: boolean }
+      >
+      const rows = buildComponentScopeRows(
+        compId,
+        useEditorStore.getState().themeState.componentOverrides,
+        useEditorStore.getState().themeState.familyOverrides,
+        "dark",
+        actions
+      )
+      expect(rows.map((r) => r.fieldKey).sort(), compId).toEqual(
+        Object.keys(tokens).sort()
+      )
+
+      for (const row of rows) {
+        const desc = tokens[row.fieldKey]!
+        expect(row.cssVarOrAttr, `${compId}.${row.fieldKey}`).toBe(desc.cssVar)
+
+        const sample = sampleValueForRow(row.editor.kind, row.fieldKey)
+        row.onSet(sample)
+
+        const storedComp = useEditorStore.getState().themeState
+          .componentOverrides[compId] as Record<string, unknown> | undefined
+        expect(storedComp, `${compId}.${row.fieldKey} set`).toBeDefined()
+        if (desc.modeScoped) {
+          expect(storedComp?.[row.fieldKey]).toEqual({ dark: sample })
+        } else {
+          expect(storedComp?.[row.fieldKey]).toBe(sample)
+        }
+
+        // Rebuilding rows reflects the stored component value in dark mode.
+        const rebuilt = buildComponentScopeRows(
+          compId,
+          useEditorStore.getState().themeState.componentOverrides,
+          useEditorStore.getState().themeState.familyOverrides,
+          "dark",
+          actions
+        ).find((r) => r.fieldKey === row.fieldKey)
+        expect(rebuilt?.activeValue).toBe(sample)
+
+        // Reset clears strictly this component token.
+        rebuilt!.onReset()
+        const afterReset = useEditorStore.getState().themeState
+          .componentOverrides[compId] as Record<string, unknown> | undefined
+        expect(
+          afterReset?.[row.fieldKey],
+          `${compId}.${row.fieldKey} reset`
+        ).toBeUndefined()
+      }
+    }
   })
 })

@@ -25,6 +25,7 @@ import type {
 } from "../types"
 import { generateDtcgExport } from "./dtcg-generator"
 import { parseImportInput } from "./parse-css"
+import { isDtcgJsonObject, parseDtcgJson } from "./parse-dtcg"
 
 function withState(patch: {
   presetId?: string | null
@@ -985,5 +986,190 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
     } finally {
       configurePresets({})
     }
+  })
+
+  it("detects W3C DTCG token and resolver objects accurately via isDtcgJsonObject", () => {
+    expect(
+      isDtcgJsonObject({
+        $schema: "https://www.designtokens.org/schemas/2025.10/format.json",
+      })
+    ).toBe(true)
+    expect(isDtcgJsonObject({ sets: {}, modifiers: {} })).toBe(true)
+    expect(
+      isDtcgJsonObject({
+        color: { primary: { $type: "color", $value: "#2563eb" } },
+      })
+    ).toBe(true)
+    expect(isDtcgJsonObject({ name: "not-dtcg", nested: { a: 1 } })).toBe(false)
+    // Deep non-token objects (> 8 levels) return false cleanly.
+    let deep: Record<string, unknown> = { leaf: "value" }
+    for (let i = 0; i < 10; i++) deep = { next: deep }
+    expect(isDtcgJsonObject(deep)).toBe(false)
+  })
+
+  it("parses third-party DTCG sRGB/hex colors, string fonts, darkFonts diffs, string dimensions, top-level light/dark buckets, and warns on invalid colors or alias cycles", () => {
+    const thirdParty: Record<string, unknown> = {
+      light: {
+        color: {
+          $type: "color",
+          primary: {
+            $value: { colorSpace: "srgb", components: [0.15, 0.39, 0.92] },
+          },
+          accent: {
+            $value: {
+              colorSpace: "srgb",
+              components: [0.15, 0.39, 0.92],
+              alpha: 0.5,
+            },
+          },
+          secondary: {
+            $value: { colorSpace: "display-p3", hex: "#e11d48" },
+          },
+          muted: {
+            $value: { colorSpace: "display-p3", hex: "#0f172a", alpha: 0.4 },
+          },
+          border: {
+            $value: { colorSpace: "unknown-space", components: ["bad"] },
+          },
+          "cycle-a": { $value: "{light.color.cycle-b}" },
+          "cycle-b": { $value: "{light.color.cycle-a}" },
+          // Concrete leaf followed by alias ref at same normalized key must not overwrite concrete value.
+          ring: { $value: "#1d4ed8" },
+        },
+        typography: {
+          $type: "fontFamily",
+          "font-sans": { $value: '"Inter", sans-serif' },
+          "font-mono": { $value: ["JetBrains Mono", "monospace"] },
+          unknownSlot: { $value: "Georgia" },
+          badFont: { $value: 42 },
+        },
+        dimension: {
+          $type: "dimension",
+          radius: { $value: "12px" },
+          spacing: { $value: { value: 4, unit: "px" } },
+          badDim: { $value: "not-a-length" },
+        },
+      },
+      dark: {
+        color: {
+          $type: "color",
+          primary: { $value: "#60a5fa" },
+        },
+        typography: {
+          $type: "fontFamily",
+          "font-sans": { $value: '"Inter", sans-serif' },
+          "font-mono": { $value: '"Fira Code", monospace' },
+        },
+      },
+    }
+
+    const parsed = parseDtcgJson(thirdParty)
+    expect(parsed.color.light?.primary).toBe("#2663eb")
+    expect(parsed.color.light?.accent).toMatch(/^#2663eb[0-9a-f]{2}$/)
+    expect(parsed.color.light?.secondary).toBe("#e11d48")
+    expect(parsed.color.light?.muted).toMatch(/^#0f172a[0-9a-f]{2}$/)
+    expect(parsed.color.dark?.primary).toBe("#60a5fa")
+    expect(parsed.typography.fonts?.sans).toBe('"Inter", sans-serif')
+    expect(parsed.typography.fonts?.mono).toBe('"JetBrains Mono", monospace')
+    // Dark font matching light font is omitted; divergent dark mono is preserved.
+    expect(parsed.typography.darkFonts).toEqual({
+      mono: '"Fira Code", monospace',
+    })
+    expect(parsed.framing.radius).toBe("0.75rem")
+    expect(parsed.framing.spacing).toBe("0.25rem")
+    expect(
+      parsed.warnings.some((w) => w.includes("Could not parse DTCG"))
+    ).toBe(true)
+    expect(
+      parsed.warnings.some((w) => w.includes("could not be resolved"))
+    ).toBe(true)
+    expect(parsed.ignored.length).toBeGreaterThanOrEqual(3)
+  })
+
+  it("handles legacy v'a' or malformed Contract B shareCodes gracefully and applies all discrete axes and tuple cards.framing overrides", () => {
+    const legacyDoc: Record<string, unknown> = {
+      $extensions: {
+        "dev.themercn": {
+          shareCode: "a0legacy",
+          axes: {
+            typeScale: "expressive",
+            headingWeight: "700",
+            iconStroke: "2",
+            framing: "nested",
+            cornerShape: "squircle",
+            material: "frosted",
+            elevation: "diffused",
+            darkElevation: "border-rim",
+            surfaceContour: "pillow",
+            controlBevel: "press",
+            specularRim: "crisp",
+            lightAngle: "top-left",
+            shadowTint: "surface-tinted",
+            borderStyle: "hairline-ring",
+            stateResponse: "lift",
+            focusRing: "high-contrast",
+          },
+          discreteOverrides: {
+            cards: {
+              framing: {
+                envelope: "nested",
+                header: "nested",
+                footer: "nested",
+              },
+            },
+            unknownFamily: { radius: "4px" },
+          },
+          modeOverrides: {
+            componentOverrides: {
+              unknownComp: { radius: "4px" },
+            },
+          },
+        },
+      },
+      color: {
+        primary: { $type: "color", $value: "#0ea5e9" },
+      },
+    }
+
+    const parsedLegacy = parseDtcgJson(legacyDoc)
+    expect(
+      parsedLegacy.warnings.some((w) => w.includes('Legacy Share Code v"a"'))
+    ).toBe(true)
+    expect(parsedLegacy.color.light?.primary).toBe("#0ea5e9")
+    expect(parsedLegacy.typography.typeScale).toBe("expressive")
+    expect(parsedLegacy.typography.headingWeight).toBe("700")
+    expect(parsedLegacy.typography.iconStroke).toBe("2")
+    expect(parsedLegacy.framing.envelope).toBe("nested")
+    expect(parsedLegacy.framing.cornerShape).toBe("squircle")
+    expect(parsedLegacy.finish.material).toBe("frosted")
+    expect(parsedLegacy.finish.elevation).toBe("diffused")
+    expect(parsedLegacy.finish.darkElevation).toBe("border-rim")
+    expect(parsedLegacy.finish.surfaceContour).toBe("pillow")
+    expect(parsedLegacy.finish.controlBevel).toBe("press")
+    expect(parsedLegacy.finish.specularRim).toBe("crisp")
+    expect(parsedLegacy.finish.lightAngle).toBe("top-left")
+    expect(parsedLegacy.finish.shadowTint).toBe("surface-tinted")
+    expect(parsedLegacy.finish.borderStyle).toBe("hairline-ring")
+    expect(parsedLegacy.interaction.stateResponse).toBe("lift")
+    expect(parsedLegacy.interaction.focusRing).toBe("high-contrast")
+    expect(parsedLegacy.familyOverrides.cards?.framing).toBe("nested")
+
+    // Malformed v"b" shareCode warns and falls back cleanly without throwing.
+    const badCode = parseDtcgJson({
+      $extensions: {
+        "dev.themercn": {
+          shareCode: "b!!!invalid",
+        },
+      },
+      color: {
+        primary: { $type: "color", $value: "#10b981" },
+      },
+    })
+    expect(
+      badCode.warnings.some((w) =>
+        w.includes("Could not decode DTCG shareCode")
+      )
+    ).toBe(true)
+    expect(badCode.color.light?.primary).toBe("#10b981")
   })
 })

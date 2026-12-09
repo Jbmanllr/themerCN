@@ -27,6 +27,14 @@ import { configurePresets, resolvePreset } from "../../config/presets"
 import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
+import {
+  AxisChipGroup,
+  DomainPinBar,
+  InlineFamilyChips,
+  OverrideChipGroup,
+  OverrideLengthControl,
+  OverrideNumericControl,
+} from "./axis-controls"
 import { ColorsPanel } from "./colors-panel"
 import { FinishPanel } from "./finish-panel"
 import { FramingPanel } from "./framing-panel"
@@ -433,5 +441,463 @@ describe("Panel 4 — TypePanel", () => {
         '[data-testid="themer-state-response-clamp-hint"]'
       )?.textContent
     ).toContain("surface-tint")
+  })
+})
+
+describe("Axis & precision pin controls", () => {
+  function clickGroupButton(groupLabel: string, buttonText: string) {
+    const btn = [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        `[aria-label="${groupLabel}"] button`
+      ),
+    ].find((el) => el.textContent?.trim() === buttonText)
+    expect(btn, `${groupLabel} -> ${buttonText}`).toBeDefined()
+    return act(async () => btn!.click())
+  }
+
+  function changeNumericInput(label: string, nextValue: string) {
+    const input = container.querySelector<HTMLInputElement>(
+      `input[aria-label="${label}"], input[type="number"]`
+    )
+    expect(input, `numeric input ${label}`).not.toBeNull()
+    return act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(input, nextValue)
+      input!.dispatchEvent(new Event("input", { bubbles: true }))
+      input!.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+  }
+
+  it("commits all 9 AxisChipGroup domain axes through EditorStore actions", async () => {
+    await renderPanel(
+      <div>
+        <AxisChipGroup
+          axis="neutralTint"
+          label="Neutral Tint"
+          options={[
+            { value: "neutral", label: "Neutral" },
+            { value: "warm", label: "Warm" },
+          ]}
+        />
+        <AxisChipGroup
+          axis="contrastLevel"
+          label="Contrast"
+          options={[
+            { value: "standard", label: "Standard" },
+            { value: "high", label: "High" },
+          ]}
+        />
+        <AxisChipGroup
+          axis="controlShape"
+          label="Control Shape"
+          options={[
+            { value: "matched", label: "Matched" },
+            { value: "pill", label: "Pill" },
+          ]}
+        />
+        <AxisChipGroup
+          axis="density"
+          label="Density"
+          options={[
+            { value: "standard", label: "Standard" },
+            { value: "compact", label: "Compact" },
+          ]}
+        />
+        <AxisChipGroup
+          axis="finish"
+          label="Finish"
+          options={[
+            { value: "flat", label: "Flat" },
+            { value: "glazed", label: "Glazed" },
+          ]}
+        />
+        <AxisChipGroup
+          axis="fieldFill"
+          label="Field Fill"
+          options={[
+            { value: "outlined", label: "Outlined" },
+            { value: "filled", label: "Filled" },
+          ]}
+        />
+        <AxisChipGroup
+          axis="typographyPairing"
+          label="Pairing"
+          options={[
+            { value: "system", label: "System" },
+            { value: "editorial", label: "Editorial" },
+          ]}
+        />
+        <AxisChipGroup
+          axis="opticalTracking"
+          label="Optical Tracking"
+          options={[
+            { value: "normal", label: "Normal" },
+            { value: "tight", label: "Tight" },
+          ]}
+        />
+        <AxisChipGroup
+          axis="motion"
+          label="Motion"
+          options={[
+            { value: "crisp", label: "Crisp" },
+            { value: "bouncy", label: "Bouncy" },
+          ]}
+        />
+      </div>
+    )
+
+    await clickGroupButton("Neutral Tint", "Warm")
+    await clickGroupButton("Contrast", "High")
+    await clickGroupButton("Control Shape", "Pill")
+    await clickGroupButton("Density", "Compact")
+    await clickGroupButton("Finish", "Glazed")
+    await clickGroupButton("Field Fill", "Filled")
+    await clickGroupButton("Pairing", "Editorial")
+    await clickGroupButton("Optical Tracking", "Tight")
+    await clickGroupButton("Motion", "Bouncy")
+
+    const state = useEditorStore.getState().themeState
+    expect(state.color.neutralTint).toBe("warm")
+    expect(state.color.contrastLevel).toBe("high")
+    expect(state.framing.controlShape).toBe("pill")
+    expect(state.framing.density).toBe("compact")
+    expect(state.finish.profile).toBe("glazed")
+    expect(state.finish.fieldFill).toBe("filled")
+    expect(state.typography.pairing).toBe("editorial")
+    expect(state.typography.opticalTracking).toBe("tight")
+    expect(state.interaction.motion).toBe("bouncy")
+  })
+
+  it("pins and resets all 18 discrete OverrideChipGroup controls with Derived/Pinned badges", async () => {
+    await renderPanel(
+      <div>
+        <OverrideChipGroup
+          overrideKey="accentChroma"
+          label="Accent Chroma"
+          options={[
+            { value: "balanced", label: "Balanced" },
+            { value: "vivid", label: "Vivid" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="regionPolarity"
+          label="Region Polarity"
+          options={[
+            { value: "matched", label: "Matched" },
+            { value: "synced-sidebar", label: "Synced" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="typeScale"
+          label="Type Scale"
+          options={[
+            { value: "standard", label: "Standard" },
+            { value: "expressive", label: "Expressive" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="headingWeight"
+          label="Heading Weight"
+          options={[
+            { value: "600", label: "600" },
+            { value: "700", label: "700" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="iconStroke"
+          label="Icon Stroke"
+          options={[
+            { value: "1.5", label: "1.5" },
+            { value: "2", label: "2" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="cornerShape"
+          label="Corner Shape"
+          options={[
+            { value: "round", label: "Round" },
+            { value: "chamfer", label: "Chamfer" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="radiusMode"
+          label="Radius Mode"
+          options={[
+            { value: "concentric", label: "Concentric" },
+            { value: "uniform", label: "Uniform" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="stateResponse"
+          label="State Response"
+          options={[
+            { value: "surface-tint", label: "Tint" },
+            { value: "lift", label: "Lift" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="focusRing"
+          label="Focus Ring"
+          options={[
+            { value: "offset-ring", label: "Offset" },
+            { value: "high-contrast", label: "High Contrast" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="material"
+          label="Material"
+          options={[
+            { value: "opaque", label: "Opaque" },
+            { value: "frosted", label: "Frosted" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="elevation"
+          label="Elevation"
+          options={[
+            { value: "none", label: "None" },
+            { value: "diffused", label: "Diffused" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="darkElevation"
+          label="Dark Elevation"
+          options={[
+            { value: "luminance-step", label: "Step" },
+            { value: "border-rim", label: "Rim" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="surfaceContour"
+          label="Surface Contour"
+          options={[
+            { value: "flat", label: "Flat" },
+            { value: "pillow", label: "Pillow" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="controlBevel"
+          label="Control Bevel"
+          options={[
+            { value: "none", label: "None" },
+            { value: "press", label: "Press" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="specularRim"
+          label="Specular Rim"
+          options={[
+            { value: "off", label: "Off" },
+            { value: "crisp", label: "Crisp" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="lightAngle"
+          label="Light Angle"
+          options={[
+            { value: "overhead", label: "Overhead" },
+            { value: "top-left", label: "Top Left" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="shadowTint"
+          label="Shadow Tint"
+          options={[
+            { value: "neutral", label: "Neutral" },
+            { value: "surface-tinted", label: "Surface" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="borderStyle"
+          label="Border Style"
+          options={[
+            { value: "solid", label: "Solid" },
+            { value: "hairline-ring", label: "Hairline" },
+          ]}
+        />
+      </div>
+    )
+
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["Accent Chroma", "Vivid"],
+      ["Region Polarity", "Synced"],
+      ["Type Scale", "Expressive"],
+      ["Heading Weight", "700"],
+      ["Icon Stroke", "2"],
+      ["Corner Shape", "Chamfer"],
+      ["Radius Mode", "Uniform"],
+      ["State Response", "Lift"],
+      ["Focus Ring", "High Contrast"],
+      ["Material", "Frosted"],
+      ["Elevation", "Diffused"],
+      ["Dark Elevation", "Rim"],
+      ["Surface Contour", "Pillow"],
+      ["Control Bevel", "Press"],
+      ["Specular Rim", "Crisp"],
+      ["Light Angle", "Top Left"],
+      ["Shadow Tint", "Surface"],
+      ["Border Style", "Hairline"],
+    ]
+
+    for (const [label, option] of cases) {
+      await clickGroupButton(label, option)
+      const resetBtn = container.querySelector<HTMLButtonElement>(
+        `button[aria-label="Reset ${label}"]`
+      )
+      expect(resetBtn, `Reset ${label}`).not.toBeNull()
+      await act(async () => resetBtn!.click())
+      expect(
+        container.querySelector(`button[aria-label="Reset ${label}"]`),
+        `Reset ${label} cleared`
+      ).toBeNull()
+    }
+  })
+
+  it("syncs OverrideLengthControl, OverrideNumericControl, InlineFamilyChips, and DomainPinBar global reset", async () => {
+    useEditorStore.getState().setFamilyOverride("cards", "radius", "16px")
+    useEditorStore.getState().setComponentOverride("card", "pad", "12px")
+
+    await renderPanel(
+      <div>
+        <OverrideLengthControl
+          overrideKey="framePad"
+          label="Frame Pad"
+          presets={["4px", "8px", "16px"]}
+          min={0}
+          max={32}
+          step={1}
+        />
+        <OverrideLengthControl
+          overrideKey="borderWidth"
+          label="Border Width"
+          presets={["0px", "1px", "2px"]}
+          min={0}
+          max={4}
+          step={0.5}
+        />
+        <OverrideNumericControl
+          overrideKey="radiusOuterPx"
+          label="Outer Radius"
+          defaultValue={8}
+          step={1}
+          unit="px"
+          presets={[0, 8, 16]}
+        />
+        <OverrideNumericControl
+          overrideKey="glassBlurPx"
+          label="Glass Blur"
+          defaultValue={12}
+          step={1}
+          unit="px"
+          presets={[8, 16, 24]}
+        />
+        <OverrideNumericControl
+          overrideKey="elevationStrengthPct"
+          label="Elevation Strength"
+          defaultValue={100}
+          step={5}
+          unit="%"
+        />
+        <OverrideNumericControl
+          overrideKey="elevationDepthPx"
+          label="Elevation Depth"
+          defaultValue={4}
+          step={1}
+          unit="px"
+        />
+        <OverrideNumericControl
+          overrideKey="contourStrengthPct"
+          label="Contour Strength"
+          defaultValue={50}
+          step={5}
+          unit="%"
+        />
+        <OverrideNumericControl
+          overrideKey="bevelDepthPct"
+          label="Bevel Depth"
+          defaultValue={50}
+          step={5}
+          unit="%"
+        />
+        <OverrideNumericControl
+          overrideKey="specularIntensityPct"
+          label="Specular Intensity"
+          defaultValue={50}
+          step={5}
+          unit="%"
+        />
+        <OverrideNumericControl
+          overrideKey="lightAngleDeg"
+          label="Light Angle Deg"
+          defaultValue={90}
+          step={5}
+          unit="°"
+        />
+        <InlineFamilyChips families={["cards", "buttons"]} />
+        <DomainPinBar scope="framing" showGlobalReset />
+      </div>
+    )
+
+    // Length controls: preset click, slider input, and reset.
+    await clickGroupButton("Frame Pad presets", "16px")
+    expect(useEditorStore.getState().themeState.framing.framePad).toBe("16px")
+    await changeNumericInput("Frame Pad", "12")
+    expect(useEditorStore.getState().themeState.framing.framePad).toBe("12px")
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>(
+          'button[aria-label="Reset Frame Pad"]'
+        )!
+        .click()
+    )
+    expect(
+      useEditorStore.getState().themeState.framing.framePad
+    ).toBeUndefined()
+
+    await clickGroupButton("Border Width presets", "2px")
+    expect(useEditorStore.getState().themeState.finish.borderWidth).toBe("2px")
+
+    // Numeric controls: preset chips for framing & finish + input + reset.
+    await clickGroupButton("Outer Radius presets", "16px")
+    expect(useEditorStore.getState().themeState.framing.radiusOuterPx).toBe(16)
+    await clickGroupButton("Glass Blur presets", "24px")
+    expect(useEditorStore.getState().themeState.finish.glassBlurPx).toBe(24)
+    await act(async () => {
+      const resetBlur = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Reset Glass Blur"]'
+      )!
+      resetBlur.click()
+    })
+    expect(
+      useEditorStore.getState().themeState.finish.glassBlurPx
+    ).toBeUndefined()
+    await clickGroupButton("Glass Blur presets", "16px")
+    expect(useEditorStore.getState().themeState.finish.glassBlurPx).toBe(16)
+
+    // InlineFamilyChips reflects combined family + component count (2) and opens drawer.
+    const cardsChip = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-family-chip-cards"]'
+    )!
+    expect(cardsChip.textContent).toContain("2")
+    await act(async () => cardsChip.click())
+    expect(useThemerUIStore.getState().activeFamilyDrawer).toBe("cards")
+
+    // DomainPinBar global reset clears framing and finish pins together.
+    const resetAllPins = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-reset-all-pins"]'
+    )!
+    expect(resetAllPins).not.toBeNull()
+    await act(async () => resetAllPins.click())
+    expect(
+      useEditorStore.getState().themeState.framing.radiusOuterPx
+    ).toBeUndefined()
+    expect(
+      useEditorStore.getState().themeState.finish.glassBlurPx
+    ).toBeUndefined()
+    expect(
+      useEditorStore.getState().themeState.finish.borderWidth
+    ).toBeUndefined()
   })
 })

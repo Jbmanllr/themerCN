@@ -668,4 +668,372 @@ describe('encodeShareCode / decodeShareCode v"b" compact & extended round-trips'
       expect(decoded.ok, id).toBe(true)
     }
   })
+
+  it("round-trips every discrete and continuous precision pin and supports clearing pins, family overrides, and component overrides via delta", () => {
+    const pinned: ThemeState = {
+      ...defaultThemeState,
+      typography: {
+        ...defaultThemeState.typography,
+        typeScale: "expressive",
+        headingWeight: "700",
+        iconStroke: "2",
+      },
+      framing: {
+        ...defaultThemeState.framing,
+        cornerShape: "squircle",
+        radiusMode: "uniform",
+        framePad: "12px",
+        radiusOuterPx: 16,
+        radiusInnerPx: 8,
+        segmentedGapPx: 4,
+      },
+      finish: {
+        ...defaultThemeState.finish,
+        borderWidth: "2px",
+        borderStyle: "hairline-ring",
+        material: "frosted",
+        elevation: "diffused",
+        darkElevation: "border-rim",
+        surfaceContour: "pillow",
+        controlBevel: "press",
+        specularRim: "crisp",
+        lightAngle: "top-left",
+        shadowTint: "surface-tinted",
+        borderOpacityPct: 55,
+        elevationStrengthPct: 110,
+        elevationDepthPx: 8,
+        contourStrengthPct: 60,
+        bevelDepthPct: 70,
+        specularIntensityPct: 80,
+        glassBlurPx: 16,
+        lightAngleDeg: 35,
+      },
+      interaction: {
+        ...defaultThemeState.interaction,
+        stateResponse: "lift",
+        focusRing: "high-contrast",
+      },
+    }
+
+    const encoded = encodeShareCode(pinned)
+    expect(encoded.fidelity).toBe("extended")
+    expect(encoded.full).not.toBeNull()
+    const decoded = decodeShareCode(encoded.full!)
+    expect(decoded.ok).toBe(true)
+    if (!decoded.ok) return
+    expect(decoded.typography.typeScale).toBe("expressive")
+    expect(decoded.typography.headingWeight).toBe("700")
+    expect(decoded.typography.iconStroke).toBe("2")
+    expect(decoded.framing.cornerShape).toBe("squircle")
+    expect(decoded.framing.radiusMode).toBe("uniform")
+    expect(decoded.framing.framePad).toBe("12px")
+    expect(decoded.framing.radiusOuterPx).toBe(16)
+    expect(decoded.framing.radiusInnerPx).toBe(8)
+    expect(decoded.framing.segmentedGapPx).toBe(4)
+    expect(decoded.finish.borderWidth).toBe("2px")
+    expect(decoded.finish.borderStyle).toBe("hairline-ring")
+    expect(decoded.finish.material).toBe("frosted")
+    expect(decoded.finish.elevation).toBe("diffused")
+    expect(decoded.finish.darkElevation).toBe("border-rim")
+    expect(decoded.finish.surfaceContour).toBe("pillow")
+    expect(decoded.finish.controlBevel).toBe("press")
+    expect(decoded.finish.specularRim).toBe("crisp")
+    expect(decoded.finish.lightAngle).toBe("top-left")
+    expect(decoded.finish.shadowTint).toBe("surface-tinted")
+    expect(decoded.finish.borderOpacityPct).toBe(55)
+    expect(decoded.finish.elevationStrengthPct).toBe(110)
+    expect(decoded.finish.elevationDepthPx).toBe(8)
+    expect(decoded.finish.contourStrengthPct).toBe(60)
+    expect(decoded.finish.bevelDepthPct).toBe(70)
+    expect(decoded.finish.specularIntensityPct).toBe(80)
+    expect(decoded.finish.glassBlurPx).toBe(16)
+    expect(decoded.finish.lightAngleDeg).toBe(35)
+    expect(decoded.interaction.stateResponse).toBe("lift")
+    expect(decoded.interaction.focusRing).toBe("high-contrast")
+
+    // Clearing every clearable pin via `xc` + clearing Host preset family/component overrides via `fc`/`cc`.
+    const allPinKeys = [
+      "typeScale",
+      "headingWeight",
+      "iconStroke",
+      "cornerShape",
+      "radiusMode",
+      "framePad",
+      "radiusOuterPx",
+      "radiusInnerPx",
+      "segmentedGapPx",
+      "borderWidth",
+      "borderStyle",
+      "material",
+      "elevation",
+      "darkElevation",
+      "surfaceContour",
+      "controlBevel",
+      "specularRim",
+      "lightAngle",
+      "shadowTint",
+      "borderOpacityPct",
+      "elevationStrengthPct",
+      "elevationDepthPx",
+      "contourStrengthPct",
+      "bevelDepthPct",
+      "specularIntensityPct",
+      "glassBlurPx",
+      "lightAngleDeg",
+      "stateResponse",
+      "focusRing",
+    ]
+    const hostPreset: ThemePreset = {
+      id: "default",
+      label: "Custom Default",
+      familyOverrides: {
+        cards: { radius: "18px", bg: { light: "#fafafa", dark: "#18181b" } },
+      },
+      componentOverrides: {
+        card: { radius: "20px", bg: { light: "#ffffff", dark: "#09090b" } },
+      },
+    }
+    configurePresets({ presets: [hostPreset] })
+    try {
+      // Encoding with identical mode-scoped family/component overrides produces zero diff; clearing emits fc/cc.
+      const baseWithOverrides = presetState("default")
+      expect(encodeShareCode(baseWithOverrides).fidelity).toBe("exact")
+
+      const clearedHostState: ThemeState = {
+        ...baseWithOverrides,
+        familyOverrides: {},
+        componentOverrides: {},
+      }
+      const encodedCleared = encodeShareCode(clearedHostState)
+      expect(encodedCleared.fidelity).toBe("extended")
+      const decodedCleared = decodeShareCode(encodedCleared.full!)
+      expect(decodedCleared.ok).toBe(true)
+      if (decodedCleared.ok) {
+        expect(decodedCleared.familyOverrides).toEqual({})
+        expect(decodedCleared.componentOverrides).toEqual({})
+      }
+
+      // Direct delta with `xc` clearing all 29 clearable pins and `x` applying compact-slot discrete pins.
+      const clearedPins = decodeShareCode(
+        `b0.${toBase64Url({
+          x: {
+            cornerShape: "chamfer",
+            darkElevation: "shadow",
+            stateResponse: "invert",
+            focusRing: "soft-glow",
+          },
+          xc: allPinKeys,
+        })}`
+      )
+      expect(clearedPins.ok).toBe(true)
+      if (clearedPins.ok) {
+        expect(clearedPins.framing.cornerShape).toBe("chamfer")
+        expect(clearedPins.finish.darkElevation).toBe("shadow")
+        expect(clearedPins.interaction.stateResponse).toBe("invert")
+        expect(clearedPins.interaction.focusRing).toBe("soft-glow")
+        expect(clearedPins.framing.radiusMode).toBe("concentric")
+      }
+    } finally {
+      configurePresets({})
+    }
+  })
+
+  it("round-trips null preset/palette, custom checkpoint bases, default shadows on shadowless presets, cleared dark shadow overrides, unit-equivalent radius, and warns on unknown palette or non-recipe cards.framing", () => {
+    const base = defaultThemeState
+    const transformed = applyColorTransforms(
+      {
+        light: { ...base.color.light, primary: "#224466" },
+        dark: { ...base.color.dark, primary: "#88aacc" },
+      },
+      {
+        neutralTint: "cool",
+        baseNeutralTint: "warm",
+        contrastLevel: "high",
+        baseContrastLevel: "soft",
+        accentChroma: "vivid",
+        baseAccentChroma: "muted",
+        hslAdjustments: defaultThemeState.color.hslAdjustments,
+      }
+    )
+    const nullIdsWithCheckpoint: ThemeState = {
+      ...base,
+      presetId: null,
+      color: {
+        ...base.color,
+        paletteId: null,
+        light: transformed.light,
+        dark: transformed.dark,
+        neutralTint: "cool",
+        contrastLevel: "high",
+        accentChroma: "vivid",
+        checkpoint: {
+          light: { ...base.color.light, primary: "#224466" },
+          dark: { ...base.color.dark, primary: "#88aacc" },
+          baseNeutralTint: "warm",
+          baseContrastLevel: "soft",
+          baseAccentChroma: "muted",
+        },
+      },
+      // 16px equals 1rem ("xl" radius step).
+      framing: { ...base.framing, radius: "16px" },
+    }
+    const encNull = encodeShareCode(nullIdsWithCheckpoint)
+    expect(encNull.fidelity).toBe("extended")
+    const decNull = decodeShareCode(encNull.full!)
+    expect(decNull.ok).toBe(true)
+    if (decNull.ok) {
+      expect(decNull.presetId).toBeNull()
+      expect(decNull.color.paletteId).toBeNull()
+      expect(decNull.color.checkpoint?.baseNeutralTint).toBe("warm")
+      expect(decNull.color.checkpoint?.baseContrastLevel).toBe("soft")
+      expect(decNull.color.checkpoint?.baseAccentChroma).toBe("muted")
+      expect(decNull.color.light.primary).toBe(transformed.light.primary)
+      expect(decNull.color.dark.primary).toBe(transformed.dark.primary)
+      expect(decNull.framing.radius).toBe("16px")
+    }
+
+    // Adding DEFAULT_CUSTOM_SHADOW_SCALE to shadowless base (`default`) emits `sh: {}` and restores it.
+    expect(defaultThemeState.finish.shadows).toBeUndefined()
+    const defaultWithShadows: ThemeState = {
+      ...defaultThemeState,
+      finish: {
+        ...defaultThemeState.finish,
+        shadows: {
+          ...DEFAULT_CUSTOM_SHADOW_SCALE,
+          light: { ...DEFAULT_CUSTOM_SHADOW_SCALE.light },
+          dark: { ...DEFAULT_CUSTOM_SHADOW_SCALE.dark },
+        },
+      },
+    }
+    const encDef = encodeShareCode(defaultWithShadows)
+    expect(encDef.fidelity).toBe("extended")
+    const decDef = decodeShareCode(encDef.full!)
+    expect(decDef.ok).toBe(true)
+    if (decDef.ok) {
+      expect(decDef.finish.shadows).toEqual(DEFAULT_CUSTOM_SHADOW_SCALE)
+    }
+
+    // Clearing doom-64's dark-only blur override (`blur: null`) round-trips cleanly.
+    const doom = presetState("doom-64")
+    const syncedDoomDark = { ...doom.finish.shadows!.dark }
+    delete syncedDoomDark.blur
+    const doomSynced: ThemeState = {
+      ...doom,
+      finish: {
+        ...doom.finish,
+        shadows: { ...doom.finish.shadows!, dark: syncedDoomDark },
+      },
+    }
+    const decDoom = decodeShareCode(encodeShareCode(doomSynced).full!)
+    expect(decDoom.ok).toBe(true)
+    if (decDoom.ok) {
+      expect(decDoom.finish.shadows?.dark.blur).toBeUndefined()
+    }
+
+    // Registered Host preset restores presetId without warning; unknown palette & non-recipe cards.framing warn.
+    const hostPreset: ThemePreset = {
+      id: "acme-studio",
+      label: "Acme Studio",
+      color: { light: { primary: "#0f766e" } },
+    }
+    configurePresets({ presets: [hostPreset] })
+    try {
+      const decRegistered = decodeShareCode(
+        `b0.${toBase64Url({
+          p: "acme-studio",
+          pal: "unregistered-palette",
+          f: { cards: { framing: 8 }, overlays: { material: "frosted" } },
+        })}`
+      )
+      expect(decRegistered.ok).toBe(true)
+      if (decRegistered.ok) {
+        expect(decRegistered.presetId).toBe("acme-studio")
+        expect(decRegistered.color.paletteId).toBe("unregistered-palette")
+        expect(decRegistered.familyOverrides.overlays?.material).toBe("frosted")
+        expect(decRegistered.warnings.join(" ")).toContain(
+          "unregistered-palette"
+        )
+        expect(decRegistered.warnings.join(" ")).toContain("Coerced non-recipe")
+      }
+    } finally {
+      configurePresets({})
+    }
+  })
+
+  it("rejects malformed delta fields, invalid pin values, invalid shadows, and corrupted UTF-8 payloads cleanly", () => {
+    // Non-UTF8 base64url bytes (`0xff, 0xfe`) trigger TextDecoder fatal rejection.
+    expect(decodeShareCode("b0.__4").ok).toBe(false)
+
+    const malformedPayloads: object[] = [
+      { p: 123 },
+      { pal: 123 },
+      { m: "not-a-map" },
+      { h: { hueShift: "bad", saturationScale: 1, lightnessScale: 1 } },
+      { bk: 2 },
+      { cb: "not-an-object" },
+      { cb: { t: "neon" } },
+      { cb: { c: "ultra" } },
+      { cb: { a: "blinding" } },
+      { l: "not-a-map" },
+      { l: { primary: 42 } },
+      { d: "not-a-map" },
+      { tf: "not-a-map" },
+      { tf: { bogus: "Inter" } },
+      { tdfc: ["bogus"] },
+      { tdf: "not-a-map" },
+      { tdf: { sans: 99 } },
+      { tl: 42 },
+      { gr: 12 },
+      { gs: 12 },
+      { sh: "not-an-object" },
+      { sh: { bogusKey: "1px" } },
+      { sh: { blur: 4 } },
+      { sh: { light: "not-an-object" } },
+      { sh: { light: { bogus: "1px" } } },
+      { sh: { light: { color: 123 } } },
+      { sh: { dark: { blur: 123 } } },
+      { xc: "not-an-array" },
+      { x: "not-a-map" },
+      { x: { typeScale: "giant" } },
+      { x: { headingWeight: "999" } },
+      { x: { iconStroke: "huge" } },
+      { x: { cornerShape: "octagon" } },
+      { x: { radiusMode: "random" } },
+      { x: { framePad: "-4px" } },
+      { x: { borderWidth: "-2px" } },
+      { x: { borderStyle: "zigzag" } },
+      { x: { material: "wood" } },
+      { x: { elevation: "floating" } },
+      { x: { darkElevation: "neon" } },
+      { x: { surfaceContour: "bumpy" } },
+      { x: { controlBevel: "spiky" } },
+      { x: { specularRim: "blinding" } },
+      { x: { lightAngle: "bottom" } },
+      { x: { shadowTint: "rainbow" } },
+      { x: { stateResponse: "explode" } },
+      { x: { focusRing: "invisible" } },
+      { x: { glassBlurPx: 999 } },
+      { fc: "not-an-array" },
+      { f: "not-a-map" },
+      { f: { unknownFam: { radius: "8px" } } },
+      { f: { cards: { unknownProp: "8px" } } },
+      { f: { buttons: { bevel: "invalid" } } },
+      { f: { overlays: { material: "invalid" } } },
+      { f: { cards: { bg: { light: 123 } } } },
+      { f: { cards: { radius: 12 } } },
+      { cc: "not-an-array" },
+      { cc: ["card.bg.extra"] },
+      { c: "not-a-map" },
+      { c: { unknownComp: { radius: "8px" } } },
+      { c: { card: { unknownProp: "8px" } } },
+      { c: { card: { bg: { dark: 123 } } } },
+      { c: { card: { radius: 12 } } },
+    ]
+
+    for (const payload of malformedPayloads) {
+      const code = `b0.${toBase64Url(payload)}`
+      const res = decodeShareCode(code)
+      expect(res.ok, JSON.stringify(payload)).toBe(false)
+    }
+  })
 })

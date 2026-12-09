@@ -85,7 +85,7 @@ export const colorModeRecordHost = (): ColorModeRecordHost =>
 // Persisted store versions (zustand persist `version`); bumped on persisted
 // shape changes with no migrations (pre-release). Kept here so head-script
 // reaches no store code (scripts/check-entries.mjs).
-export const EDITOR_STATE_VERSION = 1
+export const EDITOR_STATE_VERSION = 2
 export const PREFERENCES_VERSION = 3
 
 // Id of the <style> the pre-hydration script writes the saved Theme into;
@@ -108,6 +108,9 @@ export const THEMER_STYLE_ATTRIBUTE = "data-themer-style"
 
 // Attribute on the runtime CSS Bridge <style> injected by apply-theme.
 export const THEMER_BRIDGE_ATTRIBUTE = "data-themer-bridge"
+
+// Attribute on the managed dual-mode Theme token <style> injected by apply-theme.
+export const THEMER_TOKENS_ATTRIBUTE = "data-themer-tokens"
 
 // Attribute on transient OS simulator <style> tags (ADR 0004); skipped by CSSOM walks.
 export const THEMER_SIM_ATTRIBUTE = "data-themer-sim"

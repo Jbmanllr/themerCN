@@ -69,7 +69,7 @@ export function HSLAdjustments() {
   const [isExpanded, setIsExpanded] = React.useState(false)
   const gridId = React.useId()
   const storeAdjustments = useEditorStore(
-    (state) => state.themeState.hslAdjustments ?? defaultHSLAdjustments
+    (state) => state.themeState.color.hslAdjustments ?? defaultHSLAdjustments
   )
   // Optimistic adjustments while the 10ms store commit is pending: keeps
   // sliders/inputs in sync across blur and merges rapid multi-slider edits.
@@ -85,11 +85,11 @@ export function HSLAdjustments() {
   // Preset previews start from the same base the adjustment uses.
   const baseColors = useEditorStore(
     useShallow((state) => {
-      const base = state.themeCheckpoint ?? state.themeState
       const mode = state.themeState.currentMode
+      const base = state.themeState.color.checkpoint ?? state.themeState.color
       return {
-        primary: base.styles[mode].primary,
-        secondary: base.styles[mode].secondary,
+        primary: base[mode].primary,
+        secondary: base[mode].secondary,
       }
     })
   )

@@ -14,9 +14,21 @@ import path from "node:path"
 import { compile as compileTailwind } from "tailwindcss"
 import { describe, expect, it } from "vitest"
 
-import { defaultThemeState } from "../config/defaults"
-import { flagshipThemePresets } from "../config/flagship-presets"
-import type { ThemeEditorState } from "../types"
+import {
+  DEFAULT_CUSTOM_SHADOW_SCALE,
+  defaultThemeState,
+} from "../config/defaults"
+import { resolvePreset } from "../config/presets"
+import type {
+  ContainerFraming,
+  ThemeColorDomain,
+  ThemeFinishDomain,
+  ThemeFramingDomain,
+  ThemeInteractionDomain,
+  ThemeState,
+  ThemeTypographyDomain,
+} from "../types"
+import { FRAMING_RECIPES } from "../types/design-axes"
 import {
   generateRegistryItem,
   getRegistryInstallCommand,
@@ -73,20 +85,45 @@ const SHADCN_V4_CONFIG = {
   },
 }
 
-function withState(
-  patch: Partial<Omit<ThemeEditorState, "styles">> & {
-    light?: Partial<ThemeEditorState["styles"]["light"]>
-    dark?: Partial<ThemeEditorState["styles"]["dark"]>
-  }
-): ThemeEditorState {
-  const { light, dark, ...rest } = patch
+function withState(patch: {
+  presetId?: string | null
+  color?: Partial<ThemeColorDomain>
+  typography?: Partial<ThemeTypographyDomain>
+  framing?: Partial<ThemeFramingDomain> & { recipe?: ContainerFraming }
+  finish?: Partial<ThemeFinishDomain>
+  interaction?: Partial<ThemeInteractionDomain>
+  familyOverrides?: ThemeState["familyOverrides"]
+  light?: Partial<ThemeState["color"]["light"]>
+  dark?: Partial<ThemeState["color"]["dark"]>
+}): ThemeState {
+  const { recipe, ...framingRest } = patch.framing ?? {}
   return {
     ...defaultThemeState,
-    ...rest,
-    styles: {
-      light: { ...defaultThemeState.styles.light, ...light },
-      dark: { ...defaultThemeState.styles.dark, ...dark },
+    ...(patch.presetId !== undefined ? { presetId: patch.presetId } : {}),
+    color: {
+      ...defaultThemeState.color,
+      ...patch.color,
+      light: { ...defaultThemeState.color.light, ...patch.light },
+      dark: { ...defaultThemeState.color.dark, ...patch.dark },
     },
+    typography: {
+      ...defaultThemeState.typography,
+      ...patch.typography,
+    },
+    framing: {
+      ...defaultThemeState.framing,
+      ...(recipe ? FRAMING_RECIPES[recipe] : {}),
+      ...framingRest,
+    },
+    finish: {
+      ...defaultThemeState.finish,
+      ...patch.finish,
+    },
+    interaction: {
+      ...defaultThemeState.interaction,
+      ...patch.interaction,
+    },
+    familyOverrides: patch.familyOverrides ?? defaultThemeState.familyOverrides,
   }
 }
 
@@ -108,7 +145,7 @@ describe("toThemeSlug and getRegistryInstallCommand", () => {
     expect(toThemeSlug(defaultThemeState, false)).toBe("themer-default")
     expect(toThemeSlug(defaultThemeState, true)).toBe("themer-default-custom")
     expect(
-      toThemeSlug({ ...defaultThemeState, preset: "My Brand / v2!" }, false)
+      toThemeSlug({ ...defaultThemeState, presetId: "My Brand / v2!" }, false)
     ).toBe("themer-my-brand-v2")
 
     expect(getRegistryInstallCommand("npm", "themer-classic.json")).toBe(
@@ -129,21 +166,19 @@ describe("toThemeSlug and getRegistryInstallCommand", () => {
 describe("generateRegistryItem schema and contract invariants", () => {
   it("enforces type registry:theme, strict cssVars hygiene, companion properties file, and zero data-themer* / !important", () => {
     const customState = withState({
-      preset: "classic",
-      axes: {
-        ...defaultThemeState.axes,
-        framing: "nested",
-        finish: "soft",
-        motion: "fluid",
+      presetId: "classic",
+      framing: { recipe: "nested" },
+      finish: {
+        profile: "soft",
+        shadows: {
+          ...DEFAULT_CUSTOM_SHADOW_SCALE,
+          light: { ...DEFAULT_CUSTOM_SHADOW_SCALE.light, opacity: "0" },
+          dark: { ...DEFAULT_CUSTOM_SHADOW_SCALE.dark, opacity: "0.35" },
+        },
       },
-      light: {
-        primary: "oklch(0.54 0.22 260)",
-        "shadow-opacity": "0",
-      },
-      dark: {
-        primary: "oklch(0.72 0.19 260)",
-        "shadow-opacity": "0.35",
-      },
+      interaction: { motion: "fluid" },
+      light: { primary: "oklch(0.54 0.22 260)" },
+      dark: { primary: "oklch(0.72 0.19 260)" },
       familyOverrides: {
         cards: { bg: { light: "#fafafa", dark: "#16161a" }, radius: "18px" },
         buttons: { fontWeight: "600" },
@@ -186,16 +221,25 @@ describe("generateRegistryItem schema and contract invariants", () => {
       "inset-shadow-specular",
       "var(--inset-shadow-specular)"
     )
+    expect(result.item.cssVars.theme).toHaveProperty(
+      "radius-sm",
+      "var(--_ui-r-sm, calc(var(--radius) * 0.6))"
+    )
+    expect(result.item.cssVars.theme).toHaveProperty(
+      "radius-4xl",
+      "var(--_ui-r-4xl, calc(var(--radius) * 2.6))"
+    )
 
     // Derived, shadow sentinel, and family vars live in css[":root"] / css[".dark"]
     const rootCss = result.item.css[":root"] as Record<string, string>
     const darkCss = result.item.css[".dark"] as Record<string, string>
+    expect(rootCss["--themer-tier-a-radii"]).toBe("1")
     expect(rootCss["--shadow-md"]).toBe("0 0 #0000")
     expect(rootCss["--surface-tray"]).toContain("color-mix(")
-    expect(rootCss["--card-radius"]).toBe("18px")
-    expect(rootCss["--button-font-weight"]).toBe("600")
+    expect(rootCss["--cards-radius"]).toBe("18px")
+    expect(rootCss["--buttons-font-weight"]).toBe("600")
     expect(darkCss["--shadow-opacity"]).toBe("0.35")
-    expect(darkCss["--card-bg"]).toBeDefined()
+    expect(darkCss["--cards-bg"]).toBeDefined()
 
     // Never places top-level @property inside css; imports companion themer-properties.css instead
     expect(
@@ -217,7 +261,7 @@ describe("generateRegistryItem schema and contract invariants", () => {
     expect(shouldDefaultIncludePrimitives(defaultThemeState)).toBe(false)
     expect(
       shouldDefaultIncludePrimitives(
-        withState({ axes: { ...defaultThemeState.axes, framing: "detached" } })
+        withState({ framing: { recipe: "detached" } })
       )
     ).toBe(true)
     expect(
@@ -240,7 +284,7 @@ describe("generateRegistryItem schema and contract invariants", () => {
     )
 
     const detachedItem = generateRegistryItem(
-      withState({ axes: { ...defaultThemeState.axes, framing: "detached" } })
+      withState({ framing: { recipe: "detached" } })
     )
     expect(registryItemSchema.safeParse(detachedItem.item).success).toBe(true)
     const componentFiles = (detachedItem.item.files ?? []).filter(
@@ -259,53 +303,37 @@ describe("generateRegistryItem schema and contract invariants", () => {
 })
 
 describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", () => {
-  const cases: { name: string; state: ThemeEditorState }[] = [
+  const cases: { name: string; state: ThemeState }[] = [
     { name: "default", state: defaultThemeState },
     {
       name: "flagship classic",
-      state: withState({
-        preset: "classic",
-        axes: {
-          ...defaultThemeState.axes,
-          ...flagshipThemePresets.classic.axes,
-        },
-        overrides: { ...flagshipThemePresets.classic.overrides },
-        light: flagshipThemePresets.classic.styles.light,
-        dark: flagshipThemePresets.classic.styles.dark,
-      }),
+      state: {
+        currentMode: "light",
+        presetId: "classic",
+        ...resolvePreset("classic"),
+      },
     },
     {
       name: "flagship luminous",
-      state: withState({
-        preset: "luminous",
-        axes: {
-          ...defaultThemeState.axes,
-          ...flagshipThemePresets.luminous.axes,
-        },
-        overrides: { ...flagshipThemePresets.luminous.overrides },
-        light: flagshipThemePresets.luminous.styles.light,
-        dark: flagshipThemePresets.luminous.styles.dark,
-      }),
+      state: {
+        currentMode: "light",
+        presetId: "luminous",
+        ...resolvePreset("luminous"),
+      },
     },
     {
       name: "customized detached with family overrides & tracking",
       state: withState({
-        preset: "editorial",
-        axes: {
-          ...defaultThemeState.axes,
-          framing: "detached",
-          finish: "machined",
+        presetId: "editorial",
+        framing: {
+          recipe: "detached",
           controlShape: "pill",
-        },
-        light: {
-          primary: "oklch(0.48 0.21 255)",
-          "letter-spacing": "0.02em",
           radius: "0.75rem",
         },
-        dark: {
-          primary: "oklch(0.75 0.17 255)",
-          "letter-spacing": "0.01em",
-        },
+        finish: { profile: "machined" },
+        typography: { letterSpacing: "0.02em" },
+        light: { primary: "oklch(0.48 0.21 255)" },
+        dark: { primary: "oklch(0.75 0.17 255)" },
         familyOverrides: {
           cards: { borderWidth: "2px", pad: "8px" },
           overlays: { blur: "16px" },
@@ -325,7 +353,7 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
 
       expect(run1).toContain('@import "./themer-properties.css";')
       expect(run1).toContain(
-        "@layer theme, base, components, utilities, themer-bridge;"
+        "@layer theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants;"
       )
       expect(run1).toContain("@layer themer-bridge")
       expect(run1).toContain("(forced-colors: active)")
@@ -335,11 +363,8 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
   it("compiles merged globals.css + themer-properties.css cleanly with tailwindcss@4.3.5", async () => {
     const generated = generateRegistryItem(
       withState({
-        axes: {
-          ...defaultThemeState.axes,
-          framing: "nested",
-          finish: "glazed",
-        },
+        framing: { recipe: "nested" },
+        finish: { profile: "glazed" },
       }),
       { colorFormat: "oklch" }
     )
@@ -378,7 +403,7 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
     expect(built).not.toContain("inset var(--inset-shadow-specular)")
   })
 
-  it("classifies --overlay-blur, --button-pad-x, and --data-cell-pad-y as non-color dimensions", () => {
+  it("classifies --overlays-blur, --buttons-pad-x, and --data-cell-pad-y as non-color dimensions", () => {
     const generated = generateRegistryItem(
       withState({
         familyOverrides: {
@@ -391,9 +416,9 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
       { colorFormat: "hex" }
     )
     const rootCss = generated.item.css[":root"] as Record<string, string>
-    expect(rootCss["--card-bg"]).toBe("#ff0000")
-    expect(rootCss["--overlay-blur"]).toBe("red")
-    expect(rootCss["--button-pad-x"]).toBe("red")
+    expect(rootCss["--cards-bg"]).toBe("#ff0000")
+    expect(rootCss["--overlays-blur"]).toBe("red")
+    expect(rootCss["--buttons-pad-x"]).toBe("red")
     expect(rootCss["--data-cell-pad-y"]).toBe("red")
   })
 })

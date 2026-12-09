@@ -437,10 +437,10 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     // Family Override radii win over pill Control Shape.
     const familyUnderPill = await page.evaluate(() => {
       const html = document.documentElement
-      html.style.setProperty("--button-radius", "4px")
-      html.style.setProperty("--field-radius", "4px")
+      html.style.setProperty("--buttons-radius", "4px")
+      html.style.setProperty("--fields-radius", "4px")
       html.style.setProperty("--nav-radius", "4px")
-      html.style.setProperty("--badge-radius", "4px")
+      html.style.setProperty("--badges-radius", "4px")
       const r = (sel: string) =>
         getComputedStyle(document.querySelector(sel)!).borderRadius
       const res = {
@@ -451,10 +451,10 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
         ),
         badge: r('section#sec-framing [data-slot="badge"]'),
       }
-      html.style.removeProperty("--button-radius")
-      html.style.removeProperty("--field-radius")
+      html.style.removeProperty("--buttons-radius")
+      html.style.removeProperty("--fields-radius")
       html.style.removeProperty("--nav-radius")
-      html.style.removeProperty("--badge-radius")
+      html.style.removeProperty("--badges-radius")
       return res
     })
     expect(familyUnderPill).toEqual({
@@ -1067,7 +1067,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
           (el) => getComputedStyle(el).backgroundColor
         )
         expect(await resolveColor(page, bg)).toBe(
-          await resolveColor(page, cleanPreset.styles[halfMode].background)
+          await resolveColor(page, cleanPreset.color[halfMode].background)
         )
       }
     })

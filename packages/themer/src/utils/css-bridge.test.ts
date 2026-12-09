@@ -1,5 +1,6 @@
 // Contract tests for the consuming-side CSS Bridge (src/styles/css-bridge.css
-// -> src/generated/bridge-css.ts -> src/utils/css-bridge.ts):
+// -> src/generated/bridge-runtime-css.ts + bridge-export-css.ts
+// -> src/utils/css-bridge.ts + css-bridge-export.ts):
 // - Zero `!important` in bridge CSS; zero `data-themer` in Host/exported CSS.
 // - All 14+ non-inheritable `@property --_ui-*` declarations (`inherits: false`).
 // - All 8 Container Framings with `@scope (...) to (..., [data-ui-isolate])`,
@@ -13,20 +14,19 @@
 import postcss, { type AtRule, type Declaration, type Rule } from "postcss"
 import { describe, expect, it } from "vitest"
 
-import { WORKSPACE_PREVIEW_BRIDGE_CSS } from "../generated/bridge-css"
-import { CONTAINER_FRAMINGS } from "../types/design-axes"
-import { COMPONENT_FAMILY_IDS, FAMILY_OVERRIDE_SCHEMA } from "../types/families"
-import { SHADOW_OVERRIDE_CSS } from "./apply-theme"
 import {
   BRIDGE_PROPERTIES_CSS,
   BRIDGE_PROPERTY_NAMES,
+  BRIDGE_RADII_FALLBACK_CSS,
   BRIDGE_RULES_CSS,
   HOST_BRIDGE_CSS,
   RUNTIME_BRIDGE_CSS,
-  TIER_A_THEME_INLINE_CSS,
-  getHostBridgeCss,
+  WORKSPACE_PREVIEW_BRIDGE_CSS,
   getRuntimeBridgeCss,
 } from "./css-bridge"
+import { TIER_A_THEME_INLINE_CSS, getHostBridgeCss } from "./css-bridge-export"
+import { COMPONENT_FAMILY_IDS, FAMILY_OVERRIDE_SCHEMA } from "../types/families"
+import { SHADOW_OVERRIDE_CSS } from "./apply-theme"
 import { KNOWN_DERIVED_GLOBAL_PROPERTIES } from "./derive-surface"
 
 const REQUIRED_BRIDGE_PROPERTIES = [
@@ -35,6 +35,12 @@ const REQUIRED_BRIDGE_PROPERTIES = [
   "--_ui-ring-shadow",
   "--_ui-shadow",
   "--_ui-radius",
+  "--_ui-r-sm",
+  "--_ui-r-md",
+  "--_ui-r-lg",
+  "--_ui-r-xl",
+  "--_ui-r-2xl",
+  "--_ui-r-3xl",
   "--_ui-r-4xl",
   "--_ui-card-spacing",
   "--_ui-card-gap",
@@ -89,7 +95,13 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(importantDecls).toEqual([])
     expect(HOST_BRIDGE_CSS).not.toContain("!important")
     expect(RUNTIME_BRIDGE_CSS).not.toContain("!important")
+    expect(BRIDGE_RADII_FALLBACK_CSS).not.toContain("!important")
     expect(TIER_A_THEME_INLINE_CSS).not.toContain("!important")
+    // Hard ban on `[class*=]` attribute-substring guards across Host, fallback, and preview CSS.
+    expect(HOST_BRIDGE_CSS).not.toMatch(/\[class\s*\*=/)
+    expect(RUNTIME_BRIDGE_CSS).not.toMatch(/\[class\s*\*=/)
+    expect(BRIDGE_RADII_FALLBACK_CSS).not.toMatch(/\[class\s*\*=/)
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).not.toMatch(/\[class\s*\*=/)
   })
 
   it("keeps Host and exported bridge builders free of data-themer strings (ADR 0004)", () => {
@@ -157,14 +169,14 @@ describe("CSS Bridge stylesheet invariants", () => {
     }
   })
 
-  it("declares the 5-layer cascade order with themer-bridge after utilities", () => {
+  it("declares the 7-layer cascade order with themer-shadow-base, themer-bridge, and themer-shadow-variants", () => {
     const layerStatements: string[] = []
     hostRoot.walkAtRules("layer", (rule: AtRule) => {
       if (!rule.nodes) layerStatements.push(rule.params.trim())
     })
 
     expect(layerStatements).toContain(
-      "theme, base, components, utilities, themer-bridge"
+      "theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants"
     )
 
     const layerBlocks: string[] = []
@@ -181,15 +193,33 @@ describe("CSS Bridge stylesheet invariants", () => {
       scopeParams.push(rule.params)
     })
 
-    for (const framing of CONTAINER_FRAMINGS) {
+    for (const token of [
+      "e-unified",
+      "e-nested",
+      "e-split",
+      "e-immersive",
+      "e-open",
+      "h-nested",
+      "f-nested",
+      "h-segmented",
+      "f-segmented",
+      "h-outboard",
+      "f-outboard",
+      "h-detached",
+      "f-detached",
+      "h-sleeve",
+      "f-sleeve",
+      "h-immersive",
+      "f-immersive",
+    ]) {
       const matching = scopeParams.filter(
         (params) =>
-          params.includes(`data-ui-framing="${framing}"`) &&
-          params.includes(`data-ui-card-framing="${framing}"`)
+          params.includes(`data-ui-framing~="${token}"`) &&
+          params.includes(`data-ui-families~="cards-${token}"`)
       )
       expect(
         matching.length,
-        `missing @scope for framing "${framing}"`
+        `missing @scope for framing token "${token}"`
       ).toBeGreaterThan(0)
       for (const params of matching) {
         expect(params).toContain("[data-ui-isolate]")
@@ -295,8 +325,11 @@ describe("CSS Bridge stylesheet invariants", () => {
 
   it("provides reusable Tier A @theme inline, Host export builder, and Workspace Preview runtime mirror", () => {
     expect(TIER_A_THEME_INLINE_CSS).toContain("@theme inline")
+    expect(TIER_A_THEME_INLINE_CSS).toContain("--themer-tier-a-radii: 1;")
     for (const step of ["sm", "md", "lg", "xl", "2xl", "3xl", "4xl"]) {
-      expect(TIER_A_THEME_INLINE_CSS).toContain(`--radius-${step}:`)
+      expect(TIER_A_THEME_INLINE_CSS).toContain(
+        `--radius-${step}: var(--_ui-r-${step},`
+      )
     }
     for (const size of ["2xs", "xs", "sm", "md", "lg", "xl", "2xl"]) {
       expect(TIER_A_THEME_INLINE_CSS).toContain(`--shadow-${size}:`)
@@ -311,11 +344,44 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(withoutProps).not.toContain("@property --_ui-bg")
     expect(withoutProps).toContain("@layer themer-bridge")
 
+    expect(BRIDGE_RADII_FALLBACK_CSS.length).toBeGreaterThan(0)
+    expect(BRIDGE_RADII_FALLBACK_CSS).not.toContain("data-themer")
+    expect(HOST_BRIDGE_CSS).not.toContain(BRIDGE_RADII_FALLBACK_CSS)
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).not.toContain(
+      BRIDGE_RADII_FALLBACK_CSS
+    )
+
     const runtime = getRuntimeBridgeCss()
     expect(runtime).toBe(RUNTIME_BRIDGE_CSS)
     expect(runtime).toContain("[data-themer-preview-canvas]")
     expect(runtime).toContain("[data-themer-preview-portals]")
     expect(runtime).toContain("to ([data-themer-host], [data-ui-isolate])")
+    const runtimeUnpatched = getRuntimeBridgeCss({ tierARadii: false })
+    expect(runtimeUnpatched).toContain(BRIDGE_RADII_FALLBACK_CSS)
+    const runtimeFrameOnly = getRuntimeBridgeCss({
+      tierARadii: true,
+      includePreviewMirror: false,
+    })
+    expect(runtimeFrameOnly).toBe(HOST_BRIDGE_CSS)
+    expect(runtimeFrameOnly).not.toContain("[data-themer-preview-canvas]")
+  })
+
+  it("fixes button .px-3 icon padding and card .ring-1 focus-visible clobbers and propagates --_ui-r-4xl to card images", () => {
+    expect(HOST_BRIDGE_CSS).toContain(
+      ':where([data-slot="button"]:not(:has([data-icon="inline-start"])), .group\\/button:not(:has([data-icon="inline-start"])), [data-slot="toggle"]:not(:has([data-icon="inline-start"])), [data-slot="toggle-group-item"]:not(:has([data-icon="inline-start"]))).px-3{padding-inline-start:'
+    )
+    expect(HOST_BRIDGE_CSS).toContain(
+      ':where([data-slot="button"]:not(:has([data-icon="inline-end"])), .group\\/button:not(:has([data-icon="inline-end"])), [data-slot="toggle"]:not(:has([data-icon="inline-end"])), [data-slot="toggle-group-item"]:not(:has([data-icon="inline-end"]))).px-3{padding-inline-end:'
+    )
+    expect(HOST_BRIDGE_CSS).toContain(
+      ':where([data-slot="card"]:not(:focus-visible)).ring-1{'
+    )
+    expect(HOST_BRIDGE_CSS).not.toContain(':where([data-slot="card"]).ring-1{')
+    expect(HOST_BRIDGE_CSS).toContain('[data-slot="card"] > img:first-child')
+    expect(HOST_BRIDGE_CSS).toContain('[data-slot="card"] > img:last-child')
+    expect(HOST_BRIDGE_CSS).toContain(
+      '[data-slot="card-surface"] > img:first-child'
+    )
   })
 
   it("contains zero unlayered Spec 2 @media guardrails so Themer UI and consumer utilities are never leaked into (S2/P3/P6)", () => {
@@ -380,28 +446,28 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(themerBridgeCss).toContain('data-ui-contrast="high"')
     expect(themerBridgeCss).toContain(".outline-none:focus-visible")
 
-    // Utility-fighting family hooks in @layer themer-bridge (neutral-default fallbacks match stock).
+    // Utility-fighting override & family hooks in @layer themer-bridge (neutral-default fallbacks match stock).
     for (const familyVar of [
-      "--card-fg",
-      "--card-border-width",
-      "--card-border-color",
-      "--button-border-width",
-      "--button-font-weight",
-      "--field-ring-color",
-      "--overlay-fg",
-      "--overlay-border-width",
-      "--overlay-border-color",
-      "--shell-fg",
+      "--_ui-override-bg",
+      "--_ui-override-fg",
+      "--_ui-override-border-width",
+      "--_ui-override-border-color",
+      "--_ui-override-font-weight",
+      "--_ui-override-shadow",
+      "--_ui-override-pad",
+      "--_ui-override-pad-x",
+      "--_ui-override-pad-y",
+      "--_ui-override-height",
+      "--input-ring-color",
+      "--textarea-ring-color",
+      "--select-ring-color",
+      "--fields-ring-color",
       "--shell-border-color",
       "--shell-divider-width",
-      "--shell-radius",
-      "--data-border-color",
+      "--table-row-hover-bg",
       "--data-row-hover-bg",
-      "--badge-border-width",
-      "--badge-font-weight",
-      "--badge-radius",
-      "--feedback-border-width",
       "--conversation-border-color",
+      "--ui-control-border-width",
       "--ui-link-color",
     ]) {
       expect(
@@ -409,9 +475,22 @@ describe("CSS Bridge stylesheet invariants", () => {
         `expected ${familyVar} in @layer themer-bridge`
       ).toContain(`var(${familyVar}`)
     }
+    // Scale-radius override & family hooks route through Tier A `--_ui-r-*` pipes in `@layer components`
+    // and Tier B fallbacks in `BRIDGE_RADII_FALLBACK_CSS`.
+    for (const radiusVar of ["--_ui-override-radius", "--shell-radius"]) {
+      expect(
+        HOST_BRIDGE_CSS,
+        `expected ${radiusVar} in Tier A pipes`
+      ).toContain(`var(${radiusVar}`)
+      expect(
+        BRIDGE_RADII_FALLBACK_CSS,
+        `expected ${radiusVar} in Tier B fallback`
+      ).toContain(`var(${radiusVar}`)
+    }
+    expect(HOST_BRIDGE_CSS).toContain("var(--badges-radius")
 
-    // Card and overlay family shadow overrides route through --_ui-shadow so SHADOW_OVERRIDE_CSS honors them,
-    // and flat/unified card borders default to 0px while honoring --card-border-width / --card-border-color overrides.
+    // Card and overlay family/component shadow overrides route through --_ui-shadow so SHADOW_OVERRIDE_CSS honors them,
+    // and flat/unified card borders default to 0px while honoring Tier 3 -> Tier 2 border overrides.
     let hasCardShadowPipe = false
     let hasCardFlatBorderHook = false
     let hasOverlayShadowPipe = false
@@ -420,13 +499,14 @@ describe("CSS Bridge stylesheet invariants", () => {
         rule.walkDecls((decl) => {
           if (
             decl.prop === "--_ui-shadow" &&
-            decl.value === "var(--card-shadow)"
+            decl.value === "var(--_ui-override-shadow)"
           ) {
             hasCardShadowPipe = true
           }
           if (
             decl.prop === "border-width" &&
-            decl.value === "var(--_ui-border-w, var(--card-border-width, 0px))"
+            decl.value ===
+              "var(--_ui-border-w, var(--_ui-override-border-width, 0px))"
           ) {
             hasCardFlatBorderHook = true
           }
@@ -436,7 +516,7 @@ describe("CSS Bridge stylesheet invariants", () => {
         rule.walkDecls((decl) => {
           if (
             decl.prop === "--_ui-shadow" &&
-            decl.value === "var(--overlay-shadow)"
+            decl.value === "var(--_ui-override-shadow)"
           ) {
             hasOverlayShadowPipe = true
           }
@@ -446,18 +526,37 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(hasCardShadowPipe).toBe(true)
     expect(hasCardFlatBorderHook).toBe(true)
     expect(hasOverlayShadowPipe).toBe(true)
-    expect(SHADOW_OVERRIDE_CSS).toContain("var(--_ui-shadow, var(--shadow-md))")
-    expect(SHADOW_OVERRIDE_CSS).toContain("var(--_ui-shadow, var(--shadow-lg))")
+    expect(SHADOW_OVERRIDE_CSS).not.toContain("--_ui-shadow")
+    expect(SHADOW_OVERRIDE_CSS).not.toContain("!important")
+    expect(SHADOW_OVERRIDE_CSS).toContain("@layer themer-shadow-base")
+    expect(SHADOW_OVERRIDE_CSS).toContain("@layer themer-shadow-variants")
+    expect(SHADOW_OVERRIDE_CSS).toContain(
+      ".shadow-md { --tw-shadow: var(--shadow-md); }"
+    )
+    expect(SHADOW_OVERRIDE_CSS).toContain(
+      ".shadow-lg { --tw-shadow: var(--shadow-lg); }"
+    )
 
-    // Workspace Preview mirror:
-    // - `@layer components` framing rules use `html :where(...)` (0, 0, 1) to beat THEMER_CSS Preflight (0, 0, 0) while yielding to (0, 1, 0) utilities.
-    // - `@layer themer-bridge` axis `@scope` rules keep full specificity (never lowered to :where(...) (0, 0, 0)).
+    // Workspace Preview mirror uses a SINGLE outer `@scope` donut with `S :scope, S` inner roots:
+    // - `@layer components` rules drop to `(0, 0, 0)` via `:where(...)`
+    // - `@layer themer-bridge` axis `@scope` rules keep exact specificity with zero per-selector prefixing.
     const previewRoot = postcss.parse(WORKSPACE_PREVIEW_BRIDGE_CSS)
+    const topLevelScopes = previewRoot.nodes.filter(
+      (n): n is AtRule => n.type === "atrule" && n.name === "scope"
+    )
+    expect(topLevelScopes).toHaveLength(1)
+    expect(topLevelScopes[0]!.params).toContain("[data-themer-preview-canvas]")
+    expect(topLevelScopes[0]!.params).toContain("[data-themer-preview-portals]")
+    expect(topLevelScopes[0]!.params).toContain(
+      "to ([data-themer-host], [data-ui-isolate])"
+    )
+
     const previewFocusSelectors: string[] = []
     const previewSkeletonSelectors: string[] = []
     const previewNestedCardSelectors: string[] = []
     previewRoot.walkAtRules("scope", (scopeRule: AtRule) => {
       if (scopeRule.params.includes('data-ui-focus="high-contrast"')) {
+        expect(scopeRule.params).toContain(":scope")
         scopeRule.walkRules((r) => {
           previewFocusSelectors.push(r.selector)
         })
@@ -469,7 +568,12 @@ describe("CSS Bridge stylesheet invariants", () => {
           }
         })
       }
-      if (scopeRule.params.includes('data-ui-framing="nested"')) {
+      if (
+        scopeRule.params.includes('data-ui-framing~="e-nested"') &&
+        scopeRule.params.includes('data-ui-families~="cards-e-nested"') &&
+        !scopeRule.params.includes("e-split")
+      ) {
+        expect(scopeRule.params).toContain(":scope")
         scopeRule.walkRules((r) => {
           previewNestedCardSelectors.push(r.selector)
         })
@@ -481,31 +585,38 @@ describe("CSS Bridge stylesheet invariants", () => {
     for (const sel of [...previewFocusSelectors, ...previewSkeletonSelectors]) {
       expect(sel).not.toMatch(/^:where\(:is\(\[data-themer-preview-canvas\]/)
       expect(sel).not.toMatch(/^html :where\(/)
-      expect(sel).toContain(":is([data-themer-preview-canvas]")
     }
     for (const sel of previewNestedCardSelectors) {
-      expect(sel).toMatch(/^html :where\(:is\(\[data-themer-preview-canvas\]/)
+      expect(sel).toMatch(/^:where\(/)
     }
   })
 
   it("keeps Container Framing slots off --radius-control, honours Family Override radii & multi-line caps under pill Control Shape, and preserves ButtonGroup, ToggleGroup, and line/vertical Tabs", () => {
-    // 1. Immersive and detached card container slots must use card inner radius, never --radius-control.
-    hostRoot.walkAtRules("scope", (scopeRule: AtRule) => {
-      const p = scopeRule.params
-      if (
-        p.includes('data-ui-framing="immersive"') ||
-        p.includes('data-ui-framing="detached"')
-      ) {
-        const css = scopeRule.toString()
-        expect(
-          css,
-          `framing scope must not depend on --radius-control: ${p}`
-        ).not.toContain("--radius-control")
-        expect(css).toContain("var(--card-inner-radius, var(--radius-inner))")
-      }
+    // 1. Immersive and detached card container slots in @layer components must use card inner radius, never --radius-control.
+    hostRoot.walkAtRules("layer", (layerRule: AtRule) => {
+      if (layerRule.params.trim() !== "components") return
+      layerRule.walkAtRules("scope", (scopeRule: AtRule) => {
+        const p = scopeRule.params
+        if (
+          (p.includes('data-ui-framing~="h-immersive"') ||
+            p.includes('data-ui-framing~="f-immersive"') ||
+            p.includes('data-ui-framing~="h-detached"') ||
+            p.includes('data-ui-framing~="f-detached"')) &&
+          p.includes("cards-")
+        ) {
+          const css = scopeRule.toString()
+          expect(
+            css,
+            `framing scope must not depend on --radius-control: ${p}`
+          ).not.toContain("--radius-control")
+          expect(css).toContain(
+            "var(--_ui-local-r-inner, var(--card-inner-radius, var(--cards-inner-radius, var(--radius-inner))))"
+          )
+        }
+      })
     })
 
-    // 2. Pill Control Shape must respect Family Override radii, cap multi-line containers, and keep checkbox consistent.
+    // 2. Pill Control Shape must respect Tier 3/Tier 2 override radii, cap multi-line containers, and keep checkbox consistent.
     let pillScope: AtRule | undefined
     hostRoot.walkAtRules("scope", (scopeRule: AtRule) => {
       if (scopeRule.params.includes('data-ui-control-shape="pill"')) {
@@ -519,7 +630,7 @@ describe("CSS Bridge stylesheet invariants", () => {
     let hasMultiLineInputGroupCap = false
     let hasComboboxChipsCap = false
     let hasVerticalTabsCap = false
-    const pillFamilyFallbacks = new Set<string>()
+    const pillOverrideFallbacks = new Set<string>()
 
     pillScope!.walkRules((rule: Rule) => {
       rule.walkDecls("--_ui-radius", (decl) => {
@@ -528,12 +639,12 @@ describe("CSS Bridge stylesheet invariants", () => {
           barePillDecls.push(`${rule.selector}: ${val}`)
         }
         for (const fam of [
-          "--button-radius",
-          "--field-radius",
-          "--nav-radius",
-          "--badge-radius",
+          "--_ui-override-radius",
+          "--fields-radius",
+          "--overlays-radius",
+          "--conversation-bubble-radius",
         ]) {
-          if (val.includes(`var(${fam}`)) pillFamilyFallbacks.add(fam)
+          if (val.includes(`var(${fam}`)) pillOverrideFallbacks.add(fam)
         }
         if (
           rule.selector.includes('[data-slot="checkbox"]') &&
@@ -564,18 +675,20 @@ describe("CSS Bridge stylesheet invariants", () => {
     })
 
     expect(barePillDecls).toEqual([])
-    expect([...pillFamilyFallbacks].sort()).toEqual([
-      "--badge-radius",
-      "--button-radius",
-      "--field-radius",
-      "--nav-radius",
+    expect([...pillOverrideFallbacks].sort()).toEqual([
+      "--_ui-override-radius",
+      "--conversation-bubble-radius",
+      "--fields-radius",
+      "--overlays-radius",
     ])
     expect(hasCheckboxInPill).toBe(true)
     expect(hasMultiLineInputGroupCap).toBe(true)
     expect(hasComboboxChipsCap).toBe(true)
     expect(hasVerticalTabsCap).toBe(true)
 
-    // 3. ButtonGroup joined corners & ToggleGroupItem Control Shape hooks in @layer themer-bridge (AST check).
+    // 3. ButtonGroup joined corners stay in @layer themer-bridge; scale radii fallbacks live in BRIDGE_RADII_FALLBACK_CSS
+    //    while Tier A hosts read --_ui-r-* pipes in @layer components.
+    const fallbackRoot = postcss.parse(BRIDGE_RADII_FALLBACK_CSS)
     let hasButtonGroupJoinedRule = false
     let hasButtonGroupTextRadius = false
     let hasToggleGroupItemRadius = false
@@ -587,30 +700,32 @@ describe("CSS Bridge stylesheet invariants", () => {
           rule.some(
             (n) =>
               n.type === "decl" &&
-              n.prop === "border-top-right-radius" &&
+              n.prop === "border-start-end-radius" &&
               n.value === "0px"
           )
         ) {
           hasButtonGroupJoinedRule = true
         }
-        if (
-          rule.selector.includes('[data-slot="button-group-text"]') &&
-          rule.some((n) => n.type === "decl" && n.prop === "border-radius")
-        ) {
-          hasButtonGroupTextRadius = true
-        }
-        if (
-          rule.selector.includes('[data-slot="toggle-group-item"]') &&
-          rule.some(
-            (n) =>
-              n.type === "decl" &&
-              (n.prop === "border-radius" ||
-                n.prop === "border-top-left-radius")
-          )
-        ) {
-          hasToggleGroupItemRadius = true
-        }
       })
+    })
+    fallbackRoot.walkRules((rule: Rule) => {
+      if (
+        rule.selector.includes('[data-slot="button-group-text"]') &&
+        rule.some((n) => n.type === "decl" && n.prop === "border-radius")
+      ) {
+        hasButtonGroupTextRadius = true
+      }
+      if (
+        rule.selector.includes('[data-slot="toggle-group-item"]') &&
+        rule.some(
+          (n) =>
+            n.type === "decl" &&
+            (n.prop === "border-radius" ||
+              n.prop === "border-start-start-radius")
+        )
+      ) {
+        hasToggleGroupItemRadius = true
+      }
     })
     expect(hasButtonGroupJoinedRule).toBe(true)
     expect(hasButtonGroupTextRadius).toBe(true)
@@ -670,7 +785,7 @@ describe("CSS Bridge stylesheet invariants", () => {
     const indexOfScope = (needle: string) =>
       scopeOrder.findIndex((p) => p.includes(needle))
 
-    // 1. Density compact/comfortable and pillow contour come BEFORE all 8 Container Framings
+    // 1. Density compact/comfortable and pillow contour come BEFORE all 5 framing envelopes
     //    so structural framing spacing and transparent-wrapper background-image: none always win.
     const compactIdx = indexOfScope('data-ui-density="compact"')
     const comfortableIdx = indexOfScope('data-ui-density="comfortable"')
@@ -678,32 +793,32 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(compactIdx).toBeGreaterThanOrEqual(0)
     expect(comfortableIdx).toBeGreaterThanOrEqual(0)
     expect(pillowIdx).toBeGreaterThanOrEqual(0)
-    for (const framing of CONTAINER_FRAMINGS) {
-      const fIdx = indexOfScope(`data-ui-framing="${framing}"`)
-      expect(fIdx, `missing framing ${framing}`).toBeGreaterThan(compactIdx)
-      expect(fIdx, `missing framing ${framing}`).toBeGreaterThan(comfortableIdx)
-      expect(fIdx, `missing framing ${framing}`).toBeGreaterThan(pillowIdx)
+    for (const env of [
+      "e-unified",
+      "e-nested",
+      "e-immersive",
+      "e-split",
+      "e-open",
+    ]) {
+      const fIdx = indexOfScope(`data-ui-framing~="${env}"`)
+      expect(fIdx, `missing envelope ${env}`).toBeGreaterThan(compactIdx)
+      expect(fIdx, `missing envelope ${env}`).toBeGreaterThan(comfortableIdx)
+      expect(fIdx, `missing envelope ${env}`).toBeGreaterThan(pillowIdx)
     }
 
-    // 2. hairline-ring comes AFTER closed outer framings (unified, nested, immersive)
-    //    and BEFORE transparent-wrapper framings (segmented, outboard, open, detached, sleeve).
+    // 2. hairline-ring comes AFTER closed outer envelopes (e-unified, e-nested, e-immersive)
+    //    and BEFORE transparent-wrapper envelopes (e-split, e-open).
     const hairlineIdx = indexOfScope('data-ui-border-style="hairline-ring"')
     expect(hairlineIdx).toBeGreaterThan(
-      indexOfScope('data-ui-framing="nested"')
+      indexOfScope('data-ui-framing~="e-nested"')
     )
     expect(hairlineIdx).toBeGreaterThan(
-      indexOfScope('data-ui-framing="immersive"')
+      indexOfScope('data-ui-framing~="e-immersive"')
     )
-    for (const transparentFraming of [
-      "segmented",
-      "outboard",
-      "open",
-      "detached",
-      "sleeve",
-    ]) {
+    for (const transparentEnv of ["e-split", "e-open"]) {
       expect(
-        indexOfScope(`data-ui-framing="${transparentFraming}"`),
-        `${transparentFraming} must come after hairline-ring to suppress phantom outer rings`
+        indexOfScope(`data-ui-framing~="${transparentEnv}"`),
+        `${transparentEnv} must come after hairline-ring to suppress phantom outer rings`
       ).toBeGreaterThan(hairlineIdx)
     }
 
@@ -712,39 +827,45 @@ describe("CSS Bridge stylesheet invariants", () => {
     //    --_ui-card-bar-bg in @layer components guarded by :not(.dark) (never unguarded in @layer themer-bridge).
     let pillowScopeCss = ""
     let invertedComponentsCss = ""
-    hostRoot.walkAtRules("scope", (scopeRule: AtRule) => {
+    componentsLayer!.walkAtRules("scope", (scopeRule: AtRule) => {
       const p = scopeRule.params
       const css = scopeRule.toString()
       if (p.includes('data-ui-contour="pillow"')) {
         pillowScopeCss += css
       }
-      for (const f of [
-        "nested",
-        "segmented",
-        "outboard",
-        "open",
-        "detached",
-        "sleeve",
-      ]) {
-        if (p.includes(`data-ui-framing="${f}"`)) {
-          expect(css, `${f} must clear pillow background-image`).toContain(
+      for (const env of ["e-nested", "e-split", "e-open"]) {
+        if (p.includes(`data-ui-framing~="${env}"`) && p.includes("cards-")) {
+          expect(css, `${env} must clear pillow background-image`).toContain(
             "background-image: none"
           )
         }
       }
-      if (p.includes('data-ui-framing="immersive"')) {
+      if (
+        p.includes('data-ui-framing~="e-immersive"') &&
+        p.includes("cards-")
+      ) {
         expect(css).toContain(
           '[data-slot="card-surface"] > [data-slot="card-header"]'
         )
         expect(css).toContain(
           '[data-slot="card-surface"] > [data-slot="card-content"]'
         )
+      }
+      if (
+        (p.includes('data-ui-framing~="h-immersive"') ||
+          p.includes('data-ui-framing~="f-immersive"')) &&
+        p.includes("cards-")
+      ) {
         expect(css).toContain("var(--_ui-card-bar-bg, var(--surface-floating))")
       }
-      if (p.includes('data-ui-framing="detached"')) {
+      if (
+        (p.includes('data-ui-framing~="h-detached"') ||
+          p.includes('data-ui-framing~="f-detached"')) &&
+        p.includes("cards-")
+      ) {
         expect(css).toContain("var(--_ui-card-bar-bg, var(--surface-floating))")
       }
-      if (p.includes('data-ui-framing="open"')) {
+      if (p.includes('data-ui-framing~="e-open"') && p.includes("cards-")) {
         expect(css).toContain(
           '[data-slot="card-surface"] > [data-slot="card-header"]'
         )
@@ -857,7 +978,7 @@ describe("CSS Bridge stylesheet invariants", () => {
     const previewRoot = postcss.parse(WORKSPACE_PREVIEW_BRIDGE_CSS)
     let previewStateResponseCount = 0
     let previewHasDarkInvertHover = false
-    let previewToggleGroupFirstHasHighSpec = false
+    let previewToggleGroupPipe = false
     previewRoot.walkAtRules("scope", (scopeRule: AtRule) => {
       if (
         scopeRule.params.includes('data-ui-state-response="border-brighten"') ||
@@ -865,11 +986,15 @@ describe("CSS Bridge stylesheet invariants", () => {
       ) {
         scopeRule.walkRules((rule: Rule) => {
           previewStateResponseCount += 1
-          expect(rule.selector).toContain("[data-themer-preview-canvas]")
           expect(rule.selector).not.toContain("html :where(")
+          expect(rule.selector).not.toMatch(
+            /^:where\(:is\(\[data-themer-preview-canvas\]/
+          )
           if (
             rule.selector.includes("dark\\:hover\\:bg-input\\/30") &&
-            rule.selector.includes(":is(.dark *):hover")
+            rule.selector.includes('[data-ui-mode="dark"]') &&
+            rule.selector.includes(':not(:where([data-ui-mode="light"]') &&
+            rule.selector.includes(":hover")
           ) {
             previewHasDarkInvertHover = true
           }
@@ -878,16 +1003,15 @@ describe("CSS Bridge stylesheet invariants", () => {
     })
     previewRoot.walkRules((rule: Rule) => {
       if (
-        rule.selector.includes(
-          '[data-slot="toggle-group-item"])[data-spacing="0"]:first-child.rounded-3xl'
-        )
+        rule.selector.includes('[data-slot="toggle-group-item"]') &&
+        rule.some((n) => n.type === "decl" && n.prop === "--_ui-r-3xl")
       ) {
-        previewToggleGroupFirstHasHighSpec = true
+        previewToggleGroupPipe = true
       }
     })
     expect(previewStateResponseCount).toBeGreaterThanOrEqual(2)
     expect(previewHasDarkInvertHover).toBe(true)
-    expect(previewToggleGroupFirstHasHighSpec).toBe(true)
+    expect(previewToggleGroupPipe).toBe(true)
 
     // 4. Border Opacity (`--surface-hairline` & `--ui-border-opacity`) applies uniformly across
     //    all 8 Container Framings, overlays, dividers, outline buttons/badges, and fields,
@@ -955,15 +1079,21 @@ describe("CSS Bridge stylesheet invariants", () => {
   it("wires .group/button wrappers, concentric overlay/container/choice/conversation/menu/calendar/OTP radii, ghost/outline Bubble guards, and QuestionnaireChoice border opacity", () => {
     // 1. Button wrappers that overwrite data-slot="button" (Questionnaire, DialogClose, AlertDialogAction, etc.)
     //    inherit Control Shape, Density, Bevel, Focus Ring, State Response, and Tier B overrides via .group\/button,
-    //    while preserving Calendar range-middle `rounded-none` and `<Button className="rounded-xl">` detachment.
-    expect(HOST_BRIDGE_CSS).toContain(
+    //    with Tier A `--_ui-r-*` pipes in HOST_BRIDGE_CSS and Tier B fallbacks in BRIDGE_RADII_FALLBACK_CSS.
+    expect(BRIDGE_RADII_FALLBACK_CSS).toContain(
       ':where([data-slot="button"]:not([data-range-middle="true"]), .group\\/button:not([data-range-middle="true"]), [data-slot="button-group-text"]).rounded-4xl'
     )
-    expect(HOST_BRIDGE_CSS).toContain(
+    expect(BRIDGE_RADII_FALLBACK_CSS).toContain(
+      ':where([data-slot="button"][data-size="xs"], [data-slot="button"][data-size="icon-xs"], [data-slot="input-group-button"]).rounded-xl'
+    )
+    expect(HOST_BRIDGE_CSS).not.toContain(
       ':where([data-slot="button"][data-size="xs"], [data-slot="button"][data-size="icon-xs"], [data-slot="input-group-button"]).rounded-xl'
     )
     expect(HOST_BRIDGE_CSS).toContain(
-      ':where([data-slot="button"], .group\\/button).h-9'
+      "--_ui-r-4xl: var(--_ui-radius, var(--_ui-override-radius))"
+    )
+    expect(HOST_BRIDGE_CSS).toContain(
+      ':where([data-slot="button"], .group\\/button, [data-slot="toggle"], [data-slot="toggle-group-item"]).h-9'
     )
     expect(HOST_BRIDGE_CSS).toContain(".group\\/button.bg-primary")
     expect(HOST_BRIDGE_CSS).toContain(".group\\/button.border-border")

@@ -39,19 +39,25 @@ import { FramingPanel } from "../components/panels/framing-panel"
 import { TypePanel } from "../components/panels/type-panel"
 import { Themer } from "../index"
 import {
+  selectAppliedMix,
   selectApplyThemePreset,
   selectCanRedo,
   selectCanUndo,
+  selectColorDomain,
+  selectComponentOverrides,
   selectCurrentMode,
-  selectDesignAxes,
-  selectExpertOverrides,
   selectFamilyOverrides,
+  selectFinishDomain,
+  selectFramingDomain,
+  selectInteractionDomain,
   isOnPreset,
   selectIsOnPreset,
-  selectPreset,
+  selectPresetId,
+  selectPreviewThemeState,
+  selectTypographyDomain,
 } from "../selectors/editor-selectors"
 import type { ThemerExtraColorGroup } from "../types"
-import { getShadowMap } from "../utils/shadows"
+import { colorToHslChannels } from "../utils/color-converter"
 import { isDeepEqual } from "../utils/deep-equal"
 import { useEditorStore } from "./editor-store"
 import { hydrateThemerStores } from "./hydrate"
@@ -74,16 +80,6 @@ vi.mock("../utils/color-converter", async (importOriginal) => {
       typeof value === "function" ? passThrough("colour parse", value) : value,
     ])
   )
-})
-// Region Polarity `synced-sidebar` syncs base colours onto sidebar twins.
-vi.mock("../config/theme-normalization", async (importOriginal) => {
-  const { passThrough } = await import("../../../../tests/counting")
-  const real =
-    await importOriginal<typeof import("../config/theme-normalization")>()
-  return {
-    ...real,
-    applySidebarSync: passThrough("sidebar sync", real.applySidebarSync),
-  }
 })
 // happy-dom overflows on the real sheet's custom properties (themer.test.tsx).
 vi.mock("../generated/themer-css", () => ({
@@ -138,9 +134,9 @@ function editTheme() {
   edits++
   useEditorStore.getState().setThemeState((prev) => ({
     ...prev,
-    styles: {
-      ...prev.styles,
-      light: { ...prev.styles.light, primary: `oklch(0.5 0.1 ${edits})` },
+    color: {
+      ...prev.color,
+      light: { ...prev.color.light, primary: `oklch(0.5 0.1 ${edits})` },
     },
   }))
 }
@@ -156,10 +152,16 @@ function subscribePublishedSelectors() {
     selectCanUndo,
     selectCanRedo,
     selectCurrentMode,
-    selectPreset,
-    selectDesignAxes,
-    selectExpertOverrides,
+    selectPresetId,
+    selectColorDomain,
+    selectTypographyDomain,
+    selectFramingDomain,
+    selectFinishDomain,
+    selectInteractionDomain,
     selectFamilyOverrides,
+    selectComponentOverrides,
+    selectAppliedMix,
+    selectPreviewThemeState,
     selectIsOnPreset,
     selectApplyThemePreset,
   ]
@@ -253,6 +255,43 @@ describe("Store action rows", () => {
       checkCounts({ path: PATH, outcomes, counts })
     })
   }
+
+  it("transient setPreviewThemeState incurs 0 stringifies, 0 storage writes, and 0 store deep compares", async () => {
+    startStores()
+    cleanups.push(subscribePublishedSelectors())
+    const preview = {
+      ...useEditorStore.getState().themeState,
+      color: {
+        ...useEditorStore.getState().themeState.color,
+        light: {
+          ...useEditorStore.getState().themeState.color.light,
+          primary: "oklch(0.52 0.2 260)",
+        },
+      },
+    }
+
+    const counts = await measure(counters(), () => {
+      useEditorStore.getState().setPreviewThemeState(preview)
+    })
+
+    report("row: transient previewThemeState", counts)
+    expect(counts["stringifies"]).toBe(0)
+    expect(counts["storage writes"]).toBe(0)
+    expect(counts["store deep compares"]).toBe(0)
+    expect(counts["selector colour parses"]).toBe(0)
+  })
+
+  it("applyBrandAccent incurs 0 selector colour parses and stays within Store action caps", async () => {
+    startStores()
+    cleanups.push(subscribePublishedSelectors())
+
+    const counts = await measure(counters(), () => {
+      useEditorStore.getState().applyBrandAccent("#2563eb")
+    })
+
+    report("row: applyBrandAccent", counts)
+    checkCounts({ path: PATH, outcomes: [...THEME_EDIT, NO_EXTRAS], counts })
+  })
 })
 
 /** <Themer> mounted and open on the desktop layout, plus the panels and
@@ -293,9 +332,6 @@ async function mountComposition(extras: boolean) {
   await settle(editTheme)
 }
 
-// Not a register row: the work Region Polarity `synced-sidebar` off must remove.
-const SIDEBAR_SYNC_LOOKUPS = "Region Polarity sidebar-sync lookups"
-
 describe("Store action composition", () => {
   const runs = [
     { name: "Region Polarity synced-sidebar on", sync: true, extras: false },
@@ -312,24 +348,16 @@ describe("Store action composition", () => {
       await mountComposition(extras)
       if (sync) {
         await act(async () =>
-          useEditorStore
-            .getState()
-            .setExpertOverride("regionPolarity", "synced-sidebar")
+          useEditorStore.getState().setRegionPolarity("synced-sidebar")
         )
       }
       await settle(editTheme)
 
-      const { [SIDEBAR_SYNC_LOOKUPS]: lookups, ...counts } = await measure(
-        [...counters(), countExport(SIDEBAR_SYNC_LOOKUPS, "sidebar sync")],
-        () => settle(editTheme)
-      )
+      const counts = await measure(counters(), () => settle(editTheme))
 
       const outcomes = [...THEME_EDIT, extras ? UNSET_EXTRAS : NO_EXTRAS]
       report(`composition: ${name}`, counts)
       checkCounts({ path: PATH, outcomes, counts })
-      // Region Polarity `synced-sidebar` off removes its lookups; on, the counter sees them.
-      if (sync) expect(lookups).toBeGreaterThan(0)
-      else expect(lookups).toBe(0)
     })
   }
 
@@ -353,7 +381,9 @@ function ExtraOnPresetCaller() {
 }
 
 function ExtraShadowCaller() {
-  useEditorStore((state) => getShadowMap(state.themeState).shadow)
+  useEditorStore((state) =>
+    colorToHslChannels(state.themeState.color.light.primary)
+  )
   return null
 }
 
@@ -396,8 +426,8 @@ describe("Store action failing seeds", () => {
     expectSeedCaught(
       "store deep compares",
       subscriber(() => {
-        const { themeState, themeCheckpoint } = useEditorStore.getState()
-        isDeepEqual(themeState, themeCheckpoint)
+        const { themeState, presetBaseline } = useEditorStore.getState()
+        isDeepEqual(themeState, presetBaseline)
       })
     ))
 

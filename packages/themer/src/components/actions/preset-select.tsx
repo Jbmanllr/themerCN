@@ -41,14 +41,14 @@ import {
   getPresetIds,
   getPresetLabel,
   getPresetMeta,
-  resolvePresetStyles,
+  resolvePreset,
   type PresetGroup,
 } from "../../config/presets"
 import { useColorMode } from "../../hooks/use-color-mode"
 import { useIsOnPreset } from "../../hooks/use-editor-selectors"
 import {
   selectApplyThemePreset,
-  selectPreset,
+  selectPresetId,
 } from "../../selectors/editor-selectors"
 import { useEditorStore } from "../../stores/editor-store"
 import type { ThemeMode } from "../../types"
@@ -85,7 +85,7 @@ function ThemeColors({ colors }: { colors: readonly string[] }) {
 }
 
 function getPresetSwatchColors(presetId: string, mode: ThemeMode): string[] {
-  const styles = resolvePresetStyles(presetId)[mode]
+  const styles = resolvePreset(presetId).color[mode]
   return PRESET_SWATCH_KEYS.map((key) => styles[key] ?? "transparent")
 }
 
@@ -115,7 +115,7 @@ export function PresetSelect({
 }: {
   side?: "top" | "bottom"
 } = {}) {
-  const value = useEditorStore(selectPreset)
+  const value = useEditorStore(selectPresetId)
   const onChange = useEditorStore(selectApplyThemePreset)
   const [open, setOpen] = React.useState(false)
   const [searchValue, setSearchValue] = React.useState("")
@@ -127,7 +127,7 @@ export function PresetSelect({
   const hasUnsavedChanges = !useIsOnPreset()
   const selectedSwatchColors = useEditorStore(
     useShallow((state) => {
-      const styles = state.themeState.styles[currentMode]
+      const styles = state.themeState.color[currentMode]
       return PRESET_SWATCH_KEYS.map((key) => styles[key] ?? "transparent")
     })
   )
@@ -144,12 +144,16 @@ export function PresetSelect({
   )
 
   const handleCycle = (direction: "prev" | "next") => {
-    const presetId = cyclePresetId(filteredPresetIds, value, direction)
+    const presetId = cyclePresetId(
+      filteredPresetIds,
+      value ?? undefined,
+      direction
+    )
     if (presetId) onChange(presetId)
   }
 
   const handleShuffle = () => {
-    const presetId = pickRandomPresetId(filteredPresetIds, value)
+    const presetId = pickRandomPresetId(filteredPresetIds, value ?? undefined)
     if (presetId) onChange(presetId)
   }
 
@@ -173,10 +177,12 @@ export function PresetSelect({
           <div className="flex w-full items-center gap-2 overflow-hidden">
             <ThemeColors colors={selectedSwatchColors} />
             <span className="truncate text-start text-sm font-medium capitalize">
-              {formatPresetTriggerLabel(
-                getPresetLabel(value),
-                hasUnsavedChanges
-              )}
+              {value === null
+                ? "Custom"
+                : formatPresetTriggerLabel(
+                    getPresetLabel(value),
+                    hasUnsavedChanges
+                  )}
             </span>
           </div>
           <ChevronDown />
@@ -222,7 +228,7 @@ function PresetPickerContent({
   onShuffle,
   onSelect,
 }: {
-  value: string
+  value: string | null
   currentMode: ThemeMode
   searchValue: string
   onSearchValueChange: (value: string) => void

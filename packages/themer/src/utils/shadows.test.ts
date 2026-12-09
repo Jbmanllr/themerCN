@@ -3,16 +3,19 @@
 // tweakcn exports for neo-brutalism (hard 4px offset, no blur, opacity 1).
 import { describe, expect, it } from "vitest"
 
-import { resolvePresetStyles } from "../config/presets"
-import { defaultThemeState } from "../config/defaults"
-import type { ThemeEditorState } from "../types"
+import { resolvePreset } from "../config/presets"
+import {
+  DEFAULT_CUSTOM_SHADOW_SCALE,
+  defaultThemeState,
+} from "../config/defaults"
+import type { ThemeState } from "../types"
 import { getModeShadowMap, getShadowMap, getShadowParams } from "./shadows"
 
-function stateFor(presetId: string): ThemeEditorState {
+function stateFor(presetId: string): ThemeState {
   return {
     ...defaultThemeState,
-    preset: presetId,
-    styles: resolvePresetStyles(presetId),
+    presetId,
+    ...resolvePreset(presetId),
   }
 }
 
@@ -47,11 +50,14 @@ describe("getShadowMap", () => {
 
   it("uses the requested mode, not the current one", () => {
     const state = stateFor("default")
-    const dark = {
+    const dark: ThemeState = {
       ...state,
-      styles: {
-        ...state.styles,
-        dark: { ...state.styles.dark, "shadow-offset-x": "7px" },
+      finish: {
+        ...state.finish,
+        shadows: {
+          ...DEFAULT_CUSTOM_SHADOW_SCALE,
+          dark: { ...DEFAULT_CUSTOM_SHADOW_SCALE.dark, offsetX: "7px" },
+        },
       },
     }
     expect(getShadowMap(dark, "dark").shadow.startsWith("7px ")).toBe(true)
@@ -60,22 +66,25 @@ describe("getShadowMap", () => {
 
   it("converts non-px shadow-spread units via parseLength for the second layer", () => {
     const base = stateFor("default")
-    const remSpread = {
+    const remSpread: ThemeState = {
       ...base,
-      styles: {
-        ...base.styles,
-        light: { ...base.styles.light, "shadow-spread": "0.125rem" },
+      finish: {
+        ...base.finish,
+        shadows: {
+          ...DEFAULT_CUSTOM_SHADOW_SCALE,
+          spread: "0.125rem",
+        },
       },
     }
     // 0.125rem = 2px -> second layer spread is 2 - 1 = 1px
     expect(getShadowMap(remSpread, "light").shadow).toContain(" 1px 2px 1px ")
   })
 
-  it("uses dark default shadow-opacity (0.25) when dark styles omit it, with space-separated HSL", () => {
-    expect(getModeShadowMap({}, "light").shadow).toBe(
+  it("uses dark default shadow-opacity (0.25) when shadows omit it, with space-separated HSL", () => {
+    expect(getModeShadowMap(undefined, "light").shadow).toBe(
       "0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10)"
     )
-    expect(getModeShadowMap({}, "dark").shadow).toBe(
+    expect(getModeShadowMap(undefined, "dark").shadow).toBe(
       "0 1px 3px 0px hsl(0 0% 0% / 0.25), 0 1px 2px -1px hsl(0 0% 0% / 0.25)"
     )
     expect(getShadowMap(stateFor("default"), "dark").shadow).toBe(
@@ -84,12 +93,9 @@ describe("getShadowMap", () => {
   })
 })
 
-// The shadow controls take their starting values from getShadowParams, so what
-// a control shows for a theme that sets nothing is decided here: no fallback
-// numbers of their own to drift from it.
 describe("getShadowParams", () => {
   it("falls back to the soft default shadow when the theme sets nothing", () => {
-    expect(getShadowParams({})).toEqual({
+    expect(getShadowParams(undefined)).toEqual({
       color: "oklch(0 0 0)",
       opacity: 0.1,
       blur: 3,
@@ -97,7 +103,7 @@ describe("getShadowParams", () => {
       offsetX: 0,
       offsetY: 1,
     })
-    expect(getShadowParams({}, "dark")).toEqual({
+    expect(getShadowParams(undefined, "dark")).toEqual({
       color: "oklch(0 0 0)",
       opacity: 0.25,
       blur: 3,
@@ -110,12 +116,12 @@ describe("getShadowParams", () => {
   it("reads each stored value in px, whichever unit it was stored in", () => {
     expect(
       getShadowParams({
-        "shadow-color": "#112233",
-        "shadow-opacity": "0.4",
-        "shadow-blur": "0.5rem",
-        "shadow-spread": "-2px",
-        "shadow-offset-x": "4px",
-        "shadow-offset-y": "0",
+        blur: "0.5rem",
+        spread: "-2px",
+        offsetX: "4px",
+        offsetY: "0",
+        light: { color: "#112233", opacity: "0.4" },
+        dark: { color: "#112233", opacity: "0.4" },
       })
     ).toEqual({
       color: "#112233",
@@ -130,15 +136,17 @@ describe("getShadowParams", () => {
   it("falls back per value for one that cannot be read, not for the whole shadow", () => {
     expect(
       getShadowParams({
-        "shadow-opacity": "lots",
-        "shadow-blur": "calc(1px + 2px)",
-        "shadow-offset-x": "5px",
+        ...DEFAULT_CUSTOM_SHADOW_SCALE,
+        blur: "calc(1px + 2px)",
+        offsetX: "5px",
+        light: { ...DEFAULT_CUSTOM_SHADOW_SCALE.light, opacity: "lots" },
       })
     ).toMatchObject({ opacity: 0.1, blur: 3, offsetX: 5, offsetY: 1 })
     expect(
       getShadowParams(
         {
-          "shadow-opacity": "lots",
+          ...DEFAULT_CUSTOM_SHADOW_SCALE,
+          dark: { ...DEFAULT_CUSTOM_SHADOW_SCALE.dark, opacity: "lots" },
         },
         "dark"
       )

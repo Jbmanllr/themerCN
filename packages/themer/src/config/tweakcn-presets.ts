@@ -3,14 +3,62 @@
 import type { ThemePreset } from "../types"
 
 /**
- * Built-in presets copied from Tweakcn's `utils/theme-presets.ts`
- * (github.com/jnsahaj/tweakcn); this repo keeps no copy of that project.
- * Re-copy from upstream when updating the Themer preset catalog.
+ * Frozen append-only list of the 42 built-in tweakcn preset IDs (alphabetical).
+ * Shared by the immutable 53-entry Color Palette catalog and Share Code codec.
+ */
+export const FROZEN_TWEAKCN_PRESET_IDS = [
+  "amber-minimal",
+  "amethyst-haze",
+  "bold-tech",
+  "bubblegum",
+  "caffeine",
+  "candyland",
+  "catppuccin",
+  "claude",
+  "claymorphism",
+  "clean-slate",
+  "cosmic-night",
+  "cyberpunk",
+  "darkmatter",
+  "doom-64",
+  "elegant-luxury",
+  "graphite",
+  "kodama-grove",
+  "midnight-bloom",
+  "mocha-mousse",
+  "modern-minimal",
+  "mono",
+  "nature",
+  "neo-brutalism",
+  "northern-lights",
+  "notebook",
+  "ocean-breeze",
+  "pastel-dreams",
+  "perpetuity",
+  "quantum-rose",
+  "retro-arcade",
+  "sage-garden",
+  "soft-pop",
+  "solar-dusk",
+  "starry-night",
+  "sunset-horizon",
+  "supabase",
+  "t3-chat",
+  "tangerine",
+  "twitter",
+  "vercel",
+  "vintage-paper",
+  "violet-bloom",
+] as const
+
+/**
+ * Built-in presets adapted from Tweakcn's `utils/theme-presets.ts`
+ * (github.com/jnsahaj/tweakcn) into native v2 5-domain `ThemePreset` form.
  */
 export const tweakcnThemePresets = {
   "modern-minimal": {
     label: "Modern Minimal",
-    styles: {
+    color: {
       light: {
         background: "#ffffff",
         foreground: "#333333",
@@ -36,7 +84,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#1d4ed8",
         "chart-4": "#1e40af",
         "chart-5": "#1e3a8a",
-        radius: "0.375rem",
         sidebar: "#f9fafb",
         "sidebar-foreground": "#333333",
         "sidebar-primary": "#3b82f6",
@@ -45,9 +92,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#1e3a8a",
         "sidebar-border": "#e5e7eb",
         "sidebar-ring": "#3b82f6",
-        "font-sans": "Inter, sans-serif",
-        "font-serif": "Source Serif 4, serif",
-        "font-mono": "JetBrains Mono, monospace",
       },
       dark: {
         background: "#171717",
@@ -74,7 +118,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#2563eb",
         "chart-4": "#1d4ed8",
         "chart-5": "#1e40af",
-        radius: "0.375rem",
         sidebar: "#171717",
         "sidebar-foreground": "#e5e5e5",
         "sidebar-primary": "#3b82f6",
@@ -85,12 +128,21 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#3b82f6",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Inter, sans-serif",
+        serif: "Source Serif 4, serif",
+        mono: "JetBrains Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "0.375rem",
+    },
   },
-
   "violet-bloom": {
     label: "Violet Bloom",
     createdAt: "2025-06-26",
-    styles: {
+    color: {
       light: {
         background: "#fdfdfd",
         foreground: "#000000",
@@ -124,18 +176,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#000000",
         "sidebar-border": "#ebebeb",
         "sidebar-ring": "#000000",
-        "font-sans": "Plus Jakarta Sans, sans-serif",
-        "font-serif": "Lora, serif",
-        "font-mono": "IBM Plex Mono, monospace",
-        radius: "1.4rem",
-        "shadow-color": "hsl(0 0% 0%)",
-        "shadow-opacity": "0.16",
-        "shadow-blur": "3px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "2px",
-        "letter-spacing": "-0.025em",
-        spacing: "0.27rem",
       },
       dark: {
         background: "#1a1b1e",
@@ -170,26 +210,41 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#8c5cff",
         "sidebar-border": "#33353a",
         "sidebar-ring": "#8c5cff",
-        "font-sans": "Plus Jakarta Sans, sans-serif",
-        "font-serif": "Lora, serif",
-        "font-mono": "IBM Plex Mono, monospace",
-        radius: "1.4rem",
-        "shadow-color": "hsl(0 0% 0%)",
-        "shadow-opacity": "0.16",
-        "shadow-blur": "3px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "2px",
-        "letter-spacing": "-0.025em",
-        spacing: "0.27rem",
+      },
+    },
+    typography: {
+      fonts: {
+        sans: "Plus Jakarta Sans, sans-serif",
+        serif: "Lora, serif",
+        mono: "IBM Plex Mono, monospace",
+      },
+      letterSpacing: "-0.025em",
+    },
+    framing: {
+      radius: "1.4rem",
+      spacing: "0.27rem",
+    },
+    finish: {
+      shadows: {
+        blur: "3px",
+        spread: "0px",
+        offsetX: "0px",
+        offsetY: "2px",
+        light: {
+          color: "hsl(0 0% 0%)",
+          opacity: "0.16",
+        },
+        dark: {
+          color: "hsl(0 0% 0%)",
+          opacity: "0.16",
+        },
       },
     },
   },
-
   "t3-chat": {
     label: "T3 Chat",
     createdAt: "2025-04-19",
-    styles: {
+    color: {
       light: {
         background: "#faf5fa",
         foreground: "#501854",
@@ -223,7 +278,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#454554",
         "sidebar-border": "#eceae9",
         "sidebar-ring": "#db2777",
-        radius: "0.5rem",
       },
       dark: {
         background: "#221d27",
@@ -260,12 +314,14 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#db2777",
       },
     },
+    framing: {
+      radius: "0.5rem",
+    },
   },
-
   twitter: {
     label: "Twitter",
     createdAt: "2025-04-24",
-    styles: {
+    color: {
       light: {
         background: "#ffffff",
         foreground: "#0f1419",
@@ -299,16 +355,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#1e9df1",
         "sidebar-border": "#e1e8ed",
         "sidebar-ring": "#1da1f2",
-        "font-sans": "Open Sans, sans-serif",
-        "font-serif": "Georgia, serif",
-        "font-mono": "Menlo, monospace",
-        radius: "1.3rem",
-        "shadow-color": "rgba(29,161,242,0.15)",
-        "shadow-opacity": "0",
-        "shadow-blur": "0px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "2px",
       },
       dark: {
         background: "#000000",
@@ -343,15 +389,38 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#1c9cf0",
         "sidebar-border": "#38444d",
         "sidebar-ring": "#1da1f2",
-        "shadow-color": "rgba(29,161,242,0.25)",
+      },
+    },
+    typography: {
+      fonts: {
+        sans: "Open Sans, sans-serif",
+        serif: "Georgia, serif",
+        mono: "Menlo, monospace",
+      },
+    },
+    framing: {
+      radius: "1.3rem",
+    },
+    finish: {
+      shadows: {
+        blur: "0px",
+        spread: "0px",
+        offsetX: "0px",
+        offsetY: "2px",
+        light: {
+          color: "rgba(29,161,242,0.15)",
+          opacity: "0",
+        },
+        dark: {
+          color: "rgba(29,161,242,0.25)",
+        },
       },
     },
   },
-
   "mocha-mousse": {
     label: "Mocha Mousse",
     createdAt: "2025-04-24",
-    styles: {
+    color: {
       light: {
         background: "#F1F0E5",
         foreground: "#56453F",
@@ -385,16 +454,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#ffffff",
         "sidebar-border": "#A28777",
         "sidebar-ring": "#A37764",
-        "font-sans": "DM Sans, sans-serif",
-        "font-serif": "Georgia, serif",
-        "font-mono": "Menlo, monospace",
-        radius: "0.5rem",
-        "shadow-color": "hsl(20 18% 51% / 0.4)",
-        "shadow-opacity": "0.11",
-        "shadow-blur": "0px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "2px",
-        "shadow-offset-y": "2px",
       },
       dark: {
         background: "#2d2521",
@@ -429,15 +488,38 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#1f1a17",
         "sidebar-border": "#56453F",
         "sidebar-ring": "#C39E88",
-        "shadow-color": "hsl(20 18% 30% / 0.5)",
+      },
+    },
+    typography: {
+      fonts: {
+        sans: "DM Sans, sans-serif",
+        serif: "Georgia, serif",
+        mono: "Menlo, monospace",
+      },
+    },
+    framing: {
+      radius: "0.5rem",
+    },
+    finish: {
+      shadows: {
+        blur: "0px",
+        spread: "0px",
+        offsetX: "2px",
+        offsetY: "2px",
+        light: {
+          color: "hsl(20 18% 51% / 0.4)",
+          opacity: "0.11",
+        },
+        dark: {
+          color: "hsl(20 18% 30% / 0.5)",
+        },
       },
     },
   },
-
   bubblegum: {
     label: "Bubblegum",
     createdAt: "2025-04-18",
-    styles: {
+    color: {
       light: {
         background: "#f6e6ee",
         foreground: "#5b5b5b",
@@ -471,16 +553,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#333333",
         "sidebar-border": "#f3e8ff",
         "sidebar-ring": "#ec4899",
-        "font-sans": "Poppins, sans-serif",
-        "font-serif": "Lora, serif",
-        "font-mono": "Fira Code, monospace",
-        radius: "0.4rem",
-        "shadow-color": "hsl(325.78 58.18% 56.86% / 0.5)",
-        "shadow-opacity": "1.0",
-        "shadow-blur": "0px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "3px",
-        "shadow-offset-y": "3px",
       },
       dark: {
         background: "#12242e",
@@ -515,18 +587,38 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#1f2937",
         "sidebar-border": "#374151",
         "sidebar-ring": "#ec4899",
-        "font-sans": "Poppins, sans-serif",
-        "font-serif": "Lora, serif",
-        "font-mono": "Fira Code, monospace",
-        "shadow-color": "#324859",
+      },
+    },
+    typography: {
+      fonts: {
+        sans: "Poppins, sans-serif",
+        serif: "Lora, serif",
+        mono: "Fira Code, monospace",
+      },
+    },
+    framing: {
+      radius: "0.4rem",
+    },
+    finish: {
+      shadows: {
+        blur: "0px",
+        spread: "0px",
+        offsetX: "3px",
+        offsetY: "3px",
+        light: {
+          color: "hsl(325.78 58.18% 56.86% / 0.5)",
+          opacity: "1.0",
+        },
+        dark: {
+          color: "#324859",
+        },
       },
     },
   },
-
   "amethyst-haze": {
     label: "Amethyst Haze",
     createdAt: "2025-05-08",
-    styles: {
+    color: {
       light: {
         background: "#f8f7fa",
         foreground: "#3d3c4f",
@@ -560,18 +652,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#4b2e36",
         "sidebar-border": "#d7d2e0",
         "sidebar-ring": "#8a79ab",
-        "font-sans": "Geist, sans-serif",
-        "font-serif": '"Lora", Georgia, serif',
-        "font-mono": '"Fira Code", "Courier New", monospace',
-        radius: "0.5rem",
-        "shadow-color": "hsl(0 0% 0%)",
-        "shadow-opacity": "0.06",
-        "shadow-blur": "5px",
-        "shadow-spread": "1px",
-        "shadow-offset-x": "1px",
-        "shadow-offset-y": "2px",
-        "letter-spacing": "0em",
-        spacing: "0.25rem",
       },
       dark: {
         background: "#1a1823",
@@ -608,12 +688,35 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#a995c9",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Geist, sans-serif",
+        serif: '"Lora", Georgia, serif',
+        mono: '"Fira Code", "Courier New", monospace',
+      },
+      letterSpacing: "0em",
+    },
+    framing: {
+      radius: "0.5rem",
+      spacing: "0.25rem",
+    },
+    finish: {
+      shadows: {
+        blur: "5px",
+        spread: "1px",
+        offsetX: "1px",
+        offsetY: "2px",
+        light: {
+          color: "hsl(0 0% 0%)",
+          opacity: "0.06",
+        },
+      },
+    },
   },
-
   notebook: {
     label: "Notebook",
     createdAt: "2025-05-10",
-    styles: {
+    color: {
       light: {
         background: "#f9f9f9",
         foreground: "#3a3a3a",
@@ -647,18 +750,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#5d4037",
         "sidebar-border": "#c0c0c0",
         "sidebar-ring": "#a0a0a0",
-        "font-sans": "Architects Daughter, sans-serif",
-        "font-serif": '"Times New Roman", Times, serif',
-        "font-mono": '"Courier New", Courier, monospace',
-        radius: "0.625rem",
-        "shadow-color": "#000000",
-        "shadow-opacity": "0.03",
-        "shadow-blur": "5px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "1px",
-        "shadow-offset-y": "4px",
-        "letter-spacing": "0.5px",
-        spacing: "0.25rem",
       },
       dark: {
         background: "#2b2b2b",
@@ -693,26 +784,45 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#333333",
         "sidebar-border": "#4f4f4f",
         "sidebar-ring": "#c0c0c0",
-        "font-sans": "Architects Daughter, sans-serif",
-        "font-serif": "Georgia, serif",
-        "font-mono": '"Fira Code", "Courier New", monospace',
-        radius: "0.625rem",
-        "shadow-color": "#000000",
-        "shadow-opacity": "0.03",
-        "shadow-blur": "5px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "1px",
-        "shadow-offset-y": "4px",
-        "letter-spacing": "0.5px",
-        spacing: "0.25rem",
+      },
+    },
+    typography: {
+      fonts: {
+        sans: "Architects Daughter, sans-serif",
+        serif: '"Times New Roman", Times, serif',
+        mono: '"Courier New", Courier, monospace',
+      },
+      darkFonts: {
+        serif: "Georgia, serif",
+        mono: '"Fira Code", "Courier New", monospace',
+      },
+      letterSpacing: "0.5px",
+    },
+    framing: {
+      radius: "0.625rem",
+      spacing: "0.25rem",
+    },
+    finish: {
+      shadows: {
+        blur: "5px",
+        spread: "0px",
+        offsetX: "1px",
+        offsetY: "4px",
+        light: {
+          color: "#000000",
+          opacity: "0.03",
+        },
+        dark: {
+          color: "#000000",
+          opacity: "0.03",
+        },
       },
     },
   },
-
   "doom-64": {
     label: "Doom 64",
     createdAt: "2025-04-28",
-    styles: {
+    color: {
       light: {
         background: "#cccccc",
         foreground: "#1f1f1f",
@@ -746,19 +856,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#ffffff",
         "sidebar-border": "#505050",
         "sidebar-ring": "#b71c1c",
-        "font-sans": '"Oxanium", sans-serif',
-        "font-serif":
-          'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
-        "font-mono": '"Source Code Pro", monospace',
-        radius: "0px",
-        "shadow-color": "hsl(0 0% 0%)",
-        "shadow-opacity": "0.4",
-        "shadow-blur": "4px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "2px",
-        "letter-spacing": "0em",
-        spacing: "0.25rem",
       },
       dark: {
         background: "#1a1a1a",
@@ -793,27 +890,42 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#000000",
         "sidebar-border": "#4a4a4a",
         "sidebar-ring": "#e53935",
-        "font-sans": '"Oxanium", sans-serif',
-        "font-serif":
-          'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
-        "font-mono": '"Source Code Pro", monospace',
-        radius: "0px",
-        "shadow-color": "hsl(0 0% 0%)",
-        "shadow-opacity": "0.6",
-        "shadow-blur": "5px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "2px",
-        "letter-spacing": "0em",
-        spacing: "0.25rem",
+      },
+    },
+    typography: {
+      fonts: {
+        sans: '"Oxanium", sans-serif',
+        serif: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+        mono: '"Source Code Pro", monospace',
+      },
+      letterSpacing: "0em",
+    },
+    framing: {
+      radius: "0px",
+      spacing: "0.25rem",
+    },
+    finish: {
+      shadows: {
+        blur: "4px",
+        spread: "0px",
+        offsetX: "0px",
+        offsetY: "2px",
+        light: {
+          color: "hsl(0 0% 0%)",
+          opacity: "0.4",
+        },
+        dark: {
+          color: "hsl(0 0% 0%)",
+          opacity: "0.6",
+          blur: "5px",
+        },
       },
     },
   },
-
   catppuccin: {
     label: "Catppuccin",
     createdAt: "2025-04-18",
-    styles: {
+    color: {
       light: {
         background: "#eff1f5",
         foreground: "#4c4f69",
@@ -847,16 +959,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#ffffff",
         "sidebar-border": "#bcc0cc",
         "sidebar-ring": "#8839ef",
-        "font-sans": "Montserrat, sans-serif",
-        "font-serif": "Georgia, serif",
-        "font-mono": "Fira Code, monospace",
-        radius: "0.35rem",
-        "shadow-color": "hsl(240 30% 25%)",
-        "shadow-opacity": "0.12",
-        "shadow-blur": "6px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "4px",
       },
       dark: {
         background: "#181825",
@@ -893,12 +995,33 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#cba6f7",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Montserrat, sans-serif",
+        serif: "Georgia, serif",
+        mono: "Fira Code, monospace",
+      },
+    },
+    framing: {
+      radius: "0.35rem",
+    },
+    finish: {
+      shadows: {
+        blur: "6px",
+        spread: "0px",
+        offsetX: "0px",
+        offsetY: "4px",
+        light: {
+          color: "hsl(240 30% 25%)",
+          opacity: "0.12",
+        },
+      },
+    },
   },
-
   graphite: {
     label: "Graphite",
     createdAt: "2025-04-17",
-    styles: {
+    color: {
       light: {
         background: "#f0f0f0",
         foreground: "#333333",
@@ -932,16 +1055,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#333333",
         "sidebar-border": "#d0d0d0",
         "sidebar-ring": "#606060",
-        "font-sans": "Montserrat, sans-serif",
-        "font-serif": "Georgia, serif",
-        "font-mono": "Fira Code, monospace",
-        radius: "0.35rem",
-        "shadow-color": "hsl(0 0% 20% / 0.1)",
-        "shadow-opacity": "0.15",
-        "shadow-blur": "0px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "2px",
       },
       dark: {
         background: "#1a1a1a",
@@ -976,17 +1089,38 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#d9d9d9",
         "sidebar-border": "#353535",
         "sidebar-ring": "#a0a0a0",
-        "font-sans": "Inter, sans-serif",
-        "font-serif": "Georgia, serif",
-        "font-mono": "Fira Code, monospace",
+      },
+    },
+    typography: {
+      fonts: {
+        sans: "Montserrat, sans-serif",
+        serif: "Georgia, serif",
+        mono: "Fira Code, monospace",
+      },
+      darkFonts: {
+        sans: "Inter, sans-serif",
+      },
+    },
+    framing: {
+      radius: "0.35rem",
+    },
+    finish: {
+      shadows: {
+        blur: "0px",
+        spread: "0px",
+        offsetX: "0px",
+        offsetY: "2px",
+        light: {
+          color: "hsl(0 0% 20% / 0.1)",
+          opacity: "0.15",
+        },
       },
     },
   },
-
   perpetuity: {
     label: "Perpetuity",
     createdAt: "2025-04-01",
-    styles: {
+    color: {
       light: {
         background: "#e8f0f0",
         foreground: "#0a4a55",
@@ -1020,16 +1154,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#0a4a55",
         "sidebar-border": "#cde0e2",
         "sidebar-ring": "#06858e",
-        "font-sans": "Courier New, monospace",
-        "font-serif": "Courier New, monospace",
-        "font-mono": "Courier New, monospace",
-        radius: "0.125rem",
-        "shadow-color": "hsl(185 70% 30% / 0.15)",
-        "shadow-opacity": "0.15",
-        "shadow-blur": "2px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "1px",
-        "shadow-offset-y": "1px",
       },
       dark: {
         background: "#0a1a20",
@@ -1064,22 +1188,43 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#4de8e8",
         "sidebar-border": "#164955",
         "sidebar-ring": "#4de8e8",
-        "font-sans": "Source Code Pro, monospace",
-        "font-serif": "Source Code Pro, monospace",
-        "font-mono": "Source Code Pro, monospace",
-        radius: "0.125rem",
-        "shadow-color": "hsl(180 70% 60% / 0.2)",
-        "shadow-opacity": "0.2",
-        "shadow-blur": "2px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "1px",
-        "shadow-offset-y": "1px",
+      },
+    },
+    typography: {
+      fonts: {
+        sans: "Courier New, monospace",
+        serif: "Courier New, monospace",
+        mono: "Courier New, monospace",
+      },
+      darkFonts: {
+        sans: "Source Code Pro, monospace",
+        serif: "Source Code Pro, monospace",
+        mono: "Source Code Pro, monospace",
+      },
+    },
+    framing: {
+      radius: "0.125rem",
+    },
+    finish: {
+      shadows: {
+        blur: "2px",
+        spread: "0px",
+        offsetX: "1px",
+        offsetY: "1px",
+        light: {
+          color: "hsl(185 70% 30% / 0.15)",
+          opacity: "0.15",
+        },
+        dark: {
+          color: "hsl(180 70% 60% / 0.2)",
+          opacity: "0.2",
+        },
       },
     },
   },
   "kodama-grove": {
     label: "Kodama Grove",
-    styles: {
+    color: {
       light: {
         background: "#e4d7b0",
         foreground: "#5c4b3e",
@@ -1113,16 +1258,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#5c4b3e",
         "sidebar-border": "#e5e0d4",
         "sidebar-ring": "#9db18c",
-        "font-sans": "Merriweather, serif",
-        "font-serif": "Source Serif 4, serif",
-        "font-mono": "JetBrains Mono, monospace",
-        radius: "0.425rem",
-        "shadow-color": "hsl(88 22% 35% / 0.15)",
-        "shadow-opacity": "0.15",
-        "shadow-blur": "2px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "3px",
-        "shadow-offset-y": "3px",
       },
       dark: {
         background: "#3a3529",
@@ -1159,12 +1294,33 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#8a9f7b",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Merriweather, serif",
+        serif: "Source Serif 4, serif",
+        mono: "JetBrains Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "0.425rem",
+    },
+    finish: {
+      shadows: {
+        blur: "2px",
+        spread: "0px",
+        offsetX: "3px",
+        offsetY: "3px",
+        light: {
+          color: "hsl(88 22% 35% / 0.15)",
+          opacity: "0.15",
+        },
+      },
+    },
   },
-
   "cosmic-night": {
     label: "Cosmic Night",
     createdAt: "2025-04-04",
-    styles: {
+    color: {
       light: {
         background: "#f5f5ff",
         foreground: "#2a2a4a",
@@ -1190,7 +1346,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#5d5fef",
         "chart-4": "#7c75fa",
         "chart-5": "#4740b3",
-        radius: "0.5rem",
         sidebar: "#f0f0fa",
         "sidebar-foreground": "#2a2a4a",
         "sidebar-primary": "#6e56cf",
@@ -1199,15 +1354,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#2a2a4a",
         "sidebar-border": "#e0e0f0",
         "sidebar-ring": "#6e56cf",
-        "font-sans": "Inter, sans-serif",
-        "font-serif": "Georgia, serif",
-        "font-mono": "JetBrains Mono, monospace",
-        "shadow-color": "hsl(240 30% 25%)",
-        "shadow-opacity": "0.12",
-        "shadow-blur": "10px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "4px",
       },
       dark: {
         background: "#0f0f1a",
@@ -1234,7 +1380,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#64b5f6",
         "chart-4": "#4db6ac",
         "chart-5": "#ff79c6",
-        radius: "0.5rem",
         sidebar: "#1a1a2e",
         "sidebar-foreground": "#e2e2f5",
         "sidebar-primary": "#a48fff",
@@ -1245,12 +1390,33 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#a48fff",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Inter, sans-serif",
+        serif: "Georgia, serif",
+        mono: "JetBrains Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "0.5rem",
+    },
+    finish: {
+      shadows: {
+        blur: "10px",
+        spread: "0px",
+        offsetX: "0px",
+        offsetY: "4px",
+        light: {
+          color: "hsl(240 30% 25%)",
+          opacity: "0.12",
+        },
+      },
+    },
   },
-
   tangerine: {
     label: "Tangerine",
     createdAt: "2025-04-09",
-    styles: {
+    color: {
       light: {
         background: "#e8ebed",
         foreground: "#333333",
@@ -1284,16 +1450,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#1e3a8a",
         "sidebar-border": "#e5e7eb",
         "sidebar-ring": "#e05d38",
-        "font-sans": "Inter, sans-serif",
-        "font-serif": "Source Serif 4, serif",
-        "font-mono": "JetBrains Mono, monospace",
-        radius: "0.75rem",
-        "shadow-color": "hsl(0 0% 0%)",
-        "shadow-opacity": "0.1",
-        "shadow-blur": "3px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "1px",
       },
       dark: {
         background: "#1c2433",
@@ -1330,12 +1486,33 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#e05d38",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Inter, sans-serif",
+        serif: "Source Serif 4, serif",
+        mono: "JetBrains Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "0.75rem",
+    },
+    finish: {
+      shadows: {
+        blur: "3px",
+        spread: "0px",
+        offsetX: "0px",
+        offsetY: "1px",
+        light: {
+          color: "hsl(0 0% 0%)",
+          opacity: "0.1",
+        },
+      },
+    },
   },
-
   "quantum-rose": {
     label: "Quantum Rose",
     createdAt: "2025-04-03",
-    styles: {
+    color: {
       light: {
         background: "#fff0f8",
         foreground: "#91185c",
@@ -1369,16 +1546,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#91185c",
         "sidebar-border": "#ffddf0",
         "sidebar-ring": "#e6067a",
-        "font-sans": "Poppins, sans-serif",
-        "font-serif": "Playfair Display, serif",
-        "font-mono": "Space Mono, monospace",
-        radius: "0.5rem",
-        "shadow-color": "hsl(330 70% 30% / 0.12)",
-        "shadow-opacity": "0.18",
-        "shadow-blur": "0px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "3px",
       },
       dark: {
         background: "#1a0922",
@@ -1413,17 +1580,40 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#ffb3ff",
         "sidebar-border": "#4a1b5f",
         "sidebar-ring": "#ff6bef",
-        "font-sans": "Quicksand, sans-serif",
-        "font-serif": "Playfair Display, serif",
-        "font-mono": "Space Mono, monospace",
-        "shadow-color": "hsl(300 80% 50% / 0.25)",
+      },
+    },
+    typography: {
+      fonts: {
+        sans: "Poppins, sans-serif",
+        serif: "Playfair Display, serif",
+        mono: "Space Mono, monospace",
+      },
+      darkFonts: {
+        sans: "Quicksand, sans-serif",
+      },
+    },
+    framing: {
+      radius: "0.5rem",
+    },
+    finish: {
+      shadows: {
+        blur: "0px",
+        spread: "0px",
+        offsetX: "0px",
+        offsetY: "3px",
+        light: {
+          color: "hsl(330 70% 30% / 0.12)",
+          opacity: "0.18",
+        },
+        dark: {
+          color: "hsl(300 80% 50% / 0.25)",
+        },
       },
     },
   },
-
   nature: {
     label: "Nature",
-    styles: {
+    color: {
       light: {
         background: "#f8f5f0",
         foreground: "#3e2723",
@@ -1449,7 +1639,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#2e7d32",
         "chart-4": "#1b5e20",
         "chart-5": "#0a1f0c",
-        radius: "0.5rem",
         sidebar: "#f0e9e0",
         "sidebar-foreground": "#3e2723",
         "sidebar-primary": "#2e7d32",
@@ -1458,9 +1647,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#1b5e20",
         "sidebar-border": "#e0d6c9",
         "sidebar-ring": "#2e7d32",
-        "font-sans": "Montserrat, sans-serif",
-        "font-serif": "Merriweather, serif",
-        "font-mono": "Source Code Pro, monospace",
       },
       dark: {
         background: "#1c2a1f",
@@ -1487,7 +1673,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#4caf50",
         "chart-4": "#43a047",
         "chart-5": "#388e3c",
-        radius: "0.5rem",
         sidebar: "#1c2a1f",
         "sidebar-foreground": "#f0ebe5",
         "sidebar-primary": "#4caf50",
@@ -1498,11 +1683,20 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#4caf50",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Montserrat, sans-serif",
+        serif: "Merriweather, serif",
+        mono: "Source Code Pro, monospace",
+      },
+    },
+    framing: {
+      radius: "0.5rem",
+    },
   },
-
   "bold-tech": {
     label: "Bold Tech",
-    styles: {
+    color: {
       light: {
         background: "#ffffff",
         foreground: "#312e81",
@@ -1528,7 +1722,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#6d28d9",
         "chart-4": "#5b21b6",
         "chart-5": "#4c1d95",
-        radius: "0.625rem",
         sidebar: "#f5f3ff",
         "sidebar-foreground": "#312e81",
         "sidebar-primary": "#8b5cf6",
@@ -1537,15 +1730,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#1e40af",
         "sidebar-border": "#e0e7ff",
         "sidebar-ring": "#8b5cf6",
-        "font-sans": "Roboto, sans-serif",
-        "font-serif": "Playfair Display, serif",
-        "font-mono": "Fira Code, monospace",
-        "shadow-color": "hsl(255 86% 66%)",
-        "shadow-opacity": "0.2",
-        "shadow-blur": "4px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "2px",
-        "shadow-offset-y": "2px",
       },
       dark: {
         background: "#0f172a",
@@ -1572,7 +1756,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#7c3aed",
         "chart-4": "#6d28d9",
         "chart-5": "#5b21b6",
-        radius: "0.625rem",
         sidebar: "#0f172a",
         "sidebar-foreground": "#e0e7ff",
         "sidebar-primary": "#8b5cf6",
@@ -1583,11 +1766,32 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#8b5cf6",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Roboto, sans-serif",
+        serif: "Playfair Display, serif",
+        mono: "Fira Code, monospace",
+      },
+    },
+    framing: {
+      radius: "0.625rem",
+    },
+    finish: {
+      shadows: {
+        blur: "4px",
+        spread: "0px",
+        offsetX: "2px",
+        offsetY: "2px",
+        light: {
+          color: "hsl(255 86% 66%)",
+          opacity: "0.2",
+        },
+      },
+    },
   },
-
   "elegant-luxury": {
     label: "Elegant Luxury",
-    styles: {
+    color: {
       light: {
         background: "#faf7f5",
         foreground: "#1a1a1a",
@@ -1613,7 +1817,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#7f1d1d",
         "chart-4": "#b45309",
         "chart-5": "#92400e",
-        radius: "0.375rem",
         sidebar: "#f0ebe8",
         "sidebar-foreground": "#1a1a1a",
         "sidebar-primary": "#9b2c2c",
@@ -1622,15 +1825,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#7f1d1d",
         "sidebar-border": "#f5e8d2",
         "sidebar-ring": "#9b2c2c",
-        "font-sans": "Poppins, sans-serif",
-        "font-serif": "Libre Baskerville, serif",
-        "font-mono": "IBM Plex Mono, monospace",
-        "shadow-color": "hsl(0 63% 18%)",
-        "shadow-opacity": "0.12",
-        "shadow-blur": "16px",
-        "shadow-spread": "-2px",
-        "shadow-offset-x": "1px",
-        "shadow-offset-y": "1px",
       },
       dark: {
         background: "#1c1917",
@@ -1657,7 +1851,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#dc2626",
         "chart-4": "#fbbf24",
         "chart-5": "#f59e0b",
-        radius: "0.375rem",
         sidebar: "#1c1917",
         "sidebar-foreground": "#f5f5f4",
         "sidebar-primary": "#b91c1c",
@@ -1668,12 +1861,33 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#b91c1c",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Poppins, sans-serif",
+        serif: "Libre Baskerville, serif",
+        mono: "IBM Plex Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "0.375rem",
+    },
+    finish: {
+      shadows: {
+        blur: "16px",
+        spread: "-2px",
+        offsetX: "1px",
+        offsetY: "1px",
+        light: {
+          color: "hsl(0 63% 18%)",
+          opacity: "0.12",
+        },
+      },
+    },
   },
-
   "amber-minimal": {
     label: "Amber Minimal",
     createdAt: "2025-04-27",
-    styles: {
+    color: {
       light: {
         background: "#ffffff",
         foreground: "#262626",
@@ -1707,18 +1921,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#92400e",
         "sidebar-border": "#e5e7eb",
         "sidebar-ring": "#f59e0b",
-        "font-sans": "Inter, sans-serif",
-        "font-serif": "Source Serif 4, serif",
-        "font-mono": "JetBrains Mono, monospace",
-        radius: "0.375rem",
-        "shadow-color": "hsl(0 0% 0%)",
-        "shadow-opacity": "0.1",
-        "shadow-blur": "8px",
-        "shadow-spread": "-1px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "4px",
-        "letter-spacing": "0em",
-        spacing: "0.25rem",
       },
       dark: {
         background: "#171717",
@@ -1755,12 +1957,35 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#f59e0b",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Inter, sans-serif",
+        serif: "Source Serif 4, serif",
+        mono: "JetBrains Mono, monospace",
+      },
+      letterSpacing: "0em",
+    },
+    framing: {
+      radius: "0.375rem",
+      spacing: "0.25rem",
+    },
+    finish: {
+      shadows: {
+        blur: "8px",
+        spread: "-1px",
+        offsetX: "0px",
+        offsetY: "4px",
+        light: {
+          color: "hsl(0 0% 0%)",
+          opacity: "0.1",
+        },
+      },
+    },
   },
-
   supabase: {
     label: "Supabase",
     createdAt: "2025-04-27",
-    styles: {
+    color: {
       light: {
         background: "#fcfcfc",
         foreground: "#171717",
@@ -1794,18 +2019,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#202020",
         "sidebar-border": "#dfdfdf",
         "sidebar-ring": "#72e3ad",
-        "font-sans": "Outfit, sans-serif",
-        "font-serif":
-          'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
-        "font-mono": "monospace",
-        radius: "0.5rem",
-        "shadow-color": "#000000",
-        "shadow-opacity": "0.17",
-        "shadow-blur": "3px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "1px",
-        "letter-spacing": "0.025em",
       },
       dark: {
         background: "#121212",
@@ -1842,11 +2055,33 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#4ade80",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Outfit, sans-serif",
+        serif: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+        mono: "monospace",
+      },
+      letterSpacing: "0.025em",
+    },
+    framing: {
+      radius: "0.5rem",
+    },
+    finish: {
+      shadows: {
+        blur: "3px",
+        spread: "0px",
+        offsetX: "0px",
+        offsetY: "1px",
+        light: {
+          color: "#000000",
+          opacity: "0.17",
+        },
+      },
+    },
   },
-
   "neo-brutalism": {
     label: "Neo Brutalism",
-    styles: {
+    color: {
       light: {
         background: "#ffffff",
         foreground: "#000000",
@@ -1872,7 +2107,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#0066ff",
         "chart-4": "#00cc00",
         "chart-5": "#cc00cc",
-        radius: "0px",
         sidebar: "#f0f0f0",
         "sidebar-foreground": "#000000",
         "sidebar-primary": "#ff3333",
@@ -1881,14 +2115,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#ffffff",
         "sidebar-border": "#000000",
         "sidebar-ring": "#ff3333",
-        "font-sans": "DM Sans, sans-serif",
-        "font-mono": "Space Mono, monospace",
-        "shadow-color": "hsl(0 0% 0%)",
-        "shadow-opacity": "1",
-        "shadow-blur": "0px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "4px",
-        "shadow-offset-y": "4px",
       },
       dark: {
         background: "#000000",
@@ -1915,7 +2141,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#3399ff",
         "chart-4": "#33cc33",
         "chart-5": "#cc33cc",
-        radius: "0px",
         sidebar: "#000000",
         "sidebar-foreground": "#ffffff",
         "sidebar-primary": "#ff6666",
@@ -1926,12 +2151,32 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#ff6666",
       },
     },
+    typography: {
+      fonts: {
+        sans: "DM Sans, sans-serif",
+        mono: "Space Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "0px",
+    },
+    finish: {
+      shadows: {
+        blur: "0px",
+        spread: "0px",
+        offsetX: "4px",
+        offsetY: "4px",
+        light: {
+          color: "hsl(0 0% 0%)",
+          opacity: "1",
+        },
+      },
+    },
   },
-
   "solar-dusk": {
     label: "Solar Dusk",
     createdAt: "2025-04-12",
-    styles: {
+    color: {
       light: {
         background: "#FDFBF7",
         foreground: "#4A3B33",
@@ -1957,7 +2202,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#A16207",
         "chart-4": "#78716C",
         "chart-5": "#CA8A04",
-        radius: "0.3rem",
         sidebar: "#F1E9DA",
         "sidebar-foreground": "#4A3B33",
         "sidebar-primary": "#B45309",
@@ -1966,15 +2210,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#FFFFFF",
         "sidebar-border": "#E4D9BC",
         "sidebar-ring": "#B45309",
-        "font-sans": "Oxanium, sans-serif",
-        "font-serif": "Merriweather, serif",
-        "font-mono": "Fira Code, monospace",
-        "shadow-color": "hsl(28 18% 25%)",
-        "shadow-opacity": "0.18",
-        "shadow-blur": "3px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "2px",
       },
       dark: {
         background: "#1C1917",
@@ -2001,7 +2236,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#EAB308",
         "chart-4": "#A8A29E",
         "chart-5": "#78716C",
-        radius: "0.3rem",
         sidebar: "#292524",
         "sidebar-foreground": "#F5F5F4",
         "sidebar-primary": "#F97316",
@@ -2010,14 +2244,37 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#0C2A4D",
         "sidebar-border": "#44403C",
         "sidebar-ring": "#F97316",
-        "shadow-color": "hsl(0 0% 5%)",
+      },
+    },
+    typography: {
+      fonts: {
+        sans: "Oxanium, sans-serif",
+        serif: "Merriweather, serif",
+        mono: "Fira Code, monospace",
+      },
+    },
+    framing: {
+      radius: "0.3rem",
+    },
+    finish: {
+      shadows: {
+        blur: "3px",
+        spread: "0px",
+        offsetX: "0px",
+        offsetY: "2px",
+        light: {
+          color: "hsl(28 18% 25%)",
+          opacity: "0.18",
+        },
+        dark: {
+          color: "hsl(0 0% 5%)",
+        },
       },
     },
   },
-
   claymorphism: {
     label: "Claymorphism",
-    styles: {
+    color: {
       light: {
         background: "#e7e5e4",
         foreground: "#1e293b",
@@ -2043,7 +2300,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#4338ca",
         "chart-4": "#3730a3",
         "chart-5": "#312e81",
-        radius: "1.25rem",
         sidebar: "#d6d3d1",
         "sidebar-foreground": "#1e293b",
         "sidebar-primary": "#6366f1",
@@ -2052,15 +2308,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#374151",
         "sidebar-border": "#d6d3d1",
         "sidebar-ring": "#6366f1",
-        "font-sans": "Plus Jakarta Sans, sans-serif",
-        "font-serif": "Lora, serif",
-        "font-mono": "Roboto Mono, monospace",
-        "shadow-color": "hsl(240 4% 60%)",
-        "shadow-opacity": "0.18",
-        "shadow-blur": "10px",
-        "shadow-spread": "4px",
-        "shadow-offset-x": "2px",
-        "shadow-offset-y": "2px",
       },
       dark: {
         background: "#1e1b18",
@@ -2087,7 +2334,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#4f46e5",
         "chart-4": "#4338ca",
         "chart-5": "#3730a3",
-        radius: "1.25rem",
         sidebar: "#3a3633",
         "sidebar-foreground": "#e2e8f0",
         "sidebar-primary": "#818cf8",
@@ -2096,14 +2342,37 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#d1d5db",
         "sidebar-border": "#3a3633",
         "sidebar-ring": "#818cf8",
-        "shadow-color": "hsl(0 0% 0%)",
+      },
+    },
+    typography: {
+      fonts: {
+        sans: "Plus Jakarta Sans, sans-serif",
+        serif: "Lora, serif",
+        mono: "Roboto Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "1.25rem",
+    },
+    finish: {
+      shadows: {
+        blur: "10px",
+        spread: "4px",
+        offsetX: "2px",
+        offsetY: "2px",
+        light: {
+          color: "hsl(240 4% 60%)",
+          opacity: "0.18",
+        },
+        dark: {
+          color: "hsl(0 0% 0%)",
+        },
       },
     },
   },
-
   cyberpunk: {
     label: "Cyberpunk",
-    styles: {
+    color: {
       light: {
         background: "#f8f9fa",
         foreground: "#0c0c1d",
@@ -2129,7 +2398,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#00e5ff",
         "chart-4": "#00ffcc",
         "chart-5": "#ffe600",
-        radius: "0.5rem",
         sidebar: "#f0f0ff",
         "sidebar-foreground": "#0c0c1d",
         "sidebar-primary": "#ff00c8",
@@ -2138,14 +2406,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#0c0c1d",
         "sidebar-border": "#dfe6e9",
         "sidebar-ring": "#ff00c8",
-        "font-sans": "Outfit, sans-serif",
-        "font-mono": "Fira Code, monospace",
-        "shadow-color": "hsl(0 0% 0%)",
-        "shadow-opacity": "0.1",
-        "shadow-blur": "8px",
-        "shadow-spread": "-2px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "4px",
       },
       dark: {
         background: "#0c0c1d",
@@ -2172,7 +2432,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#00e5ff",
         "chart-4": "#00ffcc",
         "chart-5": "#ffe600",
-        radius: "0.5rem",
         sidebar: "#0c0c1d",
         "sidebar-foreground": "#eceff4",
         "sidebar-primary": "#ff00c8",
@@ -2183,10 +2442,31 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#ff00c8",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Outfit, sans-serif",
+        mono: "Fira Code, monospace",
+      },
+    },
+    framing: {
+      radius: "0.5rem",
+    },
+    finish: {
+      shadows: {
+        blur: "8px",
+        spread: "-2px",
+        offsetX: "0px",
+        offsetY: "4px",
+        light: {
+          color: "hsl(0 0% 0%)",
+          opacity: "0.1",
+        },
+      },
+    },
   },
   "pastel-dreams": {
     label: "Pastel Dreams",
-    styles: {
+    color: {
       light: {
         background: "#f7f3f9",
         foreground: "#374151",
@@ -2212,7 +2492,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#7c3aed",
         "chart-4": "#6d28d9",
         "chart-5": "#5b21b6",
-        radius: "1.5rem",
         sidebar: "#e9d8fd",
         "sidebar-foreground": "#374151",
         "sidebar-primary": "#a78bfa",
@@ -2221,15 +2500,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#374151",
         "sidebar-border": "#e9d8fd",
         "sidebar-ring": "#a78bfa",
-        "font-sans": "Open Sans, sans-serif",
-        "font-serif": "Source Serif 4, serif",
-        "font-mono": "IBM Plex Mono, monospace",
-        "shadow-color": "hsl(0 0% 0%)",
-        "shadow-opacity": "0.08",
-        "shadow-blur": "16px",
-        "shadow-spread": "-4px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "8px",
       },
       dark: {
         background: "#1c1917",
@@ -2256,7 +2526,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#8b5cf6",
         "chart-4": "#7c3aed",
         "chart-5": "#6d28d9",
-        radius: "1.5rem",
         sidebar: "#3f324a",
         "sidebar-foreground": "#e0e7ff",
         "sidebar-primary": "#c0aafd",
@@ -2267,11 +2536,32 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#c0aafd",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Open Sans, sans-serif",
+        serif: "Source Serif 4, serif",
+        mono: "IBM Plex Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "1.5rem",
+    },
+    finish: {
+      shadows: {
+        blur: "16px",
+        spread: "-4px",
+        offsetX: "0px",
+        offsetY: "8px",
+        light: {
+          color: "hsl(0 0% 0%)",
+          opacity: "0.08",
+        },
+      },
+    },
   },
-
   "clean-slate": {
     label: "Clean Slate",
-    styles: {
+    color: {
       light: {
         background: "#f8fafc",
         foreground: "#1e293b",
@@ -2297,7 +2587,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#4338ca",
         "chart-4": "#3730a3",
         "chart-5": "#312e81",
-        radius: "0.5rem",
         sidebar: "#f3f4f6",
         "sidebar-foreground": "#1e293b",
         "sidebar-primary": "#6366f1",
@@ -2306,15 +2595,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#374151",
         "sidebar-border": "#d1d5db",
         "sidebar-ring": "#6366f1",
-        "font-sans": "Inter, sans-serif",
-        "font-serif": "Merriweather, serif",
-        "font-mono": "JetBrains Mono, monospace",
-        "shadow-color": "hsl(0 0% 0%)",
-        "shadow-opacity": "0.1",
-        "shadow-blur": "8px",
-        "shadow-spread": "-1px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "4px",
       },
       dark: {
         background: "#0f172a",
@@ -2341,7 +2621,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#4f46e5",
         "chart-4": "#4338ca",
         "chart-5": "#3730a3",
-        radius: "0.5rem",
         sidebar: "#1e293b",
         "sidebar-foreground": "#e2e8f0",
         "sidebar-primary": "#818cf8",
@@ -2352,11 +2631,32 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#818cf8",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Inter, sans-serif",
+        serif: "Merriweather, serif",
+        mono: "JetBrains Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "0.5rem",
+    },
+    finish: {
+      shadows: {
+        blur: "8px",
+        spread: "-1px",
+        offsetX: "0px",
+        offsetY: "4px",
+        light: {
+          color: "hsl(0 0% 0%)",
+          opacity: "0.1",
+        },
+      },
+    },
   },
-
   caffeine: {
     label: "Caffeine",
-    styles: {
+    color: {
       light: {
         background: "#f9f9f9",
         foreground: "#202020",
@@ -2390,7 +2690,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#343434",
         "sidebar-border": "#ebebeb",
         "sidebar-ring": "#b5b5b5",
-        radius: "0.5rem",
       },
       dark: {
         background: "#111111",
@@ -2425,13 +2724,15 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#f4f4f5",
         "sidebar-border": "#27272a",
         "sidebar-ring": "#d4d4d8",
-        radius: "0.5rem",
       },
+    },
+    framing: {
+      radius: "0.5rem",
     },
   },
   "ocean-breeze": {
     label: "Ocean Breeze",
-    styles: {
+    color: {
       light: {
         background: "#f0f8ff",
         foreground: "#374151",
@@ -2457,7 +2758,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#059669",
         "chart-4": "#047857",
         "chart-5": "#065f46",
-        radius: "0.5rem",
         sidebar: "#e0f2fe",
         "sidebar-foreground": "#374151",
         "sidebar-primary": "#22c55e",
@@ -2466,15 +2766,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#374151",
         "sidebar-border": "#e5e7eb",
         "sidebar-ring": "#22c55e",
-        "font-sans": "DM Sans, sans-serif",
-        "font-serif": "Lora, serif",
-        "font-mono": "IBM Plex Mono, monospace",
-        "shadow-color": "hsl(0 0% 0%)",
-        "shadow-opacity": "0.1",
-        "shadow-blur": "8px",
-        "shadow-spread": "-1px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "4px",
       },
       dark: {
         background: "#0f172a",
@@ -2501,7 +2792,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#22c55e",
         "chart-4": "#10b981",
         "chart-5": "#059669",
-        radius: "0.5rem",
         sidebar: "#1e293b",
         "sidebar-foreground": "#d1d5db",
         "sidebar-primary": "#34d399",
@@ -2512,10 +2802,32 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#34d399",
       },
     },
+    typography: {
+      fonts: {
+        sans: "DM Sans, sans-serif",
+        serif: "Lora, serif",
+        mono: "IBM Plex Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "0.5rem",
+    },
+    finish: {
+      shadows: {
+        blur: "8px",
+        spread: "-1px",
+        offsetX: "0px",
+        offsetY: "4px",
+        light: {
+          color: "hsl(0 0% 0%)",
+          opacity: "0.1",
+        },
+      },
+    },
   },
   "retro-arcade": {
     label: "Retro Arcade",
-    styles: {
+    color: {
       light: {
         background: "#fdf6e3",
         foreground: "#073642",
@@ -2541,7 +2853,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#d33682",
         "chart-4": "#cb4b16",
         "chart-5": "#dc322f",
-        radius: "0.25rem",
         sidebar: "#fdf6e3",
         "sidebar-foreground": "#073642",
         "sidebar-primary": "#d33682",
@@ -2550,14 +2861,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#ffffff",
         "sidebar-border": "#839496",
         "sidebar-ring": "#d33682",
-        "font-sans": "Outfit, sans-serif",
-        "font-mono": "Space Mono, monospace",
-        "shadow-color": "hsl(196 83% 10%)",
-        "shadow-opacity": "0.15",
-        "shadow-blur": "4px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "2px",
-        "shadow-offset-y": "2px",
       },
       dark: {
         background: "#002b36",
@@ -2584,7 +2887,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#d33682",
         "chart-4": "#cb4b16",
         "chart-5": "#dc322f",
-        radius: "0.25rem",
         sidebar: "#002b36",
         "sidebar-foreground": "#93a1a1",
         "sidebar-primary": "#d33682",
@@ -2595,11 +2897,31 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#d33682",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Outfit, sans-serif",
+        mono: "Space Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "0.25rem",
+    },
+    finish: {
+      shadows: {
+        blur: "4px",
+        spread: "0px",
+        offsetX: "2px",
+        offsetY: "2px",
+        light: {
+          color: "hsl(196 83% 10%)",
+          opacity: "0.15",
+        },
+      },
+    },
   },
-
   "midnight-bloom": {
     label: "Midnight Bloom",
-    styles: {
+    color: {
       light: {
         background: "#f9f9f9",
         foreground: "#333333",
@@ -2625,7 +2947,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#4b0082",
         "chart-4": "#6495ed",
         "chart-5": "#4682b4",
-        radius: "0.5rem",
         sidebar: "#f9f9f9",
         "sidebar-foreground": "#333333",
         "sidebar-primary": "#6c5ce7",
@@ -2634,15 +2955,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#ffffff",
         "sidebar-border": "#d4d4d4",
         "sidebar-ring": "#6c5ce7",
-        "font-sans": "Montserrat, sans-serif",
-        "font-serif": "Playfair Display, serif",
-        "font-mono": "Source Code Pro, monospace",
-        "shadow-color": "hsl(0 0% 0%)",
-        "shadow-opacity": "0.1",
-        "shadow-blur": "10px",
-        "shadow-spread": "-2px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "5px",
       },
       dark: {
         background: "#1a1d23",
@@ -2669,7 +2981,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#4b0082",
         "chart-4": "#6495ed",
         "chart-5": "#4682b4",
-        radius: "0.5rem",
         sidebar: "#1a1d23",
         "sidebar-foreground": "#e5e5e5",
         "sidebar-primary": "#6c5ce7",
@@ -2680,10 +2991,32 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#6c5ce7",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Montserrat, sans-serif",
+        serif: "Playfair Display, serif",
+        mono: "Source Code Pro, monospace",
+      },
+    },
+    framing: {
+      radius: "0.5rem",
+    },
+    finish: {
+      shadows: {
+        blur: "10px",
+        spread: "-2px",
+        offsetX: "0px",
+        offsetY: "5px",
+        light: {
+          color: "hsl(0 0% 0%)",
+          opacity: "0.1",
+        },
+      },
+    },
   },
   candyland: {
     label: "Candyland",
-    styles: {
+    color: {
       light: {
         background: "#f7f9fa",
         foreground: "#333333",
@@ -2709,7 +3042,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#ffff00",
         "chart-4": "#ff99cc",
         "chart-5": "#33cc33",
-        radius: "0.5rem",
         sidebar: "#f7f9fa",
         "sidebar-foreground": "#333333",
         "sidebar-primary": "#ffc0cb",
@@ -2718,8 +3050,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#000000",
         "sidebar-border": "#d4d4d4",
         "sidebar-ring": "#ffc0cb",
-        "font-sans": "Poppins, sans-serif",
-        "font-mono": "Roboto Mono, monospace",
       },
       dark: {
         background: "#1a1d23",
@@ -2746,7 +3076,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#87ceeb",
         "chart-4": "#ffff00",
         "chart-5": "#ffcc00",
-        radius: "0.5rem",
         sidebar: "#1a1d23",
         "sidebar-foreground": "#e5e5e5",
         "sidebar-primary": "#ff99cc",
@@ -2757,10 +3086,19 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#ff99cc",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Poppins, sans-serif",
+        mono: "Roboto Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "0.5rem",
+    },
   },
   "northern-lights": {
     label: "Northern Lights",
-    styles: {
+    color: {
       light: {
         background: "#f9f9fa",
         foreground: "#333333",
@@ -2786,7 +3124,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#66d9ef",
         "chart-4": "#4682b4",
         "chart-5": "#1a9641",
-        radius: "0.5rem",
         sidebar: "#f9f9fa",
         "sidebar-foreground": "#333333",
         "sidebar-primary": "#34a85a",
@@ -2795,9 +3132,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#333333",
         "sidebar-border": "#d4d4d4",
         "sidebar-ring": "#34a85a",
-        "font-sans": "Plus Jakarta Sans, sans-serif",
-        "font-serif": "Source Serif 4, serif",
-        "font-mono": "JetBrains Mono, monospace",
       },
       dark: {
         background: "#1a1d23",
@@ -2824,7 +3158,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#6495ed",
         "chart-4": "#66d9ef",
         "chart-5": "#1a9641",
-        radius: "0.5rem",
         sidebar: "#1a1d23",
         "sidebar-foreground": "#e5e5e5",
         "sidebar-primary": "#34a85a",
@@ -2835,10 +3168,20 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#34a85a",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Plus Jakarta Sans, sans-serif",
+        serif: "Source Serif 4, serif",
+        mono: "JetBrains Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "0.5rem",
+    },
   },
   "vintage-paper": {
     label: "Vintage Paper",
-    styles: {
+    color: {
       light: {
         background: "#f5f1e6",
         foreground: "#4a3f35",
@@ -2864,7 +3207,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#735a3a",
         "chart-4": "#b3906f",
         "chart-5": "#c0a080",
-        radius: "0.25rem",
         sidebar: "#ece5d8",
         "sidebar-foreground": "#4a3f35",
         "sidebar-primary": "#a67c52",
@@ -2873,15 +3215,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#4a3f35",
         "sidebar-border": "#dbd0ba",
         "sidebar-ring": "#a67c52",
-        "font-sans": "Libre Baskerville, serif",
-        "font-serif": "Lora, serif",
-        "font-mono": "IBM Plex Mono, monospace",
-        "shadow-color": "hsl(28 13% 20%)",
-        "shadow-opacity": "0.12",
-        "shadow-blur": "5px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "2px",
-        "shadow-offset-y": "3px",
       },
       dark: {
         background: "#2d2621",
@@ -2908,7 +3241,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#a67c52",
         "chart-4": "#8d6e4c",
         "chart-5": "#735a3a",
-        radius: "0.25rem",
         sidebar: "#2d2621",
         "sidebar-foreground": "#ece5d8",
         "sidebar-primary": "#c0a080",
@@ -2919,10 +3251,32 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#c0a080",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Libre Baskerville, serif",
+        serif: "Lora, serif",
+        mono: "IBM Plex Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "0.25rem",
+    },
+    finish: {
+      shadows: {
+        blur: "5px",
+        spread: "0px",
+        offsetX: "2px",
+        offsetY: "3px",
+        light: {
+          color: "hsl(28 13% 20%)",
+          opacity: "0.12",
+        },
+      },
+    },
   },
   "sunset-horizon": {
     label: "Sunset Horizon",
-    styles: {
+    color: {
       light: {
         background: "#fff9f5",
         foreground: "#3d3436",
@@ -2948,7 +3302,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#ffcaa7",
         "chart-4": "#ffad8f",
         "chart-5": "#ce6a57",
-        radius: "0.625rem",
         sidebar: "#fff0eb",
         "sidebar-foreground": "#3d3436",
         "sidebar-primary": "#ff7e5f",
@@ -2957,15 +3310,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#3d3436",
         "sidebar-border": "#ffe0d6",
         "sidebar-ring": "#ff7e5f",
-        "font-sans": "Montserrat, sans-serif",
-        "font-serif": "Merriweather, serif",
-        "font-mono": "Ubuntu Mono, monospace",
-        "shadow-color": "hsl(0 0% 0%)",
-        "shadow-opacity": "0.09",
-        "shadow-blur": "12px",
-        "shadow-spread": "-3px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "6px",
       },
       dark: {
         background: "#2a2024",
@@ -2992,7 +3336,6 @@ export const tweakcnThemePresets = {
         "chart-3": "#ffcaa7",
         "chart-4": "#ffad8f",
         "chart-5": "#ce6a57",
-        radius: "0.625rem",
         sidebar: "#2a2024",
         "sidebar-foreground": "#f2e9e4",
         "sidebar-primary": "#ff7e5f",
@@ -3003,12 +3346,33 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#ff7e5f",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Montserrat, sans-serif",
+        serif: "Merriweather, serif",
+        mono: "Ubuntu Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "0.625rem",
+    },
+    finish: {
+      shadows: {
+        blur: "12px",
+        spread: "-3px",
+        offsetX: "0px",
+        offsetY: "6px",
+        light: {
+          color: "hsl(0 0% 0%)",
+          opacity: "0.09",
+        },
+      },
+    },
   },
-
   "starry-night": {
     label: "Starry Night",
     createdAt: "2025-04-16",
-    styles: {
+    color: {
       light: {
         background: "#f5f7fa",
         foreground: "#1a2238",
@@ -3042,8 +3406,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#1a2238",
         "sidebar-border": "#b0b8c1",
         "sidebar-ring": "#f7c873",
-        "font-sans": "Libre Baskerville, serif",
-        radius: "0.5rem",
       },
       dark: {
         background: "#181a24",
@@ -3078,14 +3440,20 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#23243a",
         "sidebar-border": "#2d2e3e",
         "sidebar-ring": "#ffe066",
-        radius: "0.5rem",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Libre Baskerville, serif",
+      },
+    },
+    framing: {
+      radius: "0.5rem",
+    },
   },
-
   claude: {
     label: "Claude",
-    styles: {
+    color: {
       light: {
         background: "#faf9f5",
         foreground: "#3d3929",
@@ -3119,7 +3487,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#343434",
         "sidebar-border": "#ebebeb",
         "sidebar-ring": "#b5b5b5",
-        radius: "0.5rem",
       },
       dark: {
         background: "#262624",
@@ -3156,12 +3523,14 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#b5b5b5",
       },
     },
+    framing: {
+      radius: "0.5rem",
+    },
   },
-
   vercel: {
     label: "Vercel",
     createdAt: "2025-04-13",
-    styles: {
+    color: {
       light: {
         background: "oklch(0.99 0 0)",
         foreground: "oklch(0 0 0)",
@@ -3195,18 +3564,7 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "oklch(0 0 0)",
         "sidebar-border": "oklch(0.94 0 0)",
         "sidebar-ring": "oklch(0 0 0)",
-        "font-sans": "Geist, sans-serif",
-        "font-serif": "Georgia, serif",
-        "font-mono": "Geist Mono, monospace",
-        radius: "0.5rem",
-        "shadow-color": "hsl(0 0% 0%)",
-        "shadow-opacity": "0.18",
-        "shadow-blur": "2px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "1px",
       },
-
       dark: {
         background: "oklch(0 0 0)",
         foreground: "oklch(1.00 0 0)",
@@ -3240,17 +3598,35 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "oklch(1.00 0 0)",
         "sidebar-border": "oklch(0.32 0 0)",
         "sidebar-ring": "oklch(0.72 0 0)",
-        "font-sans": "Geist, sans-serif",
-        "font-serif": "Georgia, serif",
-        "font-mono": "Geist Mono, monospace",
+      },
+    },
+    typography: {
+      fonts: {
+        sans: "Geist, sans-serif",
+        serif: "Georgia, serif",
+        mono: "Geist Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "0.5rem",
+    },
+    finish: {
+      shadows: {
+        blur: "2px",
+        spread: "0px",
+        offsetX: "0px",
+        offsetY: "1px",
+        light: {
+          color: "hsl(0 0% 0%)",
+          opacity: "0.18",
+        },
       },
     },
   },
-
   darkmatter: {
     label: "Darkmatter",
     createdAt: "2025-08-23",
-    styles: {
+    color: {
       light: {
         background: "#ffffff",
         foreground: "#111827",
@@ -3284,18 +3660,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#111827",
         "sidebar-border": "#e5e7eb",
         "sidebar-ring": "#d87943",
-        "font-sans": "Geist Mono, ui-monospace, monospace",
-        "font-serif": "serif",
-        "font-mono": "JetBrains Mono, monospace",
-        radius: "0.75rem",
-        "shadow-color": "#000000",
-        "shadow-opacity": "0.05",
-        "shadow-blur": "4px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "1px",
-        "letter-spacing": "0rem",
-        spacing: "0.25rem",
       },
       dark: {
         background: "#121113",
@@ -3330,15 +3694,40 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#c1c1c1",
         "sidebar-border": "#222222",
         "sidebar-ring": "#e78a53",
-        "shadow-color": "#000000",
+      },
+    },
+    typography: {
+      fonts: {
+        sans: "Geist Mono, ui-monospace, monospace",
+        serif: "serif",
+        mono: "JetBrains Mono, monospace",
+      },
+      letterSpacing: "0rem",
+    },
+    framing: {
+      radius: "0.75rem",
+      spacing: "0.25rem",
+    },
+    finish: {
+      shadows: {
+        blur: "4px",
+        spread: "0px",
+        offsetX: "0px",
+        offsetY: "1px",
+        light: {
+          color: "#000000",
+          opacity: "0.05",
+        },
+        dark: {
+          color: "#000000",
+        },
       },
     },
   },
-
   mono: {
     label: "Mono",
     createdAt: "2025-04-20",
-    styles: {
+    color: {
       light: {
         background: "#ffffff",
         foreground: "#0a0a0a",
@@ -3372,16 +3761,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#171717",
         "sidebar-border": "#e5e5e5",
         "sidebar-ring": "#a1a1a1",
-        "font-sans": "Geist Mono, monospace",
-        "font-serif": "Geist Mono, monospace",
-        "font-mono": "Geist Mono, monospace",
-        radius: "0rem",
-        "shadow-color": "hsl(0 0% 0%)",
-        "shadow-opacity": "0",
-        "shadow-blur": "0px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "1px",
       },
       dark: {
         background: "#0a0a0a",
@@ -3418,11 +3797,33 @@ export const tweakcnThemePresets = {
         "sidebar-ring": "#525252",
       },
     },
+    typography: {
+      fonts: {
+        sans: "Geist Mono, monospace",
+        serif: "Geist Mono, monospace",
+        mono: "Geist Mono, monospace",
+      },
+    },
+    framing: {
+      radius: "0rem",
+    },
+    finish: {
+      shadows: {
+        blur: "0px",
+        spread: "0px",
+        offsetX: "0px",
+        offsetY: "1px",
+        light: {
+          color: "hsl(0 0% 0%)",
+          opacity: "0",
+        },
+      },
+    },
   },
   "soft-pop": {
     label: "Soft Pop",
     createdAt: "2025-07-08",
-    styles: {
+    color: {
       light: {
         background: "#f7f9f3",
         foreground: "#000000",
@@ -3456,18 +3857,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#000000",
         "sidebar-border": "#000000",
         "sidebar-ring": "#a5b4fc",
-        "font-sans": "DM Sans, sans-serif",
-        "font-serif": "DM Sans, sans-serif",
-        "font-mono": "Space Mono, monospace",
-        radius: "1rem",
-        "shadow-color": "#1a1a1a",
-        "shadow-opacity": "0.05",
-        "shadow-blur": "0px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "0px",
-        "letter-spacing": "normal",
-        spacing: "0.25rem",
       },
       dark: {
         background: "#000000",
@@ -3502,25 +3891,41 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#000000",
         "sidebar-border": "#ffffff",
         "sidebar-ring": "#818cf8",
-        "font-sans": "DM Sans, sans-serif",
-        "font-serif": "DM Sans, sans-serif",
-        "font-mono": "Space Mono, monospace",
-        radius: "1rem",
-        "shadow-color": "#1a1a1a",
-        "shadow-opacity": "0.05",
-        "shadow-blur": "0px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "0px",
-        "letter-spacing": "normal",
-        spacing: "0.25rem",
+      },
+    },
+    typography: {
+      fonts: {
+        sans: "DM Sans, sans-serif",
+        serif: "DM Sans, sans-serif",
+        mono: "Space Mono, monospace",
+      },
+      letterSpacing: "normal",
+    },
+    framing: {
+      radius: "1rem",
+      spacing: "0.25rem",
+    },
+    finish: {
+      shadows: {
+        blur: "0px",
+        spread: "0px",
+        offsetX: "0px",
+        offsetY: "0px",
+        light: {
+          color: "#1a1a1a",
+          opacity: "0.05",
+        },
+        dark: {
+          color: "#1a1a1a",
+          opacity: "0.05",
+        },
       },
     },
   },
   "sage-garden": {
     label: "Sage Garden",
     createdAt: "2025-11-08",
-    styles: {
+    color: {
       light: {
         background: "#f8f7f4",
         foreground: "#1a1f2e",
@@ -3554,18 +3959,6 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#1a1f2e",
         "sidebar-border": "#e8e6e1",
         "sidebar-ring": "#7c9082",
-        "font-sans": "Antic, ui-sans-serif, sans-serif, system-ui",
-        "font-serif": "Signifier, Georgia, serif",
-        "font-mono": "JetBrains Mono, Courier New, monospace",
-        radius: "0.35rem",
-        "shadow-color": "#1a1f2e",
-        "shadow-opacity": "0.04",
-        "shadow-blur": "2px",
-        "shadow-spread": "0px",
-        "shadow-offset-x": "0px",
-        "shadow-offset-y": "1px",
-        "letter-spacing": "0em",
-        spacing: "0.23rem",
       },
       dark: {
         background: "#0a0a0a",
@@ -3600,7 +3993,33 @@ export const tweakcnThemePresets = {
         "sidebar-accent-foreground": "#f5f5f5",
         "sidebar-border": "#2a2a2a",
         "sidebar-ring": "#7c9082",
-        "shadow-color": "#000000",
+      },
+    },
+    typography: {
+      fonts: {
+        sans: "Antic, ui-sans-serif, sans-serif, system-ui",
+        serif: "Signifier, Georgia, serif",
+        mono: "JetBrains Mono, Courier New, monospace",
+      },
+      letterSpacing: "0em",
+    },
+    framing: {
+      radius: "0.35rem",
+      spacing: "0.23rem",
+    },
+    finish: {
+      shadows: {
+        blur: "2px",
+        spread: "0px",
+        offsetX: "0px",
+        offsetY: "1px",
+        light: {
+          color: "#1a1f2e",
+          opacity: "0.04",
+        },
+        dark: {
+          color: "#000000",
+        },
       },
     },
   },

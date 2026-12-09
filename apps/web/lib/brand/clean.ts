@@ -7,19 +7,24 @@
 // `presets` array) so `PresetSelect` leads directly with the built-in `Flagship`
 // group.
 
-import type { ThemePreset } from "themercn"
+import type { ThemeColorTokens, ThemePreset } from "themercn"
 import { formatTokenBlock, renderModeScopeCss } from "./mode-scope"
-
-type ModeTokens = NonNullable<ThemePreset["styles"]["light"]>
 
 /** Built-in Flagship Preset id the Playground boots on. */
 export const CLEAN_PRESET_ID = "clean"
 
+const cleanFonts = {
+  sans: "Inter, ui-sans-serif, system-ui, sans-serif",
+  heading: "Inter, ui-sans-serif, system-ui, sans-serif",
+  serif: '"Source Serif 4", ui-serif, Georgia, serif',
+  mono: '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+} as const
+
 const shared = {
-  "font-sans": "Inter, ui-sans-serif, system-ui, sans-serif",
-  "font-heading": "Inter, ui-sans-serif, system-ui, sans-serif",
-  "font-serif": '"Source Serif 4", ui-serif, Georgia, serif',
-  "font-mono": '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+  "font-sans": cleanFonts.sans,
+  "font-heading": cleanFonts.heading,
+  "font-serif": cleanFonts.serif,
+  "font-mono": cleanFonts.mono,
   radius: "0.75rem",
   spacing: "0.25rem",
   "letter-spacing": "0em",
@@ -27,12 +32,9 @@ const shared = {
   "shadow-offset-y": "1px",
   "shadow-blur": "2px",
   "shadow-spread": "0px",
-} satisfies ModeTokens
+} as const
 
-const light = {
-  ...shared,
-  "shadow-color": "oklch(0 0 0)",
-  "shadow-opacity": "0.08",
+const lightColors = {
   background: "oklch(0.9851 0 0)",
   foreground: "oklch(0.2393 0 0)",
   card: "oklch(1 0 0)",
@@ -65,12 +67,9 @@ const light = {
   "sidebar-accent-foreground": "oklch(0.205 0 0)",
   "sidebar-border": "oklch(0 0 0 / 0.07)",
   "sidebar-ring": "oklch(0.5512 0.1781 254.44)",
-} satisfies ModeTokens
+} satisfies ThemeColorTokens
 
-const dark = {
-  ...shared,
-  "shadow-color": "oklch(0 0 0)",
-  "shadow-opacity": "0.40",
+const darkColors = {
   background: "oklch(0.191 0.0038 286)",
   foreground: "oklch(0.9249 0 0)",
   card: "oklch(0.2405 0.0057 286)",
@@ -103,7 +102,21 @@ const dark = {
   "sidebar-accent-foreground": "oklch(0.945 0 0)",
   "sidebar-border": "oklch(1 0 0 / 0.09)",
   "sidebar-ring": "oklch(0.733 0.132 246)",
-} satisfies ModeTokens
+} satisfies ThemeColorTokens
+
+const light = {
+  ...shared,
+  "shadow-color": "oklch(0 0 0)",
+  "shadow-opacity": "0.08",
+  ...lightColors,
+} as const
+
+const dark = {
+  ...shared,
+  "shadow-color": "oklch(0 0 0)",
+  "shadow-opacity": "0.40",
+  ...darkColors,
+} as const
 
 /** Mirror of the built-in `Clean` Flagship Preset for parity and mode-scope tests. */
 export const cleanPreset = {
@@ -112,28 +125,57 @@ export const cleanPreset = {
   description:
     "Borderless 0.5px hairline elevation with compact geometric typography and restrained neutral surfaces",
   source: "BUILT_IN",
-  axes: {
-    finish: "hairline",
-    framing: "unified",
-    fieldFill: "outlined",
-    controlShape: "matched",
-    density: "compact",
+  color: {
+    paletteId: CLEAN_PRESET_ID,
+    light: lightColors,
+    dark: darkColors,
     neutralTint: "neutral",
     contrastLevel: "standard",
-    typographyPairing: "geometric",
-    opticalTracking: "normal",
-    motion: "crisp",
   },
-  overrides: {
-    framePad: "4px",
+  typography: {
+    pairing: "geometric",
+    fonts: cleanFonts,
+    opticalTracking: "normal",
+    letterSpacing: "0em",
     headingWeight: "500",
   },
-  styles: { light, dark },
+  framing: {
+    shell: "auto",
+    envelope: "unified",
+    header: "integrated",
+    footer: "integrated",
+    controlShape: "matched",
+    radius: "0.75rem",
+    spacing: "0.25rem",
+    density: "compact",
+    framePad: "4px",
+  },
+  finish: {
+    profile: "hairline",
+    fieldFill: "outlined",
+    shadows: {
+      blur: "2px",
+      spread: "0px",
+      offsetX: "0px",
+      offsetY: "1px",
+      light: {
+        color: "oklch(0 0 0)",
+        opacity: "0.08",
+      },
+      dark: {
+        color: "oklch(0 0 0)",
+        opacity: "0.40",
+      },
+    },
+  },
+  interaction: {
+    motion: "crisp",
+  },
 } satisfies ThemePreset
 
 /** Exact 16 `data-ui-*` attributes stamped on `<html>` for `Clean` (ADR 0004). */
 export const cleanHtmlAttributes = {
-  "data-ui-framing": "unified",
+  "data-ui-framing": "e-unified h-integrated f-integrated",
   "data-ui-finish": "hairline",
   "data-ui-field-fill": "outlined",
   "data-ui-control-shape": "matched",
@@ -166,8 +208,10 @@ const cleanDerivedCommon = {
   "radius-segment":
     "max(\n    min(2px, var(--radius-outer)),\n    calc(var(--radius-inner) * 0.35)\n  )",
   "frame-pad": "4px",
-  "segment-gap": "3px",
+  "ui-inset-factor": "1",
+  "segment-gap": "max(3px, calc(2 * var(--border-width, 1px) + 1px))",
   "border-width": "0px",
+  "ui-control-border-width": "1px",
   "hairline-width": "0.5px",
   "inset-shadow-specular": "0 0 #0000",
   "material-blur": "0px",
@@ -289,7 +333,7 @@ export function renderCleanCss(): string {
       ...cleanShadowsDark,
       ...cleanDerivedDark,
     })}\n`,
-    renderModeScopeCss(cleanPreset.styles).trimEnd(),
+    renderModeScopeCss(cleanPreset.color).trimEnd(),
     "",
     `${cleanBlock('.dark [data-mode="light"]', {
       ...cleanDerivedLight,

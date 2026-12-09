@@ -56,7 +56,6 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
   useEditorStore.setState({
     themeState: defaultThemeState,
-    themeCheckpoint: null,
     history: [],
     future: [],
   })
@@ -110,24 +109,26 @@ describe("HSLAdjustments presets", () => {
   })
 
   it("applies a preset from the checkpoint, and keeps it when the pressed preset is clicked again", async () => {
-    const before = useEditorStore.getState().themeState.styles
+    const beforeLight = useEditorStore.getState().themeState.color.light
+    const beforeDark = useEditorStore.getState().themeState.color.dark
     await act(async () => preset("Hue Invert").click())
     await act(async () => vi.advanceTimersByTime(10))
 
     let state = useEditorStore.getState()
-    expect(state.themeState.hslAdjustments).toEqual({
+    expect(state.themeState.color.hslAdjustments).toEqual({
       hueShift: 180,
       saturationScale: 1,
       lightnessScale: 1,
     })
-    expect(state.themeState.styles.light.primary).not.toBe(before.light.primary)
-    // The theme before the first adjustment is kept to adjust from.
-    expect(state.themeCheckpoint?.styles).toEqual(before)
+    expect(state.themeState.color.light.primary).not.toBe(beforeLight.primary)
+    // The theme colors before the first adjustment are kept inside color.checkpoint.
+    expect(state.themeState.color.checkpoint?.light).toEqual(beforeLight)
+    expect(state.themeState.color.checkpoint?.dark).toEqual(beforeDark)
 
     await act(async () => preset("Hue Invert").click())
     await act(async () => vi.advanceTimersByTime(10))
     state = useEditorStore.getState()
-    expect(state.themeState.hslAdjustments).toEqual({
+    expect(state.themeState.color.hslAdjustments).toEqual({
       hueShift: 180,
       saturationScale: 1,
       lightnessScale: 1,
@@ -137,20 +138,20 @@ describe("HSLAdjustments presets", () => {
   it("updates hue, saturation, and lightness through their numeric inputs and cancels pending debounces on unmount", async () => {
     await setNumeric("Hue Shift", "45")
     await act(async () => vi.advanceTimersByTime(10))
-    expect(useEditorStore.getState().themeState.hslAdjustments?.hueShift).toBe(
-      45
-    )
+    expect(
+      useEditorStore.getState().themeState.color.hslAdjustments.hueShift
+    ).toBe(45)
 
     await setNumeric("Saturation Multiplier", "1.5")
     await act(async () => vi.advanceTimersByTime(10))
     expect(
-      useEditorStore.getState().themeState.hslAdjustments?.saturationScale
+      useEditorStore.getState().themeState.color.hslAdjustments.saturationScale
     ).toBe(1.5)
 
     await setNumeric("Lightness Multiplier", "0.8")
     await act(async () => vi.advanceTimersByTime(10))
     expect(
-      useEditorStore.getState().themeState.hslAdjustments?.lightnessScale
+      useEditorStore.getState().themeState.color.hslAdjustments.lightnessScale
     ).toBe(0.8)
 
     // Unmounting before the 10ms debounce fires cancels the pending commit.
@@ -158,9 +159,9 @@ describe("HSLAdjustments presets", () => {
     await act(async () => root?.unmount())
     root = null
     await act(async () => vi.advanceTimersByTime(20))
-    expect(useEditorStore.getState().themeState.hslAdjustments?.hueShift).toBe(
-      45
-    )
+    expect(
+      useEditorStore.getState().themeState.color.hslAdjustments.hueShift
+    ).toBe(45)
   })
 
   it("merges rapid edits across different sliders and blur within the debounce window, and cancels on external Theme changes", async () => {
@@ -168,7 +169,7 @@ describe("HSLAdjustments presets", () => {
     await act(async () => preset("Grayscale").click())
     await act(async () => vi.advanceTimersByTime(10))
     expect(
-      useEditorStore.getState().themeState.hslAdjustments?.saturationScale
+      useEditorStore.getState().themeState.color.hslAdjustments.saturationScale
     ).toBe(0)
 
     await setNumeric("Saturation Multiplier", "1")
@@ -180,7 +181,7 @@ describe("HSLAdjustments presets", () => {
     await setNumeric("Hue Shift", "120")
     await act(async () => vi.advanceTimersByTime(10))
 
-    expect(useEditorStore.getState().themeState.hslAdjustments).toEqual({
+    expect(useEditorStore.getState().themeState.color.hslAdjustments).toEqual({
       hueShift: 120,
       saturationScale: 1,
       lightnessScale: 1,
@@ -193,7 +194,7 @@ describe("HSLAdjustments presets", () => {
       useEditorStore.getState().resetToCurrentPreset()
     })
     await act(async () => vi.advanceTimersByTime(20))
-    expect(useEditorStore.getState().themeState.hslAdjustments).toEqual({
+    expect(useEditorStore.getState().themeState.color.hslAdjustments).toEqual({
       hueShift: 0,
       saturationScale: 1,
       lightnessScale: 1,

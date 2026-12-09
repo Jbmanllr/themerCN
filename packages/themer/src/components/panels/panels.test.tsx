@@ -103,10 +103,12 @@ describe("4-panel Themer UI controls", () => {
     await mount(<ColorsPanel />)
 
     await clickToggle("Neutral Tint", "warm")
-    expect(useEditorStore.getState().themeState.axes.neutralTint).toBe("warm")
+    expect(useEditorStore.getState().themeState.color.neutralTint).toBe("warm")
 
     await clickToggle("Contrast Level", "high")
-    expect(useEditorStore.getState().themeState.axes.contrastLevel).toBe("high")
+    expect(useEditorStore.getState().themeState.color.contrastLevel).toBe(
+      "high"
+    )
 
     // Primary & Secondary is directly reachable on Colors without extra nesting (apps/vite @smoke).
     await openSection("Primary & Secondary")
@@ -118,7 +120,7 @@ describe("4-panel Themer UI controls", () => {
     // Layer 3 Color & Region Precision: Accent Chroma + Region Polarity override & Reset.
     await openSection("Color & Region Precision")
     await clickToggle("Accent Chroma", "vivid")
-    expect(useEditorStore.getState().themeState.overrides.accentChroma).toBe(
+    expect(useEditorStore.getState().themeState.color.accentChroma).toBe(
       "vivid"
     )
     const resetChroma = container.querySelector<HTMLButtonElement>(
@@ -126,12 +128,12 @@ describe("4-panel Themer UI controls", () => {
     )
     expect(resetChroma).not.toBeNull()
     await act(async () => resetChroma?.click())
-    expect(
-      useEditorStore.getState().themeState.overrides.accentChroma
-    ).toBeUndefined()
+    expect(useEditorStore.getState().themeState.color.accentChroma).toBe(
+      "balanced"
+    )
 
     await clickToggle("Region Polarity", "Synced Sidebar")
-    expect(useEditorStore.getState().themeState.overrides.regionPolarity).toBe(
+    expect(useEditorStore.getState().themeState.color.regionPolarity).toBe(
       "synced-sidebar"
     )
 
@@ -153,78 +155,78 @@ describe("4-panel Themer UI controls", () => {
     expect(framingButtons).toHaveLength(8)
 
     await clickToggle("Container Framing", "nested")
-    expect(useEditorStore.getState().themeState.axes.framing).toBe("nested")
+    expect(useEditorStore.getState().themeState.framing.envelope).toBe("nested")
 
     await clickToggle("Control Shape", "pill")
-    expect(useEditorStore.getState().themeState.axes.controlShape).toBe("pill")
+    expect(useEditorStore.getState().themeState.framing.controlShape).toBe(
+      "pill"
+    )
 
     await clickToggle("Density", "compact")
-    expect(useEditorStore.getState().themeState.axes.density).toBe("compact")
+    expect(useEditorStore.getState().themeState.framing.density).toBe("compact")
 
     // Border Radius presets & live concentric R_inner readout.
     await openSection("Border Radius")
     await clickToggle("Radius presets", "xl")
-    expect(useEditorStore.getState().themeState.styles.light.radius).toBe(
-      "1rem"
-    )
-    expect(useEditorStore.getState().themeState.styles.dark.radius).toBe("1rem")
+    expect(useEditorStore.getState().themeState.framing.radius).toBe("1rem")
     expect(container.textContent).toContain("Inner radius")
 
     // Layer 3 Geometry Precision: bidirectional Border Width chips <-> slider + Reset.
     await openSection("Geometry Precision")
     await clickToggle("Corner Shape", "squircle")
-    expect(useEditorStore.getState().themeState.overrides.cornerShape).toBe(
+    expect(useEditorStore.getState().themeState.framing.cornerShape).toBe(
       "squircle"
     )
     await clickToggle("Border Width presets", "2px")
-    expect(useEditorStore.getState().themeState.overrides.borderWidth).toBe(
-      "2px"
-    )
+    expect(useEditorStore.getState().themeState.finish.borderWidth).toBe("2px")
     await setNumberInput("Border Width", "3")
-    expect(useEditorStore.getState().themeState.overrides.borderWidth).toBe(
-      "3px"
-    )
+    expect(useEditorStore.getState().themeState.finish.borderWidth).toBe("3px")
     const resetBorder = container.querySelector<HTMLButtonElement>(
       'button[aria-label="Reset Border Width"]'
     )
     await act(async () => resetBorder?.click())
     expect(
-      useEditorStore.getState().themeState.overrides.borderWidth
+      useEditorStore.getState().themeState.finish.borderWidth
     ).toBeUndefined()
 
     // Base Spacing section.
     await openSection("Base Spacing")
     await clickToggle("Spacing presets", "relaxed")
-    expect(useEditorStore.getState().themeState.styles.light.spacing).toBe(
-      "0.35rem"
-    )
+    expect(useEditorStore.getState().themeState.framing.spacing).toBe("0.35rem")
   })
 
-  it("FinishPanel edits Finish, Field Fill, Surface Physics Precision with parent-axis reset, and per-mode Shadow opacity", async () => {
+  it("FinishPanel edits Finish, Field Fill, preserves Explicit Pins on profile switch, supports recipe reset, and edits per-mode Shadow opacity", async () => {
     await mount(<FinishPanel />)
 
     await clickToggle("Finish", "glazed")
-    expect(useEditorStore.getState().themeState.axes.finish).toBe("glazed")
+    expect(useEditorStore.getState().themeState.finish.profile).toBe("glazed")
 
     await clickToggle("Field Fill", "filled")
-    expect(useEditorStore.getState().themeState.axes.fieldFill).toBe("filled")
+    expect(useEditorStore.getState().themeState.finish.fieldFill).toBe("filled")
 
     await openSection("Surface Physics Precision")
     await clickToggle("Material", "liquid-glass")
-    expect(useEditorStore.getState().themeState.overrides.material).toBe(
+    expect(useEditorStore.getState().themeState.finish.material).toBe(
       "liquid-glass"
     )
     await setNumberInput("Glass Blur", "24")
-    expect(useEditorStore.getState().themeState.overrides.glassBlurPx).toBe(24)
+    expect(useEditorStore.getState().themeState.finish.glassBlurPx).toBe(24)
 
-    // Changing parent Finish clears dependent child overrides in the same commit.
+    // v2 pin preservation: switching Finish profile preserves Explicit Pins.
     await clickToggle("Finish", "soft")
-    expect(useEditorStore.getState().themeState.axes.finish).toBe("soft")
+    expect(useEditorStore.getState().themeState.finish.profile).toBe("soft")
+    expect(useEditorStore.getState().themeState.finish.material).toBe(
+      "liquid-glass"
+    )
+    expect(useEditorStore.getState().themeState.finish.glassBlurPx).toBe(24)
+
+    // Explicit reset clears finish pins in one undo step.
+    await act(async () =>
+      useEditorStore.getState().resetRecipeDefaults("finish")
+    )
+    expect(useEditorStore.getState().themeState.finish.material).toBeUndefined()
     expect(
-      useEditorStore.getState().themeState.overrides.material
-    ).toBeUndefined()
-    expect(
-      useEditorStore.getState().themeState.overrides.glassBlurPx
+      useEditorStore.getState().themeState.finish.glassBlurPx
     ).toBeUndefined()
 
     // Shadows section keeps shadow-opacity and shadow-color per-mode while blur is shared.
@@ -232,17 +234,16 @@ describe("4-panel Themer UI controls", () => {
     await setNumberInput("Opacity", "0.4")
     await setNumberInput("Blur", "16")
 
-    const afterLight = useEditorStore.getState().themeState.styles
-    expect(afterLight.light["shadow-opacity"]).toBe("0.4")
-    expect(afterLight.dark["shadow-opacity"]).toBe("0.25")
-    expect(afterLight.light["shadow-blur"]).toBe("16px")
-    expect(afterLight.dark["shadow-blur"]).toBe("16px")
+    const afterLight = useEditorStore.getState().themeState.finish.shadows
+    expect(afterLight?.light.opacity).toBe("0.4")
+    expect(afterLight?.dark.opacity).toBe("0.25")
+    expect(afterLight?.blur).toBe("16px")
 
     await act(async () => useEditorStore.getState().setCurrentMode("dark"))
     await setNumberInput("Opacity", "0.6")
-    const afterDark = useEditorStore.getState().themeState.styles
-    expect(afterDark.dark["shadow-opacity"]).toBe("0.6")
-    expect(afterDark.light["shadow-opacity"]).toBe("0.4")
+    const afterDark = useEditorStore.getState().themeState.finish.shadows
+    expect(afterDark?.dark.opacity).toBe("0.6")
+    expect(afterDark?.light.opacity).toBe("0.4")
 
     await act(async () => useEditorStore.getState().setCurrentMode("light"))
     vi.useFakeTimers()
@@ -259,10 +260,10 @@ describe("4-panel Themer UI controls", () => {
       vi.runAllTimers()
     })
     expect(
-      useEditorStore.getState().themeState.styles.light["shadow-color"]
+      useEditorStore.getState().themeState.finish.shadows?.light.color
     ).toBe("#112233")
     expect(
-      useEditorStore.getState().themeState.styles.dark["shadow-color"]
+      useEditorStore.getState().themeState.finish.shadows?.dark.color
     ).not.toBe("#112233")
   })
 
@@ -270,24 +271,26 @@ describe("4-panel Themer UI controls", () => {
     await mount(<TypePanel />)
 
     await clickToggle("Typography Pairing", "editorial")
-    expect(useEditorStore.getState().themeState.axes.typographyPairing).toBe(
+    expect(useEditorStore.getState().themeState.typography.pairing).toBe(
       "editorial"
     )
     expect(
-      useEditorStore.getState().themeState.styles.light["font-heading"]
+      useEditorStore.getState().themeState.typography.fonts.heading
     ).toContain("Newsreader")
 
     await clickToggle("Optical Tracking", "tight")
-    expect(useEditorStore.getState().themeState.axes.opticalTracking).toBe(
-      "tight"
-    )
+    expect(
+      useEditorStore.getState().themeState.typography.opticalTracking
+    ).toBe("tight")
 
     await clickToggle("Motion", "fluid")
-    expect(useEditorStore.getState().themeState.axes.motion).toBe("fluid")
+    expect(useEditorStore.getState().themeState.interaction.motion).toBe(
+      "fluid"
+    )
 
     await openSection("Type, State & Focus Precision")
     await clickToggle("Focus Ring", "high-contrast")
-    expect(useEditorStore.getState().themeState.overrides.focusRing).toBe(
+    expect(useEditorStore.getState().themeState.interaction.focusRing).toBe(
       "high-contrast"
     )
     const resetFocus = container.querySelector<HTMLButtonElement>(
@@ -295,22 +298,19 @@ describe("4-panel Themer UI controls", () => {
     )
     await act(async () => resetFocus?.click())
     expect(
-      useEditorStore.getState().themeState.overrides.focusRing
+      useEditorStore.getState().themeState.interaction.focusRing
     ).toBeUndefined()
 
     await openSection("Letter Spacing")
     await clickToggle("Letter spacing presets", "wide")
-    expect(
-      useEditorStore.getState().themeState.styles.light["letter-spacing"]
-    ).toBe("0.025em")
-    expect(
-      useEditorStore.getState().themeState.styles.dark["letter-spacing"]
-    ).toBe("0.025em")
+    expect(useEditorStore.getState().themeState.typography.letterSpacing).toBe(
+      "0.025em"
+    )
 
     await setNumberInput("Custom Letter Spacing", "0.08")
-    expect(
-      useEditorStore.getState().themeState.styles.light["letter-spacing"]
-    ).toBe("0.08em")
+    expect(useEditorStore.getState().themeState.typography.letterSpacing).toBe(
+      "0.08em"
+    )
   })
 
   it("exposes inline family override chips for all 10 Component Families across the 4 panels", async () => {

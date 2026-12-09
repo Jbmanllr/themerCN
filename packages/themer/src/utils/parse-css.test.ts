@@ -7,9 +7,13 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
-import { defaultThemeState } from "../config/defaults"
-import { flagshipThemePresets } from "../config/flagship-presets"
-import type { ThemeEditorState } from "../types"
+import {
+  DEFAULT_CUSTOM_SHADOW_SCALE,
+  defaultThemeState,
+} from "../config/defaults"
+import { resolvePreset } from "../config/presets"
+import type { ThemeState } from "../types"
+import { FRAMING_RECIPES, matchFramingRecipe } from "../types/design-axes"
 import { parseImportInput, parseThemeCss } from "./parse-css"
 import { generateRegistryItem } from "./registry-item-generator"
 import { encodeShareCode } from "./share-code"
@@ -24,22 +28,21 @@ describe("parseThemeCss on a host token sheet", () => {
   const parsed = parseThemeCss(webCss)
 
   it("reads the root and .dark colours verbatim", () => {
-    expect(parsed.light.primary).toBe("#2B2430")
-    expect(parsed.dark.primary).toBe("#FAF7F2")
-    expect(parsed.light.background).toBe("#FAF7F2")
-    expect(parsed.dark.background).toBe("#1B1720")
-    expect(parsed.light["destructive-foreground"]).toBe("#FAF7F2")
+    expect(parsed.color.light?.primary).toBe("#2B2430")
+    expect(parsed.color.dark?.primary).toBe("#FAF7F2")
+    expect(parsed.color.light?.background).toBe("#FAF7F2")
+    expect(parsed.color.dark?.background).toBe("#1B1720")
+    expect(parsed.color.light?.["destructive-foreground"]).toBe("#FAF7F2")
   })
 
-  it("mirrors the light-only radius into dark", () => {
-    expect(parsed.light.radius).toBe("0.75rem")
-    expect(parsed.dark.radius).toBe("0.75rem")
+  it("reads the shared radius into framing.radius", () => {
+    expect(parsed.framing.radius).toBe("0.75rem")
   })
 
   it("never takes values from .theme-inverse", () => {
     // .theme-inverse swaps modes: reading it would flip light.primary to dark's.
-    expect(parsed.light.primary).not.toBe("#FAF7F2")
-    expect(parsed.dark.primary).not.toBe("#2B2430")
+    expect(parsed.color.light?.primary).not.toBe("#FAF7F2")
+    expect(parsed.color.dark?.primary).not.toBe("#2B2430")
     expect(parsed.warnings.join("\n")).toContain(".theme-inverse")
   })
 
@@ -53,20 +56,20 @@ describe("parseThemeCss on a host token sheet", () => {
   })
 
   it("keeps next/font variables in font stacks", () => {
-    expect(parsed.light["font-serif"]).toBe(
+    expect(parsed.typography.fonts?.serif).toBe(
       "var(--font-fraunces), ui-serif, Georgia, serif"
     )
-    expect(parsed.light["font-sans"]).toBe("var(--font-dm-sans)")
+    expect(parsed.typography.fonts?.sans).toBe("var(--font-dm-sans)")
     expect(parsed.ignored).not.toContain("--font-sans")
   })
 })
 
 describe("parseThemeCss font stacks", () => {
   it("drops unknown non-font vars but keeps the families around them", () => {
-    const { light, warnings } = parseThemeCss(
+    const { typography, warnings } = parseThemeCss(
       `:root { --font-sans: var(--brand), var(--font-inter), Inter, sans-serif; }`
     )
-    expect(light["font-sans"]).toBe("var(--font-inter), Inter, sans-serif")
+    expect(typography.fonts?.sans).toBe("var(--font-inter), Inter, sans-serif")
     expect(warnings.join("\n")).toContain("var(--brand)")
     expect(warnings.join("\n")).not.toContain("var(--font-inter)")
   })
@@ -74,110 +77,110 @@ describe("parseThemeCss font stacks", () => {
 
 describe("parseThemeCss scanning", () => {
   it("is not fooled by braces in comments and strings", () => {
-    const { light } = parseThemeCss(`
+    const { color } = parseThemeCss(`
       /* } :root { --primary: red; } */
       :root {
         --content: "} {";
         --primary: #111111; /* trailing } brace */
         --secondary: #222222;
       }`)
-    expect(light.primary).toBe("#111111")
-    expect(light.secondary).toBe("#222222")
+    expect(color.light?.primary).toBe("#111111")
+    expect(color.light?.secondary).toBe("#222222")
   })
 
   it("recurses into nested @layer, @media and @supports", () => {
-    const { light, dark } = parseThemeCss(`
+    const { color } = parseThemeCss(`
       @layer base {
         @supports (color: oklch(0 0 0)) {
           @media (min-width: 40rem) { :root { --primary: oklch(0.5 0.1 200); } }
         }
         .dark { --primary: oklch(0.9 0.05 200); }
       }`)
-    expect(light.primary).toBe("oklch(0.5 0.1 200)")
-    expect(dark.primary).toBe("oklch(0.9 0.05 200)")
+    expect(color.light?.primary).toBe("oklch(0.5 0.1 200)")
+    expect(color.dark?.primary).toBe("oklch(0.9 0.05 200)")
   })
 
   it("treats prefers-color-scheme: dark blocks as dark", () => {
-    const { light, dark } = parseThemeCss(`
+    const { color } = parseThemeCss(`
       :root { --background: #ffffff; }
       @media (prefers-color-scheme: dark) { :root { --background: #000000; } }`)
-    expect(light.background).toBe("#ffffff")
-    expect(dark.background).toBe("#000000")
+    expect(color.light?.background).toBe("#ffffff")
+    expect(color.dark?.background).toBe("#000000")
   })
 
   it("accepts selector lists and ignores compound selectors", () => {
-    const { light, dark, warnings } = parseThemeCss(`
+    const { color, warnings } = parseThemeCss(`
       :root, html[data-theme="light"] { --primary: #111111; }
       [data-theme='dark'], html.dark { --primary: #eeeeee; }
       .dark .card { --primary: #ff0000; }
       .theme-x { --primary: #00ff00; }`)
-    expect(light.primary).toBe("#111111")
-    expect(dark.primary).toBe("#eeeeee")
+    expect(color.light?.primary).toBe("#111111")
+    expect(color.dark?.primary).toBe("#eeeeee")
     expect(warnings.join("\n")).toContain(".theme-x")
   })
 
   it("applies :root, .dark lists to both modes", () => {
-    const { light, dark } = parseThemeCss(":root, .dark { --ring: #123456; }")
-    expect(light.ring).toBe("#123456")
-    expect(dark.ring).toBe("#123456")
+    const { color } = parseThemeCss(":root, .dark { --ring: #123456; }")
+    expect(color.light?.ring).toBe("#123456")
+    expect(color.dark?.ring).toBe("#123456")
   })
 
   it("merges repeated blocks in source order", () => {
-    const { light } = parseThemeCss(
+    const { color } = parseThemeCss(
       ":root { --primary: #111111; --accent: #222222; } :root { --primary: #333333; }"
     )
-    expect(light.primary).toBe("#333333")
-    expect(light.accent).toBe("#222222")
+    expect(color.light?.primary).toBe("#333333")
+    expect(color.light?.accent).toBe("#222222")
   })
 
   it("skips non-theme at-rules and their contents", () => {
-    const { light, ignored } = parseThemeCss(`
+    const { color, ignored } = parseThemeCss(`
       @import "tailwindcss";
       @keyframes spin { from { --primary: #f00; } }
       @font-face { font-family: X; src: url(data:font/woff2;base64,AAA); }
       @property --angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
       :root { --primary: #111111; }`)
-    expect(light.primary).toBe("#111111")
+    expect(color.light?.primary).toBe("#111111")
     expect(ignored).toEqual([])
   })
 
   it("reports unbalanced braces without throwing", () => {
-    const { light, warnings } = parseThemeCss(":root { --primary: #111111;")
-    expect(light.primary).toBe("#111111")
+    const { color, warnings } = parseThemeCss(":root { --primary: #111111;")
+    expect(color.light?.primary).toBe("#111111")
     expect(warnings.join(" ")).toContain("Unbalanced")
   })
 
   it("returns nothing for text without theme variables", () => {
     const parsed = parseThemeCss("body { color: red; } hello")
-    expect(parsed.light).toEqual({})
-    expect(parsed.dark).toEqual({})
+    expect(parsed.color.light ?? {}).toEqual({})
+    expect(parsed.color.dark ?? {}).toEqual({})
   })
 })
 
 describe("parseThemeCss values", () => {
   it("keeps oklch, hsl, rgb and named colours unconverted", () => {
-    const { light } = parseThemeCss(`:root {
+    const { color } = parseThemeCss(`:root {
       --primary: oklch(0.205 0 0 / 50%);
       --secondary: hsl(210 40% 96%);
       --accent: rgb(10, 20, 30);
       --muted: rebeccapurple;
     }`)
-    expect(light.primary).toBe("oklch(0.205 0 0 / 50%)")
-    expect(light.secondary).toBe("hsl(210 40% 96%)")
-    expect(light.accent).toBe("rgb(10, 20, 30)")
-    expect(light.muted).toBe("rebeccapurple")
+    expect(color.light?.primary).toBe("oklch(0.205 0 0 / 50%)")
+    expect(color.light?.secondary).toBe("hsl(210 40% 96%)")
+    expect(color.light?.accent).toBe("rgb(10, 20, 30)")
+    expect(color.light?.muted).toBe("rebeccapurple")
   })
 
   it("wraps Tailwind v3 bare HSL", () => {
-    const { light } = parseThemeCss(
+    const { color } = parseThemeCss(
       ":root { --background: 0 0% 100%; --foreground: 222.2 84% 4.9%; }"
     )
-    expect(light.background).toBe("hsl(0 0% 100%)")
-    expect(light.foreground).toBe("hsl(222.2 84% 4.9%)")
+    expect(color.light?.background).toBe("hsl(0 0% 100%)")
+    expect(color.light?.foreground).toBe("hsl(222.2 84% 4.9%)")
   })
 
   it("normalises units", () => {
-    const { light } = parseThemeCss(`:root {
+    const { framing, typography, finish } = parseThemeCss(`:root {
       --radius: 12px;
       --spacing: 0.25rem;
       --letter-spacing: -0.8px;
@@ -188,96 +191,95 @@ describe("parseThemeCss values", () => {
       --shadow-opacity: 25%;
       --shadow-color: #000000;
     }`)
-    expect(light.radius).toBe("0.75rem")
-    expect(light.spacing).toBe("0.25rem")
-    expect(light["letter-spacing"]).toBe("-0.05em")
-    expect(light["shadow-offset-x"]).toBe("2px")
-    expect(light["shadow-offset-y"]).toBe("4px")
-    expect(light["shadow-blur"]).toBe("8px")
-    expect(light["shadow-spread"]).toBe("0px")
-    expect(light["shadow-opacity"]).toBe("0.25")
-    expect(light["shadow-color"]).toBe("#000000")
+    expect(framing.radius).toBe("0.75rem")
+    expect(framing.spacing).toBe("0.25rem")
+    expect(typography.letterSpacing).toBe("-0.05em")
+    expect(finish.shadows?.offsetX).toBe("2px")
+    expect(finish.shadows?.offsetY).toBe("4px")
+    expect(finish.shadows?.blur).toBe("8px")
+    expect(finish.shadows?.spread).toBe("0px")
+    expect(finish.shadows?.light?.opacity).toBe("0.25")
+    expect(finish.shadows?.light?.color).toBe("#000000")
   })
 
   it("maps --tracking-normal and normal to 0em", () => {
     expect(
-      parseThemeCss(":root { --tracking-normal: normal; }").light[
-        "letter-spacing"
-      ]
+      parseThemeCss(":root { --tracking-normal: normal; }").typography
+        .letterSpacing
     ).toBe("0em")
     expect(
-      parseThemeCss("@theme { --tracking-normal: 0.02em; }").light[
-        "letter-spacing"
-      ]
+      parseThemeCss("@theme { --tracking-normal: 0.02em; }").typography
+        .letterSpacing
     ).toBe("0.02em")
   })
 
-  it("mirrors light-only non-colour values, but not colours, and respects dark overrides", () => {
-    const { dark } = parseThemeCss(`
+  it("preserves sparse darkFonts overrides while keeping non-overridden dark colours absent", () => {
+    const { color, framing, typography } = parseThemeCss(`
       :root { --radius: 1rem; --font-mono: monospace; --primary: #111111; }
       .dark { --font-mono: "Fira Code", monospace; }`)
-    expect(dark.radius).toBe("1rem")
-    expect(dark["font-mono"]).toBe('"Fira Code", monospace')
-    expect(dark.primary).toBeUndefined()
+    expect(framing.radius).toBe("1rem")
+    expect(typography.fonts?.mono).toBe("monospace")
+    expect(typography.darkFonts?.mono).toBe('"Fira Code", monospace')
+    expect(color.dark?.primary).toBeUndefined()
   })
 
   it("derives dark shadow-opacity via Law 4 when only :root sets it, and respects explicit .dark overrides", () => {
     const derived = parseThemeCss(":root { --shadow-opacity: 15%; }")
-    expect(derived.light["shadow-opacity"]).toBe("0.15")
-    expect(derived.dark["shadow-opacity"]).toBe("0.3")
+    expect(derived.finish.shadows?.light?.opacity).toBe("0.15")
+    expect(derived.finish.shadows?.dark?.opacity).toBe("0.3")
 
     const zero = parseThemeCss(":root { --shadow-opacity: 0; }")
-    expect(zero.dark["shadow-opacity"]).toBe("0")
+    expect(zero.finish.shadows?.dark?.opacity).toBe("0")
 
     const high = parseThemeCss(":root { --shadow-opacity: 0.9; }")
-    expect(high.dark["shadow-opacity"]).toBe("0.9")
+    expect(high.finish.shadows?.dark?.opacity).toBe("0.9")
 
     const explicit = parseThemeCss(
       ":root { --shadow-opacity: 0.15; } .dark { --shadow-opacity: 0.4; }"
     )
-    expect(explicit.light["shadow-opacity"]).toBe("0.15")
-    expect(explicit.dark["shadow-opacity"]).toBe("0.4")
+    expect(explicit.finish.shadows?.light?.opacity).toBe("0.15")
+    expect(explicit.finish.shadows?.dark?.opacity).toBe("0.4")
   })
 
   it("resolves var() chains in the same mode, then light, then fallbacks", () => {
-    const { light, dark } = parseThemeCss(`
+    const { color } = parseThemeCss(`
       :root { --brand: #111111; --primary: var(--brand); --ring: var(--missing, #abcdef); }
       .dark { --brand: #eeeeee; --primary: var(--brand); --accent: var(--brand); }
       :root { --muted: var(--shared); --shared: #444444; }
       .dark { --muted: var(--shared); }`)
-    expect(light.primary).toBe("#111111")
-    expect(dark.primary).toBe("#eeeeee")
-    expect(light.ring).toBe("#abcdef")
-    expect(light.muted).toBe("#444444")
-    expect(dark.muted).toBe("#444444")
+    expect(color.light?.primary).toBe("#111111")
+    expect(color.dark?.primary).toBe("#eeeeee")
+    expect(color.light?.ring).toBe("#abcdef")
+    expect(color.light?.muted).toBe("#444444")
+    expect(color.dark?.muted).toBe("#444444")
   })
 
   it("survives var() cycles", () => {
-    const { light, ignored } = parseThemeCss(
+    const { color, ignored } = parseThemeCss(
       ":root { --a: var(--b); --b: var(--a); --primary: var(--a); }"
     )
-    expect(light.primary).toBeUndefined()
+    expect(color.light?.primary).toBeUndefined()
     expect(ignored).toContain("--primary")
   })
 
   it("reads Tailwind v4 @theme literals and skips identity mappings", () => {
-    const { light, ignored } = parseThemeCss(`
+    const { color, ignored } = parseThemeCss(`
       :root { --primary: #111111; }
       @theme inline {
         --color-primary: var(--primary);
         --color-secondary: #222222;
         --color-brand: #333333;
       }`)
-    expect(light.primary).toBe("#111111")
-    expect(light.secondary).toBe("#222222")
+    expect(color.light?.primary).toBe("#111111")
+    expect(color.light?.secondary).toBe("#222222")
     expect(ignored).toEqual(["--color-brand"])
   })
 
   it("warns about colours it cannot read instead of storing them", () => {
-    const { light, warnings } = parseThemeCss(
+    const { color, warnings } = parseThemeCss(
       ":root { --primary: color-mix(in srgb, red, blue); }"
     )
-    expect(light.primary).toBeUndefined()
+    expect(color.light?.primary).toBeUndefined()
     expect(warnings.join(" ")).toContain("--primary")
   })
 })
@@ -293,36 +295,59 @@ describe("parseThemeCss with host extra colours", () => {
     const parsed = parseThemeCss(css, {
       extraColorKeys: ["signal", "success", "warning"],
     })
-    expect(parsed.light.signal).toBe("#3457FF")
-    expect(parsed.dark.signal).toBe("oklch(0.7 0.15 265)")
+    expect(parsed.color.light?.signal).toBe("#3457FF")
+    expect(parsed.color.dark?.signal).toBe("oklch(0.7 0.15 265)")
     // Tailwind v3 bare HSL reads as a colour, as for built-in keys.
-    expect(parsed.light.success).toBe("hsl(120 40% 30%)")
-    expect(parsed.light.warning).toBe("#8A5A00")
+    expect(parsed.color.light?.success).toBe("hsl(120 40% 30%)")
+    expect(parsed.color.light?.warning).toBe("#8A5A00")
     expect(parsed.ignored).toContain("--unlisted")
     expect(parsed.ignored).not.toContain("--signal")
   })
 
   it("ignores extras that are not configured", () => {
     const parsed = parseThemeCss(css)
-    expect(parsed.light.signal).toBeUndefined()
+    expect(parsed.color.light?.signal).toBeUndefined()
     expect(parsed.ignored).toContain("--signal")
   })
 })
 
 describe("3-stage parseThemeCss & universal parseImportInput round-trips", () => {
-  const customTheme: ThemeEditorState = {
+  const luminous = resolvePreset("luminous")
+  const customTheme: ThemeState = {
     ...defaultThemeState,
-    preset: "luminous",
-    axes: {
-      ...defaultThemeState.axes,
-      ...flagshipThemePresets.luminous.axes,
-      framing: "detached",
-      controlShape: "pill",
+    presetId: "luminous",
+    ...luminous,
+    color: {
+      ...luminous.color,
+      light: {
+        ...luminous.color.light,
+        primary: "oklch(0.55 0.22 260)",
+      },
+      dark: {
+        ...luminous.color.dark,
+        primary: "oklch(0.75 0.18 260)",
+      },
     },
-    overrides: {
-      ...flagshipThemePresets.luminous.overrides,
-      borderWidth: "2px",
+    framing: {
+      ...luminous.framing,
+      ...FRAMING_RECIPES.detached,
+      controlShape: "pill",
       framePad: "10px",
+    },
+    finish: {
+      ...luminous.finish,
+      borderWidth: "2px",
+      shadows: {
+        ...(luminous.finish.shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE),
+        light: {
+          ...(luminous.finish.shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE).light,
+          opacity: "0.08",
+        },
+        dark: {
+          ...(luminous.finish.shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE).dark,
+          opacity: "0.35",
+        },
+      },
     },
     familyOverrides: {
       cards: {
@@ -340,20 +365,6 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
       feedback: { borderWidth: "2px" },
       conversation: { bubbleRadius: "16px" },
     },
-    styles: {
-      light: {
-        ...defaultThemeState.styles.light,
-        ...flagshipThemePresets.luminous.styles.light,
-        primary: "oklch(0.55 0.22 260)",
-        "shadow-opacity": "0.08",
-      },
-      dark: {
-        ...defaultThemeState.styles.dark,
-        ...flagshipThemePresets.luminous.styles.dark,
-        primary: "oklch(0.75 0.18 260)",
-        "shadow-opacity": "0.35",
-      },
-    },
   }
 
   it("round-trips Full exported globals.css with zero warnings and zero ignored tokens", () => {
@@ -365,12 +376,18 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
 
     expect(parsed.warnings).toEqual([])
     expect(parsed.ignored).toEqual([])
-    expect(parsed.light["shadow-opacity"]).toBe("0.08")
-    expect(parsed.dark["shadow-opacity"]).toBe("0.35")
-    expect(parsed.axes.framing).toBe("detached")
-    expect(parsed.axes.controlShape).toBe("pill")
-    expect(parsed.layer3Overrides.borderWidth).toBe("2px")
-    expect(parsed.layer3Overrides.framePad).toBe("10px")
+    expect(parsed.finish.shadows?.light?.opacity).toBe("0.08")
+    expect(parsed.finish.shadows?.dark?.opacity).toBe("0.35")
+    expect(
+      matchFramingRecipe({
+        envelope: parsed.framing.envelope ?? "unified",
+        header: parsed.framing.header ?? "integrated",
+        footer: parsed.framing.footer ?? "integrated",
+      })
+    ).toBe("detached")
+    expect(parsed.framing.controlShape).toBe("pill")
+    expect(parsed.finish.borderWidth).toBe("2px")
+    expect(parsed.framing.framePad).toBe("10px")
     expect(parsed.familyOverrides.cards).toMatchObject({
       radius: "18px",
       framing: "sleeve",
@@ -395,7 +412,13 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
 
     expect(parsed.warnings).toEqual([])
     expect(parsed.ignored).toEqual([])
-    expect(parsed.axes.framing).toBe("detached")
+    expect(
+      matchFramingRecipe({
+        envelope: parsed.framing.envelope ?? "unified",
+        header: parsed.framing.header ?? "integrated",
+        footer: parsed.framing.footer ?? "integrated",
+      })
+    ).toBe("detached")
     expect(parsed.familyOverrides.buttons?.height).toBe("40px")
   })
 
@@ -407,11 +430,11 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     const withHtmlAttr = `<html lang="en" data-ui-framing="nested" data-ui-density="compact">\n${css}`
     const parsed = parseThemeCss(withHtmlAttr)
 
-    expect(parsed.light.primary).toBe("#ff1122")
-    expect(parsed.axes.framing).toBe("nested")
-    expect(parsed.axes.density).toBe("compact")
+    expect(parsed.color.light?.primary).toBe("#ff1122")
+    expect(parsed.framing.envelope).toBe("nested")
+    expect(parsed.framing.density).toBe("compact")
     // A11y @media blocks (`--material-blur: 0px`, `--ui-stroke-transparent: CanvasText`, `--border-width: max(...)`) must NOT leak!
-    expect(parsed.layer3Overrides.glassBlurPx).not.toBe(0)
+    expect(parsed.finish.glassBlurPx).not.toBe(0)
     expect(parsed.warnings).toEqual([])
   })
 
@@ -424,8 +447,8 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
         }
       }
     `)
-    expect(parsed.light.primary).toBe("#223344")
-    expect(parsed.axes.framing).toBeUndefined()
+    expect(parsed.color.light?.primary).toBe("#223344")
+    expect(parsed.framing.envelope).toBeUndefined()
     expect(parsed.warnings).toEqual([])
   })
 
@@ -434,10 +457,16 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     const fromCode = parseImportInput(code)
     expect(fromCode.warnings).toEqual([])
     expect(fromCode.source).toBe("share-code")
-    expect(fromCode.axes.framing).toBe("detached")
+    expect(
+      matchFramingRecipe({
+        envelope: fromCode.framing.envelope ?? "unified",
+        header: fromCode.framing.header ?? "integrated",
+        footer: fromCode.framing.footer ?? "integrated",
+      })
+    ).toBe("detached")
     expect(fromCode.familyOverrides.buttons?.fontWeight).toBe("700")
-    expect(fromCode.light["shadow-opacity"]).toBe("0.08")
-    expect(fromCode.dark["shadow-opacity"]).toBe("0.35")
+    expect(fromCode.finish.shadows?.light?.opacity).toBe("0.08")
+    expect(fromCode.finish.shadows?.dark?.opacity).toBe("0.35")
 
     const registry = generateRegistryItem(customTheme, {
       colorFormat: "oklch",
@@ -447,9 +476,15 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     expect(fromRegistry.source).toBe("registry-json")
     expect(fromRegistry.warnings).toEqual([])
     expect(fromRegistry.ignored).toEqual([])
-    expect(fromRegistry.axes.framing).toBe("detached")
-    expect(fromRegistry.light["shadow-opacity"]).toBe("0.08")
-    expect(fromRegistry.dark["shadow-opacity"]).toBe("0.35")
+    expect(
+      matchFramingRecipe({
+        envelope: fromRegistry.framing.envelope ?? "unified",
+        header: fromRegistry.framing.header ?? "integrated",
+        footer: fromRegistry.framing.footer ?? "integrated",
+      })
+    ).toBe("detached")
+    expect(fromRegistry.finish.shadows?.light?.opacity).toBe("0.08")
+    expect(fromRegistry.finish.shadows?.dark?.opacity).toBe("0.35")
     expect(fromRegistry.familyOverrides.cards?.radius).toBe("18px")
     expect(fromRegistry.familyOverrides.conversation?.bubbleRadius).toBe("16px")
 
@@ -457,19 +492,23 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     expect(badJson.warnings.length).toBeGreaterThan(0)
   })
 
-  it("keeps --overlay-blur, --button-pad-x, and --data-cell-pad-y unclassified as colors on CSS import", () => {
+  it("keeps --overlays-blur, --buttons-pad-x, and --data-cell-pad-y unclassified as colors on CSS import, and routes singular Tier 3 tokens to componentOverrides", () => {
     const parsed = parseThemeCss(`
       :root {
-        --card-bg: 0 100% 50%;
-        --overlay-blur: 0 100% 50%;
-        --button-pad-x: 0 100% 50%;
+        --cards-bg: 0 100% 50%;
+        --overlays-blur: 0 100% 50%;
+        --buttons-pad-x: 0 100% 50%;
         --data-cell-pad-y: 0 100% 50%;
+        --card-bg: 0 100% 50%;
+        --button-pad-x: 0 100% 50%;
       }
     `)
     expect(parsed.familyOverrides.cards?.bg).toBe("hsl(0 100% 50%)")
     expect(parsed.familyOverrides.overlays?.blur).toBe("0 100% 50%")
     expect(parsed.familyOverrides.buttons?.padX).toBe("0 100% 50%")
     expect(parsed.familyOverrides.data?.cellPadY).toBe("0 100% 50%")
+    expect(parsed.componentOverrides?.card?.bg).toBe("hsl(0 100% 50%)")
+    expect(parsed.componentOverrides?.button?.padX).toBe("0 100% 50%")
   })
 
   it("recovers percentage Layer 3 overrides (--ui-border-opacity, --ui-contour-strength, --ui-bevel-depth) and rejects malformed or out-of-range values", () => {
@@ -481,9 +520,9 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
         --surface-hairline: color-mix(in oklab, var(--border) 35%, transparent);
       }
     `)
-    expect(parsed.layer3Overrides.borderOpacityPct).toBe(35)
-    expect(parsed.layer3Overrides.contourStrengthPct).toBe(60)
-    expect(parsed.layer3Overrides.bevelDepthPct).toBe(25)
+    expect(parsed.finish.borderOpacityPct).toBe(35)
+    expect(parsed.finish.contourStrengthPct).toBe(60)
+    expect(parsed.finish.bevelDepthPct).toBe(25)
     expect(parsed.warnings).toEqual([])
 
     for (const invalid of [".%", "1.2.3%", "999%", "-5%"]) {
@@ -494,9 +533,9 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
           --ui-bevel-depth: ${invalid};
         }
       `)
-      expect(bad.layer3Overrides.borderOpacityPct).toBeUndefined()
-      expect(bad.layer3Overrides.contourStrengthPct).toBeUndefined()
-      expect(bad.layer3Overrides.bevelDepthPct).toBeUndefined()
+      expect(bad.finish.borderOpacityPct).toBeUndefined()
+      expect(bad.finish.contourStrengthPct).toBeUndefined()
+      expect(bad.finish.bevelDepthPct).toBeUndefined()
     }
   })
 })

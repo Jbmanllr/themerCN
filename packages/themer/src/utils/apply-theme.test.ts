@@ -6,22 +6,27 @@
 // ordinary keys.
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createStore } from "zustand/vanilla"
-import { defaultThemeState } from "../config/defaults"
+import {
+  DEFAULT_CUSTOM_SHADOW_SCALE,
+  defaultThemeState,
+} from "../config/defaults"
 import {
   THEMER_BRIDGE_ATTRIBUTE,
   THEMER_SIM_ATTRIBUTE,
   THEMER_STYLE_ATTRIBUTE,
+  THEMER_TOKENS_ATTRIBUTE,
 } from "../config/constants"
 import { getRuntimeBridgeCss } from "./css-bridge"
 import { configureExtraColors } from "../config/extra-colors"
-import type { ThemeEditorState } from "../types"
-import { DEFAULT_DESIGN_AXES } from "../types/design-axes"
+import type { CustomShadowScale, ThemeState } from "../types"
+import { FRAMING_RECIPES } from "../types/design-axes"
 import { FAMILY_OVERRIDE_SCHEMA } from "../types/families"
 import { SHADOW_INPUT_KEYS } from "../types/theme"
 import {
   SHADOW_OVERRIDE_CSS,
   THEMER_OVERRIDES_ATTRIBUTE,
   applyThemeToElement,
+  buildTokenSheetCss,
   clearRestoreAttributes,
   computeThemeAttributes,
   computeThemeProperties,
@@ -31,22 +36,128 @@ import {
 import { FakeDocument } from "./fake-document.test-helper"
 import { SHADOW_SCALE_KEYS } from "./shadows"
 
+interface FlatPatch {
+  primary?: string
+  background?: string
+  accent?: string
+  "font-sans"?: string
+  "font-heading"?: string
+  "font-serif"?: string
+  "font-mono"?: string
+  "letter-spacing"?: string
+  "shadow-offset-x"?: string
+  "shadow-opacity"?: string
+  signal?: string
+  "success-foreground"?: string
+  [extra: string]: string | undefined
+}
+
 function themeWith(
-  light: Partial<ThemeEditorState["styles"]["light"]>,
-  mode: ThemeEditorState["currentMode"] = "light"
-): ThemeEditorState {
+  patch: FlatPatch,
+  mode: ThemeState["currentMode"] = "light"
+): ThemeState {
+  const lightColors: ThemeState["color"]["light"] = {
+    ...defaultThemeState.color.light,
+  }
+  const darkColors: ThemeState["color"]["dark"] = {
+    ...defaultThemeState.color.dark,
+  }
+  const fonts = { ...defaultThemeState.typography.fonts }
+  let letterSpacing = defaultThemeState.typography.letterSpacing
+  let shadows: CustomShadowScale | undefined = defaultThemeState.finish.shadows
+
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) continue
+    if (key === "font-sans") fonts.sans = value
+    else if (key === "font-heading") fonts.heading = value
+    else if (key === "font-serif") fonts.serif = value
+    else if (key === "font-mono") fonts.mono = value
+    else if (key === "letter-spacing") letterSpacing = value
+    else if (key === "shadow-offset-x") {
+      shadows = { ...(shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE), offsetX: value }
+    } else if (key === "shadow-opacity") {
+      const base = shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE
+      shadows = {
+        ...base,
+        light: { ...base.light, opacity: value },
+        dark: { ...base.dark, opacity: value },
+      }
+    } else {
+      lightColors[key] = value
+      darkColors[key] = value
+    }
+  }
+
   return {
     ...defaultThemeState,
     currentMode: mode,
-    styles: {
-      light: { ...defaultThemeState.styles.light, ...light },
-      dark: { ...defaultThemeState.styles.dark, ...light },
+    color: {
+      ...defaultThemeState.color,
+      light: lightColors as ThemeState["color"]["light"],
+      dark: darkColors as ThemeState["color"]["dark"],
     },
+    typography: {
+      ...defaultThemeState.typography,
+      fonts,
+      letterSpacing,
+    },
+    finish: shadows
+      ? { ...defaultThemeState.finish, shadows }
+      : defaultThemeState.finish,
   }
 }
 
 function root(doc: FakeDocument) {
   return doc.documentElement as unknown as HTMLElement
+}
+
+function tokenSheet(doc: FakeDocument) {
+  return doc
+    .headChildren("style")
+    .find((el) => el.hasAttribute(THEMER_TOKENS_ATTRIBUTE))
+}
+
+function overrideSheet(doc: FakeDocument) {
+  return doc
+    .headChildren("style")
+    .find((el) => el.hasAttribute(THEMER_OVERRIDES_ATTRIBUTE))
+}
+
+function bridgeSheet(doc: FakeDocument) {
+  return doc
+    .headChildren("style")
+    .find((el) => el.hasAttribute(THEMER_BRIDGE_ATTRIBUTE))
+}
+
+function parseTokenSheetMode(
+  css: string,
+  mode: "light" | "dark"
+): Record<string, string> {
+  const parseBlock = (selector: string): Record<string, string> => {
+    const marker = `${selector} {\n`
+    const start = css.indexOf(marker)
+    if (start === -1) return {}
+    const bodyStart = start + marker.length
+    const end = css.indexOf("\n}", bodyStart)
+    const body = css.slice(bodyStart, end)
+    const result: Record<string, string> = {}
+    for (const line of body.split("\n")) {
+      const m = /^\s*([a-zA-Z0-9-]+|--[a-zA-Z0-9-]+):\s*(.+);$/.exec(line)
+      if (m) result[m[1]!] = m[2]!
+    }
+    return result
+  }
+  const common = parseBlock(":root:root")
+  const modeBlock = parseBlock(
+    mode === "dark"
+      ? '.dark.dark, [data-ui-mode="dark"][data-ui-mode="dark"]'
+      : ':root:root, [data-ui-mode="light"][data-ui-mode="light"]'
+  )
+  const merged = { ...common, ...modeBlock }
+  for (const [k, v] of Object.entries(merged)) {
+    if (v === "initial") delete merged[k]
+  }
+  return merged
 }
 
 describe("computeThemeProperties", () => {
@@ -95,12 +206,12 @@ describe("computeThemeProperties", () => {
     )
   })
 
-  it('uses "0em" as the tracking calc base when letter-spacing is "normal"', () => {
+  it('uses "0em" as the tracking calc base when letter-spacing is "normal" and omits neutral bare letter-spacing', () => {
     const properties = computeThemeProperties(
       themeWith({ "letter-spacing": "normal" })
     )
 
-    expect(properties["letter-spacing"]).toBe("normal")
+    expect(properties["letter-spacing"]).toBeUndefined()
     expect(properties["--letter-spacing"]).toBe("normal")
     expect(properties["--tracking-normal"]).toBe("0em")
     expect(properties["--tracking-tighter"]).toBe("calc(0em - 0.05em)")
@@ -128,12 +239,15 @@ describe("computeThemeProperties", () => {
 
     // Light's default opacity ("0.1") differs from dark's default ("0.25"),
     // so setting "0.1" in dark mode counts as own shadows.
-    const darkWithLightOpacity = {
+    const darkWithLightOpacity: ThemeState = {
       ...defaultThemeState,
-      currentMode: "dark" as const,
-      styles: {
-        ...defaultThemeState.styles,
-        dark: { ...defaultThemeState.styles.dark, "shadow-opacity": "0.1" },
+      currentMode: "dark",
+      finish: {
+        ...defaultThemeState.finish,
+        shadows: {
+          ...DEFAULT_CUSTOM_SHADOW_SCALE,
+          dark: { ...DEFAULT_CUSTOM_SHADOW_SCALE.dark, opacity: "0.1" },
+        },
       },
     }
     expect(
@@ -143,9 +257,9 @@ describe("computeThemeProperties", () => {
     ).toHaveLength(8)
   })
 
-  it("re-keys the property map cache on ThemeEditorState identity and never calls JSON.stringify", () => {
+  it("re-keys the property map cache on ThemeState identity and never calls JSON.stringify", () => {
     const first = themeWith({ "shadow-offset-x": "4px" })
-    const second: ThemeEditorState = { ...first }
+    const second: ThemeState = { ...first }
 
     const stringifySpy = vi.spyOn(JSON, "stringify")
     try {
@@ -184,32 +298,41 @@ describe("computeThemeProperties", () => {
   })
 
   it("exposes derived surface tokens and active Component Family overrides via computeThemeProperties", () => {
-    const themed: ThemeEditorState = {
+    const themed: ThemeState = {
       ...defaultThemeState,
-      axes: { ...DEFAULT_DESIGN_AXES, finish: "glazed", framing: "nested" },
+      framing: { ...defaultThemeState.framing, ...FRAMING_RECIPES.nested },
+      finish: { ...defaultThemeState.finish, profile: "glazed" },
       familyOverrides: { cards: { radius: "22px" } },
     }
     const props = computeThemeProperties(themed, "light")
     expect(props["--material-blur"]).toBe("12px")
-    expect(props["--card-radius"]).toBe("22px")
-    expect(props["--button-radius"]).toBeUndefined()
+    expect(props["--cards-radius"]).toBe("22px")
+    expect(props["--buttons-radius"]).toBeUndefined()
   })
 })
 
 describe("applyThemeToElement / removeThemeFromElement", () => {
-  it("removes exactly what it set and leaves other inline styles alone", () => {
+  it("emits all properties via managed <style data-themer-tokens> and leaves inline host styles alone", () => {
     const doc = new FakeDocument()
     const html = root(doc)
     html.style.setProperty("--host-owned", "1")
 
     applyThemeToElement(defaultThemeState, html)
-    const keys = Object.keys(computeThemeProperties(defaultThemeState))
-    const style = doc.documentElement.style
+    const keys = Object.keys(computeThemeProperties(defaultThemeState, "light"))
     expect(keys.length).toBeGreaterThan(0)
-    for (const key of keys) expect(style.getPropertyValue(key)).not.toBe("")
+    expect([...doc.documentElement.style.values.keys()]).toEqual([
+      "--host-owned",
+    ])
+    const sheet = tokenSheet(doc)
+    expect(sheet).toBeDefined()
+    const lightEmitted = parseTokenSheetMode(sheet!.textContent, "light")
+    for (const key of keys) expect(lightEmitted[key]).toBeTruthy()
 
     removeThemeFromElement(html)
-    expect([...style.values.keys()]).toEqual(["--host-owned"])
+    expect(tokenSheet(doc)).toBeUndefined()
+    expect([...doc.documentElement.style.values.keys()]).toEqual([
+      "--host-owned",
+    ])
   })
 
   it("drops properties a re-applied theme no longer has", () => {
@@ -219,20 +342,24 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
     applyThemeToElement(
       {
         ...withExtra,
-        styles: {
-          ...withExtra.styles,
-          light: { ...withExtra.styles.light, "chart-9": "red" } as never,
+        color: {
+          ...withExtra.color,
+          light: { ...withExtra.color.light, "chart-9": "red" },
         },
       },
       html
     )
-    expect(doc.documentElement.style.getPropertyValue("--chart-9")).toBe("red")
+    expect(
+      parseTokenSheetMode(tokenSheet(doc)!.textContent, "light")["--chart-9"]
+    ).toBe("red")
 
     applyThemeToElement(withExtra, html)
-    expect(doc.documentElement.style.getPropertyValue("--chart-9")).toBe("")
+    expect(
+      parseTokenSheetMode(tokenSheet(doc)!.textContent, "light")["--chart-9"]
+    ).toBeUndefined()
   })
 
-  it("writes only the changed property on a one-token edit, on each document", () => {
+  it("writes zero inline styles and updates the managed token sheet once on a one-token edit, on each document", () => {
     const host = new FakeDocument()
     const frame = new FakeDocument()
     const before = themeWith({ "shadow-offset-x": "2px" })
@@ -251,10 +378,14 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
       if (doc === host) applyThemeToElement(after, root(doc))
       else store.setState({ themeState: after })
 
-      expect(set.mock.calls).toEqual([["--primary", "oklch(0.5 0.1 42)"]])
+      expect(set).not.toHaveBeenCalled()
       expect(remove).not.toHaveBeenCalled()
-      for (const [key, value] of Object.entries(computeThemeProperties(after)))
-        expect(style.getPropertyValue(key)).toBe(value)
+      const emitted = parseTokenSheetMode(tokenSheet(doc)!.textContent, "light")
+      for (const [key, value] of Object.entries(
+        computeThemeProperties(after, "light")
+      )) {
+        expect(emitted[key]).toBe(value)
+      }
     }
     stop()
   })
@@ -269,10 +400,13 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
     const navigated = new FakeDocument()
     const stop = startThemedDocument(navigated.asDocument, store)
 
-    const keys = Object.keys(computeThemeProperties(theme))
-    const style = navigated.documentElement.style
+    const keys = Object.keys(computeThemeProperties(theme, "light"))
+    const emitted = parseTokenSheetMode(
+      tokenSheet(navigated)!.textContent,
+      "light"
+    )
     expect(keys.length).toBeGreaterThan(0)
-    expect([...style.values.keys()].sort()).toEqual([...keys].sort())
+    expect(Object.keys(emitted).sort()).toEqual([...keys].sort())
     stop()
     stopOld()
   })
@@ -286,32 +420,43 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
 
     applyThemeToElement(theme, html)
 
-    const keys = Object.keys(computeThemeProperties(theme))
-    expect([...doc.documentElement.style.values.keys()].sort()).toEqual(
-      [...keys].sort()
-    )
+    const keys = Object.keys(computeThemeProperties(theme, "light"))
+    const emitted = parseTokenSheetMode(tokenSheet(doc)!.textContent, "light")
+    expect(Object.keys(emitted).sort()).toEqual([...keys].sort())
   })
 
-  it("injects one shadow override sheet per document and removes it", () => {
+  it("injects one 7-layer shadow override sheet per document (zero !important, zero --_ui-shadow) and removes it", () => {
     const doc = new FakeDocument()
     const html = root(doc)
 
     applyThemeToElement(defaultThemeState, html)
     applyThemeToElement(themeWith({ "shadow-opacity": "0.3" }), html)
 
-    const sheets = doc.headChildren("style")
-    expect(sheets).toHaveLength(1)
-    expect(sheets[0]!.getAttribute(THEMER_OVERRIDES_ATTRIBUTE)).toBe("")
-    expect(sheets[0]!.textContent).toBe(SHADOW_OVERRIDE_CSS)
+    const override = overrideSheet(doc)
+    expect(override).toBeDefined()
+    expect(
+      doc
+        .headChildren("style")
+        .filter((el) => el.hasAttribute(THEMER_OVERRIDES_ATTRIBUTE))
+    ).toHaveLength(1)
+    expect(override!.getAttribute(THEMER_OVERRIDES_ATTRIBUTE)).toBe("")
+    expect(override!.textContent).toBe(SHADOW_OVERRIDE_CSS)
+    expect(SHADOW_OVERRIDE_CSS).not.toContain("!important")
+    expect(SHADOW_OVERRIDE_CSS).not.toContain("--_ui-shadow")
     expect(SHADOW_OVERRIDE_CSS).toContain(
-      ".shadow-sm { --tw-shadow: var(--_ui-shadow, var(--shadow-sm)) !important; }"
+      "@layer theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants;"
+    )
+    expect(SHADOW_OVERRIDE_CSS).toContain("@layer themer-shadow-base")
+    expect(SHADOW_OVERRIDE_CSS).toContain(
+      ".shadow-sm { --tw-shadow: var(--shadow-sm); }"
     )
     expect(SHADOW_OVERRIDE_CSS).toContain(
-      ".shadow { --tw-shadow: var(--_ui-shadow, var(--shadow)) !important; }"
+      ".shadow { --tw-shadow: var(--shadow); }"
     )
-    // A hover size still wins over the base size.
+    // State variants live in @layer themer-shadow-variants above @layer themer-bridge.
+    expect(SHADOW_OVERRIDE_CSS).toContain("@layer themer-shadow-variants")
     expect(SHADOW_OVERRIDE_CSS).toContain(
-      String.raw`.hover\:shadow-md:hover { --tw-shadow: var(--_ui-shadow, var(--shadow-md)) !important; }`
+      String.raw`.hover\:shadow-md:hover { --tw-shadow: var(--shadow-md); }`
     )
 
     removeThemeFromElement(html)
@@ -319,13 +464,16 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
   })
 
   // Tailwind inlines shadow values, so a host variant rule left alone shows
-  // the stock shadow, or loses to the base size's `!important`.
-  it("mirrors the host's variant shadow rules into the sheet, keeping their @media", () => {
+  // the stock shadow; mirrored rules live in `@layer themer-shadow-variants`
+  // with zero `!important`, zero `--_ui-shadow`, preserving `@media`,
+  // `@supports`, `@container`, and `shadow-none`.
+  it("mirrors the host's variant shadow rules into @layer themer-shadow-variants, keeping @media, @container, and shadow-none", () => {
     const doc = new FakeDocument()
     const hover = String.raw`.\[button\]\:not-disabled\:hover\:shadow-md:is(button):not(:disabled):hover`
     const active = String.raw`.data-active\:shadow-sm[data-active]`
-    // The CSSOM writes a leading digit as a hex escape.
+    const hoverNone = String.raw`.hover\:shadow-none:hover`
     const wide = String.raw`.\32 xl\:shadow-lg`
+    const inCard = String.raw`.\@md\/card\:shadow-xl`
     doc.styleSheets = [
       {
         cssRules: [
@@ -335,7 +483,7 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
             cssRules: [
               shadowRule(".shadow-xs"),
               shadowRule(active),
-              shadowRule(String.raw`.hover\:shadow-none:hover`),
+              shadowRule(hoverNone),
               shadowRule(String.raw`.hover\:shadow-md\/50:hover`),
               {
                 cssText: "@media (hover: hover) {}",
@@ -344,6 +492,12 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
               {
                 cssText: "@media (width >= 96rem) {}",
                 cssRules: [shadowRule(wide)],
+              },
+              {
+                containerName: "card",
+                containerQuery: "(width >= 28rem)",
+                cssText: "@container card (width >= 28rem) {}",
+                cssRules: [shadowRule(inCard)],
               },
             ],
           },
@@ -359,17 +513,25 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
 
     applyThemeToElement(themeWith({ "shadow-opacity": "0.3" }), root(doc))
 
-    const text = doc.headChildren("style")[0]!.textContent
+    const text = overrideSheet(doc)!.textContent
     expect(text.startsWith(SHADOW_OVERRIDE_CSS)).toBe(true)
+    expect(text).not.toContain("!important")
+    expect(text).not.toContain("--_ui-shadow")
     expect(text.slice(SHADOW_OVERRIDE_CSS.length)).toBe(
       [
         "",
-        `${active} { --tw-shadow: var(--_ui-shadow, var(--shadow-sm)) !important; }`,
+        "@layer themer-shadow-variants {",
+        `${active} { --tw-shadow: var(--shadow-sm); }`,
+        `${hoverNone} { --tw-shadow: 0 0 #0000; }`,
         "@media (hover: hover) {",
-        `${hover} { --tw-shadow: var(--_ui-shadow, var(--shadow-md)) !important; }`,
+        `${hover} { --tw-shadow: var(--shadow-md); }`,
         "}",
         "@media (width >= 96rem) {",
-        `${wide} { --tw-shadow: var(--_ui-shadow, var(--shadow-lg)) !important; }`,
+        `${wide} { --tw-shadow: var(--shadow-lg); }`,
+        "}",
+        "@container card (width >= 28rem) {",
+        `${inCard} { --tw-shadow: var(--shadow-xl); }`,
+        "}",
         "}",
       ].join("\n")
     )
@@ -380,16 +542,19 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
     const html = root(doc)
     const theme = themeWith({ "shadow-opacity": "0.3" })
     applyThemeToElement(theme, html)
-    expect(doc.headChildren("style")[0]!.textContent).toBe(SHADOW_OVERRIDE_CSS)
+    expect(overrideSheet(doc)!.textContent).toBe(SHADOW_OVERRIDE_CSS)
 
     const active = String.raw`.data-active\:shadow:is([data-active])`
     doc.styleSheets.push({ cssRules: [shadowRule(active)] })
     applyThemeToElement(theme, html)
 
-    const sheets = doc.headChildren("style")
-    expect(sheets).toHaveLength(1)
-    expect(sheets[0]!.textContent).toBe(
-      `${SHADOW_OVERRIDE_CSS}\n${active} { --tw-shadow: var(--_ui-shadow, var(--shadow)) !important; }`
+    expect(
+      doc
+        .headChildren("style")
+        .filter((el) => el.hasAttribute(THEMER_OVERRIDES_ATTRIBUTE))
+    ).toHaveLength(1)
+    expect(overrideSheet(doc)!.textContent).toBe(
+      `${SHADOW_OVERRIDE_CSS}\n@layer themer-shadow-variants {\n${active} { --tw-shadow: var(--shadow); }\n}`
     )
   })
   // The Themer's own sheet holds variant shadow rules scoped to its UI; on a
@@ -417,27 +582,30 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
 
     applyThemeToElement(themeWith({ "shadow-opacity": "0.3" }), root(doc))
 
-    expect(doc.headChildren("style")[0]!.textContent).toBe(
-      `${SHADOW_OVERRIDE_CSS}\n${active} { --tw-shadow: var(--_ui-shadow, var(--shadow-sm)) !important; }`
+    expect(overrideSheet(doc)!.textContent).toBe(
+      `${SHADOW_OVERRIDE_CSS}\n@layer themer-shadow-variants {\n${active} { --tw-shadow: var(--shadow-sm); }\n}`
     )
   })
 
-  it("skips data-themer-bridge and data-themer-sim sheets during variant shadow CSSOM walks", () => {
+  it("skips data-themer-bridge, data-themer-tokens, and data-themer-sim sheets during variant shadow CSSOM walks", () => {
     const doc = new FakeDocument()
     const active = String.raw`.data-active\:shadow-lg[data-active]`
     const bridgeStyle = doc.createElement("style")
     bridgeStyle.setAttribute(THEMER_BRIDGE_ATTRIBUTE, "")
+    const tokensStyle = doc.createElement("style")
+    tokensStyle.setAttribute(THEMER_TOKENS_ATTRIBUTE, "")
     const simStyle = doc.createElement("style")
     simStyle.setAttribute(THEMER_SIM_ATTRIBUTE, "")
 
     doc.styleSheets = [
       { ownerNode: bridgeStyle, cssRules: [shadowRule(active)] },
+      { ownerNode: tokensStyle, cssRules: [shadowRule(active)] },
       { ownerNode: simStyle, cssRules: [shadowRule(active)] },
     ]
 
     applyThemeToElement(themeWith({ "shadow-opacity": "0.3" }), root(doc))
 
-    expect(doc.headChildren("style")[0]!.textContent).toBe(SHADOW_OVERRIDE_CSS)
+    expect(overrideSheet(doc)!.textContent).toBe(SHADOW_OVERRIDE_CSS)
   })
 })
 
@@ -483,7 +651,9 @@ describe("startThemedDocument", () => {
 
     const stop = startThemedDocument(doc.asDocument, store)
 
-    expect(root(doc).style.getPropertyValue("--primary")).toBe("#123456")
+    expect(
+      parseTokenSheetMode(tokenSheet(doc)!.textContent, "light")["--primary"]
+    ).toBe("#123456")
     expect(doc.getElementById("themercn-restore")).toBeNull()
     expect(fontLinks(doc)).toEqual(["Inter"])
     expect(
@@ -506,7 +676,9 @@ describe("startThemedDocument", () => {
       ),
     })
 
-    expect(root(doc).style.getPropertyValue("--primary")).toBe("#abcdef")
+    expect(
+      parseTokenSheetMode(tokenSheet(doc)!.textContent, "dark")["--primary"]
+    ).toBe("#abcdef")
     expect(fontLinks(doc)).toEqual(["Lora"])
     expect(doc.documentElement.classList.contains("dark")).toBe(false)
     stop()
@@ -553,19 +725,19 @@ describe("startThemedDocument", () => {
       themeState: themeWith({ "font-sans": "Inter, sans-serif" }),
     }))
     const stop = startThemedDocument(doc.asDocument, store)
-    const written = root(doc).style.getPropertyValue("--primary")
+    const written = tokenSheet(doc)!.textContent
 
     // The frame navigated away: the next edit must not reach the old page.
     doc.gone = true
     store.setState({ themeState: themeWith({ primary: "#abcdef" }) })
-    expect(root(doc).style.getPropertyValue("--primary")).toBe(written)
+    expect(tokenSheet(doc)!.textContent).toBe(written)
 
     stop()
     expect(doc.documentElement.style.length).toBe(0)
     expect(doc.head.children).toEqual([])
   })
 
-  it("mounts <style data-themer-bridge> once before <style data-themer-overrides> and removes it cleanly on stop", () => {
+  it("mounts <style data-themer-bridge>, <style data-themer-tokens>, and <style data-themer-overrides> in order and removes them cleanly on stop", () => {
     const doc = new FakeDocument()
     const store = createStore(() => ({
       themeState: themeWith({ ...OWN_SHADOWS, primary: "#123456" }),
@@ -574,12 +746,18 @@ describe("startThemedDocument", () => {
     const stop = startThemedDocument(doc.asDocument, store)
 
     const styles = doc.headChildren("style")
-    expect(styles).toHaveLength(2)
+    expect(styles).toHaveLength(3)
     expect(styles[0]!.getAttribute(THEMER_BRIDGE_ATTRIBUTE)).toBe("")
-    expect(styles[0]!.textContent).toBe(getRuntimeBridgeCss())
-    expect(styles[1]!.getAttribute(THEMER_OVERRIDES_ATTRIBUTE)).toBe("")
+    expect(styles[0]!.textContent).toBe(
+      getRuntimeBridgeCss({ tierARadii: false })
+    )
+    expect(styles[1]!.getAttribute(THEMER_TOKENS_ATTRIBUTE)).toBe("")
+    expect(styles[1]!.textContent).toBe(
+      buildTokenSheetCss(store.getState().themeState)
+    )
+    expect(styles[2]!.getAttribute(THEMER_OVERRIDES_ATTRIBUTE)).toBe("")
 
-    // Re-applies reuse the existing bridge sheet without inserting another.
+    // Re-applies reuse the existing bridge and token sheets without inserting another.
     const appendSpy = vi.spyOn(doc.head, "appendChild")
     store.setState({
       themeState: themeWith({ ...OWN_SHADOWS, primary: "#654321" }),
@@ -595,15 +773,51 @@ describe("startThemedDocument", () => {
     expect(doc.headChildren("style")).toEqual([])
   })
 
+  it("omits fallback radii when Host signals --themer-tier-a-radii: 1 and omits Workspace preview mirror in frame documents", () => {
+    const tierADoc = new FakeDocument()
+    tierADoc.view = {
+      getComputedStyle: () => ({
+        getPropertyValue: (prop: string) =>
+          prop === "--themer-tier-a-radii" ? "1" : "",
+      }),
+    }
+    const store = createStore(() => ({ themeState: themeWith({}) }))
+    const stopTierA = startThemedDocument(tierADoc.asDocument, store)
+    const tierABridge = bridgeSheet(tierADoc)!.textContent
+    expect(tierABridge).toBe(
+      getRuntimeBridgeCss({ tierARadii: true, includePreviewMirror: true })
+    )
+    stopTierA()
+
+    const frameDoc = new FakeDocument()
+    frameDoc.view = {
+      frameElement: {},
+      getComputedStyle: () => ({
+        getPropertyValue: (prop: string) =>
+          prop === "--themer-tier-a-radii" ? "1" : "",
+      }),
+    }
+    const stopFrame = startThemedDocument(frameDoc.asDocument, store)
+    const frameBridge = bridgeSheet(frameDoc)!.textContent
+    expect(frameBridge).toBe(
+      getRuntimeBridgeCss({ tierARadii: true, includePreviewMirror: false })
+    )
+    expect(frameBridge).not.toContain("[data-themer-preview-canvas]")
+    stopFrame()
+  })
+
   it("lets a fault in an apply to a shown document reach the caller", () => {
     const doc = new FakeDocument()
     const store = createStore(() => ({ themeState: themeWith({}) }))
     const stop = startThemedDocument(doc.asDocument, store)
-    vi.spyOn(doc.documentElement.style, "setProperty").mockImplementation(
-      () => {
+    const sheet = tokenSheet(doc)!
+    Object.defineProperty(sheet, "textContent", {
+      configurable: true,
+      get: () => "",
+      set: () => {
         throw new Error("style write failed")
-      }
-    )
+      },
+    })
 
     expect(() =>
       store.setState({ themeState: themeWith({ primary: "#abcdef" }) })
@@ -615,44 +829,53 @@ describe("startThemedDocument", () => {
 describe("host extra colours", () => {
   afterEach(() => configureExtraColors())
 
-  it("writes set extras as variables and removes them with the theme", () => {
+  it("writes set extras into <style data-themer-tokens> and removes them with the theme", () => {
     const doc = new FakeDocument()
     const html = root(doc)
     const theme = themeWith({ signal: "#3457FF", "success-foreground": "" })
 
     applyThemeToElement(theme, html)
-    expect(doc.documentElement.style.getPropertyValue("--signal")).toBe(
-      "#3457FF"
-    )
+    expect(
+      parseTokenSheetMode(tokenSheet(doc)!.textContent, "light")["--signal"]
+    ).toBe("#3457FF")
     // An unset (blank) extra is not written: the host's CSS value shows.
     expect(
-      doc.documentElement.style.getPropertyValue("--success-foreground")
-    ).toBe("")
+      parseTokenSheetMode(tokenSheet(doc)!.textContent, "light")[
+        "--success-foreground"
+      ]
+    ).toBeUndefined()
 
     applyThemeToElement(themeWith({}), html)
-    expect(doc.documentElement.style.getPropertyValue("--signal")).toBe("")
+    expect(
+      parseTokenSheetMode(tokenSheet(doc)!.textContent, "light")["--signal"]
+    ).toBeUndefined()
 
     applyThemeToElement(theme, html)
     removeThemeFromElement(html)
+    expect(tokenSheet(doc)).toBeUndefined()
     expect(doc.documentElement.style.length).toBe(0)
   })
 
-  it("removes registered extras even without a record of the element", () => {
+  it("removes an orphaned <style data-themer-tokens> even without a WeakMap record while leaving host inline styles intact", () => {
     configureExtraColors([
       { title: "Brand", colors: [{ key: "signal", label: "Signal" }] },
     ])
     const doc = new FakeDocument()
     const html = root(doc)
-    html.style.setProperty("--signal", "red")
+    const orphanTokens = doc.createElement("style")
+    orphanTokens.setAttribute(THEMER_TOKENS_ATTRIBUTE, "")
+    orphanTokens.textContent = ":root:root { --signal: red; }"
+    doc.head.appendChild(orphanTokens)
     html.style.setProperty("--host-owned", "1")
 
     removeThemeFromElement(html)
+    expect(tokenSheet(doc)).toBeUndefined()
     expect([...doc.documentElement.style.values.keys()]).toEqual([
       "--host-owned",
     ])
   })
 
-  it("removes all FAMILY_OVERRIDE_SCHEMA CSS variables even without a WeakMap record of the element", () => {
+  it("removes all FAMILY_OVERRIDE_SCHEMA CSS variables atomically when <style data-themer-tokens> is removed", () => {
     const doc = new FakeDocument()
     const html = root(doc)
     const familyVars: string[] = []
@@ -660,14 +883,18 @@ describe("host extra colours", () => {
       for (const descriptor of Object.values(schema)) {
         if (descriptor.kind === "var") {
           familyVars.push(descriptor.cssVar)
-          html.style.setProperty(descriptor.cssVar, "12px")
         }
       }
     }
+    const orphanTokens = doc.createElement("style")
+    orphanTokens.setAttribute(THEMER_TOKENS_ATTRIBUTE, "")
+    orphanTokens.textContent = `:root:root { ${familyVars.map((v) => `${v}: 12px;`).join(" ")} }`
+    doc.head.appendChild(orphanTokens)
     html.style.setProperty("--host-owned", "1")
     expect(familyVars.length).toBeGreaterThan(0)
 
     removeThemeFromElement(html)
+    expect(tokenSheet(doc)).toBeUndefined()
     expect([...doc.documentElement.style.values.keys()]).toEqual([
       "--host-owned",
     ])
@@ -695,27 +922,34 @@ describe("diffed data-ui-* attributes and restore reconciliation", () => {
     expect(removeSpy).not.toHaveBeenCalled()
 
     // Single orthogonal axis switch writes exactly 1 attribute.
-    const nested: ThemeEditorState = {
+    const nested: ThemeState = {
       ...defaultThemeState,
-      axes: { ...DEFAULT_DESIGN_AXES, framing: "nested" },
+      framing: { ...defaultThemeState.framing, ...FRAMING_RECIPES.nested },
     }
     applyThemeToElement(nested, html)
-    expect(setSpy.mock.calls).toEqual([["data-ui-framing", "nested"]])
+    expect(setSpy.mock.calls).toEqual([
+      ["data-ui-framing", "e-nested h-nested f-nested"],
+    ])
     expect(removeSpy).not.toHaveBeenCalled()
 
-    // Adding and removing a conditional family attribute sets then removes it.
+    // Adding and removing a conditional family attribute sets then removes consolidated data-ui-families.
     setSpy.mockClear()
-    const withCardFraming: ThemeEditorState = {
+    const withCardFraming: ThemeState = {
       ...nested,
       familyOverrides: { cards: { framing: "segmented" } },
     }
     applyThemeToElement(withCardFraming, html)
-    expect(setSpy.mock.calls).toEqual([["data-ui-card-framing", "segmented"]])
+    expect(setSpy.mock.calls).toEqual([
+      [
+        "data-ui-families",
+        "cards-e-split cards-f-segmented cards-framing cards-h-segmented",
+      ],
+    ])
 
     setSpy.mockClear()
     applyThemeToElement(nested, html)
     expect(setSpy).not.toHaveBeenCalled()
-    expect(removeSpy.mock.calls).toEqual([["data-ui-card-framing"]])
+    expect(removeSpy.mock.calls).toEqual([["data-ui-families"]])
 
     // Teardown removes every data-ui-* attribute and preserves non-Theme attributes.
     removeThemeFromElement(html)
@@ -735,14 +969,14 @@ describe("diffed data-ui-* attributes and restore reconciliation", () => {
       html.setAttribute(name, value)
     }
     // Stale conditional attribute left over from an outdated/invalid pre-paint entry.
-    html.setAttribute("data-ui-card-framing", "sleeve")
+    html.setAttribute("data-ui-families", "cards-framing cards-framing-sleeve")
 
     const setSpy = vi.spyOn(doc.documentElement, "setAttribute")
     const removeSpy = vi.spyOn(doc.documentElement, "removeAttribute")
     applyThemeToElement(defaultThemeState, html)
 
     expect(setSpy).not.toHaveBeenCalled()
-    expect(removeSpy.mock.calls).toEqual([["data-ui-card-framing"]])
+    expect(removeSpy.mock.calls).toEqual([["data-ui-families"]])
   })
 
   it("clearRestoreAttributes removes pre-paint data-ui-* attributes while keeping data-ui-isolate and non-ui attrs", () => {

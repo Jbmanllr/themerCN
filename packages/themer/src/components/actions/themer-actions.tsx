@@ -156,7 +156,7 @@ export function GuardrailsStatusPill({
   )
   const summary = useGuardrailsSummary()
   const contrastLevel = useEditorStore(
-    (state) => state.themeState.axes.contrastLevel
+    (state) => state.themeState.color.contrastLevel
   )
   const openGuardrails = () =>
     useThemerUIStore.getState().openDialog("guardrails")

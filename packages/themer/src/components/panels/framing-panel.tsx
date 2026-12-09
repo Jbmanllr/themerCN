@@ -15,12 +15,8 @@ import {
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
 import { RADIUS_PRESETS, SPACING_PRESETS } from "../../config/constants"
-import { defaultLightStyles } from "../../config/defaults"
+import { DEFAULT_FRAMING_DOMAIN } from "../../config/defaults"
 import { isOneOf } from "../../config/settings"
-import {
-  selectDesignAxes,
-  selectExpertOverrides,
-} from "../../selectors/editor-selectors"
 import { useEditorStore } from "../../stores/editor-store"
 import type {
   BorderStyle,
@@ -31,7 +27,7 @@ import type {
   Density,
   RadiusMode,
 } from "../../types"
-import { CONTAINER_FRAMINGS } from "../../types/design-axes"
+import { CONTAINER_FRAMINGS, matchFramingRecipe } from "../../types/design-axes"
 import {
   computeInnerRadiusPx,
   computeOuterRadiusPx,
@@ -173,12 +169,13 @@ function FramingGlyph({ framing }: { framing: ContainerFraming }) {
 }
 
 function ContainerFramingPicker() {
-  const framing = useEditorStore((state) => state.themeState.axes.framing)
-  const setDesignAxis = useEditorStore((state) => state.setDesignAxis)
+  const framingDomain = useEditorStore((state) => state.themeState.framing)
+  const setFrameRecipe = useEditorStore((state) => state.setFrameRecipe)
+  const framing = matchFramingRecipe(framingDomain)
 
   const handleChange = React.useCallback(
-    (next: ContainerFraming) => setDesignAxis("framing", next),
-    [setDesignAxis]
+    (next: ContainerFraming) => setFrameRecipe(next),
+    [setFrameRecipe]
   )
 
   return (
@@ -188,7 +185,7 @@ function ContainerFramingPicker() {
           Container Framing
         </span>
         <span className="text-2xs text-muted-foreground capitalize">
-          {framing}
+          {framing ?? framingDomain.envelope}
         </span>
       </div>
       <ToggleGroup
@@ -198,7 +195,7 @@ function ContainerFramingPicker() {
         spacing={1}
         className="grid w-full grid-cols-4"
         {...singleToggleProps({
-          value: framing,
+          value: framing ?? undefined,
           guard: isContainerFraming,
           onValueChange: handleChange,
         })}
@@ -219,16 +216,15 @@ function ContainerFramingPicker() {
 }
 
 function RadiusPreviewWithConcentricReadout({ radius }: { radius: string }) {
-  const axes = useEditorStore(selectDesignAxes)
-  const overrides = useEditorStore(selectExpertOverrides)
-  const physics = resolveEffectivePhysics(axes, overrides)
+  const themeState = useEditorStore((state) => state.themeState)
+  const physics = resolveEffectivePhysics(themeState)
 
-  const radiusValue = radius || defaultLightStyles.radius
-  const outerPx = computeOuterRadiusPx(radiusValue, overrides)
+  const radiusValue = radius || DEFAULT_FRAMING_DOMAIN.radius
+  const outerPx = computeOuterRadiusPx(radiusValue, themeState.framing)
   const innerPx = computeInnerRadiusPx({
     radius: radiusValue,
     physics,
-    overrides,
+    framing: themeState.framing,
   })
 
   return (
@@ -274,14 +270,11 @@ function renderRadiusPreview(radius: string) {
 }
 
 export function FramingPanel() {
-  const radiusRaw = useEditorStore(
-    (state) => state.themeState.styles[state.themeState.currentMode].radius
-  )
-  const axes = useEditorStore(selectDesignAxes)
-  const overrides = useEditorStore(selectExpertOverrides)
-  const physics = resolveEffectivePhysics(axes, overrides)
+  const themeState = useEditorStore((state) => state.themeState)
+  const radiusRaw = themeState.framing.radius
+  const physics = resolveEffectivePhysics(themeState)
 
-  const radiusValue = radiusRaw || defaultLightStyles.radius
+  const radiusValue = radiusRaw || DEFAULT_FRAMING_DOMAIN.radius
   const defaultOuterPx = Math.min(
     64,
     Math.round(computeOuterRadiusPx(radiusValue))
@@ -291,7 +284,7 @@ export function FramingPanel() {
     computeInnerRadiusPx({
       radius: radiusValue,
       physics,
-      overrides,
+      framing: themeState.framing,
       ignoreInnerOverride: true,
     })
   )

@@ -85,7 +85,7 @@ it("supports optional shared :root and mode-specific derived/shadow tokens for c
 it.each(["light", "dark"] as const)(
   "classifies every Clean %s token by whether its value is a palette colour",
   (mode) => {
-    const tokens = Object.entries(cleanPreset.styles[mode])
+    const tokens = Object.entries(cleanPreset.color[mode])
     const misclassified = tokens
       .filter(
         ([key, value]) =>

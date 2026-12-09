@@ -27,10 +27,7 @@ test("the page starts on Clean, and the Themer applying it changes nothing", asy
     "unified"
   )
 
-  const cleanPrimary = await resolveColor(
-    page,
-    cleanPreset.styles.light.primary
-  )
+  const cleanPrimary = await resolveColor(page, cleanPreset.color.light.primary)
   expect(await pagePrimary(page)).toBe(cleanPrimary)
 
   const colors = await openToolbarPanel(page, "Colors")

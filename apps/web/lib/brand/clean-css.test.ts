@@ -3,6 +3,11 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
+import {
+  BRIDGE_LAYERS_PRETTY_CSS,
+  BRIDGE_LAYER_ORDER_CSS,
+  BRIDGE_PROPERTIES_PRETTY_CSS,
+} from "../../../../packages/themer/src/utils/css-bridge-export"
 import { flagshipThemePresets } from "../../../../packages/themer/src/config/flagship-presets"
 import { resolvePreset } from "../../../../packages/themer/src/config/presets"
 import { deriveSurfaceProperties } from "../../../../packages/themer/src/utils/derive-surface"
@@ -45,25 +50,26 @@ describe("Clean baseline CSS & CSS Bridge parity", () => {
     await expect(renderCleanCss()).toMatchFileSnapshot("../../app/clean.css")
   })
 
-  it("matches flagshipThemePresets.clean across palette, fonts, axes, overrides, attributes, shadows, and derived tokens", () => {
+  it("matches flagshipThemePresets.clean across all 5 domains, attributes, shadows, and derived tokens", () => {
     const cleanSource = flagshipThemePresets.clean
     const resolved = resolvePreset(CLEAN_PRESET_ID)
 
     expect(CLEAN_PRESET_ID).toBe("clean")
     expect(cleanPreset.id).toBe(cleanSource.id)
     expect(cleanPreset.label).toBe(cleanSource.label)
-    expect(cleanPreset.axes).toEqual(cleanSource.axes)
-    expect(cleanPreset.overrides).toEqual(cleanSource.overrides)
+    expect(cleanPreset.color).toEqual(cleanSource.color)
+    expect(cleanPreset.typography).toEqual(cleanSource.typography)
+    expect(cleanPreset.framing).toEqual(cleanSource.framing)
+    expect(cleanPreset.finish).toEqual(cleanSource.finish)
+    expect(cleanPreset.interaction).toEqual(cleanSource.interaction)
 
-    // Exact per-mode palette keys/values and fonts parity.
+    // Exact per-mode palette keys/values parity.
     for (const mode of ["light", "dark"] as const) {
-      expect(Object.keys(cleanPreset.styles[mode]).sort()).toEqual(
-        Object.keys(resolved.styles[mode]).sort()
+      expect(Object.keys(cleanPreset.color[mode]).sort()).toEqual(
+        Object.keys(resolved.color[mode]).sort()
       )
-      for (const [key, expectedValue] of Object.entries(
-        resolved.styles[mode]
-      )) {
-        expect(cleanPreset.styles[mode], `${mode}.${key}`).toHaveProperty(
+      for (const [key, expectedValue] of Object.entries(resolved.color[mode])) {
+        expect(cleanPreset.color[mode], `${mode}.${key}`).toHaveProperty(
           key,
           expectedValue
         )
@@ -78,7 +84,7 @@ describe("Clean baseline CSS & CSS Bridge parity", () => {
     for (const mode of ["light", "dark"] as const) {
       const state = {
         currentMode: mode,
-        preset: CLEAN_PRESET_ID,
+        presetId: CLEAN_PRESET_ID,
         ...resolved,
       }
       const derived = deriveSurfaceProperties(state, mode)
@@ -97,7 +103,7 @@ describe("Clean baseline CSS & CSS Bridge parity", () => {
         ).toBe(normalizeCssValue(expectedValue))
       }
 
-      const shadowMap = getModeShadowMap(resolved.styles[mode], mode)
+      const shadowMap = getModeShadowMap(resolved.finish.shadows, mode)
       for (const [key, expectedShadow] of Object.entries(shadowMap)) {
         expect(
           normalizeCssValue(block[key] ?? ""),
@@ -107,22 +113,34 @@ describe("Clean baseline CSS & CSS Bridge parity", () => {
     }
   })
 
-  it("app/themer-bridge.css stays in exact sync with packages/themer CSS Bridge and has no !important or data-themer*", () => {
+  it("app/themer-bridge.css stays in exact sync with packages/themer Tier-A static CSS Bridge and has no !important or data-themer*", () => {
     const appBridge = readFileSync(
       join(webRoot, "app/themer-bridge.css"),
       "utf8"
     )
-    const packageBridge = readFileSync(
-      join(repoRoot, "packages/themer/src/styles/css-bridge.css"),
-      "utf8"
-    )
+    const expectedStaticBridge = `${BRIDGE_PROPERTIES_PRETTY_CSS}\n\n${BRIDGE_LAYER_ORDER_CSS}\n\n${BRIDGE_LAYERS_PRETTY_CSS}\n`
+    const compact = (css: string) =>
+      css
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\s+/g, " ")
+        .replace(/\s*([{};,:])\s*/g, "$1")
+        .replace(/\(\s+/g, "(")
+        .replace(/\s+\)/g, ")")
+        .replace(/;}/g, "}")
+        .trim()
 
-    expect(appBridge).toBe(packageBridge)
+    expect(compact(appBridge)).toBe(compact(expectedStaticBridge))
     const stripped = appBridge.replace(/\/\*[\s\S]*?\*\//g, "")
     expect(stripped).not.toContain("!important")
     expect(stripped).not.toContain("data-themer")
+    expect(stripped).not.toMatch(/\[class\s*\*=/)
+    expect(stripped).toContain(
+      "@layer theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants;"
+    )
     expect(stripped).toContain("@layer themer-bridge")
     expect(stripped).toContain("@property --_ui-bg")
+    expect(stripped).toContain("@property --_ui-r-sm")
+    expect(stripped).toContain("@property --_ui-r-4xl")
   })
 
   it("stamps Clean data-ui-* attributes and Next.js font variables on <html>, references them in clean.css, and maps Tier A tokens in globals.css", () => {

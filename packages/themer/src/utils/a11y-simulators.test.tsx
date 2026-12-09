@@ -20,7 +20,10 @@ import {
   A11Y_SIMULATOR_ATTRIBUTES,
   THEMER_SIM_ATTRIBUTE,
 } from "../config/constants"
-import { defaultThemeState } from "../config/defaults"
+import {
+  DEFAULT_CUSTOM_SHADOW_SCALE,
+  defaultThemeState,
+} from "../config/defaults"
 import { Themer } from "../index"
 import { useEditorStore } from "../stores/editor-store"
 import { usePreferencesStore } from "../stores/preferences-store"
@@ -188,12 +191,12 @@ describe("a11y-simulators CSS and DOM contract", () => {
   it("triggers ZERO extra CSSOM walks or override sheet writes when toggling <style data-themer-sim>", () => {
     const shadowedTheme = {
       ...defaultThemeState,
-      styles: {
-        ...defaultThemeState.styles,
-        light: {
-          ...defaultThemeState.styles.light,
-          "shadow-offset-x": "3px",
-          "shadow-opacity": "0.3",
+      finish: {
+        ...defaultThemeState.finish,
+        shadows: {
+          ...DEFAULT_CUSTOM_SHADOW_SCALE,
+          offsetX: "3px",
+          light: { ...DEFAULT_CUSTOM_SHADOW_SCALE.light, opacity: "0.3" },
         },
       },
     }
@@ -216,10 +219,10 @@ describe("a11y-simulators CSS and DOM contract", () => {
     applyThemeToElement(
       {
         ...shadowedTheme,
-        styles: {
-          ...shadowedTheme.styles,
+        color: {
+          ...shadowedTheme.color,
           light: {
-            ...shadowedTheme.styles.light,
+            ...shadowedTheme.color.light,
             primary: "oklch(0.4 0.1 240)",
           },
         },
@@ -237,10 +240,10 @@ describe("a11y-simulators CSS and DOM contract", () => {
     applyThemeToElement(
       {
         ...shadowedTheme,
-        styles: {
-          ...shadowedTheme.styles,
+        color: {
+          ...shadowedTheme.color,
           light: {
-            ...shadowedTheme.styles.light,
+            ...shadowedTheme.color.light,
             primary: "oklch(0.45 0.1 240)",
           },
         },

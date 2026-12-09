@@ -1,19 +1,24 @@
 // HSL adjustment maths for the "HSL Adjustments" control: shift every theme
 // colour's hue and scale its saturation and lightness, from a base (the
-// checkpoint), in both modes. Pure so the control's debounced updater stays
-// trivial and the rules are testable. Host extra colours are adjusted when
-// the caller passes their keys and the theme sets them; an unset extra stays
-// unset (the host's CSS value is not the editor's to adjust).
+// checkpoint), in both modes. Never touches shadow tokens (`finish.shadows`).
+// Host extra colours are adjusted when the caller passes their keys and the
+// theme sets them; an unset extra stays unset.
 //
-// Contract: callers pass the base styles (the checkpoint taken before the first
-// adjustment), never already adjusted ones, or each call compounds the last;
-// at the neutral adjustment the result equals the base.
+// Contract: callers pass the base colour tokens (the checkpoint taken before
+// the first adjustment), never already adjusted ones, or each call compounds
+// the last; at the neutral adjustment the result equals the base.
 //
 // See: packages/themer/ARCHITECTURE.md ("HSL Adjustments").
 
-import { COLOR_STYLE_KEYS } from "../types/theme"
-import type { HSLAdjustments, ThemeModeStyles, ThemeStyles } from "../types"
+import { THEME_COLOR_KEYS } from "../types/theme"
+import type { HSLAdjustments, ThemeColorTokens } from "../types"
 import { adjustColorByHsl } from "./color-converter"
+
+/** Pair of light and dark colour token maps operated on by colour transforms. */
+export interface ColorTokenPair {
+  readonly light: ThemeColorTokens
+  readonly dark: ThemeColorTokens
+}
 
 export const hslPresets = [
   {
@@ -87,31 +92,31 @@ export function adjustColor(
 }
 
 function adjustMode(
-  styles: ThemeModeStyles,
+  tokens: ThemeColorTokens,
   adjustments: HSLAdjustments,
   extraColorKeys: readonly string[]
-): ThemeModeStyles {
-  const next: ThemeModeStyles = { ...styles }
-  for (const key of COLOR_STYLE_KEYS) {
-    const value = styles[key]
+): ThemeColorTokens {
+  const next: ThemeColorTokens = { ...tokens }
+  for (const key of THEME_COLOR_KEYS) {
+    const value = tokens[key]
     if (value) next[key] = adjustColor(value, adjustments)
   }
   for (const key of extraColorKeys) {
-    const value = styles[key]
+    const value = tokens[key]
     if (value) next[key] = adjustColor(value, adjustments)
   }
   return next
 }
 
 /**
- * Apply an adjustment to every per-mode colour of both modes, plus the given
- * Host extra colours (getExtraColorKeys()) that are set.
+ * Apply an HSL adjustment to every built-in colour role of both modes, plus
+ * registered Host extra colours that are set. Never touches shadow tokens.
  */
-export function adjustThemeStyles(
-  base: ThemeStyles,
+export function adjustThemeColors(
+  base: ColorTokenPair,
   adjustments: HSLAdjustments,
   extraColorKeys: readonly string[] = []
-): ThemeStyles {
+): { light: ThemeColorTokens; dark: ThemeColorTokens } {
   return {
     light: adjustMode(base.light, adjustments, extraColorKeys),
     dark: adjustMode(base.dark, adjustments, extraColorKeys),

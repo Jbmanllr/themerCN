@@ -21,7 +21,7 @@ import { hydrateThemerStores } from "./stores/hydrate"
 import { clearPersistCaches } from "./stores/persisted-state"
 import { usePreferencesStore } from "./stores/preferences-store"
 import type { ThemeMode, ThemerColorMode } from "./types"
-import type { ImportedThemeStyles } from "./types/editor"
+import type { ImportedThemePayload } from "./types/editor"
 
 ;(
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -31,7 +31,7 @@ import type { ImportedThemeStyles } from "./types/editor"
  *  `mode` as the editor's mode, through the editor store. */
 export function saveThemeStyles(
   namespace: string,
-  styles: ImportedThemeStyles,
+  styles: ImportedThemePayload,
   mode: ThemeMode = "light"
 ) {
   clearPersistCaches(getStorageKeys(namespace).editor)

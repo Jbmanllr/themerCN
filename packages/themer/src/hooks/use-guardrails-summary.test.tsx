@@ -89,8 +89,8 @@ describe("useGuardrailsSummary & useGuardrailsReport shared debounced hub", () =
 
     // Introduce a blocking contrast failure: stays debounced before 200 ms.
     await act(async () => {
-      useEditorStore.getState().updateModeStyle("primary", "#ffffff")
-      useEditorStore.getState().updateModeStyle("primary-foreground", "#ffffff")
+      useEditorStore.getState().updateColor("primary", "#ffffff")
+      useEditorStore.getState().updateColor("primary-foreground", "#ffffff")
     })
     expect(latestSummary!.blockingCount).toBe(0)
 
@@ -150,8 +150,8 @@ describe("useGuardrailsSummary & useGuardrailsReport shared debounced hub", () =
     await mount(<SummaryReader />)
 
     await act(async () => {
-      useEditorStore.getState().updateModeStyle("primary", "#ffffff")
-      useEditorStore.getState().updateModeStyle("primary-foreground", "#ffffff")
+      useEditorStore.getState().updateColor("primary", "#ffffff")
+      useEditorStore.getState().updateColor("primary-foreground", "#ffffff")
       flushGuardrails("light")
     })
     expect(latestSummary!.blockingCount).toBeGreaterThanOrEqual(1)

@@ -12,7 +12,8 @@ import {
 } from "../config/constants"
 import { defaultThemeState } from "../config/defaults"
 import { PREFERENCE_KEYS } from "../config/settings"
-import type { PreferencesState, ThemeEditorState } from "../types"
+import type { PreferencesState, ThemeState } from "../types"
+import { FRAMING_RECIPES } from "../types/design-axes"
 import { useEditorStore } from "./editor-store"
 import { hydrateThemerStores, resetAllThemerData } from "./hydrate"
 import { usePreferencesStore } from "./preferences-store"
@@ -43,12 +44,12 @@ function hydrate(entries: { editor?: unknown; preferences?: unknown }) {
 }
 
 /** A Theme a user saved: the default with one edited colour. */
-function savedTheme(): ThemeEditorState {
+function savedTheme(): ThemeState {
   return {
     ...defaultThemeState,
-    styles: {
-      light: { ...defaultThemeState.styles.light, primary: "#123456" },
-      dark: { ...defaultThemeState.styles.dark },
+    color: {
+      ...defaultThemeState.color,
+      light: { ...defaultThemeState.color.light, primary: "#123456" },
     },
   }
 }
@@ -86,24 +87,34 @@ function countStorageWrites(): () => number {
 }
 
 describe("a stored editor entry", () => {
-  it("is restored when its shape is right", () => {
-    const withLayers: ThemeEditorState = {
+  it("is restored when its 5-domain shape is right", () => {
+    const withDomains: ThemeState = {
       ...savedTheme(),
-      axes: { ...defaultThemeState.axes, finish: "glazed", framing: "nested" },
-      overrides: { glassBlurPx: 14, regionPolarity: "inverted-sidebar" },
+      color: {
+        ...savedTheme().color,
+        regionPolarity: "inverted-sidebar",
+      },
+      framing: {
+        ...defaultThemeState.framing,
+        ...FRAMING_RECIPES.nested,
+      },
+      finish: {
+        ...defaultThemeState.finish,
+        profile: "glazed",
+        glassBlurPx: 14,
+      },
       familyOverrides: {
         cards: { radius: "18px", bg: { light: "#ffffff", dark: "#141416" } },
       },
     }
-    hydrate({ editor: { themeState: withLayers } })
+    hydrate({ editor: { themeState: withDomains } })
 
     const state = useEditorStore.getState()
-    expect(state.themeState.styles.light.primary).toBe("#123456")
-    expect(state.themeState.axes.finish).toBe("glazed")
-    expect(state.themeState.overrides).toEqual({
-      glassBlurPx: 14,
-      regionPolarity: "inverted-sidebar",
-    })
+    expect(state.themeState.color.light.primary).toBe("#123456")
+    expect(state.themeState.finish.profile).toBe("glazed")
+    expect(state.themeState.finish.glassBlurPx).toBe(14)
+    expect(state.themeState.color.regionPolarity).toBe("inverted-sidebar")
+    expect(state.themeState.framing.envelope).toBe("nested")
     expect(state.themeState.familyOverrides).toEqual({
       cards: { radius: "18px", bg: { light: "#ffffff", dark: "#141416" } },
     })
@@ -112,24 +123,24 @@ describe("a stored editor entry", () => {
 
   const theme = savedTheme()
 
-  // A Preset may set a built-in style to undefined (PartialThemeStyleProps),
-  // which JSON then leaves out: the Theme a correct build saved.
-  it("is restored when a built-in style is unset", () => {
+  it("is restored when presetId is null (detached Theme) and when a built-in color token is unset", () => {
     const withoutBackground = Object.fromEntries(
-      Object.entries(theme.styles.light).filter(([key]) => key !== "background")
+      Object.entries(theme.color.light).filter(([key]) => key !== "background")
     )
     hydrate({
       editor: {
         themeState: {
           ...theme,
-          styles: { ...theme.styles, light: withoutBackground },
+          presetId: null,
+          color: { ...theme.color, light: withoutBackground },
         },
       },
     })
 
     const state = useEditorStore.getState()
-    expect(state.themeState.styles.light.primary).toBe("#123456")
-    expect(state.themeState.styles.light.background).toBeUndefined()
+    expect(state.themeState.presetId).toBeNull()
+    expect(state.themeState.color.light.primary).toBe("#123456")
+    expect(state.themeState.color.light.background).toBeUndefined()
     expect(state.restoredFromStorage).toBe(true)
   })
 
@@ -153,17 +164,17 @@ describe("a stored editor entry", () => {
   it.each<[string, unknown]>([
     ["is not an object", "themeState"],
     ["has no Theme", {}],
-    ["has a Theme without styles", { themeState: { currentMode: "light" } }],
+    ["has a Theme without domains", { themeState: { currentMode: "light" } }],
     [
-      "has a mode that is not an object",
-      { themeState: { ...theme, styles: { ...theme.styles, dark: null } } },
+      "has a mode color map that is not an object",
+      { themeState: { ...theme, color: { ...theme.color, dark: null } } },
     ],
     [
-      "has a style that is not a string",
+      "has a color token that is not a string",
       {
         themeState: {
           ...theme,
-          styles: { ...theme.styles, dark: { ...theme.styles.dark, ring: 4 } },
+          color: { ...theme.color, dark: { ...theme.color.dark, ring: 4 } },
         },
       },
     ],
@@ -172,54 +183,77 @@ describe("a stored editor entry", () => {
       { themeState: { ...theme, currentMode: "sepia" } },
     ],
     [
-      "has a Theme without a Preset id",
-      { themeState: { ...theme, preset: undefined } },
+      "has a Theme without a valid presetId",
+      { themeState: { ...theme, presetId: 123 } },
     ],
     [
       "has HSL adjustments that are not numbers",
-      { themeState: { ...theme, hslAdjustments: { hueShift: "10" } } },
-    ],
-    [
-      "has a checkpoint that is not a Theme",
-      { themeState: theme, themeCheckpoint: { styles: 1 } },
-    ],
-    [
-      "has a Preset baseline without styles",
-      { themeState: theme, presetBaseline: { preset: "default" } },
-    ],
-    [
-      "has an invalid Design Axis value",
       {
         themeState: {
           ...theme,
-          axes: { ...theme.axes, finish: "glossy" },
+          color: { ...theme.color, hslAdjustments: { hueShift: "10" } },
         },
       },
     ],
     [
-      "has an out-of-range continuous Layer 3 override",
+      "has an invalid color checkpoint",
       {
         themeState: {
           ...theme,
-          overrides: { glassBlurPx: 999 },
+          color: { ...theme.color, checkpoint: { light: 1 } },
         },
       },
     ],
     [
-      "has an unknown Layer 3 override key",
+      "has a Preset baseline without domains",
+      { themeState: theme, presetBaseline: { presetId: "default" } },
+    ],
+    [
+      "has an invalid Finish profile value",
       {
         themeState: {
           ...theme,
-          overrides: { nonexistent: "yes" },
+          finish: { ...theme.finish, profile: "glossy" },
         },
       },
     ],
     [
-      "has an Object.prototype key in Layer 3 overrides",
+      "has an illegal Framing tuple",
       {
         themeState: {
           ...theme,
-          overrides: { toString: "yes" },
+          framing: {
+            ...theme.framing,
+            envelope: "nested",
+            header: "outboard",
+          },
+        },
+      },
+    ],
+    [
+      "has an out-of-range continuous Finish pin",
+      {
+        themeState: {
+          ...theme,
+          finish: { ...theme.finish, glassBlurPx: 999 },
+        },
+      },
+    ],
+    [
+      "has an unknown Finish pin key",
+      {
+        themeState: {
+          ...theme,
+          finish: { ...theme.finish, nonexistent: "yes" },
+        },
+      },
+    ],
+    [
+      "has an Object.prototype key in Finish domain",
+      {
+        themeState: {
+          ...theme,
+          finish: { ...theme.finish, toString: "yes" },
         },
       },
     ],
@@ -255,7 +289,7 @@ describe("a stored editor entry", () => {
     hydrate({ editor: stored })
 
     const state = useEditorStore.getState()
-    expect(state.themeState.styles).toEqual(defaultThemeState.styles)
+    expect(state.themeState.color).toEqual(defaultThemeState.color)
     expect(state.themeState.currentMode).toBe("light")
     expect(state.restoredFromStorage).toBe(false)
   })
@@ -502,18 +536,18 @@ describe("namespace switching and historyLimit isolation", () => {
     const keysA = getStorageKeys(nsA)
     const keysB = getStorageKeys(nsB)
 
-    const themeA: ThemeEditorState = {
+    const themeA: ThemeState = {
       ...defaultThemeState,
-      styles: {
-        light: { ...defaultThemeState.styles.light, primary: "#aaaaaa" },
-        dark: { ...defaultThemeState.styles.dark },
+      color: {
+        ...defaultThemeState.color,
+        light: { ...defaultThemeState.color.light, primary: "#aaaaaa" },
       },
     }
-    const themeB: ThemeEditorState = {
+    const themeB: ThemeState = {
       ...defaultThemeState,
-      styles: {
-        light: { ...defaultThemeState.styles.light, primary: "#bbbbbb" },
-        dark: { ...defaultThemeState.styles.dark },
+      color: {
+        ...defaultThemeState.color,
+        light: { ...defaultThemeState.color.light, primary: "#bbbbbb" },
       },
     }
 
@@ -550,7 +584,7 @@ describe("namespace switching and historyLimit isolation", () => {
     for (let i = 0; i < 15; i++) {
       useEditorStore
         .getState()
-        .updateModeStyle("primary", `#aa00${String(i).padStart(2, "0")}`)
+        .updateColor("primary", `#aa00${String(i).padStart(2, "0")}`)
     }
     expect(useEditorStore.getState().history).toHaveLength(15)
 
@@ -558,17 +592,17 @@ describe("namespace switching and historyLimit isolation", () => {
     hydrateThemerStores(nsB, "light")
 
     expect(writes()).toBe(0)
-    expect(useEditorStore.getState().themeState.styles.light.primary).toBe(
+    expect(useEditorStore.getState().themeState.color.light.primary).toBe(
       "#bbbbbb"
     )
     const storedB = JSON.parse(localStorage.getItem(keysB.editor) ?? "{}")
-    expect(storedB.state.themeState.styles.light.primary).toBe("#bbbbbb")
+    expect(storedB.state.themeState.color.light.primary).toBe("#bbbbbb")
   })
 })
 
 describe("coordinator persistence lifecycle", () => {
-  it("uses persistence versions v1 (editor) and v3 (preferences) and drops stale v0/v2 entries silently", () => {
-    expect(EDITOR_STATE_VERSION).toBe(1)
+  it("uses persistence versions v2 (editor) and v3 (preferences) and drops stale v1/v2 entries silently", () => {
+    expect(EDITOR_STATE_VERSION).toBe(2)
     expect(PREFERENCES_VERSION).toBe(3)
     const namespace = `hydrate-version-${namespaces++}`
     const keys = getStorageKeys(namespace)
@@ -576,7 +610,7 @@ describe("coordinator persistence lifecycle", () => {
       keys.editor,
       JSON.stringify({
         state: { themeState: savedTheme() },
-        version: 0,
+        version: 1,
       })
     )
     localStorage.setItem(
@@ -598,8 +632,8 @@ describe("coordinator persistence lifecycle", () => {
     expect(errorSpy).not.toHaveBeenCalled()
     expect(warnSpy).not.toHaveBeenCalled()
     expect(useEditorStore.getState().restoredFromStorage).toBe(false)
-    expect(useEditorStore.getState().themeState.styles).toEqual(
-      defaultThemeState.styles
+    expect(useEditorStore.getState().themeState.color).toEqual(
+      defaultThemeState.color
     )
     expect(useEditorStore.getState().themeState.currentMode).toBe("dark")
     expect(usePreferencesStore.getState().sidebarCollapsed).toBe(false)
@@ -617,17 +651,18 @@ describe("coordinator persistence lifecycle", () => {
   it("hydrates the editor store independently of preferences hydration order", () => {
     const namespace = `hydrate-independent-${namespaces++}`
     const keys = getStorageKeys(namespace)
-    const restoredTheme: ThemeEditorState = {
+    const restoredTheme: ThemeState = {
       ...defaultThemeState,
       currentMode: "light",
-      styles: {
+      color: {
+        ...defaultThemeState.color,
         light: {
-          ...defaultThemeState.styles.light,
+          ...defaultThemeState.color.light,
           primary: "#112233",
           "sidebar-primary": "#998877",
         },
         dark: {
-          ...defaultThemeState.styles.dark,
+          ...defaultThemeState.color.dark,
           primary: "#445566",
           "sidebar-primary": "#776655",
         },
@@ -655,8 +690,8 @@ describe("coordinator persistence lifecycle", () => {
     expect(getPrefsSpy).not.toHaveBeenCalled()
     const state = useEditorStore.getState()
     expect(state.restoredFromStorage).toBe(true)
-    expect(state.themeState.styles.light["sidebar-primary"]).toBe("#998877")
-    expect(state.themeState.styles.dark["sidebar-primary"]).toBe("#776655")
+    expect(state.themeState.color.light["sidebar-primary"]).toBe("#998877")
+    expect(state.themeState.color.dark["sidebar-primary"]).toBe("#776655")
     getPrefsSpy.mockRestore()
   })
 
@@ -666,7 +701,7 @@ describe("coordinator persistence lifecycle", () => {
     hydrateThemerStores(nsA, "light")
 
     usePreferencesStore.getState().setSectionOpen("colors", true)
-    useEditorStore.getState().updateModeStyle("primary", "#123456")
+    useEditorStore.getState().updateColor("primary", "#123456")
 
     const writes = countStorageWrites()
     // Unchanged preference slice and history-only editor set write nothing.
@@ -690,7 +725,7 @@ describe("coordinator persistence lifecycle", () => {
 
     usePreferencesStore.getState().setSidebarSide("right")
     usePreferencesStore.getState().setColorFormat("hex")
-    useEditorStore.getState().updateModeStyle("primary", "#123456")
+    useEditorStore.getState().updateColor("primary", "#123456")
     localStorage.setItem(keys.colorMode, "dark")
 
     expect(localStorage.getItem(keys.editor)).not.toBeNull()
@@ -710,7 +745,7 @@ describe("coordinator persistence lifecycle", () => {
     expect(localStorage.getItem(keys.colorMode)).toBeNull()
     expect(usePreferencesStore.getState().sidebarSide).toBeNull()
     expect(usePreferencesStore.getState().colorFormat).toBe("oklch")
-    expect(useEditorStore.getState().themeState.preset).toBe("neo-brutalism")
+    expect(useEditorStore.getState().themeState.presetId).toBe("neo-brutalism")
     expect(useEditorStore.getState().history).toEqual([])
     expect(useEditorStore.getState().future).toEqual([])
     expect(useEditorStore.getState().restoredFromStorage).toBe(false)
@@ -729,7 +764,7 @@ describe("coordinator persistence lifecycle", () => {
     const keys = getStorageKeys(namespace)
     hydrateThemerStores(namespace, "light")
 
-    useEditorStore.getState().updateModeStyle("primary", "#654321")
+    useEditorStore.getState().updateColor("primary", "#654321")
     localStorage.setItem(keys.colorMode, "dark")
 
     const writes = countStorageWrites()

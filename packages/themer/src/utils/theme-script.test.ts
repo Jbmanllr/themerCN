@@ -35,8 +35,8 @@ import {
   saveThemeStyles,
 } from "../saved-entries.test-helper"
 import { useEditorStore } from "../stores/editor-store"
-import type { ImportedThemeStyles } from "../types/editor"
-import type { ThemeFontKey, ThemeMode } from "../types/theme"
+import type { ImportedThemePayload } from "../types/editor"
+import type { ThemeFontSlots, ThemeMode } from "../types/theme"
 
 const STORAGE_KEYS = getStorageKeys()
 import {
@@ -50,20 +50,23 @@ import { generateThemeScript } from "./theme-script"
 
 /** Saves `styles` as the Theme, with `mode` as the editor's mode, through
  *  the editor store. */
-function saveTheme(styles: ImportedThemeStyles, mode: ThemeMode = "light") {
-  saveThemeStyles(DEFAULT_STORAGE_NAMESPACE, styles, mode)
+function saveTheme(payload: ImportedThemePayload, mode: ThemeMode = "light") {
+  saveThemeStyles(DEFAULT_STORAGE_NAMESPACE, payload, mode)
 }
 
 /** Saves an uncontrolled colour mode through the colour-mode provider. */
 const saveColorMode = (mode: ThemeMode) =>
   saveColorModeOf(DEFAULT_STORAGE_NAMESPACE, mode)
 
-/** Writes an editor entry by hand, to inject hostile data the head script
- *  must drop. */
-function saveEditorByHand(themeState: unknown) {
+/** Writes an editor entry by hand, to inject hostile data into resolvedRestore
+ *  that the schema-agnostic head script must drop. */
+function saveEditorByHand(resolvedRestore: unknown) {
   localStorage.setItem(
     STORAGE_KEYS.editor,
-    JSON.stringify({ state: { themeState }, version: EDITOR_STATE_VERSION })
+    JSON.stringify({
+      state: { resolvedRestore },
+      version: EDITOR_STATE_VERSION,
+    })
   )
 }
 
@@ -90,9 +93,14 @@ function fontLinks() {
   )
 }
 
-const styles = {
-  light: { primary: "#111111", "font-sans": "Inter, sans-serif" },
-  dark: { primary: "#eeeeee", "font-sans": "Inter, sans-serif" },
+const styles: ImportedThemePayload = {
+  color: {
+    light: { primary: "#111111" },
+    dark: { primary: "#eeeeee" },
+  },
+  typography: {
+    fonts: { sans: "Inter, sans-serif" },
+  },
 }
 
 beforeAll(() => {
@@ -161,7 +169,7 @@ describe("generateThemeScript", () => {
   it("runs again without stacking a second restore", () => {
     saveTheme(styles)
     runScript()
-    saveTheme({ light: { primary: "#222222" }, dark: {} })
+    saveTheme({ color: { light: { primary: "#222222" }, dark: {} } })
     runScript()
     expect(primary()).toBe("#222222")
     expect(document.head.querySelectorAll("style")).toHaveLength(1)
@@ -222,7 +230,7 @@ describe("generateThemeScript", () => {
         state: {
           themeState: {
             currentMode: "light",
-            styles: { light: { primary: "rgb(5, 5, 5)" }, dark: {} },
+            color: { light: { primary: "rgb(5, 5, 5)" }, dark: {} },
           },
         },
         version: EDITOR_STATE_VERSION + 1,
@@ -231,7 +239,7 @@ describe("generateThemeScript", () => {
     runScript()
     expect(document.getElementById("themercn-restore")).toBeNull()
 
-    saveTheme({ light: { primary: "rgb(5, 5, 5)" }, dark: {} })
+    saveTheme({ color: { light: { primary: "rgb(5, 5, 5)" }, dark: {} } })
     localStorage.setItem(
       STORAGE_KEYS.preferences,
       JSON.stringify({
@@ -272,17 +280,17 @@ describe("generateThemeScript", () => {
     // drop: the editor store's import action checks neither, and the CSS
     // import dialog can feed it such a value.
     saveEditorByHand({
-      currentMode: "light",
-      styles: {
-        light: {
-          primary: "red} body{display:none",
-          secondary: "blue/* x */",
-          accent: "#123456",
-          "bad key": "#000000",
-          muted: "#222222",
-        },
-        dark: { primary: "#eeeeee", border: "x;y", ring: "#333333" },
+      attrs: {},
+      common: {},
+      light: {
+        primary: "red} body{display:none",
+        secondary: "blue/* x */",
+        accent: "#123456",
+        "bad key": "#000000",
+        muted: "#222222",
       },
+      dark: { primary: "#eeeeee", border: "x;y", ring: "#333333" },
+      fonts: { light: [], dark: [] },
     })
     runScript()
     expect([primary(), rootVar("--secondary"), rootVar("--accent")]).toEqual([
@@ -308,7 +316,7 @@ describe("generateThemeScript", () => {
         state: {
           themeState: {
             currentMode: "light",
-            styles: {
+            color: {
               light: { primary: "#111111" },
               dark: { primary: "#eeeeee" },
             },
@@ -396,87 +404,87 @@ describe("generateThemeScript", () => {
 // and fills the unset slots with the default Preset's system families.
 type FontRow = {
   name: string
-  fonts: Partial<Record<ThemeFontKey, string>>
+  fonts: Partial<ThemeFontSlots>
   families: string[]
 }
 
 const FONT_ROWS: FontRow[] = [
   {
     name: "links the URL the font link registry builds",
-    fonts: { "font-sans": "Inter, sans-serif" },
+    fonts: { sans: "Inter, sans-serif" },
     families: ["Inter"],
   },
   {
     name: "a quoted name",
-    fonts: { "font-sans": '"DM Sans", sans-serif' },
+    fonts: { sans: '"DM Sans", sans-serif' },
     families: ["DM Sans"],
   },
   {
     name: "a quoted name with inner spaces, trimmed after removing its quotes",
     fonts: {
-      "font-sans": '" Inter ", sans-serif',
-      "font-mono": "' Fira Code'",
+      sans: '" Inter ", sans-serif',
+      mono: "' Fira Code'",
     },
     families: ["Inter", "Fira Code"],
   },
   {
     name: "system families",
     fonts: {
-      "font-sans": "ui-sans-serif, system-ui",
-      "font-serif": "Georgia, serif",
-      "font-mono": "Menlo, monospace",
-      "font-heading": "inherit",
+      sans: "ui-sans-serif, system-ui",
+      serif: "Georgia, serif",
+      mono: "Menlo, monospace",
+      heading: "inherit",
     },
     families: [],
   },
   {
     name: "upper-case generic keywords",
     fonts: {
-      "font-sans": "SYSTEM-UI, sans-serif",
-      "font-serif": "Serif",
-      "font-mono": "MONOSPACE",
-      "font-heading": "Sans-Serif",
+      sans: "SYSTEM-UI, sans-serif",
+      serif: "Serif",
+      mono: "MONOSPACE",
+      heading: "Sans-Serif",
     },
     families: [],
   },
   {
     name: "a var(...) stack",
-    fonts: { "font-sans": "var(--font-dm-sans), sans-serif" },
+    fonts: { sans: "var(--font-dm-sans), sans-serif" },
     families: [],
   },
   {
     name: "empty values",
-    fonts: { "font-sans": "", "font-heading": "", "font-mono": '""' },
+    fonts: { sans: "", heading: "", mono: '""' },
     families: [],
   },
   {
     name: "mixed stacks",
     fonts: {
-      "font-sans": "DM Sans, sans-serif",
-      "font-serif": "var(--font-fraunces), serif",
-      "font-mono": "fangsong",
-      "font-heading": "emoji, serif",
+      sans: "DM Sans, sans-serif",
+      serif: "var(--font-fraunces), serif",
+      mono: "fangsong",
+      heading: "emoji, serif",
     },
     families: ["DM Sans"],
   },
   {
     name: "the heading font set",
     fonts: {
-      "font-sans": "Inter, sans-serif",
-      "font-heading": "Playfair Display, serif",
-      "font-serif": "Lora, serif",
-      "font-mono": "Fira Code, monospace",
+      sans: "Inter, sans-serif",
+      heading: "Playfair Display, serif",
+      serif: "Lora, serif",
+      mono: "Fira Code, monospace",
     },
     families: ["Inter", "Playfair Display", "Lora", "Fira Code"],
   },
   {
     name: "the heading font unset",
-    fonts: { "font-sans": "Inter, sans-serif", "font-serif": "Lora, serif" },
+    fonts: { sans: "Inter, sans-serif", serif: "Lora, serif" },
     families: ["Inter", "Lora"],
   },
   {
     name: "the heading font naming the sans family, linked once",
-    fonts: { "font-sans": "Inter, sans-serif", "font-heading": "Inter" },
+    fonts: { sans: "Inter, sans-serif", heading: "Inter" },
     families: ["Inter"],
   },
 ]
@@ -487,7 +495,7 @@ describe("head script font links match the Theme fonts module", () => {
   })
 
   it.each(FONT_ROWS)("$name", ({ fonts, families }) => {
-    saveTheme({ light: fonts })
+    saveTheme({ typography: { fonts } })
     runScript()
     runScript()
 
@@ -497,7 +505,7 @@ describe("head script font links match the Theme fonts module", () => {
       href: link.getAttribute("href"),
     }))
     const themeFonts = getThemeFonts(
-      useEditorStore.getState().themeState.styles
+      useEditorStore.getState().themeState.typography
     ).families
     expect(themeFonts).toEqual(families)
     expect(linked).toEqual(

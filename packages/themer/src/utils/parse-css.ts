@@ -26,17 +26,31 @@
 
 import * as culori from "culori"
 import { TRACKING_OFFSETS } from "../config/constants"
-import { deriveDarkShadowOpacity } from "../config/defaults"
+import {
+  DEFAULT_COLOR_DOMAIN,
+  DEFAULT_FINISH_DOMAIN,
+  DEFAULT_FRAMING_DOMAIN,
+  DEFAULT_INTERACTION_DOMAIN,
+  DEFAULT_TYPOGRAPHY_DOMAIN,
+  deriveDarkShadowOpacity,
+} from "../config/defaults"
 import type {
   ComponentFamilyId,
   HSLAdjustments,
   ModeScopedValue,
-  PartialThemeStyleProps,
-  ThemeDesignAxes,
-  ThemeExpertOverrides,
+  PartialCustomShadowScale,
+  PartialThemeColorDomain,
+  PartialThemeColorTokens,
+  PartialThemeFinishDomain,
+  PartialThemeFramingDomain,
+  PartialThemeInteractionDomain,
+  PartialThemeTypographyDomain,
+  ThemeComponentOverrides,
   ThemeFamilyOverrides,
+  ThemeFontSlots,
 } from "../types"
 import {
+  APP_SHELL_MODES,
   BORDER_STYLES,
   CONTINUOUS_OVERRIDE_BOUNDS,
   CONTAINER_FRAMINGS,
@@ -44,11 +58,13 @@ import {
   CONTROL_BEVELS,
   CONTROL_SHAPES,
   CORNER_SHAPES,
-  DEFAULT_DESIGN_AXES,
   DENSITIES,
   FIELD_FILLS,
   FINISHES,
   FOCUS_RINGS,
+  FRAME_CAPS,
+  FRAME_ENVELOPES,
+  FRAMING_RECIPES,
   HEADING_WEIGHTS,
   ICON_STROKES,
   MATERIALS,
@@ -58,17 +74,24 @@ import {
   STATE_RESPONSES,
   SURFACE_CONTOURS,
   TYPE_SCALES,
+  matchFramingRecipe,
+  parseFramingAttr,
 } from "../types/design-axes"
 import {
   COMPONENT_FAMILY_IDS,
+  COMPONENT_OVERRIDE_IDS,
+  COMPONENT_OVERRIDE_REGISTRY,
   FAMILY_OVERRIDE_SCHEMA,
+  type ComponentOverrideId,
+  type ComponentOverrideTokenDescriptor,
   type FamilyOverrideDescriptor,
-} from "../types/families"
+} from "../types/slot-registry"
 import {
-  COLOR_STYLE_KEYS,
-  COMMON_STYLE_KEYS,
+  CSS_KEY_TO_FONT_SLOT,
+  THEME_COLOR_KEYS,
   THEME_FONT_KEYS,
   THEME_STYLE_KEYS,
+  type ThemeFontKey,
   type ThemeShadowKey,
 } from "../types/theme"
 import {
@@ -82,7 +105,7 @@ import {
   EXTENDED_RADIUS_TOKENS,
   EXTENDED_SURFACE_COLOR_KEYS,
   RADIUS_SCALE,
-} from "./theme-generator"
+} from "./theme-scale-constants"
 
 export interface ParseThemeCssOptions {
   /**
@@ -93,20 +116,24 @@ export interface ParseThemeCssOptions {
 }
 
 export interface ParsedThemeCss {
-  light: PartialThemeStyleProps
-  dark: PartialThemeStyleProps
-  /** Recovered Layer 2 Design Axes (from metadata comment, root `[data-ui-*]`, or HTML snippet). */
-  axes: Partial<ThemeDesignAxes>
-  /** Recovered Layer 3 continuous/detached Expert Overrides. */
-  layer3Overrides: Partial<ThemeExpertOverrides>
-  /** Recovered sparse Component Family overrides (`--card-*`, `--button-*`, etc.). */
+  /** Recovered Color domain tokens and axes. */
+  color: PartialThemeColorDomain & { hslAdjustments?: HSLAdjustments }
+  /** Recovered Typography domain fonts, darkFonts, tracking, and pins. */
+  typography: PartialThemeTypographyDomain
+  /** Recovered Framing & Geometry domain settings and pins. */
+  framing: PartialThemeFramingDomain
+  /** Recovered Finish & Depth profile, fieldFill, shadows, and pins. */
+  finish: PartialThemeFinishDomain
+  /** Recovered Motion & Interaction tempo and pins. */
+  interaction: PartialThemeInteractionDomain
+  /** Recovered sparse Component Family overrides. */
   familyOverrides: ThemeFamilyOverrides
+  /** Recovered sparse Tier 3 Component overrides. */
+  componentOverrides: ThemeComponentOverrides
   /** Detected source format when invoked via `parseImportInput`. */
   source?: "css" | "share-code" | "registry-json"
   /** Optional Preset id recovered from a Share Code or `themercn-code` comment. */
-  preset?: string
-  /** Optional non-neutral HSL adjustments recovered from a Share Code. */
-  hslAdjustments?: HSLAdjustments
+  presetId?: string | null
   /** Share code fidelity when imported via Share Code. */
   shareCodeFidelity?: "exact" | "extended"
   /** Custom properties the editor has no control for (deduplicated, `--name`). */
@@ -117,7 +144,8 @@ export interface ParsedThemeCss {
 
 type Mode = "light" | "dark"
 
-const COLOR_KEYS = new Set<string>(COLOR_STYLE_KEYS)
+const COLOR_KEYS = new Set<string>([...THEME_COLOR_KEYS, "shadow-color"])
+const PURE_COLOR_KEYS = new Set<string>(THEME_COLOR_KEYS)
 const FONT_KEYS = new Set<string>(THEME_FONT_KEYS)
 const SHADOW_LENGTH_KEYS = new Set<string>([
   "shadow-blur",
@@ -141,6 +169,7 @@ const DERIVED_RADIUS_NAMES = new Set<string>([
 ])
 
 const KNOWN_DERIVED_TOKEN_SET = new Set<string>([
+  "--themer-tier-a-radii",
   ...KNOWN_DERIVED_GLOBAL_PROPERTIES,
   ...DERIVED_RADIUS_NAMES,
   ...SHADOW_SCALE_KEYS.map((key) => `--${key}`),
@@ -168,6 +197,33 @@ const CSS_VAR_TO_FAMILY = (() => {
       if (!descriptor || descriptor.kind !== "var") continue
       map.set(descriptor.cssVar, {
         family,
+        prop,
+        modeScoped: descriptor.modeScoped,
+        isColor: descriptor.valueType === "color",
+      })
+    }
+  }
+  return map
+})()
+
+interface ComponentVarTarget {
+  readonly component: ComponentOverrideId
+  readonly prop: string
+  readonly modeScoped: boolean
+  readonly isColor: boolean
+}
+
+const CSS_VAR_TO_COMPONENT = (() => {
+  const map = new Map<string, ComponentVarTarget>()
+  for (const component of COMPONENT_OVERRIDE_IDS) {
+    const tokens = COMPONENT_OVERRIDE_REGISTRY[component].tokens as Record<
+      string,
+      ComponentOverrideTokenDescriptor | undefined
+    >
+    for (const [prop, descriptor] of Object.entries(tokens)) {
+      if (!descriptor) continue
+      map.set(descriptor.cssVar, {
+        component,
         prop,
         modeScoped: descriptor.modeScoped,
         isColor: descriptor.valueType === "color",
@@ -214,87 +270,140 @@ function isOneOf<const T extends readonly string[]>(
   return (allowed as readonly string[]).includes(value)
 }
 
+interface ParsedDomains {
+  color: PartialThemeColorDomain & { hslAdjustments?: HSLAdjustments }
+  typography: PartialThemeTypographyDomain
+  framing: PartialThemeFramingDomain
+  finish: PartialThemeFinishDomain
+  interaction: PartialThemeInteractionDomain
+  familyOverrides: ThemeFamilyOverrides
+}
+
 function applyRootDataUiAttribute(
   attr: string,
   value: string,
-  axes: Partial<ThemeDesignAxes>,
-  layer3Overrides: Partial<ThemeExpertOverrides>,
-  familyOverrides: ThemeFamilyOverrides
+  domains: ParsedDomains
 ): void {
   const key = attr.toLowerCase()
   const val = value.trim()
   if (!val) return
 
   switch (key) {
-    case "data-ui-framing":
-      if (isOneOf(CONTAINER_FRAMINGS, val)) axes.framing = val
+    case "data-ui-framing": {
+      const parsedTuple = parseFramingAttr(val)
+      if (parsedTuple) {
+        domains.framing.envelope = parsedTuple.envelope
+        domains.framing.header = parsedTuple.header
+        domains.framing.footer = parsedTuple.footer
+      } else if (isOneOf(CONTAINER_FRAMINGS, val)) {
+        const recipe = FRAMING_RECIPES[val]
+        domains.framing.envelope = recipe.envelope
+        domains.framing.header = recipe.header
+        domains.framing.footer = recipe.footer
+      }
       break
+    }
     case "data-ui-finish":
-      if (isOneOf(FINISHES, val)) axes.finish = val
+      if (isOneOf(FINISHES, val)) domains.finish.profile = val
       break
     case "data-ui-field-fill":
-      if (isOneOf(FIELD_FILLS, val)) axes.fieldFill = val
+      if (isOneOf(FIELD_FILLS, val)) domains.finish.fieldFill = val
       break
     case "data-ui-control-shape":
-      if (isOneOf(CONTROL_SHAPES, val)) axes.controlShape = val
+      if (isOneOf(CONTROL_SHAPES, val)) domains.framing.controlShape = val
       break
     case "data-ui-density":
-      if (isOneOf(DENSITIES, val)) axes.density = val
+      if (isOneOf(DENSITIES, val)) domains.framing.density = val
       break
     case "data-ui-contrast":
-      if (isOneOf(CONTRAST_LEVELS, val)) axes.contrastLevel = val
+      if (isOneOf(CONTRAST_LEVELS, val)) domains.color.contrastLevel = val
       break
     case "data-ui-tracking":
-      if (isOneOf(OPTICAL_TRACKINGS, val)) axes.opticalTracking = val
+      if (isOneOf(OPTICAL_TRACKINGS, val))
+        domains.typography.opticalTracking = val
       break
     case "data-ui-motion":
-      if (isOneOf(MOTIONS, val)) axes.motion = val
+      if (isOneOf(MOTIONS, val)) domains.interaction.motion = val
       break
     case "data-ui-corner-shape":
-      if (isOneOf(CORNER_SHAPES, val)) layer3Overrides.cornerShape = val
+      if (isOneOf(CORNER_SHAPES, val)) domains.framing.cornerShape = val
       break
     case "data-ui-border-style":
-      if (isOneOf(BORDER_STYLES, val)) layer3Overrides.borderStyle = val
+      if (isOneOf(BORDER_STYLES, val)) domains.finish.borderStyle = val
       break
     case "data-ui-material":
-      if (isOneOf(MATERIALS, val)) layer3Overrides.material = val
+      if (isOneOf(MATERIALS, val)) domains.finish.material = val
       break
     case "data-ui-contour":
-      if (isOneOf(SURFACE_CONTOURS, val)) layer3Overrides.surfaceContour = val
+      if (isOneOf(SURFACE_CONTOURS, val)) domains.finish.surfaceContour = val
       break
     case "data-ui-bevel":
-      if (isOneOf(CONTROL_BEVELS, val)) layer3Overrides.controlBevel = val
+      if (isOneOf(CONTROL_BEVELS, val)) domains.finish.controlBevel = val
       break
     case "data-ui-state-response":
-      if (isOneOf(STATE_RESPONSES, val)) layer3Overrides.stateResponse = val
+      if (isOneOf(STATE_RESPONSES, val)) {
+        domains.interaction.stateResponse = val
+      }
       break
     case "data-ui-focus":
-      if (isOneOf(FOCUS_RINGS, val)) layer3Overrides.focusRing = val
+      if (isOneOf(FOCUS_RINGS, val)) domains.interaction.focusRing = val
       break
     case "data-ui-type-scale":
-      if (isOneOf(TYPE_SCALES, val)) layer3Overrides.typeScale = val
+      if (isOneOf(TYPE_SCALES, val)) domains.typography.typeScale = val
       break
     case "data-ui-region-polarity":
-      if (isOneOf(REGION_POLARITIES, val)) layer3Overrides.regionPolarity = val
+      if (isOneOf(REGION_POLARITIES, val)) domains.color.regionPolarity = val
       break
-    case "data-ui-card-framing":
-      if (isOneOf(CONTAINER_FRAMINGS, val)) {
-        familyOverrides.cards = { ...familyOverrides.cards, framing: val }
+    case "data-ui-shell":
+      if (isOneOf(APP_SHELL_MODES, val)) domains.framing.shell = val
+      break
+    case "data-ui-families": {
+      let cardsEnv: (typeof FRAME_ENVELOPES)[number] | undefined
+      let cardsHead: (typeof FRAME_CAPS)[number] | undefined
+      let cardsFoot: (typeof FRAME_CAPS)[number] | undefined
+      for (const token of val.split(/\s+/)) {
+        if (token.startsWith("cards-e-")) {
+          const v = token.slice("cards-e-".length)
+          if (isOneOf(FRAME_ENVELOPES, v)) cardsEnv = v
+        } else if (token.startsWith("cards-h-")) {
+          const v = token.slice("cards-h-".length)
+          if (isOneOf(FRAME_CAPS, v)) cardsHead = v
+        } else if (token.startsWith("cards-f-")) {
+          const v = token.slice("cards-f-".length)
+          if (isOneOf(FRAME_CAPS, v)) cardsFoot = v
+        } else if (token.startsWith("buttons-bevel-")) {
+          const bevelVal = token.slice("buttons-bevel-".length)
+          if (isOneOf(CONTROL_BEVELS, bevelVal)) {
+            domains.familyOverrides.buttons = {
+              ...domains.familyOverrides.buttons,
+              bevel: bevelVal,
+            }
+          }
+        } else if (token.startsWith("overlays-material-")) {
+          const materialVal = token.slice("overlays-material-".length)
+          if (isOneOf(MATERIALS, materialVal)) {
+            domains.familyOverrides.overlays = {
+              ...domains.familyOverrides.overlays,
+              material: materialVal,
+            }
+          }
+        }
       }
-      break
-    case "data-ui-button-bevel":
-      if (isOneOf(CONTROL_BEVELS, val)) {
-        familyOverrides.buttons = { ...familyOverrides.buttons, bevel: val }
-      }
-      break
-    case "data-ui-overlay-material":
-      if (isOneOf(MATERIALS, val)) {
-        familyOverrides.overlays = {
-          ...familyOverrides.overlays,
-          material: val,
+      if (cardsEnv && cardsHead && cardsFoot) {
+        const recipe = matchFramingRecipe({
+          envelope: cardsEnv,
+          header: cardsHead,
+          footer: cardsFoot,
+        })
+        if (recipe) {
+          domains.familyOverrides.cards = {
+            ...domains.familyOverrides.cards,
+            framing: recipe,
+          }
         }
       }
       break
+    }
     default:
       break
   }
@@ -772,6 +881,55 @@ function recordFamilyOverrideValue(
     }
 }
 
+function recordComponentOverrideValue(
+  componentOverrides: ThemeComponentOverrides,
+  target: ComponentVarTarget,
+  mode: Mode,
+  value: string
+): void {
+  const existing = (componentOverrides[target.component] ?? {}) as Record<
+    string,
+    unknown
+  >
+  const normalized = target.isColor ? (normalizeColor(value) ?? value) : value
+  let nextValue: ModeScopedValue = normalized
+
+  if (target.modeScoped) {
+    const prev = existing[target.prop] as ModeScopedValue | undefined
+    if (mode === "light") {
+      if (prev && typeof prev === "object" && prev.dark !== undefined) {
+        nextValue =
+          prev.dark === normalized
+            ? normalized
+            : { light: normalized, dark: prev.dark }
+      } else {
+        nextValue = normalized
+      }
+    } else {
+      const prevLight =
+        typeof prev === "string"
+          ? prev
+          : prev && typeof prev === "object"
+            ? prev.light
+            : undefined
+      if (prevLight !== undefined && prevLight !== normalized) {
+        nextValue = { light: prevLight, dark: normalized }
+      } else if (prevLight === undefined) {
+        nextValue = { dark: normalized }
+      } else {
+        nextValue = prevLight
+      }
+    }
+  }
+
+  ;(componentOverrides as Record<string, Record<string, unknown>>)[
+    target.component
+  ] = {
+    ...existing,
+    [target.prop]: nextValue,
+  }
+}
+
 function parseBoundedPct(
   raw: string | undefined,
   bounds: readonly [min: number, max: number]
@@ -789,17 +947,35 @@ function parseBoundedPct(
 
 function recoverLayer3FromDerivedDecls(
   lightMap: ReadonlyMap<string, string>,
-  axes: Partial<ThemeDesignAxes>,
-  layer3Overrides: Partial<ThemeExpertOverrides>
+  domains: ParsedDomains
 ): void {
-  const effectiveAxes: ThemeDesignAxes = { ...DEFAULT_DESIGN_AXES, ...axes }
-  const defaults = resolveFinishDefaults(effectiveAxes)
+  const defaults = resolveFinishDefaults({
+    color: {
+      ...DEFAULT_COLOR_DOMAIN,
+      ...domains.color,
+    } as typeof DEFAULT_COLOR_DOMAIN,
+    typography: {
+      ...DEFAULT_TYPOGRAPHY_DOMAIN,
+      ...domains.typography,
+      fonts: {
+        ...DEFAULT_TYPOGRAPHY_DOMAIN.fonts,
+        ...(domains.typography.fonts ?? {}),
+      },
+    },
+    framing: { ...DEFAULT_FRAMING_DOMAIN, ...domains.framing },
+    finish: {
+      ...DEFAULT_FINISH_DOMAIN,
+      profile: domains.finish.profile ?? DEFAULT_FINISH_DOMAIN.profile,
+      fieldFill: domains.finish.fieldFill ?? DEFAULT_FINISH_DOMAIN.fieldFill,
+    },
+    interaction: { ...DEFAULT_INTERACTION_DOMAIN, ...domains.interaction },
+  })
 
   const framePadRaw = lightMap.get("--frame-pad")
   if (framePadRaw) {
     const px = formatLengthInUnit(framePadRaw, "px")
     if (px && px !== defaults.framePad) {
-      layer3Overrides.framePad = px
+      domains.framing.framePad = px
     }
   }
 
@@ -807,7 +983,7 @@ function recoverLayer3FromDerivedDecls(
   if (borderWidthRaw) {
     const normalized = formatLengthInUnit(borderWidthRaw, "px")
     if (normalized && normalized !== defaults.borderWidth) {
-      layer3Overrides.borderWidth = normalized
+      domains.finish.borderWidth = normalized
     }
   }
 
@@ -817,7 +993,7 @@ function recoverLayer3FromDerivedDecls(
     isOneOf(HEADING_WEIGHTS, headingWeightRaw) &&
     headingWeightRaw !== defaults.headingWeight
   ) {
-    layer3Overrides.headingWeight = headingWeightRaw
+    domains.typography.headingWeight = headingWeightRaw
   }
 
   const iconStrokeRaw = lightMap.get("--icon-stroke-width")?.trim()
@@ -826,13 +1002,13 @@ function recoverLayer3FromDerivedDecls(
     isOneOf(ICON_STROKES, iconStrokeRaw) &&
     iconStrokeRaw !== defaults.iconStroke
   ) {
-    layer3Overrides.iconStroke = iconStrokeRaw
+    domains.typography.iconStroke = iconStrokeRaw
   }
 
   const blurRaw = lightMap.get("--material-blur")?.trim()
   if (blurRaw) {
     const blurPx = convertLength(blurRaw, "px")
-    const effectiveMaterial = layer3Overrides.material ?? defaults.material
+    const effectiveMaterial = domains.finish.material ?? defaults.material
     const defaultBlurPx =
       effectiveMaterial === "liquid-glass"
         ? 20
@@ -840,7 +1016,7 @@ function recoverLayer3FromDerivedDecls(
           ? 12
           : 0
     if (blurPx !== null && Math.abs(blurPx - defaultBlurPx) > 1e-3) {
-      layer3Overrides.glassBlurPx = blurPx
+      domains.finish.glassBlurPx = blurPx
     }
   }
 
@@ -848,13 +1024,13 @@ function recoverLayer3FromDerivedDecls(
   if (segGapRaw) {
     const segPx = convertLength(segGapRaw, "px")
     const effectiveBorderPx = parseLength(
-      layer3Overrides.borderWidth ?? defaults.borderWidth,
+      domains.finish.borderWidth ?? defaults.borderWidth,
       "px",
       1
     )
     const defaultSegPx = Math.max(3, 2 * effectiveBorderPx + 1)
     if (segPx !== null && Math.abs(segPx - defaultSegPx) > 1e-3) {
-      layer3Overrides.segmentedGapPx = segPx
+      domains.framing.segmentedGapPx = segPx
     }
   }
 
@@ -863,7 +1039,7 @@ function recoverLayer3FromDerivedDecls(
     CONTINUOUS_OVERRIDE_BOUNDS.contourStrengthPct
   )
   if (contourPct !== undefined) {
-    layer3Overrides.contourStrengthPct = contourPct
+    domains.finish.contourStrengthPct = contourPct
   }
 
   const bevelPct = parseBoundedPct(
@@ -871,7 +1047,7 @@ function recoverLayer3FromDerivedDecls(
     CONTINUOUS_OVERRIDE_BOUNDS.bevelDepthPct
   )
   if (bevelPct !== undefined) {
-    layer3Overrides.bevelDepthPct = bevelPct
+    domains.finish.bevelDepthPct = bevelPct
   }
 
   const borderOpacityPct = parseBoundedPct(
@@ -879,48 +1055,93 @@ function recoverLayer3FromDerivedDecls(
     CONTINUOUS_OVERRIDE_BOUNDS.borderOpacityPct
   )
   if (borderOpacityPct !== undefined) {
-    layer3Overrides.borderOpacityPct = borderOpacityPct
+    domains.finish.borderOpacityPct = borderOpacityPct
   }
 }
 
-/**
- * Parses stylesheet text into Layer 1 per-mode styles, Layer 2 Design Axes,
- * Layer 3 Expert Overrides, and sparse Component Family overrides.
- */
 export function parseThemeCss(
   css: string,
   options: ParseThemeCssOptions = {}
 ): ParsedThemeCss {
   const keys = keySetsFor(options.extraColorKeys ?? [])
   const warnings: string[] = []
-  const axes: Partial<ThemeDesignAxes> = {}
-  const layer3Overrides: Partial<ThemeExpertOverrides> = {}
-  const familyOverrides: ThemeFamilyOverrides = {}
-  let preset: string | undefined
-  let hslAdjustments: HSLAdjustments | undefined
+  const domains: ParsedDomains = {
+    color: {},
+    typography: {},
+    framing: {},
+    finish: {},
+    interaction: {},
+    familyOverrides: {},
+  }
+  const componentOverrides: ThemeComponentOverrides = {}
+  let presetId: string | null | undefined
 
   // Stage 1: pre-comment-strip `/* themercn-code: ... */` metadata recovery.
   const codeMatch = SHARE_CODE_COMMENT_RE.exec(css)
   if (codeMatch?.[1]) {
     const decoded = decodeShareCode(codeMatch[1])
     if (decoded.ok) {
-      Object.assign(axes, decoded.axes)
-      Object.assign(layer3Overrides, decoded.overrides)
+      Object.assign(domains.color, {
+        paletteId: decoded.color.paletteId,
+        neutralTint: decoded.color.neutralTint,
+        contrastLevel: decoded.color.contrastLevel,
+        accentChroma: decoded.color.accentChroma,
+        regionPolarity: decoded.color.regionPolarity,
+        ...(decoded.color.hslAdjustments.hueShift !== 0 ||
+        decoded.color.hslAdjustments.saturationScale !== 1 ||
+        decoded.color.hslAdjustments.lightnessScale !== 1
+          ? { hslAdjustments: decoded.color.hslAdjustments }
+          : {}),
+      })
+      Object.assign(domains.typography, {
+        pairing: decoded.typography.pairing,
+        opticalTracking: decoded.typography.opticalTracking,
+        ...(decoded.typography.typeScale !== undefined
+          ? { typeScale: decoded.typography.typeScale }
+          : {}),
+        ...(decoded.typography.headingWeight !== undefined
+          ? { headingWeight: decoded.typography.headingWeight }
+          : {}),
+        ...(decoded.typography.iconStroke !== undefined
+          ? { iconStroke: decoded.typography.iconStroke }
+          : {}),
+      })
+      Object.assign(domains.framing, {
+        shell: decoded.framing.shell,
+        envelope: decoded.framing.envelope,
+        header: decoded.framing.header,
+        footer: decoded.framing.footer,
+        controlShape: decoded.framing.controlShape,
+        density: decoded.framing.density,
+        radiusMode: decoded.framing.radiusMode,
+        ...(decoded.framing.cornerShape !== undefined
+          ? { cornerShape: decoded.framing.cornerShape }
+          : {}),
+        ...(decoded.framing.framePad !== undefined
+          ? { framePad: decoded.framing.framePad }
+          : {}),
+        ...(decoded.framing.radiusOuterPx !== undefined
+          ? { radiusOuterPx: decoded.framing.radiusOuterPx }
+          : {}),
+        ...(decoded.framing.radiusInnerPx !== undefined
+          ? { radiusInnerPx: decoded.framing.radiusInnerPx }
+          : {}),
+        ...(decoded.framing.segmentedGapPx !== undefined
+          ? { segmentedGapPx: decoded.framing.segmentedGapPx }
+          : {}),
+      })
+      const finishPins = { ...decoded.finish }
+      delete finishPins.shadows
+      Object.assign(domains.finish, finishPins)
+      Object.assign(domains.interaction, decoded.interaction)
       for (const [family, values] of Object.entries(decoded.familyOverrides)) {
         if (values) {
-          ;(familyOverrides as Record<string, Record<string, unknown>>)[
+          ;(domains.familyOverrides as Record<string, Record<string, unknown>>)[
             family
           ] = { ...values }
         }
       }
-      preset = decoded.preset
-      if (
-        decoded.hslAdjustments.hueShift !== 0 ||
-        decoded.hslAdjustments.saturationScale !== 1 ||
-        decoded.hslAdjustments.lightnessScale !== 1
-      ) {
-        hslAdjustments = decoded.hslAdjustments
-      }
+      presetId = decoded.presetId
     }
   }
 
@@ -941,7 +1162,7 @@ export function parseThemeCss(
 
   // Stage 2b: Apply root `data-ui-*` attributes (explicit HTML/CSS overrides Stage 1 comment).
   for (const [attr, val] of [...htmlSnippetAttrs, ...rootSelectorAttrs]) {
-    applyRootDataUiAttribute(attr, val, axes, layer3Overrides, familyOverrides)
+    applyRootDataUiAttribute(attr, val, domains)
   }
 
   const maps: Record<Mode, Map<string, string>> = {
@@ -954,7 +1175,6 @@ export function parseThemeCss(
     else maps[d.mode].set(d.name, d.value)
   }
 
-  // Stage 3: Layer 1 styles, derived tokens, Layer 3 overrides, & 10 Component Families.
   const result: Record<Mode, Record<string, string>> = { light: {}, dark: {} }
   const ignored = new Set<string>()
   const dropped = new Set<string>()
@@ -963,12 +1183,11 @@ export function parseThemeCss(
     if (isIdentity(d.name, d.value)) continue
     if (d.theme && DERIVED_RADIUS_NAMES.has(d.name)) continue
 
-    // Check Component Family scoped vars (`--card-*`, `--button-*`, ...).
     const familyTarget = CSS_VAR_TO_FAMILY.get(d.name)
     if (familyTarget) {
       if (!d.theme) {
         recordFamilyOverrideValue(
-          familyOverrides,
+          domains.familyOverrides,
           familyTarget,
           d.mode,
           d.value
@@ -977,7 +1196,19 @@ export function parseThemeCss(
       continue
     }
 
-    // Known derived / shadow-scale / `@theme` tokens never spam `ignored`.
+    const componentTarget = CSS_VAR_TO_COMPONENT.get(d.name)
+    if (componentTarget) {
+      if (!d.theme) {
+        recordComponentOverrideValue(
+          componentOverrides,
+          componentTarget,
+          d.mode,
+          d.value
+        )
+      }
+      continue
+    }
+
     if (KNOWN_DERIVED_TOKEN_SET.has(d.name)) {
       continue
     }
@@ -1031,23 +1262,120 @@ export function parseThemeCss(
     result[d.mode][key] = normalized
   }
 
-  recoverLayer3FromDerivedDecls(maps.light, axes, layer3Overrides)
-
+  recoverLayer3FromDerivedDecls(maps.light, domains)
   warnings.push(...dropped)
 
-  // Mirror light-only shared keys into dark; derive dark shadow-opacity via Law 4 if omitted.
-  for (const key of COMMON_STYLE_KEYS) {
-    if (result.light[key] !== undefined && result.dark[key] === undefined) {
-      result.dark[key] = result.light[key]
+  // Partition flat CSS declarations cleanly into the 5 orthogonal domains.
+  const lightColors: PartialThemeColorTokens = {}
+  const darkColors: PartialThemeColorTokens = {}
+  const fonts: Partial<ThemeFontSlots> = {}
+  const darkFonts: Partial<ThemeFontSlots> = {}
+  const shadowLight: Record<string, string> = {}
+  const shadowDark: Record<string, string> = {}
+  let hasShadows = false
+
+  for (const [k, v] of Object.entries(result.light)) {
+    if (FONT_KEYS.has(k)) {
+      fonts[CSS_KEY_TO_FONT_SLOT[k as ThemeFontKey]] = v
+    } else if (k === "radius") {
+      domains.framing.radius = v
+    } else if (k === "spacing") {
+      domains.framing.spacing = v
+    } else if (k === "letter-spacing") {
+      domains.typography.letterSpacing = v
+    } else if (k.startsWith("shadow-")) {
+      shadowLight[k] = v
+      hasShadows = true
+    } else if (PURE_COLOR_KEYS.has(k) || keys.colors.has(k)) {
+      lightColors[k] = v
     }
   }
-  if (
-    result.light["shadow-opacity"] !== undefined &&
-    result.dark["shadow-opacity"] === undefined
-  ) {
-    result.dark["shadow-opacity"] = deriveDarkShadowOpacity(
-      result.light["shadow-opacity"]
-    )
+
+  for (const [k, v] of Object.entries(result.dark)) {
+    if (FONT_KEYS.has(k)) {
+      const slot = CSS_KEY_TO_FONT_SLOT[k as ThemeFontKey]
+      if (fonts[slot] === undefined) fonts[slot] = v
+      else if (v !== fonts[slot]) darkFonts[slot] = v
+    } else if (k === "radius" && domains.framing.radius === undefined) {
+      domains.framing.radius = v
+    } else if (k === "spacing" && domains.framing.spacing === undefined) {
+      domains.framing.spacing = v
+    } else if (
+      k === "letter-spacing" &&
+      domains.typography.letterSpacing === undefined
+    ) {
+      domains.typography.letterSpacing = v
+    } else if (k.startsWith("shadow-")) {
+      shadowDark[k] = v
+      hasShadows = true
+    } else if (PURE_COLOR_KEYS.has(k) || keys.colors.has(k)) {
+      darkColors[k] = v
+    }
+  }
+
+  if (Object.keys(lightColors).length > 0) domains.color.light = lightColors
+  if (Object.keys(darkColors).length > 0) domains.color.dark = darkColors
+  if (Object.keys(fonts).length > 0) domains.typography.fonts = fonts
+  if (Object.keys(darkFonts).length > 0)
+    domains.typography.darkFonts = darkFonts
+
+  if (hasShadows) {
+    const partialShadows: PartialCustomShadowScale = {}
+    const blur = shadowLight["shadow-blur"] ?? shadowDark["shadow-blur"]
+    const spread = shadowLight["shadow-spread"] ?? shadowDark["shadow-spread"]
+    const offsetX =
+      shadowLight["shadow-offset-x"] ?? shadowDark["shadow-offset-x"]
+    const offsetY =
+      shadowLight["shadow-offset-y"] ?? shadowDark["shadow-offset-y"]
+    if (blur !== undefined) partialShadows.blur = blur
+    if (spread !== undefined) partialShadows.spread = spread
+    if (offsetX !== undefined) partialShadows.offsetX = offsetX
+    if (offsetY !== undefined) partialShadows.offsetY = offsetY
+
+    if (
+      shadowLight["shadow-color"] !== undefined ||
+      shadowLight["shadow-opacity"] !== undefined
+    ) {
+      partialShadows.light = {
+        ...(shadowLight["shadow-color"] !== undefined
+          ? { color: shadowLight["shadow-color"] }
+          : {}),
+        ...(shadowLight["shadow-opacity"] !== undefined
+          ? { opacity: shadowLight["shadow-opacity"] }
+          : {}),
+      }
+    }
+
+    const darkOpacity =
+      shadowDark["shadow-opacity"] !== undefined
+        ? shadowDark["shadow-opacity"]
+        : shadowLight["shadow-opacity"] !== undefined
+          ? deriveDarkShadowOpacity(shadowLight["shadow-opacity"])
+          : undefined
+    const darkSpec: PartialCustomShadowScale["dark"] = {
+      ...(shadowDark["shadow-color"] !== undefined
+        ? { color: shadowDark["shadow-color"] }
+        : {}),
+      ...(darkOpacity !== undefined ? { opacity: darkOpacity } : {}),
+      ...(shadowDark["shadow-blur"] !== undefined &&
+      shadowDark["shadow-blur"] !== blur
+        ? { blur: shadowDark["shadow-blur"] }
+        : {}),
+      ...(shadowDark["shadow-spread"] !== undefined &&
+      shadowDark["shadow-spread"] !== spread
+        ? { spread: shadowDark["shadow-spread"] }
+        : {}),
+      ...(shadowDark["shadow-offset-x"] !== undefined &&
+      shadowDark["shadow-offset-x"] !== offsetX
+        ? { offsetX: shadowDark["shadow-offset-x"] }
+        : {}),
+      ...(shadowDark["shadow-offset-y"] !== undefined &&
+      shadowDark["shadow-offset-y"] !== offsetY
+        ? { offsetY: shadowDark["shadow-offset-y"] }
+        : {}),
+    }
+    if (Object.keys(darkSpec).length > 0) partialShadows.dark = darkSpec
+    domains.finish.shadows = partialShadows
   }
 
   if (skippedSelectors.size > 0) {
@@ -1063,13 +1391,14 @@ export function parseThemeCss(
   }
 
   return {
-    light: result.light as PartialThemeStyleProps,
-    dark: result.dark as PartialThemeStyleProps,
-    axes,
-    layer3Overrides,
-    familyOverrides,
-    preset,
-    hslAdjustments,
+    color: domains.color,
+    typography: domains.typography,
+    framing: domains.framing,
+    finish: domains.finish,
+    interaction: domains.interaction,
+    familyOverrides: domains.familyOverrides,
+    componentOverrides,
+    presetId,
     ignored: [...ignored],
     warnings: [...new Set(warnings)],
   }
@@ -1077,11 +1406,13 @@ export function parseThemeCss(
 
 function emptyParsed(warnings: string[] = []): ParsedThemeCss {
   return {
-    light: {},
-    dark: {},
-    axes: {},
-    layer3Overrides: {},
+    color: {},
+    typography: {},
+    framing: {},
+    finish: {},
+    interaction: {},
     familyOverrides: {},
+    componentOverrides: {},
     ignored: [],
     warnings,
   }
@@ -1203,13 +1534,14 @@ export function parseImportInput(
     if (!decoded.ok) return emptyParsed([decoded.reason])
     return {
       source: "share-code",
-      light: { ...decoded.styles.light },
-      dark: { ...decoded.styles.dark },
-      axes: { ...decoded.axes },
-      layer3Overrides: { ...decoded.overrides },
+      color: { ...decoded.color },
+      typography: { ...decoded.typography },
+      framing: { ...decoded.framing },
+      finish: { ...decoded.finish },
+      interaction: { ...decoded.interaction },
       familyOverrides: decoded.familyOverrides,
-      preset: decoded.preset,
-      hslAdjustments: decoded.hslAdjustments,
+      componentOverrides: decoded.componentOverrides,
+      presetId: decoded.presetId,
       shareCodeFidelity: decoded.fidelity,
       ignored: [],
       warnings: [...decoded.warnings],

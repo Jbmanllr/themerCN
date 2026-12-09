@@ -10,8 +10,8 @@ import { fileURLToPath } from "node:url"
 import postcss, { type AtRule, type Container, type Rule } from "postcss"
 import { describe, expect, it } from "vitest"
 
+import { WORKSPACE_PREVIEW_BRIDGE_CSS } from "../generated/bridge-runtime-css"
 import { THEMER_CSS } from "../generated/themer-css"
-import { THEMER_VARIANT_SHADOWS } from "../utils/apply-theme"
 
 const SCOPE = "([data-themer]) to ([data-themer-host])"
 const DEFAULT_SURFACE_LIGHT_SOURCE =
@@ -195,12 +195,33 @@ describe("the Themer's CSS", () => {
     expect(compiledLight["letter-spacing"]).toBe("var(--letter-spacing)")
   })
 
-  it("stays completely free of CSS Bridge --_ui-* properties and @layer themer-bridge", () => {
-    expect(THEMER_CSS).not.toContain("--_ui-")
+  it("allows only the 7 Tier A --_ui-r-* radius pipes in themer.css and stays free of all other --_ui-* properties and @layer themer-bridge", () => {
+    const ALLOWED_TIER_A_PIPES = new Set([
+      "--_ui-r-sm",
+      "--_ui-r-md",
+      "--_ui-r-lg",
+      "--_ui-r-xl",
+      "--_ui-r-2xl",
+      "--_ui-r-3xl",
+      "--_ui-r-4xl",
+    ])
+    const findDisallowedUiVars = (css: string) =>
+      [...new Set(css.match(/--_ui-[a-z0-9-]+/g) ?? [])].filter(
+        (name) => !ALLOWED_TIER_A_PIPES.has(name)
+      )
+
+    expect(findDisallowedUiVars(THEMER_CSS)).toEqual([])
     expect(THEMER_CSS).not.toContain("themer-bridge")
     const sourceText = readFileSync(join(here, "themer.css"), "utf8")
-    expect(sourceText).not.toContain("--_ui-")
+    expect(findDisallowedUiVars(sourceText)).toEqual([])
     expect(sourceText).not.toContain("themer-bridge")
+    for (const pipe of ALLOWED_TIER_A_PIPES) {
+      expect(sourceText, `missing Tier A pipe ${pipe} in themer.css`).toContain(
+        pipe
+      )
+    }
+    expect(sourceText).toContain('[data-ui-mode="dark"]')
+    expect(sourceText).toContain('[data-ui-mode="light"]')
   })
 
   it("ships unlayered, with Preflight and utilities inside the Themer's scope", () => {
@@ -225,11 +246,13 @@ describe("the Themer's CSS", () => {
     expect(utility(":scope")).toMatchObject({ "line-height": "1.5" })
   })
 
-  it("resolves Theme utilities to the page's own variables", () => {
+  it("resolves Theme utilities to the page's own variables and Tier A radius pipes", () => {
     expect(utility(".bg-primary")).toEqual({
       "background-color": "var(--primary)",
     })
-    expect(utility(".rounded-lg")).toEqual({ "border-radius": "var(--radius)" })
+    expect(utility(".rounded-lg")).toEqual({
+      "border-radius": "var(--_ui-r-lg,var(--radius))",
+    })
     expect(utility(".p-4")["padding"]).toMatch(/var\(--spacing\b/)
     expect(utility(".font-mono")["font-family"]).toMatch(/^var\(--font-mono\b/)
   })
@@ -264,28 +287,65 @@ describe("the Themer's CSS", () => {
     expect(leaking).toEqual([])
   })
 
-  // The override sheet repeats these selectors by hand (the CSSOM walk skips
-  // this sheet), so a Tailwind upgrade that compiles them differently must
-  // fail here rather than freeze the cards on their base shadow.
-  it("compiles each variant shadow the override sheet mirrors", () => {
-    const combinators = (selector: string) =>
-      selector.replace(/\s*([>+~])\s*/g, "$1")
-    for (const [selector, size] of THEMER_VARIANT_SHADOWS) {
-      const rules: Rule[] = []
-      root.walkRules((rule) => {
-        if (combinators(rule.selector) === combinators(selector))
-          rules.push(rule)
+  // build-css.mjs extracts compiled variant shadow rules from THEMER_CSS into
+  // the unlayered Workspace Preview tail (zero `!important`, zero `--_ui-shadow`)
+  // and guards Dashboard's wildcard `*:data-[slot=card]:shadow-xs` under
+  // transparent outer framing wrappers while keeping direct utilities above it.
+  it("extracts compiled variant shadows into the Workspace Preview tail with a transparent-wrapper guard", () => {
+    const previewRoot = postcss.parse(WORKSPACE_PREVIEW_BRIDGE_CSS)
+    const tailRules: Array<{
+      selector: string
+      value: string
+      parent: string
+    }> = []
+    previewRoot.walkRules((rule) => {
+      rule.walkDecls("--tw-shadow", (decl) => {
+        expect(Boolean(decl.important)).toBe(false)
+        if (
+          rule.selector.includes("shadow-xs") ||
+          rule.selector.includes("shadow-none") ||
+          rule.selector.includes("hover\\:shadow-md") ||
+          rule.selector.includes("xl\\:shadow-md")
+        ) {
+          tailRules.push({
+            selector: rule.selector,
+            value: decl.value,
+            parent:
+              rule.parent?.type === "atrule"
+                ? `@${rule.parent.name} ${rule.parent.params}`
+                : "root",
+          })
+        }
       })
-      const shadows = rules.flatMap((rule) =>
-        rule.nodes.flatMap((n) =>
-          n.type === "decl" && n.prop === "--tw-shadow" ? [n.value] : []
-        )
-      )
+    })
 
-      expect(shadows, selector).toEqual([
-        expect.stringMatching(new RegExp(`^var\\(--${size},`)),
-      ])
-    }
+    const wildcardCardRules = tailRules.filter((r) =>
+      r.selector.includes("data-\\[slot\\=card\\]\\:shadow-xs")
+    )
+    expect(wildcardCardRules.length).toBeGreaterThanOrEqual(2)
+    expect(
+      wildcardCardRules.some((r) => r.value.startsWith("var(--shadow-xs,"))
+    ).toBe(true)
+    expect(
+      wildcardCardRules.some(
+        (r) =>
+          r.value === "0 0 #0000" &&
+          r.parent.includes("e-split") &&
+          r.parent.includes("e-nested") &&
+          r.parent.includes("e-open")
+      )
+    ).toBe(true)
+    expect(
+      tailRules.some((r) => r.selector.includes("hover\\:shadow-md"))
+    ).toBe(true)
+    expect(tailRules.some((r) => r.selector.includes("xl\\:shadow-md"))).toBe(
+      true
+    )
+    expect(
+      tailRules.some(
+        (r) => r.selector.includes("shadow-none") && r.value === "0 0 #0000"
+      )
+    ).toBe(true)
   })
 
   it("carries shadcn's base border rule", () => {

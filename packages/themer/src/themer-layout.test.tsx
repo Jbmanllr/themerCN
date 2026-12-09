@@ -503,9 +503,7 @@ describe("Themer layout", () => {
 
       await click(xlPreset ?? null)
 
-      expect(useEditorStore.getState().themeState.styles.light.radius).toBe(
-        "1rem"
-      )
+      expect(useEditorStore.getState().themeState.framing.radius).toBe("1rem")
       expect(group("Framing")?.getAttribute("aria-pressed")).toBe("true")
       expect(openPopups()).toHaveLength(1)
       expect(errors.mock.calls.flat().join(" ")).not.toContain("<ToggleGroup>")

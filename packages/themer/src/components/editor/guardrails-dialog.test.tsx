@@ -105,16 +105,17 @@ describe("GuardrailsDialog", () => {
       themeState: {
         ...defaultThemeState,
         currentMode: "light",
-        styles: {
+        color: {
+          ...defaultThemeState.color,
           light: {
-            ...defaultThemeState.styles.light,
+            ...defaultThemeState.color.light,
             primary: "#ffffff",
             "primary-foreground": "#ffffff",
             secondary: "#ffffff",
             "secondary-foreground": "#ffffff",
           },
           dark: {
-            ...defaultThemeState.styles.dark,
+            ...defaultThemeState.color.dark,
             primary: "#000000",
             "primary-foreground": "#ffffff",
           },
@@ -165,7 +166,7 @@ describe("GuardrailsDialog", () => {
     expect(autoFixPrimary).not.toBeNull()
     await act(async () => autoFixPrimary?.click())
     expect(
-      useEditorStore.getState().themeState.styles.light["primary-foreground"]
+      useEditorStore.getState().themeState.color.light["primary-foreground"]
     ).not.toBe("#ffffff")
     expect(useEditorStore.getState().history.length).toBe(
       historyBeforeAutoFix + 1
@@ -174,7 +175,7 @@ describe("GuardrailsDialog", () => {
     // Undo restores the broken primary-foreground in 1 step, then Fix All resolves every failing pair in 1 undo step.
     await act(async () => useEditorStore.getState().undo())
     expect(
-      useEditorStore.getState().themeState.styles.light["primary-foreground"]
+      useEditorStore.getState().themeState.color.light["primary-foreground"]
     ).toBe("#ffffff")
 
     const historyBeforeFixAll = useEditorStore.getState().history.length
@@ -189,7 +190,7 @@ describe("GuardrailsDialog", () => {
     // Fix All resolves every required failing pair in 1 undoable step (0 failing text pairs left).
     expect(dialog()?.textContent).toContain("0 failing")
     expect(
-      useEditorStore.getState().themeState.styles.light["secondary-foreground"]
+      useEditorStore.getState().themeState.color.light["secondary-foreground"]
     ).not.toBe("#ffffff")
   })
 
@@ -199,10 +200,10 @@ describe("GuardrailsDialog", () => {
       themeState: {
         ...defaultThemeState,
         currentMode: "light",
-        styles: {
-          ...defaultThemeState.styles,
+        color: {
+          ...defaultThemeState.color,
           light: {
-            ...defaultThemeState.styles.light,
+            ...defaultThemeState.color.light,
             // Make advisory/informational border & input non-text pairs fail while all required pairs pass.
             border: "#ffffff",
             input: "#ffffff",
@@ -230,8 +231,9 @@ describe("GuardrailsDialog", () => {
 
   it("Physics & W tab: displays Visual Weight Budget W, 4 Physical Laws, and resolves contradictions via single-undo 1-Click Harmonize", async () => {
     // Seed Law 2 hard contradiction: frosted material + hard elevation.
-    useEditorStore.getState().setExpertOverride("material", "frosted")
-    useEditorStore.getState().setExpertOverride("elevation", "hard")
+    useEditorStore
+      .getState()
+      .updateFinish({ material: "frosted", elevation: "hard" })
 
     await mount(<GuardrailsDialog open={true} onOpenChange={onOpenChange} />)
     await vi.waitFor(() => expect(dialog()).not.toBeNull())
@@ -248,19 +250,17 @@ describe("GuardrailsDialog", () => {
     await act(async () => harmonizeBtn?.click())
 
     expect(useEditorStore.getState().history.length).toBe(historyBefore + 1)
-    expect(useEditorStore.getState().themeState.overrides.elevation).not.toBe(
+    expect(useEditorStore.getState().themeState.finish.elevation).not.toBe(
       "hard"
     )
 
     // Single undo restores the prior state.
     await act(async () => useEditorStore.getState().undo())
-    expect(useEditorStore.getState().themeState.overrides.elevation).toBe(
-      "hard"
-    )
+    expect(useEditorStore.getState().themeState.finish.elevation).toBe("hard")
   })
 
   it("OS Simulators tab: toggles all 4 non-destructive simulators without mutating EditorStore and resets all", async () => {
-    const beforeStyles = useEditorStore.getState().themeState.styles
+    const beforeColor = useEditorStore.getState().themeState.color
     await mount(<GuardrailsDialog open={true} onOpenChange={onOpenChange} />)
     await vi.waitFor(() => expect(dialog()).not.toBeNull())
 
@@ -280,7 +280,7 @@ describe("GuardrailsDialog", () => {
     }
 
     // EditorStore stays completely untouched!
-    expect(useEditorStore.getState().themeState.styles).toBe(beforeStyles)
+    expect(useEditorStore.getState().themeState.color).toBe(beforeColor)
 
     const resetBtn = document.querySelector<HTMLButtonElement>(
       '[data-testid="themer-sim-reset-all"]'

@@ -8,20 +8,16 @@
 // mode and its six shadow inputs.
 
 import * as React from "react"
-import { useShallow } from "zustand/react/shallow"
 import { Badge } from "@workspace/ui/components/badge"
 import { SliderWithInput } from "./slider-with-input"
 import { ColorPicker } from "./color-picker"
 import { selectCurrentMode } from "../../selectors/editor-selectors"
 import { useEditorStore } from "../../stores/editor-store"
 import { CONTROL_RANGES } from "../../config/constants"
-import type { CommonStyleKey } from "../../types"
 import { getModeShadowMap, getShadowParams } from "../../utils/shadows"
 
-type ShadowLengthKey = Extract<
-  CommonStyleKey,
+type ShadowLengthKey =
   "shadow-blur" | "shadow-spread" | "shadow-offset-x" | "shadow-offset-y"
->
 
 const SHADOW_LENGTH_CONTROLS: readonly {
   key: ShadowLengthKey
@@ -36,34 +32,21 @@ const SHADOW_LENGTH_CONTROLS: readonly {
 
 export function ShadowControl() {
   const currentMode = useEditorStore(selectCurrentMode)
-  const shadowStyles = useEditorStore(
-    useShallow((state) => {
-      const styles = state.themeState.styles[state.themeState.currentMode]
-      return {
-        "shadow-color": styles["shadow-color"],
-        "shadow-opacity": styles["shadow-opacity"],
-        "shadow-blur": styles["shadow-blur"],
-        "shadow-spread": styles["shadow-spread"],
-        "shadow-offset-x": styles["shadow-offset-x"],
-        "shadow-offset-y": styles["shadow-offset-y"],
-      }
-    })
-  )
-  // Derived in render from the current mode and six inputs, not in a selector:
-  // a set that changes no shadow input parses nothing.
+  const shadows = useEditorStore((state) => state.themeState.finish.shadows)
+  // Derived in render from the current mode and custom shadows, not in a
+  // selector: a set that changes no shadow input parses nothing.
   const previewShadow = React.useMemo(
-    () => getModeShadowMap(shadowStyles, currentMode).shadow,
-    [shadowStyles, currentMode]
+    () => getModeShadowMap(shadows, currentMode).shadow,
+    [shadows, currentMode]
   )
-  const updateModeStyle = useEditorStore((state) => state.updateModeStyle)
-  const updateCommonStyle = useEditorStore((state) => state.updateCommonStyle)
+  const updateShadowParam = useEditorStore((state) => state.updateShadowParam)
 
   const handleColorChange = React.useCallback(
-    (value: string) => updateModeStyle("shadow-color", value),
-    [updateModeStyle]
+    (value: string) => updateShadowParam("shadow-color", value),
+    [updateShadowParam]
   )
 
-  const params = getShadowParams(shadowStyles, currentMode)
+  const params = getShadowParams(shadows, currentMode)
   const opacityRange = CONTROL_RANGES["shadow-opacity"]
 
   return (
@@ -88,7 +71,7 @@ export function ShadowControl() {
         label="Opacity"
         value={params.opacity}
         onChange={(value) =>
-          updateModeStyle("shadow-opacity", value.toString())
+          updateShadowParam("shadow-opacity", value.toString())
         }
         min={opacityRange.min}
         max={opacityRange.max}
@@ -103,7 +86,7 @@ export function ShadowControl() {
             label={label}
             value={params[param]}
             onChange={(value) =>
-              updateCommonStyle(key, `${value}${range.unit}`)
+              updateShadowParam(key, `${value}${range.unit}`)
             }
             min={range.min}
             max={range.max}

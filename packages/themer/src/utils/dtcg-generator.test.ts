@@ -14,24 +14,54 @@
 import { describe, expect, it } from "vitest"
 
 import { defaultThemeState } from "../config/defaults"
-import { flagshipThemePresets } from "../config/flagship-presets"
-import type { ThemeEditorState } from "../types"
+import { resolvePreset } from "../config/presets"
+import type {
+  ThemeColorDomain,
+  ThemeFinishDomain,
+  ThemeFramingDomain,
+  ThemeInteractionDomain,
+  ThemeState,
+  ThemeTypographyDomain,
+} from "../types"
 import { generateDtcgExport } from "./dtcg-generator"
 
-function withState(
-  patch: Partial<Omit<ThemeEditorState, "styles">> & {
-    light?: Partial<ThemeEditorState["styles"]["light"]>
-    dark?: Partial<ThemeEditorState["styles"]["dark"]>
-  }
-): ThemeEditorState {
-  const { light, dark, ...rest } = patch
+function withState(patch: {
+  presetId?: string | null
+  color?: Partial<ThemeColorDomain>
+  typography?: Partial<ThemeTypographyDomain>
+  framing?: Partial<ThemeFramingDomain>
+  finish?: Partial<ThemeFinishDomain>
+  interaction?: Partial<ThemeInteractionDomain>
+  familyOverrides?: ThemeState["familyOverrides"]
+  light?: Partial<ThemeState["color"]["light"]>
+  dark?: Partial<ThemeState["color"]["dark"]>
+}): ThemeState {
   return {
     ...defaultThemeState,
-    ...rest,
-    styles: {
-      light: { ...defaultThemeState.styles.light, ...light },
-      dark: { ...defaultThemeState.styles.dark, ...dark },
+    ...(patch.presetId !== undefined ? { presetId: patch.presetId } : {}),
+    color: {
+      ...defaultThemeState.color,
+      ...patch.color,
+      light: { ...defaultThemeState.color.light, ...patch.light },
+      dark: { ...defaultThemeState.color.dark, ...patch.dark },
     },
+    typography: {
+      ...defaultThemeState.typography,
+      ...patch.typography,
+    },
+    framing: {
+      ...defaultThemeState.framing,
+      ...patch.framing,
+    },
+    finish: {
+      ...defaultThemeState.finish,
+      ...patch.finish,
+    },
+    interaction: {
+      ...defaultThemeState.interaction,
+      ...patch.interaction,
+    },
+    familyOverrides: patch.familyOverrides ?? defaultThemeState.familyOverrides,
   }
 }
 
@@ -78,9 +108,8 @@ describe("generateDtcgExport — Format & Color Module 2025.10 (tokens.json)", (
       dark: {
         border: "oklch(1 0 0 / 10%)",
       },
-      axes: {
-        ...defaultThemeState.axes,
-        finish: "glazed",
+      finish: {
+        profile: "glazed",
       },
     })
 
@@ -151,13 +180,17 @@ describe("generateDtcgExport — Format & Color Module 2025.10 (tokens.json)", (
 
   it("enforces px|rem dimensions (converting em with cssUnit extension), ms|s durations, numeric weights, font arrays, and composite shadow/border/transition", () => {
     const state = withState({
-      light: {
-        "letter-spacing": "0.02em",
-        "font-sans": '"Plus Jakarta Sans", ui-sans-serif, sans-serif',
+      typography: {
+        letterSpacing: "0.02em",
+        fonts: {
+          ...defaultThemeState.typography.fonts,
+          sans: '"Plus Jakarta Sans", ui-sans-serif, sans-serif',
+        },
       },
-      axes: {
-        ...defaultThemeState.axes,
-        finish: "soft",
+      finish: {
+        profile: "soft",
+      },
+      interaction: {
         motion: "fluid",
       },
     })
@@ -257,14 +290,11 @@ describe("generateDtcgExport — Format & Color Module 2025.10 (tokens.json)", (
 
 describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)", () => {
   it("conforms to 2025.10 resolver schema: orthogonal modifiers, zero cross-modifier refs, contrast strictly last, and Figma <= 4 modes", () => {
-    const luminous = flagshipThemePresets.luminous
-    const state = withState({
-      preset: "luminous",
-      axes: { ...defaultThemeState.axes, ...luminous.axes },
-      overrides: { ...luminous.overrides },
-      light: luminous.styles.light,
-      dark: luminous.styles.dark,
-    })
+    const state: ThemeState = {
+      currentMode: "light",
+      presetId: "luminous",
+      ...resolvePreset("luminous"),
+    }
 
     const { tokens, resolver, resolverJson } = generateDtcgExport(state)
     expect(resolverJson).not.toContain("color-mix(")

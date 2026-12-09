@@ -63,7 +63,9 @@ import { useEditorStore } from "../../stores/editor-store"
 import { useOptionalThemerContext } from "../../hooks/use-themer-context"
 import { useScrollBoundary } from "./scroll-boundary"
 import type { FilterFontCategory, FontInfo } from "../../types/fonts"
-import { THEME_FONT_KEYS, type ThemeFontKey } from "../../types/theme"
+import { CSS_KEY_TO_FONT_SLOT, THEME_FONT_KEYS } from "../../types/theme"
+import type { ThemeFontKey } from "../../types/theme"
+import { resolveModeFonts } from "../../utils/font-names"
 import { getPopularFonts } from "../../utils/font-catalog-data"
 import {
   acquireFontPreview,
@@ -698,13 +700,18 @@ const FONT_CONTROLS: Readonly<
  * updateCommonStyle; the slot reads only its own value.
  */
 function FontSlotPicker({ slot }: Readonly<{ slot: ThemeFontKey }>) {
+  const fontSlot = CSS_KEY_TO_FONT_SLOT[slot]
   const value = useEditorStore(
-    (state) => state.themeState.styles[state.themeState.currentMode][slot]
+    (state) =>
+      resolveModeFonts(
+        state.themeState.typography,
+        state.themeState.currentMode
+      )[fontSlot]
   )
-  const updateCommonStyle = useEditorStore((state) => state.updateCommonStyle)
+  const updateFontSlot = useEditorStore((state) => state.updateFontSlot)
   const handleChange = React.useCallback(
-    (font: string) => updateCommonStyle(slot, font),
-    [slot, updateCommonStyle]
+    (font: string) => updateFontSlot(fontSlot, font),
+    [fontSlot, updateFontSlot]
   )
   const { category, label } = FONT_CONTROLS[slot]
 

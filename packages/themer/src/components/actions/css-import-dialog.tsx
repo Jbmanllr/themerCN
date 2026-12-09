@@ -53,11 +53,19 @@ type ImportOutcome =
     }
 
 function summarize(parsed: ParsedThemeCss): ImportOutcome {
-  const light = Object.keys(parsed.light).length
-  const dark = Object.keys(parsed.dark).length
-  const axes = Object.keys(parsed.axes).length
-  const overrides = Object.keys(parsed.layer3Overrides).length
-  const families = Object.keys(parsed.familyOverrides).length
+  const light = Object.keys(parsed.color?.light ?? {}).length
+  const dark = Object.keys(parsed.color?.dark ?? {}).length
+  const axes =
+    (parsed.typography ? Object.keys(parsed.typography).length : 0) +
+    (parsed.framing ? Object.keys(parsed.framing).length : 0) +
+    (parsed.finish ? Object.keys(parsed.finish).length : 0) +
+    (parsed.interaction ? Object.keys(parsed.interaction).length : 0)
+  const overrides = parsed.componentOverrides
+    ? Object.keys(parsed.componentOverrides).length
+    : 0
+  const families = parsed.familyOverrides
+    ? Object.keys(parsed.familyOverrides).length
+    : 0
 
   if (
     light === 0 &&
@@ -75,7 +83,7 @@ function summarize(parsed: ParsedThemeCss): ImportOutcome {
     dark,
     axes,
     families,
-    preset: parsed.preset,
+    preset: parsed.presetId ?? undefined,
     shareCodeFidelity: parsed.shareCodeFidelity,
     ignored: parsed.ignored,
     warnings: parsed.warnings,
@@ -119,19 +127,14 @@ function CssImportDialogBody() {
       if (next.kind === "imported") {
         useEditorStore.getState().importThemeStyles(
           {
-            light: parsed.light,
-            dark: parsed.dark,
-            axes: Object.keys(parsed.axes).length > 0 ? parsed.axes : undefined,
-            overrides:
-              Object.keys(parsed.layer3Overrides).length > 0
-                ? parsed.layer3Overrides
-                : undefined,
-            familyOverrides:
-              Object.keys(parsed.familyOverrides).length > 0
-                ? parsed.familyOverrides
-                : undefined,
-            preset: parsed.preset,
-            hslAdjustments: parsed.hslAdjustments,
+            color: parsed.color,
+            typography: parsed.typography,
+            framing: parsed.framing,
+            finish: parsed.finish,
+            interaction: parsed.interaction,
+            familyOverrides: parsed.familyOverrides,
+            componentOverrides: parsed.componentOverrides,
+            presetId: parsed.presetId,
           },
           { replace: parsed.source === "share-code" ? true : replace }
         )

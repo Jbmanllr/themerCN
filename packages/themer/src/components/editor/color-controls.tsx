@@ -34,7 +34,8 @@ import {
   getColorSectionId,
 } from "../../utils/color-groups"
 import { getExtraColorKeys } from "../../config/extra-colors"
-import type { ThemeModeStyles } from "../../types"
+import type { ThemeColorTokens } from "../../types"
+import { resolveDisplayedColor } from "../../utils/derive-surface"
 
 const NO_HOST_VALUES: Readonly<Record<string, string>> = {}
 
@@ -56,7 +57,7 @@ function sameValues(
  */
 function useHostExtraColorValues(
   extraKeys: readonly string[],
-  styles: ThemeModeStyles
+  styles: ThemeColorTokens
 ): Readonly<Record<string, string>> {
   const unsetKey = extraKeys.filter((key) => !styles[key]?.trim()).join("\0")
   const unsetKeys = React.useMemo(
@@ -88,16 +89,16 @@ function useHostExtraColorValues(
  * A search match opens its section without changing the stored layout.
  */
 export function ColorControls() {
-  const currentStyles = useEditorStore(
-    (state) => state.themeState.styles[state.themeState.currentMode]
-  )
-  const updateModeStyle = useEditorStore((state) => state.updateModeStyle)
+  const currentMode = useEditorStore((state) => state.themeState.currentMode)
+  const colorDomain = useEditorStore((state) => state.themeState.color)
+  const currentStyles = colorDomain[currentMode]
+  const updateColor = useEditorStore((state) => state.updateColor)
   const search = useThemerUIStore((state) => state.colorSearch)
   const setSearch = useThemerUIStore((state) => state.setColorSearch)
 
   const handleColorChange = React.useCallback(
-    (value: string, name: string) => updateModeStyle(name, value),
-    [updateModeStyle]
+    (value: string, name: string) => updateColor(name, value),
+    [updateColor]
   )
 
   const isSearching = search.trim() !== ""
@@ -156,7 +157,15 @@ export function ColorControls() {
               key={key}
               name={key}
               label={label}
-              color={currentStyles[key] || hostValues[key] || ""}
+              color={
+                resolveDisplayedColor(
+                  { color: colorDomain },
+                  currentMode,
+                  key
+                ) ||
+                hostValues[key] ||
+                ""
+              }
               onChange={handleColorChange}
             />
           ))}

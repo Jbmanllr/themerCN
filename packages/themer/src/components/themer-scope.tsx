@@ -25,7 +25,7 @@
 import * as React from "react"
 import { PortalContainerContext } from "@workspace/ui/lib/portal-container"
 
-import { THEMER_STYLE_ATTRIBUTE } from "../config/constants"
+import { THEMER_STYLE_ATTRIBUTE } from "../config/themer-style-attribute"
 import { THEMER_CSS } from "../generated/themer-css"
 import type { A11ySimulatorsState, ThemerTheme } from "../types"
 import { DEFAULT_A11Y_SIMULATORS } from "../types/guardrails"

@@ -20,6 +20,7 @@ import {
   APPLY_SCOPE_FULL,
   APPLY_SCOPE_VISUAL_IDENTITY,
 } from "../../types/design-axes"
+import { ColorPaletteGrid } from "../panels/color-palette-grid"
 import { ThemerActionButton } from "./themer-actions"
 import { PresetSelect } from "./preset-select"
 
@@ -512,5 +513,90 @@ describe("PresetSelect", () => {
       )
     })
     expect(useEditorStore.getState().previewThemeState).toBeNull()
+  })
+
+  it("suppresses synthetic mouseenter on ColorPaletteGrid at the same pointer coordinate when the Preset popover dismisses", async () => {
+    vi.useFakeTimers()
+    await act(async () =>
+      root?.render(
+        <>
+          <PresetSelect />
+          <ColorPaletteGrid />
+        </>
+      )
+    )
+
+    await act(async () => byTestId("themer-preset-trigger").click())
+    const cyberpunkOption = [
+      ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+    ].find((el) => el.textContent?.trim() === "Cyberpunk")!
+    expect(cyberpunkOption).toBeDefined()
+
+    // Hover Cyberpunk inside the popover at (120, 410).
+    await act(async () => {
+      cyberpunkOption.dispatchEvent(
+        new MouseEvent("mouseover", {
+          bubbles: true,
+          clientX: 120,
+          clientY: 410,
+        })
+      )
+      vi.advanceTimersByTime(65)
+    })
+    expect(useEditorStore.getState().previewThemeState?.presetId).toBe(
+      "cyberpunk"
+    )
+
+    // Dismiss the popover via Escape while the cursor remains stationary at (120, 410).
+    await act(async () => {
+      cyberpunkOption.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      )
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      )
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(500)
+    })
+    expect(useEditorStore.getState().previewThemeState).toBeNull()
+
+    // Browser fires synthetic mouseover on the revealed palette swatch at the exact same coordinate.
+    const classicSwatch = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-palette-swatch-classic"]'
+    )!
+    expect(classicSwatch).not.toBeNull()
+    await act(async () => {
+      classicSwatch.dispatchEvent(
+        new MouseEvent("mouseover", {
+          bubbles: true,
+          clientX: 120,
+          clientY: 410,
+        })
+      )
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(65)
+    })
+    expect(useEditorStore.getState().previewThemeState).toBeNull()
+
+    // Moving the pointer to a new coordinate (after leaving/entering a sibling swatch) resumes hover previews.
+    const cleanSwatch = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-palette-swatch-clean"]'
+    )!
+    expect(cleanSwatch).not.toBeNull()
+    await act(async () => {
+      cleanSwatch.dispatchEvent(
+        new MouseEvent("mouseover", {
+          bubbles: true,
+          clientX: 190,
+          clientY: 410,
+        })
+      )
+      vi.advanceTimersByTime(65)
+    })
+    expect(useEditorStore.getState().previewThemeState?.color.paletteId).toBe(
+      "clean"
+    )
   })
 })

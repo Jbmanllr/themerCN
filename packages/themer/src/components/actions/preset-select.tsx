@@ -375,8 +375,13 @@ function PresetPickerContent({
 }) {
   const [customScopeOpen, setCustomScopeOpen] = React.useState(false)
   const keyboardNavRef = React.useRef(false)
-  const { scheduleHoverPreview, showFocusPreview, clearPreview } =
-    useTransientThemePreview()
+  const {
+    scheduleHoverPreview,
+    recordHoverPoint,
+    showFocusPreview,
+    clearPreview,
+    dismissPreview,
+  } = useTransientThemePreview({ suppressOnUnmount: true })
 
   const themeCount = `${filteredPresetCount} ${
     filteredPresetCount === 1 ? "theme" : "themes"
@@ -405,7 +410,7 @@ function PresetPickerContent({
     (event: React.KeyboardEvent) => {
       if (event.key === "Escape") {
         keyboardNavRef.current = false
-        clearPreview()
+        dismissPreview()
         return
       }
       if (
@@ -417,7 +422,7 @@ function PresetPickerContent({
         keyboardNavRef.current = true
       }
     },
-    [clearPreview]
+    [dismissPreview]
   )
 
   const { commandValueToPresetId, firstCmdValue } = React.useMemo(() => {
@@ -460,6 +465,7 @@ function PresetPickerContent({
       shouldFilter={false}
       value={effectiveCmdValue}
       onKeyDown={handleCommandKeyDown}
+      onMouseMove={recordHoverPoint}
       onValueChange={handleActiveValueChange}
       className="max-h-(--available-height) w-full overflow-hidden"
     >
@@ -630,9 +636,12 @@ function PresetPickerContent({
                       key={presetId}
                       value={`${presetId} ${preset.label}`}
                       data-checked={!isMix && value === presetId}
-                      onMouseEnter={() => {
+                      onMouseEnter={(event) => {
                         keyboardNavRef.current = false
-                        scheduleHoverPreview(() => buildScopedPreview(presetId))
+                        scheduleHoverPreview(
+                          () => buildScopedPreview(presetId),
+                          event
+                        )
                       }}
                       onFocus={() =>
                         showFocusPreview(() => buildScopedPreview(presetId))
@@ -640,7 +649,7 @@ function PresetPickerContent({
                       onBlur={clearPreview}
                       onSelect={() => {
                         keyboardNavRef.current = false
-                        clearPreview()
+                        dismissPreview()
                         onSelect(presetId)
                       }}
                       className="flex items-center gap-3 py-2.5"

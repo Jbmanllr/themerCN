@@ -41,10 +41,10 @@ import {
   RESTORE_STYLE_ID,
   THEMER_BRIDGE_ATTRIBUTE,
   THEMER_SIM_ATTRIBUTE,
-  THEMER_STYLE_ATTRIBUTE,
   THEMER_TOKENS_ATTRIBUTE,
   TRACKING_OFFSETS,
 } from "../config/constants"
+import { THEMER_STYLE_ATTRIBUTE } from "../config/themer-style-attribute"
 import type { ThemeMode, ThemeState } from "../types"
 import { KNOWN_DATA_UI_ATTRIBUTES } from "../types/design-axes"
 import { FONT_SLOT_KEYS, FONT_SLOT_TO_CSS_KEY } from "../types/theme"

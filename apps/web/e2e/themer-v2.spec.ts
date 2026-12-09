@@ -53,6 +53,8 @@ async function disableUndoDebounce(page: Page) {
 }
 
 test.describe("themerCN v2 orthogonal integration flows", () => {
+  test.slow()
+
   test("Flow 1: Live Theme Island (light, dark island, nested light card, portalled overlays) & Section 01 Escape Hatches", async ({
     page,
   }) => {

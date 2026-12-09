@@ -265,12 +265,14 @@ export function ColorPaletteGrid() {
                 aria-pressed={isActive}
                 title={`${label} (Colors only — preserves geometry)`}
                 data-testid={`themer-palette-swatch-${paletteId}`}
-                onMouseEnter={() =>
-                  scheduleHoverPreview(() =>
-                    buildPalettePreview(
-                      useEditorStore.getState().themeState,
-                      paletteId
-                    )
+                onMouseEnter={(event) =>
+                  scheduleHoverPreview(
+                    () =>
+                      buildPalettePreview(
+                        useEditorStore.getState().themeState,
+                        paletteId
+                      ),
+                    event
                   )
                 }
                 onFocus={() =>

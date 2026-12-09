@@ -187,9 +187,9 @@ test.describe("Themer panel controls", () => {
     await expect
       .poll(() => rootTokenProp(page, "--tracking-normal"))
       .toBe("0.05em")
-    await expect(page.locator("style[data-themer-tokens]")).toContainText(
-      "letter-spacing: 0.05em;"
-    )
+    await expect
+      .poll(() => page.locator("style[data-themer-tokens]").textContent())
+      .toContain("letter-spacing: 0.05em;")
 
     await presets.getByRole("button", { name: "tighter", exact: true }).click()
     await expect

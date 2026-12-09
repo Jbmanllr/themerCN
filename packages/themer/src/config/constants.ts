@@ -98,13 +98,7 @@ export const RESTORE_STYLE_ID = "themercn-restore"
 // comment, not TSDoc, so the size-budgeted `next` entry doesn't carry it.
 export const HEAD_FONT_LINK_ATTRIBUTE = "data-tcn-head-font"
 
-/**
- * Attribute on the <style> that carries the Themer's own CSS
- * (components/themer-scope.tsx). apply-theme's CSSOM walk skips a sheet
- * whose owner node carries it: only the Host's variant shadow rules are
- * mirrored into the shadow override sheet.
- */
-export const THEMER_STYLE_ATTRIBUTE = "data-themer-style"
+export { THEMER_STYLE_ATTRIBUTE } from "./themer-style-attribute"
 
 // Attribute on the runtime CSS Bridge <style> injected by apply-theme.
 export const THEMER_BRIDGE_ATTRIBUTE = "data-themer-bridge"

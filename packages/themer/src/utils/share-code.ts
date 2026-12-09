@@ -860,15 +860,13 @@ const DISCRETE_VALIDATORS: Readonly<
 
 const FAMILY_ATTR_VALIDATORS: Readonly<
   Record<
-    | "data-ui-card-framing"
-    | "data-ui-button-bevel"
-    | "data-ui-overlay-material",
+    "cards-framing" | "buttons-bevel" | "overlays-material",
     (value: unknown) => boolean
   >
 > = {
-  "data-ui-card-framing": isOneOfSet(CONTAINER_FRAMINGS),
-  "data-ui-button-bevel": isOneOfSet(CONTROL_BEVELS),
-  "data-ui-overlay-material": isOneOfSet(MATERIALS),
+  "cards-framing": isOneOfSet(CONTAINER_FRAMINGS),
+  "buttons-bevel": isOneOfSet(CONTROL_BEVELS),
+  "overlays-material": isOneOfSet(MATERIALS),
 }
 
 const FAMILY_ID_SET = new Set<string>(COMPONENT_FAMILY_IDS)
@@ -1255,7 +1253,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
         }
         const descriptor = schema[propKey]!
         if (descriptor.kind === "attr") {
-          if (!FAMILY_ATTR_VALIDATORS[descriptor.attr](val)) {
+          if (!FAMILY_ATTR_VALIDATORS[descriptor.familyTokenPrefix](val)) {
             return {
               ok: false,
               reason: `Invalid attribute value for "${family}.${propKey}".`,

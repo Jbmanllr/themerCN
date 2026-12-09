@@ -58,12 +58,12 @@ describe("v2 5-domain and Framing contracts", () => {
     ])
   })
 
-  it("declares all 20 ADR 0004 data-ui-* attributes (16 always + 4 conditional)", () => {
-    expect(KNOWN_DATA_UI_ATTRIBUTES).toHaveLength(20)
+  it("declares all 19 ADR 0004 data-ui-* attributes (16 always + 3 conditional)", () => {
+    expect(KNOWN_DATA_UI_ATTRIBUTES).toHaveLength(19)
     for (const attr of KNOWN_DATA_UI_ATTRIBUTES) {
       expect(attr).toMatch(/^data-ui-[a-z0-9-]+$/)
     }
-    expect(new Set(KNOWN_DATA_UI_ATTRIBUTES).size).toBe(20)
+    expect(new Set(KNOWN_DATA_UI_ATTRIBUTES).size).toBe(19)
   })
 })
 
@@ -204,15 +204,18 @@ describe("10 Component Families coverage of packages/ui", () => {
     })
     expect(FAMILY_OVERRIDE_SCHEMA.cards.framing).toEqual({
       kind: "attr",
-      attr: "data-ui-card-framing",
+      attr: "data-ui-families",
+      familyTokenPrefix: "cards-framing",
     })
     expect(FAMILY_OVERRIDE_SCHEMA.buttons.bevel).toEqual({
       kind: "attr",
-      attr: "data-ui-button-bevel",
+      attr: "data-ui-families",
+      familyTokenPrefix: "buttons-bevel",
     })
     expect(FAMILY_OVERRIDE_SCHEMA.overlays.material).toEqual({
       kind: "attr",
-      attr: "data-ui-overlay-material",
+      attr: "data-ui-families",
+      familyTokenPrefix: "overlays-material",
     })
   })
 })

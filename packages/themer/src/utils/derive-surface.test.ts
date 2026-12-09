@@ -553,12 +553,14 @@ describe("zero-emission Component Families and data-ui-* attributes", () => {
     expect(light.properties["--feedback-radius"]).toBeUndefined()
     expect(light.properties["--conversation-bubble-radius"]).toBeUndefined()
 
-    // All 16 always + 4 conditional = 20 data-ui-* attributes.
-    expect(Object.keys(light.attributes)).toHaveLength(20)
+    // All 16 always + 2 conditional (region-polarity + consolidated families) = 18 data-ui-* attributes.
+    expect(Object.keys(light.attributes)).toHaveLength(18)
     expect(light.attributes["data-ui-region-polarity"]).toBe("inverted-sidebar")
-    expect(light.attributes["data-ui-card-framing"]).toBe("nested")
-    expect(light.attributes["data-ui-button-bevel"]).toBe("machined")
-    expect(light.attributes["data-ui-overlay-material"]).toBe("liquid-glass")
+    expect(light.attributes["data-ui-families"]).toBe(
+      "buttons-bevel buttons-bevel-machined cards-framing cards-framing-nested overlays-material overlays-material-liquid-glass"
+    )
+    expect(light.attributes["data-ui-shell"]).toBeUndefined()
+    expect(light.attributes["data-ui-mode"]).toBeUndefined()
   })
 })
 
@@ -579,7 +581,9 @@ describe("buildResolvedRestore", () => {
 
     expect(restore.attrs["data-ui-finish"]).toBe("glazed")
     expect(restore.attrs["data-ui-framing"]).toBe("nested")
-    expect(restore.attrs["data-ui-card-framing"]).toBe("segmented")
+    expect(restore.attrs["data-ui-families"]).toBe(
+      "cards-framing cards-framing-segmented"
+    )
 
     // Mode-shared vars live in common only (not duplicated in light/dark).
     expect(restore.common["cards-radius"]).toBe("18px")

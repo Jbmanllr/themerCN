@@ -542,7 +542,9 @@ describe("generateLayoutCode", () => {
     expect(customCode).toContain('data-ui-framing="detached"')
     expect(customCode).toContain('data-ui-finish="glazed"')
     expect(customCode).toContain('data-ui-material="frosted"')
-    expect(customCode).toContain('data-ui-card-framing="sleeve"')
+    expect(customCode).toContain(
+      'data-ui-families="cards-framing cards-framing-sleeve"'
+    )
     // Unchanged axes stay omitted from <html>.
     expect(customCode).not.toContain('data-ui-density="standard"')
     expect(customCode).not.toContain('data-ui-field-fill="outlined"')

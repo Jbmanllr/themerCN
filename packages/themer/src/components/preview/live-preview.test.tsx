@@ -304,7 +304,13 @@ describe("LivePreview Theme", () => {
   }
 
   const primaryOf = (doc: Document) =>
-    doc.documentElement.style.getPropertyValue("--primary")
+    doc.defaultView
+      ?.getComputedStyle(doc.documentElement)
+      .getPropertyValue("--primary")
+      .trim() ?? ""
+
+  const tokenSheetOf = (doc: Document) =>
+    doc.head.querySelector("style[data-themer-tokens]")
 
   const fontLinksOf = (doc: Document) =>
     doc.head.querySelectorAll("link[data-themer-font]").length
@@ -359,6 +365,7 @@ describe("LivePreview Theme", () => {
     )
 
     expect(doc.documentElement.style.length).toBe(0)
+    expect(tokenSheetOf(doc)).toBeNull()
     expect(fontLinksOf(doc)).toBe(0)
   })
 
@@ -371,6 +378,7 @@ describe("LivePreview Theme", () => {
     root = null
 
     expect(doc.documentElement.style.length).toBe(0)
+    expect(tokenSheetOf(doc)).toBeNull()
     expect(fontLinksOf(doc)).toBe(0)
   })
 
@@ -405,11 +413,8 @@ describe("LivePreview Theme", () => {
       }))
     )
 
-    expect(
-      iframe.contentDocument?.documentElement.style.getPropertyValue(
-        "--primary"
-      )
-    ).toBe("rgb(1, 2, 3)")
+    expect(primaryOf(iframe.contentDocument!)).toBe("rgb(1, 2, 3)")
+    expect(iframe.contentDocument?.documentElement.style.length).toBe(0)
     expect(commits).toEqual([])
   })
 })

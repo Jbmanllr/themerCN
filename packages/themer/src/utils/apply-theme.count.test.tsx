@@ -47,6 +47,7 @@ import {
   countExport,
   madeBy,
   measure,
+  override,
   readingStack,
   type Counter,
   type Counts,
@@ -66,6 +67,7 @@ import type { CustomShadowScale, ThemeState } from "../types"
 import { FRAMING_RECIPES } from "../types/design-axes"
 import {
   THEMER_OVERRIDES_ATTRIBUTE,
+  THEMER_TOKENS_ATTRIBUTE,
   computeThemeProperties,
   startThemedDocument,
 } from "./apply-theme"
@@ -143,21 +145,21 @@ const PATH = "Theme apply"
 const ONE_TOKEN = ["one-token edit"] as const
 const SHADOW_INPUT = ["shadow-input edit"] as const
 const SHEET_COUNT = ["stylesheet-count change"] as const
-// A mode toggle is an outcome of `property writes`, `attribute writes`, and
-// `shadow colour parses`: the diffed apply writes the tokens the two modes
-// don't share, writes 0 data-ui-* attributes (mode-independent), and parses
-// the shadow colour for the new mode. It changes no stylesheet count, so the
-// other split rows take its one-token edit figures.
+// A mode toggle is an outcome of `token-sheet writes`, `attribute writes`, and
+// `shadow colour parses`: the dual-mode `<style data-themer-tokens>` sheet
+// already carries both modes, so a mode toggle incurs 0 token-sheet writes,
+// 0 inline property writes, 0 attribute writes, and 0 shadow colour parses.
 const MODE_TOGGLE = {
-  "property writes": "mode toggle",
+  "token-sheet writes": "mode toggle",
   "attribute writes": "mode toggle",
   "shadow colour parses": "mode toggle",
 } as const
 const AXIS_SWITCH = {
+  "token-sheet writes": "axis switch",
   "attribute writes": "axis switch",
 } as const
 const FINISH_SWITCH = {
-  "property writes": "Finish switch",
+  "token-sheet writes": "Finish switch",
   "attribute writes": "Finish switch",
   "shadow colour parses": "Finish switch",
 } as const
@@ -200,6 +202,9 @@ const isTag = (node: unknown, tag: string) =>
 const isOverrideSheet = (node: unknown) =>
   (node as Element | null)?.getAttribute?.(THEMER_OVERRIDES_ATTRIBUTE) != null
 
+const isTokenSheet = (node: unknown) =>
+  (node as Element | null)?.getAttribute?.(THEMER_TOKENS_ATTRIBUTE) != null
+
 /** A walk over the document's stylesheets: an Array.from of the list its
  *  `styleSheets` returned (happy-dom returns a new list on each read). */
 const countCssomWalks = (doc: Document): Counter => ({
@@ -240,21 +245,26 @@ const countCssomWalks = (doc: Document): Counter => ({
   },
 })
 
-/** A write of the shadow override sheet: a new one appended to <head>, or
- *  new text in the one already there. */
-const countOverrideSheetWrites = (doc: Document): Counter => ({
-  row: "override sheet writes",
+/** A write of a managed Themer `<style>` sheet: a new one appended to <head>,
+ *  or new text written into the one already there. */
+const countManagedSheetWrites = (
+  row: string,
+  doc: Document,
+  matches: (node: unknown) => boolean
+): Counter => ({
+  row,
   install(bump) {
     const head = doc.head
     const append = head.appendChild
-    head.appendChild = function <T extends Node>(this: unknown, node: T): T {
-      if (isOverrideSheet(node)) bump()
-      return append.call(head, node) as T
-    }
-    const existing = Array.prototype.find.call(
-      head.children,
-      isOverrideSheet
-    ) as Element | undefined
+    const restoreAppend = override(head, "appendChild", {
+      writable: true,
+      value: function <T extends Node>(this: unknown, node: T): T {
+        if (matches(node)) bump()
+        return append.call(head, node) as T
+      },
+    })
+    const existing = Array.prototype.find.call(head.children, matches) as
+      Element | undefined
     let restoreText = () => {}
     if (existing) {
       const own = Object.getOwnPropertyDescriptor(existing, "textContent")
@@ -288,10 +298,16 @@ const countOverrideSheetWrites = (doc: Document): Counter => ({
     }
     return () => {
       restoreText()
-      head.appendChild = append
+      restoreAppend()
     }
   },
 })
+
+const countTokenSheetWrites = (doc: Document): Counter =>
+  countManagedSheetWrites("token-sheet writes", doc, isTokenSheet)
+
+const countOverrideSheetWrites = (doc: Document): Counter =>
+  countManagedSheetWrites("override sheet writes", doc, isOverrideSheet)
 
 /** Whether `pattern`'s code made the current class toggle: directly, or
  *  through the DOM's own token list (happy-dom's toggle calls its add or
@@ -310,6 +326,7 @@ function counters({ doc, marks, outcomeToggle, labels }: Unit): Counter[] {
   return [
     countCalls("property writes", root.style, "setProperty"),
     countCalls("property writes", root.style, "removeProperty"),
+    countTokenSheetWrites(doc),
     countCalls(
       "attribute writes",
       root,
@@ -498,8 +515,17 @@ describe("Theme apply rows", () => {
     {
       outcome: "a shadow-input edit with own shadows",
       outcomes: SHADOW_INPUT,
-      nextTheme: () =>
-        themeWith({ shadows: { ...OWN_SHADOWS, offsetX: "4px" } }),
+      nextTheme: () => {
+        const nextShadowColor = `oklch(0.32 0.11 ${250 + ++edits})`
+        return themeWith({
+          shadows: {
+            ...OWN_SHADOWS,
+            offsetX: "4px",
+            light: { ...OWN_SHADOWS.light, color: nextShadowColor },
+            dark: { ...OWN_SHADOWS.dark, color: nextShadowColor },
+          },
+        })
+      },
     },
     {
       outcome: "a stylesheet-count change",
@@ -740,7 +766,7 @@ async function mountComposition(
     editTheme({ shadows, hasShadowsKey: true, heading: "Lora, serif" })
   )
   const frameDoc = iframe.contentDocument
-  if (!frameDoc?.documentElement.style.getPropertyValue("--primary"))
+  if (!frameDoc?.head.querySelector(`style[${THEMER_TOKENS_ATTRIBUTE}]`))
     throw new Error("the Live frame was not themed")
   return frameDoc
 }
@@ -957,24 +983,40 @@ describe("Theme apply failing seeds", () => {
       after((doc) => doc.documentElement.style.setProperty("--seed", "1"))
     ))
 
+  it("catches an extra token-sheet write", () =>
+    expectSeedCaught(
+      "token-sheet writes",
+      after((doc) => {
+        const sheet = doc.head.children.find(isTokenSheet)
+        if (!sheet) throw new Error("no token sheet")
+        sheet.textContent = `${sheet.textContent}\n`
+      })
+    ))
+
   it("catches an extra attribute write", () =>
     expectSeedCaught(
       "attribute writes",
       after((doc) => doc.documentElement.setAttribute("data-ui-seed", "1"))
     ))
 
-  // The shadow scale is memoised on its inputs, so the seed's second
-  // property step is for a shadow input the memo has not seen.
+  // Shadow colour parsing is memoised by colour value, so the seed's second
+  // property step uses a shadow colour the memo has not seen.
   it("catches a second property step that parses the shadow colour", () =>
     expectSeedCaught(
       "shadow colour parses",
-      after(() =>
+      after(() => {
+        const freshColor = `oklch(0.35 0.12 ${260 + ++edits})`
         computeThemeProperties(
           themeWith({
-            shadows: { ...OWN_SHADOWS, blur: `${++edits}px` },
+            shadows: {
+              ...OWN_SHADOWS,
+              blur: `${++edits}px`,
+              light: { ...OWN_SHADOWS.light, color: freshColor },
+              dark: { ...OWN_SHADOWS.dark, color: freshColor },
+            },
           })
         )
-      )
+      })
     ))
 
   it("catches a CSSOM walk on an apply whose stylesheet count changed", () =>

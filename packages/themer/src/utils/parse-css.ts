@@ -50,6 +50,7 @@ import type {
   ThemeFontSlots,
 } from "../types"
 import {
+  APP_SHELL_MODES,
   BORDER_STYLES,
   CONTINUOUS_OVERRIDE_BOUNDS,
   CONTAINER_FRAMINGS,
@@ -350,30 +351,39 @@ function applyRootDataUiAttribute(
     case "data-ui-region-polarity":
       if (isOneOf(REGION_POLARITIES, val)) domains.color.regionPolarity = val
       break
-    case "data-ui-card-framing":
-      if (isOneOf(CONTAINER_FRAMINGS, val)) {
-        domains.familyOverrides.cards = {
-          ...domains.familyOverrides.cards,
-          framing: val,
+    case "data-ui-shell":
+      if (isOneOf(APP_SHELL_MODES, val)) domains.framing.shell = val
+      break
+    case "data-ui-families": {
+      for (const token of val.split(/\s+/)) {
+        if (token.startsWith("cards-framing-")) {
+          const framingVal = token.slice("cards-framing-".length)
+          if (isOneOf(CONTAINER_FRAMINGS, framingVal)) {
+            domains.familyOverrides.cards = {
+              ...domains.familyOverrides.cards,
+              framing: framingVal,
+            }
+          }
+        } else if (token.startsWith("buttons-bevel-")) {
+          const bevelVal = token.slice("buttons-bevel-".length)
+          if (isOneOf(CONTROL_BEVELS, bevelVal)) {
+            domains.familyOverrides.buttons = {
+              ...domains.familyOverrides.buttons,
+              bevel: bevelVal,
+            }
+          }
+        } else if (token.startsWith("overlays-material-")) {
+          const materialVal = token.slice("overlays-material-".length)
+          if (isOneOf(MATERIALS, materialVal)) {
+            domains.familyOverrides.overlays = {
+              ...domains.familyOverrides.overlays,
+              material: materialVal,
+            }
+          }
         }
       }
       break
-    case "data-ui-button-bevel":
-      if (isOneOf(CONTROL_BEVELS, val)) {
-        domains.familyOverrides.buttons = {
-          ...domains.familyOverrides.buttons,
-          bevel: val,
-        }
-      }
-      break
-    case "data-ui-overlay-material":
-      if (isOneOf(MATERIALS, val)) {
-        domains.familyOverrides.overlays = {
-          ...domains.familyOverrides.overlays,
-          material: val,
-        }
-      }
-      break
+    }
     default:
       break
   }

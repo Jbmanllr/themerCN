@@ -1,4 +1,4 @@
-/* Generated from packages/themer/src/styles/css-bridge.css via pnpm --filter themercn build:css (Tier A static bridge — fallback radii stripped). */
+/* Synced from packages/themer/src/styles/css-bridge.css via build:css. */
 
 @property --_ui-bg {
   syntax: "*";
@@ -939,7 +939,7 @@
       );
     }
   }
-  @scope ([data-ui-framing="unified"]:not([data-ui-card-framing]), [data-ui-card-framing="unified"]) to (:scope [data-ui-framing], :scope [data-ui-card-framing], [data-ui-isolate]) {
+  @scope ([data-ui-framing="unified"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-framing-unified"]) to (:scope [data-ui-framing], :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"] > [data-slot="card-surface"],
     [data-slot="card"] > [data-slot="card-surface"] {
       display: flex;
@@ -951,7 +951,7 @@
     }
   }
 
-  @scope ([data-ui-finish]:not([data-ui-finish="flat"])[data-ui-framing="unified"]:not([data-ui-card-framing]), [data-ui-finish]:not([data-ui-finish="flat"])[data-ui-card-framing="unified"], [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-framing="unified"]:not([data-ui-card-framing]), [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-card-framing="unified"], :not(html)[data-ui-framing="unified"], :not(html)[data-ui-card-framing="unified"]) to (:scope [data-ui-framing], :scope [data-ui-card-framing], [data-ui-isolate]) {
+  @scope ([data-ui-finish]:not([data-ui-finish="flat"])[data-ui-framing="unified"]:not([data-ui-families~="cards-framing"]), [data-ui-finish]:not([data-ui-finish="flat"])[data-ui-families~="cards-framing-unified"], [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-framing="unified"]:not([data-ui-families~="cards-framing"]), [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-families~="cards-framing-unified"], :not(html)[data-ui-framing="unified"], :not(html)[data-ui-families~="cards-framing-unified"]) to (:scope [data-ui-framing], :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"],
     [data-slot="card"] {
       --_ui-bg: var(--_ui-override-bg, var(--card));
@@ -986,7 +986,7 @@
         var(--surface-hairline, var(--border));
     }
   }
-  @scope ([data-ui-framing="nested"]:not([data-ui-card-framing]), [data-ui-card-framing="nested"]) to (:scope [data-ui-framing], :scope [data-ui-card-framing], [data-ui-isolate]) {
+  @scope ([data-ui-framing="nested"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-framing-nested"]) to (:scope [data-ui-framing], :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"],
     [data-slot="card"] {
       --_ui-bg: var(--surface-tray);
@@ -1103,7 +1103,7 @@
       padding-block: 0px;
     }
   }
-  @scope ([data-ui-framing="immersive"]:not([data-ui-card-framing]), [data-ui-card-framing="immersive"]) to (:scope [data-ui-framing], :scope [data-ui-card-framing], [data-ui-isolate]) {
+  @scope ([data-ui-framing="immersive"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-framing-immersive"]) to (:scope [data-ui-framing], :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"],
     [data-slot="card"] {
       position: relative;
@@ -1332,7 +1332,7 @@
         var(--_ui-override-border-color, var(--surface-hairline, var(--border)));
     }
   }
-  @scope ([data-ui-framing="segmented"]:not([data-ui-card-framing]), [data-ui-card-framing="segmented"]) to (:scope [data-ui-framing], :scope [data-ui-card-framing], [data-ui-isolate]) {
+  @scope ([data-ui-framing="segmented"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-framing-segmented"]) to (:scope [data-ui-framing], :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"],
     [data-slot="card"] {
       --_ui-bg: transparent;
@@ -1468,7 +1468,7 @@
       padding-block: 0px;
     }
   }
-  @scope ([data-ui-framing="outboard"]:not([data-ui-card-framing]), [data-ui-card-framing="outboard"]) to (:scope [data-ui-framing], :scope [data-ui-card-framing], [data-ui-isolate]) {
+  @scope ([data-ui-framing="outboard"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-framing-outboard"]) to (:scope [data-ui-framing], :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"],
     [data-slot="card"] {
       --_ui-bg: transparent;
@@ -1568,7 +1568,7 @@
       padding-block: 0px;
     }
   }
-  @scope ([data-ui-framing="open"]:not([data-ui-card-framing]), [data-ui-card-framing="open"]) to (:scope [data-ui-framing], :scope [data-ui-card-framing], [data-ui-isolate]) {
+  @scope ([data-ui-framing="open"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-framing-open"]) to (:scope [data-ui-framing], :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"],
     [data-slot="card"] {
       --_ui-bg: transparent;
@@ -1646,7 +1646,7 @@
       box-shadow: none;
     }
   }
-  @scope ([data-ui-framing="detached"]:not([data-ui-card-framing]), [data-ui-card-framing="detached"]) to (:scope [data-ui-framing], :scope [data-ui-card-framing], [data-ui-isolate]) {
+  @scope ([data-ui-framing="detached"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-framing-detached"]) to (:scope [data-ui-framing], :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"],
     [data-slot="card"] {
       --_ui-bg: transparent;
@@ -1848,7 +1848,7 @@
       padding-block: 0px;
     }
   }
-  @scope ([data-ui-framing="sleeve"]:not([data-ui-card-framing]), [data-ui-card-framing="sleeve"]) to (:scope [data-ui-framing], :scope [data-ui-card-framing], [data-ui-isolate]) {
+  @scope ([data-ui-framing="sleeve"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-framing-sleeve"]) to (:scope [data-ui-framing], :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"],
     [data-slot="card"] {
       position: relative;
@@ -3046,7 +3046,7 @@
       }
     }
   }
-  @scope ([data-ui-material="frosted"]:not([data-ui-overlay-material]), [data-ui-material="liquid-glass"]:not([data-ui-overlay-material]), [data-ui-overlay-material="frosted"], [data-ui-overlay-material="liquid-glass"]) to (:scope [data-ui-material], :scope [data-ui-overlay-material], [data-ui-isolate]) {
+  @scope ([data-ui-material="frosted"]:not([data-ui-families~="overlays-material"]), [data-ui-material="liquid-glass"]:not([data-ui-families~="overlays-material"]), [data-ui-families~="overlays-material-frosted"], [data-ui-families~="overlays-material-liquid-glass"]) to (:scope [data-ui-material], :scope [data-ui-families~="overlays-material"], [data-ui-isolate]) {
     :where(:scope)[data-slot="dialog-content"],
     [data-slot="dialog-content"],
     :where(:scope)[data-slot="alert-dialog-content"],
@@ -3335,7 +3335,7 @@
       color-scheme: dark;
     }
   }
-  @scope ([data-ui-bevel="subtle"]:not([data-ui-button-bevel]), [data-ui-button-bevel="subtle"]) to (:scope [data-ui-bevel], :scope [data-ui-button-bevel], [data-ui-isolate]) {
+  @scope ([data-ui-bevel="subtle"]:not([data-ui-families~="buttons-bevel"]), [data-ui-families~="buttons-bevel-subtle"]) to (:scope [data-ui-bevel], :scope [data-ui-families~="buttons-bevel"], [data-ui-isolate]) {
     :where(:scope)[data-slot="button"].bg-primary,
     [data-slot="button"].bg-primary,
     :where(:scope).group\/button.bg-primary,
@@ -3381,7 +3381,7 @@
     }
   }
 
-  @scope ([data-ui-bevel="machined"]:not([data-ui-button-bevel]), [data-ui-button-bevel="machined"]) to (:scope [data-ui-bevel], :scope [data-ui-button-bevel], [data-ui-isolate]) {
+  @scope ([data-ui-bevel="machined"]:not([data-ui-families~="buttons-bevel"]), [data-ui-families~="buttons-bevel-machined"]) to (:scope [data-ui-bevel], :scope [data-ui-families~="buttons-bevel"], [data-ui-isolate]) {
     :where(:scope)[data-slot="button"].bg-primary,
     [data-slot="button"].bg-primary,
     :where(:scope).group\/button.bg-primary,
@@ -3454,7 +3454,7 @@
     }
   }
 
-  @scope ([data-ui-bevel="press"]:not([data-ui-button-bevel]), [data-ui-button-bevel="press"]) to (:scope [data-ui-bevel], :scope [data-ui-button-bevel], [data-ui-isolate]) {
+  @scope ([data-ui-bevel="press"]:not([data-ui-families~="buttons-bevel"]), [data-ui-families~="buttons-bevel-press"]) to (:scope [data-ui-bevel], :scope [data-ui-families~="buttons-bevel"], [data-ui-isolate]) {
     :where(:scope)[data-slot="button"].bg-primary,
     [data-slot="button"].bg-primary,
     :where(:scope).group\/button.bg-primary,

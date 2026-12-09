@@ -198,7 +198,7 @@ describe("CSS Bridge stylesheet invariants", () => {
       const matching = scopeParams.filter(
         (params) =>
           params.includes(`data-ui-framing="${framing}"`) &&
-          params.includes(`data-ui-card-framing="${framing}"`)
+          params.includes(`data-ui-families~="cards-framing-${framing}"`)
       )
       expect(
         matching.length,

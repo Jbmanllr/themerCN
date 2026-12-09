@@ -16,6 +16,7 @@
 // - Memoizes `deriveSurfaceProperties`, `computeThemeAttributes`, and
 //   `buildResolvedRestore` on `ThemeState` identity via `WeakMap`.
 
+import { TRACKING_OFFSETS } from "../config/constants"
 import { DEFAULT_CUSTOM_SHADOW_SCALE } from "../config/defaults"
 import type {
   ComponentFamilyId,
@@ -50,6 +51,8 @@ import {
   FAMILY_OVERRIDE_SCHEMA,
   type FamilyOverrideDescriptor,
 } from "../types/slot-registry"
+import { FONT_SLOT_KEYS, FONT_SLOT_TO_CSS_KEY } from "../types/theme"
+import { getThemeFonts, resolveModeFonts } from "./font-names"
 import { formatCssNumber, parseLength } from "./length"
 
 /** Output of `deriveSurfaceProperties(themeState, mode)` for one mode. */
@@ -801,14 +804,30 @@ export function computeThemeAttributes(
   ) {
     attrs["data-ui-region-polarity"] = physics.regionPolarity
   }
+  if (framing.shell !== "auto") {
+    attrs["data-ui-shell"] = framing.shell
+  }
+  const familyTokens: string[] = []
   if (familyOverrides.cards?.framing) {
-    attrs["data-ui-card-framing"] = familyOverrides.cards.framing
+    familyTokens.push(
+      "cards-framing",
+      `cards-framing-${familyOverrides.cards.framing}`
+    )
   }
   if (familyOverrides.buttons?.bevel) {
-    attrs["data-ui-button-bevel"] = familyOverrides.buttons.bevel
+    familyTokens.push(
+      "buttons-bevel",
+      `buttons-bevel-${familyOverrides.buttons.bevel}`
+    )
   }
   if (familyOverrides.overlays?.material) {
-    attrs["data-ui-overlay-material"] = familyOverrides.overlays.material
+    familyTokens.push(
+      "overlays-material",
+      `overlays-material-${familyOverrides.overlays.material}`
+    )
+  }
+  if (familyTokens.length > 0) {
+    attrs["data-ui-families"] = familyTokens.sort().join(" ")
   }
 
   const frozen = Object.freeze(attrs)
@@ -1161,9 +1180,72 @@ export function deriveSurfaceProperties(
   return output
 }
 
+function collectRestoreModeTokens(
+  themeState: ThemeState,
+  mode: ThemeMode,
+  derivedProperties: Readonly<Record<string, string>>
+): Record<string, string> {
+  const tokens: Record<string, string> = {}
+
+  for (const [key, raw] of Object.entries(themeState.color[mode]) as [
+    string,
+    unknown,
+  ][]) {
+    const value = typeof raw === "string" ? raw.trim() : ""
+    if (value) tokens[key] = value
+  }
+
+  const modeFonts = resolveModeFonts(themeState.typography, mode)
+  for (const slot of FONT_SLOT_KEYS) {
+    const value = modeFonts[slot].trim()
+    if (value) tokens[FONT_SLOT_TO_CSS_KEY[slot]] = value
+  }
+
+  const radius = themeState.framing.radius.trim()
+  if (radius) tokens.radius = radius
+  const spacing = themeState.framing.spacing.trim()
+  if (spacing) tokens.spacing = spacing
+
+  const letterSpacing = themeState.typography.letterSpacing.trim()
+  if (letterSpacing) {
+    tokens["letter-spacing"] = letterSpacing
+    const base = letterSpacing === "normal" ? "0em" : "var(--letter-spacing)"
+    for (const [name, offset] of TRACKING_OFFSETS) {
+      tokens[`tracking-${name}`] = offset ? `calc(${base} ${offset})` : base
+    }
+  }
+
+  const shadows = themeState.finish.shadows
+  if (shadows) {
+    const spec = shadows[mode]
+    const shadowColorVal = spec.color.trim()
+    const shadowOpacityVal = spec.opacity.trim()
+    const shadowBlurVal = (spec.blur ?? shadows.blur).trim()
+    const shadowSpreadVal = (spec.spread ?? shadows.spread).trim()
+    const shadowOffsetXVal = (spec.offsetX ?? shadows.offsetX).trim()
+    const shadowOffsetYVal = (spec.offsetY ?? shadows.offsetY).trim()
+    if (shadowColorVal) tokens["shadow-color"] = shadowColorVal
+    if (shadowOpacityVal) tokens["shadow-opacity"] = shadowOpacityVal
+    if (shadowBlurVal) tokens["shadow-blur"] = shadowBlurVal
+    if (shadowSpreadVal) tokens["shadow-spread"] = shadowSpreadVal
+    if (shadowOffsetXVal) tokens["shadow-offset-x"] = shadowOffsetXVal
+    if (shadowOffsetYVal) tokens["shadow-offset-y"] = shadowOffsetYVal
+  }
+
+  for (const [prop, val] of Object.entries(derivedProperties)) {
+    const key = prop.startsWith("--") ? prop.slice(2) : prop
+    tokens[key] = val
+  }
+
+  return tokens
+}
+
 /**
- * Build the compact, `WeakMap`-memoized pre-paint restore payload embedded
- * inside `<ns>:editor` for the isolated head script (`utils/theme-script.ts`).
+ * Build the complete schema-agnostic, `WeakMap`-memoized pre-paint restore
+ * payload embedded inside `<ns>:editor` for the isolated head script
+ * (`utils/theme-script.ts`), carrying resolved `common`/`light`/`dark` CSS
+ * variables (with opposing-mode `initial` resets), validated `data-ui-*`
+ * attributes, and pre-extracted active-mode Google font families (`0` culori).
  */
 export function buildResolvedRestore(
   themeState: ThemeState
@@ -1174,34 +1256,51 @@ export function buildResolvedRestore(
   const lightDerived = deriveSurfaceProperties(themeState, "light")
   const darkDerived = deriveSurfaceProperties(themeState, "dark")
 
+  const lightTokens = collectRestoreModeTokens(
+    themeState,
+    "light",
+    lightDerived.properties
+  )
+  const darkTokens = collectRestoreModeTokens(
+    themeState,
+    "dark",
+    darkDerived.properties
+  )
+
   const common: Record<string, string> = {}
   const light: Record<string, string> = {}
   const dark: Record<string, string> = {}
 
-  const lightProps = lightDerived.properties
-  const darkProps = darkDerived.properties
-
-  for (const [prop, lightVal] of Object.entries(lightProps)) {
-    const key = prop.startsWith("--") ? prop.slice(2) : prop
-    if (darkProps[prop] === lightVal) {
+  for (const [key, lightVal] of Object.entries(lightTokens)) {
+    const darkVal = darkTokens[key]
+    if (darkVal === lightVal) {
       common[key] = lightVal
     } else {
       light[key] = lightVal
+      if (darkVal === undefined) {
+        dark[key] = "initial"
+      }
     }
   }
 
-  for (const [prop, darkVal] of Object.entries(darkProps)) {
-    const key = prop.startsWith("--") ? prop.slice(2) : prop
-    if (lightProps[prop] !== darkVal) {
-      dark[key] = darkVal
+  for (const [key, darkVal] of Object.entries(darkTokens)) {
+    if (lightTokens[key] === darkVal) continue
+    dark[key] = darkVal
+    if (!(key in lightTokens)) {
+      light[key] = "initial"
     }
   }
 
+  const themeFonts = getThemeFonts(themeState.typography)
   const restore: ResolvedRestoreCache = Object.freeze({
     attrs: lightDerived.attributes,
     common: Object.freeze(common),
     light: Object.freeze(light),
     dark: Object.freeze(dark),
+    fonts: Object.freeze({
+      light: Object.freeze([...themeFonts.lightFamilies]),
+      dark: Object.freeze([...themeFonts.darkFamilies]),
+    }),
   })
   resolvedRestoreCache.set(themeState, restore)
   return restore

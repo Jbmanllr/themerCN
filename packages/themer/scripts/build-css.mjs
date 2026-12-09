@@ -67,21 +67,9 @@ const TRANSPARENT_OUTER_FRAMING_SELECTORS = [
   '[data-ui-framing~="e-split"]',
   '[data-ui-framing~="e-nested"]',
   '[data-ui-framing~="e-open"]',
-  '[data-ui-framing="nested"]',
-  '[data-ui-framing="segmented"]',
-  '[data-ui-framing="outboard"]',
-  '[data-ui-framing="open"]',
-  '[data-ui-framing="detached"]',
-  '[data-ui-framing="sleeve"]',
   '[data-ui-families~="cards-e-split"]',
   '[data-ui-families~="cards-e-nested"]',
   '[data-ui-families~="cards-e-open"]',
-  '[data-ui-families~="cards-framing-nested"]',
-  '[data-ui-families~="cards-framing-segmented"]',
-  '[data-ui-families~="cards-framing-outboard"]',
-  '[data-ui-families~="cards-framing-open"]',
-  '[data-ui-families~="cards-framing-detached"]',
-  '[data-ui-families~="cards-framing-sleeve"]',
 ]
 
 /**

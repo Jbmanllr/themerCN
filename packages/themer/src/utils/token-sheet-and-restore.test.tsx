@@ -305,7 +305,7 @@ describe("Root data-ui-shell & data-ui-families inventory + schema-agnostic reso
     expect(Object.keys(attrs)).toHaveLength(19)
     expect(attrs["data-ui-shell"]).toBe("floating")
     expect(attrs["data-ui-families"]).toBe(
-      "buttons-bevel buttons-bevel-machined cards-framing cards-framing-nested overlays-material overlays-material-frosted"
+      "buttons-bevel buttons-bevel-machined cards-e-nested cards-f-nested cards-framing cards-h-nested overlays-material overlays-material-frosted"
     )
     expect(attrs["data-ui-families"]).toMatch(/^[a-z0-9-]+(?: [a-z0-9-]+)*$/)
   })
@@ -343,7 +343,7 @@ describe("Root data-ui-shell & data-ui-families inventory + schema-agnostic reso
     expect(restore.fonts.dark).toEqual(["Inter", "JetBrains Mono"])
     expect(restore.attrs["data-ui-shell"]).toBe("inset")
     expect(restore.attrs["data-ui-families"]).toBe(
-      "cards-framing cards-framing-segmented"
+      "cards-e-split cards-f-segmented cards-framing cards-h-segmented"
     )
 
     // Head script is schema-agnostic: drops embedded generic/local font lists and 5-domain traversal.
@@ -368,7 +368,7 @@ describe("Root data-ui-shell & data-ui-families inventory + schema-agnostic reso
     expect(document.documentElement.classList.contains("dark")).toBe(true)
     expect(document.documentElement.getAttribute("data-ui-shell")).toBe("inset")
     expect(document.documentElement.getAttribute("data-ui-families")).toBe(
-      "cards-framing cards-framing-segmented"
+      "cards-e-split cards-f-segmented cards-framing cards-h-segmented"
     )
     const restoreCss =
       document.getElementById(RESTORE_STYLE_ID)?.textContent ?? ""

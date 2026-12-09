@@ -25,7 +25,6 @@ import {
   getRuntimeBridgeCss,
 } from "./css-bridge"
 import { TIER_A_THEME_INLINE_CSS, getHostBridgeCss } from "./css-bridge-export"
-import { CONTAINER_FRAMINGS } from "../types/design-axes"
 import { COMPONENT_FAMILY_IDS, FAMILY_OVERRIDE_SCHEMA } from "../types/families"
 import { SHADOW_OVERRIDE_CSS } from "./apply-theme"
 import { KNOWN_DERIVED_GLOBAL_PROPERTIES } from "./derive-surface"
@@ -194,15 +193,33 @@ describe("CSS Bridge stylesheet invariants", () => {
       scopeParams.push(rule.params)
     })
 
-    for (const framing of CONTAINER_FRAMINGS) {
+    for (const token of [
+      "e-unified",
+      "e-nested",
+      "e-split",
+      "e-immersive",
+      "e-open",
+      "h-nested",
+      "f-nested",
+      "h-segmented",
+      "f-segmented",
+      "h-outboard",
+      "f-outboard",
+      "h-detached",
+      "f-detached",
+      "h-sleeve",
+      "f-sleeve",
+      "h-immersive",
+      "f-immersive",
+    ]) {
       const matching = scopeParams.filter(
         (params) =>
-          params.includes(`data-ui-framing="${framing}"`) &&
-          params.includes(`data-ui-families~="cards-framing-${framing}"`)
+          params.includes(`data-ui-framing~="${token}"`) &&
+          params.includes(`data-ui-families~="cards-${token}"`)
       )
       expect(
         matching.length,
-        `missing @scope for framing "${framing}"`
+        `missing @scope for framing token "${token}"`
       ).toBeGreaterThan(0)
       for (const params of matching) {
         expect(params).toContain("[data-ui-isolate]")
@@ -552,7 +569,8 @@ describe("CSS Bridge stylesheet invariants", () => {
         })
       }
       if (
-        scopeRule.params.includes('data-ui-framing="nested"') &&
+        scopeRule.params.includes('data-ui-framing~="e-nested"') &&
+        scopeRule.params.includes('data-ui-families~="cards-e-nested"') &&
         !scopeRule.params.includes("e-split")
       ) {
         expect(scopeRule.params).toContain(":scope")
@@ -574,22 +592,28 @@ describe("CSS Bridge stylesheet invariants", () => {
   })
 
   it("keeps Container Framing slots off --radius-control, honours Family Override radii & multi-line caps under pill Control Shape, and preserves ButtonGroup, ToggleGroup, and line/vertical Tabs", () => {
-    // 1. Immersive and detached card container slots must use card inner radius, never --radius-control.
-    hostRoot.walkAtRules("scope", (scopeRule: AtRule) => {
-      const p = scopeRule.params
-      if (
-        p.includes('data-ui-framing="immersive"') ||
-        p.includes('data-ui-framing="detached"')
-      ) {
-        const css = scopeRule.toString()
-        expect(
-          css,
-          `framing scope must not depend on --radius-control: ${p}`
-        ).not.toContain("--radius-control")
-        expect(css).toContain(
-          "var(--_ui-local-r-inner, var(--card-inner-radius, var(--cards-inner-radius, var(--radius-inner))))"
-        )
-      }
+    // 1. Immersive and detached card container slots in @layer components must use card inner radius, never --radius-control.
+    hostRoot.walkAtRules("layer", (layerRule: AtRule) => {
+      if (layerRule.params.trim() !== "components") return
+      layerRule.walkAtRules("scope", (scopeRule: AtRule) => {
+        const p = scopeRule.params
+        if (
+          (p.includes('data-ui-framing~="h-immersive"') ||
+            p.includes('data-ui-framing~="f-immersive"') ||
+            p.includes('data-ui-framing~="h-detached"') ||
+            p.includes('data-ui-framing~="f-detached"')) &&
+          p.includes("cards-")
+        ) {
+          const css = scopeRule.toString()
+          expect(
+            css,
+            `framing scope must not depend on --radius-control: ${p}`
+          ).not.toContain("--radius-control")
+          expect(css).toContain(
+            "var(--_ui-local-r-inner, var(--card-inner-radius, var(--cards-inner-radius, var(--radius-inner))))"
+          )
+        }
+      })
     })
 
     // 2. Pill Control Shape must respect Tier 3/Tier 2 override radii, cap multi-line containers, and keep checkbox consistent.
@@ -676,7 +700,7 @@ describe("CSS Bridge stylesheet invariants", () => {
           rule.some(
             (n) =>
               n.type === "decl" &&
-              n.prop === "border-top-right-radius" &&
+              n.prop === "border-start-end-radius" &&
               n.value === "0px"
           )
         ) {
@@ -696,7 +720,8 @@ describe("CSS Bridge stylesheet invariants", () => {
         rule.some(
           (n) =>
             n.type === "decl" &&
-            (n.prop === "border-radius" || n.prop === "border-top-left-radius")
+            (n.prop === "border-radius" ||
+              n.prop === "border-start-start-radius")
         )
       ) {
         hasToggleGroupItemRadius = true
@@ -760,7 +785,7 @@ describe("CSS Bridge stylesheet invariants", () => {
     const indexOfScope = (needle: string) =>
       scopeOrder.findIndex((p) => p.includes(needle))
 
-    // 1. Density compact/comfortable and pillow contour come BEFORE all 8 Container Framings
+    // 1. Density compact/comfortable and pillow contour come BEFORE all 5 framing envelopes
     //    so structural framing spacing and transparent-wrapper background-image: none always win.
     const compactIdx = indexOfScope('data-ui-density="compact"')
     const comfortableIdx = indexOfScope('data-ui-density="comfortable"')
@@ -768,32 +793,32 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(compactIdx).toBeGreaterThanOrEqual(0)
     expect(comfortableIdx).toBeGreaterThanOrEqual(0)
     expect(pillowIdx).toBeGreaterThanOrEqual(0)
-    for (const framing of CONTAINER_FRAMINGS) {
-      const fIdx = indexOfScope(`data-ui-framing="${framing}"`)
-      expect(fIdx, `missing framing ${framing}`).toBeGreaterThan(compactIdx)
-      expect(fIdx, `missing framing ${framing}`).toBeGreaterThan(comfortableIdx)
-      expect(fIdx, `missing framing ${framing}`).toBeGreaterThan(pillowIdx)
+    for (const env of [
+      "e-unified",
+      "e-nested",
+      "e-immersive",
+      "e-split",
+      "e-open",
+    ]) {
+      const fIdx = indexOfScope(`data-ui-framing~="${env}"`)
+      expect(fIdx, `missing envelope ${env}`).toBeGreaterThan(compactIdx)
+      expect(fIdx, `missing envelope ${env}`).toBeGreaterThan(comfortableIdx)
+      expect(fIdx, `missing envelope ${env}`).toBeGreaterThan(pillowIdx)
     }
 
-    // 2. hairline-ring comes AFTER closed outer framings (unified, nested, immersive)
-    //    and BEFORE transparent-wrapper framings (segmented, outboard, open, detached, sleeve).
+    // 2. hairline-ring comes AFTER closed outer envelopes (e-unified, e-nested, e-immersive)
+    //    and BEFORE transparent-wrapper envelopes (e-split, e-open).
     const hairlineIdx = indexOfScope('data-ui-border-style="hairline-ring"')
     expect(hairlineIdx).toBeGreaterThan(
-      indexOfScope('data-ui-framing="nested"')
+      indexOfScope('data-ui-framing~="e-nested"')
     )
     expect(hairlineIdx).toBeGreaterThan(
-      indexOfScope('data-ui-framing="immersive"')
+      indexOfScope('data-ui-framing~="e-immersive"')
     )
-    for (const transparentFraming of [
-      "segmented",
-      "outboard",
-      "open",
-      "detached",
-      "sleeve",
-    ]) {
+    for (const transparentEnv of ["e-split", "e-open"]) {
       expect(
-        indexOfScope(`data-ui-framing="${transparentFraming}"`),
-        `${transparentFraming} must come after hairline-ring to suppress phantom outer rings`
+        indexOfScope(`data-ui-framing~="${transparentEnv}"`),
+        `${transparentEnv} must come after hairline-ring to suppress phantom outer rings`
       ).toBeGreaterThan(hairlineIdx)
     }
 
@@ -802,39 +827,45 @@ describe("CSS Bridge stylesheet invariants", () => {
     //    --_ui-card-bar-bg in @layer components guarded by :not(.dark) (never unguarded in @layer themer-bridge).
     let pillowScopeCss = ""
     let invertedComponentsCss = ""
-    hostRoot.walkAtRules("scope", (scopeRule: AtRule) => {
+    componentsLayer!.walkAtRules("scope", (scopeRule: AtRule) => {
       const p = scopeRule.params
       const css = scopeRule.toString()
       if (p.includes('data-ui-contour="pillow"')) {
         pillowScopeCss += css
       }
-      for (const f of [
-        "nested",
-        "segmented",
-        "outboard",
-        "open",
-        "detached",
-        "sleeve",
-      ]) {
-        if (p.includes(`data-ui-framing="${f}"`)) {
-          expect(css, `${f} must clear pillow background-image`).toContain(
+      for (const env of ["e-nested", "e-split", "e-open"]) {
+        if (p.includes(`data-ui-framing~="${env}"`) && p.includes("cards-")) {
+          expect(css, `${env} must clear pillow background-image`).toContain(
             "background-image: none"
           )
         }
       }
-      if (p.includes('data-ui-framing="immersive"')) {
+      if (
+        p.includes('data-ui-framing~="e-immersive"') &&
+        p.includes("cards-")
+      ) {
         expect(css).toContain(
           '[data-slot="card-surface"] > [data-slot="card-header"]'
         )
         expect(css).toContain(
           '[data-slot="card-surface"] > [data-slot="card-content"]'
         )
+      }
+      if (
+        (p.includes('data-ui-framing~="h-immersive"') ||
+          p.includes('data-ui-framing~="f-immersive"')) &&
+        p.includes("cards-")
+      ) {
         expect(css).toContain("var(--_ui-card-bar-bg, var(--surface-floating))")
       }
-      if (p.includes('data-ui-framing="detached"')) {
+      if (
+        (p.includes('data-ui-framing~="h-detached"') ||
+          p.includes('data-ui-framing~="f-detached"')) &&
+        p.includes("cards-")
+      ) {
         expect(css).toContain("var(--_ui-card-bar-bg, var(--surface-floating))")
       }
-      if (p.includes('data-ui-framing="open"')) {
+      if (p.includes('data-ui-framing~="e-open"') && p.includes("cards-")) {
         expect(css).toContain(
           '[data-slot="card-surface"] > [data-slot="card-header"]'
         )

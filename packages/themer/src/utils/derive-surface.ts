@@ -45,7 +45,7 @@ import type {
   TypeScale,
   TypographyPairing,
 } from "../types"
-import { matchFramingRecipe } from "../types/design-axes"
+import { FRAMING_RECIPES, formatFramingAttr } from "../types/design-axes"
 import {
   COMPONENT_OVERRIDE_REGISTRY,
   FAMILY_OVERRIDE_SCHEMA,
@@ -777,7 +777,7 @@ export function computeThemeAttributes(
   const { color, typography, framing, finish, interaction, familyOverrides } =
     themeState
   const physics = resolveEffectivePhysics(themeState)
-  const framingAttr = matchFramingRecipe(framing) ?? framing.envelope
+  const framingAttr = formatFramingAttr(framing)
 
   const attrs: Record<string, string> = {
     "data-ui-framing": framingAttr,
@@ -809,9 +809,12 @@ export function computeThemeAttributes(
   }
   const familyTokens: string[] = []
   if (familyOverrides.cards?.framing) {
+    const cardTuple = FRAMING_RECIPES[familyOverrides.cards.framing]
     familyTokens.push(
       "cards-framing",
-      `cards-framing-${familyOverrides.cards.framing}`
+      `cards-e-${cardTuple.envelope}`,
+      `cards-h-${cardTuple.header}`,
+      `cards-f-${cardTuple.footer}`
     )
   }
   if (familyOverrides.buttons?.bevel) {

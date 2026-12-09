@@ -557,7 +557,7 @@ describe("zero-emission Component Families and data-ui-* attributes", () => {
     expect(Object.keys(light.attributes)).toHaveLength(18)
     expect(light.attributes["data-ui-region-polarity"]).toBe("inverted-sidebar")
     expect(light.attributes["data-ui-families"]).toBe(
-      "buttons-bevel buttons-bevel-machined cards-framing cards-framing-nested overlays-material overlays-material-liquid-glass"
+      "buttons-bevel buttons-bevel-machined cards-e-nested cards-f-nested cards-framing cards-h-nested overlays-material overlays-material-liquid-glass"
     )
     expect(light.attributes["data-ui-shell"]).toBeUndefined()
     expect(light.attributes["data-ui-mode"]).toBeUndefined()
@@ -580,9 +580,9 @@ describe("buildResolvedRestore", () => {
     const restore = buildResolvedRestore(theme)
 
     expect(restore.attrs["data-ui-finish"]).toBe("glazed")
-    expect(restore.attrs["data-ui-framing"]).toBe("nested")
+    expect(restore.attrs["data-ui-framing"]).toBe("e-nested h-nested f-nested")
     expect(restore.attrs["data-ui-families"]).toBe(
-      "cards-framing cards-framing-segmented"
+      "cards-e-split cards-f-segmented cards-framing cards-h-segmented"
     )
 
     // Mode-shared vars live in common only (not duplicated in light/dark).

@@ -927,7 +927,9 @@ describe("diffed data-ui-* attributes and restore reconciliation", () => {
       framing: { ...defaultThemeState.framing, ...FRAMING_RECIPES.nested },
     }
     applyThemeToElement(nested, html)
-    expect(setSpy.mock.calls).toEqual([["data-ui-framing", "nested"]])
+    expect(setSpy.mock.calls).toEqual([
+      ["data-ui-framing", "e-nested h-nested f-nested"],
+    ])
     expect(removeSpy).not.toHaveBeenCalled()
 
     // Adding and removing a conditional family attribute sets then removes consolidated data-ui-families.
@@ -938,7 +940,10 @@ describe("diffed data-ui-* attributes and restore reconciliation", () => {
     }
     applyThemeToElement(withCardFraming, html)
     expect(setSpy.mock.calls).toEqual([
-      ["data-ui-families", "cards-framing cards-framing-segmented"],
+      [
+        "data-ui-families",
+        "cards-e-split cards-f-segmented cards-framing cards-h-segmented",
+      ],
     ])
 
     setSpy.mockClear()

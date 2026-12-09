@@ -261,13 +261,15 @@ it("restores saved Layer 2 axes, Layer 3 overrides, and Component Family overrid
     .filter((name) => name.startsWith("data-ui-"))
   expect(uiAttrs).toHaveLength(19)
   expect(page.documentElement.getAttribute("data-ui-finish")).toBe("glazed")
-  expect(page.documentElement.getAttribute("data-ui-framing")).toBe("nested")
+  expect(page.documentElement.getAttribute("data-ui-framing")).toBe(
+    "e-nested h-nested f-nested"
+  )
   expect(page.documentElement.getAttribute("data-ui-region-polarity")).toBe(
     "inverted-sidebar"
   )
   expect(page.documentElement.getAttribute("data-ui-shell")).toBe("floating")
   expect(page.documentElement.getAttribute("data-ui-families")).toBe(
-    "buttons-bevel buttons-bevel-machined cards-framing cards-framing-segmented overlays-material overlays-material-liquid-glass"
+    "buttons-bevel buttons-bevel-machined cards-e-split cards-f-segmented cards-framing cards-h-segmented overlays-material overlays-material-liquid-glass"
   )
   expect(page.documentElement.getAttribute("data-ui-mode")).toBeNull()
 })

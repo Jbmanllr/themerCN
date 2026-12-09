@@ -175,7 +175,7 @@ export const cleanPreset = {
 
 /** Exact 16 `data-ui-*` attributes stamped on `<html>` for `Clean` (ADR 0004). */
 export const cleanHtmlAttributes = {
-  "data-ui-framing": "unified",
+  "data-ui-framing": "e-unified h-integrated f-integrated",
   "data-ui-finish": "hairline",
   "data-ui-field-fill": "outlined",
   "data-ui-control-shape": "matched",

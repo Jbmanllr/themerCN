@@ -62,6 +62,8 @@ import {
   FIELD_FILLS,
   FINISHES,
   FOCUS_RINGS,
+  FRAME_CAPS,
+  FRAME_ENVELOPES,
   FRAMING_RECIPES,
   HEADING_WEIGHTS,
   ICON_STROKES,
@@ -72,6 +74,7 @@ import {
   STATE_RESPONSES,
   SURFACE_CONTOURS,
   TYPE_SCALES,
+  matchFramingRecipe,
   parseFramingAttr,
 } from "../types/design-axes"
 import {
@@ -355,15 +358,19 @@ function applyRootDataUiAttribute(
       if (isOneOf(APP_SHELL_MODES, val)) domains.framing.shell = val
       break
     case "data-ui-families": {
+      let cardsEnv: (typeof FRAME_ENVELOPES)[number] | undefined
+      let cardsHead: (typeof FRAME_CAPS)[number] | undefined
+      let cardsFoot: (typeof FRAME_CAPS)[number] | undefined
       for (const token of val.split(/\s+/)) {
-        if (token.startsWith("cards-framing-")) {
-          const framingVal = token.slice("cards-framing-".length)
-          if (isOneOf(CONTAINER_FRAMINGS, framingVal)) {
-            domains.familyOverrides.cards = {
-              ...domains.familyOverrides.cards,
-              framing: framingVal,
-            }
-          }
+        if (token.startsWith("cards-e-")) {
+          const v = token.slice("cards-e-".length)
+          if (isOneOf(FRAME_ENVELOPES, v)) cardsEnv = v
+        } else if (token.startsWith("cards-h-")) {
+          const v = token.slice("cards-h-".length)
+          if (isOneOf(FRAME_CAPS, v)) cardsHead = v
+        } else if (token.startsWith("cards-f-")) {
+          const v = token.slice("cards-f-".length)
+          if (isOneOf(FRAME_CAPS, v)) cardsFoot = v
         } else if (token.startsWith("buttons-bevel-")) {
           const bevelVal = token.slice("buttons-bevel-".length)
           if (isOneOf(CONTROL_BEVELS, bevelVal)) {
@@ -379,6 +386,19 @@ function applyRootDataUiAttribute(
               ...domains.familyOverrides.overlays,
               material: materialVal,
             }
+          }
+        }
+      }
+      if (cardsEnv && cardsHead && cardsFoot) {
+        const recipe = matchFramingRecipe({
+          envelope: cardsEnv,
+          header: cardsHead,
+          footer: cardsFoot,
+        })
+        if (recipe) {
+          domains.familyOverrides.cards = {
+            ...domains.familyOverrides.cards,
+            framing: recipe,
           }
         }
       }

@@ -539,11 +539,13 @@ describe("generateLayoutCode", () => {
       })
     )
     expect(customCode).toContain("suppressHydrationWarning")
-    expect(customCode).toContain('data-ui-framing="detached"')
+    expect(customCode).toContain(
+      'data-ui-framing="e-split h-integrated f-detached"'
+    )
     expect(customCode).toContain('data-ui-finish="glazed"')
     expect(customCode).toContain('data-ui-material="frosted"')
     expect(customCode).toContain(
-      'data-ui-families="cards-framing cards-framing-sleeve"'
+      'data-ui-families="cards-e-split cards-f-sleeve cards-framing cards-h-integrated"'
     )
     // Unchanged axes stay omitted from <html>.
     expect(customCode).not.toContain('data-ui-density="standard"')

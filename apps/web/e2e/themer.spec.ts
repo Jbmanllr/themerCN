@@ -142,13 +142,35 @@ test("a reload paints the saved Theme in the mode next-themes restores, whatever
 })
 
 test("the font picker reads the Playground's font catalog route", async ({
-  request,
+  page,
 }) => {
-  const response = await request.get("/api/themer/fonts?q=jetbrains&limit=5")
-  expect(response.ok()).toBe(true)
-  const body = await response.json()
-  expect(body).toMatchObject({ offset: 0, limit: 5 })
-  expect(body.fonts.map((f: { family: string }) => f.family)).toContain(
-    "JetBrains Mono"
+  await page.goto("/")
+  await hydrated(page)
+
+  const typePanel = await openToolbarPanel(page, "Type & Motion")
+  await typePanel.getByRole("button", { name: /^Font Families/ }).click()
+  await typePanel.getByRole("combobox", { name: "Monospace" }).click()
+
+  const searchInput = page.getByPlaceholder("Search Google fonts...")
+  await expect(searchInput).toBeVisible()
+
+  const catalogResponsePromise = page.waitForResponse(
+    (res) =>
+      res.url().includes("/api/themer/fonts") &&
+      new URL(res.url()).searchParams.get("q") === "jetbrains"
   )
+  await searchInput.fill("jetbrains")
+  const response = await catalogResponsePromise
+  expect(response.ok()).toBe(true)
+
+  const body = (await response.json()) as {
+    offset: number
+    limit: number
+    fonts: { family: string }[]
+  }
+  expect(body).toMatchObject({ offset: 0 })
+  expect(body.fonts.map((f) => f.family)).toContain("JetBrains Mono")
+  await expect(
+    page.getByRole("option", { name: /JetBrains Mono/ }).first()
+  ).toBeVisible()
 })

@@ -515,6 +515,10 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
       await expect(
         overlay.getByTestId(`themer-inspector-component-${compId}`)
       ).toBeVisible()
+      // Dismiss the hover card before hovering an adjacent probe so the overlay
+      // positioned above/below this probe cannot intercept pointer events.
+      await page.keyboard.press("Escape")
+      await expect(overlay).toHaveCount(0)
     }
 
     // Hover Section footer to verify Section scope, then pin Card and click "Edit Card scope".
@@ -522,6 +526,8 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     await expect(
       overlay.getByTestId("themer-inspector-component-section")
     ).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(overlay).toHaveCount(0)
 
     const probeCard = page.getByTestId("tier3-probe-card")
     // Hover the card's outer padding edge so Inspector targets the Card slot rather than inner buttons/badges.

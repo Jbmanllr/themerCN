@@ -52,11 +52,10 @@ const ISLAND_SELECT_ITEMS = [
 ]
 
 /**
- * Unified flagship Live Theme Island showcase replacing the duplicated
- * Split L/D specimen. Renders the ambient live canvas alongside an
- * always-visible `[data-ui-mode="dark"]` theme island with a nested
- * `[data-ui-mode="light"]` card and portalled Popover/Select controls bound
- * to `<PortalContainerContext>` (`[data-island-portals]`).
+ * Live Mode Islands showcase rendering the ambient document canvas alongside
+ * an always-visible `[data-ui-mode="dark"]` island with portalled Popover and
+ * Select overlays scoped via `<PortalContainerContext>` plus a nested
+ * `[data-ui-mode="light"]` card.
  */
 export function LiveThemeIsland() {
   const [islandPortals, setIslandPortals] = useState<HTMLDivElement | null>(
@@ -68,33 +67,37 @@ export function LiveThemeIsland() {
       id="live-theme-island"
       aria-labelledby="live-theme-island-heading"
       data-testid="playground-live-theme-island"
-      className="flex flex-col gap-3"
+      className="flex scroll-mt-20 flex-col gap-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-col gap-0.5">
-          <h2
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h3
             id="live-theme-island-heading"
             className="font-heading text-base font-medium"
           >
-            Live Theme Island · Simultaneous Light &amp; Dark Proof
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Ambient canvas beside an always-visible{" "}
-            <code className="font-mono">[data-ui-mode=&quot;dark&quot;]</code>{" "}
-            island with portalled overlays and a nested{" "}
-            <code className="font-mono">[data-ui-mode=&quot;light&quot;]</code>{" "}
-            card powered by the single{" "}
-            <code className="font-mono">(0,2,0)</code> managed token sheet.
+            Live Mode Islands
+          </h3>
+          <p className="max-w-3xl text-xs leading-relaxed text-muted-foreground">
+            Compare the ambient page beside a localized{" "}
+            <code className="font-mono text-foreground">
+              [data-ui-mode=&quot;dark&quot;]
+            </code>{" "}
+            island and a nested{" "}
+            <code className="font-mono text-foreground">
+              [data-ui-mode=&quot;light&quot;]
+            </code>{" "}
+            Surface. Both light and dark tokens update simultaneously as you
+            edit in the Themer.
           </p>
         </div>
         <Badge variant="outline">
           <LayersIcon data-icon="inline-start" />
-          [data-ui-mode] · 0 inline writes
+          Dual-mode live tokens
         </Badge>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Ambient canvas half: inherits active document mode live */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        {/* Ambient canvas half: inherits active document Color mode live */}
         <div
           data-testid="playground-ambient-canvas"
           className="flex min-w-0 flex-col gap-4 rounded-3xl border border-border bg-background p-5 text-foreground"
@@ -102,7 +105,7 @@ export function LiveThemeIsland() {
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <SunIcon aria-hidden="true" className="size-3.5" />
-              Live ambient canvas
+              Ambient canvas
             </span>
             <Badge variant="secondary">Inherits &lt;html&gt;</Badge>
           </div>
@@ -110,19 +113,21 @@ export function LiveThemeIsland() {
           <Card size="sm">
             <CardSurface>
               <CardHeader>
-                <CardTitle>Ambient Host Surface</CardTitle>
+                <CardTitle>Document Surface</CardTitle>
                 <CardDescription>
-                  Follows active Color mode, Finish, and Framing live with zero
-                  mode-toggle inline writes.
+                  Tracks the active Color mode, Finish profile, and Container
+                  Framing live across every token.
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button size="sm">Primary</Button>
-                  <Button size="sm" variant="secondary">
+                  <Button size="sm" type="button">
+                    Primary
+                  </Button>
+                  <Button size="sm" variant="secondary" type="button">
                     Secondary
                   </Button>
-                  <Button size="sm" variant="outline">
+                  <Button size="sm" variant="outline" type="button">
                     Outline
                   </Button>
                   <Badge variant="secondary">Live tokens</Badge>
@@ -133,19 +138,22 @@ export function LiveThemeIsland() {
                   readOnly
                 />
                 <Well size="sm">
-                  <p className="text-xs font-medium">Recessed Well</p>
+                  <p className="text-xs font-medium text-foreground">
+                    Recessed Well
+                  </p>
                   <p className="text-xs text-muted-foreground">
                     Rebinds{" "}
                     <code className="font-mono">--ui-surface-current</code> to{" "}
-                    <code className="font-mono">--surface-well</code>.
+                    <code className="font-mono">--surface-well</code> inside
+                    sunken cavities.
                   </p>
                 </Well>
                 <Alert variant="destructive">
                   <CircleAlertIcon />
-                  <AlertTitle>Destructive contrast check</AlertTitle>
+                  <AlertTitle>Destructive contrast</AlertTitle>
                   <AlertDescription>
-                    Verifies foreground legibility on tinted destructive
-                    surfaces.
+                    Foreground text stays legible on tinted destructive surfaces
+                    across both modes.
                   </AlertDescription>
                 </Alert>
               </CardContent>
@@ -159,7 +167,7 @@ export function LiveThemeIsland() {
           </Card>
         </div>
 
-        {/* Always-visible localized dark theme island + nested light card + portalled overlays */}
+        {/* Always-visible localized dark island + portalled overlays + nested light card */}
         <div
           data-ui-mode="dark"
           data-testid="playground-dark-island"
@@ -168,7 +176,7 @@ export function LiveThemeIsland() {
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <MoonIcon aria-hidden="true" className="size-3.5" />
-              Localized dark island
+              Dark Mode Island
             </span>
             <Badge variant="outline">data-ui-mode=&quot;dark&quot;</Badge>
           </div>
@@ -177,16 +185,18 @@ export function LiveThemeIsland() {
             <Card size="sm">
               <CardSurface>
                 <CardHeader>
-                  <CardTitle>Dark Island Surface</CardTitle>
+                  <CardTitle>Localized Dark Surface</CardTitle>
                   <CardDescription>
-                    Updates simultaneously when dark tokens change while popups
-                    portal inside{" "}
+                    Follows dark Theme edits live while Popover and Select
+                    portals mount inside{" "}
                     <code className="font-mono">[data-island-portals]</code>.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Button size="sm">Primary</Button>
+                    <Button size="sm" type="button">
+                      Primary
+                    </Button>
                     <Badge variant="secondary">Dark tokens</Badge>
 
                     <Popover>
@@ -205,8 +215,9 @@ export function LiveThemeIsland() {
                         <PopoverHeader>
                           <PopoverTitle>Portalled in dark island</PopoverTitle>
                           <PopoverDescription>
-                            Mounted via PortalContainerContext inside
-                            [data-island-portals] so dark tokens apply live.
+                            Mounted inside [data-island-portals] via
+                            PortalContainerContext so dark island tokens apply
+                            live.
                           </PopoverDescription>
                         </PopoverHeader>
                       </PopoverContent>
@@ -244,10 +255,10 @@ export function LiveThemeIsland() {
 
                   <Alert>
                     <InfoIcon />
-                    <AlertTitle>Arbitrary-depth dark island</AlertTitle>
+                    <AlertTitle>Portal-safe dark scope</AlertTitle>
                     <AlertDescription>
-                      Portalled Popover and Select inherit dark island tokens
-                      via PortalContainerContext.
+                      Portalled Popover and Select popups inherit live dark
+                      island variables through PortalContainerContext.
                     </AlertDescription>
                   </Alert>
 
@@ -269,7 +280,7 @@ export function LiveThemeIsland() {
             </Card>
           </PortalContainerContext>
 
-          {/* Nested light card inside dark island: sits outside the dark island's PortalContainerContext so light popups do not inherit dark island tokens */}
+          {/* Nested light panel inside dark island: sits strictly outside the dark island's PortalContainerContext */}
           <div
             data-ui-mode="light"
             data-testid="playground-nested-light-island"
@@ -278,7 +289,7 @@ export function LiveThemeIsland() {
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <SunIcon aria-hidden="true" className="size-3.5" />
-                Nested light card inside dark island
+                Nested Light Island
               </span>
               <Badge variant="outline">data-ui-mode=&quot;light&quot;</Badge>
             </div>
@@ -286,7 +297,9 @@ export function LiveThemeIsland() {
             <Card size="sm">
               <CardContent className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button size="sm">Light Primary</Button>
+                  <Button size="sm" type="button">
+                    Light Primary
+                  </Button>
                   <Badge variant="secondary">Light tokens</Badge>
                 </div>
                 <div

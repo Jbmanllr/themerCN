@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
 import {
+  ARCHITECTURE_SECTIONS,
   CONTAINER_FRAMINGS,
   filterPlaygroundCatalog,
   playgroundComponents,
@@ -63,6 +64,27 @@ describe("Playground Curated Canvas catalog", () => {
         (item) => item.id
       )
     ).toEqual(["nested", "detached", "sleeve"])
+  })
+
+  it("exposes the 3 Architecture sidebar sections with plain-English metadata", () => {
+    expect(ARCHITECTURE_SECTIONS.map((item) => item.id)).toEqual([
+      "overview",
+      "sec-layers",
+      "sec-scopes",
+    ])
+    for (const item of ARCHITECTURE_SECTIONS) {
+      expect(item.title.length).toBeGreaterThan(0)
+      expect(item.shortLabel.length).toBeGreaterThan(0)
+      expect(item.description.length).toBeGreaterThan(10)
+    }
+  })
+
+  it("keeps showcase section descriptions free of raw internal jargon", () => {
+    for (const section of playgroundSections) {
+      expect(section.description).not.toMatch(
+        /Law \d|Z = \+2|--surface-floating|ADR \d{4}/
+      )
+    }
   })
 
   it("filters components by slug, label, family, and description (ancestor-safe)", () => {

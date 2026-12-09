@@ -4,9 +4,16 @@ import { ArrowUpDownIcon } from "lucide-react"
 import { useState } from "react"
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
 
+import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
 import {
+  AdaptiveSectionSlots,
+  SectionFramingSelect,
+  resolveEffectiveSectionFraming,
+} from "@/components/playground/playground-section"
+import {
   Section,
+  SectionAction,
   SectionBody,
   SectionDescription,
   SectionFooter,
@@ -43,6 +50,7 @@ import {
   TableRow,
 } from "@workspace/ui/components/table"
 import { calendarLabels } from "@workspace/ui/lib/calendar-labels"
+import { cn } from "@workspace/ui/lib/utils"
 
 interface ContrastRow {
   readonly pair: string
@@ -116,6 +124,19 @@ const TELEMETRY_CONFIG = {
 const AUDIT_MONTH = new Date(2026, 9, 1)
 
 export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
+  const {
+    gridGapClass,
+    resolveCols,
+    sectionFraming,
+    sectionOverrides,
+    sectionSize,
+  } = useCanvasLayout()
+  const effectiveTableFraming = resolveEffectiveSectionFraming(
+    sectionFraming,
+    Object.hasOwn(sectionOverrides, "sec-data")
+      ? sectionOverrides["sec-data"]
+      : undefined
+  )
   const [sortDesc, setSortDesc] = useState(true)
   const [range, setRange] = useState<
     { from: Date | undefined; to?: Date | undefined } | undefined
@@ -129,91 +150,127 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
   )
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className={cn("flex min-w-0 flex-col", gridGapClass)}>
       <ComponentSlot slug="table" filter={filter}>
-        <Section data-testid="playground-section-table">
-          <SectionHeader>
-            <SectionTitle>Token Contrast Audit Table</SectionTitle>
-            <SectionDescription>
-              Sortable WCAG 2.2 ratios and advisory APCA Lc values inside a
-              semantic &lt;Section&gt; container with tabular numerals.
-            </SectionDescription>
-          </SectionHeader>
-          <SectionBody>
-            <Table>
-              <TableCaption>
-                Clean Flagship Preset baseline contrast audit (light mode).
-              </TableCaption>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Token Pair</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead className="text-right">
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => setSortDesc((prev) => !prev)}
-                    >
-                      WCAG Ratio
-                      <ArrowUpDownIcon data-icon="inline-end" />
-                    </Button>
-                  </TableHead>
-                  <TableHead className="text-right">APCA (Beta)</TableHead>
-                  <TableHead className="text-right">Grade</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {sortedRows.map((row) => (
-                  <TableRow key={row.pair}>
-                    <TableCell className="font-mono text-xs">
-                      {row.pair}
-                    </TableCell>
-                    <TableCell>{row.role}</TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
-                      {row.wcag.toFixed(1)}:1
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
-                      {row.apca}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Badge
-                        variant={row.status === "AAA" ? "default" : "secondary"}
-                      >
-                        {row.status}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-              <TableFooter>
-                <TableRow>
-                  <TableCell colSpan={2}>Summary (5 audited pairs)</TableCell>
-                  <TableCell className="text-right font-mono tabular-nums">
-                    min 5.3:1
-                  </TableCell>
-                  <TableCell className="text-right font-mono tabular-nums">
-                    min 61 Lc
-                  </TableCell>
-                  <TableCell className="text-right">5 / 5 pass</TableCell>
-                </TableRow>
-              </TableFooter>
-            </Table>
-          </SectionBody>
-          <SectionFooter className="justify-between text-xs text-muted-foreground">
-            <span>Wrapped in &lt;Section&gt; (ADR 0004 Namespace 4)</span>
-            <Badge variant="outline">5 / 5 AA &amp; AAA</Badge>
-          </SectionFooter>
+        <Section
+          data-testid="playground-section-table"
+          size={sectionSize}
+          framing={
+            effectiveTableFraming !== undefined
+              ? { base: effectiveTableFraming }
+              : undefined
+          }
+          className="min-w-0"
+        >
+          <AdaptiveSectionSlots
+            composition={effectiveTableFraming}
+            header={
+              <SectionHeader>
+                <SectionTitle>Contrast Audit Table</SectionTitle>
+                <SectionDescription>
+                  Sortable WCAG 2.2 contrast ratios and advisory APCA lightness
+                  values with tabular numerals.
+                </SectionDescription>
+                <SectionAction>
+                  <SectionFramingSelect
+                    sectionId="sec-data"
+                    label="Data & Schedules"
+                  />
+                </SectionAction>
+              </SectionHeader>
+            }
+            body={
+              <SectionBody>
+                <Table>
+                  <TableCaption>
+                    Clean Flagship Preset baseline contrast audit (light mode).
+                  </TableCaption>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Token Pair</TableHead>
+                      <TableHead>Role</TableHead>
+                      <TableHead className="text-end">
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          onClick={() => setSortDesc((prev) => !prev)}
+                        >
+                          WCAG Ratio
+                          <ArrowUpDownIcon data-icon="inline-end" />
+                        </Button>
+                      </TableHead>
+                      <TableHead className="text-end">APCA (Beta)</TableHead>
+                      <TableHead className="text-end">Grade</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {sortedRows.map((row) => (
+                      <TableRow key={row.pair}>
+                        <TableCell className="font-mono text-xs">
+                          {row.pair}
+                        </TableCell>
+                        <TableCell>{row.role}</TableCell>
+                        <TableCell className="text-end font-mono tabular-nums">
+                          {row.wcag.toFixed(1)}:1
+                        </TableCell>
+                        <TableCell className="text-end font-mono tabular-nums">
+                          {row.apca}
+                        </TableCell>
+                        <TableCell className="text-end">
+                          <Badge
+                            variant={
+                              row.status === "AAA" ? "default" : "secondary"
+                            }
+                          >
+                            {row.status}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={2}>
+                        Summary (5 audited pairs)
+                      </TableCell>
+                      <TableCell className="text-end font-mono tabular-nums">
+                        min 5.3:1
+                      </TableCell>
+                      <TableCell className="text-end font-mono tabular-nums">
+                        min 61 Lc
+                      </TableCell>
+                      <TableCell className="text-end">5 / 5 pass</TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </SectionBody>
+            }
+            footer={
+              <SectionFooter className="justify-between text-xs text-muted-foreground">
+                <span>Rendered inside a semantic Section container</span>
+                <Badge variant="outline">5 / 5 AA &amp; AAA</Badge>
+              </SectionFooter>
+            }
+          />
         </Section>
       </ComponentSlot>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.4fr)_auto]">
+      <div
+        className={cn(
+          "grid items-start",
+          gridGapClass,
+          resolveCols(
+            "grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1.4fr)_auto]"
+          )
+        )}
+      >
         <ComponentSlot slug="chart" filter={filter}>
-          <Card>
+          <Card className="min-w-0">
             <CardHeader>
-              <CardTitle>Flagship Telemetry Chart</CardTitle>
+              <CardTitle>Preset Telemetry</CardTitle>
               <CardDescription>
-                Multi-series Recharts BarChart bound directly to --chart-1,
-                --chart-2, and --chart-3.
+                Multi-series bar chart mapped directly to the active Theme chart
+                color tokens.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -244,15 +301,15 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
         </ComponentSlot>
 
         <ComponentSlot slug="calendar" filter={filter}>
-          <Card>
+          <Card className="min-w-0">
             <CardHeader>
-              <CardTitle>Release Window Calendar</CardTitle>
+              <CardTitle>Release Schedule</CardTitle>
               <CardDescription>
-                Interactive date-range Calendar with pinned locale labels.
+                Interactive date-range calendar with consistent locale labels.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex justify-center">
-              <div className="w-fit overflow-hidden rounded-2xl border border-border">
+              <div className="w-fit max-w-full overflow-x-auto rounded-2xl border border-border">
                 <Calendar
                   labels={calendarLabels}
                   mode="range"

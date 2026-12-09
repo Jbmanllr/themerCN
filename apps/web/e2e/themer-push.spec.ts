@@ -75,10 +75,11 @@ test("Push gives the page its place back on close and on a layout switch", async
 test("a fixed Host element that opts in follows the sidebar", async ({
   page,
 }) => {
-  // The unified Playground App Shell sidebar on `/` is `position: fixed`; it
-  // reads --themer-inset-left for its left edge.
+  // The Playground App Shell sidebar on `/` is `position: fixed`; expand it
+  // from its full-screen offcanvas default and verify it follows `--themer-inset-left`.
   await page.goto("/")
   await hydrated(page)
+  await page.keyboard.press("Control+b")
   await openLayout(page, "Push")
 
   await expect

@@ -28,26 +28,24 @@ const LANE_1_TOKEN_OVERRIDES = {
 } as CSSProperties
 
 /**
- * Section 01 "Utility & Token Escape Hatches" proof card demonstrating all
- * three developer override lanes side-by-side against the active Theme with
- * zero `!important`:
- * - Lane 1: inline CSS custom property overrides (`--card-radius`, `--button-bg`)
- * - Lane 2: scoped unlayered author CSS rule (in `app/globals.css`)
- * - Lane 3: native Tailwind CSS v4 utilities (`md:shadow-xl`, `rounded-t-none`,
- *   `border-b-2`, and `<Button>` with `inline-start` icon padding preserved)
+ * Override Escape Hatches showcase demonstrating all three native developer
+ * override lanes winning against the active Theme with zero `!important`:
+ * - Lane 1: Inline CSS custom properties (`--card-radius`, `--button-bg`, `--button-fg`)
+ * - Lane 2: Unlayered author stylesheet rule (`app/globals.css`)
+ * - Lane 3: Native Tailwind CSS v4 utilities (`rounded-t-none`, `border-b-2`,
+ *   `md:shadow-xl`, and `<Button>` with `inline-start` icon padding preserved)
  */
 export function EscapeHatchesCard() {
   return (
     <Section data-testid="playground-escape-hatches" size="sm">
       <SectionHeader>
-        <SectionTitle>Utility &amp; Token Escape Hatches</SectionTitle>
+        <SectionTitle>Override Escape Hatches</SectionTitle>
         <SectionDescription>
-          Three native developer override lanes winning against the active Theme
-          and Tier-A-stripped CSS Bridge with zero{" "}
-          <code className="font-mono">!important</code>.
+          Three native override lanes that win over the active Theme cleanly
+          with zero <code className="font-mono">!important</code>.
         </SectionDescription>
         <SectionAction>
-          <Badge variant="outline">0 !important</Badge>
+          <Badge variant="outline">Zero !important</Badge>
         </SectionAction>
       </SectionHeader>
 
@@ -58,11 +56,11 @@ export function EscapeHatchesCard() {
             data-testid="escape-hatch-lane-1"
             data-escape-hatch="inline-tokens"
             style={LANE_1_TOKEN_OVERRIDES}
-            className="flex flex-col gap-2"
+            className="flex flex-col gap-2.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium">
-                Lane 1 · Inline Tokens
+              <span className="text-xs font-medium text-foreground">
+                Lane 1 · Inline CSS Variables
               </span>
               <Badge variant="secondary">CSS vars</Badge>
             </div>
@@ -71,12 +69,16 @@ export function EscapeHatchesCard() {
                 <CardTitle>Scoped Token Override</CardTitle>
                 <CardDescription>
                   Sets <code className="font-mono">--card-radius: 2px</code> and{" "}
-                  <code className="font-mono">--button-bg</code> inline without
-                  leaking to siblings.
+                  <code className="font-mono">--button-bg</code> inline for a
+                  single subtree without leaking to sibling cards.
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <Button size="sm" data-testid="escape-lane-1-button">
+                <Button
+                  size="sm"
+                  type="button"
+                  data-testid="escape-lane-1-button"
+                >
                   Token Override
                 </Button>
               </CardContent>
@@ -87,11 +89,11 @@ export function EscapeHatchesCard() {
           <div
             data-testid="escape-hatch-lane-2"
             data-escape-hatch="unlayered-css"
-            className="flex flex-col gap-2"
+            className="flex flex-col gap-2.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium">
-                Lane 2 · Unlayered CSS
+              <span className="text-xs font-medium text-foreground">
+                Lane 2 · Unlayered Author CSS
               </span>
               <Badge variant="secondary">Outside @layer</Badge>
             </div>
@@ -99,9 +101,10 @@ export function EscapeHatchesCard() {
               <CardHeader>
                 <CardTitle>Author Stylesheet Rule</CardTitle>
                 <CardDescription>
-                  Unlayered selector in{" "}
-                  <code className="font-mono">globals.css</code> natively
-                  outranks layered bridge and utility rules.
+                  A plain selector in{" "}
+                  <code className="font-mono">globals.css</code> sits above
+                  every <code className="font-mono">@layer</code> band by native
+                  CSS cascade order.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -114,10 +117,10 @@ export function EscapeHatchesCard() {
           <div
             data-testid="escape-hatch-lane-3"
             data-escape-hatch="tailwind-utilities"
-            className="flex flex-col gap-2"
+            className="flex flex-col gap-2.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium">
+              <span className="text-xs font-medium text-foreground">
                 Lane 3 · Tailwind v4 Utilities
               </span>
               <Badge variant="secondary">Native cascade</Badge>
@@ -128,16 +131,21 @@ export function EscapeHatchesCard() {
               className="rounded-t-none border-b-2 md:shadow-xl"
             >
               <CardHeader>
-                <CardTitle>Utility Cascade Proof</CardTitle>
+                <CardTitle>Utility Cascade Override</CardTitle>
                 <CardDescription>
-                  <code className="font-mono">md:shadow-xl</code>,{" "}
-                  <code className="font-mono">rounded-t-none</code>,{" "}
+                  Applies <code className="font-mono">rounded-t-none</code>,{" "}
                   <code className="font-mono">border-b-2</code>, and{" "}
-                  <code className="font-mono">inline-start</code> icon spacing.
+                  <code className="font-mono">md:shadow-xl</code> while keeping{" "}
+                  <code className="font-mono">inline-start</code> icon spacing
+                  intact.
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <Button size="sm" data-testid="escape-lane-3-icon-button">
+                <Button
+                  size="sm"
+                  type="button"
+                  data-testid="escape-lane-3-icon-button"
+                >
                   <SparklesIcon data-icon="inline-start" />
                   Utility Override
                 </Button>

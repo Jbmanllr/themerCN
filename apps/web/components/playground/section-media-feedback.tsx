@@ -12,6 +12,7 @@ import { useState } from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
+import { AdaptiveSectionSlots } from "@/components/playground/playground-section"
 import { frameProps } from "@/components/primitives/frame-props"
 import { ItemBody } from "@/components/primitives/item-body"
 import {
@@ -19,7 +20,6 @@ import {
   SectionBody,
   SectionDescription,
   SectionHeader,
-  SectionSurface,
   SectionTitle,
 } from "@/components/primitives/section"
 import type { PlaygroundFilterResult } from "@/lib/design-system"
@@ -184,78 +184,85 @@ export function SectionMedia({
           }
           className="min-w-0"
         >
-          <SectionSurface>
-            <SectionHeader>
-              <SectionTitle>Release Activity</SectionTitle>
-              <SectionDescription>
-                Structured list rows alongside an opted-in segmented item using
-                ItemBody to preserve horizontal alignment.
-              </SectionDescription>
-            </SectionHeader>
-            <SectionBody>
-              <ItemGroup>
-                {RELEASE_ITEMS.map((entry, index) => (
-                  <div key={entry.id} role="listitem">
-                    {index > 0 && <ItemSeparator />}
-                    <Item size="sm">
-                      <ItemMedia variant="icon">
-                        <entry.Icon />
-                      </ItemMedia>
-                      <ItemContent>
-                        <ItemTitle>{entry.title}</ItemTitle>
-                        <ItemDescription>{entry.description}</ItemDescription>
-                      </ItemContent>
-                      <ItemActions>
-                        <Button size="xs" variant="outline">
-                          {entry.action}
-                        </Button>
-                      </ItemActions>
+          <AdaptiveSectionSlots
+            composition={
+              sectionFraming === "global" ? undefined : sectionFraming
+            }
+            header={
+              <SectionHeader>
+                <SectionTitle>Release Activity</SectionTitle>
+                <SectionDescription>
+                  Structured list rows alongside an opted-in segmented item
+                  using ItemBody to preserve horizontal alignment.
+                </SectionDescription>
+              </SectionHeader>
+            }
+            body={
+              <SectionBody>
+                <ItemGroup>
+                  {RELEASE_ITEMS.map((entry, index) => (
+                    <div key={entry.id} role="listitem">
+                      {index > 0 && <ItemSeparator />}
+                      <Item size="sm">
+                        <ItemMedia variant="icon">
+                          <entry.Icon />
+                        </ItemMedia>
+                        <ItemContent>
+                          <ItemTitle>{entry.title}</ItemTitle>
+                          <ItemDescription>{entry.description}</ItemDescription>
+                        </ItemContent>
+                        <ItemActions>
+                          <Button size="xs" variant="outline">
+                            {entry.action}
+                          </Button>
+                        </ItemActions>
+                      </Item>
+                    </div>
+                  ))}
+
+                  <div role="listitem">
+                    <ItemSeparator />
+                    <Item
+                      size="sm"
+                      data-testid="playground-item-body-demo"
+                      {...frameProps("segmented")}
+                    >
+                      <ItemHeader>
+                        <span className="text-xs font-medium text-muted-foreground">
+                          Segmented Item · Opt-in framing
+                        </span>
+                        <Badge variant="secondary">ItemBody</Badge>
+                      </ItemHeader>
+                      <ItemBody>
+                        <ItemMedia variant="icon">
+                          <LayersIcon />
+                        </ItemMedia>
+                        <ItemContent>
+                          <ItemTitle>Horizontal Row Preserved</ItemTitle>
+                          <ItemDescription>
+                            ItemBody keeps media, text, and actions aligned in a
+                            row while the outer Item renders segmented header
+                            and footer bands.
+                          </ItemDescription>
+                        </ItemContent>
+                        <ItemActions>
+                          <Button size="xs" variant="outline">
+                            Inspect
+                          </Button>
+                        </ItemActions>
+                      </ItemBody>
+                      <ItemFooter>
+                        <span className="font-mono text-xs text-muted-foreground">
+                          e-split h-segmented f-segmented
+                        </span>
+                        <Badge variant="outline">Self-only</Badge>
+                      </ItemFooter>
                     </Item>
                   </div>
-                ))}
-
-                <div role="listitem">
-                  <ItemSeparator />
-                  <Item
-                    size="sm"
-                    data-testid="playground-item-body-demo"
-                    {...frameProps("segmented")}
-                  >
-                    <ItemHeader>
-                      <span className="text-xs font-medium text-muted-foreground">
-                        Segmented Item · Opt-in framing
-                      </span>
-                      <Badge variant="secondary">ItemBody</Badge>
-                    </ItemHeader>
-                    <ItemBody>
-                      <ItemMedia variant="icon">
-                        <LayersIcon />
-                      </ItemMedia>
-                      <ItemContent>
-                        <ItemTitle>Horizontal Row Preserved</ItemTitle>
-                        <ItemDescription>
-                          ItemBody keeps media, text, and actions aligned in a
-                          row while the outer Item renders segmented header and
-                          footer bands.
-                        </ItemDescription>
-                      </ItemContent>
-                      <ItemActions>
-                        <Button size="xs" variant="outline">
-                          Inspect
-                        </Button>
-                      </ItemActions>
-                    </ItemBody>
-                    <ItemFooter>
-                      <span className="font-mono text-xs text-muted-foreground">
-                        e-split h-segmented f-segmented
-                      </span>
-                      <Badge variant="outline">Self-only</Badge>
-                    </ItemFooter>
-                  </Item>
-                </div>
-              </ItemGroup>
-            </SectionBody>
-          </SectionSurface>
+                </ItemGroup>
+              </SectionBody>
+            }
+          />
         </Section>
       </ComponentSlot>
     </div>

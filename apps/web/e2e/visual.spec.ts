@@ -79,7 +79,7 @@ const screens: {
       await page.keyboard.press("Control+b")
       await expect(
         page.locator(
-          '[data-slot="sidebar"][data-variant="inset"][data-state="collapsed"]'
+          '[data-slot="sidebar"][data-variant="inset"][data-state="expanded"]'
         )
       ).toBeVisible()
     },

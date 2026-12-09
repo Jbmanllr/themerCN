@@ -23,7 +23,14 @@ import {
   isSectionFramingSelectValue,
   type SectionFramingSelectValue,
 } from "@/lib/canvas-layout"
-import { matchCanonicalRecipe } from "@/lib/framing-catalog"
+import {
+  isCatalogFrameCap,
+  isCatalogFrameEnvelope,
+  matchCanonicalRecipe,
+  usesSurfaceWrapper,
+  type CatalogFrameComposition,
+} from "@/lib/framing-catalog"
+import { useLiveDocumentTheme } from "@/lib/live-theme-attrs"
 import { Badge } from "@workspace/ui/components/badge"
 import {
   Select,
@@ -63,6 +70,72 @@ export interface PlaygroundSectionProps {
  * the user override any individual section's framing inline without leaking to
  * descendant `<Card>` components.
  */
+function resolveLiveComposition(
+  explicit: FrameComposition | undefined,
+  liveTuple: { envelope: string; header: string; footer: string }
+): CatalogFrameComposition {
+  if (explicit !== undefined) return explicit
+  return {
+    envelope: isCatalogFrameEnvelope(liveTuple.envelope)
+      ? liveTuple.envelope
+      : "unified",
+    header: isCatalogFrameCap(liveTuple.header)
+      ? liveTuple.header
+      : "integrated",
+    footer: isCatalogFrameCap(liveTuple.footer)
+      ? liveTuple.footer
+      : "integrated",
+  }
+}
+
+/**
+ * Partitions `<SectionHeader>`, `<SectionBody>`, and optional `<SectionFooter>`
+ * cleanly around `<SectionSurface>` for every legal `(Envelope × Caps)` tuple:
+ * - Wraps contiguous `integrated` slots in `<SectionSurface>` under `nested`,
+ *   `detached`, and `sleeve` tuples.
+ * - Renders direct sibling slots under `segmented`, `outboard`, `unified`,
+ *   `open`, and `immersive` so split tiles and outboard caps separate cleanly.
+ */
+export function AdaptiveSectionSlots({
+  composition,
+  header,
+  body,
+  footer,
+}: {
+  composition?: FrameComposition
+  header: ReactNode
+  body: ReactNode
+  footer?: ReactNode
+}) {
+  const { framingTuple } = useLiveDocumentTheme()
+  const active = resolveLiveComposition(composition, framingTuple)
+  const shouldWrapSurface = usesSurfaceWrapper(active)
+  const headerIntegrated = active.header === "integrated"
+  const footerIntegrated = active.footer === "integrated"
+
+  if (!shouldWrapSurface) {
+    return (
+      <>
+        {header}
+        {body}
+        {footer}
+      </>
+    )
+  }
+
+  return (
+    <>
+      {!headerIntegrated && header}
+      <SectionSurface>
+        {headerIntegrated && header}
+        {body}
+        {footer && footerIntegrated ? footer : null}
+      </SectionSurface>
+      {footer && !footerIntegrated ? footer : null}
+    </>
+  )
+}
+
 export function PlaygroundSection({
   id,
   title,
@@ -102,6 +175,77 @@ export function PlaygroundSection({
 
   const resolvedHeadingId = headingId ?? `${id}-heading`
 
+  const sectionHeader = (
+    <SectionHeader>
+      <SectionTitle>
+        <h2
+          id={resolvedHeadingId}
+          className="font-heading text-xl font-medium tracking-tight sm:text-2xl"
+        >
+          {title}
+        </h2>
+      </SectionTitle>
+      <SectionDescription className="max-w-3xl">
+        {description}
+      </SectionDescription>
+      <SectionAction>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {badge && <Badge variant="outline">{badge}</Badge>}
+          {headerAction}
+          <Select
+            items={SECTION_FRAMING_SELECT_ITEMS}
+            value={selectValue}
+            onValueChange={(next) => {
+              if (isSectionFramingSelectValue(next)) {
+                setLocalOverride(next === "global" ? null : next)
+              }
+            }}
+          >
+            <SelectTrigger
+              size="sm"
+              aria-label={`${title} section framing`}
+              data-testid={`section-framing-select-${id}`}
+              className="w-36"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {SECTION_FRAMING_SELECT_ITEMS.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
+      </SectionAction>
+    </SectionHeader>
+  )
+
+  const sectionBody = (
+    <SectionBody className="flex flex-col gap-6">{children}</SectionBody>
+  )
+
+  const sectionFooter = showFooter ? (
+    <SectionFooter className="flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+      <span>
+        {footerNote ?? (
+          <>
+            Section framing:{" "}
+            <code className="font-mono text-foreground">
+              {activeTupleLabel}
+            </code>
+          </>
+        )}
+      </span>
+      <span className="font-mono">
+        {footerBadge ?? `grid: ${gridVariant} · spacing: ${gridGap}`}
+      </span>
+    </SectionFooter>
+  ) : undefined
+
   return (
     <Section
       as="section"
@@ -115,74 +259,12 @@ export function PlaygroundSection({
       }
       className="scroll-mt-20"
     >
-      <SectionSurface>
-        <SectionHeader>
-          <SectionTitle>
-            <h2
-              id={resolvedHeadingId}
-              className="font-heading text-xl font-medium tracking-tight sm:text-2xl"
-            >
-              {title}
-            </h2>
-          </SectionTitle>
-          <SectionDescription className="max-w-3xl">
-            {description}
-          </SectionDescription>
-          <SectionAction>
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {badge && <Badge variant="outline">{badge}</Badge>}
-              {headerAction}
-              <Select
-                items={SECTION_FRAMING_SELECT_ITEMS}
-                value={selectValue}
-                onValueChange={(next) => {
-                  if (isSectionFramingSelectValue(next)) {
-                    setLocalOverride(next === "global" ? null : next)
-                  }
-                }}
-              >
-                <SelectTrigger
-                  size="sm"
-                  aria-label={`${title} section framing`}
-                  data-testid={`section-framing-select-${id}`}
-                  className="w-36"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {SECTION_FRAMING_SELECT_ITEMS.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-          </SectionAction>
-        </SectionHeader>
-
-        <SectionBody className="flex flex-col gap-6">{children}</SectionBody>
-      </SectionSurface>
-
-      {showFooter && (
-        <SectionFooter className="flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-          <span>
-            {footerNote ?? (
-              <>
-                Section framing:{" "}
-                <code className="font-mono text-foreground">
-                  {activeTupleLabel}
-                </code>
-              </>
-            )}
-          </span>
-          <span className="font-mono">
-            {footerBadge ?? `grid: ${gridVariant} · spacing: ${gridGap}`}
-          </span>
-        </SectionFooter>
-      )}
+      <AdaptiveSectionSlots
+        composition={effectiveComposition}
+        header={sectionHeader}
+        body={sectionBody}
+        footer={sectionFooter}
+      />
     </Section>
   )
 }

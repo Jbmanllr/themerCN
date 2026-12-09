@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+import { AdaptiveSectionSlots } from "@/components/playground/playground-section"
 import { SectionActions } from "@/components/playground/section-actions"
 import { SectionAi } from "@/components/playground/section-ai"
 import { SectionData } from "@/components/playground/section-data"
@@ -17,6 +18,12 @@ import {
 import { SectionNavigation } from "@/components/playground/section-navigation"
 import { SectionOverlays } from "@/components/playground/section-overlays"
 import { SectionScopes } from "@/components/playground/section-scopes"
+import { FRAMING_PRESET_RECIPES } from "@/components/primitives/frame-props"
+import {
+  SectionBody,
+  SectionFooter,
+  SectionHeader,
+} from "@/components/primitives/section"
 import { filterPlaygroundCatalog } from "@/lib/design-system"
 import { SidebarProvider } from "@workspace/ui/components/sidebar"
 
@@ -215,7 +222,9 @@ describe("Playground architecture labs SSR render & contracts", () => {
     expect(tableSectionTag).not.toBeNull()
     expect(tableSectionTag?.[0]).toContain('data-size="default"')
     expect(tableSectionTag?.[0]).not.toContain("data-ui-framing=")
-    expect(dataHtml).toContain('data-frame-part="surface"')
+    expect(dataHtml).toContain('data-frame-part="header"')
+    expect(dataHtml).toContain('data-frame-part="body"')
+    expect(dataHtml).not.toContain('data-frame-part="surface"')
     expect(dataHtml).toContain("grid-cols-[minmax(0,1fr)]")
 
     const overlaysHtml = renderToStaticMarkup(
@@ -232,10 +241,34 @@ describe("Playground architecture labs SSR render & contracts", () => {
     expect(itemsSectionTag).not.toBeNull()
     expect(itemsSectionTag?.[0]).toContain('data-size="default"')
     expect(itemsSectionTag?.[0]).not.toContain("data-ui-framing=")
-    expect(mediaHtml).toContain('data-frame-part="surface"')
+    expect(mediaHtml).toContain('data-frame-part="header"')
+    expect(mediaHtml).toContain('data-frame-part="body"')
+    expect(mediaHtml).not.toContain('data-frame-part="surface"')
     expect(mediaHtml).toContain('data-testid="playground-item-body-demo"')
     expect(mediaHtml).toContain('data-frame-part="item-body"')
     expect(mediaHtml).toContain("grid-cols-[minmax(0,1fr)]")
+
+    const nestedSlotsHtml = renderToStaticMarkup(
+      <AdaptiveSectionSlots
+        composition={FRAMING_PRESET_RECIPES.nested}
+        header={<SectionHeader>H</SectionHeader>}
+        body={<SectionBody>B</SectionBody>}
+        footer={<SectionFooter>F</SectionFooter>}
+      />
+    )
+    expect(nestedSlotsHtml).toContain('data-frame-part="surface"')
+
+    const segmentedSlotsHtml = renderToStaticMarkup(
+      <AdaptiveSectionSlots
+        composition={FRAMING_PRESET_RECIPES.segmented}
+        header={<SectionHeader>H</SectionHeader>}
+        body={<SectionBody>B</SectionBody>}
+        footer={<SectionFooter>F</SectionFooter>}
+      />
+    )
+    expect(segmentedSlotsHtml).not.toContain('data-frame-part="surface"')
+    expect(segmentedSlotsHtml).toContain('data-frame-part="header"')
+    expect(segmentedSlotsHtml).toContain('data-frame-part="body"')
 
     const feedbackHtml = renderToStaticMarkup(
       <SectionFeedback filter={emptyFilter} />

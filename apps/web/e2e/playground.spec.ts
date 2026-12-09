@@ -61,11 +61,14 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await page.goto("/")
     await hydrated(page)
 
+    // Full-screen home page boots with App Shell sidebar offcanvas-collapsed; Ctrl+B expands and collapses it live.
     const hostSidebar = page
       .locator('[data-slot="sidebar"]')
       .filter({ has: page.locator('[data-slot="sidebar-container"]') })
       .first()
     await expect(hostSidebar).toHaveAttribute("data-variant", "sidebar")
+    await expect(hostSidebar).toHaveAttribute("data-state", "collapsed")
+    await page.keyboard.press("Control+b")
     await expect(hostSidebar).toHaveAttribute("data-state", "expanded")
 
     // Switch Sidebar variant from top bar (sidebar -> floating -> inset).
@@ -77,11 +80,9 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await variantGroup.getByRole("button", { name: "Inset" }).click()
     await expect(hostSidebar).toHaveAttribute("data-variant", "inset")
 
-    // Collapse via Ctrl+B and expand again.
+    // Collapse back via Ctrl+B to restore full-screen canvas.
     await page.keyboard.press("Control+b")
     await expect(hostSidebar).toHaveAttribute("data-state", "collapsed")
-    await page.keyboard.press("Control+b")
-    await expect(hostSidebar).toHaveAttribute("data-state", "expanded")
 
     // Ancestor-safe search keeps nested `code-block` visible inside `message-scroller`.
     const search = page.getByLabel("Filter components", { exact: true })
@@ -221,6 +222,26 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       page.getByRole("button", { name: "Close Themer" })
     ).toBeVisible()
     await page.getByRole("button", { name: "Close Themer" }).click()
+
+    // Live Section & Grid Studio Bar controls Section Framing (including Custom 5x7), Grid Mode, Spacing, Columns, and Width.
+    const studioBar = page.getByTestId("canvas-studio-bar")
+    await studioBar.scrollIntoViewIfNeeded()
+    await studioBar
+      .getByRole("group", { name: "Page section framing" })
+      .getByRole("button", { name: "Segmented", exact: true })
+      .click()
+    await expect(page.locator("section#sec-framing")).toHaveAttribute(
+      "data-ui-framing",
+      "e-split h-segmented f-segmented"
+    )
+    await studioBar
+      .getByRole("group", { name: "Page grid spacing" })
+      .getByRole("button", { name: /Wide/i })
+      .click()
+    await studioBar.getByRole("button", { name: "Reset", exact: true }).click()
+    await expect(page.locator("section#sec-framing")).not.toHaveAttribute(
+      "data-ui-framing"
+    )
 
     // Layers & Cascade interactive tabs switch between Domains, Design Axes, and 7-Layer CSS Cascade.
     const layers = page.locator("section#sec-layers")

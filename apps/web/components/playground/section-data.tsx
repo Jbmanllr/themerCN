@@ -6,13 +6,13 @@ import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
+import { AdaptiveSectionSlots } from "@/components/playground/playground-section"
 import {
   Section,
   SectionBody,
   SectionDescription,
   SectionFooter,
   SectionHeader,
-  SectionSurface,
   SectionTitle,
 } from "@/components/primitives/section"
 import type { PlaygroundFilterResult } from "@/lib/design-system"
@@ -144,81 +144,92 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
           }
           className="min-w-0"
         >
-          <SectionSurface>
-            <SectionHeader>
-              <SectionTitle>Contrast Audit Table</SectionTitle>
-              <SectionDescription>
-                Sortable WCAG 2.2 contrast ratios and advisory APCA lightness
-                values with tabular numerals.
-              </SectionDescription>
-            </SectionHeader>
-            <SectionBody>
-              <Table>
-                <TableCaption>
-                  Clean Flagship Preset baseline contrast audit (light mode).
-                </TableCaption>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Token Pair</TableHead>
-                    <TableHead>Role</TableHead>
-                    <TableHead className="text-end">
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        onClick={() => setSortDesc((prev) => !prev)}
-                      >
-                        WCAG Ratio
-                        <ArrowUpDownIcon data-icon="inline-end" />
-                      </Button>
-                    </TableHead>
-                    <TableHead className="text-end">APCA (Beta)</TableHead>
-                    <TableHead className="text-end">Grade</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {sortedRows.map((row) => (
-                    <TableRow key={row.pair}>
-                      <TableCell className="font-mono text-xs">
-                        {row.pair}
-                      </TableCell>
-                      <TableCell>{row.role}</TableCell>
-                      <TableCell className="text-end font-mono tabular-nums">
-                        {row.wcag.toFixed(1)}:1
-                      </TableCell>
-                      <TableCell className="text-end font-mono tabular-nums">
-                        {row.apca}
-                      </TableCell>
-                      <TableCell className="text-end">
-                        <Badge
-                          variant={
-                            row.status === "AAA" ? "default" : "secondary"
-                          }
+          <AdaptiveSectionSlots
+            composition={
+              sectionFraming === "global" ? undefined : sectionFraming
+            }
+            header={
+              <SectionHeader>
+                <SectionTitle>Contrast Audit Table</SectionTitle>
+                <SectionDescription>
+                  Sortable WCAG 2.2 contrast ratios and advisory APCA lightness
+                  values with tabular numerals.
+                </SectionDescription>
+              </SectionHeader>
+            }
+            body={
+              <SectionBody>
+                <Table>
+                  <TableCaption>
+                    Clean Flagship Preset baseline contrast audit (light mode).
+                  </TableCaption>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Token Pair</TableHead>
+                      <TableHead>Role</TableHead>
+                      <TableHead className="text-end">
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          onClick={() => setSortDesc((prev) => !prev)}
                         >
-                          {row.status}
-                        </Badge>
-                      </TableCell>
+                          WCAG Ratio
+                          <ArrowUpDownIcon data-icon="inline-end" />
+                        </Button>
+                      </TableHead>
+                      <TableHead className="text-end">APCA (Beta)</TableHead>
+                      <TableHead className="text-end">Grade</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-                <TableFooter>
-                  <TableRow>
-                    <TableCell colSpan={2}>Summary (5 audited pairs)</TableCell>
-                    <TableCell className="text-end font-mono tabular-nums">
-                      min 5.3:1
-                    </TableCell>
-                    <TableCell className="text-end font-mono tabular-nums">
-                      min 61 Lc
-                    </TableCell>
-                    <TableCell className="text-end">5 / 5 pass</TableCell>
-                  </TableRow>
-                </TableFooter>
-              </Table>
-            </SectionBody>
-          </SectionSurface>
-          <SectionFooter className="justify-between text-xs text-muted-foreground">
-            <span>Rendered inside a semantic Section container</span>
-            <Badge variant="outline">5 / 5 AA &amp; AAA</Badge>
-          </SectionFooter>
+                  </TableHeader>
+                  <TableBody>
+                    {sortedRows.map((row) => (
+                      <TableRow key={row.pair}>
+                        <TableCell className="font-mono text-xs">
+                          {row.pair}
+                        </TableCell>
+                        <TableCell>{row.role}</TableCell>
+                        <TableCell className="text-end font-mono tabular-nums">
+                          {row.wcag.toFixed(1)}:1
+                        </TableCell>
+                        <TableCell className="text-end font-mono tabular-nums">
+                          {row.apca}
+                        </TableCell>
+                        <TableCell className="text-end">
+                          <Badge
+                            variant={
+                              row.status === "AAA" ? "default" : "secondary"
+                            }
+                          >
+                            {row.status}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={2}>
+                        Summary (5 audited pairs)
+                      </TableCell>
+                      <TableCell className="text-end font-mono tabular-nums">
+                        min 5.3:1
+                      </TableCell>
+                      <TableCell className="text-end font-mono tabular-nums">
+                        min 61 Lc
+                      </TableCell>
+                      <TableCell className="text-end">5 / 5 pass</TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </SectionBody>
+            }
+            footer={
+              <SectionFooter className="justify-between text-xs text-muted-foreground">
+                <span>Rendered inside a semantic Section container</span>
+                <Badge variant="outline">5 / 5 AA &amp; AAA</Badge>
+              </SectionFooter>
+            }
+          />
         </Section>
       </ComponentSlot>
 

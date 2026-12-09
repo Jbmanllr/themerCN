@@ -2,11 +2,14 @@
 
 A live editor for a shadcn Theme's design tokens and visual architecture. Mount
 one `<Themer>` next to your app, open it with the floating button or
-`Ctrl+Shift+E`, and edit colours, 10 Layer 2 Design Axes (framing, finish,
-depth, typography and motion), sparse Component Family overrides, and Guardrails
-on the page you are looking at. When you like the result, export Tailwind v4
-`globals.css`, shadcn `registry-item.json`, W3C DTCG tokens, `layout.tsx`, or a
-Base62 Share Code from the Code dialog.
+`Ctrl+Shift+E`, and edit five orthogonal Theme domains (Colors, Typography,
+Framing & Geometry, Finish & Depth, and Interaction), 3-scale Framing (App
+Shell, `Envelope × Compatible Caps`, and Density), 10 plural Component Families
+and 17 curated Tier 3 Component Overrides, and split Normative/Advisory
+Guardrails on the page you are looking at. When you like the result, export
+7-layer Tailwind v4 `globals.css`, shadcn `registry-item.json` (with optional
+7 Local Primitives), dual W3C DTCG 2025.10 JSON, `layout.tsx`, or a Base62
+Share Code (`b...`) from the Code dialog.
 
 - **React only, self-contained.** The Themer brings its own precompiled CSS,
   scoped to its own root, and its own providers. Your app compiles nothing of
@@ -25,9 +28,15 @@ Adapted from [tweakcn](https://github.com/jnsahaj/tweakcn) (Apache-2.0); see
 - A shadcn setup on Tailwind v4: the Theme's tokens are CSS variables on
   `:root` and `.dark` (`--background`, `--primary`, `--radius`, …), mapped to
   utilities with `@theme inline { --color-primary: var(--primary); … }`. The
-  Themer writes those variables on `<html>`, so whatever reads them follows
-  the edit. Font edits reach the page through `--font-sans`, `--font-heading`,
-  `--font-serif` and `--font-mono`, so map the font utilities you use to them.
+  Themer emits those variables into one managed dual-mode
+  `<style data-themer-tokens>` sheet (zero inline Theme writes on `<html>`),
+  powering both the document root and localized `[data-ui-mode="light" | "dark"]`
+  theme islands simultaneously. Font edits reach the page through `--font-sans`,
+  `--font-heading`, `--font-serif` and `--font-mono`, so map the font utilities
+  you use to them. For Tier A native partial-radius utilities (`rounded-t-none`,
+  etc.), map all seven `--radius-sm` through `--radius-4xl` tokens in `@theme
+inline` and set `--themer-tier-a-radii: 1` on `:root` (unpatched Hosts receive
+  an automatic runtime fallback).
 - A browser with [`@scope`](#styles-and-browser-support) (Chrome 118, Safari 17.4,
   Firefox 146).
 - Light/dark is the `.dark` class on `<html>`.
@@ -191,13 +200,13 @@ itself) beside your tree, and put `getThemerHeadScript()` in an inline
 
 ## Entry points
 
-| Import                 | Exports                                                                                                                                                                                                                                                                                                                                                                                                             | Notes                                                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `themercn`             | `Themer`; types `ThemerProps`, `ThemePreset`, `PartialThemeStyles`, `ThemeDesignAxes`, `ThemeExpertOverrides`, `ThemeFamilyOverrides`, `ComponentFamilyId`, `ModeScopedValue`, `ThemerExtraColorGroup`, `ThemerExtraColor`, `ThemerLayout`, `ThemerMobileBreakpoint`, `ThemerBreakpoint`, `ThemerTriggerCorner`, `ThemerSidebarSide`, `ThemerToolbarPosition`, `ThemerTheme`, `ThemerColorMode`, `ThemerPreviewTab` | The Themer itself (client only). Usually loaded through the loader.                                                           |
-| `themercn/loader`      | `createThemerLoader`, type `ThemerModule`                                                                                                                                                                                                                                                                                                                                                                           | About 1 kB. Reaches no Themer code; with `null` nothing of the Themer ships. Inside a frame it loads nothing.                 |
-| `themercn/head-script` | `getThemerHeadScript`, type `ThemerHeadScriptOptions`                                                                                                                                                                                                                                                                                                                                                               | A string generator with no imports: safe in a build config or on a server. Build it once per `storageNamespace` and reuse it. |
-| `themercn/next`        | `ThemerHeadScript`, type `ThemerHeadScriptProps`                                                                                                                                                                                                                                                                                                                                                                    | Client component for the root layout's `<head>`.                                                                              |
-| `themercn/next/server` | `createFontCatalogRoute`, type `FontCatalogRouteOptions`                                                                                                                                                                                                                                                                                                                                                            | Route handler for an App Router `route.ts`.                                                                                   |
+| Import                 | Exports                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Notes                                                                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `themercn`             | `Themer`; types `ThemerProps`, `ThemePreset`, `ThemeDomain`, `ThemeColorTokens`, `PartialThemeColorTokens`, `PartialThemeColorDomain`, `PartialThemeTypographyDomain`, `PartialThemeFramingDomain`, `PartialThemeFinishDomain`, `PartialThemeInteractionDomain`, `ThemeFontSlots`, `CustomShadowModeSpec`, `CustomShadowScale`, `PartialCustomShadowScale`, `AppShellMode`, `FrameEnvelope`, `FrameCap`, `FrameComposition`, `ComponentFamilyId`, `ComponentOverrideId`, `ThemeFamilyOverrides`, `ThemeComponentOverrides`, `ModeScopedValue`, `ThemerExtraColorGroup`, `ThemerExtraColor`, `ThemerLayout`, `ThemerMobileBreakpoint`, `ThemerBreakpoint`, `ThemerTriggerCorner`, `ThemerSidebarSide`, `ThemerToolbarPosition`, `ThemerTheme`, `ThemerColorMode`, `ThemerPreviewTab` | The Themer itself (client only). Usually loaded through the loader.                                                           |
+| `themercn/loader`      | `createThemerLoader`, type `ThemerModule`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | About 1 kB. Reaches no Themer code; with `null` nothing of the Themer ships. Inside a frame it loads nothing.                 |
+| `themercn/head-script` | `getThemerHeadScript`, type `ThemerHeadScriptOptions`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | A string generator with no imports: safe in a build config or on a server. Build it once per `storageNamespace` and reuse it. |
+| `themercn/next`        | `ThemerHeadScript`, type `ThemerHeadScriptProps`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Client component for the root layout's `<head>`.                                                                              |
+| `themercn/next/server` | `createFontCatalogRoute`, type `FontCatalogRouteOptions`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Route handler for an App Router `route.ts`.                                                                                   |
 
 ESM only. Every export carries TSDoc, so your editor shows these docs on
 hover.
@@ -233,12 +242,13 @@ module-level values: a new identity re-registers or rebuilds them.
 `<Themer>` takes no children and renders nothing on the server, during
 hydration and inside an iframe (its own Live preview frames your page).
 
-A `ThemePreset` is `{ id, label, description?, source?, createdAt?, styles: { light, dark }, axes?, overrides?, familyOverrides? }`.
-`styles` holds token values by custom property name without `--`
-(`primary`, `font-sans`, `radius`, your extra colours) and needs only the keys
-the Preset changes: light is laid over the defaults, dark over the Preset's
-light values. Optional `axes`, `overrides` and `familyOverrides` layer on top
-of the default Layer 2 Design Axes.
+A `ThemePreset` is `{ id, label, description?, source?, createdAt?, color, typography?, framing?, finish?, interaction?, familyOverrides?, componentOverrides? }`.
+`color` holds `{ light, dark, neutralTint?, contrastLevel?, accentChroma?, regionPolarity? }`
+where `light` and `dark` map token values by custom property name without `--`
+(`primary`, `background`, your extra colours) and need only the keys the Preset
+changes: light is laid over the defaults, dark over the Preset's light values.
+Optional `typography`, `framing`, `finish`, `interaction`, `familyOverrides`,
+and `componentOverrides` layer cleanly on top of the five-domain v2 defaults.
 
 ## Saved Themes and the head script
 
@@ -430,39 +440,60 @@ Two limits, by design:
 
 ## What you can edit
 
-- **Presets**: a searchable, grouped picker (`App Presets` when Host presets are
-  configured, 15 calibrated `Flagship` Presets led by `Clean` including all 8
-  official shadcn/ui styles, and the 42-preset `Classic Catalog` + `default`),
-  previous/next/shuffle, and a `*` while the Theme differs from its Preset.
-  Reset returns to the Preset.
-- **Colors**: every shadcn colour token plus your extra colours, with search,
-  Tailwind palette picks, Neutral Tint and Contrast Level axes, and whole-palette
-  HSL adjustments.
-- **Framing**: Container Framing (8 architectural card treatments), Shape /
-  Border Radius, Base Spacing, and collapsible Layer 3 precision overrides.
-- **Finish & Depth**: Elevation, Surface Finish, Border & Field Fill, shadow
-  controls, and specular depth parameters.
-- **Type & Motion**: Typography Pairing, sans, heading, serif and mono fonts
-  from Google Fonts, letter spacing, and Motion feel.
-- **Component Families**: a Contextual Drawer for sparse overrides across 10
-  Component Families (`cards`, `buttons`, `fields`, `overlays`, `navigation`,
-  `shell`, `data`, `badges`, `feedback`, `conversation`) without duplicating
-  global tokens.
-- **Guardrails**: a persistent status pill and 3-tab dialog covering WCAG 2.2
-  AA/AAA + SC 1.4.11 non-text contrast + APCA advisory telemetry with Auto-Fix /
-  Harmonize, physics checks, and 4 non-destructive OS A11y simulators (Reduced
-  Motion, Forced Colors, Reduced Transparency, Color Vision Deficiency).
+- **Presets & Composable `ApplyScope`**: a searchable, grouped picker (`App
+Presets` when Host presets are configured, 15 calibrated `Flagship` Presets
+  led by `Clean` including all 8 official shadcn/ui styles, and the 42-preset
+  `Classic Catalog` + `default`), previous/next/shuffle, live Hover Preview
+  (zero undo-history pollution on dismiss), three 1-click scope shortcuts
+  (`Full theme`, `Colors & type`, `Framing & finish`) plus folded per-domain
+  locks and a closed-popover partial-scope strip, `Custom mix` provenance
+  tooltips, `*` while customized, and single-undo `Reset to <Preset>`.
+- **Colors**: 53-entry mood-tabbed visual **Color Palette** swatch grid
+  (D1-only apply with Hover Preview), 1-click **Brand Accent** OKLCH seed row
+  deriving WCAG AA (`>= 4.5:1`) light and dark `primary`/`primary-foreground`,
+  Neutral Tint, Contrast Level, Accent Chroma, Region Polarity (`matched`,
+  `synced-sidebar`, `inverted-sidebar`, `inverted-overlays`), whole-palette
+  HSL adjustments, and searchable token pickers with Tailwind palette picks.
+- **Framing**: 8 canonical 3-token **Container Framing** recipes
+  (`e-<envelope> h-<header> f-<footer>`), Macro **App Shell** (`Auto | Docked |
+Floating | Inset`), Meso `Envelope × Compatible Caps` composer (50 legal
+  compositions with automatic coercion), Control Shape, Density, Border Radius,
+  Geometry Precision, and Base Spacing.
+- **Finish & Depth**: 7 coupled CMF Finishes, Field Fill, **Borders & Strokes**
+  (with pin preservation across Finish switches), Surface Physics Precision,
+  and per-mode Shadows.
+- **Type & Motion**: Typography Pairing, sans, heading, serif and mono Google
+  Fonts (with per-slot dark-mode sync), Optical Tracking, Letter Spacing,
+  Motion feel, State Response, Focus Ring, Type Scale, Heading Weight, and
+  Icon Stroke.
+- **Component Families & Tier 3 Overrides**: a 320 px Contextual Scope Drawer
+  covering all 10 plural Component Families (`cards`, `buttons`, `fields`,
+  `overlays`, `navigation`, `shell`, `data`, `badges`, `feedback`,
+  `conversation`) and 17 curated Tier 3 primitives (`card`, `section`,
+  `button`, `input`, `badge`, `dialog`, `alert`, …) with an inline 3-node
+  `Global → Family → Component` Cascade Trace, `"Family-level"` pointers,
+  strictly separated 1-undo resets, and 1-click `Copy CSS`.
+- **Guardrails**: a persistent split status pill and 3-tab dialog separating
+  normative WCAG 2.2 AA/AAA + SC 1.4.11 contrast (`Auto-Fix` / `Fix All`) from
+  advisory 4 Physical Laws, Visual Weight Budget (`W`), and APCA beta telemetry
+  (`Preview Harmonize` → `Commit Harmonize (1 undo)`), plus 4 non-destructive
+  OS A11y simulators (`Reduced Motion`, `Reduced Transparency`, `More Contrast`,
+  `Forced Colors`).
 - **Actions & Export**: light/dark toggle, undo/redo, universal Import
-  (Tailwind v4/v3 CSS, Base62 Share Codes, or shadcn `registry-item.json`), the
-  Code dialog (Tailwind v4 `globals.css` Full or Minimal Diff with the portable
-  CSS Bridge, universal `registry-item.json` with optional Local Primitives,
-  `layout.tsx`, W3C DTCG 2025.10 `tokens.json` + `themer.resolver.json`, and
-  Base62 Share Codes), and a switch that turns the edited Theme off to compare.
+  (Tailwind v4/v3 CSS, Base62 Share Codes `b...`, shadcn `registry-item.json`,
+  or W3C DTCG 2025.10 JSON), the lazy-loaded Code dialog (7-layer Tier A
+  Tailwind v4 `globals.css` Full or Minimal Diff with the portable CSS Bridge,
+  universal `registry-item.json` with optional 7 Local Primitives —
+  `frameProps`, `Section`, `CardSurface`, `AppSidebar`, `ItemBody`,
+  `BentoGrid`, `Well` — `layout.tsx`, dual W3C DTCG 2025.10 `tokens.json` +
+  `themer.resolver.json`, and Base62 Share Codes `b...`), and a switch that
+  turns the edited Theme off to compare.
 - **Preview & Inspector**: Live (your page in a same-origin frame, at several
   device widths), Cards, Dashboard, Mail, Pricing, Color Palette and Typography
-  pages, plus your own tabs; an inspector (`Ctrl+I`) that shows an element's
-  token classes, jumps to its colour control, and offers an `"Override <Family>"`
-  jump straight to its Component Family drawer; fullscreen.
+  pages, plus your own tabs; an inspector (`Ctrl+I`) showing configured source
+  provenance, pick-only rendered telemetry, primary `"Edit <Component> scope"`
+  and secondary `"All <Family>"` jump CTAs alongside colour-token jumps;
+  fullscreen.
 
 Below the effective `mobileBreakpoint` (default `md` / 768 px) the Themer opens
 as a resizable bottom drawer (non-modal by default, with drag handle, snap

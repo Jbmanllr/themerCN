@@ -112,6 +112,81 @@ export async function openMobileDrawer(page: Page) {
 }
 
 /**
+ * Selects a built-in Preset from PresetSelect's searchable popover.
+ */
+export async function selectPreset(page: Page, query: string, label: string) {
+  await page.getByTestId("themer-preset-trigger").click()
+  const popover = page.locator('[data-slot="popover-content"]').last()
+  await expect(popover).toBeVisible()
+  await popover.getByPlaceholder("Search themes...").fill(query)
+  await popover.getByRole("option", { name: label }).first().click()
+  await expect(popover).toHaveCount(0)
+}
+
+/**
+ * Selects one of the three composable ApplyScope shortcuts inside PresetSelect
+ * ("full" | "colors-type" | "framing-finish") and optionally locks/unlocks
+ * individual domains before closing the popover.
+ */
+export async function setPresetApplyScope(
+  page: Page,
+  shortcut: "full" | "colors-type" | "framing-finish",
+  options?: {
+    toggleDomains?: ReadonlyArray<
+      "color" | "typography" | "framing" | "finish" | "interaction"
+    >
+    keepOpen?: boolean
+  }
+) {
+  await page.getByTestId("themer-preset-trigger").click()
+  const popover = page.locator('[data-slot="popover-content"]').last()
+  await expect(popover).toBeVisible()
+  await popover.getByTestId(`themer-scope-${shortcut}`).click()
+
+  if (options?.toggleDomains && options.toggleDomains.length > 0) {
+    const customToggle = popover.getByTestId("themer-scope-custom-toggle")
+    if ((await customToggle.getAttribute("aria-expanded")) !== "true") {
+      await customToggle.click()
+    }
+    for (const domain of options.toggleDomains) {
+      await popover.getByTestId(`themer-scope-domain-${domain}`).click()
+    }
+  }
+
+  if (!options?.keepOpen) {
+    await page.keyboard.press("Escape")
+    await expect(popover).toHaveCount(0)
+  }
+  return popover
+}
+
+/**
+ * Opens the 320px Contextual Scope Drawer for `family` from the active Themer
+ * panel and optionally switches the Scope `<Select>` to a curated Tier 3
+ * component option (`componentLabel`, e.g. `"Card"`).
+ */
+export async function openScopeDrawer(
+  page: Page,
+  family: string,
+  componentLabel?: string
+) {
+  await page.getByTestId(`themer-family-chip-${family}`).click()
+  const drawer = page.getByTestId(`themer-family-drawer-${family}`)
+  await expect(drawer).toBeVisible()
+
+  if (componentLabel) {
+    await drawer.getByTestId("themer-drawer-scope-select").click()
+    await page
+      .getByRole("option", {
+        name: new RegExp(`^${componentLabel}(?: \\(\\d+\\))?$`),
+      })
+      .click()
+  }
+
+  return drawer
+}
+
+/**
  * Waits for hydration (and so the Themer UI) and for web fonts, then parks
  * the mouse, so nothing shifts or hovers while a page is checked.
  */

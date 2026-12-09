@@ -10,6 +10,7 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 
+import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
 import { frameProps } from "@/components/primitives/frame-props"
 import { ItemBody } from "@/components/primitives/item-body"
@@ -18,6 +19,7 @@ import {
   SectionBody,
   SectionDescription,
   SectionHeader,
+  SectionSurface,
   SectionTitle,
 } from "@/components/primitives/section"
 import type { PlaygroundFilterResult } from "@/lib/design-system"
@@ -70,6 +72,7 @@ import {
 import { Separator } from "@workspace/ui/components/separator"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { Spinner } from "@workspace/ui/components/spinner"
+import { cn } from "@workspace/ui/lib/utils"
 
 const CAROUSEL_SLIDES = [
   {
@@ -123,10 +126,19 @@ export function SectionMedia({
   filter: PlaygroundFilterResult
   direction?: "ltr" | "rtl"
 }) {
+  const { gridGapClass, resolveCols, sectionFraming, sectionSize } =
+    useCanvasLayout()
+
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div
+      className={cn(
+        "grid",
+        gridGapClass,
+        resolveCols("grid-cols-[minmax(0,1fr)] lg:grid-cols-2")
+      )}
+    >
       <ComponentSlot slug="carousel" filter={filter}>
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>Flagship Preset Carousel</CardTitle>
             <CardDescription>
@@ -164,77 +176,86 @@ export function SectionMedia({
       </ComponentSlot>
 
       <ComponentSlot slug="item" filter={filter}>
-        <Section data-testid="playground-section-items">
-          <SectionHeader>
-            <SectionTitle>Release Activity</SectionTitle>
-            <SectionDescription>
-              Structured list rows alongside an opted-in segmented item using
-              ItemBody to preserve horizontal alignment.
-            </SectionDescription>
-          </SectionHeader>
-          <SectionBody>
-            <ItemGroup>
-              {RELEASE_ITEMS.map((entry, index) => (
-                <div key={entry.id} role="listitem">
-                  {index > 0 && <ItemSeparator />}
-                  <Item size="sm">
-                    <ItemMedia variant="icon">
-                      <entry.Icon />
-                    </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>{entry.title}</ItemTitle>
-                      <ItemDescription>{entry.description}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      <Button size="xs" variant="outline">
-                        {entry.action}
-                      </Button>
-                    </ItemActions>
+        <Section
+          data-testid="playground-section-items"
+          size={sectionSize}
+          framing={
+            sectionFraming === "global" ? undefined : { base: sectionFraming }
+          }
+          className="min-w-0"
+        >
+          <SectionSurface>
+            <SectionHeader>
+              <SectionTitle>Release Activity</SectionTitle>
+              <SectionDescription>
+                Structured list rows alongside an opted-in segmented item using
+                ItemBody to preserve horizontal alignment.
+              </SectionDescription>
+            </SectionHeader>
+            <SectionBody>
+              <ItemGroup>
+                {RELEASE_ITEMS.map((entry, index) => (
+                  <div key={entry.id} role="listitem">
+                    {index > 0 && <ItemSeparator />}
+                    <Item size="sm">
+                      <ItemMedia variant="icon">
+                        <entry.Icon />
+                      </ItemMedia>
+                      <ItemContent>
+                        <ItemTitle>{entry.title}</ItemTitle>
+                        <ItemDescription>{entry.description}</ItemDescription>
+                      </ItemContent>
+                      <ItemActions>
+                        <Button size="xs" variant="outline">
+                          {entry.action}
+                        </Button>
+                      </ItemActions>
+                    </Item>
+                  </div>
+                ))}
+
+                <div role="listitem">
+                  <ItemSeparator />
+                  <Item
+                    size="sm"
+                    data-testid="playground-item-body-demo"
+                    {...frameProps("segmented")}
+                  >
+                    <ItemHeader>
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Segmented Item · Opt-in framing
+                      </span>
+                      <Badge variant="secondary">ItemBody</Badge>
+                    </ItemHeader>
+                    <ItemBody>
+                      <ItemMedia variant="icon">
+                        <LayersIcon />
+                      </ItemMedia>
+                      <ItemContent>
+                        <ItemTitle>Horizontal Row Preserved</ItemTitle>
+                        <ItemDescription>
+                          ItemBody keeps media, text, and actions aligned in a
+                          row while the outer Item renders segmented header and
+                          footer bands.
+                        </ItemDescription>
+                      </ItemContent>
+                      <ItemActions>
+                        <Button size="xs" variant="outline">
+                          Inspect
+                        </Button>
+                      </ItemActions>
+                    </ItemBody>
+                    <ItemFooter>
+                      <span className="font-mono text-xs text-muted-foreground">
+                        e-split h-segmented f-segmented
+                      </span>
+                      <Badge variant="outline">Self-only</Badge>
+                    </ItemFooter>
                   </Item>
                 </div>
-              ))}
-
-              <div role="listitem">
-                <ItemSeparator />
-                <Item
-                  size="sm"
-                  data-testid="playground-item-body-demo"
-                  {...frameProps("segmented")}
-                >
-                  <ItemHeader>
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Segmented Item · Opt-in framing
-                    </span>
-                    <Badge variant="secondary">ItemBody</Badge>
-                  </ItemHeader>
-                  <ItemBody>
-                    <ItemMedia variant="icon">
-                      <LayersIcon />
-                    </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>Horizontal Row Preserved</ItemTitle>
-                      <ItemDescription>
-                        ItemBody keeps media, text, and actions aligned in a row
-                        while the outer Item renders segmented header and footer
-                        bands.
-                      </ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      <Button size="xs" variant="outline">
-                        Inspect
-                      </Button>
-                    </ItemActions>
-                  </ItemBody>
-                  <ItemFooter>
-                    <span className="font-mono text-xs text-muted-foreground">
-                      e-split h-segmented f-segmented
-                    </span>
-                    <Badge variant="outline">Self-only</Badge>
-                  </ItemFooter>
-                </Item>
-              </div>
-            </ItemGroup>
-          </SectionBody>
+              </ItemGroup>
+            </SectionBody>
+          </SectionSurface>
         </Section>
       </ComponentSlot>
     </div>
@@ -246,11 +267,18 @@ export function SectionFeedback({
 }: {
   filter: PlaygroundFilterResult
 }) {
+  const { gridGapClass, resolveCols } = useCanvasLayout()
   const [progressValue, setProgressValue] = useState(72)
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Card>
+    <div
+      className={cn(
+        "grid",
+        gridGapClass,
+        resolveCols("grid-cols-[minmax(0,1fr)] lg:grid-cols-2")
+      )}
+    >
+      <Card className="min-w-0">
         <CardHeader>
           <CardTitle>Alerts, Badges &amp; Avatars</CardTitle>
           <CardDescription>
@@ -334,7 +362,7 @@ export function SectionFeedback({
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="min-w-0">
         <CardHeader>
           <CardTitle>Progress, Skeleton &amp; Spinner</CardTitle>
           <CardDescription>

@@ -10,6 +10,7 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 
+import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
 import type { PlaygroundFilterResult } from "@/lib/design-system"
 import { Badge } from "@workspace/ui/components/badge"
@@ -34,14 +35,22 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
+import { cn } from "@workspace/ui/lib/utils"
 
 export function SectionActions({ filter }: { filter: PlaygroundFilterResult }) {
+  const { gridGapClass, resolveCols } = useCanvasLayout()
   const [stepCount, setStepCount] = useState(4)
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div
+      className={cn(
+        "grid",
+        gridGapClass,
+        resolveCols("grid-cols-[minmax(0,1fr)] lg:grid-cols-2")
+      )}
+    >
       <ComponentSlot slug="button" filter={filter}>
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>Buttons &amp; Interactive States</CardTitle>
             <CardDescription>
@@ -121,7 +130,7 @@ export function SectionActions({ filter }: { filter: PlaygroundFilterResult }) {
         </Card>
       </ComponentSlot>
 
-      <Card>
+      <Card className="min-w-0">
         <CardHeader>
           <CardTitle>Button Groups, Toggles &amp; Shortcuts</CardTitle>
           <CardDescription>

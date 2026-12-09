@@ -3,6 +3,7 @@
 import { InfoIcon, LayersIcon, SlidersHorizontalIcon } from "lucide-react"
 import { useState } from "react"
 
+import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { Well } from "@/components/primitives/well"
 import {
   APPLY_SCOPE_SHORTCUTS,
@@ -170,8 +171,8 @@ function DomainLiveSpecimen({
             <Badge variant="outline">Corner: {theme.cornerShape}</Badge>
             <Badge variant="outline">Density: {theme.density}</Badge>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-2 rounded-2xl border border-border bg-background p-3.5">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-2 rounded-2xl border border-border bg-background p-3.5">
               <span className="text-xs text-muted-foreground">
                 Active Container Framing tuple
               </span>
@@ -214,8 +215,8 @@ function DomainLiveSpecimen({
             <Badge variant="outline">Border: {theme.borderStyle}</Badge>
             <Badge variant="outline">Field Fill: {theme.fieldFill}</Badge>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Card size="sm">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
+            <Card size="sm" className="min-w-0">
               <CardHeader>
                 <CardTitle>Live Finish Surface</CardTitle>
                 <CardDescription>
@@ -286,6 +287,7 @@ function DomainLiveSpecimen({
 
 export function SectionLayers() {
   const theme = useLiveDocumentTheme()
+  const { gridGapClass, gridVariant, resolveCols } = useCanvasLayout()
   const [selectedDomain, setSelectedDomain] = useState<ThemeDomainId>("color")
   const [axisFilter, setAxisFilter] = useState<AxisDomainFilter>("all")
   const [selectedCascadeId, setSelectedCascadeId] =
@@ -305,370 +307,394 @@ export function SectionLayers() {
       : DESIGN_AXIS_CATALOG.filter((axis) => axis.domain === axisFilter)
 
   return (
-    <section
-      id="sec-layers"
-      aria-labelledby="sec-layers-heading"
-      className="flex scroll-mt-20 flex-col gap-6"
+    <div
+      data-testid="layers-explorer"
+      className={cn("flex min-w-0 flex-col", gridGapClass)}
     >
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
-        <div className="flex flex-col gap-1">
-          <h2
-            id="sec-layers-heading"
-            className="font-heading text-xl font-medium tracking-tight"
-          >
-            Layers, Domains &amp; CSS Cascade
-          </h2>
-          <p className="max-w-3xl text-sm text-muted-foreground">
-            Explore how five independent Theme domains, live document Design
-            Axes, and seven CSS layers coordinate untouched components cleanly.
-          </p>
-        </div>
-        <Button
-          size="sm"
-          variant="outline"
-          type="button"
-          onClick={() => openMountedThemer()}
-        >
-          <SlidersHorizontalIcon data-icon="inline-start" />
-          Edit Live
-        </Button>
-      </div>
-
       <Tabs defaultValue="domains" className="min-w-0 gap-5">
-        <div className="max-w-full overflow-x-auto pb-1">
-          <TabsList>
-            <TabsTrigger value="domains" data-testid="layers-tab-domains">
-              Layer 1 · 5 Orthogonal Domains
-            </TabsTrigger>
-            <TabsTrigger value="axes" data-testid="layers-tab-axes">
-              Layer 2 · Design Axes
-            </TabsTrigger>
-            <TabsTrigger value="cascade" data-testid="layers-tab-cascade">
-              Layer 3 · 7-Layer CSS Cascade
-            </TabsTrigger>
-          </TabsList>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="max-w-full overflow-x-auto pb-1">
+            <TabsList>
+              <TabsTrigger value="domains" data-testid="layers-tab-domains">
+                Layer 1 · 5 Orthogonal Domains
+              </TabsTrigger>
+              <TabsTrigger value="axes" data-testid="layers-tab-axes">
+                Layer 2 · Design Axes
+              </TabsTrigger>
+              <TabsTrigger value="cascade" data-testid="layers-tab-cascade">
+                Layer 3 · 7-Layer CSS Cascade
+              </TabsTrigger>
+            </TabsList>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            type="button"
+            onClick={() => openMountedThemer()}
+          >
+            <SlidersHorizontalIcon data-icon="inline-start" />
+            Edit Live
+          </Button>
         </div>
 
-        <TabsContent value="domains" className="flex flex-col gap-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <ToggleGroup
-              variant="outline"
-              size="sm"
-              spacing={0}
-              value={[selectedDomain]}
-              onValueChange={(next) => {
-                const picked = next[0]
-                if (isThemeDomainId(picked)) {
-                  setSelectedDomain(picked)
-                }
-              }}
-              aria-label="Inspect Theme domain"
-            >
-              {THEME_DOMAINS.map((domain) => (
-                <ToggleGroupItem key={domain.id} value={domain.id}>
-                  {domain.shortLabel}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+        <TabsContent value="domains" className="min-w-0">
+          <div className={cn("flex min-w-0 flex-col", gridGapClass)}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <ToggleGroup
+                variant="outline"
+                size="sm"
+                spacing={0}
+                value={[selectedDomain]}
+                onValueChange={(next) => {
+                  const picked = next[0]
+                  if (isThemeDomainId(picked)) {
+                    setSelectedDomain(picked)
+                  }
+                }}
+                aria-label="Inspect Theme domain"
+              >
+                {THEME_DOMAINS.map((domain) => (
+                  <ToggleGroupItem key={domain.id} value={domain.id}>
+                    {domain.shortLabel}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+              {activeDomain && (
+                <Badge variant="outline">
+                  Plane 2 scope: {activeDomain.applyScopeLabel}
+                </Badge>
+              )}
+            </div>
+
             {activeDomain && (
-              <Badge variant="outline">
-                Plane 2 scope: {activeDomain.applyScopeLabel}
-              </Badge>
+              <div
+                className={cn(
+                  "grid",
+                  gridGapClass,
+                  resolveCols(
+                    "grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
+                  )
+                )}
+              >
+                <div className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5">
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-heading text-base font-medium text-foreground">
+                        {activeDomain.label}
+                      </h3>
+                      <Badge variant="secondary">Domain</Badge>
+                    </div>
+                    <p className="text-sm leading-relaxed text-muted-foreground">
+                      {activeDomain.summary}
+                    </p>
+                    <ul className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+                      {activeDomain.coordinates.map((item) => (
+                        <li key={item} className="flex items-start gap-2">
+                          <span
+                            aria-hidden="true"
+                            className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary"
+                          />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="flex flex-col gap-2 border-t border-border pt-3">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Tokens &amp; document attributes
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {activeDomain.keyTokens.map((token) => (
+                        <code
+                          key={token}
+                          className="rounded-md border border-border bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground"
+                        >
+                          {token}
+                        </code>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5">
+                  <DomainLiveSpecimen
+                    domainId={activeDomain.id}
+                    theme={theme}
+                  />
+
+                  <div className="flex flex-col gap-2.5 border-t border-border pt-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-foreground">
+                        Composable Apply Scopes
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        Mix Presets cleanly without fusing domains
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5 sm:grid-cols-3">
+                      {APPLY_SCOPE_SHORTCUTS.map((scope) => {
+                        const includesActive = scope.domains.includes(
+                          activeDomain.id
+                        )
+                        return (
+                          <div
+                            key={scope.id}
+                            className={cn(
+                              "flex flex-col gap-1 rounded-xl border p-3 transition-colors",
+                              includesActive
+                                ? "border-primary/40 bg-muted/60"
+                                : "border-border bg-background"
+                            )}
+                          >
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="text-xs font-medium text-foreground">
+                                {scope.label}
+                              </span>
+                              {includesActive && (
+                                <Badge variant="secondary">Includes</Badge>
+                              )}
+                            </div>
+                            <p className="text-xs leading-relaxed text-muted-foreground">
+                              {scope.summary}
+                            </p>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
             )}
           </div>
+        </TabsContent>
 
-          {activeDomain && (
-            <div className="grid gap-5 lg:grid-cols-12">
-              <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 lg:col-span-5">
-                <div className="flex flex-col gap-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-heading text-base font-medium text-foreground">
-                      {activeDomain.label}
-                    </h3>
-                    <Badge variant="secondary">Domain</Badge>
-                  </div>
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {activeDomain.summary}
-                  </p>
-                  <ul className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-                    {activeDomain.coordinates.map((item) => (
-                      <li key={item} className="flex items-start gap-2">
-                        <span
-                          aria-hidden="true"
-                          className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary"
-                        />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="flex flex-col gap-2 border-t border-border pt-3">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    Tokens &amp; document attributes
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {activeDomain.keyTokens.map((token) => (
-                      <code
-                        key={token}
-                        className="rounded-md border border-border bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground"
-                      >
-                        {token}
-                      </code>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 lg:col-span-7">
-                <DomainLiveSpecimen domainId={activeDomain.id} theme={theme} />
-
-                <div className="flex flex-col gap-2.5 border-t border-border pt-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-foreground">
-                      Composable Apply Scopes
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      Mix Presets cleanly without fusing domains
-                    </span>
-                  </div>
-                  <div className="grid gap-2.5 sm:grid-cols-3">
-                    {APPLY_SCOPE_SHORTCUTS.map((scope) => {
-                      const includesActive = scope.domains.includes(
-                        activeDomain.id
-                      )
-                      return (
-                        <div
-                          key={scope.id}
-                          className={cn(
-                            "flex flex-col gap-1 rounded-xl border p-3 transition-colors",
-                            includesActive
-                              ? "border-primary/40 bg-muted/60"
-                              : "border-border bg-background"
-                          )}
-                        >
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span className="text-xs font-medium text-foreground">
-                              {scope.label}
-                            </span>
-                            {includesActive && (
-                              <Badge variant="secondary">Includes</Badge>
-                            )}
-                          </div>
-                          <p className="text-xs leading-relaxed text-muted-foreground">
-                            {scope.summary}
-                          </p>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              </div>
+        <TabsContent value="axes" className="min-w-0">
+          <div className={cn("flex min-w-0 flex-col", gridGapClass)}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <ToggleGroup
+                variant="outline"
+                size="sm"
+                spacing={0}
+                value={[axisFilter]}
+                onValueChange={(next) => {
+                  const picked = next[0]
+                  if (isAxisDomainFilter(picked)) {
+                    setAxisFilter(picked)
+                  }
+                }}
+                aria-label="Filter Design Axes by domain"
+              >
+                <ToggleGroupItem value="all">All</ToggleGroupItem>
+                {THEME_DOMAINS.map((domain) => (
+                  <ToggleGroupItem key={domain.id} value={domain.id}>
+                    {domain.shortLabel}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                Showing {visibleAxes.length} live attributes on{" "}
+                <code className="font-mono text-foreground">&lt;html&gt;</code>
+              </span>
             </div>
-          )}
-        </TabsContent>
 
-        <TabsContent value="axes" className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <ToggleGroup
-              variant="outline"
-              size="sm"
-              spacing={0}
-              value={[axisFilter]}
-              onValueChange={(next) => {
-                const picked = next[0]
-                if (isAxisDomainFilter(picked)) {
-                  setAxisFilter(picked)
-                }
-              }}
-              aria-label="Filter Design Axes by domain"
-            >
-              <ToggleGroupItem value="all">All</ToggleGroupItem>
-              {THEME_DOMAINS.map((domain) => (
-                <ToggleGroupItem key={domain.id} value={domain.id}>
-                  {domain.shortLabel}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              Showing {visibleAxes.length} live attributes on{" "}
-              <code className="font-mono text-foreground">&lt;html&gt;</code>
-            </span>
-          </div>
-
-          <div
-            data-testid="live-design-axes-matrix"
-            className="grid gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-3"
-          >
-            {visibleAxes.map((axis) => {
-              const rawValue = theme[axis.field]
-              const displayValue =
-                rawValue.length > 0 ? rawValue : "none active"
-              return (
-                <div
-                  key={axis.attribute}
-                  className="flex flex-col justify-between gap-2 bg-card p-4"
-                >
-                  <div className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium text-foreground">
-                        {axis.label}
-                      </span>
-                      <Badge
-                        variant={rawValue.length > 0 ? "secondary" : "outline"}
-                      >
-                        <span className="max-w-36 truncate font-mono">
-                          {displayValue}
-                        </span>
-                      </Badge>
-                    </div>
-                    <code className="font-mono text-xs text-muted-foreground">
-                      {axis.attribute}
-                    </code>
-                  </div>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    {axis.coordinates}
-                  </p>
-                </div>
-              )
-            })}
-          </div>
-
-          <Alert>
-            <InfoIcon />
-            <AlertTitle>Explicit Pin preservation</AlertTitle>
-            <AlertDescription>
-              Switching a Design Axis such as Finish or Container Framing
-              updates unpinned defaults automatically while preserving your
-              Explicit Pins, Family Overrides, and Component Overrides until you
-              choose to reset them.
-            </AlertDescription>
-          </Alert>
-        </TabsContent>
-
-        <TabsContent value="cascade" className="flex flex-col gap-5">
-          <div className="grid gap-5 lg:grid-cols-12">
             <div
-              role="group"
-              aria-label="CSS cascade priority order"
-              className="flex flex-col gap-2 lg:col-span-6"
+              data-testid="live-design-axes-matrix"
+              className={cn(
+                "grid",
+                resolveCols(
+                  "grid-cols-[minmax(0,1fr)] sm:grid-cols-2 lg:grid-cols-3"
+                ),
+                gridVariant === "seamless"
+                  ? "gap-px overflow-hidden rounded-2xl border border-border bg-border"
+                  : gridGapClass
+              )}
             >
-              {CSS_CASCADE_LAYERS.map((band) => {
-                const isSelected = activeCascadeBand?.id === band.id
+              {visibleAxes.map((axis) => {
+                const rawValue = theme[axis.field]
+                const displayValue =
+                  rawValue.length > 0 ? rawValue : "none active"
                 return (
-                  <Item
-                    key={band.id}
-                    variant={isSelected ? "muted" : "outline"}
-                    size="xs"
-                    aria-pressed={isSelected}
-                    data-testid={`cascade-layer-${band.id}`}
-                    onClick={() => setSelectedCascadeId(band.id)}
-                    render={<button type="button" />}
+                  <div
+                    key={axis.attribute}
+                    className={cn(
+                      "flex min-w-0 flex-col justify-between gap-2 bg-card p-4",
+                      gridVariant === "gapped" &&
+                        "rounded-2xl border border-border"
+                    )}
                   >
-                    <ItemMedia>
-                      <span className="w-5 font-mono text-xs text-muted-foreground tabular-nums">
-                        {String(band.priority).padStart(2, "0")}
-                      </span>
-                    </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>
-                        <code className="font-mono text-xs">
-                          {band.declaration}
-                        </code>
-                      </ItemTitle>
-                      <ItemDescription>{band.label}</ItemDescription>
-                    </ItemContent>
-                    <ItemActions>
-                      <Badge variant={isSelected ? "default" : "outline"}>
-                        {band.owner}
-                      </Badge>
-                    </ItemActions>
-                  </Item>
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-medium text-foreground">
+                          {axis.label}
+                        </span>
+                        <Badge
+                          variant={
+                            rawValue.length > 0 ? "secondary" : "outline"
+                          }
+                        >
+                          <span className="max-w-36 truncate font-mono">
+                            {displayValue}
+                          </span>
+                        </Badge>
+                      </div>
+                      <code className="font-mono text-xs text-muted-foreground">
+                        {axis.attribute}
+                      </code>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {axis.coordinates}
+                    </p>
+                  </div>
                 )
               })}
             </div>
 
-            {activeCascadeBand && (
-              <div className="flex flex-col gap-4 lg:col-span-6">
-                <div
-                  data-testid="cascade-layer-detail"
-                  className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-col gap-0.5">
-                      <h3 className="font-heading text-base font-medium text-foreground">
-                        {activeCascadeBand.label}
-                      </h3>
-                      <code className="font-mono text-xs text-muted-foreground">
-                        {activeCascadeBand.declaration}
-                      </code>
+            <Alert>
+              <InfoIcon />
+              <AlertTitle>Explicit Pin preservation</AlertTitle>
+              <AlertDescription>
+                Switching a Design Axis such as Finish or Container Framing
+                updates unpinned defaults automatically while preserving your
+                Explicit Pins, Family Overrides, and Component Overrides until
+                you choose to reset them.
+              </AlertDescription>
+            </Alert>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="cascade" className="min-w-0">
+          <div className={cn("flex min-w-0 flex-col", gridGapClass)}>
+            <div
+              className={cn(
+                "grid",
+                gridGapClass,
+                resolveCols("grid-cols-[minmax(0,1fr)] lg:grid-cols-2")
+              )}
+            >
+              <div
+                role="group"
+                aria-label="CSS cascade priority order"
+                className="flex min-w-0 flex-col gap-2"
+              >
+                {CSS_CASCADE_LAYERS.map((band) => {
+                  const isSelected = activeCascadeBand?.id === band.id
+                  return (
+                    <Item
+                      key={band.id}
+                      variant={isSelected ? "muted" : "outline"}
+                      size="xs"
+                      aria-pressed={isSelected}
+                      data-testid={`cascade-layer-${band.id}`}
+                      onClick={() => setSelectedCascadeId(band.id)}
+                      render={<button type="button" />}
+                    >
+                      <ItemMedia>
+                        <span className="w-5 font-mono text-xs text-muted-foreground tabular-nums">
+                          {String(band.priority).padStart(2, "0")}
+                        </span>
+                      </ItemMedia>
+                      <ItemContent>
+                        <ItemTitle>
+                          <code className="font-mono text-xs">
+                            {band.declaration}
+                          </code>
+                        </ItemTitle>
+                        <ItemDescription>{band.label}</ItemDescription>
+                      </ItemContent>
+                      <ItemActions>
+                        <Badge variant={isSelected ? "default" : "outline"}>
+                          {band.owner}
+                        </Badge>
+                      </ItemActions>
+                    </Item>
+                  )
+                })}
+              </div>
+
+              {activeCascadeBand && (
+                <div className="flex min-w-0 flex-col gap-4">
+                  <div
+                    data-testid="cascade-layer-detail"
+                    className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-col gap-0.5">
+                        <h3 className="font-heading text-base font-medium text-foreground">
+                          {activeCascadeBand.label}
+                        </h3>
+                        <code className="font-mono text-xs text-muted-foreground">
+                          {activeCascadeBand.declaration}
+                        </code>
+                      </div>
+                      <Badge variant="secondary">
+                        Priority {activeCascadeBand.priority} of{" "}
+                        {CSS_CASCADE_LAYERS.length}
+                      </Badge>
                     </div>
-                    <Badge variant="secondary">
-                      Priority {activeCascadeBand.priority} of{" "}
-                      {CSS_CASCADE_LAYERS.length}
-                    </Badge>
+
+                    <p className="text-sm leading-relaxed text-muted-foreground">
+                      {activeCascadeBand.summary}
+                    </p>
+
+                    <div className="flex flex-col gap-1 rounded-xl border border-border bg-background p-3.5">
+                      <span className="text-xs font-medium text-foreground">
+                        Why it sits here
+                      </span>
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        {activeCascadeBand.whyItLivesHere}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Representative rule
+                      </span>
+                      <pre className="overflow-x-auto rounded-xl border border-border bg-muted p-3 font-mono text-xs text-foreground">
+                        <code>{activeCascadeBand.exampleRule}</code>
+                      </pre>
+                    </div>
                   </div>
 
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {activeCascadeBand.summary}
-                  </p>
-
-                  <div className="flex flex-col gap-1 rounded-xl border border-border bg-background p-3.5">
-                    <span className="text-xs font-medium text-foreground">
-                      Why it sits here
-                    </span>
+                  <div className="flex flex-col gap-2.5 rounded-2xl border border-border bg-card p-5">
+                    <div className="flex items-center gap-2">
+                      <LayersIcon
+                        aria-hidden="true"
+                        className="size-4 text-muted-foreground"
+                      />
+                      <h3 className="font-heading text-sm font-medium text-foreground">
+                        Top-level @property pipes &amp; zero-!important
+                        overrides
+                      </h3>
+                    </div>
                     <p className="text-xs leading-relaxed text-muted-foreground">
-                      {activeCascadeBand.whyItLivesHere}
+                      Internal bridge tokens such as{" "}
+                      <code className="font-mono text-foreground">
+                        @property --_ui-override-radius
+                      </code>{" "}
+                      and{" "}
+                      <code className="font-mono text-foreground">
+                        --_ui-r-sm..4xl
+                      </code>{" "}
+                      are registered at CSS top level with{" "}
+                      <code className="font-mono text-foreground">
+                        inherits: false
+                      </code>
+                      . Scoped values stay confined to the target slot instead
+                      of leaking into nested cards, while placing shadow
+                      variants above{" "}
+                      <code className="font-mono text-foreground">
+                        @layer themer-bridge
+                      </code>{" "}
+                      lets Tailwind v4 utilities override defaults naturally.
                     </p>
                   </div>
-
-                  <div className="flex flex-col gap-1">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Representative rule
-                    </span>
-                    <pre className="overflow-x-auto rounded-xl border border-border bg-muted p-3 font-mono text-xs text-foreground">
-                      <code>{activeCascadeBand.exampleRule}</code>
-                    </pre>
-                  </div>
                 </div>
-
-                <div className="flex flex-col gap-2.5 rounded-2xl border border-border bg-card p-5">
-                  <div className="flex items-center gap-2">
-                    <LayersIcon
-                      aria-hidden="true"
-                      className="size-4 text-muted-foreground"
-                    />
-                    <h3 className="font-heading text-sm font-medium text-foreground">
-                      Top-level @property pipes &amp; zero-!important overrides
-                    </h3>
-                  </div>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    Internal bridge tokens such as{" "}
-                    <code className="font-mono text-foreground">
-                      @property --_ui-override-radius
-                    </code>{" "}
-                    and{" "}
-                    <code className="font-mono text-foreground">
-                      --_ui-r-sm..4xl
-                    </code>{" "}
-                    are registered at CSS top level with{" "}
-                    <code className="font-mono text-foreground">
-                      inherits: false
-                    </code>
-                    . Scoped values stay confined to the target slot instead of
-                    leaking into nested cards, while placing shadow variants
-                    above{" "}
-                    <code className="font-mono text-foreground">
-                      @layer themer-bridge
-                    </code>{" "}
-                    lets Tailwind v4 utilities override defaults naturally.
-                  </p>
-                </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </TabsContent>
       </Tabs>
-    </section>
+    </div>
   )
 }

@@ -41,6 +41,8 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
 
     expect(html).toContain('data-testid="framing-composer"')
     expect(html).toContain('data-testid="framing-composer-tuple"')
+    expect(html).toContain('data-testid="composer-apply-to-sections"')
+    expect(html).toContain("Apply to Page Sections")
     expect(html).toContain('data-testid="surface-optics-lab"')
     expect(html).toContain('data-testid="surface-optics-stage"')
     expect(html).toContain('data-testid="bento-grid-controls"')
@@ -48,6 +50,16 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
     expect(html).toContain('data-grid-marks="true"')
     expect(html.match(/data-grid-mark="/g)).toHaveLength(4)
     expect(html).toContain('data-depth="sunken"')
+
+    // Seamless BentoGrid must keep hairline gap (never inject gapped gap-6 utility).
+    const seamlessBentoTag = html.match(/<div[^>]*data-grid="seamless"[^>]*>/)
+    expect(seamlessBentoTag).not.toBeNull()
+    expect(seamlessBentoTag?.[0]).not.toContain("gap-6")
+
+    // 8-recipe gallery wires CanvasLayoutContext gridGapClass + mobile-safe resolveCols.
+    expect(html).toContain(
+      "grid gap-6 grid-cols-[minmax(0,1fr)] sm:grid-cols-2 xl:grid-cols-4"
+    )
 
     // Initial composer state is `unified`, so `nested` renders an outline footer button
     // (`.border-border`) and `section#sec-framing` contains an outline badge (`.border-border`).
@@ -79,6 +91,9 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
 
     expect(html).toContain("e-split h-outboard f-detached")
     expect(html).toContain("Asymmetric")
+    expect(html).toContain('data-testid="composer-apply-to-sections"')
+    expect(html).toContain("Apply to Page Sections")
+    expect(html).toContain("grid-cols-[minmax(0,1fr)]")
     expect(html).toContain('data-slot="card-surface"')
     expect(html).toContain('data-frame="section"')
     expect(html).toContain('data-frame-part="surface"')

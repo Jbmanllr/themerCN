@@ -3,6 +3,7 @@
 import { ChevronsUpDownIcon, InfoIcon } from "lucide-react"
 import { useState } from "react"
 
+import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { EscapeHatchesCard } from "@/components/playground/escape-hatches-card"
 import { LiveThemeIsland } from "@/components/playground/live-theme-island"
 import { CardSurface } from "@/components/primitives/card-surface"
@@ -61,6 +62,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
+import { cn } from "@workspace/ui/lib/utils"
 
 function isScopeCascadeComponentId(
   value: string | undefined
@@ -78,6 +80,7 @@ function isScopeCascadeComponentId(
 
 export function SectionScopes() {
   const theme = useLiveDocumentTheme()
+  const { gridGapClass } = useCanvasLayout()
   const [selectedScopeId, setSelectedScopeId] =
     useState<ScopeCascadeComponentId>("card")
 
@@ -89,7 +92,7 @@ export function SectionScopes() {
     <section
       id="sec-scopes"
       aria-labelledby="sec-scopes-heading"
-      className="flex scroll-mt-20 flex-col gap-8"
+      className={cn("flex min-w-0 scroll-mt-20 flex-col", gridGapClass)}
     >
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
         <div className="flex flex-col gap-1">
@@ -112,8 +115,13 @@ export function SectionScopes() {
       </div>
 
       {/* Sub-section A: Interactive Scope Cascade & Tier 3 Inspector Stage */}
-      <div className="grid items-start gap-6 lg:grid-cols-12">
-        <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 lg:col-span-7">
+      <div
+        className={cn(
+          "grid grid-cols-[minmax(0,1fr)] items-start lg:grid-cols-12",
+          gridGapClass
+        )}
+      >
+        <div className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-card p-5 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-col gap-0.5">
               <h3 className="font-heading text-base font-medium text-foreground">
@@ -303,7 +311,7 @@ export function SectionScopes() {
         <Section
           data-testid="playground-section-global"
           size="sm"
-          className="lg:col-span-5"
+          className="min-w-0 lg:col-span-5"
         >
           <SectionSurface>
             <SectionHeader>
@@ -388,10 +396,16 @@ export function SectionScopes() {
       </div>
 
       {/* Sub-section B: Self-Only Isolation & Asymmetric Framing */}
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div
+        className={cn(
+          "grid grid-cols-[minmax(0,1fr)] items-start lg:grid-cols-2",
+          gridGapClass
+        )}
+      >
         <Section
           data-testid="playground-section-open-isolation"
           size="sm"
+          className="min-w-0"
           {...frameProps("open")}
         >
           <SectionHeader>
@@ -407,8 +421,12 @@ export function SectionScopes() {
               <Badge variant="outline">open</Badge>
             </SectionAction>
           </SectionHeader>
-          <SectionBody className="grid gap-3 sm:grid-cols-2">
-            <Card size="sm" data-testid="open-isolation-child-card-1">
+          <SectionBody className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
+            <Card
+              size="sm"
+              className="min-w-0"
+              data-testid="open-isolation-child-card-1"
+            >
               <CardHeader>
                 <CardTitle>Inheriting Card A</CardTitle>
                 <CardDescription>
@@ -417,7 +435,11 @@ export function SectionScopes() {
                 </CardDescription>
               </CardHeader>
             </Card>
-            <Card size="sm" data-testid="open-isolation-child-card-2">
+            <Card
+              size="sm"
+              className="min-w-0"
+              data-testid="open-isolation-child-card-2"
+            >
               <CardHeader>
                 <CardTitle>Inheriting Card B</CardTitle>
                 <CardDescription>
@@ -432,6 +454,7 @@ export function SectionScopes() {
         <Card
           data-testid="playground-card-asymmetric"
           size="sm"
+          className="min-w-0"
           {...frameProps({
             base: "nested",
             header: "integrated",

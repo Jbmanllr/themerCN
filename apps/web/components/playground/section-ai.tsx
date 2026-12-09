@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import { useState, type FormEvent } from "react"
 
+import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
 import { CardSurface } from "@/components/primitives/card-surface"
 import { Well } from "@/components/primitives/well"
@@ -135,6 +136,7 @@ const BUBBLE_VARIANTS = [
 ] as const
 
 export function SectionAi({ filter }: { filter: PlaygroundFilterResult }) {
+  const { gridGapClass, gridCols, resolveCols } = useCanvasLayout()
   const [messages, setMessages] = useState<AiMessageEntry[]>(() => [
     ...INITIAL_AI_MESSAGES,
   ])
@@ -189,7 +191,15 @@ export function SectionAi({ filter }: { filter: PlaygroundFilterResult }) {
   }
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+    <div
+      className={cn(
+        "grid items-start",
+        gridGapClass,
+        resolveCols(
+          "grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"
+        )
+      )}
+    >
       <Card className="min-w-0">
         <CardSurface>
           <CardHeader>
@@ -481,9 +491,15 @@ export function SectionAi({ filter }: { filter: PlaygroundFilterResult }) {
         </CardFooter>
       </Card>
 
-      <div className="flex flex-col gap-6">
+      <div
+        className={cn(
+          gridCols === "3" || gridCols === "4"
+            ? "contents"
+            : cn("flex min-w-0 flex-col", gridGapClass)
+        )}
+      >
         <ComponentSlot slug="questionnaire" filter={filter}>
-          <Card>
+          <Card className="min-w-0">
             <CardSurface>
               <CardHeader>
                 <CardTitle>Rollout Questionnaire</CardTitle>
@@ -576,7 +592,7 @@ export function SectionAi({ filter }: { filter: PlaygroundFilterResult }) {
           </Card>
         </ComponentSlot>
 
-        <Card>
+        <Card className="min-w-0">
           <CardSurface>
             <CardHeader>
               <CardTitle>Bubbles, Markers &amp; Diagnostics</CardTitle>

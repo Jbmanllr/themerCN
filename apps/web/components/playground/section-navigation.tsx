@@ -3,11 +3,13 @@
 import {
   CompassIcon,
   LayersIcon,
+  PanelLeftIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
 } from "lucide-react"
 import { useState } from "react"
 
+import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
 import { AppSidebar, useAppShell } from "@/components/primitives/app-sidebar"
 import {
@@ -27,6 +29,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@workspace/ui/components/breadcrumb"
+import { Button } from "@workspace/ui/components/button"
 import {
   Card,
   CardContent,
@@ -79,6 +82,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
+  useSidebar,
 } from "@workspace/ui/components/sidebar"
 import {
   Tabs,
@@ -90,6 +94,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
+import { cn } from "@workspace/ui/lib/utils"
 
 const SCROLL_TOKENS = [
   "--background",
@@ -135,6 +140,8 @@ export function SectionNavigation({
   sidebarCollapsible: ShellSidebarCollapsible
   onSidebarCollapsibleChange: (next: ShellSidebarCollapsible) => void
 }) {
+  const { gridGapClass, resolveCols } = useCanvasLayout()
+  const { toggleSidebar } = useSidebar()
   const [pageNumber, setPageNumber] = useState(2)
   const activeShell = useAppShell()
   const shellReadout =
@@ -143,7 +150,13 @@ export function SectionNavigation({
       : `data-ui-shell: ${activeShell}`
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
+    <div
+      className={cn(
+        "grid",
+        gridGapClass,
+        resolveCols("grid-cols-[minmax(0,1fr)] lg:grid-cols-2")
+      )}
+    >
       <Card className="min-w-0">
         <CardHeader>
           <CardTitle>Navigation Controls</CardTitle>
@@ -348,7 +361,7 @@ export function SectionNavigation({
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="min-w-0">
         <CardHeader>
           <CardTitle>App Shell, Resizable Split &amp; Scroll Area</CardTitle>
           <CardDescription>
@@ -425,6 +438,21 @@ export function SectionNavigation({
                       </ToggleGroupItem>
                     </ToggleGroup>
                   </div>
+
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Page sidebar
+                    </span>
+                    <Button
+                      variant="outline"
+                      type="button"
+                      data-testid="section-nav-toggle-app-shell"
+                      onClick={toggleSidebar}
+                    >
+                      <PanelLeftIcon data-icon="inline-start" />
+                      Toggle Page App Shell (⌘B)
+                    </Button>
+                  </div>
                 </div>
               </div>
 
@@ -468,7 +496,7 @@ export function SectionNavigation({
 
           <Separator />
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
             <ComponentSlot slug="resizable" filter={filter}>
               <div className="overflow-hidden rounded-2xl border border-border">
                 <ResizablePanelGroup

@@ -3,6 +3,7 @@
 import { CheckIcon, CopyIcon, LayersIcon, MonitorIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
+import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { CardSurface } from "@/components/primitives/card-surface"
 import {
   ENVELOPE_COMPATIBLE_CAPS,
@@ -117,6 +118,7 @@ export function FramingComposer({
   composition,
   onCompositionChange,
 }: FramingComposerProps) {
+  const { gridGapClass, sectionFraming, setSectionFraming } = useCanvasLayout()
   const [previewWidth, setPreviewWidth] = useState<PreviewWidthMode>("full")
   const [copied, setCopied] = useState(false)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -138,6 +140,8 @@ export function FramingComposer({
     needsSurface &&
     (composition.envelope === "nested" || composition.envelope === "split")
   const tuple = formatFrameTuple(composition)
+  const isAppliedToSections =
+    sectionFraming !== "global" && formatFrameTuple(sectionFraming) === tuple
   const snippet = formatFramePropsSnippet(composition)
   const spreadSnippet = `{...${snippet}}`
   const activeEnvelopeMeta = FRAME_ENVELOPE_BY_ID[composition.envelope]
@@ -148,6 +152,15 @@ export function FramingComposer({
     shouldWrapSurface && composition.header === "integrated"
   const footerIntegrated =
     shouldWrapSurface && composition.footer === "integrated"
+
+  function handleApplyToPageSections() {
+    setSectionFraming(composition)
+    toast.add({
+      title: "Applied to page sections",
+      description: `Page sections now use ${tuple}.`,
+      type: "success",
+    })
+  }
 
   async function handleCopySnippet() {
     if (typeof navigator === "undefined" || !navigator.clipboard) {
@@ -251,7 +264,7 @@ export function FramingComposer({
   return (
     <div
       data-testid="framing-composer"
-      className="flex flex-col gap-6 rounded-2xl border border-border bg-card/50 p-5 sm:p-6"
+      className="flex min-w-0 flex-col gap-6 rounded-2xl border border-border bg-card/50 p-5 sm:p-6"
     >
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -310,8 +323,8 @@ export function FramingComposer({
       <Separator />
 
       {/* 3-Slot Composer: Envelope, Header Cap, Footer Cap */}
-      <div className="grid gap-5 lg:grid-cols-3">
-        <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-3">
+        <div className="flex min-w-0 flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-foreground">
               1. Envelope
@@ -352,7 +365,7 @@ export function FramingComposer({
           </p>
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-foreground">
               2. Header Cap
@@ -396,7 +409,7 @@ export function FramingComposer({
           </p>
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-foreground">
               3. Footer Cap
@@ -492,13 +505,28 @@ export function FramingComposer({
             </Badge>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <code className="font-mono text-xs text-muted-foreground">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <code className="max-w-full font-mono text-xs break-all text-muted-foreground">
               {spreadSnippet}
             </code>
             <Button
               size="xs"
+              variant="secondary"
+              type="button"
+              data-testid="composer-apply-to-sections"
+              onClick={handleApplyToPageSections}
+            >
+              {isAppliedToSections ? (
+                <CheckIcon data-icon="inline-start" />
+              ) : (
+                <LayersIcon data-icon="inline-start" />
+              )}
+              Apply to Page Sections
+            </Button>
+            <Button
+              size="xs"
               variant="outline"
+              type="button"
               onClick={() => void handleCopySnippet()}
             >
               {copied ? (
@@ -516,8 +544,9 @@ export function FramingComposer({
       <div
         className={cn(
           previewWidth === "full"
-            ? "grid grid-cols-1 items-start gap-6 lg:grid-cols-3"
-            : "flex flex-wrap items-start justify-center gap-6"
+            ? "grid grid-cols-[minmax(0,1fr)] items-start lg:grid-cols-3"
+            : "flex flex-wrap items-start justify-center",
+          gridGapClass
         )}
       >
         {/* 1. Stock <Card> */}

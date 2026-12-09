@@ -4,9 +4,21 @@ import { fileURLToPath } from "node:url"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+import { SectionActions } from "@/components/playground/section-actions"
+import { SectionAi } from "@/components/playground/section-ai"
+import { SectionData } from "@/components/playground/section-data"
+import { SectionForms } from "@/components/playground/section-forms"
 import { SectionHero } from "@/components/playground/section-hero"
 import { SectionLayers } from "@/components/playground/section-layers"
+import {
+  SectionFeedback,
+  SectionMedia,
+} from "@/components/playground/section-media-feedback"
+import { SectionNavigation } from "@/components/playground/section-navigation"
+import { SectionOverlays } from "@/components/playground/section-overlays"
 import { SectionScopes } from "@/components/playground/section-scopes"
+import { filterPlaygroundCatalog } from "@/lib/design-system"
+import { SidebarProvider } from "@workspace/ui/components/sidebar"
 
 describe("Playground architecture labs SSR render & contracts", () => {
   it("renders SectionHero with editorial H1, actions, live telemetry, and 4 quick-map links", () => {
@@ -25,9 +37,9 @@ describe("Playground architecture labs SSR render & contracts", () => {
     )
     expect(html).toContain('data-testid="hero-open-themer"')
     expect(html).toContain("Open Theme Editor")
-    expect(html).toContain("Explore Framing Lab")
-    expect(html).toContain("Inspect Scopes")
-    expect(html).toContain("Browse 62 Components")
+    expect(html).toContain("Framing")
+    expect(html).toContain("Scopes")
+    expect(html).toContain("62 Components")
 
     expect(html).toContain('data-testid="hero-live-telemetry"')
     expect(html).toContain(
@@ -49,15 +61,17 @@ describe("Playground architecture labs SSR render & contracts", () => {
     expect(html).not.toMatch(/data-mode="(light|dark)"/)
   })
 
-  it("renders SectionLayers with all 3 layer tabs, 5 domain controls, and Plane 2 apply scopes", () => {
+  it("renders SectionLayers inside layers-explorer without duplicating section#sec-layers, with 3 layer tabs, 5 domain controls, and Plane 2 apply scopes", () => {
     const html = renderToStaticMarkup(<SectionLayers />)
 
-    expect(html).toContain('id="sec-layers"')
-    expect(html).toContain('id="sec-layers-heading"')
-    expect(html).toContain("Layers, Domains &amp; CSS Cascade")
+    expect(html).toContain('data-testid="layers-explorer"')
+    expect(html).not.toContain('id="sec-layers"')
+    expect(html).not.toContain('id="sec-layers-heading"')
+    expect(html).not.toMatch(/<h2\b/)
     expect(html).toContain('data-testid="layers-tab-domains"')
     expect(html).toContain('data-testid="layers-tab-axes"')
     expect(html).toContain('data-testid="layers-tab-cascade"')
+    expect(html).toContain("grid-cols-[minmax(0,1fr)]")
 
     for (const label of ["Color", "Type", "Framing", "Finish", "Motion"]) {
       expect(html, `domain ${label}`).toContain(label)
@@ -157,6 +171,76 @@ describe("Playground architecture labs SSR render & contracts", () => {
     expect(html).toContain("border-b-2")
     expect(html).toContain("md:shadow-xl")
     expect(html).not.toMatch(/data-mode="(light|dark)"/)
+  })
+
+  it("wires showcase sections to mobile-safe grids, live Section primitives, and the Navigation App Shell toggle while keeping card contracts intact", () => {
+    const emptyFilter = filterPlaygroundCatalog("")
+
+    const aiHtml = renderToStaticMarkup(<SectionAi filter={emptyFilter} />)
+    expect(aiHtml).toContain("grid-cols-[minmax(0,1fr)]")
+    expect(aiHtml).toContain('data-slot="card-surface"')
+
+    const actionsHtml = renderToStaticMarkup(
+      <SectionActions filter={emptyFilter} />
+    )
+    expect(actionsHtml).toContain("grid-cols-[minmax(0,1fr)]")
+    expect(actionsHtml).toContain('data-slot="card"')
+    expect(actionsHtml).not.toContain('data-slot="card-surface"')
+
+    const formsHtml = renderToStaticMarkup(
+      <SectionForms filter={emptyFilter} />
+    )
+    expect(formsHtml).toContain("grid-cols-[minmax(0,1fr)]")
+
+    const navHtml = renderToStaticMarkup(
+      <SidebarProvider>
+        <SectionNavigation
+          filter={emptyFilter}
+          sidebarVariant="sidebar"
+          onSidebarVariantChange={() => undefined}
+          sidebarCollapsible="icon"
+          onSidebarCollapsibleChange={() => undefined}
+        />
+      </SidebarProvider>
+    )
+    expect(navHtml).toContain('data-testid="section-nav-app-sidebar"')
+    expect(navHtml).toContain('data-testid="section-nav-shell-badge"')
+    expect(navHtml).toContain('data-testid="section-nav-toggle-app-shell"')
+    expect(navHtml).toContain("Toggle Page App Shell (⌘B)")
+
+    const dataHtml = renderToStaticMarkup(<SectionData filter={emptyFilter} />)
+    const tableSectionTag = dataHtml.match(
+      /<section[^>]*data-testid="playground-section-table"[^>]*>/
+    )
+    expect(tableSectionTag).not.toBeNull()
+    expect(tableSectionTag?.[0]).toContain('data-size="default"')
+    expect(tableSectionTag?.[0]).not.toContain("data-ui-framing=")
+    expect(dataHtml).toContain('data-frame-part="surface"')
+    expect(dataHtml).toContain("grid-cols-[minmax(0,1fr)]")
+
+    const overlaysHtml = renderToStaticMarkup(
+      <SectionOverlays filter={emptyFilter} />
+    )
+    expect(overlaysHtml).toContain("grid-cols-[minmax(0,1fr)]")
+
+    const mediaHtml = renderToStaticMarkup(
+      <SectionMedia filter={emptyFilter} direction="ltr" />
+    )
+    const itemsSectionTag = mediaHtml.match(
+      /<section[^>]*data-testid="playground-section-items"[^>]*>/
+    )
+    expect(itemsSectionTag).not.toBeNull()
+    expect(itemsSectionTag?.[0]).toContain('data-size="default"')
+    expect(itemsSectionTag?.[0]).not.toContain("data-ui-framing=")
+    expect(mediaHtml).toContain('data-frame-part="surface"')
+    expect(mediaHtml).toContain('data-testid="playground-item-body-demo"')
+    expect(mediaHtml).toContain('data-frame-part="item-body"')
+    expect(mediaHtml).toContain("grid-cols-[minmax(0,1fr)]")
+
+    const feedbackHtml = renderToStaticMarkup(
+      <SectionFeedback filter={emptyFilter} />
+    )
+    expect(feedbackHtml).toContain("grid-cols-[minmax(0,1fr)]")
   })
 
   it("keeps all architecture lab runtime modules free of themercn imports and legacy data-mode attributes", () => {

@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import { useEffect, useState } from "react"
 
+import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
 import type {
   PlaygroundFilterResult,
@@ -119,6 +120,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
+import { cn } from "@workspace/ui/lib/utils"
 
 export function SectionOverlays({
   filter,
@@ -127,6 +129,7 @@ export function SectionOverlays({
   filter: PlaygroundFilterResult
   onNavigate?: (targetId: PlaygroundSectionId | "live-theme-island") => void
 }) {
+  const { gridGapClass, resolveCols } = useCanvasLayout()
   const [commandOpen, setCommandOpen] = useState(false)
   const [alertOpen, setAlertOpen] = useState(false)
 
@@ -159,8 +162,14 @@ export function SectionOverlays({
 
   return (
     <TooltipProvider>
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
+      <div
+        className={cn(
+          "grid",
+          gridGapClass,
+          resolveCols("grid-cols-[minmax(0,1fr)] lg:grid-cols-2")
+        )}
+      >
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>Floating Surfaces &amp; Menus</CardTitle>
             <CardDescription>
@@ -426,7 +435,7 @@ export function SectionOverlays({
         </Card>
 
         <ComponentSlot slug="command" filter={filter}>
-          <Card>
+          <Card className="min-w-0">
             <CardHeader>
               <CardTitle>Command Palette (Inline &amp; ⌘K)</CardTitle>
               <CardDescription>

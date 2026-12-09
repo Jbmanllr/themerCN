@@ -3,13 +3,11 @@
 import { ChevronsUpDownIcon, LayersIcon } from "lucide-react"
 import { useState } from "react"
 
+import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
 import { FramingComposer } from "@/components/playground/framing-composer"
 import { SurfaceOpticsLab } from "@/components/playground/surface-optics-lab"
-import {
-  BentoGrid,
-  type BentoGridVariant,
-} from "@/components/primitives/bento-grid"
+import { BentoGrid } from "@/components/primitives/bento-grid"
 import { CardSurface } from "@/components/primitives/card-surface"
 import {
   FRAMING_PRESET_RECIPES,
@@ -18,6 +16,7 @@ import {
   type FrameComposition,
 } from "@/components/primitives/frame-props"
 import { Well } from "@/components/primitives/well"
+import { isCanvasGridMode } from "@/lib/canvas-layout"
 import {
   CONTAINER_FRAMINGS,
   type PlaygroundFilterResult,
@@ -61,6 +60,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
+import { cn } from "@workspace/ui/lib/utils"
 
 const BENTO_SLOT_SLUGS = [
   "separator",
@@ -70,15 +70,17 @@ const BENTO_SLOT_SLUGS = [
   "empty",
 ] as const
 
-function isBentoGridVariant(value: unknown): value is BentoGridVariant {
-  return value === "seamless" || value === "gapped"
-}
-
 export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
   const [composerComposition, setComposerComposition] =
     useState<FrameComposition>(FRAMING_PRESET_RECIPES.unified)
-  const [gridVariant, setGridVariant] = useState<BentoGridVariant>("seamless")
-  const [gridMarks, setGridMarks] = useState(true)
+  const {
+    gridVariant,
+    setGridVariant,
+    gridMarks,
+    setGridMarks,
+    gridGapClass,
+    resolveCols,
+  } = useCanvasLayout()
 
   const activeRecipe = matchCanonicalRecipe(composerComposition)
   const showBentoGrid =
@@ -86,7 +88,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
     BENTO_SLOT_SLUGS.some((slug) => filter.matchedSlugs.has(slug))
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className={cn("flex min-w-0 flex-col", gridGapClass)}>
       {!filter.isFiltering && (
         <FramingComposer
           composition={composerComposition}
@@ -113,7 +115,15 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
             </Badge>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div
+            className={cn(
+              "grid",
+              gridGapClass,
+              resolveCols(
+                "grid-cols-[minmax(0,1fr)] sm:grid-cols-2 xl:grid-cols-4"
+              )
+            )}
+          >
             {CONTAINER_FRAMINGS.map((framing) => {
               const isSelected = activeRecipe === framing.id
               const header = (
@@ -142,6 +152,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                 <div
                   key={framing.id}
                   data-framing-demo={framing.id}
+                  className="min-w-0"
                   {...frameProps(framing.id)}
                 >
                   <Card size="sm">
@@ -207,7 +218,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                 value={[gridVariant]}
                 onValueChange={(next) => {
                   const picked = next[0]
-                  if (isBentoGridVariant(picked)) {
+                  if (isCanvasGridMode(picked)) {
                     setGridVariant(picked)
                   }
                 }}
@@ -232,9 +243,12 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
           <BentoGrid
             variant={gridVariant}
             marks={gridVariant === "seamless" && gridMarks}
-            className="grid-cols-1 md:grid-cols-2 xl:grid-cols-3"
+            className={cn(
+              "grid-cols-[minmax(0,1fr)] md:grid-cols-2 xl:grid-cols-3",
+              gridVariant === "gapped" && gridGapClass
+            )}
           >
-            <div className="flex flex-col gap-4 bg-card p-5">
+            <div className="flex min-w-0 flex-col gap-4 bg-card p-5">
               <div className="flex items-center justify-between gap-2">
                 <h4 className="text-sm font-medium">Recessed Well</h4>
                 <Badge variant="outline">Local Primitive</Badge>
@@ -280,7 +294,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
               </ComponentSlot>
             </div>
 
-            <div className="flex flex-col gap-4 bg-card p-5">
+            <div className="flex min-w-0 flex-col gap-4 bg-card p-5">
               <ComponentSlot slug="accordion" filter={filter}>
                 <div className="flex flex-col gap-2">
                   <h4 className="text-sm font-medium">Accordion</h4>
@@ -347,7 +361,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
               </ComponentSlot>
             </div>
 
-            <div className="flex flex-col justify-center bg-card p-5 md:col-span-2 xl:col-span-1">
+            <div className="flex min-w-0 flex-col justify-center bg-card p-5 md:col-span-2 xl:col-span-1">
               <ComponentSlot slug="empty" filter={filter}>
                 <Empty>
                   <EmptyHeader>

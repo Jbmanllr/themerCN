@@ -3,6 +3,7 @@
 import { MailIcon, SearchIcon } from "lucide-react"
 import { useId, useState } from "react"
 
+import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
 import type { PlaygroundFilterResult } from "@/lib/design-system"
 import { Badge } from "@workspace/ui/components/badge"
@@ -67,6 +68,7 @@ import { Separator } from "@workspace/ui/components/separator"
 import { Slider } from "@workspace/ui/components/slider"
 import { Switch } from "@workspace/ui/components/switch"
 import { Textarea } from "@workspace/ui/components/textarea"
+import { cn } from "@workspace/ui/lib/utils"
 
 const FIELD_FILLS = [
   { id: "outlined", label: "Outlined", sample: "Outlined field" },
@@ -96,15 +98,22 @@ const FONT_FAMILIES = [
 
 export function SectionForms({ filter }: { filter: PlaygroundFilterResult }) {
   const id = useId()
+  const { gridGapClass, resolveCols } = useCanvasLayout()
   const [apcaTarget, setApcaTarget] = useState<number[]>([75])
   const [policyEmail, setPolicyEmail] = useState("invalid-email")
   const [otpValue, setOtpValue] = useState("240")
   const isEmailInvalid = !policyEmail.includes("@")
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
+    <div className={cn("flex min-w-0 flex-col", gridGapClass)}>
+      <div
+        className={cn(
+          "grid",
+          gridGapClass,
+          resolveCols("grid-cols-[minmax(0,1fr)] lg:grid-cols-2")
+        )}
+      >
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>Text Inputs, Field Fills &amp; States</CardTitle>
             <CardDescription>
@@ -117,7 +126,7 @@ export function SectionForms({ filter }: { filter: PlaygroundFilterResult }) {
               <p className="text-xs font-medium text-muted-foreground">
                 Field fill treatments
               </p>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
                 {FIELD_FILLS.map((fill) => (
                   <div
                     key={fill.id}
@@ -207,7 +216,7 @@ export function SectionForms({ filter }: { filter: PlaygroundFilterResult }) {
               </p>
               <div
                 data-static-state-strip=""
-                className="grid gap-2 sm:grid-cols-3"
+                className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-3"
               >
                 <Input
                   aria-label="Default state input"
@@ -244,7 +253,7 @@ export function SectionForms({ filter }: { filter: PlaygroundFilterResult }) {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle>Pickers, OTP &amp; Selection Controls</CardTitle>
             <CardDescription>
@@ -254,7 +263,7 @@ export function SectionForms({ filter }: { filter: PlaygroundFilterResult }) {
           </CardHeader>
           <CardContent className="flex flex-col gap-5">
             <ComponentSlot slug="input-group" filter={filter}>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
                 <InputGroup>
                   <InputGroupAddon>
                     <SearchIcon />
@@ -309,7 +318,7 @@ export function SectionForms({ filter }: { filter: PlaygroundFilterResult }) {
 
             <Separator />
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-3">
               <ComponentSlot slug="select" filter={filter}>
                 <Field>
                   <FieldLabel>Preset select</FieldLabel>
@@ -376,7 +385,7 @@ export function SectionForms({ filter }: { filter: PlaygroundFilterResult }) {
 
             <Separator />
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
               <ComponentSlot slug="checkbox" filter={filter}>
                 <FieldSet>
                   <FieldLegend variant="label">Checkboxes</FieldLegend>
@@ -435,7 +444,7 @@ export function SectionForms({ filter }: { filter: PlaygroundFilterResult }) {
 
             <Separator />
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
               <ComponentSlot slug="switch" filter={filter}>
                 <FieldGroup>
                   <Field orientation="horizontal">

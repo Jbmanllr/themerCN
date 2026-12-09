@@ -28,8 +28,11 @@ import {
 import { Field, FieldLabel } from "@workspace/ui/components/field"
 import { Switch } from "@workspace/ui/components/switch"
 import { Textarea } from "@workspace/ui/components/textarea"
+import { defaultThemeState } from "../../config/defaults"
 import { getExtraColorKeys } from "../../config/extra-colors"
+import { resolveCustomShadowScale } from "../../config/theme-normalization"
 import { useEditorStore } from "../../stores/editor-store"
+import type { ThemeMode, ThemeState } from "../../types"
 import { parseImportInput, type ParsedThemeCss } from "../../utils/parse-css"
 
 interface CssImportDialogProps {
@@ -108,6 +111,57 @@ function summarize(parsed: ParsedThemeCss): ImportOutcome {
   }
 }
 
+function buildSnapshotFromParsed(
+  parsed: ParsedThemeCss,
+  currentMode: ThemeMode
+): ThemeState {
+  const shadows = parsed.finish.shadows
+    ? resolveCustomShadowScale(parsed.finish.shadows)
+    : undefined
+  return {
+    presetId: parsed.presetId !== undefined ? parsed.presetId : null,
+    currentMode,
+    ...(parsed.appliedMix ? { appliedMix: parsed.appliedMix } : {}),
+    color: {
+      ...defaultThemeState.color,
+      ...parsed.color,
+      light: {
+        ...defaultThemeState.color.light,
+        ...(parsed.color.light ?? {}),
+      },
+      dark: {
+        ...defaultThemeState.color.dark,
+        ...(parsed.color.dark ?? {}),
+      },
+      hslAdjustments:
+        parsed.color.hslAdjustments ?? defaultThemeState.color.hslAdjustments,
+    },
+    typography: {
+      ...defaultThemeState.typography,
+      ...parsed.typography,
+      fonts: {
+        ...defaultThemeState.typography.fonts,
+        ...(parsed.typography.fonts ?? {}),
+      },
+    },
+    framing: {
+      ...defaultThemeState.framing,
+      ...parsed.framing,
+    },
+    finish: {
+      ...defaultThemeState.finish,
+      ...parsed.finish,
+      shadows,
+    },
+    interaction: {
+      ...defaultThemeState.interaction,
+      ...parsed.interaction,
+    },
+    familyOverrides: parsed.familyOverrides,
+    componentOverrides: parsed.componentOverrides,
+  }
+}
+
 export function CssImportDialog({ open, onOpenChange }: CssImportDialogProps) {
   const [session, setSession] = React.useState(0)
   const [prevOpen, setPrevOpen] = React.useState(open)
@@ -143,27 +197,27 @@ function CssImportDialogBody() {
       })
       const next = summarize(parsed)
       if (next.kind === "imported") {
-        useEditorStore.getState().importThemeStyles(
-          {
-            color: parsed.color,
-            typography: parsed.typography,
-            framing: parsed.framing,
-            finish: parsed.finish,
-            interaction: parsed.interaction,
-            familyOverrides: parsed.familyOverrides,
-            componentOverrides: parsed.componentOverrides,
-            presetId: parsed.presetId,
-            ...(parsed.appliedMix ? { appliedMix: parsed.appliedMix } : {}),
-          },
-          {
-            replace:
-              parsed.source === "share-code" ||
-              (parsed.source === "dtcg-json" &&
-                parsed.shareCodeFidelity !== undefined)
-                ? true
-                : replace,
-          }
-        )
+        const store = useEditorStore.getState()
+        if (parsed.isSnapshot) {
+          store.applyThemeSnapshot(
+            buildSnapshotFromParsed(parsed, store.themeState.currentMode)
+          )
+        } else {
+          store.importThemeStyles(
+            {
+              color: parsed.color,
+              typography: parsed.typography,
+              framing: parsed.framing,
+              finish: parsed.finish,
+              interaction: parsed.interaction,
+              familyOverrides: parsed.familyOverrides,
+              componentOverrides: parsed.componentOverrides,
+              presetId: parsed.presetId,
+              ...(parsed.appliedMix ? { appliedMix: parsed.appliedMix } : {}),
+            },
+            { replace }
+          )
+        }
       }
       setOutcome(next)
     },
@@ -252,8 +306,8 @@ function CssImportDialogBody() {
           <AlertTitle>Warnings</AlertTitle>
           <AlertDescription>
             <ul className="list-disc space-y-0.5 ps-4">
-              {outcome.warnings.map((warning) => (
-                <li key={warning} className="break-words">
+              {outcome.warnings.map((warning, index) => (
+                <li key={`${index}-${warning}`} className="break-words">
                   {warning}
                 </li>
               ))}

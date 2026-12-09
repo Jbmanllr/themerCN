@@ -31,6 +31,7 @@ import type {
   WCAGLevel,
 } from "../types"
 import { classifyApcaBand, computeApcaLc, formatApcaLc } from "./apca"
+import { shouldInvertPrimaryInk } from "./color-transforms"
 import { isProduction } from "./is-production"
 
 export type { WCAGLevel, ContrastResult }
@@ -261,7 +262,7 @@ export function isYellowInkBand(lch: {
   readonly c: number
   readonly h: number
 }): boolean {
-  return lch.l >= 0.68 && lch.c >= 0.06 && lch.h >= 65 && lch.h <= 125
+  return shouldInvertPrimaryInk(lch)
 }
 
 /** A ratio as shown in the Guardrails UI: two decimals, e.g. `4.50:1`. */
@@ -715,6 +716,16 @@ export function checkThemeContrast(
     cache
   )
 
+  const canvasValid = values.background
+    ? parseColorCached(values.background, cache).valid
+    : true
+  const cardValid = values.card
+    ? parseColorCached(values.card, cache).valid
+    : false
+  const fgValidForWell = values.foreground
+    ? parseColorCached(values.foreground, cache).valid
+    : true
+
   // Mirror `derive-surface.ts`'s Law 4 yellow-ink `--ui-link-color: var(--foreground)`
   // remapping on light mode so `primary/bg` and `primary/card` reflect the
   // effective link colour rendered by the CSS Bridge (`Ink` light).
@@ -725,10 +736,7 @@ export function checkThemeContrast(
     Boolean(values.foreground) &&
     primaryParsed !== null &&
     primaryParsed.valid &&
-    primaryParsed.oklch.l >= 0.68 &&
-    primaryParsed.oklch.c > 0.05 &&
-    primaryParsed.oklch.h >= 65 &&
-    primaryParsed.oklch.h <= 125
+    isYellowInkBand(primaryParsed.oklch)
 
   const results: ContrastResult[] = []
 
@@ -738,10 +746,16 @@ export function checkThemeContrast(
 
     let bgRgb: SrgbTuple
     let bgDisplay: string
+    let bgValid: boolean
 
     if (pair.bgKind === "token") {
       const rawBg = values[pair.bg]
       if (!rawBg) continue
+      const parsedBg = parseColorCached(rawBg, cache)
+      bgValid =
+        pair.bg === "background"
+          ? parsedBg.valid
+          : parsedBg.valid && (parsedBg.alpha >= 1 || canvasValid)
       bgRgb =
         pair.bg === "background"
           ? canvasRgb
@@ -749,12 +763,20 @@ export function checkThemeContrast(
       bgDisplay = rawBg
     } else if (pair.bgKind === "well") {
       if (!wellRgb) continue
+      bgValid = canvasValid && (mode === "dark" || fgValidForWell)
       bgRgb = wellRgb
       bgDisplay = srgbToHex(wellRgb)
     } else {
       // Coupled destructive tint: `bg-destructive/10` (light) or `/20` (dark) over `card`.
       if (!cardRgb) continue
       const destParsed = parseColorCached(rawFg, cache)
+      const parsedCard = values.card
+        ? parseColorCached(values.card, cache)
+        : null
+      bgValid =
+        destParsed.valid &&
+        cardValid &&
+        ((parsedCard?.alpha ?? 1) >= 1 || canvasValid)
       const tintAlpha = mode === "dark" ? 0.2 : 0.1
       bgRgb = compositeRgb(
         destParsed.rgb,
@@ -768,6 +790,9 @@ export function checkThemeContrast(
       yellowLinkRemap &&
       (pair.id === "primary/bg" || pair.id === "primary/card")
     const effectiveFgRaw = useYellowLinkFg ? values.foreground! : rawFg
+    const effectiveAutoFixTarget = useYellowLinkFg
+      ? "foreground"
+      : pair.autoFixTarget
 
     const effectiveInputFill50 =
       (pair.id === "input/bg" || pair.id === "input/card") &&
@@ -775,12 +800,44 @@ export function checkThemeContrast(
       contrastLevel !== "high"
 
     const parsedFg = parseColorCached(effectiveFgRaw, cache)
+    const tier = resolveTier(pair, contrastLevel, fieldFill)
+    const apcaTarget =
+      contrastLevel === "high" ? pair.apcaTargetHigh : pair.apcaTargetStandard
+
+    if (!parsedFg.valid || !bgValid) {
+      const { threshold } = gradeWcag(0, pair.category, contrastLevel)
+      results.push({
+        id: pair.id,
+        fg: pair.fg,
+        bg: pair.bg,
+        bgKind: pair.bgKind,
+        label: pair.label,
+        ...(pair.group !== undefined ? { group: pair.group } : {}),
+        category: pair.category,
+        tier,
+        foreground: effectiveFgRaw,
+        background: bgDisplay,
+        ratio: 0,
+        threshold,
+        level: "Fail",
+        passes: false,
+        unresolved: true,
+        apcaLc: 0,
+        apcaFormatted: "Lc 0",
+        apcaBand: "none",
+        apcaTarget,
+        apcaAdvisoryBelowTarget: false,
+        autoFixTarget: effectiveAutoFixTarget,
+        ...(effectiveInputFill50 ? { effectiveInputFill50: true } : {}),
+        ...(useYellowLinkFg ? { yellowLinkRemapped: true } : {}),
+      })
+      continue
+    }
+
     const effectiveAlpha = effectiveInputFill50
       ? parsedFg.alpha * 0.5
       : parsedFg.alpha
-    const fgRgb = parsedFg.valid
-      ? compositeRgb(parsedFg.rgb, effectiveAlpha, bgRgb)
-      : BLACK_RGB
+    const fgRgb = compositeRgb(parsedFg.rgb, effectiveAlpha, bgRgb)
 
     const ratio = wcagContrastRatio(fgRgb, bgRgb)
     const { threshold, level, passes } = gradeWcag(
@@ -788,11 +845,8 @@ export function checkThemeContrast(
       pair.category,
       contrastLevel
     )
-    const tier = resolveTier(pair, contrastLevel, fieldFill)
 
     const apcaLc = computeApcaLc(fgRgb, bgRgb)
-    const apcaTarget =
-      contrastLevel === "high" ? pair.apcaTargetHigh : pair.apcaTargetStandard
     const apcaAdvisoryBelowTarget =
       tier !== "informational" && passes && Math.abs(apcaLc) < apcaTarget
 
@@ -816,7 +870,7 @@ export function checkThemeContrast(
       apcaBand: classifyApcaBand(apcaLc),
       apcaTarget,
       apcaAdvisoryBelowTarget,
-      autoFixTarget: pair.autoFixTarget,
+      autoFixTarget: effectiveAutoFixTarget,
       ...(effectiveInputFill50 ? { effectiveInputFill50: true } : {}),
       ...(useYellowLinkFg ? { yellowLinkRemapped: true } : {}),
     })
@@ -960,13 +1014,27 @@ export function computeContrastAutoFix(
   const material = options.material ?? "opaque"
   const values = styles as Partial<Record<string, string>>
 
-  const rawFg = values[pair.autoFixTarget]
+  const cache = createColorParseCache()
+  const primaryRaw = values.primary
+  const primaryParsed = primaryRaw ? parseColorCached(primaryRaw, cache) : null
+  const useYellowLinkFg =
+    mode === "light" &&
+    (pair.id === "primary/bg" || pair.id === "primary/card") &&
+    Boolean(values.foreground) &&
+    primaryParsed !== null &&
+    primaryParsed.valid &&
+    isYellowInkBand(primaryParsed.oklch)
+  const targetToken = useYellowLinkFg ? "foreground" : pair.autoFixTarget
+
+  const rawFg = values[targetToken]
   if (!rawFg) return null
 
-  const cache = createColorParseCache()
   const parsedFg = parseColorCached(rawFg, cache)
   if (!parsedFg.valid) return null
 
+  const canvasValid = values.background
+    ? parseColorCached(values.background, cache).valid
+    : true
   const { canvasRgb, cardRgb, wellRgb } = resolveDerivedSurfaces(
     values,
     mode,
@@ -978,15 +1046,35 @@ export function computeContrastAutoFix(
   if (pair.bgKind === "token") {
     const rawBg = values[pair.bg]
     if (!rawBg) return null
+    const parsedBg = parseColorCached(rawBg, cache)
+    if (!parsedBg.valid) return null
+    if (pair.bg !== "background" && parsedBg.alpha < 1 && !canvasValid) {
+      return null
+    }
     staticBgRgb =
       pair.bg === "background"
         ? canvasRgb
         : resolveToCompositedSrgb(rawBg, canvasRgb, cache).rgb
   } else if (pair.bgKind === "well") {
-    if (!wellRgb) return null
+    if (!wellRgb || !canvasValid) return null
+    if (
+      mode === "light" &&
+      values.foreground &&
+      !parseColorCached(values.foreground, cache).valid
+    ) {
+      return null
+    }
     staticBgRgb = wellRgb
   } else {
     if (!cardRgb) return null
+    const parsedCard = values.card ? parseColorCached(values.card, cache) : null
+    if (
+      !parsedCard ||
+      !parsedCard.valid ||
+      (parsedCard.alpha < 1 && !canvasValid)
+    ) {
+      return null
+    }
     staticBgRgb = cardRgb
   }
 
@@ -1119,7 +1207,7 @@ export function computeContrastAutoFix(
   if (
     reachedTarget &&
     polarityInverted &&
-    HIGH_EMPHASIS_FG_TOKENS.has(pair.autoFixTarget)
+    HIGH_EMPHASIS_FG_TOKENS.has(targetToken)
   ) {
     const snapTarget = Math.max(targetWithMargin, 7.05)
     if (chosenDirection === "darker") {
@@ -1197,7 +1285,7 @@ export function computeContrastAutoFix(
   const nextRatio = wcagContrastRatio(serializedFg, serializedBg)
 
   return {
-    token: pair.autoFixTarget,
+    token: targetToken,
     previousValue: rawFg,
     nextValue,
     previousRatio: initialEval.ratio,
@@ -1325,6 +1413,7 @@ export function computeAllContrastFixes(
   const fixes: ContrastAutoFixResult[] = []
 
   const isTargetFailure = (r: ContrastResult) =>
+    !r.unresolved &&
     !r.passes &&
     (r.tier === "required" || (includeAdvisory && r.tier === "advisory"))
 

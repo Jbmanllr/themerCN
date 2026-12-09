@@ -67,4 +67,14 @@ describe("README recipes", () => {
       expect(containsExcerpt(fileLines, recipe.lines)).toBe(true)
     }
   )
+
+  it("keeps Next quick start self-contained with zero Playground-private imports and documents attribute='class' + optional fontCatalogEndpoint (S5-F07)", () => {
+    const readme = readFileSync(join(packageDir, "README.md"), "utf8")
+    for (const recipe of recipes) {
+      expect(recipe.lines.join("\n")).not.toContain("@/lib/brand/")
+    }
+    expect(readme).not.toContain("CLEAN_PRESET_ID")
+    expect(readme).toContain('attribute="class"')
+    expect(readme).toContain("omit `fontCatalogEndpoint`")
+  })
 })

@@ -361,7 +361,7 @@ function evaluatePhysicsLaws(
               severity: "warn",
               title: `High-chroma bloom on ${key} in dark mode`,
               message: `Dark-mode ${key} sits on the sRGB gamut edge (C=${parsed.oklch.c.toFixed(2)}); softening chroma reduces neon halation.`,
-              autoFixable: true,
+              autoFixable: false,
               targetToken: key,
             })
           }
@@ -457,7 +457,7 @@ function evaluatePhysicsLaws(
       title: `Visual Weight Budget W = ${visualWeight.total.toFixed(2)} is very low`,
       message:
         "With W < 0.5 and low tonal step between cards and background, add subtle tonal separation or a hairline border.",
-      autoFixable: true,
+      autoFixable: false,
     })
   }
 
@@ -498,9 +498,15 @@ function buildGuardrailsReport(
   let textFailCount = 0
   let nonTextFailCount = 0
   let advisoryCount = 0
+  let fixableContrastFailures = 0
 
   for (const result of contrastResults) {
+    if (result.unresolved) {
+      advisoryCount++
+      continue
+    }
     if (result.tier === "required" && !result.passes) {
+      fixableContrastFailures++
       if (result.category === "text") textFailCount++
       else nonTextFailCount++
     } else if (result.tier === "advisory" && !result.passes) {
@@ -529,7 +535,7 @@ function buildGuardrailsReport(
   const canHarmonize =
     physicsErrorCount > 0 ||
     visualWeight.total > VISUAL_WEIGHT_BUDGET.OVERLOAD_NUDGE
-  const canFixContrast = textFailCount + nonTextFailCount > 0
+  const canFixContrast = fixableContrastFailures > 0
 
   return Object.freeze({
     mode,

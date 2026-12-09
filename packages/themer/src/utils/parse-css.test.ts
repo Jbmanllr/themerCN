@@ -586,12 +586,18 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     expect(invalidTuple.warnings.length).toBeGreaterThanOrEqual(3)
 
     const legacyFlat = parseThemeCss(
-      `<html data-ui-framing="nested">\n:root { --primary: #112233; }`
+      `<html data-ui-framing="nested" data-ui-families="cards-frame">\n:root { --primary: #112233; }`
     )
-    expect(legacyFlat.framing.envelope).toBe("nested")
-    expect(legacyFlat.framing.header).toBe("nested")
-    expect(legacyFlat.framing.footer).toBe("nested")
-    expect(legacyFlat.warnings.join(" ")).toContain("data-ui-framing")
+    expect(legacyFlat.framing.envelope).toBeUndefined()
+    expect(legacyFlat.framing.header).toBeUndefined()
+    expect(legacyFlat.framing.footer).toBeUndefined()
+    expect(legacyFlat.familyOverrides.cards).toBeUndefined()
+    expect(legacyFlat.warnings.join(" ")).toContain(
+      'Ignored invalid data-ui-framing="nested"'
+    )
+    expect(legacyFlat.warnings.join(" ")).toContain(
+      'Unknown token "cards-frame"'
+    )
   })
 
   it("recognizes (0,2,0) & [data-ui-mode] root selectors, skips shadow layers/non-root blocks, skips opposing-mode initial sentinels, and recovers -pin vars", () => {
@@ -920,5 +926,179 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     `
     const parsed = parseThemeCss(legacy)
     expect(parsed.familyOverrides).toEqual({})
+  })
+
+  it("enforces size limit, bounds @rule depth and billion-laughs var() DAGs, strips !important linearly, and rejects unsafe CSS values (S3-02, S3-08, Neon #1)", () => {
+    // Size cap (> 512 KiB)
+    const oversized = `:root { --primary: #111111; } /* ${"a".repeat(530_000)} */`
+    const overRes = parseImportInput(oversized)
+    expect(overRes.color.light).toBeUndefined()
+    expect(overRes.warnings.join(" ")).toContain("size limit")
+
+    // Deeply nested @layer blocks (5000 levels) must not stack overflow
+    const deepLayers = `${"@layer a { ".repeat(5000)}:root { --primary: #223344; }${" }".repeat(5000)}`
+    const deepRes = parseThemeCss(deepLayers)
+    expect(deepRes.warnings.join(" ")).toContain("depth")
+
+    // Billion-laughs branching var() DAG + cycle must complete quickly and bounded
+    const dagCss = `:root {
+      --a: var(--b) var(--b) var(--b) var(--b);
+      --b: var(--c) var(--c) var(--c) var(--c);
+      --c: var(--d) var(--d) var(--d) var(--d);
+      --d: var(--e) var(--e) var(--e) var(--e);
+      --e: var(--f) var(--f) var(--f) var(--f);
+      --f: var(--g) var(--g) var(--g) var(--g);
+      --g: "Inter", sans-serif;
+      --font-sans: var(--a);
+      --cyc-a: var(--cyc-b);
+      --cyc-b: var(--cyc-a);
+      --primary: var(--cyc-a);
+    }`
+    const dagStart = Date.now()
+    const dagRes = parseThemeCss(dagCss)
+    expect(Date.now() - dagStart).toBeLessThan(500)
+    expect(dagRes.color.light?.primary).toBeUndefined()
+
+    // Linear !important trailing spaces (100k spaces must finish in <100ms, never ReDoS)
+    const trailingSpaces = `:root { --font-sans: "Inter"${" ".repeat(100_000)}!important; }`
+    const t0 = Date.now()
+    const linRes = parseThemeCss(trailingSpaces)
+    expect(Date.now() - t0).toBeLessThan(200)
+    expect(linRes.typography.fonts?.sans).toBe('"Inter"')
+
+    // Unsafe CSS injection values rejected in fonts, family/component overrides, and registry JSON
+    const unsafeCss = `:root {
+      --font-sans: "Inter"; } body { background: red;
+      --cards-bg: url(https://evil.example/a.png);
+      --card-radius: 12px; } .x { color: red;
+    }`
+    const unsafeRes = parseThemeCss(unsafeCss)
+    expect(unsafeRes.familyOverrides.cards?.bg).toBeUndefined()
+    expect(unsafeRes.warnings.length).toBeGreaterThan(0)
+
+    const hostileRegistry = JSON.stringify({
+      type: "registry:theme",
+      cssVars: {
+        light: {
+          "primary; } body { display: none } --x": "#000000",
+          primary: "#123456; } body { color: red",
+        },
+      },
+    })
+    const regRes = parseImportInput(hostileRegistry)
+    expect(regRes.color.light?.primary).toBeUndefined()
+  })
+
+  it("ignores HTML snippets inside CSS comments, warns on malformed v'b' share-code comments, and preserves regionPolarity, darkFonts, and light-only shadow pins losslessly (S3-09, Neon #4/#8/#10)", () => {
+    // Neon #8: Commented <html data-ui-*> MUST NOT be parsed as root attributes
+    const commentedHtml = `/* <html data-ui-finish="graphic" data-ui-density="compact"> */\n:root { --primary: #2563eb; }`
+    const commentedParsed = parseThemeCss(commentedHtml)
+    expect(commentedParsed.finish.profile).toBeUndefined()
+    expect(commentedParsed.framing.density).toBeUndefined()
+
+    // Neon #10: Malformed v"b" themercn-code comment emits warning while CSS still imports
+    for (const badCode of ["b0.invalidbase64!!!", "b!!!invalid"]) {
+      const badParsed = parseThemeCss(
+        `/* themercn-code: ${badCode} */\n:root { --primary: #0ea5e9; }`
+      )
+      expect(badParsed.color.light?.primary).toBe("#0ea5e9")
+      expect(badParsed.warnings.length).toBeGreaterThan(0)
+    }
+
+    // S3-09: Dark-only `.dark { --font-mono: ... }` writes darkFonts, NEVER promotes to light fonts
+    const darkOnlyFont = parseThemeCss(
+      `.dark { --font-mono: "Fira Code", monospace; }`
+    )
+    expect(darkOnlyFont.typography.fonts).toBeUndefined()
+    expect(darkOnlyFont.typography.darkFonts?.mono).toBe(
+      '"Fira Code", monospace'
+    )
+
+    // S3-09: Full CSS, Minimal Diff, and registry-item.json round-trip inverted-sidebar + checkpoint + light-only shadow blur + darkFonts losslessly
+    const clean = resolvePreset("clean")
+    const hslAdjustments = {
+      hueShift: 30,
+      saturationScale: 1.15,
+      lightnessScale: 0.96,
+    }
+    const baseLight = { ...clean.color.light, sidebar: "#f1f5f9" }
+    const baseDark = { ...clean.color.dark, sidebar: "#0f172a" }
+    const transformed = applyColorTransforms(
+      { light: baseLight, dark: baseDark },
+      {
+        neutralTint: "warm",
+        baseNeutralTint: clean.color.neutralTint,
+        contrastLevel: clean.color.contrastLevel,
+        baseContrastLevel: clean.color.contrastLevel,
+        accentChroma: clean.color.accentChroma,
+        baseAccentChroma: clean.color.accentChroma,
+        hslAdjustments,
+      }
+    )
+    const complexState: ThemeState = {
+      ...defaultThemeState,
+      presetId: "clean",
+      ...clean,
+      color: {
+        ...clean.color,
+        light: transformed.light,
+        dark: transformed.dark,
+        neutralTint: "warm",
+        regionPolarity: "inverted-sidebar",
+        hslAdjustments,
+        checkpoint: {
+          light: baseLight,
+          dark: baseDark,
+          baseNeutralTint: clean.color.neutralTint,
+          baseContrastLevel: clean.color.contrastLevel,
+          baseAccentChroma: clean.color.accentChroma,
+        },
+      },
+      typography: {
+        ...defaultThemeState.typography,
+        darkFonts: { mono: '"Fira Code", monospace' },
+      },
+      finish: {
+        ...clean.finish,
+        shadows: {
+          blur: "4px",
+          spread: "0px",
+          offsetX: "0px",
+          offsetY: "2px",
+          light: { color: "#000000", opacity: "0.15", blur: "12px" },
+          dark: { color: "#000000", opacity: "0.45" },
+        },
+      },
+    }
+
+    for (const mode of ["full", "minimal"] as const) {
+      const css = generateThemeCss(complexState, { mode, colorFormat: "oklch" })
+      const parsed = parseThemeCss(css)
+      expect(parsed.warnings).toEqual([])
+      expect(parsed.color.regionPolarity).toBe("inverted-sidebar")
+      // Authored light sidebar stays light (NOT overwritten by projected dark sidebar)!
+      expect(parsed.color.light?.sidebar).toBe(transformed.light.sidebar)
+      expect(parsed.color.dark?.sidebar).toBe(transformed.dark.sidebar)
+      // Checkpoint & hslAdjustments survive round-trip because projected polarity colors were not misclassified as edits!
+      expect(parsed.color.hslAdjustments).toEqual(hslAdjustments)
+      expect(parsed.color.checkpoint?.light.sidebar).toBe("#f1f5f9")
+      expect(parsed.color.checkpoint?.dark.sidebar).toBe("#0f172a")
+      // Dark-only font stays in darkFonts without clobbering light fonts!
+      expect(parsed.typography.darkFonts?.mono).toBe('"Fira Code", monospace')
+      expect(parsed.typography.fonts?.mono).toBe(
+        defaultThemeState.typography.fonts.mono
+      )
+      // Light-only shadow blur pin survives round-trip!
+      expect(parsed.finish.shadows?.blur).toBe("4px")
+      expect(parsed.finish.shadows?.light?.blur).toBe("12px")
+      expect(parsed.finish.shadows?.dark?.blur).toBeUndefined()
+    }
+
+    const reg = generateRegistryItem(complexState, { colorFormat: "oklch" })
+    const parsedReg = parseImportInput(reg.json)
+    expect(parsedReg.warnings).toEqual([])
+    expect(parsedReg.color.light?.sidebar).toBe(transformed.light.sidebar)
+    expect(parsedReg.color.hslAdjustments).toEqual(hslAdjustments)
+    expect(parsedReg.finish.shadows?.light?.blur).toBe("12px")
   })
 })

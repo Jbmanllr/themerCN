@@ -734,7 +734,7 @@ document.
   derived vars, sparse Tier 2 family & Tier 3 component overrides,
   `@layer components` + `@layer themer-bridge`, and 6 top-level unlayered
   A11y/input `@media` guardrails) and Next.js `layout.tsx` (auto-emitting
-  `weight` for non-variable Google fonts, binding font variables on `<body>`,
+  `weight` for non-variable Google fonts, binding font variables on `<html>`,
   and stamping `suppressHydrationWarning` plus the canonical `data-ui-*`
   attributes on `<html>` returned by `computeThemeAttributes` when non-default
   bridge state is present). `CodePanelDialog` is `React.lazy`-loaded inside
@@ -752,9 +752,10 @@ document.
   2025.10 `tokens.json` (structured OKLCH + gamut-clamped `#hex`, `px`/`rem`
   dimensions, `ms`/`s` durations, composite shadows/borders/transitions, zero
   raw `color-mix()`, plus lossless v2 metadata for round-trip re-import) and
-  self-contained `themer.resolver.json` (orthogonal modifiers, zero
-  cross-modifier `$ref`s, `#/modifiers/contrast` strictly last, Figma `<= 4`
-  modes/collection metadata).
+  self-contained `themer.resolver.json` (strictly 2025.10 schema-valid root
+  with Contract B and Figma `<= 4` modes/collection metadata under
+  `sets.foundation.$extensions["dev.themercn"]`, orthogonal modifiers, zero
+  cross-modifier `$ref`s, `#/modifiers/contrast` strictly last).
 - [utils/share-code.ts](src/utils/share-code.ts) encodes and decodes version
   `"b"` Base62 share codes (`b...`, 5-domain + 3-scale framing + lossless JSON
   delta up to 2,000 chars, honest `"axes-only"` fidelity beyond) with zero

@@ -539,11 +539,16 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
       "rounded-inner",
       "inset-shadow-specular",
       "shadow-surface",
+      "dark:bg-accent",
     ])
     expect(built).toContain("--surface-tray")
     expect(built).toContain("--radius-inner")
     expect(built).toContain("--inset-shadow-specular")
     expect(built).not.toContain("inset var(--inset-shadow-specular)")
+    // S2-P2#6: Nested dark-in-light `@scope`-based `@custom-variant dark` compiles cleanly!
+    expect(built).toContain(
+      '@scope (.dark, [data-ui-mode="dark"]) to ([data-ui-mode="light"])'
+    )
   })
 
   it("classifies --overlays-blur, --buttons-pad-x, and --data-cell-pad-y as non-color dimensions", () => {
@@ -563,5 +568,80 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
     expect(rootCss["--overlays-blur"]).toBe("red")
     expect(rootCss["--buttons-pad-x"]).toBe("red")
     expect(rootCss["--data-cell-pad-y"]).toBe("red")
+  })
+
+  it("emits registryDependencies ['sidebar'] when includePrimitives is true, resets one-mode extra colors, and keeps all 7 Local Primitives in normalized full-source parity with apps/web (S3-15, S3-19, S3-20, S3-22)", () => {
+    // S3-15: registryDependencies emitted iff includePrimitives is true, covering every @/components/ui/* import
+    const withoutPrimitives = generateRegistryItem(defaultThemeState, {
+      includePrimitives: false,
+    })
+    expect(withoutPrimitives.item.registryDependencies).toBeUndefined()
+
+    const withPrimitives = generateRegistryItem(defaultThemeState, {
+      includePrimitives: true,
+    })
+    expect(registryItemSchema.safeParse(withPrimitives.item).success).toBe(true)
+    expect(withPrimitives.item.registryDependencies).toEqual(["sidebar"])
+    const uiDeps = new Set<string>()
+    for (const file of withPrimitives.item.files ?? []) {
+      for (const match of file.content.matchAll(
+        /from ["']@\/components\/ui\/([a-z0-9-]+)["']/g
+      )) {
+        if (match[1]) uiDeps.add(match[1])
+      }
+    }
+    for (const dep of uiDeps) {
+      expect(withPrimitives.item.registryDependencies).toContain(dep)
+    }
+
+    // S3-19 & S3-20: One-mode Host extra color resets opposing mode in css & islands without prototype crashes
+    const oneModeExtra = generateRegistryItem(
+      withState({
+        light: { brand: "#2563eb" } as Partial<ThemeState["color"]["light"]>,
+      }),
+      { extraColorKeys: ["brand", "constructor"], colorFormat: "hex" }
+    )
+    expect(oneModeExtra.item.cssVars.light.brand).toBe("#2563eb")
+    expect(oneModeExtra.item.cssVars.dark.brand).toBeUndefined()
+    expect(
+      (oneModeExtra.item.css[".dark"] as Record<string, string>)["--brand"]
+    ).toBe("initial")
+    expect(
+      (
+        oneModeExtra.item.css['[data-ui-mode="dark"]'] as Record<string, string>
+      )["--brand"]
+    ).toBe("initial")
+    expect(oneModeExtra.json).not.toContain("--constructor")
+
+    // S3-22 / Neon #8: All 7 Local Primitives in local-primitives-export.ts match apps/web/components/primitives/ verbatim after import-path normalization
+    const primitivesDir = path.resolve(
+      pkgDir,
+      "../../apps/web/components/primitives"
+    )
+    const expectedFiles = [
+      { web: "frame-props.ts", exported: "frame-props.ts" },
+      { web: "section.tsx", exported: "section.tsx" },
+      { web: "card-surface.tsx", exported: "card-surface.tsx" },
+      { web: "app-sidebar.tsx", exported: "app-sidebar.tsx" },
+      { web: "item-body.tsx", exported: "item-body.tsx" },
+      { web: "bento-grid.tsx", exported: "bento-grid.tsx" },
+      { web: "well.tsx", exported: "well.tsx" },
+    ] as const
+    const exportedMap = new Map(
+      (withPrimitives.item.files ?? []).map((f) => [
+        path.basename(f.path),
+        f.content,
+      ])
+    )
+    for (const { web, exported } of expectedFiles) {
+      const normalizedWeb = fs
+        .readFileSync(path.join(primitivesDir, web), "utf8")
+        .replaceAll("@workspace/ui/lib/utils", "@/lib/utils")
+        .replaceAll("@workspace/ui/components/", "@/components/ui/")
+        .replaceAll("./frame-props", "@/lib/frame-props")
+      expect(exportedMap.get(exported), `parity mismatch for ${web}`).toBe(
+        normalizedWeb
+      )
+    }
   })
 })

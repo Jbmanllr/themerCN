@@ -32,6 +32,7 @@ import {
   DEFAULT_FRAMING_DOMAIN,
   DEFAULT_INTERACTION_DOMAIN,
   DEFAULT_TYPOGRAPHY_DOMAIN,
+  defaultThemeState,
   deriveDarkShadowOpacity,
 } from "../config/defaults"
 import { BUILT_IN_PALETTE_IDS, resolveColorPalette } from "../config/palettes"
@@ -39,6 +40,7 @@ import type {
   ColorTransformCheckpoint,
   ComponentFamilyId,
   ContainerFraming,
+  CustomShadowScale,
   FrameCap,
   FrameEnvelope,
   HSLAdjustments,
@@ -54,12 +56,12 @@ import type {
   ThemeDomain,
   ThemeFamilyOverrides,
   ThemeFontSlots,
+  ThemeState,
 } from "../types"
 import {
   APP_SHELL_MODES,
   BORDER_STYLES,
   CONTINUOUS_OVERRIDE_BOUNDS,
-  CONTAINER_FRAMINGS,
   CONTRAST_LEVELS,
   CONTROL_BEVELS,
   CONTROL_SHAPES,
@@ -71,7 +73,6 @@ import {
   FOCUS_RINGS,
   FRAME_CAPS,
   FRAME_ENVELOPES,
-  FRAMING_RECIPES,
   HEADING_WEIGHTS,
   ICON_STROKES,
   MATERIALS,
@@ -103,14 +104,25 @@ import {
   type ThemeFontKey,
   type ThemeShadowKey,
 } from "../types/theme"
+import { isSafeCssValue } from "./css-value-safety"
 import {
   KNOWN_DERIVED_GLOBAL_PROPERTIES,
   resolveFinishDefaults,
 } from "./derive-surface"
+import { resolveEffectiveModeColors } from "./effective-color"
 import { convertLength, formatCssNumber, parseLength } from "./length"
 import { isDtcgJsonObject, parseDtcgJson } from "./parse-dtcg"
-import { SHADOW_CSS_ALIASES, SHADOW_SCALE_KEYS } from "./shadows"
-import { decodeShareCode, isShareCode } from "./share-code"
+import {
+  SHADOW_CSS_ALIASES,
+  SHADOW_SCALE_KEYS,
+  resolveModeShadowInputs,
+  type ResolvedModeShadowInputs,
+} from "./shadows"
+import {
+  decodeShareCode,
+  isShareCode,
+  type DecodeShareCodeResult,
+} from "./share-code"
 import {
   EXTENDED_RADIUS_TOKENS,
   EXTENDED_SURFACE_COLOR_KEYS,
@@ -145,6 +157,13 @@ export interface ParsedThemeCss {
   componentOverrides: ThemeComponentOverrides
   /** Detected source format when invoked via `parseImportInput`. */
   source?: "css" | "share-code" | "registry-json" | "dtcg-json"
+  /**
+   * True ONLY when the payload decoded a verified complete Theme snapshot
+   * (valid Share Code v"b" or verified Contract B DTCG snapshot). Callers must
+   * use `applyThemeSnapshot` strictly when `isSnapshot === true` and
+   * `importThemeStyles(..., { replace })` otherwise.
+   */
+  isSnapshot?: boolean
   /** Optional Preset id recovered from a Share Code, `themercn-code` comment, or DTCG metadata. */
   presetId?: string | null
   /** Optional per-domain Custom Mix provenance recovered from Share Code or DTCG metadata. */
@@ -390,14 +409,6 @@ function applyRootDataUiAttribute(
             `Coerced invalid or partial data-ui-framing="${val}" to "${formatFramingAttr(resolved)}".`
           )
         }
-      } else if (isOneOf(CONTAINER_FRAMINGS, val)) {
-        const recipe = FRAMING_RECIPES[val]
-        domains.framing.envelope = recipe.envelope
-        domains.framing.header = recipe.header
-        domains.framing.footer = recipe.footer
-        warnings.push(
-          `Legacy v1 flat data-ui-framing="${val}" normalized to "${formatFramingAttr(recipe)}".`
-        )
       } else {
         warnings.push(`Ignored invalid data-ui-framing="${val}".`)
       }
@@ -415,7 +426,7 @@ function applyRootDataUiAttribute(
       const cardFramingTokens: string[] = []
       let sawCardFrameSentinel = false
       for (const token of tokens) {
-        if (token === "cards-framing" || token === "cards-frame") {
+        if (token === "cards-framing") {
           sawCardFrameSentinel = true
         } else if (
           token.startsWith("cards-e-") ||
@@ -744,7 +755,12 @@ const SKIPPED_LAYERS = new Set([
 const A11Y_OR_INPUT_MEDIA_RE =
   /prefers-reduced-motion|prefers-reduced-transparency|prefers-contrast|forced-colors|\bhover\s*:|\bpointer\s*:/i
 
+const MAX_IMPORT_INPUT_CHARS = 512 * 1024
 const MAX_SKIPPED_SELECTORS = 6
+const MAX_CSS_WALK_DEPTH = 16
+const MAX_VAR_DEPTH = 10
+const MAX_VAR_STEPS = 256
+const MAX_VAR_OUTPUT_CHARS = 2048
 
 function parseDeclaration(
   text: string
@@ -753,10 +769,14 @@ function parseDeclaration(
   if (colon < 0) return null
   const name = text.slice(0, colon).trim()
   if (!name.startsWith("--") || name.length < 3) return null
-  const value = text
-    .slice(colon + 1)
-    .replace(/\s*!important\s*$/i, "")
-    .trim()
+  let value = text.slice(colon + 1).trim()
+  // Linear end-scan for `!important` (avoids quadratic regex backtracking on trailing spaces).
+  if (value.length >= 9 && value.slice(-9).toLowerCase() === "important") {
+    const beforeImportant = value.slice(0, -9).trimEnd()
+    if (beforeImportant.endsWith("!")) {
+      value = beforeImportant.slice(0, -1).trimEnd()
+    }
+  }
   return value ? { name, value } : null
 }
 
@@ -766,8 +786,15 @@ function walk(
   out: Declaration[],
   rootAttrMatches: [string, string][],
   warnings: string[],
-  skippedSelectors: Set<string>
+  skippedSelectors: Set<string>,
+  depth = 0
 ): void {
+  if (depth >= MAX_CSS_WALK_DEPTH) {
+    warnings.push(
+      `CSS nesting exceeded maximum depth (${MAX_CSS_WALK_DEPTH}); deeper rules were skipped.`
+    )
+    return
+  }
   for (const item of items) {
     if (item.kind === "statement") continue
     const prelude = item.prelude
@@ -789,7 +816,15 @@ function walk(
           }
         }
       } else if (name === "layer" || name === "supports") {
-        walk(body, context, out, rootAttrMatches, warnings, skippedSelectors)
+        walk(
+          body,
+          context,
+          out,
+          rootAttrMatches,
+          warnings,
+          skippedSelectors,
+          depth + 1
+        )
       } else if (name === "media") {
         let mode = context.mode
         if (/prefers-color-scheme\s*:\s*dark/i.test(params)) mode = "dark"
@@ -801,7 +836,8 @@ function walk(
           out,
           rootAttrMatches,
           warnings,
-          skippedSelectors
+          skippedSelectors,
+          depth + 1
         )
       }
       continue
@@ -837,11 +873,21 @@ function resolveVars(
   value: string,
   lookup: (name: string) => string | undefined,
   unresolved: Set<string>,
-  depth = 0
+  depth = 0,
+  visiting: ReadonlySet<string> = new Set(),
+  budget: { steps: number; truncated: boolean } = { steps: 0, truncated: false }
 ): string {
+  if (value.length > MAX_VAR_OUTPUT_CHARS) {
+    budget.truncated = true
+    return value.slice(0, MAX_VAR_OUTPUT_CHARS)
+  }
   let out = ""
   let i = 0
   while (i < value.length) {
+    if (out.length >= MAX_VAR_OUTPUT_CHARS) {
+      budget.truncated = true
+      return out.slice(0, MAX_VAR_OUTPUT_CHARS)
+    }
     const at = value.indexOf("var(", i)
     if (at < 0 || (at > 0 && /[\w-]/.test(value[at - 1]!))) {
       if (at < 0) {
@@ -870,16 +916,45 @@ function resolveVars(
     const [ref = "", ...rest] = splitTopLevel(inner)
     const fallback = rest.length ? rest.join(",") : undefined
     const name = ref.trim()
-    const found = depth < 10 ? lookup(name) : undefined
+    if (budget.steps >= MAX_VAR_STEPS) {
+      budget.truncated = true
+      unresolved.add(name)
+      out += `var(${name})`
+      i = end + 1
+      continue
+    }
+    budget.steps += 1
+    const canRecurse = depth < MAX_VAR_DEPTH && !visiting.has(name)
+    const found = canRecurse ? lookup(name) : undefined
     if (found !== undefined) {
-      out += resolveVars(found, lookup, unresolved, depth + 1)
-    } else if (fallback !== undefined && depth < 10) {
-      out += resolveVars(fallback, lookup, unresolved, depth + 1)
+      const nextVisiting = new Set(visiting)
+      nextVisiting.add(name)
+      out += resolveVars(
+        found,
+        lookup,
+        unresolved,
+        depth + 1,
+        nextVisiting,
+        budget
+      )
+    } else if (fallback !== undefined && depth < MAX_VAR_DEPTH) {
+      out += resolveVars(
+        fallback,
+        lookup,
+        unresolved,
+        depth + 1,
+        visiting,
+        budget
+      )
     } else {
       unresolved.add(name)
       out += `var(${name})`
     }
     i = end + 1
+  }
+  if (out.length > MAX_VAR_OUTPUT_CHARS) {
+    budget.truncated = true
+    return out.slice(0, MAX_VAR_OUTPUT_CHARS)
   }
   return out
 }
@@ -920,6 +995,7 @@ function normalizeValue(
   value: string,
   keys: KeySets
 ): string | null {
+  if (!isSafeCssValue(value)) return null
   if (keys.colors.has(key)) return normalizeColor(value)
   if (key === "radius" || key === "spacing")
     return formatLengthInUnit(value, "rem", { requireUnitForNonZero: true })
@@ -940,7 +1016,7 @@ function isIdentity(name: string, value: string): boolean {
   return base(name) === base(m[1]!)
 }
 
-const SHARE_CODE_COMMENT_RE = /\/\*\s*themercn-code:\s*([A-Za-z0-9._-]+)\s*\*\//
+const SHARE_CODE_COMMENT_RE = /\/\*\s*themercn-code:\s*([^\s*]+)\s*\*\//
 const HTML_TAG_RE = /<html\b([^>]*)>|<\/html>/gi
 const HTML_DATA_UI_ATTR_RE = /(data-ui-[a-z-]+)\s*=\s*["']([^"']+)["']/gi
 
@@ -999,12 +1075,14 @@ function recordFamilyOverrideValue(
   mode: Mode,
   value: string,
   opposingInitial = false
-): void {
+): boolean {
+  if (!isSafeCssValue(value)) return false
   const existingFamily = (familyOverrides[target.family] ?? {}) as Record<
     string,
     unknown
   >
   const normalized = target.isColor ? (normalizeColor(value) ?? value) : value
+  if (!isSafeCssValue(normalized)) return false
   const nextValue = mergeModeScopedOverrideValue(
     existingFamily[target.prop] as ModeScopedValue | undefined,
     normalized,
@@ -1017,6 +1095,7 @@ function recordFamilyOverrideValue(
       ...existingFamily,
       [target.prop]: nextValue,
     }
+  return true
 }
 
 function recordComponentOverrideValue(
@@ -1025,12 +1104,14 @@ function recordComponentOverrideValue(
   mode: Mode,
   value: string,
   opposingInitial = false
-): void {
+): boolean {
+  if (!isSafeCssValue(value)) return false
   const existing = (componentOverrides[target.component] ?? {}) as Record<
     string,
     unknown
   >
   const normalized = target.isColor ? (normalizeColor(value) ?? value) : value
+  if (!isSafeCssValue(normalized)) return false
   const nextValue = mergeModeScopedOverrideValue(
     existing[target.prop] as ModeScopedValue | undefined,
     normalized,
@@ -1044,6 +1125,7 @@ function recordComponentOverrideValue(
     ...existing,
     [target.prop]: nextValue,
   }
+  return true
 }
 
 function parseBoundedPct(
@@ -1261,10 +1343,66 @@ function matchBuiltInPaletteId(
   return null
 }
 
+function shadowModeMatches(
+  stage3: Record<string, string>,
+  expected: ResolvedModeShadowInputs
+): boolean {
+  if (
+    stage3["shadow-color"] !== undefined &&
+    normalizeColorHex8(stage3["shadow-color"]) !==
+      normalizeColorHex8(expected.color)
+  ) {
+    return false
+  }
+  if (stage3["shadow-opacity"] !== undefined) {
+    const a = Number.parseFloat(stage3["shadow-opacity"])
+    const b = Number.parseFloat(expected.opacity)
+    if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a - b) > 1e-3) {
+      return false
+    }
+  }
+  const lenPairs: readonly [string, string][] = [
+    ["shadow-blur", expected.blur],
+    ["shadow-spread", expected.spread],
+    ["shadow-offset-x", expected.offsetX],
+    ["shadow-offset-y", expected.offsetY],
+  ]
+  for (const [key, exp] of lenPairs) {
+    const actual = stage3[key]
+    if (actual === undefined) continue
+    const actualPx = convertLength(actual, "px")
+    const expPx = convertLength(exp, "px")
+    if (
+      actualPx === null ||
+      expPx === null ||
+      Math.abs(actualPx - expPx) > 1e-3
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+function cloneShadowScale(scale: CustomShadowScale): CustomShadowScale {
+  return {
+    blur: scale.blur,
+    spread: scale.spread,
+    offsetX: scale.offsetX,
+    offsetY: scale.offsetY,
+    light: { ...scale.light },
+    dark: { ...scale.dark },
+  }
+}
+
 export function parseThemeCss(
   css: string,
   options: ParseThemeCssOptions = {}
 ): ParsedThemeCss {
+  if (css.length > MAX_IMPORT_INPUT_CHARS) {
+    return emptyParsed([
+      "Import input exceeds the 512 KB size limit; paste a smaller stylesheet.",
+    ])
+  }
   const keys = keySetsFor(options.extraColorKeys ?? [])
   const warnings: string[] = []
   const domains: ParsedDomains = {
@@ -1279,9 +1417,10 @@ export function parseThemeCss(
   let presetId: string | null | undefined
   let appliedMix: Partial<Record<ThemeDomain, string>> | undefined
   let shareCodeFidelity: "exact" | "extended" | "axes-only" | undefined
-  let stage1TransformedColors: {
-    light: Record<string, string | undefined>
-    dark: Record<string, string | undefined>
+  let stage1Decoded: Extract<DecodeShareCodeResult, { ok: true }> | null = null
+  let stage1ProjectedColors: {
+    light: Readonly<Record<string, string | undefined>>
+    dark: Readonly<Record<string, string | undefined>>
   } | null = null
 
   // Stage 1: pre-comment-strip `/* themercn-code: ... */` metadata recovery.
@@ -1293,8 +1432,27 @@ export function parseThemeCss(
         'Legacy Share Code v"a" comment ignored; continuing CSS import.'
       )
     } else {
-      const decoded = decodeShareCode(rawCode)
+      const decoded = decodeShareCode(rawCode, {
+        extraColorKeys: options.extraColorKeys,
+      })
       if (decoded.ok) {
+        stage1Decoded = decoded
+        const stage1State: ThemeState = {
+          ...defaultThemeState,
+          presetId: decoded.presetId,
+          ...(decoded.appliedMix ? { appliedMix: decoded.appliedMix } : {}),
+          color: decoded.color,
+          typography: decoded.typography,
+          framing: decoded.framing,
+          finish: decoded.finish,
+          interaction: decoded.interaction,
+          familyOverrides: decoded.familyOverrides,
+          componentOverrides: decoded.componentOverrides,
+        }
+        stage1ProjectedColors = {
+          light: resolveEffectiveModeColors(stage1State, "light"),
+          dark: resolveEffectiveModeColors(stage1State, "dark"),
+        }
         const hasTransforms =
           decoded.color.hslAdjustments.hueShift !== 0 ||
           decoded.color.hslAdjustments.saturationScale !== 1 ||
@@ -1312,15 +1470,10 @@ export function parseThemeCss(
             ? { checkpoint: decoded.color.checkpoint }
             : {}),
         })
-        if (hasTransforms || decoded.color.checkpoint) {
-          stage1TransformedColors = {
-            light: decoded.color.light,
-            dark: decoded.color.dark,
-          }
-        }
         Object.assign(domains.typography, {
           pairing: decoded.typography.pairing,
           opticalTracking: decoded.typography.opticalTracking,
+          letterSpacing: decoded.typography.letterSpacing,
           ...(decoded.typography.typeScale !== undefined
             ? { typeScale: decoded.typography.typeScale }
             : {}),
@@ -1339,6 +1492,8 @@ export function parseThemeCss(
           controlShape: decoded.framing.controlShape,
           density: decoded.framing.density,
           radiusMode: decoded.framing.radiusMode,
+          radius: decoded.framing.radius,
+          spacing: decoded.framing.spacing,
           ...(decoded.framing.cornerShape !== undefined
             ? { cornerShape: decoded.framing.cornerShape }
             : {}),
@@ -1381,18 +1536,25 @@ export function parseThemeCss(
         appliedMix = decoded.appliedMix
         shareCodeFidelity = decoded.fidelity
         warnings.push(...decoded.warnings)
+      } else {
+        warnings.push(
+          `Ignored invalid themercn-code comment (${decoded.reason}); continuing CSS import.`
+        )
       }
     }
   }
 
-  // Stage 2a: `<html ... data-ui-*="...">` snippet recovery.
-  const { cleanedCss, attrs: htmlSnippetAttrs } = extractHtmlSnippetAttrs(css)
+  // Stage 2a: Strip CSS comments FIRST so commented `<html data-ui-*>` snippets
+  // are never parsed as root attributes, then extract uncommented HTML snippets.
+  const commentStripped = stripComments(css)
+  const { cleanedCss, attrs: htmlSnippetAttrs } =
+    extractHtmlSnippetAttrs(commentStripped)
 
   const skippedSelectors = new Set<string>()
   const declarations: Declaration[] = []
   const rootSelectorAttrs: [string, string][] = []
   walk(
-    scan(stripComments(cleanedCss), warnings),
+    scan(cleanedCss, warnings),
     { mode: null },
     declarations,
     rootSelectorAttrs,
@@ -1443,13 +1605,16 @@ export function parseThemeCss(
           (d.mode === "light" ? maps.dark.get(d.name) : maps.light.get(d.name))
             ?.trim()
             .toLowerCase() === "initial"
-        recordFamilyOverrideValue(
+        const recorded = recordFamilyOverrideValue(
           domains.familyOverrides,
           familyTarget,
           d.mode,
           d.value,
           opposingInitial
         )
+        if (!recorded) {
+          warnings.push(`Could not read the value of ${d.name}: ${d.value}`)
+        }
       }
       continue
     }
@@ -1470,13 +1635,16 @@ export function parseThemeCss(
           (d.mode === "light" ? maps.dark.get(d.name) : maps.light.get(d.name))
             ?.trim()
             .toLowerCase() === "initial"
-        recordComponentOverrideValue(
+        const recorded = recordComponentOverrideValue(
           componentOverrides,
           componentTarget,
           d.mode,
           d.value,
           opposingInitial
         )
+        if (!recorded) {
+          warnings.push(`Could not read the value of ${d.name}: ${d.value}`)
+        }
       }
       continue
     }
@@ -1487,7 +1655,9 @@ export function parseThemeCss(
 
     if (
       isInitialSentinel &&
-      (d.name.startsWith("--shadow-") || d.name.startsWith("--font-"))
+      (d.name.startsWith("--shadow-") ||
+        d.name.startsWith("--font-") ||
+        (options.extraColorKeys?.includes(d.name.slice(2)) ?? false))
     ) {
       continue
     }
@@ -1499,9 +1669,23 @@ export function parseThemeCss(
     }
 
     const unresolved = new Set<string>()
+    const varBudget = { steps: 0, truncated: false }
     const lookup = (n: string) =>
       maps[d.mode].get(n) ?? maps.light.get(n) ?? themeMap.get(n)
-    let value = resolveVars(d.value, lookup, unresolved)
+    let value = resolveVars(
+      d.value,
+      lookup,
+      unresolved,
+      0,
+      new Set(),
+      varBudget
+    )
+    if (varBudget.truncated) {
+      warnings.push(
+        `Stopped expanding ${d.name}: var() expansion exceeded safety limits.`
+      )
+      continue
+    }
 
     if (unresolved.size > 0) {
       if (FONT_KEYS.has(key)) {
@@ -1545,17 +1729,38 @@ export function parseThemeCss(
   warnings.push(...dropped)
 
   // Partition flat CSS declarations cleanly into the 5 orthogonal domains.
-  const lightColors: PartialThemeColorTokens = {}
-  const darkColors: PartialThemeColorTokens = {}
-  const fonts: Partial<ThemeFontSlots> = {}
-  const darkFonts: Partial<ThemeFontSlots> = {}
+  // When Stage 1 decoded a valid Share Code, seed authored state and reconcile
+  // Stage 3 declarations against the expected exported projection so region
+  // polarity (`inverted-sidebar` / `synced-sidebar` / `inverted-overlays`),
+  // `darkFonts`, `color.checkpoint`, and per-mode shadow pins survive losslessly.
+  const canReconcileStage1Colors =
+    stage1Decoded !== null &&
+    stage1ProjectedColors !== null &&
+    domains.color.regionPolarity === stage1Decoded.color.regionPolarity
+  const lightColors: PartialThemeColorTokens = stage1Decoded
+    ? { ...stage1Decoded.color.light }
+    : {}
+  const darkColors: PartialThemeColorTokens = stage1Decoded
+    ? { ...stage1Decoded.color.dark }
+    : {}
+  const fonts: Partial<ThemeFontSlots> = stage1Decoded
+    ? { ...stage1Decoded.typography.fonts }
+    : {}
+  const darkFonts: Partial<ThemeFontSlots> = stage1Decoded?.typography.darkFonts
+    ? { ...stage1Decoded.typography.darkFonts }
+    : {}
   const shadowLight: Record<string, string> = {}
   const shadowDark: Record<string, string> = {}
   let hasShadows = false
+  let stage3OverrodeColor = false
 
   for (const [k, v] of Object.entries(result.light)) {
     if (FONT_KEYS.has(k)) {
-      fonts[CSS_KEY_TO_FONT_SLOT[k as ThemeFontKey]] = v
+      const slot = CSS_KEY_TO_FONT_SLOT[k as ThemeFontKey]
+      fonts[slot] = v
+      if (darkFonts[slot]?.trim() === v.trim()) {
+        delete darkFonts[slot]
+      }
     } else if (k === "radius") {
       domains.framing.radius = v
     } else if (k === "spacing") {
@@ -1566,15 +1771,30 @@ export function parseThemeCss(
       shadowLight[k] = v
       hasShadows = true
     } else if (PURE_COLOR_KEYS.has(k) || keys.colors.has(k)) {
+      const expected = canReconcileStage1Colors
+        ? stage1ProjectedColors!.light[k]
+        : undefined
+      if (
+        expected !== undefined &&
+        normalizeColorHex8(v) === normalizeColorHex8(expected)
+      ) {
+        // Matches Stage 1 exported projection: keep true authored pre-polarity color.
+        continue
+      }
       lightColors[k] = v
+      if (stage1Decoded) stage3OverrodeColor = true
     }
   }
 
   for (const [k, v] of Object.entries(result.dark)) {
     if (FONT_KEYS.has(k)) {
       const slot = CSS_KEY_TO_FONT_SLOT[k as ThemeFontKey]
-      if (fonts[slot] === undefined) fonts[slot] = v
-      else if (v !== fonts[slot]) darkFonts[slot] = v
+      const lightVal = fonts[slot]
+      if (lightVal === undefined || v.trim() !== lightVal.trim()) {
+        darkFonts[slot] = v
+      } else {
+        delete darkFonts[slot]
+      }
     } else if (k === "radius" && domains.framing.radius === undefined) {
       domains.framing.radius = v
     } else if (k === "spacing" && domains.framing.spacing === undefined) {
@@ -1588,48 +1808,32 @@ export function parseThemeCss(
       shadowDark[k] = v
       hasShadows = true
     } else if (PURE_COLOR_KEYS.has(k) || keys.colors.has(k)) {
+      const expected = canReconcileStage1Colors
+        ? stage1ProjectedColors!.dark[k]
+        : undefined
+      if (
+        expected !== undefined &&
+        normalizeColorHex8(v) === normalizeColorHex8(expected)
+      ) {
+        continue
+      }
       darkColors[k] = v
+      if (stage1Decoded) stage3OverrodeColor = true
     }
   }
 
   if (Object.keys(lightColors).length > 0) domains.color.light = lightColors
   if (Object.keys(darkColors).length > 0) domains.color.dark = darkColors
   if (Object.keys(fonts).length > 0) domains.typography.fonts = fonts
-  if (Object.keys(darkFonts).length > 0)
+  if (Object.keys(darkFonts).length > 0) {
     domains.typography.darkFonts = darkFonts
+  }
 
   // Normalize provenance: clear Stage 1 hslAdjustments/checkpoint if Stage 3
-  // explicitly overrides any color transformed by Stage 1.
-  if (stage1TransformedColors) {
-    let stage3OverrodeColor = false
-    for (const [k, v] of Object.entries(lightColors)) {
-      if (v === undefined) continue
-      const expected = stage1TransformedColors.light[k]
-      if (
-        expected !== undefined &&
-        normalizeColorHex8(v) !== normalizeColorHex8(expected)
-      ) {
-        stage3OverrodeColor = true
-        break
-      }
-    }
-    if (!stage3OverrodeColor) {
-      for (const [k, v] of Object.entries(darkColors)) {
-        if (v === undefined) continue
-        const expected = stage1TransformedColors.dark[k]
-        if (
-          expected !== undefined &&
-          normalizeColorHex8(v) !== normalizeColorHex8(expected)
-        ) {
-          stage3OverrodeColor = true
-          break
-        }
-      }
-    }
-    if (stage3OverrodeColor) {
-      delete domains.color.hslAdjustments
-      delete domains.color.checkpoint
-    }
+  // explicitly diverged from Stage 1's projected colors.
+  if (stage1Decoded && stage3OverrodeColor) {
+    delete domains.color.hslAdjustments
+    delete domains.color.checkpoint
   }
 
   // Raw CSS O(53) built-in Color Palette match when Stage 1 omitted paletteId
@@ -1642,63 +1846,80 @@ export function parseThemeCss(
     domains.color.paletteId = matchBuiltInPaletteId(lightColors, darkColors)
   }
 
+  const stage1Shadows = stage1Decoded?.finish.shadows
   if (hasShadows) {
-    const partialShadows: PartialCustomShadowScale = {}
-    const blur = shadowLight["shadow-blur"] ?? shadowDark["shadow-blur"]
-    const spread = shadowLight["shadow-spread"] ?? shadowDark["shadow-spread"]
-    const offsetX =
-      shadowLight["shadow-offset-x"] ?? shadowDark["shadow-offset-x"]
-    const offsetY =
-      shadowLight["shadow-offset-y"] ?? shadowDark["shadow-offset-y"]
-    if (blur !== undefined) partialShadows.blur = blur
-    if (spread !== undefined) partialShadows.spread = spread
-    if (offsetX !== undefined) partialShadows.offsetX = offsetX
-    if (offsetY !== undefined) partialShadows.offsetY = offsetY
+    const matchesStage1Shadows =
+      stage1Shadows !== undefined &&
+      shadowModeMatches(
+        shadowLight,
+        resolveModeShadowInputs(stage1Shadows, "light")
+      ) &&
+      shadowModeMatches(
+        shadowDark,
+        resolveModeShadowInputs(stage1Shadows, "dark")
+      )
+    if (matchesStage1Shadows) {
+      domains.finish.shadows = cloneShadowScale(stage1Shadows)
+    } else {
+      const partialShadows: PartialCustomShadowScale = {}
+      const blur = shadowLight["shadow-blur"] ?? shadowDark["shadow-blur"]
+      const spread = shadowLight["shadow-spread"] ?? shadowDark["shadow-spread"]
+      const offsetX =
+        shadowLight["shadow-offset-x"] ?? shadowDark["shadow-offset-x"]
+      const offsetY =
+        shadowLight["shadow-offset-y"] ?? shadowDark["shadow-offset-y"]
+      if (blur !== undefined) partialShadows.blur = blur
+      if (spread !== undefined) partialShadows.spread = spread
+      if (offsetX !== undefined) partialShadows.offsetX = offsetX
+      if (offsetY !== undefined) partialShadows.offsetY = offsetY
 
-    if (
-      shadowLight["shadow-color"] !== undefined ||
-      shadowLight["shadow-opacity"] !== undefined
-    ) {
-      partialShadows.light = {
-        ...(shadowLight["shadow-color"] !== undefined
-          ? { color: shadowLight["shadow-color"] }
+      if (
+        shadowLight["shadow-color"] !== undefined ||
+        shadowLight["shadow-opacity"] !== undefined
+      ) {
+        partialShadows.light = {
+          ...(shadowLight["shadow-color"] !== undefined
+            ? { color: shadowLight["shadow-color"] }
+            : {}),
+          ...(shadowLight["shadow-opacity"] !== undefined
+            ? { opacity: shadowLight["shadow-opacity"] }
+            : {}),
+        }
+      }
+
+      const darkOpacity =
+        shadowDark["shadow-opacity"] !== undefined
+          ? shadowDark["shadow-opacity"]
+          : shadowLight["shadow-opacity"] !== undefined
+            ? deriveDarkShadowOpacity(shadowLight["shadow-opacity"])
+            : undefined
+      const darkSpec: PartialCustomShadowScale["dark"] = {
+        ...(shadowDark["shadow-color"] !== undefined
+          ? { color: shadowDark["shadow-color"] }
           : {}),
-        ...(shadowLight["shadow-opacity"] !== undefined
-          ? { opacity: shadowLight["shadow-opacity"] }
+        ...(darkOpacity !== undefined ? { opacity: darkOpacity } : {}),
+        ...(shadowDark["shadow-blur"] !== undefined &&
+        shadowDark["shadow-blur"] !== blur
+          ? { blur: shadowDark["shadow-blur"] }
+          : {}),
+        ...(shadowDark["shadow-spread"] !== undefined &&
+        shadowDark["shadow-spread"] !== spread
+          ? { spread: shadowDark["shadow-spread"] }
+          : {}),
+        ...(shadowDark["shadow-offset-x"] !== undefined &&
+        shadowDark["shadow-offset-x"] !== offsetX
+          ? { offsetX: shadowDark["shadow-offset-x"] }
+          : {}),
+        ...(shadowDark["shadow-offset-y"] !== undefined &&
+        shadowDark["shadow-offset-y"] !== offsetY
+          ? { offsetY: shadowDark["shadow-offset-y"] }
           : {}),
       }
+      if (Object.keys(darkSpec).length > 0) partialShadows.dark = darkSpec
+      domains.finish.shadows = partialShadows
     }
-
-    const darkOpacity =
-      shadowDark["shadow-opacity"] !== undefined
-        ? shadowDark["shadow-opacity"]
-        : shadowLight["shadow-opacity"] !== undefined
-          ? deriveDarkShadowOpacity(shadowLight["shadow-opacity"])
-          : undefined
-    const darkSpec: PartialCustomShadowScale["dark"] = {
-      ...(shadowDark["shadow-color"] !== undefined
-        ? { color: shadowDark["shadow-color"] }
-        : {}),
-      ...(darkOpacity !== undefined ? { opacity: darkOpacity } : {}),
-      ...(shadowDark["shadow-blur"] !== undefined &&
-      shadowDark["shadow-blur"] !== blur
-        ? { blur: shadowDark["shadow-blur"] }
-        : {}),
-      ...(shadowDark["shadow-spread"] !== undefined &&
-      shadowDark["shadow-spread"] !== spread
-        ? { spread: shadowDark["shadow-spread"] }
-        : {}),
-      ...(shadowDark["shadow-offset-x"] !== undefined &&
-      shadowDark["shadow-offset-x"] !== offsetX
-        ? { offsetX: shadowDark["shadow-offset-x"] }
-        : {}),
-      ...(shadowDark["shadow-offset-y"] !== undefined &&
-      shadowDark["shadow-offset-y"] !== offsetY
-        ? { offsetY: shadowDark["shadow-offset-y"] }
-        : {}),
-    }
-    if (Object.keys(darkSpec).length > 0) partialShadows.dark = darkSpec
-    domains.finish.shadows = partialShadows
+  } else if (stage1Shadows !== undefined) {
+    domains.finish.shadows = cloneShadowScale(stage1Shadows)
   }
 
   if (skippedSelectors.size > 0) {
@@ -1783,12 +2004,22 @@ function parseRegistryObjectToCss(obj: Record<string, unknown>): {
     chunks.push(`/* themercn-code: ${metaCode} */`)
   }
 
+  const SAFE_REGISTRY_KEY_RE = /^(?:--)?[A-Za-z0-9_-]+$/
+  const SAFE_ATTR_KEY_RE = /^data-ui-[a-z-]+$/
+  const SAFE_ATTR_VAL_RE = /^[A-Za-z0-9 _-]+$/
+
   // Synthesize Stage 2 root `<html data-ui-*="...">` header from `meta.htmlAttributes`.
   if (meta?.htmlAttributes && isStringRecord(meta.htmlAttributes)) {
     const attrPairs: string[] = []
     for (const [k, v] of Object.entries(meta.htmlAttributes)) {
-      if (k.startsWith("data-ui-") && k !== "data-ui-mode" && v.trim()) {
-        attrPairs.push(`${k}="${v.replace(/"/g, "")}"`)
+      const trimmedVal = v.trim()
+      if (
+        SAFE_ATTR_KEY_RE.test(k) &&
+        k !== "data-ui-mode" &&
+        trimmedVal &&
+        SAFE_ATTR_VAL_RE.test(trimmedVal)
+      ) {
+        attrPairs.push(`${k}="${trimmedVal}"`)
       }
     }
     if (attrPairs.length > 0) {
@@ -1800,20 +2031,25 @@ function parseRegistryObjectToCss(obj: Record<string, unknown>): {
   const darkDecls: string[] = []
   const themeDecls: string[] = []
 
+  const pushSafeDecl = (target: string[], k: string, v: string) => {
+    if (!SAFE_REGISTRY_KEY_RE.test(k) || !isSafeCssValue(v)) return
+    target.push(`  ${k.startsWith("--") ? k : `--${k}`}: ${v};`)
+  }
+
   if (cssVars) {
     if (isStringRecord(cssVars.light)) {
       for (const [k, v] of Object.entries(cssVars.light)) {
-        rootDecls.push(`  ${k.startsWith("--") ? k : `--${k}`}: ${v};`)
+        pushSafeDecl(rootDecls, k, v)
       }
     }
     if (isStringRecord(cssVars.dark)) {
       for (const [k, v] of Object.entries(cssVars.dark)) {
-        darkDecls.push(`  ${k.startsWith("--") ? k : `--${k}`}: ${v};`)
+        pushSafeDecl(darkDecls, k, v)
       }
     }
     if (isStringRecord(cssVars.theme)) {
       for (const [k, v] of Object.entries(cssVars.theme)) {
-        themeDecls.push(`  ${k.startsWith("--") ? k : `--${k}`}: ${v};`)
+        pushSafeDecl(themeDecls, k, v)
       }
     }
   }
@@ -1823,12 +2059,12 @@ function parseRegistryObjectToCss(obj: Record<string, unknown>): {
   if (cssMap) {
     if (isStringRecord(cssMap[":root"])) {
       for (const [k, v] of Object.entries(cssMap[":root"])) {
-        if (k.startsWith("--")) rootDecls.push(`  ${k}: ${v};`)
+        if (k.startsWith("--")) pushSafeDecl(rootDecls, k, v)
       }
     }
     if (isStringRecord(cssMap[".dark"])) {
       for (const [k, v] of Object.entries(cssMap[".dark"])) {
-        if (k.startsWith("--")) darkDecls.push(`  ${k}: ${v};`)
+        if (k.startsWith("--")) pushSafeDecl(darkDecls, k, v)
       }
     }
   }
@@ -1851,14 +2087,22 @@ export function parseImportInput(
   raw: string,
   options: ParseThemeCssOptions = {}
 ): ParsedThemeCss {
+  if (raw.length > MAX_IMPORT_INPUT_CHARS) {
+    return emptyParsed([
+      "Import input exceeds the 512 KB size limit; paste a smaller stylesheet or token file.",
+    ])
+  }
   const trimmed = raw.trim()
   if (!trimmed) return emptyParsed()
 
   if (isShareCode(trimmed)) {
-    const decoded = decodeShareCode(trimmed)
+    const decoded = decodeShareCode(trimmed, {
+      extraColorKeys: options.extraColorKeys,
+    })
     if (!decoded.ok) return emptyParsed([decoded.reason])
     return {
       source: "share-code",
+      isSnapshot: true,
       color: { ...decoded.color },
       typography: { ...decoded.typography },
       framing: { ...decoded.framing },
@@ -1897,7 +2141,7 @@ export function parseImportInput(
       const converted = parseRegistryObjectToCss(obj)
       if (converted.error) return emptyParsed([converted.error])
       const parsed = parseThemeCss(converted.css ?? "", options)
-      return { ...parsed, source: "registry-json" }
+      return { ...parsed, source: "registry-json", isSnapshot: false }
     }
     if (isDtcgJsonObject(obj)) {
       return parseDtcgJson(obj, options.extraColorKeys ?? [])
@@ -1908,5 +2152,5 @@ export function parseImportInput(
   }
 
   const parsed = parseThemeCss(raw, options)
-  return { ...parsed, source: "css" }
+  return { ...parsed, source: "css", isSnapshot: false }
 }

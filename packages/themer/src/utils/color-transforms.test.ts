@@ -61,6 +61,9 @@ describe("Law 4 OKLCH helpers", () => {
     expect(shouldInvertPrimaryInk({ l: 0.68, c: 0.14, h: 65 })).toBe(true)
     expect(shouldInvertPrimaryInk({ l: 0.67, c: 0.14, h: 95 })).toBe(false)
     expect(shouldInvertPrimaryInk({ l: 0.78, c: 0.16, h: 250 })).toBe(false)
+    // Near-achromatic warm whites/grays must NOT trigger yellow-ink inversion (Neon #8).
+    expect(shouldInvertPrimaryInk({ l: 0.95, c: 0.005, h: 85 })).toBe(false)
+    expect(shouldInvertPrimaryInk({ l: 0.8, c: 0.055, h: 95 })).toBe(false)
   })
 })
 

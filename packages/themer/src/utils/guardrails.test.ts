@@ -852,4 +852,263 @@ describe("Visual Weight Budget (W) & deterministic 2-phase idempotent harmonizeT
       0
     )
   })
+
+  it("grades rendered colors under inverted-overlays & inverted-sidebar and routes Auto-Fix/Fix All & synced-sidebar fixes to the owning token/mode (S3-06)", () => {
+    const base = makeCleanState("light")
+
+    // 1. Light inverted-overlays renders dark popover/popover-foreground: 1:1 dark pair must fail in light mode!
+    const invertedOverlays: ThemeState = {
+      ...base,
+      color: {
+        ...base.color,
+        regionPolarity: "inverted-overlays",
+        light: {
+          ...base.color.light,
+          popover: "#ffffff",
+          "popover-foreground": "#000000",
+        },
+        dark: {
+          ...base.color.dark,
+          popover: "#111111",
+          "popover-foreground": "#111111",
+        },
+      },
+    }
+    const invReport = evaluateGuardrails(invertedOverlays, "light")
+    const popResult = invReport.contrastResults.find(
+      (r) => r.id === "popover-fg/popover"
+    )!
+    expect(popResult.passes).toBe(false)
+
+    const popSpec = CONTRAST_PAIR_CATALOG.find(
+      (p) => p.id === "popover-fg/popover"
+    )!
+    const popPatch = computeSingleContrastFixPatch(
+      popSpec,
+      invertedOverlays,
+      "light"
+    )
+    expect(popPatch?.color?.dark?.["popover-foreground"]).toBeDefined()
+    expect(popPatch?.color?.light?.["popover-foreground"]).toBeUndefined()
+
+    useEditorStore.setState(useEditorStore.getInitialState(), true)
+    useEditorStore.getState().applyThemeSnapshot(invertedOverlays)
+    useEditorStore.getState().applyHarmonizePatch(popPatch!)
+    const afterPop = evaluateGuardrails(
+      useEditorStore.getState().themeState,
+      "light"
+    )
+    expect(
+      afterPop.contrastResults.find((r) => r.id === "popover-fg/popover")
+        ?.passes
+    ).toBe(true)
+
+    // 2. synced-sidebar Auto-Fix & Law 4 yellow-ink Harmonize must unbind synced-sidebar and converge to 0 errors.
+    const syncedBroken: ThemeState = {
+      ...base,
+      color: {
+        ...base.color,
+        regionPolarity: "synced-sidebar",
+        light: {
+          ...base.color.light,
+          primary: "#ffde59",
+          "primary-foreground": "#ffffff",
+          "sidebar-primary": "#111111",
+          "sidebar-primary-foreground": "#ffffff",
+        },
+      },
+    }
+    const syncedReport = evaluateGuardrails(syncedBroken, "light")
+    expect(
+      syncedReport.physicsFindings.some(
+        (f) =>
+          f.id === "law-4-yellow-ink" &&
+          f.targetToken === "sidebar-primary-foreground"
+      )
+    ).toBe(true)
+
+    const sidebarPrimaryPair = CONTRAST_PAIR_CATALOG.find(
+      (p) => p.id === "sidebar-primary-fg/sidebar-primary"
+    )!
+    const syncedSingle = computeSingleContrastFixPatch(
+      sidebarPrimaryPair,
+      syncedBroken,
+      "light"
+    )
+    expect(syncedSingle?.color?.regionPolarity).toBe("matched")
+    useEditorStore.setState(useEditorStore.getInitialState(), true)
+    useEditorStore.getState().applyThemeSnapshot(syncedBroken)
+    useEditorStore.getState().applyHarmonizePatch(syncedSingle!)
+    const afterSyncedSingle = useEditorStore.getState().themeState
+    expect(afterSyncedSingle.color.regionPolarity).toBe("matched")
+    expect(
+      evaluateGuardrails(afterSyncedSingle, "light").contrastResults.find(
+        (r) => r.id === "sidebar-primary-fg/sidebar-primary"
+      )?.passes
+    ).toBe(true)
+
+    // Law 4 yellow-ink Harmonize under synced-sidebar must also clear sidebar-primary-foreground cleanly.
+    const syncedHarmonized = harmonizeTheme(syncedBroken, "light")
+    expect(
+      evaluateGuardrails(syncedHarmonized, "light").summary.physicsErrorCount
+    ).toBe(0)
+  })
+
+  it("preserves valid opposing-mode overrides and shadow offsets, omits spurious shadow diffs, converges nested framing, and aligns autoFixable flags (S3-10 / Neon #5)", () => {
+    const base = makeCleanState("light")
+
+    // 1. Opposing-mode preservation for overlays.shadow, cards.bg, cards.shadow, and mode-divergent finish.shadows.
+    const modeDivergent: ThemeState = {
+      ...base,
+      finish: {
+        ...base.finish,
+        profile: "graphic",
+        material: "frosted",
+        elevation: "hard",
+        shadows: {
+          ...DEFAULT_CUSTOM_SHADOW_SCALE,
+          offsetX: "0px",
+          offsetY: "4px",
+          light: {
+            ...DEFAULT_CUSTOM_SHADOW_SCALE.light,
+            offsetX: "4px",
+            offsetY: "-4px",
+          },
+          dark: {
+            ...DEFAULT_CUSTOM_SHADOW_SCALE.dark,
+            offsetX: "0px",
+            offsetY: "6px",
+          },
+        },
+      },
+      familyOverrides: {
+        overlays: {
+          shadow: {
+            light: "inset 0 2px 4px #000",
+            dark: "0 4px 12px #000",
+          },
+        },
+        cards: {
+          bg: { light: "oklch(1 0 0 / 0.5)", dark: "#111111" },
+          shadow: {
+            light: "inset 0 2px 4px #000",
+            dark: "0 2px 8px #000",
+          },
+        },
+      },
+    }
+    const harmonizedDiv = harmonizeTheme(modeDivergent, "light")
+    expect(harmonizedDiv.familyOverrides.overlays?.shadow).toEqual({
+      dark: "0 4px 12px #000",
+    })
+    expect(harmonizedDiv.familyOverrides.cards?.bg).toEqual({
+      dark: "#111111",
+    })
+    expect(harmonizedDiv.familyOverrides.cards?.shadow).toEqual({
+      dark: "0 2px 8px #000",
+    })
+    expect(harmonizedDiv.finish.shadows?.dark.offsetY).toBe("6px")
+    expect(
+      evaluateGuardrails(harmonizedDiv, "light").summary.physicsErrorCount
+    ).toBe(0)
+
+    // 2. Unrelated Harmonize on shadow-bearing preset produces ZERO spurious Shadow offset diff.
+    const shadowPreset: ThemeState = {
+      ...base,
+      framing: { ...base.framing, radiusOuterPx: 8, radiusInnerPx: 16 },
+      finish: {
+        ...base.finish,
+        shadows: {
+          ...DEFAULT_CUSTOM_SHADOW_SCALE,
+          offsetX: "0px",
+          offsetY: "4px",
+        },
+      },
+    }
+    const shadowPreview = computeHarmonizePreview(shadowPreset, "light")
+    expect(shadowPreview).not.toBeNull()
+    expect(shadowPreview!.patch.finish?.shadows).toBeUndefined()
+    expect(shadowPreview!.diffs.some((d) => d.label === "Shadow offset")).toBe(
+      false
+    )
+
+    // 3. Nested framing where card === border === tray converges to 0 errors in 1 pass.
+    const nestedBroken: ThemeState = {
+      ...base,
+      framing: { ...base.framing, ...FRAMING_RECIPES.nested },
+      color: {
+        ...base.color,
+        light: {
+          ...base.color.light,
+          background: "#ffffff",
+          foreground: "#111111",
+          card: "oklch(0.935 0 0)",
+          border: "oklch(0.935 0 0)",
+        },
+      },
+      finish: {
+        ...base.finish,
+        profile: "flat",
+        elevation: "none",
+        borderWidth: "1px",
+        borderStyle: "solid",
+      },
+    }
+    expect(
+      evaluateGuardrails(nestedBroken, "light").physicsFindings.some(
+        (f) => f.id === "law-1-separation"
+      )
+    ).toBe(true)
+    const nestedFixed = harmonizeTheme(nestedBroken, "light")
+    expect(
+      evaluateGuardrails(nestedFixed, "light").summary.physicsErrorCount
+    ).toBe(0)
+    expect(harmonizeTheme(nestedFixed, "light")).toBe(nestedFixed)
+
+    // 4. law-4-chroma-clamp and visual-weight-underload report autoFixable: false (matching canHarmonize).
+    const chromaBloom: ThemeState = {
+      ...makeCleanState("dark"),
+      color: {
+        ...makeCleanState("dark").color,
+        dark: {
+          ...makeCleanState("dark").color.dark,
+          background: "oklch(0.14 0 0)",
+          primary: "#00ff00",
+        },
+      },
+    }
+    const chromaReport = evaluateGuardrails(chromaBloom, "dark")
+    const chromaFinding = chromaReport.physicsFindings.find(
+      (f) => f.id === "law-4-chroma-clamp"
+    )
+    expect(chromaFinding).toBeDefined()
+    expect(chromaFinding!.autoFixable).toBe(false)
+
+    const underload: ThemeState = {
+      ...base,
+      framing: { ...base.framing, ...FRAMING_RECIPES.unified },
+      color: {
+        ...base.color,
+        light: {
+          ...base.color.light,
+          background: "#ffffff",
+          card: "#ffffff",
+          border: "#cccccc",
+        },
+      },
+      finish: {
+        ...base.finish,
+        profile: "flat",
+        elevation: "none",
+        borderWidth: "0px",
+        borderStyle: "solid",
+      },
+    }
+    const underloadReport = evaluateGuardrails(underload, "light")
+    const underloadFinding = underloadReport.physicsFindings.find(
+      (f) => f.id === "visual-weight-underload"
+    )
+    expect(underloadFinding).toBeDefined()
+    expect(underloadFinding!.autoFixable).toBe(false)
+  })
 })

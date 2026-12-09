@@ -15,6 +15,9 @@
 //   `warnings`.
 
 import * as culori from "culori"
+import { defaultHSLAdjustments } from "../config/defaults"
+import { hasPalette } from "../config/palettes"
+import { hasPreset } from "../config/presets"
 import type {
   ColorTransformCheckpoint,
   ComponentFamilyId,
@@ -83,6 +86,7 @@ import {
   type FamilyOverrideDescriptor,
 } from "../types/slot-registry"
 import { FONT_SLOT_KEYS, THEME_COLOR_KEYS } from "../types/theme"
+import { isSafeCssValue } from "./css-value-safety"
 import { convertLength, formatCssNumber } from "./length"
 import { decodeShareCode } from "./share-code"
 
@@ -100,6 +104,7 @@ export interface ParsedDtcgResult {
   familyOverrides: ThemeFamilyOverrides
   componentOverrides: ThemeComponentOverrides
   source: "dtcg-json"
+  isSnapshot: boolean
   presetId?: string | null
   appliedMix?: Partial<Record<ThemeDomain, string>>
   shareCodeFidelity?: "exact" | "extended" | "axes-only"
@@ -127,14 +132,31 @@ function isOneOf<const T extends readonly string[]>(
   )
 }
 
+const MAX_DTCG_NODES = 10_000
+
 function isValidModeScoped(value: unknown): value is ModeScopedValue {
-  if (typeof value === "string") return true
+  if (typeof value === "string") return isSafeCssValue(value)
   if (!isRecord(value)) return false
   for (const [k, v] of Object.entries(value)) {
     if (k !== "light" && k !== "dark") return false
-    if (v !== undefined && typeof v !== "string") return false
+    if (v !== undefined && (typeof v !== "string" || !isSafeCssValue(v))) {
+      return false
+    }
   }
   return true
+}
+
+function normalizeFontStackForCompare(stack: string): string {
+  return stack
+    .split(",")
+    .map((part) =>
+      part
+        .trim()
+        .replace(/^['"]|['"]$/g, "")
+        .trim()
+    )
+    .filter(Boolean)
+    .join(", ")
 }
 
 function hasDtcgTokenLeaf(node: unknown, depth = 0): boolean {
@@ -174,7 +196,7 @@ function toKebabCase(segment: string): string {
 function formatDtcgColor(value: unknown): string | null {
   if (typeof value === "string") {
     const trimmed = value.trim()
-    return culori.parse(trimmed) ? trimmed : null
+    return isSafeCssValue(trimmed) && culori.parse(trimmed) ? trimmed : null
   }
   if (!isRecord(value)) return null
 
@@ -245,14 +267,14 @@ function formatDtcgColor(value: unknown): string | null {
 function formatDtcgFontFamily(value: unknown): string | null {
   if (typeof value === "string") {
     const trimmed = value.trim()
-    return trimmed || null
+    return trimmed && isSafeCssValue(trimmed) ? trimmed : null
   }
   if (
     Array.isArray(value) &&
     value.length > 0 &&
     value.every((entry) => typeof entry === "string")
   ) {
-    return (value as string[])
+    const joined = (value as string[])
       .map((name) => {
         const trimmed = name.trim()
         if (!trimmed) return ""
@@ -268,6 +290,7 @@ function formatDtcgFontFamily(value: unknown): string | null {
       })
       .filter(Boolean)
       .join(", ")
+    return joined && isSafeCssValue(joined) ? joined : null
   }
   return null
 }
@@ -329,9 +352,15 @@ function collectLeavesFromTree(
   inheritedType: string | undefined,
   out: ExtractedLeaf[],
   aliasMap: Map<string, ExtractedLeaf>,
+  budget: { visited: number; truncated: boolean },
   depth = 0
 ): void {
   if (depth > 16 || !isRecord(node)) return
+  if (budget.visited >= MAX_DTCG_NODES) {
+    budget.truncated = true
+    return
+  }
+  budget.visited += 1
   const currentType =
     typeof node.$type === "string" ? node.$type : inheritedType
 
@@ -355,6 +384,10 @@ function collectLeavesFromTree(
   }
 
   for (const [key, child] of Object.entries(node)) {
+    if (budget.visited >= MAX_DTCG_NODES) {
+      budget.truncated = true
+      return
+    }
     if (UNSAFE_KEYS.has(key)) continue
     if (key.startsWith("$") && key !== "$root") continue
     if (!isRecord(child)) continue
@@ -370,6 +403,7 @@ function collectLeavesFromTree(
           currentType,
           out,
           aliasMap,
+          budget,
           depth + 1
         )
       }
@@ -382,6 +416,7 @@ function collectLeavesFromTree(
           currentType,
           out,
           aliasMap,
+          budget,
           depth + 1
         )
       }
@@ -396,6 +431,7 @@ function collectLeavesFromTree(
         currentType,
         out,
         aliasMap,
+        budget,
         depth + 1
       )
       continue
@@ -409,6 +445,7 @@ function collectLeavesFromTree(
       currentType,
       out,
       aliasMap,
+      budget,
       depth + 1
     )
   }
@@ -544,6 +581,7 @@ function extractTokensFromDtcgObject(
     readonly leaf: ExtractedLeaf
     readonly aliasMap: ReadonlyMap<string, ExtractedLeaf>
   }> = []
+  const budget = { visited: 0, truncated: false }
 
   if (isRecord(obj.sets) && isRecord(obj.modifiers)) {
     const baseLeaves: ExtractedLeaf[] = []
@@ -559,7 +597,8 @@ function extractTokensFromDtcgObject(
           "light",
           undefined,
           baseLeaves,
-          baseAliasMap
+          baseAliasMap,
+          budget
         )
       }
     }
@@ -585,7 +624,8 @@ function extractTokensFromDtcgObject(
           "dark",
           undefined,
           darkLeaves,
-          darkAliasMap
+          darkAliasMap,
+          budget
         )
       }
       for (const leaf of darkLeaves) {
@@ -595,10 +635,25 @@ function extractTokensFromDtcgObject(
   } else {
     const leaves: ExtractedLeaf[] = []
     const aliasMap = new Map<string, ExtractedLeaf>()
-    collectLeavesFromTree(obj, [], [], defaultMode, undefined, leaves, aliasMap)
+    collectLeavesFromTree(
+      obj,
+      [],
+      [],
+      defaultMode,
+      undefined,
+      leaves,
+      aliasMap,
+      budget
+    )
     for (const leaf of leaves) {
       leafEntries.push({ leaf, aliasMap })
     }
+  }
+
+  if (budget.truncated) {
+    result.warnings.push(
+      `DTCG document exceeded the ${MAX_DTCG_NODES}-node traversal limit; remaining tokens were skipped.`
+    )
   }
 
   for (const { leaf, aliasMap } of leafEntries) {
@@ -712,7 +767,11 @@ function applyContractBAxes(
   if (isOneOf(OPTICAL_TRACKINGS, axes.opticalTracking)) {
     target.typography.opticalTracking = axes.opticalTracking
   }
-  if (typeof axes.letterSpacing === "string" && axes.letterSpacing.trim()) {
+  if (
+    typeof axes.letterSpacing === "string" &&
+    axes.letterSpacing.trim() &&
+    isSafeCssValue(axes.letterSpacing.trim())
+  ) {
     target.typography.letterSpacing = axes.letterSpacing.trim()
   }
   if (isOneOf(TYPE_SCALES, axes.typeScale)) {
@@ -724,9 +783,8 @@ function applyContractBAxes(
   if (isOneOf(ICON_STROKES, axes.iconStroke)) {
     target.typography.iconStroke = axes.iconStroke
   }
-  const rawShell = axes.shell ?? axes.appShell
-  if (isOneOf(APP_SHELL_MODES, rawShell)) {
-    target.framing.shell = rawShell
+  if (isOneOf(APP_SHELL_MODES, axes.shell)) {
+    target.framing.shell = axes.shell
   }
   if (typeof axes.framing === "string") {
     const parsedTuple = parseFramingAttr(axes.framing)
@@ -778,9 +836,8 @@ function applyContractBAxes(
   if (segmentedGapPx !== undefined) {
     target.framing.segmentedGapPx = segmentedGapPx
   }
-  const rawFinish = axes.finish ?? axes.profile
-  if (isOneOf(FINISHES, rawFinish)) {
-    target.finish.profile = rawFinish
+  if (isOneOf(FINISHES, axes.finish)) {
+    target.finish.profile = axes.finish
   }
   if (isOneOf(FIELD_FILLS, axes.fieldFill)) {
     target.finish.fieldFill = axes.fieldFill
@@ -909,7 +966,11 @@ function mergeSafeFamilyOverrides(
         }
       } else if (descriptor.modeScoped && isValidModeScoped(val)) {
         existing[prop] = typeof val === "object" ? { ...val } : val
-      } else if (!descriptor.modeScoped && typeof val === "string") {
+      } else if (
+        !descriptor.modeScoped &&
+        typeof val === "string" &&
+        isSafeCssValue(val)
+      ) {
         existing[prop] = val
       }
     }
@@ -944,7 +1005,11 @@ function mergeSafeComponentOverrides(
       const descriptor = tokens[prop]!
       if (descriptor.modeScoped && isValidModeScoped(val)) {
         existing[prop] = typeof val === "object" ? { ...val } : val
-      } else if (!descriptor.modeScoped && typeof val === "string") {
+      } else if (
+        !descriptor.modeScoped &&
+        typeof val === "string" &&
+        isSafeCssValue(val)
+      ) {
         existing[prop] = val
       }
     }
@@ -959,23 +1024,101 @@ function parseSafeShadows(
 ): PartialCustomShadowScale | undefined {
   if (!isRecord(value)) return undefined
   const out: PartialCustomShadowScale = {}
-  if (typeof value.blur === "string") out.blur = value.blur
-  if (typeof value.spread === "string") out.spread = value.spread
-  if (typeof value.offsetX === "string") out.offsetX = value.offsetX
-  if (typeof value.offsetY === "string") out.offsetY = value.offsetY
+  const safeStr = (v: unknown): string | undefined =>
+    typeof v === "string" && isSafeCssValue(v) ? v : undefined
+  const blur = safeStr(value.blur)
+  if (blur !== undefined) out.blur = blur
+  const spread = safeStr(value.spread)
+  if (spread !== undefined) out.spread = spread
+  const offsetX = safeStr(value.offsetX)
+  if (offsetX !== undefined) out.offsetX = offsetX
+  const offsetY = safeStr(value.offsetY)
+  if (offsetY !== undefined) out.offsetY = offsetY
   for (const mode of ["light", "dark"] as const) {
     const rawMode = value[mode]
     if (!isRecord(rawMode)) continue
     const spec: NonNullable<PartialCustomShadowScale[typeof mode]> = {}
-    if (typeof rawMode.color === "string") spec.color = rawMode.color
-    if (typeof rawMode.opacity === "string") spec.opacity = rawMode.opacity
-    if (typeof rawMode.blur === "string") spec.blur = rawMode.blur
-    if (typeof rawMode.spread === "string") spec.spread = rawMode.spread
-    if (typeof rawMode.offsetX === "string") spec.offsetX = rawMode.offsetX
-    if (typeof rawMode.offsetY === "string") spec.offsetY = rawMode.offsetY
+    const color = safeStr(rawMode.color)
+    if (color !== undefined) spec.color = color
+    const opacity = safeStr(rawMode.opacity)
+    if (opacity !== undefined) spec.opacity = opacity
+    const mBlur = safeStr(rawMode.blur)
+    if (mBlur !== undefined) spec.blur = mBlur
+    const mSpread = safeStr(rawMode.spread)
+    if (mSpread !== undefined) spec.spread = mSpread
+    const mOffsetX = safeStr(rawMode.offsetX)
+    if (mOffsetX !== undefined) spec.offsetX = mOffsetX
+    const mOffsetY = safeStr(rawMode.offsetY)
+    if (mOffsetY !== undefined) spec.offsetY = mOffsetY
     if (Object.keys(spec).length > 0) out[mode] = spec
   }
   return Object.keys(out).length > 0 ? out : undefined
+}
+
+function parseSafeHslAdjustments(value: unknown): HSLAdjustments | undefined {
+  if (!isRecord(value)) return undefined
+  const h = value.hueShift
+  const s = value.saturationScale
+  const l = value.lightnessScale
+  if (
+    typeof h !== "number" ||
+    !Number.isFinite(h) ||
+    typeof s !== "number" ||
+    !Number.isFinite(s) ||
+    typeof l !== "number" ||
+    !Number.isFinite(l)
+  ) {
+    return undefined
+  }
+  return {
+    hueShift: Math.max(-180, Math.min(180, h)),
+    saturationScale: Math.max(0, Math.min(2, s)),
+    lightnessScale: Math.max(0.2, Math.min(2, l)),
+  }
+}
+
+function parseSafeColorCheckpoint(
+  value: unknown,
+  allowedColors: ReadonlySet<string>
+): ColorTransformCheckpoint | undefined {
+  if (!isRecord(value)) return undefined
+  if (!isRecord(value.light) || !isRecord(value.dark)) return undefined
+  if (
+    !isOneOf(NEUTRAL_TINTS, value.baseNeutralTint) ||
+    !isOneOf(CONTRAST_LEVELS, value.baseContrastLevel) ||
+    !isOneOf(ACCENT_CHROMAS, value.baseAccentChroma)
+  ) {
+    return undefined
+  }
+  const light: Record<string, string> = {}
+  const dark: Record<string, string> = {}
+  for (const [k, v] of Object.entries(value.light)) {
+    if (!UNSAFE_KEYS.has(k) && allowedColors.has(k)) {
+      const formatted = formatDtcgColor(v)
+      if (formatted) light[k] = formatted
+    }
+  }
+  for (const [k, v] of Object.entries(value.dark)) {
+    if (!UNSAFE_KEYS.has(k) && allowedColors.has(k)) {
+      const formatted = formatDtcgColor(v)
+      if (formatted) dark[k] = formatted
+    }
+  }
+  for (const requiredKey of THEME_COLOR_KEYS) {
+    if (
+      !Object.hasOwn(light, requiredKey) ||
+      !Object.hasOwn(dark, requiredKey)
+    ) {
+      return undefined
+    }
+  }
+  return {
+    light: light as ColorTransformCheckpoint["light"],
+    dark: dark as ColorTransformCheckpoint["dark"],
+    baseNeutralTint: value.baseNeutralTint,
+    baseContrastLevel: value.baseContrastLevel,
+    baseAccentChroma: value.baseAccentChroma,
+  }
 }
 
 /**
@@ -1000,10 +1143,31 @@ export function parseDtcgJson(
   let appliedMix: Partial<Record<ThemeDomain, string>> | undefined
   let shareCodeFidelity: "exact" | "extended" | "axes-only" | undefined
 
-  const extRoot = isRecord(obj.$extensions)
-    ? obj.$extensions["dev.themercn"]
-    : undefined
-  const ext = isRecord(extRoot) ? extRoot : null
+  const setsObj = isRecord(obj.sets) ? obj.sets : null
+  const isResolver = setsObj !== null && isRecord(obj.modifiers)
+  const foundationSet =
+    isResolver && isRecord(setsObj.foundation) ? setsObj.foundation : undefined
+  const extContainer = isResolver
+    ? foundationSet && isRecord(foundationSet.$extensions)
+      ? foundationSet.$extensions
+      : undefined
+    : isRecord(obj.$extensions)
+      ? obj.$extensions
+      : undefined
+  const extRoot = extContainer ? extContainer["dev.themercn"] : undefined
+  let ext = isRecord(extRoot) ? extRoot : null
+
+  if (ext && ext.schemaVersion !== 2) {
+    const rawVer =
+      typeof ext.schemaVersion === "number" ||
+      typeof ext.schemaVersion === "string"
+        ? String(ext.schemaVersion)
+        : "invalid"
+    warnings.push(
+      `Unsupported DTCG Contract B schemaVersion (${rawVer}); ignoring dev.themercn metadata and falling back to standard DTCG tokens.`
+    )
+    ext = null
+  }
 
   if (ext) {
     // Stage 1: Decode Contract B shareCode if present
@@ -1015,7 +1179,7 @@ export function parseDtcgJson(
           'Legacy Share Code v"a" inside DTCG $extensions was ignored; falling back to DTCG tokens.'
         )
       } else {
-        const decoded = decodeShareCode(code)
+        const decoded = decodeShareCode(code, { extraColorKeys })
         if (decoded.ok) {
           shareCodeDecoded = true
           presetId = decoded.presetId
@@ -1041,19 +1205,39 @@ export function parseDtcgJson(
       }
     }
 
-    if (
-      ext.shareCodeFidelity === "exact" ||
-      ext.shareCodeFidelity === "extended" ||
-      ext.shareCodeFidelity === "axes-only"
-    ) {
-      shareCodeFidelity = ext.shareCodeFidelity
+    // Derive fidelity strictly from verified decoding: only allow downgrading
+    // a verified compact decode to "axes-only" when overflow metadata is declared.
+    if (shareCodeDecoded && ext.shareCodeFidelity === "axes-only") {
+      shareCodeFidelity = "axes-only"
     }
 
-    if (ext.presetId === null || typeof ext.presetId === "string") {
-      presetId = ext.presetId
+    if (ext.presetId === null) {
+      presetId = null
+    } else if (typeof ext.presetId === "string") {
+      const id = ext.presetId.trim()
+      if (!id || UNSAFE_KEYS.has(id)) {
+        warnings.push("Ignored invalid DTCG presetId.")
+      } else if (!hasPreset(id)) {
+        warnings.push(
+          `DTCG presetId "${id}" is not registered in this Host; leaving presetId unassigned.`
+        )
+      } else {
+        presetId = id
+      }
     }
-    if (ext.paletteId === null || typeof ext.paletteId === "string") {
-      color.paletteId = ext.paletteId
+    if (ext.paletteId === null) {
+      color.paletteId = null
+    } else if (typeof ext.paletteId === "string") {
+      const id = ext.paletteId.trim()
+      if (!id || UNSAFE_KEYS.has(id)) {
+        warnings.push("Ignored invalid DTCG paletteId.")
+      } else if (!hasPalette(id)) {
+        warnings.push(
+          `DTCG paletteId "${id}" is not registered in this Host; leaving paletteId unassigned.`
+        )
+      } else {
+        color.paletteId = id
+      }
     }
     if (isRecord(ext.appliedMix)) {
       const nextMix: Partial<Record<ThemeDomain, string>> = {}
@@ -1062,9 +1246,10 @@ export function parseDtcgJson(
           !UNSAFE_KEYS.has(domain) &&
           THEME_DOMAIN_SET.has(domain) &&
           typeof source === "string" &&
-          source.trim()
+          source.trim() &&
+          !UNSAFE_KEYS.has(source.trim())
         ) {
-          nextMix[domain as ThemeDomain] = source
+          nextMix[domain as ThemeDomain] = source.trim()
         }
       }
       if (Object.keys(nextMix).length > 0) appliedMix = nextMix
@@ -1141,7 +1326,8 @@ export function parseDtcgJson(
           if (
             FONT_SLOT_SET.has(slot) &&
             typeof val === "string" &&
-            val.trim()
+            val.trim() &&
+            isSafeCssValue(val.trim())
           ) {
             moFonts[slot as FontSlotKey] = val
           }
@@ -1159,7 +1345,8 @@ export function parseDtcgJson(
           if (
             FONT_SLOT_SET.has(slot) &&
             typeof val === "string" &&
-            val.trim()
+            val.trim() &&
+            isSafeCssValue(val.trim())
           ) {
             moDarkFonts[slot as FontSlotKey] = val
           }
@@ -1181,6 +1368,7 @@ export function parseDtcgJson(
       if (isRecord(mo.componentOverrides)) {
         mergeSafeComponentOverrides(componentOverrides, mo.componentOverrides)
       }
+      let moColorsApplied = false
       if (isRecord(mo.colors)) {
         if (isRecord(mo.colors.light)) {
           for (const [k, v] of Object.entries(mo.colors.light)) {
@@ -1191,6 +1379,7 @@ export function parseDtcgJson(
           }
           if (Object.keys(moLightColors).length > 0) {
             color.light = { ...(color.light ?? {}), ...moLightColors }
+            moColorsApplied = true
           }
         }
         if (isRecord(mo.colors.dark)) {
@@ -1202,8 +1391,23 @@ export function parseDtcgJson(
           }
           if (Object.keys(moDarkColors).length > 0) {
             color.dark = { ...(color.dark ?? {}), ...moDarkColors }
+            moColorsApplied = true
           }
         }
+      }
+      const moHsl = parseSafeHslAdjustments(mo.hslAdjustments)
+      const moCheckpoint = parseSafeColorCheckpoint(
+        mo.checkpoint,
+        allowedColors
+      )
+      if (moCheckpoint) {
+        color.checkpoint = moCheckpoint
+        color.hslAdjustments = moHsl ?? defaultHSLAdjustments
+      } else if (moColorsApplied && isAxesOnly) {
+        delete color.checkpoint
+        color.hslAdjustments = moHsl ?? defaultHSLAdjustments
+      } else if (moHsl) {
+        color.hslAdjustments = moHsl
       }
     }
 
@@ -1246,9 +1450,25 @@ export function parseDtcgJson(
         ...bodyFonts,
         ...moFonts,
       }
+      const filteredBodyDarkFonts: Partial<ThemeFontSlots> = {}
+      for (const [slot, val] of Object.entries(bodyDarkFonts) as [
+        FontSlotKey,
+        string | undefined,
+      ][]) {
+        if (val === undefined) continue
+        const lightVal = mergedFonts[slot]
+        if (
+          lightVal !== undefined &&
+          normalizeFontStackForCompare(val) ===
+            normalizeFontStackForCompare(lightVal)
+        ) {
+          continue
+        }
+        filteredBodyDarkFonts[slot] = val
+      }
       const mergedDarkFonts = {
         ...(typography.darkFonts ?? {}),
-        ...bodyDarkFonts,
+        ...filteredBodyDarkFonts,
         ...moDarkFonts,
       }
       if (Object.keys(mergedLight).length > 0) color.light = mergedLight
@@ -1268,6 +1488,7 @@ export function parseDtcgJson(
       familyOverrides,
       componentOverrides,
       source: "dtcg-json",
+      isSnapshot: shareCodeDecoded,
       presetId,
       ...(appliedMix ? { appliedMix } : {}),
       ...(shareCodeFidelity ? { shareCodeFidelity } : {}),
@@ -1306,7 +1527,12 @@ export function parseDtcgJson(
     FontSlotKey,
     string | undefined,
   ][]) {
-    if (val !== undefined && val !== fonts[slot]) {
+    if (
+      val !== undefined &&
+      (fonts[slot] === undefined ||
+        normalizeFontStackForCompare(val) !==
+          normalizeFontStackForCompare(fonts[slot]!))
+    ) {
       filteredDarkFonts[slot] = val
     }
   }
@@ -1323,6 +1549,7 @@ export function parseDtcgJson(
     familyOverrides,
     componentOverrides,
     source: "dtcg-json",
+    isSnapshot: false,
     ignored: [...ignored],
     warnings: [...new Set(warnings)],
   }

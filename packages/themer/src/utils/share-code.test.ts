@@ -783,6 +783,8 @@ describe('encodeShareCode / decodeShareCode v"b" compact & extended round-trips'
       "stateResponse",
       "focusRing",
     ]
+    // S1-F12: Share Code wire baselines resolve immutable built-in presets/palettes,
+    // so Host overrides on built-in IDs emit portable deltas instead of Host-local "exact".
     const hostPreset: ThemePreset = {
       id: "default",
       label: "Custom Default",
@@ -794,26 +796,16 @@ describe('encodeShareCode / decodeShareCode v"b" compact & extended round-trips'
       },
     }
     configurePresets({ presets: [hostPreset] })
+    let portableCode: string
     try {
-      // Encoding with identical mode-scoped family/component overrides produces zero diff; clearing emits fc/cc.
       const baseWithOverrides = presetState("default")
-      expect(encodeShareCode(baseWithOverrides).fidelity).toBe("exact")
+      const encodedHost = encodeShareCode(baseWithOverrides)
+      expect(encodedHost.fidelity).toBe("extended")
+      expect(encodedHost.full).not.toBeNull()
+      portableCode = encodedHost.full!
 
-      const clearedHostState: ThemeState = {
-        ...baseWithOverrides,
-        familyOverrides: {},
-        componentOverrides: {},
-      }
-      const encodedCleared = encodeShareCode(clearedHostState)
-      expect(encodedCleared.fidelity).toBe("extended")
-      const decodedCleared = decodeShareCode(encodedCleared.full!)
-      expect(decodedCleared.ok).toBe(true)
-      if (decodedCleared.ok) {
-        expect(decodedCleared.familyOverrides).toEqual({})
-        expect(decodedCleared.componentOverrides).toEqual({})
-      }
-
-      // Direct delta with `xc` clearing all 29 clearable pins and `x` applying compact-slot discrete pins.
+      // Direct delta with `xc` clearing all 29 clearable pins, `x` applying compact-slot discrete pins,
+      // and `fc`/`cc` clearing overrides cleanly.
       const clearedPins = decodeShareCode(
         `b0.${toBase64Url({
           x: {
@@ -823,6 +815,8 @@ describe('encodeShareCode / decodeShareCode v"b" compact & extended round-trips'
             focusRing: "soft-glow",
           },
           xc: allPinKeys,
+          fc: ["cards.radius"],
+          cc: ["card.radius"],
         })}`
       )
       expect(clearedPins.ok).toBe(true)
@@ -835,6 +829,14 @@ describe('encodeShareCode / decodeShareCode v"b" compact & extended round-trips'
       }
     } finally {
       configurePresets({})
+    }
+
+    // Decoding on a clean Host (without the "default" override) still restores the overrides losslessly!
+    const decodedOnOtherHost = decodeShareCode(portableCode)
+    expect(decodedOnOtherHost.ok).toBe(true)
+    if (decodedOnOtherHost.ok) {
+      expect(decodedOnOtherHost.familyOverrides.cards?.radius).toBe("18px")
+      expect(decodedOnOtherHost.componentOverrides.card?.radius).toBe("20px")
     }
   })
 
@@ -1034,6 +1036,90 @@ describe('encodeShareCode / decodeShareCode v"b" compact & extended round-trips'
       const code = `b0.${toBase64Url(payload)}`
       const res = decodeShareCode(code)
       expect(res.ok, JSON.stringify(payload)).toBe(false)
+    }
+  })
+
+  it("enforces oversized code cap, Host extraColorKeys allowlist + HSL transform, CSS value safety, HSL bounds clamping, and safe non-throwing diagnostics (S3-02/08/11/21, Neon #2)", () => {
+    // S3-08: Reject oversized codes (> 2,000 chars) BEFORE base64 decoding.
+    const oversized = `b0.${"A".repeat(MAX_EXTENDED_SHARE_CODE_CHARS + 50)}`
+    const oversizedRes = decodeShareCode(oversized)
+    expect(oversizedRes.ok).toBe(false)
+
+    // S3-21: Malformed delta objects with `{ toString: 1 }` never throw TypeError.
+    expect(() =>
+      decodeShareCode(`b0.${toBase64Url({ xc: [{ toString: 1 }] })}`)
+    ).not.toThrow()
+    expect(
+      decodeShareCode(`b0.${toBase64Url({ xc: [{ toString: 1 }] })}`).ok
+    ).toBe(false)
+    expect(() =>
+      decodeShareCode(
+        `b0.${toBase64Url({ f: { cards: { framing: { toString: 1 } } } })}`
+      )
+    ).not.toThrow()
+    expect(
+      decodeShareCode(
+        `b0.${toBase64Url({ f: { cards: { framing: { toString: 1 } } } })}`
+      ).ok
+    ).toBe(false)
+
+    // S3-11: Unregistered extra color keys are dropped with warning; registered extraColorKeys transform under HSL.
+    const rogueRes = decodeShareCode(
+      `b0.${toBase64Url({ l: { "rogue-var": "#ff0000", primary: "#2563eb" } })}`
+    )
+    expect(rogueRes.ok).toBe(true)
+    if (rogueRes.ok) {
+      expect(rogueRes.color.light["rogue-var"]).toBeUndefined()
+      expect(rogueRes.color.light.primary).toBe("#2563eb")
+      expect(rogueRes.warnings.join(" ")).toContain("rogue-var")
+    }
+
+    const withExtraHsl = decodeShareCode(
+      `b0.${toBase64Url({
+        l: { "brand-accent": "#2563eb", primary: "#2563eb" },
+        d: { "brand-accent": "#2563eb", primary: "#2563eb" },
+        h: { hueShift: 60, saturationScale: 1, lightnessScale: 1 },
+      })}`,
+      { extraColorKeys: ["brand-accent"] }
+    )
+    expect(withExtraHsl.ok).toBe(true)
+    if (withExtraHsl.ok) {
+      expect(withExtraHsl.color.light["brand-accent"]).toBe(
+        withExtraHsl.color.light.primary
+      )
+      expect(withExtraHsl.color.light["brand-accent"]).not.toBe("#2563eb")
+    }
+
+    // Neon #2: Clamp out-of-range hslAdjustments to documented bounds.
+    const clampedHsl = decodeShareCode(
+      `b0.${toBase64Url({
+        h: { hueShift: 999, saturationScale: 9, lightnessScale: 0.01 },
+      })}`
+    )
+    expect(clampedHsl.ok).toBe(true)
+    if (clampedHsl.ok) {
+      expect(clampedHsl.color.hslAdjustments).toEqual({
+        hueShift: 180,
+        saturationScale: 2,
+        lightnessScale: 0.2,
+      })
+    }
+
+    // S3-02: Reject CSS-breaking / url() / unbalanced-delimiter payloads across delta fields.
+    for (const unsafePayload of [
+      { l: { primary: "red; } body { display: none" } },
+      { tf: { sans: "Inter; } body { color: red" } },
+      { tdf: { mono: 'Fira Code", url(https://evil.test)' } },
+      { gr: "1rem; } body { display: none" },
+      { gs: "0.25rem /* comment */" },
+      { tl: "0.02em; @import url(evil)" },
+      { sh: { blur: "4px; }" } },
+      { sh: { light: { color: "red; }" } } },
+      { f: { cards: { radius: "12px; } body { color: red" } } },
+      { c: { card: { bg: { light: "url(javascript:alert(1))" } } } },
+    ]) {
+      const res = decodeShareCode(`b0.${toBase64Url(unsafePayload)}`)
+      expect(res.ok, JSON.stringify(unsafePayload)).toBe(false)
     }
   })
 })

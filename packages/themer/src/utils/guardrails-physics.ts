@@ -26,7 +26,8 @@ import {
   wcagContrastRatio,
   type ColorParseCache,
 } from "./contrast-checker"
-import { SIDEBAR_SYNC_MAP, resolveEffectivePhysics } from "./derive-surface"
+import { resolveEffectivePhysics } from "./derive-surface"
+import { resolveEffectiveModeColors } from "./effective-color"
 import { parseLength } from "./length"
 
 const inRgb = culori.inGamut("rgb")
@@ -110,16 +111,7 @@ export function displayedModeColors(
   themeState: ThemeState,
   mode: ThemeMode
 ): ThemeColorTokens {
-  const base = themeState.color[mode]
-  if (themeState.color.regionPolarity !== "synced-sidebar") return base
-  const resolved: ThemeColorTokens = { ...base }
-  for (const [sidebarKey, canvasKey] of Object.entries(SIDEBAR_SYNC_MAP) as [
-    keyof typeof SIDEBAR_SYNC_MAP,
-    (typeof SIDEBAR_SYNC_MAP)[keyof typeof SIDEBAR_SYNC_MAP],
-  ][]) {
-    resolved[sidebarKey] = base[canvasKey]
-  }
-  return resolved
+  return resolveEffectiveModeColors(themeState, mode)
 }
 
 export function violatesYellowInkRule(

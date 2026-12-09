@@ -107,9 +107,7 @@ export interface FramePropsFromBase {
 }
 
 export type FramePropsInput =
-  | ContainerFramingRecipe
-  | FramePropsComposition
-  | FramePropsFromBase
+  ContainerFramingRecipe | FramePropsComposition | FramePropsFromBase
 
 export type FrameTupleAttributes = Readonly<{
   "data-ui-framing": string
@@ -202,8 +200,9 @@ export function frameProps(input: FramePropsInput): FrameTupleAttributes {
 
 const SECTION_TSX = `import type { ComponentProps, HTMLAttributes } from "react"
 
-import { frameProps, type FramePropsInput } from "@/lib/frame-props"
 import { cn } from "@/lib/utils"
+
+import { frameProps, type FramePropsInput } from "@/lib/frame-props"
 
 export type SectionElement = "section" | "div" | "article" | "aside"
 

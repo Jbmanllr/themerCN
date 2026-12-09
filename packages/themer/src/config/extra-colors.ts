@@ -25,6 +25,13 @@ import { THEME_STYLE_KEYS } from "../types/theme"
 
 const EXTRA_KEY_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
 
+/** Object prototype keys forbidden as Host extra colour tokens. */
+const UNSAFE_EXTRA_KEYS: ReadonlySet<string> = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+])
+
 /** Every built-in style key; an extra colour may not reuse one. */
 const BUILT_IN_STYLE_KEYS: ReadonlySet<string> = new Set<string>([
   ...THEME_STYLE_KEYS,
@@ -34,6 +41,7 @@ const BUILT_IN_STYLE_KEYS: ReadonlySet<string> = new Set<string>([
 function isValidExtraColorKey(key: string): boolean {
   return (
     EXTRA_KEY_PATTERN.test(key) &&
+    !UNSAFE_EXTRA_KEYS.has(key) &&
     !BUILT_IN_STYLE_KEYS.has(key) &&
     !key.startsWith("shadow-") &&
     !RESERVED_DERIVED_TOKEN_PREFIXES.some((prefix) => key.startsWith(prefix))

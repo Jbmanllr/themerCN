@@ -57,7 +57,7 @@ module level. Pass `null` instead of the import to keep the Themer out of a
 build (for example
 `createThemerLoader(process.env.NEXT_PUBLIC_THEMER === "1" ? () => import("themercn") : null)`).
 The Playground ships it everywhere, boots on the built-in `Clean` Flagship
-Preset (`defaultPreset={CLEAN_PRESET_ID}`), and uses `next-themes` for
+Preset (`defaultPreset="clean"`), and uses `next-themes` for
 light/dark (so it passes `colorMode` and `onColorModeChange`):
 
 <!-- recipe: apps/web/components/themer/playground-themer.tsx -->
@@ -66,7 +66,6 @@ light/dark (so it passes `colorMode` and `onColorModeChange`):
 import { useTheme } from "next-themes"
 import { createThemerLoader } from "themercn/loader"
 
-import { CLEAN_PRESET_ID } from "@/lib/brand/clean"
 import { FONT_CATALOG_ENDPOINT } from "@/lib/themer"
 
 // Unconditional: the Playground always ships the Themer. A Host app that
@@ -78,7 +77,7 @@ export function PlaygroundThemer() {
 
   return (
     <ThemerLoader
-      defaultPreset={CLEAN_PRESET_ID}
+      defaultPreset="clean"
       colorMode={resolvedTheme === "dark" ? "dark" : "light"}
       onColorModeChange={setTheme}
       fontCatalogEndpoint={FONT_CATALOG_ENDPOINT}
@@ -89,7 +88,7 @@ export function PlaygroundThemer() {
 
 The file starts with `"use client"`. Without a theme library, render
 `<ThemerLoader />` with no props: the Themer toggles `.dark` on `<html>`
-itself.
+itself. If you skip the optional Step 3 font catalog route below, omit `fontCatalogEndpoint` so the font picker uses its bundled list instead of requesting a missing route.
 
 The font route's path lives in a plain module (`lib/themer.ts`, no
 `"use client"`), so a Server Component that imports it gets the string rather
@@ -123,7 +122,9 @@ export const FONT_CATALOG_ENDPOINT = "/api/themer/fonts"
 ```
 
 If you set `storageNamespace` on the Themer, pass the same value to
-`<ThemerHeadScript storageNamespace="…">`.
+`<ThemerHeadScript storageNamespace="…">`. When using `next-themes`, configure
+`<ThemeProvider attribute="class">` so it toggles `.dark` on `<html>` (instead
+of `next-themes`'s default `data-theme` attribute).
 
 **3. The font catalog route** (optional; without it the font picker searches
 the bundled list of 130 families). `app/api/themer/fonts/route.ts`:

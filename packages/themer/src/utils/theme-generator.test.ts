@@ -155,7 +155,7 @@ describe("generateThemeCss (full mode)", () => {
     expect(css).toContain('@import "tw-animate-css";')
     expect(css).toContain('@import "shadcn/tailwind.css";')
     expect(css).toContain(
-      '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"], [data-ui-mode="dark"] *):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)));'
+      '@custom-variant dark {\n  @scope (.dark, [data-ui-mode="dark"]) to ([data-ui-mode="light"]) {\n    & {\n      @slot;\n    }\n  }\n}'
     )
     expect(css).toContain("--themer-tier-a-radii: 1;")
     expect(css).toContain(
@@ -471,7 +471,7 @@ describe("generateThemeCss (minimal diff mode)", () => {
     expect(css).toContain("/* themercn-code:")
     expect(css).not.toContain('@import "tailwindcss";')
     expect(css).toContain(
-      '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"]'
+      '@custom-variant dark {\n  @scope (.dark, [data-ui-mode="dark"]) to ([data-ui-mode="light"])'
     )
     expect(css).not.toContain("@layer base")
     expect(css).not.toContain("@property --_ui-")
@@ -511,7 +511,7 @@ describe("generateThemeCss (minimal diff mode)", () => {
 })
 
 describe("generateLayoutCode", () => {
-  it("imports a family shared by heading and serif once and binds font variables on <body>", () => {
+  it("imports a family shared by heading and serif once and binds font variables on <html>", () => {
     const code = generateLayoutCode(
       withState({
         typography: {
@@ -526,11 +526,13 @@ describe("generateLayoutCode", () => {
     expect(code).toMatch(/import \{ Fraunces \} from "next\/font\/google"/)
     expect(code).toContain('variable: "--font-heading"')
     expect(code).toContain('variable: "--font-serif"')
-    expect(code).toContain("font-sans antialiased")
-    expect(code).toContain('<html lang="en" suppressHydrationWarning>')
+    expect(code).toContain('<body className="font-sans antialiased">')
+    expect(code).toContain("fontHeading.variable")
+    expect(code).toContain("fontSerif.variable")
+    expect(code).toMatch(/<html[\s\S]*?fontHeading\.variable[\s\S]*?>/)
   })
 
-  it("imports no OS family or var(...) host font and keeps clean body classes", () => {
+  it("imports no OS family or var(...) host font and attaches next/font variables on <html>", () => {
     const code = generateLayoutCode(
       withState({
         typography: {
@@ -547,11 +549,13 @@ describe("generateLayoutCode", () => {
     expect(code).not.toContain("Georgia(")
     expect(code).not.toContain("Menlo(")
     expect(code).toContain(
-      "<body className={`${fontSans.variable} font-sans antialiased`}>"
+      '<html lang="en" className={`${fontSans.variable}`} suppressHydrationWarning>'
     )
+    expect(code).toContain('<body className="font-sans antialiased">')
 
     const systemOnly = generateLayoutCode(defaultThemeState)
     expect(systemOnly).not.toContain("next/font/google")
+    expect(systemOnly).toContain('<html lang="en" suppressHydrationWarning>')
     expect(systemOnly).toContain('<body className="font-sans antialiased">')
   })
 
@@ -660,7 +664,7 @@ describe("generateLayoutCode", () => {
     const minimalCss = generateThemeCss(shadowOnly, { mode: "minimal" })
     expect(minimalCss).toContain("@layer")
     expect(minimalCss).toContain(
-      '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"]'
+      '@custom-variant dark {\n  @scope (.dark, [data-ui-mode="dark"]) to ([data-ui-mode="light"])'
     )
 
     const layoutCode = generateLayoutCode(shadowOnly)
@@ -671,7 +675,85 @@ describe("generateLayoutCode", () => {
     })
     const darkOnlyMinimal = generateThemeCss(darkColorOnly, { mode: "minimal" })
     expect(darkOnlyMinimal).toContain(
-      '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"]'
+      '@custom-variant dark {\n  @scope (.dark, [data-ui-mode="dark"]) to ([data-ui-mode="light"])'
     )
+  })
+
+  it("guards layout.tsx against non-Google/hyphenated/malicious font names and emits weight for non-bundled static Google Fonts (S3-02, S5-F08, S3-16)", () => {
+    const code = generateLayoutCode(
+      withState({
+        typography: {
+          fonts: {
+            sans: '"Acme-Sans", sans-serif',
+            heading: 'Inter } from "x"; alert(1)//, serif',
+            serif: "Aguafina Script, cursive",
+            mono: "JetBrains Mono, monospace",
+          },
+        },
+      })
+    )
+    // Hyphenated and malicious families MUST NEVER produce next/font/google imports!
+    expect(code).not.toContain("Acme-Sans")
+    expect(code).not.toContain("alert(1)")
+    expect(code).not.toContain('from "x"')
+    // Non-bundled static Google Font gets required fallback weight: "400"
+    expect(code).toMatch(
+      /import \{ Aguafina_Script, JetBrains_Mono \} from "next\/font\/google"/
+    )
+    expect(code).toMatch(
+      /const fontSerif = Aguafina_Script\(\{[\s\S]*?weight: "400",[\s\S]*?\}\);/
+    )
+    // Font .variable classes are attached on <html>, NOT <body>
+    expect(code).toMatch(
+      /<html[\s\S]*?className=\{`\$\{fontSerif\.variable\} \$\{fontMono\.variable\}`\}[\s\S]*?>/
+    )
+    expect(code).toContain('<body className="font-sans antialiased">')
+    expect(code).not.toContain("on `<body>`")
+  })
+
+  it("sanitizes unsafe CSS values, emits opposing-mode initial resets for one-mode extra colors, guards prototype extra keys, and anchors Minimal Diff light fonts (S3-02, S3-09, S3-19, S3-20)", () => {
+    // S3-02: Unsafe CSS injection value dropped defensively in Full & Minimal exports
+    const injected = withState({
+      typography: {
+        fonts: {
+          ...defaultThemeState.typography.fonts,
+          sans: '"Inter"; } body { content: "pwned-css-inject"; } :root { --x: "a"',
+        },
+        darkFonts: { mono: '"Fira Code", monospace' },
+      },
+      familyOverrides: {
+        cards: { bg: "red; } body { background: url(https://evil.test/x)" },
+      },
+      light: { brand: "#2563eb" } as Partial<ThemeState["color"]["light"]>,
+    })
+
+    for (const mode of ["full", "minimal"] as const) {
+      const css = generateThemeCss(injected, {
+        mode,
+        extraColorKeys: ["brand", "constructor"],
+      })
+      expect(css).not.toContain("pwned-css-inject")
+      expect(css).not.toContain("evil.test")
+      // S3-19: Light-only Host extra color emits `--brand: initial;` in dark block!
+      expect(block(css, ":root")).toContain("--brand:")
+      expect(block(css, ".dark")).toContain("--brand: initial;")
+      // S3-20: Prototype key "constructor" never throws or emits
+      expect(css).not.toContain("--constructor:")
+      // S3-09: Minimal Diff emits :root --font-mono anchor when .dark diverges!
+      expect(block(css, ":root")).toContain("--font-mono:")
+      expect(block(css, ".dark")).toContain(
+        '--font-mono: "Fira Code", monospace;'
+      )
+    }
+  })
+
+  it("fixes reduced-motion pseudo-elements and non-cyclic More Contrast border-width in A11Y_MEDIA_BLOCKS (S2-F21, S2-P1#2)", () => {
+    const css = generateThemeCss(defaultThemeState)
+    // S2-F21: Direct `*, *::before, *::after` (not invalid `:where(*, *::before, *::after)`)
+    expect(css).not.toContain(":where(*, *::before, *::after)")
+    expect(css).toContain("*, *::before, *::after {")
+    // S2-P1#2: No cyclic `--border-width: max(1.5px, var(--border-width, 1px))`
+    expect(css).not.toContain("--border-width: max(1.5px, var(--border-width")
+    expect(css).toContain("border-width: max(1.5px, var(--border-width, 1px));")
   })
 })

@@ -10,10 +10,22 @@ import {
 } from "@/lib/design-system"
 
 describe("SectionFraming & FramingComposer SSR contracts", () => {
-  it("renders exact 6 unique ComponentSlot slugs, all 8 framing demos, composer, optics lab, seamless BentoGrid with 4 marks, and Well", () => {
+  it("renders 4 dedicated Macro Section bands without box-in-box wrappers, exact 6 unique ComponentSlot slugs, all 8 framing demos, composer, optics lab, seamless BentoGrid with 4 marks, and Well", () => {
     const html = renderToStaticMarkup(
       <SectionFraming filter={filterPlaygroundCatalog("")} />
     )
+
+    for (const sectionId of [
+      "sec-framing",
+      "sec-framing-recipes",
+      "sec-surface-optics",
+      "sec-bento-grid",
+    ]) {
+      expect(html, `band ${sectionId}`).toContain(`id="${sectionId}"`)
+    }
+    expect(html.match(/<section[^>]*data-frame="section"/g)).toHaveLength(4)
+    // FramingComposer & SurfaceOpticsLab sit directly inside SectionContent without fake wrapper cards.
+    expect(html).not.toContain("bg-card/50")
 
     const renderedSlugs = Array.from(
       html.matchAll(/data-component="([^"]+)"/g),
@@ -105,6 +117,10 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
 
     expect(html).not.toContain('data-testid="framing-composer"')
     expect(html).not.toContain('data-testid="surface-optics-lab"')
+    expect(html).not.toContain('id="sec-framing"')
+    expect(html).not.toContain('id="sec-framing-recipes"')
+    expect(html).not.toContain('id="sec-surface-optics"')
+    expect(html).toContain('id="sec-bento-grid"')
     expect(html).toContain('data-component="accordion"')
     expect(html).not.toContain('data-component="card"')
   })

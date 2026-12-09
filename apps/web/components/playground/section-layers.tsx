@@ -378,7 +378,7 @@ export function SectionLayers() {
                   )
                 )}
               >
-                <div className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5">
+                <div className="flex min-w-0 flex-col justify-between gap-5">
                   <div className="flex flex-col gap-3">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="font-heading text-base font-medium text-foreground">
@@ -402,7 +402,7 @@ export function SectionLayers() {
                     </ul>
                   </div>
 
-                  <div className="flex flex-col gap-2 border-t border-border pt-3">
+                  <div className="flex flex-col gap-2 border-t border-border/70 pt-4">
                     <span className="text-xs font-medium text-muted-foreground">
                       Tokens &amp; document attributes
                     </span>
@@ -419,13 +419,13 @@ export function SectionLayers() {
                   </div>
                 </div>
 
-                <div className="flex min-w-0 flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5">
+                <div className="flex min-w-0 flex-col justify-between gap-5 lg:border-s lg:border-border/70 lg:ps-6">
                   <DomainLiveSpecimen
                     domainId={activeDomain.id}
                     theme={theme}
                   />
 
-                  <div className="flex flex-col gap-2.5 border-t border-border pt-4">
+                  <div className="flex flex-col gap-2.5 border-t border-border/70 pt-4">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-foreground">
                         Composable Apply Scopes
@@ -615,10 +615,10 @@ export function SectionLayers() {
               </div>
 
               {activeCascadeBand && (
-                <div className="flex min-w-0 flex-col gap-4">
+                <div className="flex min-w-0 flex-col gap-5 lg:border-s lg:border-border/70 lg:ps-6">
                   <div
                     data-testid="cascade-layer-detail"
-                    className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5"
+                    className="flex flex-col gap-3.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-col gap-0.5">
@@ -639,7 +639,7 @@ export function SectionLayers() {
                       {activeCascadeBand.summary}
                     </p>
 
-                    <div className="flex flex-col gap-1 rounded-xl border border-border bg-background p-3.5">
+                    <div className="flex flex-col gap-1 border-t border-border/70 pt-3">
                       <span className="text-xs font-medium text-foreground">
                         Why it sits here
                       </span>
@@ -658,7 +658,7 @@ export function SectionLayers() {
                     </div>
                   </div>
 
-                  <div className="flex flex-col gap-2.5 rounded-2xl border border-border bg-card p-5">
+                  <div className="flex flex-col gap-2 border-t border-border/70 pt-4">
                     <div className="flex items-center gap-2">
                       <LayersIcon
                         aria-hidden="true"

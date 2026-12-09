@@ -138,6 +138,43 @@ describe("the register check", () => {
       )
       expect(checkRegister(input({ testing }))).toEqual([])
     })
+
+    it("fails when an enforced row has no Checked by command", () => {
+      const testing = TESTING.replace(
+        "`pnpm --filter themercn exec vitest run src/store.count.test.ts`",
+        ""
+      )
+      expect(checkRegister(input({ testing }))).toEqual([
+        "Store action: stringifies: missing Checked by command",
+      ])
+    })
+
+    it("fails when an enforced Project row has no Checked by command", () => {
+      const testing = TESTING.replace("`pnpm turbo run typecheck`", "")
+      expect(checkRegister(input({ testing }))).toEqual([
+        "Project: Type errors: missing Checked by command",
+      ])
+    })
+
+    it("fails when a measured path row has no Checked by command", () => {
+      const testing = TESTING.replace(
+        "| measures                | 0 same element; 1 new element | must not grow | `pnpm --filter themercn exec vitest run src/inspector.count.test.ts` | implementer done |",
+        "| measures                | 0 same element; 1 new element | must not grow |                                                                      | implementer done |"
+      )
+      expect(checkRegister(input({ testing }))).toEqual([
+        "Inspector pointer move: measures: missing Checked by command",
+      ])
+    })
+
+    it("fails when a measured or enforced path row's command names no test file", () => {
+      const testing = TESTING.replace(
+        "`pnpm --filter themercn exec vitest run src/store.count.test.ts`",
+        "`echo ok`"
+      )
+      expect(checkRegister(input({ testing }))).toEqual([
+        "Store action: stringifies: its command names no test file (echo ok)",
+      ])
+    })
   })
 
   describe("an exception", () => {
@@ -170,6 +207,32 @@ describe("the register check", () => {
       expect(checkRegister(input({ testing }))).toEqual([
         "exception E1 (Inspector pointer move: measures) has no YYYY-MM-DD expiry: soon",
       ])
+    })
+
+    it.each([
+      "2026-02-31",
+      "2027-02-31",
+      "2026-02-29",
+      "2026-99-99",
+      "2026-00-10",
+    ])("fails on an impossible calendar expiry date (%s)", (expires) => {
+      const testing = withException(
+        "Inspector pointer move",
+        "measures",
+        expires
+      )
+      expect(checkRegister(input({ testing }))).toEqual([
+        `exception E1 (Inspector pointer move: measures) has no YYYY-MM-DD expiry: ${expires}`,
+      ])
+    })
+
+    it("accepts a real leap-day expiry date", () => {
+      const testing = withException(
+        "Inspector pointer move",
+        "measures",
+        "2028-02-29"
+      )
+      expect(checkRegister(input({ testing }))).toEqual([])
     })
   })
 

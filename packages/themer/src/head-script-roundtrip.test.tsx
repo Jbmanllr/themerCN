@@ -241,10 +241,10 @@ it("restores saved Layer 2 axes, Layer 3 overrides, and Component Family overrid
 
   expect(lightTokens["material-blur"]).toBe("12px")
   expect(darkTokens["material-blur"]).toBe("12px")
-  expect(lightTokens["card-radius"]).toBe("22px")
-  expect(darkTokens["card-radius"]).toBe("22px")
-  expect(lightTokens["card-bg"]).toBe("#fafafa")
-  expect(darkTokens["card-bg"]).toBe("#18181b")
+  expect(lightTokens["cards-radius"]).toBe("22px")
+  expect(darkTokens["cards-radius"]).toBe("22px")
+  expect(lightTokens["cards-bg"]).toBe("#fafafa")
+  expect(darkTokens["cards-bg"]).toBe("#18181b")
   expect(lightTokens["surface-tray"]).not.toBe(darkTokens["surface-tray"])
 
   // All 16 always + 4 conditional = 20 validated data-ui-* attributes restored.

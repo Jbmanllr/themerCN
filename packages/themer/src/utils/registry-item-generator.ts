@@ -35,9 +35,10 @@ import type {
 } from "../types"
 import { matchFramingRecipe } from "../types/design-axes"
 import {
+  COMPONENT_OVERRIDE_REGISTRY,
   FAMILY_OVERRIDE_SCHEMA,
   type FamilyOverrideDescriptor,
-} from "../types/families"
+} from "../types/slot-registry"
 import {
   CSS_KEY_TO_FONT_SLOT,
   THEME_COLOR_KEYS,
@@ -136,6 +137,14 @@ const FAMILY_VAR_METADATA = (() => {
       FamilyOverrideDescriptor | undefined
     )[]) {
       if (!descriptor || descriptor.kind !== "var") continue
+      all.push(descriptor.cssVar)
+      if (descriptor.valueType === "color") {
+        colorVars.add(descriptor.cssVar)
+      }
+    }
+  }
+  for (const spec of Object.values(COMPONENT_OVERRIDE_REGISTRY)) {
+    for (const descriptor of Object.values(spec.tokens)) {
       all.push(descriptor.cssVar)
       if (descriptor.valueType === "color") {
         colorVars.add(descriptor.cssVar)

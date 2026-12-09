@@ -236,10 +236,10 @@ describe("generateRegistryItem schema and contract invariants", () => {
     expect(rootCss["--themer-tier-a-radii"]).toBe("1")
     expect(rootCss["--shadow-md"]).toBe("0 0 #0000")
     expect(rootCss["--surface-tray"]).toContain("color-mix(")
-    expect(rootCss["--card-radius"]).toBe("18px")
-    expect(rootCss["--button-font-weight"]).toBe("600")
+    expect(rootCss["--cards-radius"]).toBe("18px")
+    expect(rootCss["--buttons-font-weight"]).toBe("600")
     expect(darkCss["--shadow-opacity"]).toBe("0.35")
-    expect(darkCss["--card-bg"]).toBeDefined()
+    expect(darkCss["--cards-bg"]).toBeDefined()
 
     // Never places top-level @property inside css; imports companion themer-properties.css instead
     expect(
@@ -403,7 +403,7 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
     expect(built).not.toContain("inset var(--inset-shadow-specular)")
   })
 
-  it("classifies --overlay-blur, --button-pad-x, and --data-cell-pad-y as non-color dimensions", () => {
+  it("classifies --overlays-blur, --buttons-pad-x, and --data-cell-pad-y as non-color dimensions", () => {
     const generated = generateRegistryItem(
       withState({
         familyOverrides: {
@@ -416,9 +416,9 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
       { colorFormat: "hex" }
     )
     const rootCss = generated.item.css[":root"] as Record<string, string>
-    expect(rootCss["--card-bg"]).toBe("#ff0000")
-    expect(rootCss["--overlay-blur"]).toBe("red")
-    expect(rootCss["--button-pad-x"]).toBe("red")
+    expect(rootCss["--cards-bg"]).toBe("#ff0000")
+    expect(rootCss["--overlays-blur"]).toBe("red")
+    expect(rootCss["--buttons-pad-x"]).toBe("red")
     expect(rootCss["--data-cell-pad-y"]).toBe("red")
   })
 })

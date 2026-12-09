@@ -10,6 +10,7 @@
 
 import type {
   ComponentFamilyId,
+  ComponentOverrideId,
   CustomShadowModeSpec,
   CustomShadowScale,
   PartialCustomShadowScale,
@@ -223,5 +224,19 @@ export function pruneComponentOverrides(
   componentOverrides: ThemeComponentOverrides | undefined
 ): ThemeComponentOverrides {
   if (!componentOverrides) return {}
-  return {}
+  const pruned: Record<string, Record<string, unknown>> = {}
+  for (const [componentId, overrides] of Object.entries(componentOverrides) as [
+    ComponentOverrideId,
+    Record<string, unknown> | undefined,
+  ][]) {
+    if (!overrides) continue
+    const cleanComponent: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(overrides)) {
+      if (value !== undefined) cleanComponent[key] = value
+    }
+    if (Object.keys(cleanComponent).length > 0) {
+      pruned[componentId] = cleanComponent
+    }
+  }
+  return pruned as ThemeComponentOverrides
 }

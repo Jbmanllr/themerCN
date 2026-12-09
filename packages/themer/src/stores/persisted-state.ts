@@ -90,9 +90,13 @@ import {
 } from "../types/design-axes"
 import {
   COMPONENT_FAMILY_IDS,
+  COMPONENT_OVERRIDE_IDS,
+  COMPONENT_OVERRIDE_REGISTRY,
   FAMILY_OVERRIDE_SCHEMA,
+  type ComponentOverrideId,
+  type ComponentOverrideTokenDescriptor,
   type FamilyOverrideDescriptor,
-} from "../types/families"
+} from "../types/slot-registry"
 import { FONT_SLOT_KEYS } from "../types/theme"
 import { buildResolvedRestore } from "../utils/derive-surface"
 import { isProduction } from "../utils/is-production"
@@ -387,6 +391,7 @@ const isStateResponse = isOneOf(STATE_RESPONSES)
 const isFocusRing = isOneOf(FOCUS_RINGS)
 const isThemeDomain = isOneOf(THEME_DOMAINS)
 const isComponentFamilyId = isOneOf(COMPONENT_FAMILY_IDS)
+const isComponentOverrideId = isOneOf(COMPONENT_OVERRIDE_IDS)
 
 function isColorTokens(value: unknown): value is ThemeColorTokens {
   return isRecord(value) && Object.values(value).every(isString)
@@ -751,7 +756,28 @@ function isThemeFamilyOverrides(value: unknown): value is ThemeFamilyOverrides {
 function isThemeComponentOverrides(
   value: unknown
 ): value is ThemeComponentOverrides {
-  return isRecord(value) && Object.keys(value).length === 0
+  if (!isRecord(value)) return false
+  for (const [componentId, overrides] of Object.entries(value)) {
+    if (overrides === undefined) continue
+    if (!isComponentOverrideId(componentId) || !isRecord(overrides)) {
+      return false
+    }
+    const tokens = COMPONENT_OVERRIDE_REGISTRY[
+      componentId as ComponentOverrideId
+    ].tokens as Record<string, ComponentOverrideTokenDescriptor | undefined>
+    for (const [key, raw] of Object.entries(overrides)) {
+      if (raw === undefined) continue
+      if (!Object.hasOwn(tokens, key)) return false
+      const descriptor = tokens[key]
+      if (!descriptor) return false
+      if (descriptor.modeScoped) {
+        if (!isModeScopedValue(raw)) return false
+      } else if (!isString(raw)) {
+        return false
+      }
+    }
+  }
+  return true
 }
 
 function isAppliedMix(

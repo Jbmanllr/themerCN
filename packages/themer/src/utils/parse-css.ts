@@ -75,9 +75,13 @@ import {
 } from "../types/design-axes"
 import {
   COMPONENT_FAMILY_IDS,
+  COMPONENT_OVERRIDE_IDS,
+  COMPONENT_OVERRIDE_REGISTRY,
   FAMILY_OVERRIDE_SCHEMA,
+  type ComponentOverrideId,
+  type ComponentOverrideTokenDescriptor,
   type FamilyOverrideDescriptor,
-} from "../types/families"
+} from "../types/slot-registry"
 import {
   CSS_KEY_TO_FONT_SLOT,
   THEME_COLOR_KEYS,
@@ -189,6 +193,33 @@ const CSS_VAR_TO_FAMILY = (() => {
       if (!descriptor || descriptor.kind !== "var") continue
       map.set(descriptor.cssVar, {
         family,
+        prop,
+        modeScoped: descriptor.modeScoped,
+        isColor: descriptor.valueType === "color",
+      })
+    }
+  }
+  return map
+})()
+
+interface ComponentVarTarget {
+  readonly component: ComponentOverrideId
+  readonly prop: string
+  readonly modeScoped: boolean
+  readonly isColor: boolean
+}
+
+const CSS_VAR_TO_COMPONENT = (() => {
+  const map = new Map<string, ComponentVarTarget>()
+  for (const component of COMPONENT_OVERRIDE_IDS) {
+    const tokens = COMPONENT_OVERRIDE_REGISTRY[component].tokens as Record<
+      string,
+      ComponentOverrideTokenDescriptor | undefined
+    >
+    for (const [prop, descriptor] of Object.entries(tokens)) {
+      if (!descriptor) continue
+      map.set(descriptor.cssVar, {
+        component,
         prop,
         modeScoped: descriptor.modeScoped,
         isColor: descriptor.valueType === "color",
@@ -820,6 +851,55 @@ function recordFamilyOverrideValue(
     }
 }
 
+function recordComponentOverrideValue(
+  componentOverrides: ThemeComponentOverrides,
+  target: ComponentVarTarget,
+  mode: Mode,
+  value: string
+): void {
+  const existing = (componentOverrides[target.component] ?? {}) as Record<
+    string,
+    unknown
+  >
+  const normalized = target.isColor ? (normalizeColor(value) ?? value) : value
+  let nextValue: ModeScopedValue = normalized
+
+  if (target.modeScoped) {
+    const prev = existing[target.prop] as ModeScopedValue | undefined
+    if (mode === "light") {
+      if (prev && typeof prev === "object" && prev.dark !== undefined) {
+        nextValue =
+          prev.dark === normalized
+            ? normalized
+            : { light: normalized, dark: prev.dark }
+      } else {
+        nextValue = normalized
+      }
+    } else {
+      const prevLight =
+        typeof prev === "string"
+          ? prev
+          : prev && typeof prev === "object"
+            ? prev.light
+            : undefined
+      if (prevLight !== undefined && prevLight !== normalized) {
+        nextValue = { light: prevLight, dark: normalized }
+      } else if (prevLight === undefined) {
+        nextValue = { dark: normalized }
+      } else {
+        nextValue = prevLight
+      }
+    }
+  }
+
+  ;(componentOverrides as Record<string, Record<string, unknown>>)[
+    target.component
+  ] = {
+    ...existing,
+    [target.prop]: nextValue,
+  }
+}
+
 function parseBoundedPct(
   raw: string | undefined,
   bounds: readonly [min: number, max: number]
@@ -963,6 +1043,7 @@ export function parseThemeCss(
     interaction: {},
     familyOverrides: {},
   }
+  const componentOverrides: ThemeComponentOverrides = {}
   let presetId: string | null | undefined
 
   // Stage 1: pre-comment-strip `/* themercn-code: ... */` metadata recovery.
@@ -1078,6 +1159,19 @@ export function parseThemeCss(
         recordFamilyOverrideValue(
           domains.familyOverrides,
           familyTarget,
+          d.mode,
+          d.value
+        )
+      }
+      continue
+    }
+
+    const componentTarget = CSS_VAR_TO_COMPONENT.get(d.name)
+    if (componentTarget) {
+      if (!d.theme) {
+        recordComponentOverrideValue(
+          componentOverrides,
+          componentTarget,
           d.mode,
           d.value
         )
@@ -1273,7 +1367,7 @@ export function parseThemeCss(
     finish: domains.finish,
     interaction: domains.interaction,
     familyOverrides: domains.familyOverrides,
-    componentOverrides: {},
+    componentOverrides,
     presetId,
     ignored: [...ignored],
     warnings: [...new Set(warnings)],

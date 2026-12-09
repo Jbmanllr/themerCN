@@ -41,9 +41,10 @@ import type {
 } from "../types"
 import type { FontInfo } from "../types/fonts"
 import {
+  COMPONENT_OVERRIDE_REGISTRY,
   FAMILY_OVERRIDE_SCHEMA,
   type FamilyOverrideDescriptor,
-} from "../types/families"
+} from "../types/slot-registry"
 import {
   CSS_KEY_TO_FONT_SLOT,
   THEME_COLOR_KEYS,
@@ -359,6 +360,13 @@ const FAMILY_COLOR_VAR_SET = (() => {
       }
     }
   }
+  for (const spec of Object.values(COMPONENT_OVERRIDE_REGISTRY)) {
+    for (const descriptor of Object.values(spec.tokens)) {
+      if (descriptor.valueType === "color") {
+        vars.add(descriptor.cssVar)
+      }
+    }
+  }
   return vars
 })()
 
@@ -369,6 +377,11 @@ const FAMILY_ALL_VAR_LIST = (() => {
       FamilyOverrideDescriptor | undefined
     )[]) {
       if (descriptor?.kind === "var") vars.push(descriptor.cssVar)
+    }
+  }
+  for (const spec of Object.values(COMPONENT_OVERRIDE_REGISTRY)) {
+    for (const descriptor of Object.values(spec.tokens)) {
+      vars.push(descriptor.cssVar)
     }
   }
   return vars

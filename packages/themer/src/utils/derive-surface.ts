@@ -19,6 +19,8 @@
 import { DEFAULT_CUSTOM_SHADOW_SCALE } from "../config/defaults"
 import type {
   ComponentFamilyId,
+  ComponentOverrideId,
+  ComponentOverrideTokenDescriptor,
   CustomShadowScale,
   DarkElevation,
   Density,
@@ -44,9 +46,10 @@ import type {
 } from "../types"
 import { matchFramingRecipe } from "../types/design-axes"
 import {
+  COMPONENT_OVERRIDE_REGISTRY,
   FAMILY_OVERRIDE_SCHEMA,
   type FamilyOverrideDescriptor,
-} from "../types/families"
+} from "../types/slot-registry"
 import { formatCssNumber, parseLength } from "./length"
 
 /** Output of `deriveSurfaceProperties(themeState, mode)` for one mode. */
@@ -324,13 +327,17 @@ export const KNOWN_DERIVED_GLOBAL_PROPERTIES: readonly string[] = [
   "--ui-surface-current",
   "--ui-stroke-transparent",
   "--radius-outer",
+  "--ui-inset-factor",
   "--radius-inner",
+  "--radius-inner-pin",
   "--radius-control",
   "--radius-textarea",
   "--radius-segment",
   "--frame-pad",
   "--segment-gap",
+  "--segment-gap-pin",
   "--border-width",
+  "--ui-control-border-width",
   "--hairline-width",
   "--shadow-surface",
   "--shadow-floating",
@@ -919,7 +926,8 @@ function buildDerivedSurface(
   properties["--ui-surface-current"] = "var(--background)"
   properties["--ui-stroke-transparent"] = "transparent"
 
-  // 7-11. Concentric radii (DaisyUI zero-guard, chamfer 0.586, 16px Textarea cap).
+  // 7-11. Concentric radii (DaisyUI zero-guard, chamfer 0.586, 16px Textarea cap)
+  // plus unitless --ui-inset-factor and optional explicit pin tokens for local calc().
   const rawRadius = framing.radius.trim()
   const radiusOuterExpr =
     framing.radiusOuterPx !== undefined
@@ -928,10 +936,17 @@ function buildDerivedSurface(
         ? "0px"
         : "var(--radius)"
   properties["--radius-outer"] = radiusOuterExpr
+  properties["--ui-inset-factor"] =
+    physics.radiusMode === "uniform"
+      ? "0"
+      : physics.cornerShape === "chamfer"
+        ? String(CHAMFER_INSET_FACTOR)
+        : "1"
 
   if (framing.radiusInnerPx !== undefined) {
-    properties["--radius-inner"] =
-      `${formatCssNumber(Math.max(0, framing.radiusInnerPx))}px`
+    const pinnedInner = `${formatCssNumber(Math.max(0, framing.radiusInnerPx))}px`
+    properties["--radius-inner"] = pinnedInner
+    properties["--radius-inner-pin"] = pinnedInner
   } else if (physics.radiusMode === "uniform") {
     properties["--radius-inner"] = "var(--radius-outer)"
   } else {
@@ -954,14 +969,23 @@ function buildDerivedSurface(
   properties["--radius-segment"] =
     "max(min(2px, var(--radius-outer)), calc(var(--radius-inner) * 0.35))"
 
-  // 12-15. Frame padding, segmented reveal gap, borders, hairlines.
+  // 12-15. Frame padding, segmented reveal gap (CSS calc()), borders, hairlines.
   properties["--frame-pad"] = physics.framePad
-  const borderWidthPx = Math.max(0, parseLength(physics.borderWidth, "px", 1))
-  properties["--segment-gap"] =
-    framing.segmentedGapPx !== undefined
-      ? `${formatCssNumber(Math.max(0, framing.segmentedGapPx))}px`
-      : `${formatCssNumber(Math.max(3, 2 * borderWidthPx + 1))}px`
+  if (framing.segmentedGapPx !== undefined) {
+    const pinnedGap = `${formatCssNumber(Math.max(0, framing.segmentedGapPx))}px`
+    properties["--segment-gap"] = pinnedGap
+    properties["--segment-gap-pin"] = pinnedGap
+  } else {
+    properties["--segment-gap"] =
+      "max(3px, calc(2 * var(--border-width, 1px) + 1px))"
+  }
   properties["--border-width"] = physics.borderWidth
+  properties["--ui-control-border-width"] =
+    finish.borderWidth !== undefined
+      ? physics.borderWidth
+      : physics.borderStyle === "hairline-ring"
+        ? "1px"
+        : physics.borderWidth
   properties["--hairline-width"] =
     finish.profile === "hairline"
       ? "0.5px"
@@ -1069,7 +1093,7 @@ function buildDerivedSurface(
     if (darkPopoverFg) properties["--popover-foreground"] = darkPopoverFg
   }
 
-  // Scoped Component Family overrides: emit ONLY when explicitly present.
+  // Scoped Tier 2 Component Family overrides: emit ONLY when explicitly present.
   for (const [familyId, familyValues] of Object.entries(familyOverrides) as [
     ComponentFamilyId,
     Record<string, unknown> | undefined,
@@ -1083,6 +1107,28 @@ function buildDerivedSurface(
       if (rawValue === undefined) continue
       const descriptor = schema[propKey]
       if (!descriptor || descriptor.kind !== "var") continue
+      const resolved = resolveModeScopedValue(rawValue as ModeScopedValue, mode)
+      if (resolved !== undefined) {
+        properties[descriptor.cssVar] = resolved
+      }
+    }
+  }
+
+  // Scoped Tier 3 Component Overrides (17 curated primitives): emit ONLY when explicitly present.
+  for (const [componentId, componentValues] of Object.entries(
+    themeState.componentOverrides
+  ) as [ComponentOverrideId, Record<string, unknown> | undefined][]) {
+    if (!componentValues) continue
+    const spec = COMPONENT_OVERRIDE_REGISTRY[componentId]
+    if (!spec) continue
+    const tokens = spec.tokens as Record<
+      string,
+      ComponentOverrideTokenDescriptor | undefined
+    >
+    for (const [propKey, rawValue] of Object.entries(componentValues)) {
+      if (rawValue === undefined) continue
+      const descriptor = tokens[propKey]
+      if (!descriptor) continue
       const resolved = resolveModeScopedValue(rawValue as ModeScopedValue, mode)
       if (resolved !== undefined) {
         properties[descriptor.cssVar] = resolved

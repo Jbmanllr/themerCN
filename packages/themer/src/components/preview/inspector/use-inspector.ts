@@ -32,7 +32,7 @@
 // tells the toggle to disable itself.
 
 import { useCallback, useEffect, useEffectEvent, useState } from "react"
-import type { ComponentFamilyId } from "../../../types"
+import type { ComponentFamilyId, ComponentOverrideId } from "../../../types"
 import { findThemeClasses, type ElementLike } from "./theme-class-regex"
 
 /** Attribute on the overlay card: pointer events there are the editor's. */
@@ -50,9 +50,11 @@ export interface InspectorState {
   rect: InspectorRect | null
   /** Token classes of the element. */
   classes: readonly string[]
-  /** Resolved Component Family from the element's nearest `data-slot`, or null. */
+  /** Resolved Component Family from the element's nearest `data-slot` / `data-frame`, or null. */
   family: ComponentFamilyId | null
-  /** Matched vendored `data-slot` name, or null. */
+  /** Resolved curated Tier 3 Component Override target, or null. */
+  component: ComponentOverrideId | null
+  /** Matched `data-slot` or `data-frame` name, or null. */
   slot: string | null
   /** Container size, for placing the card inside it. */
   bounds: { width: number; height: number }
@@ -64,6 +66,7 @@ const EMPTY_INSPECTOR_STATE: InspectorState = {
   rect: null,
   classes: [],
   family: null,
+  component: null,
   slot: null,
   bounds: { width: 0, height: 0 },
   pinned: false,
@@ -72,6 +75,7 @@ const EMPTY_INSPECTOR_STATE: InspectorState = {
 function sameState(a: InspectorState, b: InspectorState): boolean {
   if (a.pinned !== b.pinned) return false
   if (a.family !== b.family) return false
+  if (a.component !== b.component) return false
   if (a.slot !== b.slot) return false
   if (a.bounds.width !== b.bounds.width) return false
   if (a.bounds.height !== b.bounds.height) return false
@@ -163,6 +167,7 @@ export function useInspector({
     let current: ElementLike | null = null
     let classes: readonly string[] = []
     let family: ComponentFamilyId | null = null
+    let component: ComponentOverrideId | null = null
     let slot: string | null = null
     let pinned = false
     let frameDoc: Document | null = null
@@ -193,6 +198,7 @@ export function useInspector({
         },
         classes,
         family,
+        component,
         slot,
         bounds: { width: origin.width, height: origin.height },
         pinned,
@@ -208,6 +214,7 @@ export function useInspector({
       current = null
       classes = []
       family = null
+      component = null
       slot = null
       pinned = false
       if (raf) window.cancelAnimationFrame(raf)
@@ -224,6 +231,7 @@ export function useInspector({
       if (
         found.element === current &&
         found.family === family &&
+        found.component === component &&
         found.slot === slot
       ) {
         return true
@@ -231,6 +239,7 @@ export function useInspector({
       current = found.element
       classes = found.matches
       family = found.family
+      component = found.component
       slot = found.slot
       schedule()
       return true

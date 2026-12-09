@@ -102,6 +102,7 @@ describe("findThemeClasses", () => {
       element: card,
       matches: ["bg-card", "text-card-foreground"],
       family: "cards",
+      component: "card",
       slot: "card",
     })
   })
@@ -114,6 +115,7 @@ describe("findThemeClasses", () => {
       element: item,
       matches: ["bg-accent", "text-accent-foreground"],
       family: "overlays",
+      component: null,
       slot: "select-content",
     })
 
@@ -123,6 +125,7 @@ describe("findThemeClasses", () => {
       element: plainCard,
       matches: [],
       family: "cards",
+      component: "card",
       slot: "card",
     })
   })

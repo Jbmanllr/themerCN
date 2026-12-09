@@ -289,8 +289,12 @@ describe("deriveSurfaceProperties formulas", () => {
 
     // Geometry, material, motion, focus, state layers, typography & icon tokens.
     expect(light.properties["--frame-pad"]).toBe("6px")
-    expect(light.properties["--segment-gap"]).toBe("3px")
+    expect(light.properties["--ui-inset-factor"]).toBe("1")
+    expect(light.properties["--segment-gap"]).toBe(
+      "max(3px, calc(2 * var(--border-width, 1px) + 1px))"
+    )
     expect(light.properties["--border-width"]).toBe("1px")
+    expect(light.properties["--ui-control-border-width"]).toBe("1px")
     expect(light.properties["--hairline-width"]).toBe("1px")
     expect(light.properties["--material-blur"]).toBe("0px")
     expect(light.properties["--material-saturate"]).toBe("100%")
@@ -326,8 +330,13 @@ describe("deriveSurfaceProperties formulas", () => {
     expect(props["--radius-inner"]).toContain("0.586")
     expect(props["--radius-control"]).toBe("9999px")
     expect(props["--radius-textarea"]).toBe("min(16px, var(--radius-inner))")
-    // molded borderWidth is 2px -> max(3, 2*2 + 1) = 5px
-    expect(props["--segment-gap"]).toBe("5px")
+    // molded borderWidth is 2px; root --segment-gap stays CSS calc() while --border-width drives 2B + 1px = 5px
+    expect(props["--ui-inset-factor"]).toBe("0.586")
+    expect(props["--border-width"]).toBe("2px")
+    expect(props["--ui-control-border-width"]).toBe("2px")
+    expect(props["--segment-gap"]).toBe(
+      "max(3px, calc(2 * var(--border-width, 1px) + 1px))"
+    )
   })
 
   it("honours all 11 continuous Layer 3 numeric overrides", () => {
@@ -530,17 +539,17 @@ describe("zero-emission Component Families and data-ui-* attributes", () => {
     const light = deriveSurfaceProperties(theme, "light")
     const dark = deriveSurfaceProperties(theme, "dark")
 
-    expect(light.properties["--card-radius"]).toBe("20px")
-    expect(light.properties["--card-bg"]).toBe("#ffffff")
-    expect(dark.properties["--card-bg"]).toBe("#161618")
-    expect(light.properties["--button-height"]).toBe("2.5rem")
-    expect(light.properties["--overlay-blur"]).toBe("24px")
+    expect(light.properties["--cards-radius"]).toBe("20px")
+    expect(light.properties["--cards-bg"]).toBe("#ffffff")
+    expect(dark.properties["--cards-bg"]).toBe("#161618")
+    expect(light.properties["--buttons-height"]).toBe("2.5rem")
+    expect(light.properties["--overlays-blur"]).toBe("24px")
     // Untouched families still emit zero variables.
-    expect(light.properties["--field-radius"]).toBeUndefined()
+    expect(light.properties["--fields-radius"]).toBeUndefined()
     expect(light.properties["--nav-radius"]).toBeUndefined()
     expect(light.properties["--shell-bg"]).toBeUndefined()
     expect(light.properties["--data-radius"]).toBeUndefined()
-    expect(light.properties["--badge-radius"]).toBeUndefined()
+    expect(light.properties["--badges-radius"]).toBeUndefined()
     expect(light.properties["--feedback-radius"]).toBeUndefined()
     expect(light.properties["--conversation-bubble-radius"]).toBeUndefined()
 
@@ -573,14 +582,14 @@ describe("buildResolvedRestore", () => {
     expect(restore.attrs["data-ui-card-framing"]).toBe("segmented")
 
     // Mode-shared vars live in common only (not duplicated in light/dark).
-    expect(restore.common["card-radius"]).toBe("18px")
+    expect(restore.common["cards-radius"]).toBe("18px")
     expect(restore.common["material-blur"]).toBe("12px")
-    expect(restore.light["card-radius"]).toBeUndefined()
-    expect(restore.dark["card-radius"]).toBeUndefined()
+    expect(restore.light["cards-radius"]).toBeUndefined()
+    expect(restore.dark["cards-radius"]).toBeUndefined()
 
     // Mode-split vars live in light and dark respectively.
-    expect(restore.light["card-bg"]).toBe("#fdfdfd")
-    expect(restore.dark["card-bg"]).toBe("#17171a")
+    expect(restore.light["cards-bg"]).toBe("#fdfdfd")
+    expect(restore.dark["cards-bg"]).toBe("#17171a")
     expect(restore.light["surface-tray"]).not.toBe(restore.dark["surface-tray"])
     expect(restore.common["surface-tray"]).toBeUndefined()
   })

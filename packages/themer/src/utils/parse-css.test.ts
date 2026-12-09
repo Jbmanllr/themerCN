@@ -492,19 +492,23 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     expect(badJson.warnings.length).toBeGreaterThan(0)
   })
 
-  it("keeps --overlay-blur, --button-pad-x, and --data-cell-pad-y unclassified as colors on CSS import", () => {
+  it("keeps --overlays-blur, --buttons-pad-x, and --data-cell-pad-y unclassified as colors on CSS import, and routes singular Tier 3 tokens to componentOverrides", () => {
     const parsed = parseThemeCss(`
       :root {
-        --card-bg: 0 100% 50%;
-        --overlay-blur: 0 100% 50%;
-        --button-pad-x: 0 100% 50%;
+        --cards-bg: 0 100% 50%;
+        --overlays-blur: 0 100% 50%;
+        --buttons-pad-x: 0 100% 50%;
         --data-cell-pad-y: 0 100% 50%;
+        --card-bg: 0 100% 50%;
+        --button-pad-x: 0 100% 50%;
       }
     `)
     expect(parsed.familyOverrides.cards?.bg).toBe("hsl(0 100% 50%)")
     expect(parsed.familyOverrides.overlays?.blur).toBe("0 100% 50%")
     expect(parsed.familyOverrides.buttons?.padX).toBe("0 100% 50%")
     expect(parsed.familyOverrides.data?.cellPadY).toBe("0 100% 50%")
+    expect(parsed.componentOverrides?.card?.bg).toBe("hsl(0 100% 50%)")
+    expect(parsed.componentOverrides?.button?.padX).toBe("0 100% 50%")
   })
 
   it("recovers percentage Layer 3 overrides (--ui-border-opacity, --ui-contour-strength, --ui-bevel-depth) and rejects malformed or out-of-range values", () => {

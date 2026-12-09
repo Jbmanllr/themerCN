@@ -8,6 +8,7 @@ export { Themer } from "./components/themer"
 export type {
   AppShellMode,
   ComponentFamilyId,
+  ComponentOverrideId,
   CustomShadowModeSpec,
   CustomShadowScale,
   FrameCap,

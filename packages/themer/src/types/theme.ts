@@ -45,7 +45,10 @@ import type {
   TypeScale,
   TypographyPairing,
 } from "./design-axes"
-import type { ThemeFamilyOverrides } from "./families"
+import type {
+  ThemeComponentOverrides,
+  ThemeFamilyOverrides,
+} from "./slot-registry"
 
 /**
  * The 32 shadcn/ui colour variable names: the colour family's one source.
@@ -562,12 +565,7 @@ export interface PartialThemeInteractionDomain {
   focusRing?: FocusRing
 }
 
-/**
- * Sparse Tier 3 Component Overrides map keyed by curated primitive id.
- * Untouched primitives inherit Tier 2 family and global derived tokens and
- * emit zero scoped CSS variables.
- */
-export type ThemeComponentOverrides = Readonly<Record<string, never>>
+export type { ThemeComponentOverrides } from "./slot-registry"
 
 /**
  * The seven visual identity slices compared together against a resolved Preset

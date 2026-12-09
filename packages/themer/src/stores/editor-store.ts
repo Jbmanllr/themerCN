@@ -56,6 +56,9 @@ import type {
   ApplyScope,
   ColorTransformCheckpoint,
   ComponentFamilyId,
+  ComponentOverrideId,
+  ComponentOverrideKey,
+  ComponentOverrideValue,
   CustomShadowScale,
   EditorStore,
   EditorStoreState,
@@ -66,6 +69,7 @@ import type {
   ThemeColorDomain,
   ThemeColorTokens,
   ThemeComparable,
+  ThemeComponentOverrides,
   ThemeDomain,
   ThemeFamilyOverrides,
   ThemeFinishDomain,
@@ -660,9 +664,13 @@ function mergeImportedPayload(
       })
     : base.familyOverrides
 
-  const nextComponentOverrides = payload.componentOverrides
-    ? pruneComponentOverrides(payload.componentOverrides)
-    : base.componentOverrides
+  const nextComponentOverrides: ThemeComponentOverrides =
+    payload.componentOverrides
+      ? pruneComponentOverrides({
+          ...base.componentOverrides,
+          ...payload.componentOverrides,
+        })
+      : base.componentOverrides
 
   const nextPresetId =
     payload.presetId !== undefined ? payload.presetId : base.presetId
@@ -1288,6 +1296,63 @@ export const useEditorStore = create<EditorStore>()(
           const current = get().themeState
           if (Object.keys(current.familyOverrides).length === 0) return
           commitDebounced({ ...current, familyOverrides: {} })
+        },
+
+        setComponentOverride: <
+          C extends ComponentOverrideId,
+          K extends ComponentOverrideKey<C>,
+        >(
+          component: C,
+          key: K,
+          value: ComponentOverrideValue<C, K>
+        ) => {
+          const current = get().themeState
+          const existing = current.componentOverrides[component]
+          const nextComponent = { ...(existing ?? {}), [key]: value }
+          const nextComponentOverrides = pruneComponentOverrides({
+            ...current.componentOverrides,
+            [component]: nextComponent,
+          })
+          commitDebounced({
+            ...current,
+            componentOverrides: nextComponentOverrides,
+          })
+        },
+
+        resetComponentOverride: <
+          C extends ComponentOverrideId,
+          K extends ComponentOverrideKey<C>,
+        >(
+          component: C,
+          key: K
+        ) => {
+          const current = get().themeState
+          const existing = current.componentOverrides[component]
+          if (!existing || !(key in existing)) return
+          const nextComponent: Record<string, unknown> = { ...existing }
+          delete nextComponent[key]
+          const nextComponentOverrides = pruneComponentOverrides({
+            ...current.componentOverrides,
+            [component]: nextComponent as ThemeComponentOverrides[C],
+          })
+          commitDebounced({
+            ...current,
+            componentOverrides: nextComponentOverrides,
+          })
+        },
+
+        resetComponentOverrides: (component) => {
+          const current = get().themeState
+          if (!current.componentOverrides[component]) return
+          const next = { ...current.componentOverrides }
+          delete next[component]
+          commitAtomic({ ...current, componentOverrides: next })
+        },
+
+        resetAllComponentOverrides: () => {
+          const current = get().themeState
+          if (Object.keys(current.componentOverrides).length === 0) return
+          commitAtomic({ ...current, componentOverrides: {} })
         },
 
         applyHarmonizePatch: (patch) => {

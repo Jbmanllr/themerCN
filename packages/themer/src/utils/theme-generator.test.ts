@@ -302,8 +302,8 @@ describe("generateThemeCss (full mode)", () => {
     expect(untouched).toContain(
       "--inset-shadow-well: var(--inset-shadow-well);"
     )
-    expect(untouched).not.toContain("--card-bg:")
-    expect(untouched).not.toContain("--button-radius:")
+    expect(untouched).not.toContain("--cards-bg:")
+    expect(untouched).not.toContain("--buttons-radius:")
     expect(untouched).not.toContain("/* Component Family overrides */")
 
     const withFamilies = generateThemeCss(
@@ -320,13 +320,15 @@ describe("generateThemeCss (full mode)", () => {
       }),
       { colorFormat: "hex" }
     )
-    expect(block(withFamilies, ":root")).toContain("--card-bg: #fafafa;")
-    expect(block(withFamilies, ":root")).toContain("--card-radius: 16px;")
-    expect(block(withFamilies, ":root")).toContain("--button-font-weight: 600;")
-    expect(block(withFamilies, ".dark")).toContain("--card-bg: #18181b;")
+    expect(block(withFamilies, ":root")).toContain("--cards-bg: #fafafa;")
+    expect(block(withFamilies, ":root")).toContain("--cards-radius: 16px;")
+    expect(block(withFamilies, ":root")).toContain(
+      "--buttons-font-weight: 600;"
+    )
+    expect(block(withFamilies, ".dark")).toContain("--cards-bg: #18181b;")
     // Non-overridden families emit zero vars.
-    expect(withFamilies).not.toContain("--field-bg:")
-    expect(withFamilies).not.toContain("--badge-radius:")
+    expect(withFamilies).not.toContain("--fields-bg:")
+    expect(withFamilies).not.toContain("--badges-radius:")
   })
 
   it("includes @layer base selection/tabular rules, @layer components + @layer themer-bridge, and all 6 top-level unlayered A11y @media blocks", () => {
@@ -550,7 +552,7 @@ describe("generateLayoutCode", () => {
     expect(customCode).not.toContain("data-grid")
   })
 
-  it("classifies --overlay-blur, --button-pad-x, and --data-cell-pad-y as non-color dimensions (never reformatting them as colors)", () => {
+  it("classifies --overlays-blur, --buttons-pad-x, and --data-cell-pad-y as non-color dimensions (never reformatting them as colors)", () => {
     const state = withState({
       familyOverrides: {
         cards: { bg: "red" },
@@ -560,9 +562,9 @@ describe("generateLayoutCode", () => {
       },
     })
     const css = generateThemeCss(state, { colorFormat: "hex" })
-    expect(css).toContain("--card-bg: #ff0000;")
-    expect(css).toContain("--overlay-blur: red;")
-    expect(css).toContain("--button-pad-x: red;")
+    expect(css).toContain("--cards-bg: #ff0000;")
+    expect(css).toContain("--overlays-blur: red;")
+    expect(css).toContain("--buttons-pad-x: red;")
     expect(css).toContain("--data-cell-pad-y: red;")
   })
 })

@@ -19,10 +19,14 @@ import type {
 } from "./design-axes"
 import type {
   ComponentFamilyId,
+  ComponentOverrideId,
+  ComponentOverrideKey,
+  ComponentOverrideValue,
   FamilyOverrideKey,
   FamilyOverrideValue,
+  ThemeComponentOverrides,
   ThemeFamilyOverrides,
-} from "./families"
+} from "./slot-registry"
 import type { A11ySimulatorKey, A11ySimulatorsState } from "./guardrails"
 import type {
   ColorFormat,
@@ -35,7 +39,6 @@ import type {
   PartialThemeInteractionDomain,
   PartialThemeTypographyDomain,
   ThemeComparable,
-  ThemeComponentOverrides,
   ThemeFinishDomain,
   ThemeFramingDomain,
   ThemeInteractionDomain,
@@ -423,6 +426,30 @@ interface EditorStoreActions {
   resetFamilyOverrides: (family: ComponentFamilyId) => void
   /** Clear every scoped override across all Component Families. */
   resetAllFamilyOverrides: () => void
+  /**
+   * Set one scoped continuous override property on a curated Tier 3 primitive
+   * (passing `undefined` clears that property and prunes an empty object).
+   */
+  setComponentOverride: <
+    C extends ComponentOverrideId,
+    K extends ComponentOverrideKey<C>,
+  >(
+    component: C,
+    key: K,
+    value: ComponentOverrideValue<C, K>
+  ) => void
+  /** Clear one property from a curated Tier 3 primitive, pruning empty objects. */
+  resetComponentOverride: <
+    C extends ComponentOverrideId,
+    K extends ComponentOverrideKey<C>,
+  >(
+    component: C,
+    key: K
+  ) => void
+  /** Clear every scoped override on one curated Tier 3 primitive. */
+  resetComponentOverrides: (component: ComponentOverrideId) => void
+  /** Clear every scoped override across all curated Tier 3 primitives. */
+  resetAllComponentOverrides: () => void
   /** Commit a multi-domain Harmonize or Auto-Fix patch atomically in one undo entry. */
   applyHarmonizePatch: (patch: HarmonizePatch) => void
 }

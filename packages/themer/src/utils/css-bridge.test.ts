@@ -351,10 +351,10 @@ describe("CSS Bridge stylesheet invariants", () => {
 
   it("fixes button .px-3 icon padding and card .ring-1 focus-visible clobbers and propagates --_ui-r-4xl to card images", () => {
     expect(HOST_BRIDGE_CSS).toContain(
-      ':where([data-slot="button"]:not(:has([data-icon="inline-start"])), .group\\/button:not(:has([data-icon="inline-start"]))).px-3{padding-inline-start:'
+      ':where([data-slot="button"]:not(:has([data-icon="inline-start"])), .group\\/button:not(:has([data-icon="inline-start"])), [data-slot="toggle"]:not(:has([data-icon="inline-start"])), [data-slot="toggle-group-item"]:not(:has([data-icon="inline-start"]))).px-3{padding-inline-start:'
     )
     expect(HOST_BRIDGE_CSS).toContain(
-      ':where([data-slot="button"]:not(:has([data-icon="inline-end"])), .group\\/button:not(:has([data-icon="inline-end"]))).px-3{padding-inline-end:'
+      ':where([data-slot="button"]:not(:has([data-icon="inline-end"])), .group\\/button:not(:has([data-icon="inline-end"])), [data-slot="toggle"]:not(:has([data-icon="inline-end"])), [data-slot="toggle-group-item"]:not(:has([data-icon="inline-end"]))).px-3{padding-inline-end:'
     )
     expect(HOST_BRIDGE_CSS).toContain(
       ':where([data-slot="card"]:not(:focus-visible)).ring-1{'
@@ -429,26 +429,28 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(themerBridgeCss).toContain('data-ui-contrast="high"')
     expect(themerBridgeCss).toContain(".outline-none:focus-visible")
 
-    // Utility-fighting family hooks in @layer themer-bridge (neutral-default fallbacks match stock).
+    // Utility-fighting override & family hooks in @layer themer-bridge (neutral-default fallbacks match stock).
     for (const familyVar of [
-      "--card-fg",
-      "--card-border-width",
-      "--card-border-color",
-      "--button-border-width",
-      "--button-font-weight",
-      "--field-ring-color",
-      "--overlay-fg",
-      "--overlay-border-width",
-      "--overlay-border-color",
-      "--shell-fg",
+      "--_ui-override-bg",
+      "--_ui-override-fg",
+      "--_ui-override-border-width",
+      "--_ui-override-border-color",
+      "--_ui-override-font-weight",
+      "--_ui-override-shadow",
+      "--_ui-override-pad",
+      "--_ui-override-pad-x",
+      "--_ui-override-pad-y",
+      "--_ui-override-height",
+      "--input-ring-color",
+      "--textarea-ring-color",
+      "--select-ring-color",
+      "--fields-ring-color",
       "--shell-border-color",
       "--shell-divider-width",
-      "--data-border-color",
+      "--table-row-hover-bg",
       "--data-row-hover-bg",
-      "--badge-border-width",
-      "--badge-font-weight",
-      "--feedback-border-width",
       "--conversation-border-color",
+      "--ui-control-border-width",
       "--ui-link-color",
     ]) {
       expect(
@@ -456,9 +458,9 @@ describe("CSS Bridge stylesheet invariants", () => {
         `expected ${familyVar} in @layer themer-bridge`
       ).toContain(`var(${familyVar}`)
     }
-    // Scale-radius family hooks route through Tier A `--_ui-r-*` pipes in `@layer components`
+    // Scale-radius override & family hooks route through Tier A `--_ui-r-*` pipes in `@layer components`
     // and Tier B fallbacks in `BRIDGE_RADII_FALLBACK_CSS`.
-    for (const radiusVar of ["--shell-radius", "--badge-radius"]) {
+    for (const radiusVar of ["--_ui-override-radius", "--shell-radius"]) {
       expect(
         HOST_BRIDGE_CSS,
         `expected ${radiusVar} in Tier A pipes`
@@ -468,9 +470,10 @@ describe("CSS Bridge stylesheet invariants", () => {
         `expected ${radiusVar} in Tier B fallback`
       ).toContain(`var(${radiusVar}`)
     }
+    expect(HOST_BRIDGE_CSS).toContain("var(--badges-radius")
 
-    // Card and overlay family shadow overrides route through --_ui-shadow so SHADOW_OVERRIDE_CSS honors them,
-    // and flat/unified card borders default to 0px while honoring --card-border-width / --card-border-color overrides.
+    // Card and overlay family/component shadow overrides route through --_ui-shadow so SHADOW_OVERRIDE_CSS honors them,
+    // and flat/unified card borders default to 0px while honoring Tier 3 -> Tier 2 border overrides.
     let hasCardShadowPipe = false
     let hasCardFlatBorderHook = false
     let hasOverlayShadowPipe = false
@@ -479,13 +482,14 @@ describe("CSS Bridge stylesheet invariants", () => {
         rule.walkDecls((decl) => {
           if (
             decl.prop === "--_ui-shadow" &&
-            decl.value === "var(--card-shadow)"
+            decl.value === "var(--_ui-override-shadow)"
           ) {
             hasCardShadowPipe = true
           }
           if (
             decl.prop === "border-width" &&
-            decl.value === "var(--_ui-border-w, var(--card-border-width, 0px))"
+            decl.value ===
+              "var(--_ui-border-w, var(--_ui-override-border-width, 0px))"
           ) {
             hasCardFlatBorderHook = true
           }
@@ -495,7 +499,7 @@ describe("CSS Bridge stylesheet invariants", () => {
         rule.walkDecls((decl) => {
           if (
             decl.prop === "--_ui-shadow" &&
-            decl.value === "var(--overlay-shadow)"
+            decl.value === "var(--_ui-override-shadow)"
           ) {
             hasOverlayShadowPipe = true
           }
@@ -582,11 +586,13 @@ describe("CSS Bridge stylesheet invariants", () => {
           css,
           `framing scope must not depend on --radius-control: ${p}`
         ).not.toContain("--radius-control")
-        expect(css).toContain("var(--card-inner-radius, var(--radius-inner))")
+        expect(css).toContain(
+          "var(--_ui-local-r-inner, var(--card-inner-radius, var(--cards-inner-radius, var(--radius-inner))))"
+        )
       }
     })
 
-    // 2. Pill Control Shape must respect Family Override radii, cap multi-line containers, and keep checkbox consistent.
+    // 2. Pill Control Shape must respect Tier 3/Tier 2 override radii, cap multi-line containers, and keep checkbox consistent.
     let pillScope: AtRule | undefined
     hostRoot.walkAtRules("scope", (scopeRule: AtRule) => {
       if (scopeRule.params.includes('data-ui-control-shape="pill"')) {
@@ -600,7 +606,7 @@ describe("CSS Bridge stylesheet invariants", () => {
     let hasMultiLineInputGroupCap = false
     let hasComboboxChipsCap = false
     let hasVerticalTabsCap = false
-    const pillFamilyFallbacks = new Set<string>()
+    const pillOverrideFallbacks = new Set<string>()
 
     pillScope!.walkRules((rule: Rule) => {
       rule.walkDecls("--_ui-radius", (decl) => {
@@ -609,12 +615,12 @@ describe("CSS Bridge stylesheet invariants", () => {
           barePillDecls.push(`${rule.selector}: ${val}`)
         }
         for (const fam of [
-          "--button-radius",
-          "--field-radius",
-          "--nav-radius",
-          "--badge-radius",
+          "--_ui-override-radius",
+          "--fields-radius",
+          "--overlays-radius",
+          "--conversation-bubble-radius",
         ]) {
-          if (val.includes(`var(${fam}`)) pillFamilyFallbacks.add(fam)
+          if (val.includes(`var(${fam}`)) pillOverrideFallbacks.add(fam)
         }
         if (
           rule.selector.includes('[data-slot="checkbox"]') &&
@@ -645,11 +651,11 @@ describe("CSS Bridge stylesheet invariants", () => {
     })
 
     expect(barePillDecls).toEqual([])
-    expect([...pillFamilyFallbacks].sort()).toEqual([
-      "--badge-radius",
-      "--button-radius",
-      "--field-radius",
-      "--nav-radius",
+    expect([...pillOverrideFallbacks].sort()).toEqual([
+      "--_ui-override-radius",
+      "--conversation-bubble-radius",
+      "--fields-radius",
+      "--overlays-radius",
     ])
     expect(hasCheckboxInPill).toBe(true)
     expect(hasMultiLineInputGroupCap).toBe(true)
@@ -955,7 +961,9 @@ describe("CSS Bridge stylesheet invariants", () => {
           )
           if (
             rule.selector.includes("dark\\:hover\\:bg-input\\/30") &&
-            rule.selector.includes(":is(.dark *):hover")
+            rule.selector.includes('[data-ui-mode="dark"]') &&
+            rule.selector.includes(':not(:where([data-ui-mode="light"]') &&
+            rule.selector.includes(":hover")
           ) {
             previewHasDarkInvertHover = true
           }
@@ -1051,10 +1059,10 @@ describe("CSS Bridge stylesheet invariants", () => {
       ':where([data-slot="button"][data-size="xs"], [data-slot="button"][data-size="icon-xs"], [data-slot="input-group-button"]).rounded-xl'
     )
     expect(HOST_BRIDGE_CSS).toContain(
-      "--_ui-r-4xl: var(--_ui-radius, var(--button-radius))"
+      "--_ui-r-4xl: var(--_ui-radius, var(--_ui-override-radius))"
     )
     expect(HOST_BRIDGE_CSS).toContain(
-      ':where([data-slot="button"], .group\\/button).h-9'
+      ':where([data-slot="button"], .group\\/button, [data-slot="toggle"], [data-slot="toggle-group-item"]).h-9'
     )
     expect(HOST_BRIDGE_CSS).toContain(".group\\/button.bg-primary")
     expect(HOST_BRIDGE_CSS).toContain(".group\\/button.border-border")

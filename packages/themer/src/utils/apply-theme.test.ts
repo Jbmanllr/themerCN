@@ -255,8 +255,8 @@ describe("computeThemeProperties", () => {
     }
     const props = computeThemeProperties(themed, "light")
     expect(props["--material-blur"]).toBe("12px")
-    expect(props["--card-radius"]).toBe("22px")
-    expect(props["--button-radius"]).toBeUndefined()
+    expect(props["--cards-radius"]).toBe("22px")
+    expect(props["--buttons-radius"]).toBeUndefined()
   })
 })
 

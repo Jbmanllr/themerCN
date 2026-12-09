@@ -208,8 +208,10 @@ const cleanDerivedCommon = {
   "radius-segment":
     "max(\n    min(2px, var(--radius-outer)),\n    calc(var(--radius-inner) * 0.35)\n  )",
   "frame-pad": "4px",
-  "segment-gap": "3px",
+  "ui-inset-factor": "1",
+  "segment-gap": "max(3px, calc(2 * var(--border-width, 1px) + 1px))",
   "border-width": "0px",
+  "ui-control-border-width": "1px",
   "hairline-width": "0.5px",
   "inset-shadow-specular": "0 0 #0000",
   "material-blur": "0px",

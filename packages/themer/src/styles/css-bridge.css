@@ -121,6 +121,81 @@
   syntax: "*";
   inherits: false;
 }
+/* 13 non-inheritable Tier 3 -> Tier 2 override pipes (ADR 0006) */
+@property --_ui-override-bg {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-override-fg {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-override-radius {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-override-inner-radius {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-override-border-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-override-border-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-override-shadow {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-override-pad {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-override-pad-x {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-override-pad-y {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-override-height {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-override-font-weight {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-override-blur {
+  syntax: "*";
+  inherits: false;
+}
+/* Local CSS calc() geometry pipes (`inherits: false` prevents ancestor leakage) */
+@property --_ui-local-r-outer {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-local-pad {
+  syntax: "*";
+  inherits: false;
+}
+@property --_ui-local-bw {
+  syntax: "*";
+  inherits: false;
+}
+/* Local computed inner radius inherits from a framed container to its direct child slots. */
+@property --_ui-local-r-inner {
+  syntax: "*";
+  inherits: true;
+}
+@property --_ui-local-segment-gap {
+  syntax: "*";
+  inherits: false;
+}
 
 /* --- 2. 7-layer cascade declaration (`themer-shadow-base` < `themer-bridge` < `themer-shadow-variants`) --- */
 @layer theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants;
@@ -140,16 +215,386 @@
       gap: var(--card-spacing, 1.5rem);
     }
 
-    /* 1. cards family (no stock border utility on Card; 0px neutral default matches stock) */
+    /* === Curated 17-Primitive Tier 3 -> Tier 2 Pipe Bindings (4-Level Cascade) === */
+    [data-frame="section"] {
+      --_ui-override-bg: var(--section-bg, var(--cards-bg));
+      --_ui-override-fg: var(--section-fg, var(--cards-fg));
+      --_ui-override-radius: var(--section-radius, var(--cards-radius));
+      --_ui-override-inner-radius: var(
+        --section-inner-radius,
+        var(--cards-inner-radius)
+      );
+      --_ui-override-border-color: var(
+        --section-border-color,
+        var(--cards-border-color)
+      );
+      --_ui-override-border-width: var(
+        --section-border-width,
+        var(--cards-border-width)
+      );
+      --_ui-override-shadow: var(--section-shadow, var(--cards-shadow));
+      --_ui-override-pad: var(--section-pad, var(--cards-pad));
+    }
     [data-slot="card"] {
-      --_ui-r-4xl: var(--_ui-radius, var(--card-radius));
-      --_ui-shadow: var(--card-shadow);
-      background-image: var(--_ui-contour-bg, none);
-      border-width: var(--_ui-border-w, var(--card-border-width, 0px));
+      --_ui-override-bg: var(--card-bg, var(--cards-bg));
+      --_ui-override-fg: var(--card-fg, var(--cards-fg));
+      --_ui-override-radius: var(--card-radius, var(--cards-radius));
+      --_ui-override-inner-radius: var(
+        --card-inner-radius,
+        var(--cards-inner-radius)
+      );
+      --_ui-override-border-color: var(
+        --card-border-color,
+        var(--cards-border-color)
+      );
+      --_ui-override-border-width: var(
+        --card-border-width,
+        var(--cards-border-width)
+      );
+      --_ui-override-shadow: var(--card-shadow, var(--cards-shadow));
+      --_ui-override-pad: var(--card-pad, var(--cards-pad));
+    }
+    /* Anti-nesting reset guards: nested <Card> or <Section> drops outer component overrides so quiet inner flattening wins. */
+    [data-slot="card"] [data-slot="card"] {
+      --_ui-override-bg: initial;
+      --_ui-override-radius: initial;
+      --_ui-override-inner-radius: initial;
+      --_ui-override-shadow: initial;
+      --_ui-override-pad: initial;
+      --_ui-override-border-width: initial;
+    }
+    [data-frame="section"] [data-frame="section"] {
+      --_ui-override-bg: initial;
+      --_ui-override-radius: initial;
+      --_ui-override-inner-radius: initial;
+      --_ui-override-shadow: initial;
+      --_ui-override-pad: initial;
+      --_ui-override-border-width: initial;
+    }
+    [data-slot="accordion"],
+    [data-slot="item"],
+    [data-slot="empty"] {
+      --_ui-override-radius: var(--cards-radius);
+      --_ui-override-border-color: var(--cards-border-color);
+      --_ui-override-border-width: var(--cards-border-width);
+    }
+    [data-slot="button"],
+    .group\/button {
+      --_ui-override-radius: var(--button-radius, var(--buttons-radius));
+      --_ui-override-border-width: var(
+        --button-border-width,
+        var(--buttons-border-width)
+      );
+      --_ui-override-shadow: var(--button-shadow, var(--buttons-shadow));
+      --_ui-override-font-weight: var(
+        --button-font-weight,
+        var(--buttons-font-weight)
+      );
+      --_ui-override-height: var(--button-height, var(--buttons-height));
+      --_ui-override-pad-x: var(--button-pad-x, var(--buttons-pad-x));
+    }
+    [data-slot="toggle"],
+    [data-slot="toggle-group-item"] {
+      --_ui-override-radius: var(--toggle-radius, var(--buttons-radius));
+      --_ui-override-border-width: var(
+        --toggle-border-width,
+        var(--buttons-border-width)
+      );
+      --_ui-override-shadow: var(--toggle-shadow, var(--buttons-shadow));
+      --_ui-override-font-weight: var(
+        --toggle-font-weight,
+        var(--buttons-font-weight)
+      );
+      --_ui-override-height: var(--toggle-height, var(--buttons-height));
+      --_ui-override-pad-x: var(--toggle-pad-x, var(--buttons-pad-x));
+    }
+    [data-slot="button-group-text"],
+    [data-slot="toggle-group"][data-spacing="0"],
+    [data-slot="input-group-button"] {
+      --_ui-override-radius: var(--buttons-radius);
+    }
+    [data-slot="input"],
+    [data-slot="input-group"] {
+      --_ui-override-bg: var(--input-bg, var(--fields-bg));
+      --_ui-override-border-color: var(
+        --input-border-color,
+        var(--fields-border-color)
+      );
+      --_ui-override-border-width: var(
+        --input-border-width,
+        var(--fields-border-width)
+      );
+      --_ui-override-radius: var(--input-radius, var(--fields-radius));
+      --_ui-override-shadow: var(--input-shadow, var(--fields-shadow));
+      --_ui-override-height: var(--input-height, var(--fields-height));
+    }
+    [data-slot="textarea"] {
+      --_ui-override-bg: var(--textarea-bg, var(--fields-bg));
+      --_ui-override-border-color: var(
+        --textarea-border-color,
+        var(--fields-border-color)
+      );
+      --_ui-override-border-width: var(
+        --textarea-border-width,
+        var(--fields-border-width)
+      );
+      --_ui-override-radius: var(--textarea-radius, var(--fields-radius));
+      --_ui-override-shadow: var(--textarea-shadow, var(--fields-shadow));
+    }
+    [data-slot="select-trigger"] {
+      --_ui-override-bg: var(--select-bg, var(--fields-bg));
+      --_ui-override-border-color: var(
+        --select-border-color,
+        var(--fields-border-color)
+      );
+      --_ui-override-border-width: var(
+        --select-border-width,
+        var(--fields-border-width)
+      );
+      --_ui-override-radius: var(--select-radius, var(--fields-radius));
+      --_ui-override-shadow: var(--select-shadow, var(--fields-shadow));
+      --_ui-override-height: var(--select-height, var(--fields-height));
+    }
+    [data-slot="native-select"],
+    [data-slot="combobox-chips"],
+    [data-slot="input-otp-group"],
+    [data-slot="input-otp-slot"],
+    [data-slot="questionnaire-input"],
+    [data-slot="questionnaire-choice"],
+    [data-slot="sidebar-input"],
+    [data-slot="field-label"] {
+      --_ui-override-bg: var(--fields-bg);
+      --_ui-override-border-color: var(--fields-border-color);
+      --_ui-override-border-width: var(--fields-border-width);
+      --_ui-override-radius: var(--fields-radius);
+      --_ui-override-shadow: var(--fields-shadow);
+      --_ui-override-height: var(--fields-height);
+    }
+    [data-slot="dialog-content"],
+    [data-slot="alert-dialog-content"] {
+      --_ui-override-bg: var(--dialog-bg, var(--overlays-bg));
+      --_ui-override-fg: var(--dialog-fg, var(--overlays-fg));
+      --_ui-override-radius: var(--dialog-radius, var(--overlays-radius));
+      --_ui-override-border-color: var(
+        --dialog-border-color,
+        var(--overlays-border-color)
+      );
+      --_ui-override-border-width: var(
+        --dialog-border-width,
+        var(--overlays-border-width)
+      );
+      --_ui-override-shadow: var(--dialog-shadow, var(--overlays-shadow));
+      --_ui-override-blur: var(--dialog-blur, var(--overlays-blur));
+    }
+    [data-slot="sheet-content"] {
+      --_ui-override-bg: var(--sheet-bg, var(--overlays-bg));
+      --_ui-override-fg: var(--sheet-fg, var(--overlays-fg));
+      --_ui-override-radius: var(--sheet-radius, var(--overlays-radius));
+      --_ui-override-border-color: var(
+        --sheet-border-color,
+        var(--overlays-border-color)
+      );
+      --_ui-override-border-width: var(
+        --sheet-border-width,
+        var(--overlays-border-width)
+      );
+      --_ui-override-shadow: var(--sheet-shadow, var(--overlays-shadow));
+      --_ui-override-blur: var(--sheet-blur, var(--overlays-blur));
+    }
+    /* Drawer Tier 3 strictly hooks outer drawer-popup, never inner drawer-content. */
+    [data-slot="drawer-popup"] {
+      --_ui-override-bg: var(--drawer-bg, var(--overlays-bg));
+      --_ui-override-fg: var(--drawer-fg, var(--overlays-fg));
+      --_ui-override-radius: var(--drawer-radius, var(--overlays-radius));
+      --_ui-override-border-color: var(
+        --drawer-border-color,
+        var(--overlays-border-color)
+      );
+      --_ui-override-border-width: var(
+        --drawer-border-width,
+        var(--overlays-border-width)
+      );
+      --_ui-override-shadow: var(--drawer-shadow, var(--overlays-shadow));
+      --_ui-override-blur: var(--drawer-blur, var(--overlays-blur));
+    }
+    [data-slot="popover-content"] {
+      --_ui-override-bg: var(--popover-bg, var(--overlays-bg));
+      --_ui-override-fg: var(--popover-fg, var(--overlays-fg));
+      --_ui-override-radius: var(--popover-radius, var(--overlays-radius));
+      --_ui-override-border-color: var(
+        --popover-border-color,
+        var(--overlays-border-color)
+      );
+      --_ui-override-border-width: var(
+        --popover-border-width,
+        var(--overlays-border-width)
+      );
+      --_ui-override-shadow: var(--popover-shadow, var(--overlays-shadow));
+      --_ui-override-blur: var(--popover-blur, var(--overlays-blur));
+    }
+    [data-slot="hover-card-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="context-menu-sub-content"],
+    [data-slot="menubar-content"],
+    [data-slot="menubar-sub-content"],
+    [data-slot="select-content"],
+    [data-slot="combobox-content"],
+    [data-slot="command"],
+    [data-slot="toast"],
+    [data-slot="navigation-menu-content"],
+    .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
+      --_ui-override-bg: var(--overlays-bg);
+      --_ui-override-fg: var(--overlays-fg);
+      --_ui-override-radius: var(--overlays-radius);
+      --_ui-override-border-color: var(--overlays-border-color);
+      --_ui-override-border-width: var(--overlays-border-width);
+      --_ui-override-shadow: var(--overlays-shadow);
+      --_ui-override-blur: var(--overlays-blur);
+    }
+    [data-slot="tabs-list"] {
+      --_ui-override-radius: var(--tabs-radius, var(--nav-radius));
+      --_ui-override-bg: var(--tabs-track-bg, var(--nav-track-bg));
+    }
+    [data-slot="tabs-trigger"] {
+      --_ui-override-radius: var(--tabs-radius, var(--nav-radius));
+      --_ui-override-bg: var(--tabs-indicator-bg, var(--nav-indicator-bg));
+      --_ui-override-fg: var(--tabs-indicator-fg, var(--nav-indicator-fg));
+      --_ui-override-shadow: var(--tabs-shadow, var(--nav-shadow));
+    }
+    [data-slot="menubar"],
+    [data-slot="menubar-trigger"],
+    [data-slot="navigation-menu-trigger"],
+    [data-slot="navigation-menu-link"] {
+      --_ui-override-radius: var(--nav-radius);
+    }
+    [data-slot="sidebar-inner"],
+    [data-slot="sidebar-inset"] {
+      --_ui-override-bg: var(--sidebar-bg, var(--shell-bg));
+      --_ui-override-fg: var(--sidebar-fg, var(--shell-fg));
+      --_ui-override-border-color: var(
+        --sidebar-border-color,
+        var(--shell-border-color)
+      );
+      --_ui-override-radius: var(--sidebar-radius, var(--shell-radius));
+    }
+    [data-slot="table-container"] {
+      --_ui-override-radius: var(--table-radius, var(--data-radius));
+      --_ui-override-border-color: var(
+        --table-border-color,
+        var(--data-border-color)
+      );
+    }
+    [data-slot="table-header"] {
+      --_ui-override-bg: var(--table-header-bg, var(--data-header-bg));
+    }
+    [data-slot="table-row"],
+    [data-slot="table-footer"] {
+      --_ui-override-border-color: var(
+        --table-border-color,
+        var(--data-border-color)
+      );
+    }
+    [data-slot="table-cell"] {
+      --_ui-override-pad-y: var(--table-cell-pad-y, var(--data-cell-pad-y));
+    }
+    [data-slot="code-block"] {
+      --_ui-override-radius: var(--code-block-radius, var(--data-radius));
+      --_ui-override-border-color: var(
+        --code-block-border-color,
+        var(--data-border-color)
+      );
+      --_ui-override-bg: var(--code-block-bg, var(--data-code-bg));
+    }
+    [data-slot="badge"] {
+      --_ui-override-radius: var(--badge-radius, var(--badges-radius));
+      --_ui-override-border-width: var(
+        --badge-border-width,
+        var(--badges-border-width)
+      );
+      --_ui-override-font-weight: var(
+        --badge-font-weight,
+        var(--badges-font-weight)
+      );
+      --_ui-override-shadow: var(--badge-shadow, var(--badges-shadow));
+    }
+    [data-slot="combobox-chip"],
+    [data-slot="kbd"] {
+      --_ui-override-radius: var(--badges-radius);
+      --_ui-override-border-width: var(--badges-border-width);
+    }
+    [data-slot="alert"] {
+      --_ui-override-radius: var(--alert-radius, var(--feedback-radius));
+      --_ui-override-bg: var(--alert-bg, var(--feedback-bg));
+      --_ui-override-border-width: var(
+        --alert-border-width,
+        var(--feedback-border-width)
+      );
+    }
+    [data-slot="skeleton"] {
+      --_ui-override-radius: var(--feedback-radius);
+    }
+
+    /* Local CSS calc() concentric geometry on framed containers */
+    [data-slot="card"],
+    [data-frame="section"] {
+      --_ui-local-r-outer: var(
+        --_ui-override-radius,
+        var(--radius-outer, var(--radius))
+      );
+      --_ui-local-pad: var(--_ui-override-pad, var(--frame-pad, 6px));
+      --_ui-local-bw: var(
+        --_ui-override-border-width,
+        var(--border-width, 1px)
+      );
+      --_ui-local-r-inner: var(
+        --_ui-override-inner-radius,
+        var(
+          --radius-inner-pin,
+          max(
+            min(2px, var(--_ui-local-r-outer)),
+            calc(
+              var(--_ui-local-r-outer) - var(--ui-inset-factor, 1) *
+                min(
+                  var(--_ui-local-pad) + var(--_ui-local-bw),
+                  3 * var(--_ui-local-r-outer)
+                )
+            )
+          )
+        )
+      );
+      --_ui-local-segment-gap: var(
+        --segment-gap-pin,
+        max(3px, calc(2 * var(--_ui-local-bw) + 1px))
+      );
+    }
+
+    /* Section Local Primitive base Tier 3 consumption */
+    [data-frame="section"] {
+      background-color: var(--_ui-bg, var(--_ui-override-bg, transparent));
+      color: var(--_ui-override-fg, inherit);
+      border-radius: var(--_ui-radius, var(--_ui-override-radius, 0px));
+      border-width: var(--_ui-border-w, var(--_ui-override-border-width, 0px));
       border-style: var(--_ui-border-style, solid);
       border-color: var(
         --_ui-border-c,
-        var(--card-border-color, var(--surface-hairline, var(--border)))
+        var(--_ui-override-border-color, var(--surface-hairline, var(--border)))
+      );
+      box-shadow: var(--_ui-shadow, var(--_ui-override-shadow, none));
+      padding: var(--_ui-override-pad, 0px);
+    }
+
+    /* 1. cards family (no stock border utility on Card; 0px neutral default matches stock) */
+    [data-slot="card"] {
+      --_ui-r-4xl: var(--_ui-radius, var(--_ui-override-radius));
+      --_ui-shadow: var(--_ui-override-shadow);
+      background-image: var(--_ui-contour-bg, none);
+      border-width: var(--_ui-border-w, var(--_ui-override-border-width, 0px));
+      border-style: var(--_ui-border-style, solid);
+      border-color: var(
+        --_ui-border-c,
+        var(--_ui-override-border-color, var(--surface-hairline, var(--border)))
       );
     }
     /* Propagate card outer radius onto leading/trailing img and cap slots (non-inheritable --_ui-r-4xl) */
@@ -158,7 +603,7 @@
     [data-slot="card-surface"] > img:first-child,
     [data-slot="card-header"],
     [data-slot="card-footer"] {
-      --_ui-r-4xl: var(--_ui-radius, var(--card-radius));
+      --_ui-r-4xl: var(--_ui-radius, var(--card-radius, var(--cards-radius)));
     }
     [data-slot="card"][data-depth="sunken"] {
       background-image: none;
@@ -166,13 +611,13 @@
     [data-slot="accordion"],
     [data-slot="item"],
     [data-slot="empty"] {
-      --_ui-r-2xl: var(--_ui-radius, var(--card-radius));
+      --_ui-r-2xl: var(--_ui-radius, var(--_ui-override-radius));
     }
     [data-slot="accordion"],
     [data-slot="accordion-item"],
     [data-slot="empty"] {
       border-color: var(
-        --card-border-color,
+        --_ui-override-border-color,
         var(--surface-hairline, var(--border))
       );
     }
@@ -180,20 +625,24 @@
     /* 2. buttons family (includes all <Button>/buttonVariants wrappers carrying .group/button) */
     [data-slot="button"],
     .group\/button {
-      --_ui-r-4xl: var(--_ui-radius, var(--button-radius));
-      --_ui-r-3xl: var(--_ui-radius, var(--button-radius));
-      --_ui-r-xl: var(--_ui-radius, var(--button-radius));
-      box-shadow: var(--button-shadow, none);
+      --_ui-r-4xl: var(--_ui-radius, var(--_ui-override-radius));
+      --_ui-r-3xl: var(--_ui-radius, var(--_ui-override-radius));
+      --_ui-r-xl: var(--_ui-radius, var(--_ui-override-radius));
+      box-shadow: var(--_ui-override-shadow, none);
     }
     [data-slot="input-group-button"] {
-      --_ui-r-xl: var(--_ui-radius, var(--button-radius));
+      --_ui-r-xl: var(--_ui-radius, var(--_ui-override-radius));
     }
     [data-slot="button-group-text"],
     [data-slot="toggle"],
     [data-slot="toggle-group-item"],
     [data-slot="toggle-group"][data-spacing="0"] {
-      --_ui-r-4xl: var(--_ui-radius, var(--button-radius));
-      --_ui-r-3xl: var(--_ui-radius, var(--button-radius));
+      --_ui-r-4xl: var(--_ui-radius, var(--_ui-override-radius));
+      --_ui-r-3xl: var(--_ui-radius, var(--_ui-override-radius));
+    }
+    [data-slot="toggle"],
+    [data-slot="toggle-group-item"] {
+      box-shadow: var(--_ui-override-shadow, none);
     }
     [data-slot="button-group-text"] {
       border-color: var(--surface-hairline, var(--border));
@@ -215,9 +664,9 @@
     [data-slot="questionnaire-choice"],
     [data-slot="sidebar-input"],
     [data-slot="field-label"] {
-      --_ui-r-4xl: var(--_ui-radius, var(--field-radius));
-      --_ui-r-3xl: var(--_ui-radius, var(--field-radius));
-      --_ui-r-2xl: var(--_ui-radius, var(--field-radius));
+      --_ui-r-4xl: var(--_ui-radius, var(--_ui-override-radius));
+      --_ui-r-3xl: var(--_ui-radius, var(--_ui-override-radius));
+      --_ui-r-2xl: var(--_ui-radius, var(--_ui-override-radius));
     }
     [data-slot="input"],
     [data-slot="textarea"],
@@ -226,7 +675,7 @@
     [data-slot="input-group"],
     [data-slot="combobox-chips"],
     [data-slot="questionnaire-input"] {
-      box-shadow: var(--field-shadow, none);
+      box-shadow: var(--_ui-override-shadow, none);
     }
 
     /* 4. overlays family (shadow & all-7 Tier A radius pipes; borderless overlays accept overrides under flat) */
@@ -248,11 +697,11 @@
     [data-slot="toast"],
     [data-slot="navigation-menu-content"],
     .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
-      --_ui-r-4xl: var(--_ui-radius, var(--overlay-radius));
-      --_ui-r-3xl: var(--_ui-radius, var(--overlay-radius));
-      --_ui-r-2xl: var(--_ui-radius, var(--overlay-radius));
-      --_ui-r-xl: var(--_ui-radius, var(--overlay-radius));
-      --_ui-shadow: var(--overlay-shadow);
+      --_ui-r-4xl: var(--_ui-radius, var(--_ui-override-radius));
+      --_ui-r-3xl: var(--_ui-radius, var(--_ui-override-radius));
+      --_ui-r-2xl: var(--_ui-radius, var(--_ui-override-radius));
+      --_ui-r-xl: var(--_ui-radius, var(--_ui-override-radius));
+      --_ui-shadow: var(--_ui-override-shadow);
     }
     [data-slot="tooltip-content"],
     [data-slot="dropdown-menu-item"],
@@ -271,9 +720,9 @@
     [data-slot="combobox-item"],
     [data-slot="command-item"],
     [data-slot="navigation-menu-content"] [data-slot="navigation-menu-link"] {
-      --_ui-r-3xl: var(--_ui-radius, var(--overlay-radius));
-      --_ui-r-2xl: var(--_ui-radius, var(--overlay-radius));
-      --_ui-r-xl: var(--_ui-radius, var(--overlay-radius));
+      --_ui-r-3xl: var(--_ui-radius, var(--overlays-radius));
+      --_ui-r-2xl: var(--_ui-radius, var(--overlays-radius));
+      --_ui-r-xl: var(--_ui-radius, var(--overlays-radius));
     }
     [data-slot="sidebar-inner"],
     [data-slot="sidebar-inset"],
@@ -285,22 +734,28 @@
     [data-slot="sidebar-menu-badge"],
     [data-slot="sidebar-menu-skeleton"],
     [data-slot="sidebar-menu-skeleton"] > [data-slot="skeleton"] {
-      --_ui-r-2xl: var(--_ui-radius, var(--shell-radius));
-      --_ui-r-xl: var(--_ui-radius, var(--shell-radius));
+      --_ui-r-2xl: var(
+        --_ui-radius,
+        var(--_ui-override-radius, var(--shell-radius))
+      );
+      --_ui-r-xl: var(
+        --_ui-radius,
+        var(--_ui-override-radius, var(--shell-radius))
+      );
     }
     [data-slot="badge"],
     [data-slot="combobox-chip"],
     [data-slot="kbd"] {
-      --_ui-r-3xl: var(--_ui-radius, var(--badge-radius));
-      --_ui-r-lg: var(--_ui-radius, var(--badge-radius));
+      --_ui-r-3xl: var(--_ui-radius, var(--_ui-override-radius));
+      --_ui-r-lg: var(--_ui-radius, var(--_ui-override-radius));
     }
     [data-slot="alert"],
     [data-slot="skeleton"] {
-      --_ui-r-2xl: var(--_ui-radius, var(--feedback-radius));
+      --_ui-r-2xl: var(--_ui-radius, var(--_ui-override-radius));
     }
     [data-slot="code-block"] {
-      --_ui-r-2xl: var(--_ui-radius, var(--data-radius));
-      --_ui-r-xl: var(--_ui-radius, var(--data-radius));
+      --_ui-r-2xl: var(--_ui-radius, var(--_ui-override-radius));
+      --_ui-r-xl: var(--_ui-radius, var(--_ui-override-radius));
     }
     [data-slot="menubar"],
     [data-slot="menubar-trigger"],
@@ -308,10 +763,10 @@
     [data-slot="navigation-menu-link"],
     [data-slot="tabs-list"],
     [data-slot="tabs-trigger"] {
-      --_ui-r-3xl: var(--_ui-radius, var(--nav-radius));
-      --_ui-r-2xl: var(--_ui-radius, var(--nav-radius));
-      --_ui-r-md: var(--_ui-radius, var(--nav-radius));
-      --_ui-r-sm: var(--_ui-radius, var(--nav-radius));
+      --_ui-r-3xl: var(--_ui-radius, var(--_ui-override-radius));
+      --_ui-r-2xl: var(--_ui-radius, var(--_ui-override-radius));
+      --_ui-r-md: var(--_ui-radius, var(--_ui-override-radius));
+      --_ui-r-sm: var(--_ui-radius, var(--_ui-override-radius));
     }
     [data-slot="attachment"],
     [data-slot="attachment-media"] {
@@ -322,6 +777,9 @@
     [data-slot="bubble"]:not([data-variant="ghost"])
       > [data-slot="bubble-content"] {
       --_ui-r-3xl: var(--_ui-radius, var(--conversation-bubble-radius));
+    }
+    [data-slot="sheet-content"] {
+      border-radius: var(--_ui-override-radius, 0px);
     }
     [data-slot="dialog-content"],
     [data-slot="alert-dialog-content"],
@@ -339,51 +797,51 @@
     [data-slot="command"],
     [data-slot="navigation-menu-content"],
     .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
-      border-width: var(--_ui-border-w, var(--overlay-border-width, 0px));
+      border-width: var(--_ui-border-w, var(--_ui-override-border-width, 0px));
       border-style: solid;
       border-color: var(
         --_ui-border-c,
-        var(--overlay-border-color, var(--surface-hairline, var(--border)))
+        var(--_ui-override-border-color, var(--surface-hairline, var(--border)))
       );
     }
 
     [data-slot="toast"] {
       border-color: var(
         --_ui-border-c,
-        var(--overlay-border-color, var(--surface-hairline, var(--border)))
+        var(--_ui-override-border-color, var(--surface-hairline, var(--border)))
       );
     }
 
     /* 5. navigation family */
     [data-slot="tabs-trigger"][data-active] {
-      box-shadow: var(--nav-shadow, none);
+      box-shadow: var(--_ui-override-shadow, none);
     }
 
     /* 7. data family */
     [data-slot="table-container"] {
-      border-radius: var(--data-radius, 0px);
+      border-radius: var(--_ui-override-radius, 0px);
       border-color: var(
-        --data-border-color,
+        --_ui-override-border-color,
         var(--surface-hairline, var(--border))
       );
     }
     [data-slot="table-row"],
     [data-slot="table-footer"] {
       border-color: var(
-        --data-border-color,
+        --_ui-override-border-color,
         var(--surface-hairline, var(--border))
       );
     }
     [data-slot="table-header"] {
-      background-color: var(--data-header-bg, transparent);
+      background-color: var(--_ui-override-bg, transparent);
     }
 
     /* 8. badges family */
     [data-slot="badge"] {
-      box-shadow: var(--badge-shadow, none);
+      box-shadow: var(--_ui-override-shadow, none);
     }
     [data-slot="kbd"] {
-      border-width: var(--badge-border-width, 0px);
+      border-width: var(--_ui-override-border-width, 0px);
     }
 
     /* 9. feedback family */
@@ -416,8 +874,10 @@
    * structural outer `--_ui-card-spacing` while `unified` follows Density. */
   @scope ([data-ui-density="compact"]) to (:scope [data-ui-density], [data-ui-isolate]) {
     [data-slot="button"],
-    .group\/button {
-      --_ui-control-h: var(--button-height, 2rem);
+    .group\/button,
+    [data-slot="toggle"],
+    [data-slot="toggle-group-item"] {
+      --_ui-control-h: var(--_ui-override-height, 2rem);
       --_ui-control-h-sm: 1.75rem;
       --_ui-control-h-lg: 2.25rem;
     }
@@ -425,21 +885,23 @@
     [data-slot="input-group"],
     [data-slot="native-select"],
     [data-slot="select-trigger"] {
-      --_ui-control-h: var(--field-height, 2rem);
+      --_ui-control-h: var(--_ui-override-height, 2rem);
       --_ui-control-h-sm: 1.75rem;
     }
     [data-slot="table-cell"] {
-      --_ui-cell-py: var(--data-cell-pad-y, 0.375rem);
+      --_ui-cell-py: var(--_ui-override-pad-y, 0.375rem);
     }
     [data-slot="card"] {
-      --_ui-card-spacing: var(--card-pad, 1rem);
+      --_ui-card-spacing: var(--_ui-override-pad, 1rem);
     }
   }
 
   @scope ([data-ui-density="comfortable"]) to (:scope [data-ui-density], [data-ui-isolate]) {
     [data-slot="button"],
-    .group\/button {
-      --_ui-control-h: var(--button-height, 2.5rem);
+    .group\/button,
+    [data-slot="toggle"],
+    [data-slot="toggle-group-item"] {
+      --_ui-control-h: var(--_ui-override-height, 2.5rem);
       --_ui-control-h-sm: 2.25rem;
       --_ui-control-h-lg: 2.75rem;
     }
@@ -447,14 +909,14 @@
     [data-slot="input-group"],
     [data-slot="native-select"],
     [data-slot="select-trigger"] {
-      --_ui-control-h: var(--field-height, 2.5rem);
+      --_ui-control-h: var(--_ui-override-height, 2.5rem);
       --_ui-control-h-sm: 2.25rem;
     }
     [data-slot="table-cell"] {
-      --_ui-cell-py: var(--data-cell-pad-y, 0.875rem);
+      --_ui-cell-py: var(--_ui-override-pad-y, 0.875rem);
     }
     [data-slot="card"] {
-      --_ui-card-spacing: var(--card-pad, 1.75rem);
+      --_ui-card-spacing: var(--_ui-override-pad, 1.75rem);
     }
   }
 
@@ -487,31 +949,31 @@
   }
 
   /* === Region Polarity: keep immersive/detached card bars on light card polarity ===
-   * Pipes via `--_ui-card-bar-bg` in `@layer components` guarded by `:not(.dark)`
+   * Pipes via `--_ui-card-bar-bg` in `@layer components` guarded by `:not(.dark):not([data-ui-mode="dark"])`
    * so dark-mode translucency, local framing boundaries, Workspace Preview, and
    * consumer `bg-*` utility detachment all remain intact. */
-  @scope ([data-ui-region-polarity="inverted-overlays"]:not(.dark)) to (:scope [data-ui-region-polarity], .dark, [data-mode="dark"], [data-ui-isolate]) {
+  @scope ([data-ui-region-polarity="inverted-overlays"]:not(.dark):not([data-ui-mode="dark"])) to (:scope [data-ui-region-polarity], .dark, [data-ui-mode="dark"], [data-ui-isolate]) {
     [data-slot="card-header"],
     [data-slot="card-footer"] {
-      --_ui-card-bar-bg: var(--card-bg, var(--card));
+      --_ui-card-bar-bg: var(--card-bg, var(--cards-bg, var(--card)));
     }
   }
-  @scope ([data-ui-region-polarity="inverted-overlays"][data-ui-material="frosted"]:not(.dark)) to (:scope [data-ui-region-polarity], :scope [data-ui-material], .dark, [data-mode="dark"], [data-ui-isolate]) {
+  @scope ([data-ui-region-polarity="inverted-overlays"][data-ui-material="frosted"]:not(.dark):not([data-ui-mode="dark"])) to (:scope [data-ui-region-polarity], :scope [data-ui-material], .dark, [data-ui-mode="dark"], [data-ui-isolate]) {
     [data-slot="card-header"],
     [data-slot="card-footer"] {
       --_ui-card-bar-bg: color-mix(
         in oklab,
-        var(--card-bg, var(--card)) 84%,
+        var(--card-bg, var(--cards-bg, var(--card))) 84%,
         transparent
       );
     }
   }
-  @scope ([data-ui-region-polarity="inverted-overlays"][data-ui-material="liquid-glass"]:not(.dark)) to (:scope [data-ui-region-polarity], :scope [data-ui-material], .dark, [data-mode="dark"], [data-ui-isolate]) {
+  @scope ([data-ui-region-polarity="inverted-overlays"][data-ui-material="liquid-glass"]:not(.dark):not([data-ui-mode="dark"])) to (:scope [data-ui-region-polarity], :scope [data-ui-material], .dark, [data-ui-mode="dark"], [data-ui-isolate]) {
     [data-slot="card-header"],
     [data-slot="card-footer"] {
       --_ui-card-bar-bg: color-mix(
         in oklab,
-        var(--card-bg, var(--card)) 68%,
+        var(--card-bg, var(--cards-bg, var(--card))) 68%,
         transparent
       );
     }
@@ -535,23 +997,23 @@
 
   @scope ([data-ui-finish]:not([data-ui-finish="flat"])[data-ui-framing="unified"]:not([data-ui-card-framing]), [data-ui-finish]:not([data-ui-finish="flat"])[data-ui-card-framing="unified"], [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-framing="unified"]:not([data-ui-card-framing]), [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-card-framing="unified"], :not(html)[data-ui-framing="unified"], :not(html)[data-ui-card-framing="unified"]) to (:scope [data-ui-framing], :scope [data-ui-card-framing], [data-ui-isolate]) {
     [data-slot="card"] {
-      --_ui-bg: var(--card-bg, var(--card));
+      --_ui-bg: var(--_ui-override-bg, var(--card));
       --_ui-overflow: clip;
-      --_ui-radius: var(--card-radius, var(--radius-outer));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
       --_ui-ring-shadow: 0 0 #0000;
-      --_ui-shadow: var(--card-shadow, var(--shadow-surface));
+      --_ui-shadow: var(--_ui-override-shadow, var(--shadow-surface));
       --tw-inset-shadow: var(--inset-shadow-specular, 0 0 #0000);
-      --ui-surface-current: var(--card-bg, var(--card));
-      --_ui-border-w: var(--card-border-width, var(--border-width));
+      --ui-surface-current: var(--_ui-override-bg, var(--card));
+      --_ui-border-w: var(--_ui-override-border-width, var(--border-width));
       --_ui-border-c: var(
-        --card-border-color,
+        --_ui-override-border-color,
         var(--surface-hairline, var(--border))
       );
     }
     [data-slot="card"] > img:first-child,
     [data-slot="card"] > img:last-child,
     [data-slot="card-surface"] > img:first-child {
-      --_ui-r-4xl: var(--card-radius, var(--radius-outer));
+      --_ui-r-4xl: var(--card-radius, var(--cards-radius, var(--radius-outer)));
     }
     [data-slot="card"] > [data-slot="card-header"].border-b {
       border-bottom: var(--hairline-width, 1px) var(--_ui-border-style, solid)
@@ -568,18 +1030,18 @@
     [data-slot="card"] {
       --_ui-bg: var(--surface-tray);
       --_ui-overflow: visible;
-      --_ui-radius: var(--card-radius, var(--radius-outer));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
       --_ui-ring-shadow: 0 0 #0000;
       --_ui-shadow: 0 0 #0000;
-      --_ui-card-spacing: var(--card-pad, var(--frame-pad, 6px));
+      --_ui-card-spacing: var(--_ui-override-pad, var(--frame-pad, 6px));
       --ui-surface-current: var(--surface-tray);
-      --_ui-border-w: var(--card-border-width, var(--border-width));
+      --_ui-border-w: var(--_ui-override-border-width, var(--border-width));
       --_ui-border-c: var(
-        --card-border-color,
+        --_ui-override-border-color,
         var(--surface-hairline, var(--border))
       );
       background-image: none;
-      padding-inline: var(--card-pad, var(--frame-pad, 6px));
+      padding-inline: var(--_ui-override-pad, var(--frame-pad, 6px));
     }
     [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
       > [data-slot="card-header"],
@@ -598,34 +1060,52 @@
       > [data-slot="card-content"],
     [data-slot="card"] > [data-slot="card-surface"] {
       --card-spacing: 1.25rem;
-      --ui-surface-current: var(--card-bg, var(--card));
+      --ui-surface-current: var(--card-bg, var(--cards-bg, var(--card)));
       padding-block: 1.25rem;
-      background-color: var(--card-bg, var(--card));
+      background-color: var(--card-bg, var(--cards-bg, var(--card)));
       background-image: var(--_ui-contour-bg, none);
-      border-radius: var(--card-inner-radius, var(--radius-inner));
-      border: var(--card-border-width, var(--border-width))
+      border-radius: var(
+        --_ui-local-r-inner,
+        var(--card-inner-radius, var(--cards-inner-radius, var(--radius-inner)))
+      );
+      border: var(
+          --card-border-width,
+          var(--cards-border-width, var(--border-width))
+        )
         var(--_ui-border-style, solid)
-        var(--card-border-color, var(--surface-hairline, var(--border)));
+        var(
+          --card-border-color,
+          var(--cards-border-color, var(--surface-hairline, var(--border)))
+        );
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
-        var(--card-shadow, var(--shadow-surface, 0 0 #0000));
+        var(
+          --card-shadow,
+          var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
+        );
       overflow: clip;
     }
     /* Anti-double-nesting guard: nested cards inside card content flatten cleanly to unified. */
     [data-slot="card"] [data-slot="card"]:not([data-ui-framing]) {
-      --_ui-bg: var(--card-bg, var(--card));
+      --_ui-bg: var(--_ui-override-bg, var(--card));
       --_ui-overflow: clip;
-      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
+      --_ui-radius: var(
+        --_ui-local-r-inner,
+        var(--cards-inner-radius, var(--radius-inner))
+      );
       --_ui-ring-shadow: 0 0 #0000;
-      --_ui-shadow: var(--card-shadow, var(--shadow-surface, 0 0 #0000));
+      --_ui-shadow: var(
+        --_ui-override-shadow,
+        var(--shadow-surface, 0 0 #0000)
+      );
       --_ui-card-spacing: 1rem;
       --_ui-border-w: var(--hairline-width, 1px);
       --_ui-border-c: var(
-        --card-border-color,
+        --_ui-override-border-color,
         var(--surface-hairline, var(--border))
       );
       --_ui-border-style: solid;
-      --ui-surface-current: var(--card-bg, var(--card));
+      --ui-surface-current: var(--_ui-override-bg, var(--card));
       background-image: var(--_ui-contour-bg, none);
       padding-inline: 0px;
     }
@@ -648,18 +1128,21 @@
   @scope ([data-ui-framing="immersive"]:not([data-ui-card-framing]), [data-ui-card-framing="immersive"]) to (:scope [data-ui-framing], :scope [data-ui-card-framing], [data-ui-isolate]) {
     [data-slot="card"] {
       position: relative;
-      --_ui-bg: var(--card-bg, var(--card));
+      --_ui-bg: var(--_ui-override-bg, var(--card));
       --_ui-overflow: clip;
-      --_ui-radius: var(--card-radius, var(--radius-outer));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
       --_ui-ring-shadow: 0 0 #0000;
-      --_ui-shadow: var(--card-shadow, var(--shadow-surface, 0 0 #0000));
+      --_ui-shadow: var(
+        --_ui-override-shadow,
+        var(--shadow-surface, 0 0 #0000)
+      );
       --_ui-card-spacing: 0px;
-      --_ui-border-w: var(--card-border-width, var(--border-width));
+      --_ui-border-w: var(--_ui-override-border-width, var(--border-width));
       --_ui-border-c: var(
-        --card-border-color,
+        --_ui-override-border-color,
         var(--surface-hairline, var(--border))
       );
-      --ui-surface-current: var(--card-bg, var(--card));
+      --ui-surface-current: var(--_ui-override-bg, var(--card));
     }
     [data-slot="card"]:has(> [data-slot="card-footer"])::after,
     [data-slot="card"]:has(> form > [data-slot="card-footer"])::after {
@@ -672,7 +1155,11 @@
       pointer-events: none;
       background: linear-gradient(
         to top,
-        color-mix(in oklab, var(--card-bg, var(--card)) 88%, transparent),
+        color-mix(
+          in oklab,
+          var(--card-bg, var(--cards-bg, var(--card))) 88%,
+          transparent
+        ),
         transparent
       );
     }
@@ -683,10 +1170,19 @@
       z-index: 4;
       margin: 0.5rem 0.5rem 0px;
       --card-spacing: 0.875rem;
-      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
-      --_ui-r-4xl: var(--card-inner-radius, var(--radius-inner));
+      --_ui-radius: var(
+        --_ui-local-r-inner,
+        var(--card-inner-radius, var(--cards-inner-radius, var(--radius-inner)))
+      );
+      --_ui-r-4xl: var(
+        --_ui-local-r-inner,
+        var(--card-inner-radius, var(--cards-inner-radius, var(--radius-inner)))
+      );
       padding-block: 0.5rem;
-      border-radius: var(--card-inner-radius, var(--radius-inner));
+      border-radius: var(
+        --_ui-local-r-inner,
+        var(--card-inner-radius, var(--cards-inner-radius, var(--radius-inner)))
+      );
       background-color: var(--_ui-card-bar-bg, var(--surface-floating));
       backdrop-filter: blur(var(--material-blur, 12px))
         saturate(var(--material-saturate, 140%));
@@ -718,10 +1214,19 @@
       bottom: 0.5rem;
       z-index: 4;
       --card-spacing: 0.875rem;
-      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
-      --_ui-r-4xl: var(--card-inner-radius, var(--radius-inner));
+      --_ui-radius: var(
+        --_ui-local-r-inner,
+        var(--card-inner-radius, var(--cards-inner-radius, var(--radius-inner)))
+      );
+      --_ui-r-4xl: var(
+        --_ui-local-r-inner,
+        var(--card-inner-radius, var(--cards-inner-radius, var(--radius-inner)))
+      );
       padding-block: 0.5rem;
-      border-radius: var(--card-inner-radius, var(--radius-inner));
+      border-radius: var(
+        --_ui-local-r-inner,
+        var(--card-inner-radius, var(--cards-inner-radius, var(--radius-inner)))
+      );
       background-color: var(--_ui-card-bar-bg, var(--surface-floating));
       backdrop-filter: blur(var(--material-blur, 12px))
         saturate(var(--material-saturate, 140%));
@@ -792,7 +1297,7 @@
   @scope ([data-ui-border-style="hairline-ring"]) to (:scope [data-ui-border-style], [data-ui-isolate]) {
     [data-slot="card"] {
       --_ui-ring-shadow: 0 0 0 var(--hairline-width, 0.5px)
-        var(--card-border-color, var(--surface-hairline, var(--border)));
+        var(--_ui-override-border-color, var(--surface-hairline, var(--border)));
     }
   }
 
@@ -804,7 +1309,7 @@
       --_ui-ring-shadow: 0 0 #0000;
       --_ui-shadow: 0 0 #0000;
       --_ui-card-spacing: 0px;
-      --_ui-card-gap: var(--segment-gap, 3px);
+      --_ui-card-gap: var(--_ui-local-segment-gap, var(--segment-gap, 3px));
       --_ui-border-w: 0px;
       background-image: none;
     }
@@ -818,40 +1323,73 @@
       --card-spacing: 1.25rem;
       --_ui-radius: var(--radius-segment);
       --_ui-r-4xl: var(--radius-segment);
-      --ui-surface-current: var(--card-bg, var(--card));
-      background-color: var(--card-bg, var(--card));
+      --ui-surface-current: var(--card-bg, var(--cards-bg, var(--card)));
+      background-color: var(--card-bg, var(--cards-bg, var(--card)));
       background-image: var(--_ui-contour-bg, none);
-      border: var(--card-border-width, var(--border-width))
+      border: var(
+          --card-border-width,
+          var(--cards-border-width, var(--border-width))
+        )
         var(--_ui-border-style, solid)
-        var(--card-border-color, var(--surface-hairline, var(--border)));
+        var(
+          --card-border-color,
+          var(--cards-border-color, var(--surface-hairline, var(--border)))
+        );
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
-        var(--card-shadow, var(--shadow-surface, 0 0 #0000));
+        var(
+          --card-shadow,
+          var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
+        );
       border-radius: var(--radius-segment);
       overflow: clip;
       padding-block: 0.875rem;
     }
     [data-slot="card"] > :first-child {
-      --_ui-radius: var(--card-radius, var(--radius-outer));
-      border-top-left-radius: var(--card-radius, var(--radius-outer));
-      border-top-right-radius: var(--card-radius, var(--radius-outer));
+      --_ui-radius: var(
+        --card-radius,
+        var(--cards-radius, var(--radius-outer))
+      );
+      border-top-left-radius: var(
+        --card-radius,
+        var(--cards-radius, var(--radius-outer))
+      );
+      border-top-right-radius: var(
+        --card-radius,
+        var(--cards-radius, var(--radius-outer))
+      );
     }
     [data-slot="card"] > :last-child {
-      --_ui-radius: var(--card-radius, var(--radius-outer));
-      border-bottom-left-radius: var(--card-radius, var(--radius-outer));
-      border-bottom-right-radius: var(--card-radius, var(--radius-outer));
+      --_ui-radius: var(
+        --card-radius,
+        var(--cards-radius, var(--radius-outer))
+      );
+      border-bottom-left-radius: var(
+        --card-radius,
+        var(--cards-radius, var(--radius-outer))
+      );
+      border-bottom-right-radius: var(
+        --card-radius,
+        var(--cards-radius, var(--radius-outer))
+      );
     }
     [data-slot="card"] [data-slot="card"]:not([data-ui-framing]) {
-      --_ui-bg: var(--card-bg, var(--card));
+      --_ui-bg: var(--_ui-override-bg, var(--card));
       --_ui-overflow: clip;
-      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
+      --_ui-radius: var(
+        --_ui-local-r-inner,
+        var(--cards-inner-radius, var(--radius-inner))
+      );
       --_ui-ring-shadow: 0 0 #0000;
-      --_ui-shadow: var(--card-shadow, var(--shadow-surface, 0 0 #0000));
+      --_ui-shadow: var(
+        --_ui-override-shadow,
+        var(--shadow-surface, 0 0 #0000)
+      );
       --_ui-card-spacing: 1rem;
       --_ui-card-gap: 1rem;
       --_ui-border-w: var(--hairline-width, 1px);
       --_ui-border-c: var(
-        --card-border-color,
+        --_ui-override-border-color,
         var(--surface-hairline, var(--border))
       );
       --_ui-border-style: solid;
@@ -906,27 +1444,42 @@
       > [data-slot="card-content"],
     [data-slot="card"] > [data-slot="card-surface"] {
       --card-spacing: 1.25rem;
-      --ui-surface-current: var(--card-bg, var(--card));
+      --ui-surface-current: var(--card-bg, var(--cards-bg, var(--card)));
       padding-block: 1.25rem;
-      background-color: var(--card-bg, var(--card));
+      background-color: var(--card-bg, var(--cards-bg, var(--card)));
       background-image: var(--_ui-contour-bg, none);
-      border-radius: var(--card-radius, var(--radius-outer));
-      border: var(--card-border-width, var(--border-width))
+      border-radius: var(
+        --card-radius,
+        var(--cards-radius, var(--radius-outer))
+      );
+      border: var(
+          --card-border-width,
+          var(--cards-border-width, var(--border-width))
+        )
         var(--_ui-border-style, solid)
-        var(--card-border-color, var(--surface-hairline, var(--border)));
+        var(
+          --card-border-color,
+          var(--cards-border-color, var(--surface-hairline, var(--border)))
+        );
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
-        var(--card-shadow, var(--shadow-surface, 0 0 #0000));
+        var(
+          --card-shadow,
+          var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
+        );
       overflow: clip;
     }
     [data-slot="card"] [data-slot="card"]:not([data-ui-framing]) {
-      --_ui-bg: var(--card-bg, var(--card));
+      --_ui-bg: var(--_ui-override-bg, var(--card));
       --_ui-overflow: clip;
-      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
+      --_ui-radius: var(
+        --_ui-local-r-inner,
+        var(--cards-inner-radius, var(--radius-inner))
+      );
       --_ui-card-spacing: 1rem;
       --_ui-border-w: var(--hairline-width, 1px);
       --_ui-border-c: var(
-        --card-border-color,
+        --_ui-override-border-color,
         var(--surface-hairline, var(--border))
       );
       --_ui-border-style: solid;
@@ -962,9 +1515,12 @@
       background-image: none;
       padding-inline-start: 1rem;
       padding-inline-end: 0px;
-      border-inline-start: max(2px, var(--border-width, 1px))
+      border-inline-start: var(
+          --_ui-override-border-width,
+          max(2px, var(--border-width, 1px))
+        )
         var(--_ui-border-style, solid)
-        var(--card-border-color, var(--surface-hairline, var(--border)));
+        var(--_ui-override-border-color, var(--surface-hairline, var(--border)));
     }
     [data-slot="card"] > img:first-child,
     [data-slot="card"] > img:last-child,
@@ -1021,33 +1577,60 @@
     }
     [data-slot="card"] > [data-slot="card-surface"] {
       --card-spacing: 1.25rem;
-      --ui-surface-current: var(--card-bg, var(--card));
+      --ui-surface-current: var(--card-bg, var(--cards-bg, var(--card)));
       gap: 1rem;
       padding-block: 1.25rem;
-      background-color: var(--card-bg, var(--card));
+      background-color: var(--card-bg, var(--cards-bg, var(--card)));
       background-image: var(--_ui-contour-bg, none);
-      border-radius: var(--card-radius, var(--radius-outer));
-      border: var(--card-border-width, var(--border-width))
+      border-radius: var(
+        --card-radius,
+        var(--cards-radius, var(--radius-outer))
+      );
+      border: var(
+          --card-border-width,
+          var(--cards-border-width, var(--border-width))
+        )
         var(--_ui-border-style, solid)
-        var(--card-border-color, var(--surface-hairline, var(--border)));
+        var(
+          --card-border-color,
+          var(--cards-border-color, var(--surface-hairline, var(--border)))
+        );
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
-        var(--card-shadow, var(--shadow-surface, 0 0 #0000));
+        var(
+          --card-shadow,
+          var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
+        );
       overflow: clip;
     }
     [data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > form > [data-slot="card-footer"] {
       --card-spacing: 0.875rem;
-      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
-      --_ui-r-4xl: var(--card-inner-radius, var(--radius-inner));
+      --_ui-radius: var(
+        --_ui-local-r-inner,
+        var(--card-inner-radius, var(--cards-inner-radius, var(--radius-inner)))
+      );
+      --_ui-r-4xl: var(
+        --_ui-local-r-inner,
+        var(--card-inner-radius, var(--cards-inner-radius, var(--radius-inner)))
+      );
       padding-block: 0.625rem;
       background-color: var(--_ui-card-bar-bg, var(--surface-floating));
       backdrop-filter: blur(var(--material-blur, 0px))
         saturate(var(--material-saturate, 100%));
-      border-radius: var(--card-inner-radius, var(--radius-inner));
-      border: var(--card-border-width, var(--border-width))
+      border-radius: var(
+        --_ui-local-r-inner,
+        var(--card-inner-radius, var(--cards-inner-radius, var(--radius-inner)))
+      );
+      border: var(
+          --card-border-width,
+          var(--cards-border-width, var(--border-width))
+        )
         var(--_ui-border-style, solid)
-        var(--card-border-color, var(--surface-hairline, var(--border)));
+        var(
+          --card-border-color,
+          var(--cards-border-color, var(--surface-hairline, var(--border)))
+        );
       box-shadow: var(--shadow-floating);
     }
     /* Graceful degradation on stock <Card> without <CardSurface>: upper slots form segmented tiles. */
@@ -1064,40 +1647,67 @@
       --card-spacing: 1.25rem;
       --_ui-radius: var(--radius-segment);
       --_ui-r-4xl: var(--radius-segment);
-      --ui-surface-current: var(--card-bg, var(--card));
+      --ui-surface-current: var(--card-bg, var(--cards-bg, var(--card)));
       padding-block: 0.875rem;
-      background-color: var(--card-bg, var(--card));
+      background-color: var(--card-bg, var(--cards-bg, var(--card)));
       background-image: var(--_ui-contour-bg, none);
       border-radius: var(--radius-segment);
-      border: var(--card-border-width, var(--border-width))
+      border: var(
+          --card-border-width,
+          var(--cards-border-width, var(--border-width))
+        )
         var(--_ui-border-style, solid)
-        var(--card-border-color, var(--surface-hairline, var(--border)));
+        var(
+          --card-border-color,
+          var(--cards-border-color, var(--surface-hairline, var(--border)))
+        );
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
-        var(--card-shadow, var(--shadow-surface, 0 0 #0000));
+        var(
+          --card-shadow,
+          var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
+        );
       overflow: clip;
     }
     [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
       > [data-slot="card-header"]:first-child,
     [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
       > [data-slot="card-content"]:first-child {
-      --_ui-radius: var(--card-radius, var(--radius-outer));
-      border-top-left-radius: var(--card-radius, var(--radius-outer));
-      border-top-right-radius: var(--card-radius, var(--radius-outer));
+      --_ui-radius: var(
+        --card-radius,
+        var(--cards-radius, var(--radius-outer))
+      );
+      border-top-left-radius: var(
+        --card-radius,
+        var(--cards-radius, var(--radius-outer))
+      );
+      border-top-right-radius: var(
+        --card-radius,
+        var(--cards-radius, var(--radius-outer))
+      );
     }
     [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
       > [data-slot="card-content"] {
-      border-bottom-left-radius: var(--card-radius, var(--radius-outer));
-      border-bottom-right-radius: var(--card-radius, var(--radius-outer));
+      border-bottom-left-radius: var(
+        --card-radius,
+        var(--cards-radius, var(--radius-outer))
+      );
+      border-bottom-right-radius: var(
+        --card-radius,
+        var(--cards-radius, var(--radius-outer))
+      );
     }
     [data-slot="card"] [data-slot="card"]:not([data-ui-framing]) {
-      --_ui-bg: var(--card-bg, var(--card));
+      --_ui-bg: var(--_ui-override-bg, var(--card));
       --_ui-overflow: clip;
-      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
+      --_ui-radius: var(
+        --_ui-local-r-inner,
+        var(--cards-inner-radius, var(--radius-inner))
+      );
       --_ui-card-spacing: 1rem;
       --_ui-border-w: var(--hairline-width, 1px);
       --_ui-border-c: var(
-        --card-border-color,
+        --_ui-override-border-color,
         var(--surface-hairline, var(--border))
       );
       --_ui-border-style: solid;
@@ -1142,18 +1752,30 @@
       position: relative;
       z-index: 2;
       --card-spacing: 1.25rem;
-      --ui-surface-current: var(--card-bg, var(--card));
+      --ui-surface-current: var(--card-bg, var(--cards-bg, var(--card)));
       gap: 1rem;
       padding-block: 1.25rem;
-      background-color: var(--card-bg, var(--card));
+      background-color: var(--card-bg, var(--cards-bg, var(--card)));
       background-image: var(--_ui-contour-bg, none);
-      border-radius: var(--card-radius, var(--radius-outer));
-      border: var(--card-border-width, var(--border-width))
+      border-radius: var(
+        --card-radius,
+        var(--cards-radius, var(--radius-outer))
+      );
+      border: var(
+          --card-border-width,
+          var(--cards-border-width, var(--border-width))
+        )
         var(--_ui-border-style, solid)
-        var(--card-border-color, var(--surface-hairline, var(--border)));
+        var(
+          --card-border-color,
+          var(--cards-border-color, var(--surface-hairline, var(--border)))
+        );
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
-        var(--card-shadow, var(--shadow-surface, 0 0 #0000));
+        var(
+          --card-shadow,
+          var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
+        );
       overflow: clip;
     }
     [data-slot="card"] > [data-slot="card-footer"],
@@ -1163,30 +1785,47 @@
       --card-spacing: 1rem;
       background-color: var(--surface-tray);
       background-image: none;
-      margin-top: calc(var(--card-radius, var(--radius-outer)) * -1);
-      padding-top: calc(var(--card-radius, var(--radius-outer)) + 0.625rem);
+      margin-top: calc(
+        var(--card-radius, var(--cards-radius, var(--radius-outer))) * -1
+      );
+      padding-top: calc(
+        var(--card-radius, var(--cards-radius, var(--radius-outer))) + 0.625rem
+      );
       padding-bottom: 0.625rem;
-      border: var(--card-border-width, var(--border-width))
+      border: var(
+          --card-border-width,
+          var(--cards-border-width, var(--border-width))
+        )
         var(--_ui-border-style, solid)
-        var(--card-border-color, var(--surface-hairline, var(--border)));
+        var(
+          --card-border-color,
+          var(--cards-border-color, var(--surface-hairline, var(--border)))
+        );
       border-top-width: 0px;
-      border-radius: 0px 0px var(--card-radius, var(--radius-outer))
-        var(--card-radius, var(--radius-outer));
-      --_ui-radius: var(--card-radius, var(--radius-outer));
-      --_ui-r-4xl: var(--card-radius, var(--radius-outer));
-      box-shadow: var(--card-shadow, var(--shadow-surface, 0 0 #0000));
+      border-radius: 0px 0px
+        var(--card-radius, var(--cards-radius, var(--radius-outer)))
+        var(--card-radius, var(--cards-radius, var(--radius-outer)));
+      --_ui-radius: var(
+        --card-radius,
+        var(--cards-radius, var(--radius-outer))
+      );
+      --_ui-r-4xl: var(--card-radius, var(--cards-radius, var(--radius-outer)));
+      box-shadow: var(
+        --card-shadow,
+        var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
+      );
     }
     /* Graceful degradation without <CardSurface>: nested-like tray with raised content. */
     [data-slot="card"]:not(:has(> [data-slot="card-surface"])) {
       --_ui-bg: var(--surface-tray);
-      --_ui-card-spacing: var(--card-pad, var(--frame-pad, 6px));
-      --_ui-card-gap: var(--card-pad, var(--frame-pad, 6px));
-      --_ui-border-w: var(--card-border-width, var(--border-width));
+      --_ui-card-spacing: var(--_ui-override-pad, var(--frame-pad, 6px));
+      --_ui-card-gap: var(--_ui-override-pad, var(--frame-pad, 6px));
+      --_ui-border-w: var(--_ui-override-border-width, var(--border-width));
       --_ui-border-c: var(
-        --card-border-color,
+        --_ui-override-border-color,
         var(--surface-hairline, var(--border))
       );
-      padding-inline: var(--card-pad, var(--frame-pad, 6px));
+      padding-inline: var(--_ui-override-pad, var(--frame-pad, 6px));
     }
     [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
       > [data-slot="card-header"] {
@@ -1201,17 +1840,29 @@
       position: relative;
       z-index: 2;
       --card-spacing: 1.25rem;
-      --ui-surface-current: var(--card-bg, var(--card));
+      --ui-surface-current: var(--card-bg, var(--cards-bg, var(--card)));
       padding-block: 1.25rem;
-      background-color: var(--card-bg, var(--card));
+      background-color: var(--card-bg, var(--cards-bg, var(--card)));
       background-image: var(--_ui-contour-bg, none);
-      border-radius: var(--card-inner-radius, var(--radius-inner));
-      border: var(--card-border-width, var(--border-width))
+      border-radius: var(
+        --_ui-local-r-inner,
+        var(--card-inner-radius, var(--cards-inner-radius, var(--radius-inner)))
+      );
+      border: var(
+          --card-border-width,
+          var(--cards-border-width, var(--border-width))
+        )
         var(--_ui-border-style, solid)
-        var(--card-border-color, var(--surface-hairline, var(--border)));
+        var(
+          --card-border-color,
+          var(--cards-border-color, var(--surface-hairline, var(--border)))
+        );
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
-        var(--card-shadow, var(--shadow-surface, 0 0 #0000));
+        var(
+          --card-shadow,
+          var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
+        );
       overflow: clip;
     }
     [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
@@ -1223,14 +1874,17 @@
       box-shadow: none;
     }
     [data-slot="card"] [data-slot="card"]:not([data-ui-framing]) {
-      --_ui-bg: var(--card-bg, var(--card));
+      --_ui-bg: var(--_ui-override-bg, var(--card));
       --_ui-overflow: clip;
-      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
+      --_ui-radius: var(
+        --_ui-local-r-inner,
+        var(--cards-inner-radius, var(--radius-inner))
+      );
       --_ui-card-spacing: 1rem;
       --_ui-card-gap: 1rem;
       --_ui-border-w: var(--hairline-width, 1px);
       --_ui-border-c: var(
-        --card-border-color,
+        --_ui-override-border-color,
         var(--surface-hairline, var(--border))
       );
       --_ui-border-style: solid;
@@ -1280,14 +1934,14 @@
     [data-slot="toast"],
     [data-slot="navigation-menu-content"],
     .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
-      --_ui-bg: var(--overlay-bg, var(--surface-floating, var(--popover)));
-      --_ui-radius: var(--overlay-radius, var(--radius-outer));
-      --_ui-r-4xl: var(--overlay-radius, var(--radius-outer));
+      --_ui-bg: var(--_ui-override-bg, var(--surface-floating, var(--popover)));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
+      --_ui-r-4xl: var(--_ui-override-radius, var(--radius-outer));
       --_ui-ring-shadow: 0 0 #0000;
-      --_ui-shadow: var(--overlay-shadow, var(--shadow-floating));
-      --_ui-border-w: var(--overlay-border-width, var(--border-width));
+      --_ui-shadow: var(--_ui-override-shadow, var(--shadow-floating));
+      --_ui-border-w: var(--_ui-override-border-width, var(--border-width));
       --_ui-border-c: var(
-        --overlay-border-color,
+        --_ui-override-border-color,
         var(--surface-hairline, var(--border))
       );
       --tw-inset-shadow: var(--inset-shadow-specular, 0 0 #0000);
@@ -1295,31 +1949,34 @@
     [data-slot="accordion"],
     [data-slot="item"],
     [data-slot="empty"] {
-      --_ui-radius: var(--card-radius, var(--radius-outer));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
     }
     [data-slot="sidebar-inner"],
     [data-slot="sidebar-inset"] {
-      --_ui-radius: var(--shell-radius, var(--radius-outer));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
     }
     [data-slot="alert"],
     [data-slot="skeleton"] {
-      --_ui-radius: var(--feedback-radius, var(--radius-outer));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
     }
     [data-slot="code-block"] {
-      --_ui-radius: var(--data-radius, var(--radius-outer));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
     }
     [data-slot="card"] [data-slot="accordion"],
     [data-slot="card"] [data-slot="item"],
     [data-slot="card"] [data-slot="empty"] {
-      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
+      --_ui-radius: var(
+        --_ui-local-r-inner,
+        var(--cards-inner-radius, var(--radius-inner))
+      );
     }
     [data-slot="card"] [data-slot="alert"],
     [data-slot="card"] [data-slot="skeleton"] {
-      --_ui-radius: var(--feedback-radius, var(--radius-inner));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-inner));
     }
     [data-slot="code-block"][data-size="sm"],
     [data-slot="card"] [data-slot="code-block"] {
-      --_ui-radius: var(--data-radius, var(--radius-inner));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-inner));
     }
     [data-slot="bubble-content"] {
       --_ui-radius: var(--conversation-bubble-radius, var(--radius-inner));
@@ -1335,7 +1992,7 @@
     }
     [data-slot="questionnaire-choice"],
     [data-slot="field-label"] {
-      --_ui-radius: var(--field-radius, var(--radius-inner));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-inner));
     }
     [data-slot="dropdown-menu-item"],
     [data-slot="dropdown-menu-sub-trigger"],
@@ -1353,7 +2010,7 @@
     [data-slot="combobox-item"],
     [data-slot="command-item"],
     [data-slot="navigation-menu-content"] [data-slot="navigation-menu-link"] {
-      --_ui-radius: var(--overlay-radius, var(--radius-inner));
+      --_ui-radius: var(--overlays-radius, var(--radius-inner));
     }
     [data-slot="sidebar-group-label"],
     [data-slot="sidebar-group-action"],
@@ -1363,10 +2020,13 @@
     [data-slot="sidebar-menu-badge"],
     [data-slot="sidebar-menu-skeleton"],
     [data-slot="sidebar-menu-skeleton"] > [data-slot="skeleton"] {
-      --_ui-radius: var(--shell-radius, var(--radius-inner));
+      --_ui-radius: var(
+        --sidebar-radius,
+        var(--shell-radius, var(--radius-inner))
+      );
     }
     [data-slot="tooltip-content"] {
-      --_ui-radius: var(--overlay-radius, var(--radius-control));
+      --_ui-radius: var(--overlays-radius, var(--radius-control));
     }
     /* TabsTrigger uses inset box-shadow to avoid fighting `border-transparent!` (zero `!important`). */
     [data-slot="tabs-list"]:not([data-variant="line"])
@@ -1374,7 +2034,7 @@
       box-shadow:
         inset 0 0 0 var(--hairline-width, 1px)
           var(--surface-hairline, var(--ui-stroke-transparent, transparent)),
-        var(--nav-shadow, 0 0 #0000);
+        var(--_ui-override-shadow, 0 0 #0000);
     }
     /* Destructive alert border tint (Alert has no data-variant: `.text-destructive` distinguishes it). */
     [data-slot="alert"].text-destructive {
@@ -1441,37 +2101,40 @@
     [data-slot="toast"],
     [data-slot="navigation-menu-content"],
     .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
-      --_ui-radius: var(--overlay-radius, var(--radius-outer));
-      --_ui-r-4xl: var(--overlay-radius, var(--radius-outer));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
+      --_ui-r-4xl: var(--_ui-override-radius, var(--radius-outer));
     }
     [data-slot="accordion"],
     [data-slot="item"],
     [data-slot="empty"] {
-      --_ui-radius: var(--card-radius, var(--radius-outer));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
     }
     [data-slot="sidebar-inner"],
     [data-slot="sidebar-inset"] {
-      --_ui-radius: var(--shell-radius, var(--radius-outer));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
     }
     [data-slot="alert"],
     [data-slot="skeleton"] {
-      --_ui-radius: var(--feedback-radius, var(--radius-outer));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
     }
     [data-slot="code-block"] {
-      --_ui-radius: var(--data-radius, var(--radius-outer));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
     }
     [data-slot="card"] [data-slot="accordion"],
     [data-slot="card"] [data-slot="item"],
     [data-slot="card"] [data-slot="empty"] {
-      --_ui-radius: var(--card-inner-radius, var(--radius-inner));
+      --_ui-radius: var(
+        --_ui-local-r-inner,
+        var(--cards-inner-radius, var(--radius-inner))
+      );
     }
     [data-slot="card"] [data-slot="alert"],
     [data-slot="card"] [data-slot="skeleton"] {
-      --_ui-radius: var(--feedback-radius, var(--radius-inner));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-inner));
     }
     [data-slot="code-block"][data-size="sm"],
     [data-slot="card"] [data-slot="code-block"] {
-      --_ui-radius: var(--data-radius, var(--radius-inner));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-inner));
     }
     [data-slot="bubble-content"] {
       --_ui-radius: var(--conversation-bubble-radius, var(--radius-inner));
@@ -1487,7 +2150,7 @@
     }
     [data-slot="questionnaire-choice"],
     [data-slot="field-label"] {
-      --_ui-radius: var(--field-radius, var(--radius-inner));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-inner));
     }
     [data-slot="dropdown-menu-item"],
     [data-slot="dropdown-menu-sub-trigger"],
@@ -1505,7 +2168,7 @@
     [data-slot="combobox-item"],
     [data-slot="command-item"],
     [data-slot="navigation-menu-content"] [data-slot="navigation-menu-link"] {
-      --_ui-radius: var(--overlay-radius, var(--radius-inner));
+      --_ui-radius: var(--overlays-radius, var(--radius-inner));
     }
     [data-slot="sidebar-group-label"],
     [data-slot="sidebar-group-action"],
@@ -1515,10 +2178,13 @@
     [data-slot="sidebar-menu-badge"],
     [data-slot="sidebar-menu-skeleton"],
     [data-slot="sidebar-menu-skeleton"] > [data-slot="skeleton"] {
-      --_ui-radius: var(--shell-radius, var(--radius-inner));
+      --_ui-radius: var(
+        --sidebar-radius,
+        var(--shell-radius, var(--radius-inner))
+      );
     }
     [data-slot="tooltip-content"] {
-      --_ui-radius: var(--overlay-radius, var(--radius-control));
+      --_ui-radius: var(--overlays-radius, var(--radius-control));
     }
   }
 
@@ -1531,8 +2197,8 @@
     [data-slot="toggle-group"][data-spacing="0"],
     [data-slot="button-group-text"],
     .group\/calendar {
-      --_ui-radius: var(--button-radius, var(--radius-control));
-      --_ui-r-4xl: var(--button-radius, var(--radius-control));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-control));
+      --_ui-r-4xl: var(--_ui-override-radius, var(--radius-control));
     }
     [data-slot="input"],
     [data-slot="select-trigger"],
@@ -1543,8 +2209,8 @@
     [data-slot="input-otp-slot"],
     [data-slot="questionnaire-input"],
     [data-slot="sidebar-input"] {
-      --_ui-radius: var(--field-radius, var(--radius-control));
-      --_ui-r-4xl: var(--field-radius, var(--radius-control));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-control));
+      --_ui-r-4xl: var(--_ui-override-radius, var(--radius-control));
     }
     [data-slot="textarea"],
     [data-slot="input-group"]:has(
@@ -1552,50 +2218,50 @@
       [data-align="block-start"],
       [data-align="block-end"]
     ) {
-      --_ui-radius: var(--field-radius, var(--radius-textarea));
-      --_ui-r-4xl: var(--field-radius, var(--radius-textarea));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-textarea));
+      --_ui-r-4xl: var(--_ui-override-radius, var(--radius-textarea));
     }
     [data-slot="questionnaire-choice"],
     [data-slot="field-label"] {
-      --_ui-radius: var(--field-radius, var(--radius-inner));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-inner));
     }
     [data-slot="checkbox"],
     [data-slot="questionnaire-choice"][data-type="checkbox"]
       [data-slot="questionnaire-choice-indicator"] {
-      --_ui-radius: min(6px, var(--field-radius, var(--radius-inner)));
+      --_ui-radius: min(6px, var(--fields-radius, var(--radius-inner)));
     }
     [data-slot="tabs-list"]:not([data-variant="line"]),
     [data-slot="menubar"],
     [data-slot="navigation-menu-trigger"],
     [data-slot="navigation-menu-link"] {
-      --_ui-radius: var(--nav-radius, var(--radius-control));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-control));
     }
     [data-slot="tabs-list"]:not([data-variant="line"])
       > [data-slot="tabs-trigger"],
     [data-slot="menubar-trigger"] {
       --_ui-radius: max(
         0px,
-        calc(var(--nav-radius, var(--radius-control)) - 2px)
+        calc(var(--_ui-override-radius, var(--radius-control)) - 2px)
       );
     }
     [data-slot="navigation-menu-content"] [data-slot="navigation-menu-link"] {
-      --_ui-radius: var(--overlay-radius, var(--radius-inner));
+      --_ui-radius: var(--overlays-radius, var(--radius-inner));
     }
     [data-slot="tabs"][data-orientation="vertical"]
       [data-slot="tabs-list"]:not([data-variant="line"]) {
-      --_ui-radius: var(--nav-radius, var(--radius-textarea));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-textarea));
     }
     [data-slot="tabs"][data-orientation="vertical"]
       [data-slot="tabs-list"]:not([data-variant="line"])
       > [data-slot="tabs-trigger"] {
       --_ui-radius: max(
         0px,
-        calc(var(--nav-radius, var(--radius-textarea)) - 2px)
+        calc(var(--_ui-override-radius, var(--radius-textarea)) - 2px)
       );
     }
     [data-slot="badge"],
     [data-slot="combobox-chip"] {
-      --_ui-radius: var(--badge-radius, min(6px, var(--radius-inner)));
+      --_ui-radius: var(--_ui-override-radius, min(6px, var(--radius-inner)));
     }
   }
 
@@ -1607,8 +2273,8 @@
     [data-slot="toggle-group"][data-spacing="0"],
     [data-slot="button-group-text"],
     .group\/calendar {
-      --_ui-radius: var(--button-radius, 9999px);
-      --_ui-r-4xl: var(--button-radius, 9999px);
+      --_ui-radius: var(--_ui-override-radius, 9999px);
+      --_ui-r-4xl: var(--_ui-override-radius, 9999px);
     }
     [data-slot="input"],
     [data-slot="select-trigger"],
@@ -1618,8 +2284,8 @@
     [data-slot="input-otp-slot"],
     [data-slot="questionnaire-input"],
     [data-slot="sidebar-input"] {
-      --_ui-radius: var(--field-radius, 9999px);
-      --_ui-r-4xl: var(--field-radius, 9999px);
+      --_ui-radius: var(--_ui-override-radius, 9999px);
+      --_ui-r-4xl: var(--_ui-override-radius, 9999px);
     }
     /* Law 3: multi-line Textarea, multi-line InputGroup, wrapping ComboboxChips, choice tiles, and chat bubbles are capped under pill control shape. */
     [data-slot="textarea"],
@@ -1631,8 +2297,8 @@
     [data-slot="combobox-chips"],
     [data-slot="questionnaire-choice"],
     [data-slot="field-label"] {
-      --_ui-radius: var(--field-radius, var(--radius-textarea, 16px));
-      --_ui-r-4xl: var(--field-radius, var(--radius-textarea, 16px));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-textarea, 16px));
+      --_ui-r-4xl: var(--_ui-override-radius, var(--radius-textarea, 16px));
     }
     [data-slot="bubble-content"] {
       --_ui-radius: var(
@@ -1643,37 +2309,37 @@
     [data-slot="checkbox"],
     [data-slot="questionnaire-choice"][data-type="checkbox"]
       [data-slot="questionnaire-choice-indicator"] {
-      --_ui-radius: min(6px, var(--field-radius, var(--radius-inner)));
+      --_ui-radius: min(6px, var(--fields-radius, var(--radius-inner)));
     }
     [data-slot="tabs-list"]:not([data-variant="line"]),
     [data-slot="menubar"],
     [data-slot="menubar-trigger"],
     [data-slot="navigation-menu-trigger"],
     [data-slot="navigation-menu-link"] {
-      --_ui-radius: var(--nav-radius, 9999px);
+      --_ui-radius: var(--_ui-override-radius, 9999px);
     }
     [data-slot="tabs-list"]:not([data-variant="line"])
       > [data-slot="tabs-trigger"] {
-      --_ui-radius: var(--nav-radius, 9999px);
+      --_ui-radius: var(--_ui-override-radius, 9999px);
     }
     [data-slot="navigation-menu-content"] [data-slot="navigation-menu-link"] {
-      --_ui-radius: var(--overlay-radius, var(--radius-inner));
+      --_ui-radius: var(--overlays-radius, var(--radius-inner));
     }
     [data-slot="tabs"][data-orientation="vertical"]
       [data-slot="tabs-list"]:not([data-variant="line"]) {
-      --_ui-radius: var(--nav-radius, var(--radius-textarea, 16px));
+      --_ui-radius: var(--_ui-override-radius, var(--radius-textarea, 16px));
     }
     [data-slot="tabs"][data-orientation="vertical"]
       [data-slot="tabs-list"]:not([data-variant="line"])
       > [data-slot="tabs-trigger"] {
       --_ui-radius: max(
         0px,
-        calc(var(--nav-radius, var(--radius-textarea, 16px)) - 2px)
+        calc(var(--_ui-override-radius, var(--radius-textarea, 16px)) - 2px)
       );
     }
     [data-slot="badge"],
     [data-slot="combobox-chip"] {
-      --_ui-radius: var(--badge-radius, 9999px);
+      --_ui-radius: var(--_ui-override-radius, 9999px);
     }
   }
 
@@ -1689,9 +2355,9 @@
     [data-slot="input-otp-slot"],
     [data-slot="questionnaire-input"],
     [data-slot="sidebar-input"] {
-      --_ui-field-bg: var(--field-bg, transparent);
+      --_ui-field-bg: var(--_ui-override-bg, transparent);
       --_ui-field-border: var(
-        --field-border-color,
+        --_ui-override-border-color,
         color-mix(
           in oklab,
           var(--input) var(--ui-border-opacity, 100%),
@@ -1712,10 +2378,10 @@
     [data-slot="questionnaire-input"],
     [data-slot="sidebar-input"] {
       --_ui-field-bg: var(
-        --field-bg,
+        --_ui-override-bg,
         color-mix(in oklab, var(--input) 50%, transparent)
       );
-      --_ui-field-border: var(--field-border-color, transparent);
+      --_ui-field-border: var(--_ui-override-border-color, transparent);
     }
   }
 
@@ -1732,9 +2398,9 @@
     [data-slot="input-otp-slot"],
     [data-slot="questionnaire-input"],
     [data-slot="sidebar-input"] {
-      --_ui-field-bg: var(--field-bg, transparent);
+      --_ui-field-bg: var(--_ui-override-bg, transparent);
       --_ui-field-border: var(
-        --field-border-color,
+        --_ui-override-border-color,
         color-mix(
           in oklab,
           var(--input) var(--ui-border-opacity, 100%),
@@ -1742,12 +2408,12 @@
         )
       );
       --_ui-field-bw: 0px 0px
-        var(--field-border-width, max(1px, var(--border-width, 1px))) 0px;
+        var(--_ui-override-border-width, max(1px, var(--border-width, 1px))) 0px;
       --_ui-radius: 0px;
       border-top-width: 0px;
       border-inline-width: 0px;
       border-bottom-width: var(
-        --field-border-width,
+        --_ui-override-border-width,
         max(1px, var(--border-width, 1px))
       );
       border-radius: 0px;
@@ -1764,8 +2430,8 @@
     [data-slot="input-otp-slot"],
     [data-slot="questionnaire-input"],
     [data-slot="sidebar-input"] {
-      --_ui-field-bg: var(--field-bg, transparent);
-      --_ui-field-border: var(--field-border-color, transparent);
+      --_ui-field-bg: var(--_ui-override-bg, transparent);
+      --_ui-field-border: var(--_ui-override-border-color, transparent);
     }
     [data-slot="input"]:hover,
     [data-slot="textarea"]:hover,
@@ -1775,7 +2441,7 @@
     [data-slot="combobox-chips"]:hover,
     [data-slot="questionnaire-input"]:hover,
     [data-slot="sidebar-input"]:hover {
-      --_ui-field-bg: var(--field-bg, var(--ui-state-hover));
+      --_ui-field-bg: var(--_ui-override-bg, var(--ui-state-hover));
     }
   }
 
@@ -1909,21 +2575,241 @@
     [data-slot="toast"],
     [data-slot="navigation-menu-content"],
     .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
-      --_ui-bg: var(--overlay-bg, var(--surface-floating));
+      --_ui-bg: var(--_ui-override-bg, var(--surface-floating));
       --tw-inset-shadow: var(--inset-shadow-specular, 0 0 #0000);
-      backdrop-filter: blur(var(--overlay-blur, var(--material-blur, 12px)))
+      backdrop-filter: blur(
+          var(--_ui-override-blur, var(--material-blur, 12px))
+        )
         saturate(var(--material-saturate, 140%));
     }
-    /* Law 2 / Apple HIG glass-never-on-glass: nested cards or sub-overlays inside a frosted surface stay opaque. */
-    [data-slot="dialog-content"] [data-slot="card"],
-    [data-slot="alert-dialog-content"] [data-slot="card"],
-    [data-slot="sheet-content"] [data-slot="card"],
-    [data-slot="drawer-popup"] [data-slot="card"],
-    [data-slot="popover-content"] [data-slot="card"],
-    [data-slot="dropdown-menu-sub-content"],
-    [data-slot="context-menu-sub-content"],
-    [data-slot="menubar-sub-content"] {
+    /* Law 2 / Apple HIG glass-never-on-glass: nested cards or sub-overlays stay opaque unless explicitly opted in. */
+    [data-slot="dialog-content"]
+      [data-slot="card"]:not([data-ui-material="frosted"]):not(
+        [data-ui-material="liquid-glass"]
+      ),
+    [data-slot="alert-dialog-content"]
+      [data-slot="card"]:not([data-ui-material="frosted"]):not(
+        [data-ui-material="liquid-glass"]
+      ),
+    [data-slot="sheet-content"]
+      [data-slot="card"]:not([data-ui-material="frosted"]):not(
+        [data-ui-material="liquid-glass"]
+      ),
+    [data-slot="drawer-popup"]
+      [data-slot="card"]:not([data-ui-material="frosted"]):not(
+        [data-ui-material="liquid-glass"]
+      ),
+    [data-slot="popover-content"]
+      [data-slot="card"]:not([data-ui-material="frosted"]):not(
+        [data-ui-material="liquid-glass"]
+      ),
+    [data-slot="dropdown-menu-sub-content"]:not(
+        [data-ui-material="frosted"]
+      ):not([data-ui-material="liquid-glass"]),
+    [data-slot="context-menu-sub-content"]:not(
+        [data-ui-material="frosted"]
+      ):not([data-ui-material="liquid-glass"]),
+    [data-slot="menubar-sub-content"]:not([data-ui-material="frosted"]):not(
+        [data-ui-material="liquid-glass"]
+      ) {
       backdrop-filter: none;
+    }
+  }
+
+  /* === Five Local Class B :where(:scope) Self-Match Opt-Ins on :not(html) === */
+  /* 1. Local [data-ui-material] opt-in (zero descendant leakage; overrides glass-on-glass when explicit) */
+  @scope (:not(html)[data-ui-material="frosted"]) to ([data-ui-isolate]) {
+    :where(:scope) {
+      --_ui-bg: var(
+        --_ui-override-bg,
+        color-mix(in oklab, var(--card) 84%, transparent)
+      );
+      --tw-inset-shadow: var(--inset-shadow-specular, 0 0 #0000);
+      backdrop-filter: blur(var(--_ui-override-blur, 12px)) saturate(180%);
+    }
+  }
+  @scope (:not(html)[data-ui-material="liquid-glass"]) to ([data-ui-isolate]) {
+    :where(:scope) {
+      --_ui-bg: var(
+        --_ui-override-bg,
+        color-mix(in oklab, var(--card) 68%, transparent)
+      );
+      --tw-inset-shadow: var(--inset-shadow-specular, 0 0 #0000);
+      backdrop-filter: blur(var(--_ui-override-blur, 20px)) saturate(200%);
+    }
+  }
+  @scope (:not(html)[data-ui-material="opaque"]) to ([data-ui-isolate]) {
+    :where(:scope) {
+      backdrop-filter: none;
+    }
+  }
+
+  /* 2. Local [data-ui-contour] opt-in (strictly self-only) */
+  @scope (:not(html)[data-ui-contour="pillow"]) to ([data-ui-isolate]) {
+    :where(:scope) {
+      --_ui-contour-bg: linear-gradient(
+        to bottom,
+        color-mix(
+          in oklab,
+          oklch(1 0 0 / 0.06) var(--ui-contour-strength, 100%),
+          transparent
+        ),
+        transparent 55%,
+        color-mix(
+          in oklab,
+          oklch(0 0 0 / 0.03) var(--ui-contour-strength, 100%),
+          transparent
+        )
+      );
+      background-image: var(--_ui-contour-bg);
+    }
+  }
+  @scope (:not(html)[data-ui-contour="flat"]) to ([data-ui-isolate]) {
+    :where(:scope) {
+      --_ui-contour-bg: none;
+      background-image: none;
+    }
+  }
+
+  /* 3. Local [data-ui-bevel] opt-in (strictly self-only) */
+  @scope (:not(html)[data-ui-bevel="subtle"]) to ([data-ui-isolate]) {
+    :where(:scope) {
+      --tw-inset-shadow: var(
+        --inset-shadow-specular,
+        inset 0 1px 0
+          color-mix(
+            in oklab,
+            oklch(1 0 0 / 0.25) var(--ui-bevel-depth, 100%),
+            transparent
+          )
+      );
+      box-shadow:
+        var(--tw-inset-shadow),
+        inset 0 -1px 0
+          color-mix(
+            in oklab,
+            oklch(0 0 0 / 0.08) var(--ui-bevel-depth, 100%),
+            transparent
+          ),
+        var(
+          --_ui-override-shadow,
+          0 1px 2px
+            color-mix(
+              in oklab,
+              oklch(0 0 0 / 0.08) var(--ui-bevel-depth, 100%),
+              transparent
+            )
+        );
+    }
+  }
+  @scope (:not(html)[data-ui-bevel="machined"]) to ([data-ui-isolate]) {
+    :where(:scope) {
+      background-image: linear-gradient(
+        180deg,
+        color-mix(
+          in oklab,
+          oklch(1 0 0 / 0.12) var(--ui-bevel-depth, 100%),
+          transparent
+        ),
+        transparent 55%,
+        color-mix(
+          in oklab,
+          oklch(0 0 0 / 0.12) var(--ui-bevel-depth, 100%),
+          transparent
+        )
+      );
+      box-shadow:
+        var(
+          --inset-shadow-specular,
+          inset 0 1px 0
+            color-mix(
+              in oklab,
+              oklch(1 0 0 / 0.22) var(--ui-bevel-depth, 100%),
+              transparent
+            )
+        ),
+        var(
+          --_ui-override-shadow,
+          0 1px 2px
+            color-mix(
+              in oklab,
+              oklch(0 0 0 / 0.16) var(--ui-bevel-depth, 100%),
+              transparent
+            )
+        );
+    }
+  }
+  @scope (:not(html)[data-ui-bevel="press"]) to ([data-ui-isolate]) {
+    :where(:scope) {
+      box-shadow:
+        var(--inset-shadow-specular, 0 0 #0000),
+        0 3px 0
+          color-mix(
+            in oklab,
+            color-mix(in oklab, var(--primary) 65%, black)
+              var(--ui-bevel-depth, 100%),
+            transparent
+          ),
+        var(
+          --_ui-override-shadow,
+          0 2px 4px
+            color-mix(
+              in oklab,
+              oklch(0 0 0 / 0.12) var(--ui-bevel-depth, 100%),
+              transparent
+            )
+        );
+    }
+    :where(:scope):active {
+      transform: translateY(2px);
+      box-shadow:
+        var(--inset-shadow-specular, 0 0 #0000),
+        0 1px 0
+          color-mix(
+            in oklab,
+            color-mix(in oklab, var(--primary) 65%, black)
+              var(--ui-bevel-depth, 100%),
+            transparent
+          );
+    }
+  }
+  @scope (:not(html)[data-ui-bevel="none"]) to ([data-ui-isolate]) {
+    :where(:scope) {
+      background-image: none;
+      box-shadow: var(--_ui-override-shadow, none);
+    }
+  }
+
+  /* 4. Local [data-ui-corner-shape] opt-in (strictly self-only, inside @supports) */
+  @supports (corner-shape: squircle) {
+    @scope (:not(html)[data-ui-corner-shape="squircle"]) to ([data-ui-isolate]) {
+      :where(:scope) {
+        corner-shape: squircle;
+      }
+    }
+    @scope (:not(html)[data-ui-corner-shape="round"]) to ([data-ui-isolate]) {
+      :where(:scope) {
+        corner-shape: round;
+      }
+    }
+  }
+  @supports (corner-shape: bevel) {
+    @scope (:not(html)[data-ui-corner-shape="chamfer"]) to ([data-ui-isolate]) {
+      :where(:scope) {
+        corner-shape: bevel;
+      }
+    }
+  }
+
+  /* 5. Local [data-ui-mode] theme island opt-in (strictly off <html>; color-scheme scoped to island root) */
+  @scope (:not(html)[data-ui-mode="light"]) to ([data-ui-isolate]) {
+    :where(:scope) {
+      color-scheme: light;
+    }
+  }
+  @scope (:not(html)[data-ui-mode="dark"]) to ([data-ui-isolate]) {
+    :where(:scope) {
+      color-scheme: dark;
     }
   }
 
@@ -1955,7 +2841,7 @@
             transparent
           ),
         var(
-          --button-shadow,
+          --_ui-override-shadow,
           0 1px 2px
             color-mix(
               in oklab,
@@ -1994,7 +2880,7 @@
             )
         ),
         var(
-          --button-shadow,
+          --_ui-override-shadow,
           0 1px 2px
             color-mix(
               in oklab,
@@ -2020,7 +2906,7 @@
             )
         ),
         var(
-          --button-shadow,
+          --_ui-override-shadow,
           0 1px 2px
             color-mix(
               in oklab,
@@ -2044,7 +2930,7 @@
             transparent
           ),
         var(
-          --button-shadow,
+          --_ui-override-shadow,
           0 2px 4px
             color-mix(
               in oklab,
@@ -2078,7 +2964,7 @@
             transparent
           ),
         var(
-          --button-shadow,
+          --_ui-override-shadow,
           0 1px 2px
             color-mix(
               in oklab,
@@ -2162,7 +3048,7 @@
     [data-slot="navigation-menu-content"],
     .bg-popover:has([data-slot="navigation-menu-content"]):not([data-slot]) {
       color-scheme: dark;
-      --_ui-bg: var(--overlay-bg, var(--surface-floating, var(--popover)));
+      --_ui-bg: var(--_ui-override-bg, var(--surface-floating, var(--popover)));
     }
   }
 
@@ -2182,7 +3068,7 @@
       background-color: var(--surface-hairline, var(--border));
       border: var(--hairline-width, 1px) solid
         var(--surface-hairline, var(--border));
-      border-radius: var(--card-radius, var(--radius-outer));
+      border-radius: var(--cards-radius, var(--radius-outer));
       overflow: clip;
     }
     :where([data-grid="seamless"][data-grid-marks="true"]:not(html)) {
@@ -2295,17 +3181,17 @@
         [data-slot]
       )[data-depth="sunken"],
     [data-slot="toast"][data-depth="sunken"] {
-      --_ui-bg: var(--overlay-bg, var(--surface-floating, var(--popover)));
+      --_ui-bg: var(--_ui-override-bg, var(--surface-floating, var(--popover)));
       --ui-surface-current: var(
-        --overlay-bg,
+        --_ui-override-bg,
         var(--surface-floating, var(--popover))
       );
-      --_ui-shadow: var(--overlay-shadow, var(--shadow-floating));
+      --_ui-shadow: var(--_ui-override-shadow, var(--shadow-floating));
       background-color: var(
-        --overlay-bg,
+        --_ui-override-bg,
         var(--surface-floating, var(--popover))
       );
-      box-shadow: var(--overlay-shadow, var(--shadow-floating));
+      box-shadow: var(--_ui-override-shadow, var(--shadow-floating));
     }
   }
   @scope ([data-ui-finish="graphic"]) to (:scope [data-ui-finish], [data-ui-isolate]) {
@@ -2327,17 +3213,17 @@
       overflow: var(--_ui-overflow, hidden);
     }
     :where([data-slot="card"]).bg-card {
-      background-color: var(--_ui-bg, var(--card-bg, var(--card)));
+      background-color: var(--_ui-bg, var(--_ui-override-bg, var(--card)));
     }
     :where([data-slot="card"]).text-card-foreground {
-      color: var(--card-fg, var(--card-foreground));
+      color: var(--_ui-override-fg, var(--card-foreground));
     }
     :where([data-slot="card"]:not(:focus-visible)).ring-1 {
       --tw-ring-shadow: var(
         --_ui-ring-shadow,
         var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width))
           var(
-            --card-border-color,
+            --_ui-override-border-color,
             color-mix(
               in oklab,
               var(--tw-ring-color, currentcolor) var(--ui-border-opacity, 100%),
@@ -2350,7 +3236,7 @@
       --tw-shadow: var(
         --_ui-shadow,
         var(
-          --card-shadow,
+          --_ui-override-shadow,
           var(
             --shadow-md,
             0 4px 6px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
@@ -2362,7 +3248,7 @@
     :where([data-slot="card"]).\[--card-spacing\:--spacing\(6\)\] {
       --card-spacing: var(
         --_ui-card-spacing,
-        var(--card-pad, calc(var(--spacing) * 6))
+        var(--_ui-override-pad, calc(var(--spacing) * 6))
       );
     }
     :where(
@@ -2370,7 +3256,7 @@
       )[data-size="sm"].data-\[size\=sm\]\:\[--card-spacing\:--spacing\(4\)\] {
       --card-spacing: var(
         --_ui-card-spacing,
-        var(--card-pad, calc(var(--spacing) * 4))
+        var(--_ui-override-pad, calc(var(--spacing) * 4))
       );
     }
     :where([data-slot="card"]).gap-\(--card-spacing\) {
@@ -2380,7 +3266,7 @@
     :where([data-slot="card"]).rounded-4xl {
       border-radius: var(
         --_ui-radius,
-        var(--card-radius, var(--_ui-r-4xl, calc(var(--radius) * 2.6)))
+        var(--_ui-override-radius, var(--_ui-r-4xl, calc(var(--radius) * 2.6)))
       );
     }
     :where([data-slot="card-header"]).rounded-t-4xl {
@@ -2405,21 +3291,30 @@
     }
     /* @themer-radii-fallback-end */
     :where([data-slot="accordion"]).border {
-      border-width: var(--card-border-width, 1px);
+      border-width: var(
+        --_ui-override-border-width,
+        var(--ui-control-border-width, 1px)
+      );
     }
     :where([data-slot="item"]).border-border {
-      border-width: var(--card-border-width, 1px);
+      border-width: var(
+        --_ui-override-border-width,
+        var(--ui-control-border-width, 1px)
+      );
     }
     :where([data-slot="item"]:not(:focus-visible)).border-border {
       border-color: var(
-        --card-border-color,
+        --_ui-override-border-color,
         var(--surface-hairline, var(--border))
       );
     }
 
     /* Buttons family utility overrides (including <Button>/buttonVariants wrappers via .group/button) */
     :where([data-slot="button"], .group\/button).border {
-      border-width: var(--button-border-width, 1px);
+      border-width: var(
+        --_ui-override-border-width,
+        var(--ui-control-border-width, 1px)
+      );
     }
     :where(
       [data-slot="button"]:not(:focus-visible):not([aria-invalid="true"]),
@@ -2427,8 +3322,13 @@
     ).border-border {
       border-color: var(--surface-hairline, var(--border));
     }
-    :where([data-slot="button"], .group\/button).font-medium {
-      font-weight: var(--button-font-weight, 500);
+    :where(
+      [data-slot="button"],
+      .group\/button,
+      [data-slot="toggle"],
+      [data-slot="toggle-group-item"]
+    ).font-medium {
+      font-weight: var(--_ui-override-font-weight, 500);
     }
     :where(
       [data-slot="button"].underline-offset-4,
@@ -2437,7 +3337,10 @@
       color: var(--ui-link-color, var(--primary));
     }
     :where([data-slot="toggle"], [data-slot="toggle-group-item"]).border-input {
-      border-width: var(--button-border-width, 1px);
+      border-width: var(
+        --_ui-override-border-width,
+        var(--ui-control-border-width, 1px)
+      );
     }
     :where(
       [data-slot="toggle"]:not(:focus-visible):not([aria-invalid="true"]),
@@ -2457,7 +3360,7 @@
         ):not(:has(> input:focus-visible))
     ).border-input {
       border-color: var(
-        --field-border-color,
+        --_ui-override-border-color,
         color-mix(
           in oklab,
           var(--input) var(--ui-border-opacity, 100%),
@@ -2473,7 +3376,7 @@
       border-color: var(
         --_ui-field-border,
         var(
-          --field-border-color,
+          --_ui-override-border-color,
           color-mix(
             in oklab,
             var(--input) var(--ui-border-opacity, 100%),
@@ -2496,7 +3399,10 @@
     ).bg-input\/50 {
       background-color: var(
         --_ui-field-bg,
-        var(--field-bg, color-mix(in oklab, var(--input) 50%, transparent))
+        var(
+          --_ui-override-bg,
+          color-mix(in oklab, var(--input) 50%, transparent)
+        )
       );
     }
     :where(
@@ -2509,7 +3415,10 @@
       [data-slot="questionnaire-input"],
       [data-slot="sidebar-input"]
     ).border {
-      border-width: var(--_ui-field-bw, var(--field-border-width, 1px));
+      border-width: var(
+        --_ui-field-bw,
+        var(--_ui-override-border-width, var(--ui-control-border-width, 1px))
+      );
     }
     :where(
       [data-slot="input"],
@@ -2523,29 +3432,61 @@
     ).border-transparent {
       border-color: var(
         --_ui-field-border,
-        var(--field-border-color, transparent)
+        var(--_ui-override-border-color, transparent)
+      );
+    }
+    :where([data-slot="input"]).focus-visible\:ring-ring\/30:focus-visible {
+      --tw-ring-color: var(
+        --input-ring-color,
+        var(
+          --fields-ring-color,
+          color-mix(in oklab, var(--ring) 30%, transparent)
+        )
+      );
+    }
+    :where([data-slot="textarea"]).focus-visible\:ring-ring\/30:focus-visible {
+      --tw-ring-color: var(
+        --textarea-ring-color,
+        var(
+          --fields-ring-color,
+          color-mix(in oklab, var(--ring) 30%, transparent)
+        )
       );
     }
     :where(
-        [data-slot="input"],
-        [data-slot="textarea"],
-        [data-slot="select-trigger"],
+        [data-slot="select-trigger"]
+      ).focus-visible\:ring-ring\/30:focus-visible {
+      --tw-ring-color: var(
+        --select-ring-color,
+        var(
+          --fields-ring-color,
+          color-mix(in oklab, var(--ring) 30%, transparent)
+        )
+      );
+    }
+    :where(
         [data-slot="native-select"]
       ).focus-visible\:ring-ring\/30:focus-visible {
       --tw-ring-color: var(
-        --field-ring-color,
+        --fields-ring-color,
         color-mix(in oklab, var(--ring) 30%, transparent)
       );
     }
     :where([data-slot="input-otp-slot"]).bg-input\/50 {
       background-color: var(
         --_ui-field-bg,
-        var(--field-bg, color-mix(in oklab, var(--input) 50%, transparent))
+        var(
+          --_ui-override-bg,
+          color-mix(in oklab, var(--input) 50%, transparent)
+        )
       );
     }
 
     :where(.group\/calendar).\[--cell-radius\:var\(--radius-4xl\)\] {
-      --cell-radius: var(--_ui-radius, var(--button-radius, var(--radius-4xl)));
+      --cell-radius: var(
+        --_ui-radius,
+        var(--buttons-radius, var(--radius-4xl))
+      );
     }
     /* @themer-radii-fallback-start */
     /* Control, Field, Overlay, Navigation, Data, Badges, Feedback, & Conversation radii fallbacks */
@@ -2556,7 +3497,7 @@
     ).rounded-4xl {
       border-radius: var(
         --_ui-radius,
-        var(--button-radius, var(--_ui-r-4xl, calc(var(--radius) * 2.6)))
+        var(--_ui-override-radius, var(--_ui-r-4xl, calc(var(--radius) * 2.6)))
       );
     }
     :where(
@@ -2566,13 +3507,13 @@
     ).rounded-xl {
       border-radius: var(
         --_ui-radius,
-        var(--button-radius, calc(var(--radius) * 1.4))
+        var(--_ui-override-radius, calc(var(--radius) * 1.4))
       );
     }
     :where([data-slot="input-group"]).rounded-4xl {
       border-radius: var(
         --_ui-radius,
-        var(--field-radius, var(--_ui-r-4xl, calc(var(--radius) * 2.6)))
+        var(--_ui-override-radius, var(--_ui-r-4xl, calc(var(--radius) * 2.6)))
       );
     }
     :where(
@@ -2583,7 +3524,7 @@
     ).rounded-4xl {
       border-radius: var(
         --_ui-radius,
-        var(--overlay-radius, var(--_ui-r-4xl, calc(var(--radius) * 2.6)))
+        var(--_ui-override-radius, var(--_ui-r-4xl, calc(var(--radius) * 2.6)))
       );
     }
     :where(
@@ -2598,27 +3539,27 @@
     ).rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(--field-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
     }
     :where([data-slot="input-otp-slot"]:first-child).first\:rounded-l-3xl {
       border-top-left-radius: var(
         --_ui-radius,
-        var(--field-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
       border-bottom-left-radius: var(
         --_ui-radius,
-        var(--field-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
     }
     :where([data-slot="input-otp-slot"]:last-child).last\:rounded-r-3xl {
       border-top-right-radius: var(
         --_ui-radius,
-        var(--field-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
       border-bottom-right-radius: var(
         --_ui-radius,
-        var(--field-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
     }
     :where(
@@ -2626,7 +3567,7 @@
     ).has-\[\>\[data-slot\=field\]\]\:rounded-2xl {
       border-radius: var(
         --_ui-radius,
-        var(--field-radius, calc(var(--radius) * 1.8))
+        var(--_ui-override-radius, calc(var(--radius) * 1.8))
       );
     }
     :where(
@@ -2644,7 +3585,7 @@
     ).rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(--overlay-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
     }
     :where(
@@ -2653,7 +3594,7 @@
     ).group-data-\[viewport\=false\]\/navigation-menu\:rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(--overlay-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
     }
     :where(
@@ -2661,7 +3602,7 @@
     ).rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(--overlay-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
     }
     :where(
@@ -2671,13 +3612,13 @@
     ).rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(--nav-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
     }
     :where([data-slot="menubar-trigger"]).rounded-2xl {
       border-radius: var(
         --_ui-radius,
-        var(--nav-radius, calc(var(--radius) * 1.8))
+        var(--_ui-override-radius, calc(var(--radius) * 1.8))
       );
     }
     :where(
@@ -2685,7 +3626,7 @@
     ).in-data-\[slot\=navigation-menu-content\]\:rounded-2xl {
       border-radius: var(
         --_ui-radius,
-        var(--overlay-radius, calc(var(--radius) * 1.8))
+        var(--overlays-radius, calc(var(--radius) * 1.8))
       );
     }
     :where(
@@ -2707,7 +3648,7 @@
     ).rounded-2xl {
       border-radius: var(
         --_ui-radius,
-        var(--overlay-radius, calc(var(--radius) * 1.8))
+        var(--overlays-radius, calc(var(--radius) * 1.8))
       );
     }
     :where(
@@ -2715,13 +3656,13 @@
     ).in-data-\[slot\=dialog-content\]\:rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(--overlay-radius, calc(var(--radius) * 2.2))
+        var(--overlays-radius, calc(var(--radius) * 2.2))
       );
     }
     :where([data-slot="tooltip-content"]).rounded-xl {
       border-radius: var(
         --_ui-radius,
-        var(--overlay-radius, calc(var(--radius) * 1.4))
+        var(--overlays-radius, calc(var(--radius) * 1.4))
       );
     }
     :where(
@@ -2736,7 +3677,7 @@
     ).rounded-xl {
       border-radius: var(
         --_ui-radius,
-        var(--shell-radius, calc(var(--radius) * 1.4))
+        var(--sidebar-radius, var(--shell-radius, calc(var(--radius) * 1.4)))
       );
     }
     :where(
@@ -2744,7 +3685,7 @@
     ).group-data-\[variant\=floating\]\:rounded-2xl {
       border-radius: var(
         --_ui-radius,
-        var(--shell-radius, calc(var(--radius) * 1.8))
+        var(--_ui-override-radius, calc(var(--radius) * 1.8))
       );
     }
     :where(
@@ -2753,7 +3694,7 @@
     ).rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(--button-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
     }
     :where(
@@ -2761,7 +3702,7 @@
     ).data-\[spacing\=0\]\:data-\[variant\=outline\]\:rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(--button-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
     }
     :where(
@@ -2770,11 +3711,11 @@
       )[data-spacing="0"]:first-child.rounded-3xl {
       border-top-left-radius: var(
         --_ui-radius,
-        var(--button-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
       border-bottom-left-radius: var(
         --_ui-radius,
-        var(--button-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
     }
     :where(
@@ -2783,11 +3724,11 @@
       )[data-spacing="0"]:last-child.rounded-3xl {
       border-top-right-radius: var(
         --_ui-radius,
-        var(--button-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
       border-bottom-right-radius: var(
         --_ui-radius,
-        var(--button-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
     }
     :where(
@@ -2796,11 +3737,11 @@
       )[data-spacing="0"]:first-child.rounded-3xl {
       border-top-left-radius: var(
         --_ui-radius,
-        var(--button-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
       border-top-right-radius: var(
         --_ui-radius,
-        var(--button-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
     }
     :where(
@@ -2809,17 +3750,17 @@
       )[data-spacing="0"]:last-child.rounded-3xl {
       border-bottom-left-radius: var(
         --_ui-radius,
-        var(--button-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
       border-bottom-right-radius: var(
         --_ui-radius,
-        var(--button-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
     }
     :where([data-slot="badge"], [data-slot="combobox-chip"]).rounded-3xl {
       border-radius: var(
         --_ui-radius,
-        var(--badge-radius, calc(var(--radius) * 2.2))
+        var(--_ui-override-radius, calc(var(--radius) * 2.2))
       );
     }
     :where([data-slot="attachment"]).rounded-3xl {
@@ -2860,7 +3801,7 @@
     :where([data-slot="textarea"]).rounded-2xl {
       border-radius: var(
         --_ui-radius,
-        var(--field-radius, calc(var(--radius) * 1.8))
+        var(--_ui-override-radius, calc(var(--radius) * 1.8))
       );
     }
     :where(
@@ -2870,25 +3811,25 @@
     ).rounded-2xl {
       border-radius: var(
         --_ui-radius,
-        var(--card-radius, calc(var(--radius) * 1.8))
+        var(--_ui-override-radius, calc(var(--radius) * 1.8))
       );
     }
     :where([data-slot="alert"], [data-slot="skeleton"]).rounded-2xl {
       border-radius: var(
         --_ui-radius,
-        var(--feedback-radius, calc(var(--radius) * 1.8))
+        var(--_ui-override-radius, calc(var(--radius) * 1.8))
       );
     }
     :where([data-slot="toast"]).rounded-2xl {
       border-radius: var(
         --_ui-radius,
-        var(--overlay-radius, calc(var(--radius) * 1.8))
+        var(--_ui-override-radius, calc(var(--radius) * 1.8))
       );
     }
     :where([data-slot="code-block"]).rounded-2xl {
       border-radius: var(
         --_ui-radius,
-        var(--data-radius, calc(var(--radius) * 1.8))
+        var(--_ui-override-radius, calc(var(--radius) * 1.8))
       );
     }
     :where(
@@ -2896,11 +3837,11 @@
     ).data-\[size\=sm\]\:rounded-xl {
       border-radius: var(
         --_ui-radius,
-        var(--data-radius, calc(var(--radius) * 1.4))
+        var(--_ui-override-radius, calc(var(--radius) * 1.4))
       );
     }
     :where([data-slot="kbd"]).rounded-lg {
-      border-radius: var(--badge-radius, var(--radius));
+      border-radius: var(--_ui-override-radius, var(--radius));
     }
     :where(
       [data-slot="tabs"][data-orientation="vertical"]
@@ -2911,7 +3852,7 @@
     ).group-data-vertical\/tabs\:rounded-2xl {
       border-radius: var(
         --_ui-radius,
-        var(--nav-radius, calc(var(--radius) * 1.8))
+        var(--_ui-override-radius, calc(var(--radius) * 1.8))
       );
     }
     /* @themer-radii-fallback-end */
@@ -2922,14 +3863,17 @@
         [data-slot="tabs-list"]:not([data-variant="line"])
         > [data-slot="tabs-trigger"]
     ).rounded-full {
-      border-radius: var(--_ui-radius, var(--nav-radius, calc(infinity * 1px)));
+      border-radius: var(
+        --_ui-radius,
+        var(--_ui-override-radius, calc(infinity * 1px))
+      );
     }
     :where(
       [data-slot="checkbox"],
       [data-slot="questionnaire-choice"][data-type="checkbox"]
         [data-slot="questionnaire-choice-indicator"]
     ).rounded-\[5px\] {
-      border-radius: var(--_ui-radius, var(--field-radius, 5px));
+      border-radius: var(--_ui-radius, var(--fields-radius, 5px));
     }
     /* ButtonGroup joined inner edges (restored after control radii fallbacks, zero !important). */
     :where([data-slot="button-group"]:not([data-orientation="vertical"])).flex
@@ -2974,7 +3918,7 @@
       [data-slot="command"],
       [data-slot="toast"]
     ).bg-popover {
-      background-color: var(--_ui-bg, var(--overlay-bg, var(--popover)));
+      background-color: var(--_ui-bg, var(--_ui-override-bg, var(--popover)));
     }
     :where(
       [data-slot="dialog-content"],
@@ -2994,7 +3938,7 @@
       [data-slot="command"],
       [data-slot="toast"]
     ).text-popover-foreground {
-      color: var(--overlay-fg, var(--popover-foreground));
+      color: var(--_ui-override-fg, var(--popover-foreground));
     }
     :where(
       [data-slot="dialog-content"],
@@ -3014,7 +3958,7 @@
         --_ui-ring-shadow,
         var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width))
           var(
-            --overlay-border-color,
+            --_ui-override-border-color,
             color-mix(
               in oklab,
               var(--tw-ring-color, currentcolor) var(--ui-border-opacity, 100%),
@@ -3024,18 +3968,58 @@
       );
     }
     :where([data-slot="toast"], [data-slot="drawer-popup"]).border {
-      border-width: var(--_ui-border-w, var(--overlay-border-width, 1px));
+      border-width: var(
+        --_ui-border-w,
+        var(--_ui-override-border-width, var(--ui-control-border-width, 1px))
+      );
+    }
+    :where(
+      [data-slot="sheet-content"][data-side="left"]
+    ).data-\[side\=left\]\:border-r {
+      border-right-width: var(
+        --_ui-border-w,
+        var(--_ui-override-border-width, var(--ui-control-border-width, 1px))
+      );
+    }
+    :where(
+      [data-slot="sheet-content"][data-side="right"]
+    ).data-\[side\=right\]\:border-l {
+      border-left-width: var(
+        --_ui-border-w,
+        var(--_ui-override-border-width, var(--ui-control-border-width, 1px))
+      );
+    }
+    :where(
+      [data-slot="sheet-content"][data-side="top"]
+    ).data-\[side\=top\]\:border-b {
+      border-bottom-width: var(
+        --_ui-border-w,
+        var(--_ui-override-border-width, var(--ui-control-border-width, 1px))
+      );
+    }
+    :where(
+      [data-slot="sheet-content"][data-side="bottom"]
+    ).data-\[side\=bottom\]\:border-t {
+      border-top-width: var(
+        --_ui-border-w,
+        var(--_ui-override-border-width, var(--ui-control-border-width, 1px))
+      );
     }
     :where([data-slot="drawer-popup"]).border-popover {
       border-color: var(
         --_ui-border-c,
-        var(--overlay-border-color, var(--popover))
+        var(--_ui-override-border-color, var(--popover))
       );
     }
-    :where([data-slot="drawer-popup"]).dark\:border-border:is(.dark *) {
+    :where([data-slot="drawer-popup"]).dark\:border-border:is(
+        .dark,
+        .dark *,
+        [data-ui-mode="dark"],
+        [data-ui-mode="dark"] *
+      ):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)) {
       border-color: var(
         --_ui-border-c,
-        var(--overlay-border-color, var(--surface-hairline, var(--border)))
+        var(--_ui-override-border-color, var(--surface-hairline, var(--border)))
       );
     }
     :where([data-slot="code-block"]).ring-1 {
@@ -3043,7 +4027,7 @@
         --_ui-ring-shadow,
         var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width))
           var(
-            --data-border-color,
+            --_ui-override-border-color,
             color-mix(
               in oklab,
               var(--tw-ring-color, currentcolor) var(--ui-border-opacity, 100%),
@@ -3061,7 +4045,7 @@
       --tw-shadow: var(
         --_ui-shadow,
         var(
-          --overlay-shadow,
+          --_ui-override-shadow,
           var(
             --shadow-xl,
             0 20px 25px -5px var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
@@ -3086,7 +4070,7 @@
       --tw-shadow: var(
         --_ui-shadow,
         var(
-          --overlay-shadow,
+          --_ui-override-shadow,
           var(
             --shadow-lg,
             0 10px 15px -3px var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
@@ -3098,12 +4082,12 @@
     :where(
       :has([data-slot="navigation-menu-content"]):not([data-slot])
     ).bg-popover {
-      background-color: var(--_ui-bg, var(--overlay-bg, var(--popover)));
+      background-color: var(--_ui-bg, var(--_ui-override-bg, var(--popover)));
     }
     :where(
       :has([data-slot="navigation-menu-content"]):not([data-slot])
     ).text-popover-foreground {
-      color: var(--overlay-fg, var(--popover-foreground));
+      color: var(--_ui-override-fg, var(--popover-foreground));
     }
     :where(
       :has([data-slot="navigation-menu-content"]):not([data-slot])
@@ -3112,7 +4096,7 @@
         --_ui-ring-shadow,
         var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width))
           var(
-            --overlay-border-color,
+            --_ui-override-border-color,
             color-mix(
               in oklab,
               var(--tw-ring-color, currentcolor) var(--ui-border-opacity, 100%),
@@ -3127,7 +4111,7 @@
       --tw-shadow: var(
         --_ui-shadow,
         var(
-          --overlay-shadow,
+          --_ui-override-shadow,
           var(
             --shadow-lg,
             0 10px 15px -3px var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
@@ -3139,10 +4123,13 @@
 
     /* Family background, border, typography, & indicator indirections (exact stock fallback when untouched) */
     :where([data-slot="alert"]).bg-card {
-      background-color: var(--_ui-bg, var(--feedback-bg, var(--card)));
+      background-color: var(--_ui-bg, var(--_ui-override-bg, var(--card)));
     }
     :where([data-slot="alert"]).border {
-      border-width: var(--feedback-border-width, 1px);
+      border-width: var(
+        --_ui-override-border-width,
+        var(--ui-control-border-width, 1px)
+      );
     }
     :where([data-slot="attachment"]).bg-card {
       background-color: var(--_ui-bg, var(--card));
@@ -3163,7 +4150,10 @@
       );
     }
     :where([data-slot="badge"]).border {
-      border-width: var(--badge-border-width, 1px);
+      border-width: var(
+        --_ui-override-border-width,
+        var(--ui-control-border-width, 1px)
+      );
     }
     :where(
       [data-slot="badge"]:not(:focus-visible):not([aria-invalid="true"])
@@ -3171,12 +4161,12 @@
       border-color: var(--surface-hairline, var(--border));
     }
     :where([data-slot="badge"]).font-medium {
-      font-weight: var(--badge-font-weight, 500);
+      font-weight: var(--_ui-override-font-weight, 500);
     }
     :where([data-slot="sidebar-inner"]).bg-sidebar {
-      background-color: var(--shell-bg, var(--sidebar));
-      color: var(--shell-fg, var(--sidebar-foreground));
-      border-color: var(--shell-border-color, var(--sidebar-border));
+      background-color: var(--_ui-override-bg, var(--sidebar));
+      color: var(--_ui-override-fg, var(--sidebar-foreground));
+      border-color: var(--_ui-override-border-color, var(--sidebar-border));
     }
     /* @themer-radii-fallback-start */
     @media (width >= 48rem) {
@@ -3185,7 +4175,7 @@
         )[data-slot="sidebar-inset"].md\:peer-data-\[variant\=inset\]\:rounded-2xl {
         border-radius: var(
           --_ui-radius,
-          var(--shell-radius, calc(var(--radius) * 1.8))
+          var(--_ui-override-radius, calc(var(--radius) * 1.8))
         );
       }
     }
@@ -3208,12 +4198,15 @@
     }
     :where([data-slot="table-row"]).hover\:bg-muted\/50:hover {
       background-color: var(
-        --data-row-hover-bg,
-        color-mix(in oklab, var(--muted) 50%, transparent)
+        --table-row-hover-bg,
+        var(
+          --data-row-hover-bg,
+          color-mix(in oklab, var(--muted) 50%, transparent)
+        )
       );
     }
     :where([data-slot="code-block"]).bg-muted {
-      background-color: var(--data-code-bg, var(--muted));
+      background-color: var(--_ui-override-bg, var(--muted));
     }
     :where([data-slot="progress-track"]).bg-muted {
       background-color: var(--feedback-track-bg, var(--muted));
@@ -3222,53 +4215,77 @@
       border-radius: var(--feedback-track-radius, calc(infinity * 1px));
     }
     :where([data-slot="tabs-list"]).bg-muted {
-      background-color: var(--nav-track-bg, var(--muted));
+      background-color: var(--_ui-override-bg, var(--muted));
     }
     :where(
       [data-slot="tabs-list"]:not([data-variant="line"])
         > [data-slot="tabs-trigger"][data-active]
     ).data-active\:bg-background {
-      background-color: var(--nav-indicator-bg, var(--background));
+      background-color: var(--_ui-override-bg, var(--background));
     }
     :where(
         [data-slot="tabs-list"]:not([data-variant="line"])
           > [data-slot="tabs-trigger"][data-active]
-      ).dark\:data-active\:bg-input\/30:is(.dark *) {
+      ).dark\:data-active\:bg-input\/30:is(
+        .dark,
+        .dark *,
+        [data-ui-mode="dark"],
+        [data-ui-mode="dark"] *
+      ):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)) {
       background-color: var(
-        --nav-indicator-bg,
+        --_ui-override-bg,
         color-mix(in oklab, var(--input) 30%, transparent)
       );
     }
     :where(
       [data-slot="tabs-trigger"][data-active]
     ).data-active\:text-foreground {
-      color: var(--nav-indicator-fg, var(--foreground));
+      color: var(--_ui-override-fg, var(--foreground));
     }
 
     /* Density height & spacing neutralization (detaches if consumer passes custom height/padding) */
-    :where([data-slot="button"], .group\/button).h-9 {
+    :where(
+      [data-slot="button"],
+      .group\/button,
+      [data-slot="toggle"],
+      [data-slot="toggle-group-item"]
+    ).h-9 {
       height: var(
         --_ui-control-h,
-        var(--button-height, calc(var(--spacing) * 9))
+        var(--_ui-override-height, calc(var(--spacing) * 9))
       );
     }
-    :where([data-slot="button"], .group\/button).h-8 {
+    :where(
+      [data-slot="button"],
+      .group\/button,
+      [data-slot="toggle"],
+      [data-slot="toggle-group-item"]
+    ).h-8 {
       height: var(--_ui-control-h-sm, calc(var(--spacing) * 8));
     }
-    :where([data-slot="button"], .group\/button).h-10 {
+    :where(
+      [data-slot="button"],
+      .group\/button,
+      [data-slot="toggle"],
+      [data-slot="toggle-group-item"]
+    ).h-10 {
       height: var(--_ui-control-h-lg, calc(var(--spacing) * 10));
     }
     :where(
       [data-slot="button"]:not(:has([data-icon="inline-start"])),
-      .group\/button:not(:has([data-icon="inline-start"]))
+      .group\/button:not(:has([data-icon="inline-start"])),
+      [data-slot="toggle"]:not(:has([data-icon="inline-start"])),
+      [data-slot="toggle-group-item"]:not(:has([data-icon="inline-start"]))
     ).px-3 {
-      padding-inline-start: var(--button-pad-x, calc(var(--spacing) * 3));
+      padding-inline-start: var(--_ui-override-pad-x, calc(var(--spacing) * 3));
     }
     :where(
       [data-slot="button"]:not(:has([data-icon="inline-end"])),
-      .group\/button:not(:has([data-icon="inline-end"]))
+      .group\/button:not(:has([data-icon="inline-end"])),
+      [data-slot="toggle"]:not(:has([data-icon="inline-end"])),
+      [data-slot="toggle-group-item"]:not(:has([data-icon="inline-end"]))
     ).px-3 {
-      padding-inline-end: var(--button-pad-x, calc(var(--spacing) * 3));
+      padding-inline-end: var(--_ui-override-pad-x, calc(var(--spacing) * 3));
     }
     :where(
       [data-slot="input"],
@@ -3277,7 +4294,7 @@
     ).h-9 {
       height: var(
         --_ui-control-h,
-        var(--field-height, calc(var(--spacing) * 9))
+        var(--_ui-override-height, calc(var(--spacing) * 9))
       );
     }
     :where(
@@ -3285,7 +4302,7 @@
       ).data-\[size\=default\]\:h-9[data-size="default"] {
       height: var(
         --_ui-control-h,
-        var(--field-height, calc(var(--spacing) * 9))
+        var(--_ui-override-height, calc(var(--spacing) * 9))
       );
     }
     :where(
@@ -3296,7 +4313,7 @@
     :where([data-slot="table-cell"]).p-3 {
       padding-block: var(
         --_ui-cell-py,
-        var(--data-cell-pad-y, calc(var(--spacing) * 3))
+        var(--_ui-override-pad-y, calc(var(--spacing) * 3))
       );
     }
   }
@@ -3358,9 +4375,6 @@
     :where(
         [data-slot="button"],
         .group\/button,
-        [data-slot="input"],
-        [data-slot="textarea"],
-        [data-slot="select-trigger"],
         [data-slot="native-select"],
         [data-slot="toggle"],
         [data-slot="checkbox"],
@@ -3369,7 +4383,22 @@
       ).outline-none:focus-visible,
     :where([data-slot="tabs-trigger"]).focus-visible\:outline-1:focus-visible {
       outline: var(--focus-ring-width, 2px) solid
-        var(--field-ring-color, var(--ring));
+        var(--fields-ring-color, var(--ring));
+      outline-offset: var(--focus-ring-offset, 2px);
+    }
+    :where([data-slot="input"]).outline-none:focus-visible {
+      outline: var(--focus-ring-width, 2px) solid
+        var(--input-ring-color, var(--fields-ring-color, var(--ring)));
+      outline-offset: var(--focus-ring-offset, 2px);
+    }
+    :where([data-slot="textarea"]).outline-none:focus-visible {
+      outline: var(--focus-ring-width, 2px) solid
+        var(--textarea-ring-color, var(--fields-ring-color, var(--ring)));
+      outline-offset: var(--focus-ring-offset, 2px);
+    }
+    :where([data-slot="select-trigger"]).outline-none:focus-visible {
+      outline: var(--focus-ring-width, 2px) solid
+        var(--select-ring-color, var(--fields-ring-color, var(--ring)));
       outline-offset: var(--focus-ring-offset, 2px);
     }
   }
@@ -3378,9 +4407,6 @@
     :where(
         [data-slot="button"],
         .group\/button,
-        [data-slot="input"],
-        [data-slot="textarea"],
-        [data-slot="select-trigger"],
         [data-slot="native-select"],
         [data-slot="toggle"],
         [data-slot="checkbox"],
@@ -3393,7 +4419,37 @@
       box-shadow: 0 0 0 var(--focus-ring-width, 3px)
         color-mix(
           in oklab,
-          var(--field-ring-color, var(--ring)) 35%,
+          var(--fields-ring-color, var(--ring)) 35%,
+          transparent
+        );
+    }
+    :where([data-slot="input"]).outline-none:focus-visible {
+      outline: 1px solid var(--ui-stroke-transparent, transparent);
+      outline-offset: 0px;
+      box-shadow: 0 0 0 var(--focus-ring-width, 3px)
+        color-mix(
+          in oklab,
+          var(--input-ring-color, var(--fields-ring-color, var(--ring))) 35%,
+          transparent
+        );
+    }
+    :where([data-slot="textarea"]).outline-none:focus-visible {
+      outline: 1px solid var(--ui-stroke-transparent, transparent);
+      outline-offset: 0px;
+      box-shadow: 0 0 0 var(--focus-ring-width, 3px)
+        color-mix(
+          in oklab,
+          var(--textarea-ring-color, var(--fields-ring-color, var(--ring))) 35%,
+          transparent
+        );
+    }
+    :where([data-slot="select-trigger"]).outline-none:focus-visible {
+      outline: 1px solid var(--ui-stroke-transparent, transparent);
+      outline-offset: 0px;
+      box-shadow: 0 0 0 var(--focus-ring-width, 3px)
+        color-mix(
+          in oklab,
+          var(--select-ring-color, var(--fields-ring-color, var(--ring))) 35%,
           transparent
         );
     }
@@ -3444,7 +4500,7 @@
       border-top-width: 0px;
       border-inline-width: 0px;
       border-bottom-width: var(
-        --field-border-width,
+        --_ui-override-border-width,
         max(1px, var(--border-width, 1px))
       );
       border-radius: 0px;
@@ -3475,15 +4531,23 @@
     :where(
         [data-slot="button"].border-border,
         .group\/button.border-border
-      ).dark\:hover\:bg-input\/30:is(.dark *):hover,
+      ).dark\:hover\:bg-input\/30:is(
+        .dark,
+        .dark *,
+        [data-ui-mode="dark"],
+        [data-ui-mode="dark"] *
+      ):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)):hover,
     :where(
         [data-slot="toggle"],
         [data-slot="toggle-group-item"]
       ).hover\:bg-muted:hover,
     :where([data-slot="tabs-trigger"]).hover\:text-foreground:hover,
     :where([data-slot="tabs-trigger"]).dark\:hover\:text-foreground:is(
-        .dark *
-      ):hover {
+        .dark,
+        .dark *,
+        [data-ui-mode="dark"],
+        [data-ui-mode="dark"] *
+      ):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)):hover {
       background-color: var(--foreground);
     }
     :where(
@@ -3496,8 +4560,11 @@
       ).hover\:text-foreground:hover,
     :where([data-slot="tabs-trigger"]).hover\:text-foreground:hover,
     :where([data-slot="tabs-trigger"]).dark\:hover\:text-foreground:is(
-        .dark *
-      ):hover {
+        .dark,
+        .dark *,
+        [data-ui-mode="dark"],
+        [data-ui-mode="dark"] *
+      ):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)):hover {
       color: var(--background);
     }
   }

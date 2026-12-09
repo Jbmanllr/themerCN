@@ -286,7 +286,7 @@ export function FramingComposer({
           </span>
         </div>
         <ToggleGroup
-          aria-label="Named Container Framing Recipes"
+          aria-label="Named framing recipes"
           variant="outline"
           size="sm"
           spacing={1}

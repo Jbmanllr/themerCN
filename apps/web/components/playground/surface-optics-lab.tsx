@@ -82,7 +82,7 @@ export function SurfaceOpticsLab() {
               Material
             </span>
             <ToggleGroup
-              aria-label="Local Material"
+              aria-label="Specimen optical transmission"
               variant="outline"
               size="sm"
               spacing={1}
@@ -108,7 +108,7 @@ export function SurfaceOpticsLab() {
               Surface Contour
             </span>
             <ToggleGroup
-              aria-label="Local Surface Contour"
+              aria-label="Specimen face curvature"
               variant="outline"
               size="sm"
               spacing={1}
@@ -134,7 +134,7 @@ export function SurfaceOpticsLab() {
               Control Bevel
             </span>
             <ToggleGroup
-              aria-label="Local Control Bevel"
+              aria-label="Specimen control bevel"
               variant="outline"
               size="sm"
               spacing={1}
@@ -160,7 +160,7 @@ export function SurfaceOpticsLab() {
               Corner Shape
             </span>
             <ToggleGroup
-              aria-label="Local Corner Shape"
+              aria-label="Specimen corner geometry"
               variant="outline"
               size="sm"
               spacing={1}
@@ -186,7 +186,7 @@ export function SurfaceOpticsLab() {
               Field Fill
             </span>
             <ToggleGroup
-              aria-label="Local Field Fill"
+              aria-label="Specimen field treatment"
               variant="outline"
               size="sm"
               spacing={1}

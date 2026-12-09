@@ -273,11 +273,11 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     const opticsLab = page.getByTestId("surface-optics-lab")
     await opticsLab.scrollIntoViewIfNeeded()
     await opticsLab
-      .getByRole("group", { name: "Local Material" })
+      .getByRole("group", { name: "Specimen optical transmission" })
       .getByRole("button", { name: "Frosted", exact: true })
       .click()
     await opticsLab
-      .getByRole("group", { name: "Local Control Bevel" })
+      .getByRole("group", { name: "Specimen control bevel" })
       .getByRole("button", { name: "Machined", exact: true })
       .click()
     await expect(page.getByTestId("surface-optics-stage")).toContainText(

@@ -871,4 +871,54 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     expect(fromExternal.ignored).toContain("mystery.wave")
     expect(fromExternal.warnings.join(" ")).toContain("color.doesNotExist")
   })
+
+  it("guards invalid framing objects in Contract B axes without throwing (S4)", () => {
+    const invalidEnvelope = JSON.stringify({
+      $schema: "https://www.designtokens.org/schemas/2025.10/format.json",
+      $extensions: {
+        "dev.themercn": {
+          schemaVersion: 2,
+          axes: {
+            framing: {
+              envelope: "nonexistent",
+              header: "bogus",
+              footer: "bogus",
+            },
+          },
+        },
+      },
+    })
+    expect(() => parseImportInput(invalidEnvelope)).not.toThrow()
+    const parsedInvalid = parseImportInput(invalidEnvelope)
+    expect(parsedInvalid.framing.envelope).toBeUndefined()
+
+    const partialCaps = JSON.stringify({
+      $schema: "https://www.designtokens.org/schemas/2025.10/format.json",
+      $extensions: {
+        "dev.themercn": {
+          schemaVersion: 2,
+          axes: {
+            framing: {
+              envelope: "split",
+              header: "bogus",
+              footer: "detached",
+            },
+          },
+        },
+      },
+    })
+    const parsedPartial = parseImportInput(partialCaps)
+    expect(parsedPartial.framing.envelope).toBe("split")
+    expect(parsedPartial.framing.header).toBe("segmented")
+    expect(parsedPartial.framing.footer).toBe("detached")
+  })
+
+  it("does not accept removed v1 per-family attributes (data-ui-card-framing/button-bevel/overlay-material) (S8/P8)", () => {
+    const legacy = `
+      html[data-ui-card-framing="nested"][data-ui-button-bevel="machined"][data-ui-overlay-material="frosted"] {}
+      :root { --primary: #2563eb; }
+    `
+    const parsed = parseThemeCss(legacy)
+    expect(parsed.familyOverrides).toEqual({})
+  })
 })

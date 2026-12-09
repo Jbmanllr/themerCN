@@ -133,7 +133,8 @@ describe("Law 1 — Figure-Ground separation", () => {
       report.physicsFindings.some((f) => f.id === "law-1-separation")
     ).toBe(true)
     expect(report.summary.physicsErrorCount).toBeGreaterThanOrEqual(1)
-    expect(report.summary.blockingCount).toBeGreaterThanOrEqual(1)
+    expect(report.summary.blockingCount).toBe(0)
+    expect(report.summary.status).toBe("warn")
 
     // Open framing exempts card separation cleanly.
     const openReport = evaluateGuardrails(

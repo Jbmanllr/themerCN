@@ -131,7 +131,7 @@ export interface DtcgThemercnExtension {
   readonly presetId: string | null
   readonly paletteId: string | null
   readonly appliedMix?: Partial<Record<ThemeDomain, string>>
-  readonly axes: Readonly<Record<string, string>>
+  readonly axes: Readonly<Record<string, string | number>>
   readonly discreteOverrides?: Readonly<Record<string, Record<string, string>>>
   readonly modeOverrides?: Readonly<Record<string, unknown>>
   readonly figma: {
@@ -1130,6 +1130,12 @@ function buildResolverOverrideLayers(
           darkVal,
           darkVarMap
         )
+      } else if (darkVal === undefined && lightVal !== undefined) {
+        darkGroup[propKey] = fallbackAliasForOverride(
+          familyId,
+          propKey,
+          descriptor.valueType
+        )
       }
     }
     if (Object.keys(lightGroup).length > 0) lightFamilies[familyId] = lightGroup
@@ -1179,6 +1185,12 @@ function buildResolverOverrideLayers(
           darkVal,
           darkVarMap
         )
+      } else if (darkVal === undefined && lightVal !== undefined) {
+        darkGroup[propKey] = fallbackAliasForOverride(
+          compId,
+          propKey,
+          descriptor.valueType
+        )
       }
     }
     if (Object.keys(lightGroup).length > 0) {
@@ -1209,13 +1221,14 @@ function buildContractBExtension(
   figma: { readonly collections: readonly DtcgFigmaCollection[] },
   mode?: ThemeMode
 ): DtcgThemercnExtension {
-  const axes: Record<string, string> = {
+  const axes: Record<string, string | number> = {
     neutralTint: themeState.color.neutralTint,
     contrastLevel: themeState.color.contrastLevel,
     accentChroma: themeState.color.accentChroma,
     regionPolarity: themeState.color.regionPolarity,
     typographyPairing: themeState.typography.pairing,
     opticalTracking: themeState.typography.opticalTracking,
+    letterSpacing: themeState.typography.letterSpacing,
     ...(themeState.typography.typeScale !== undefined
       ? { typeScale: themeState.typography.typeScale }
       : {}),
@@ -1233,8 +1246,23 @@ function buildContractBExtension(
     ...(themeState.framing.cornerShape !== undefined
       ? { cornerShape: themeState.framing.cornerShape }
       : {}),
+    ...(themeState.framing.framePad !== undefined
+      ? { framePad: themeState.framing.framePad }
+      : {}),
+    ...(themeState.framing.radiusOuterPx !== undefined
+      ? { radiusOuterPx: themeState.framing.radiusOuterPx }
+      : {}),
+    ...(themeState.framing.radiusInnerPx !== undefined
+      ? { radiusInnerPx: themeState.framing.radiusInnerPx }
+      : {}),
+    ...(themeState.framing.segmentedGapPx !== undefined
+      ? { segmentedGapPx: themeState.framing.segmentedGapPx }
+      : {}),
     finish: themeState.finish.profile,
     fieldFill: themeState.finish.fieldFill,
+    ...(themeState.finish.borderWidth !== undefined
+      ? { borderWidth: themeState.finish.borderWidth }
+      : {}),
     ...(themeState.finish.material !== undefined
       ? { material: themeState.finish.material }
       : {}),
@@ -1262,6 +1290,30 @@ function buildContractBExtension(
     ...(themeState.finish.borderStyle !== undefined
       ? { borderStyle: themeState.finish.borderStyle }
       : {}),
+    ...(themeState.finish.borderOpacityPct !== undefined
+      ? { borderOpacityPct: themeState.finish.borderOpacityPct }
+      : {}),
+    ...(themeState.finish.elevationStrengthPct !== undefined
+      ? { elevationStrengthPct: themeState.finish.elevationStrengthPct }
+      : {}),
+    ...(themeState.finish.elevationDepthPx !== undefined
+      ? { elevationDepthPx: themeState.finish.elevationDepthPx }
+      : {}),
+    ...(themeState.finish.contourStrengthPct !== undefined
+      ? { contourStrengthPct: themeState.finish.contourStrengthPct }
+      : {}),
+    ...(themeState.finish.bevelDepthPct !== undefined
+      ? { bevelDepthPct: themeState.finish.bevelDepthPct }
+      : {}),
+    ...(themeState.finish.specularIntensityPct !== undefined
+      ? { specularIntensityPct: themeState.finish.specularIntensityPct }
+      : {}),
+    ...(themeState.finish.glassBlurPx !== undefined
+      ? { glassBlurPx: themeState.finish.glassBlurPx }
+      : {}),
+    ...(themeState.finish.lightAngleDeg !== undefined
+      ? { lightAngleDeg: themeState.finish.lightAngleDeg }
+      : {}),
     motion: themeState.interaction.motion,
     ...(themeState.interaction.stateResponse !== undefined
       ? { stateResponse: themeState.interaction.stateResponse }
@@ -1288,9 +1340,13 @@ function buildContractBExtension(
     }
   }
 
+  const isAxesOnly = shareCode.fidelity === "axes-only"
   const modeOverrides: Record<string, unknown> = {}
   const lightFonts = resolveModeFonts(themeState.typography, "light")
   const darkFonts = resolveModeFonts(themeState.typography, "dark")
+  if (isAxesOnly || mode === "dark") {
+    modeOverrides.fonts = { ...lightFonts }
+  }
   const sparseDarkFonts: Record<string, string> = {}
   for (const slot of FONT_SLOT_KEYS) {
     if (darkFonts[slot].trim() !== lightFonts[slot].trim()) {
@@ -1304,7 +1360,6 @@ function buildContractBExtension(
     modeOverrides.shadows = themeState.finish.shadows
   }
 
-  const isAxesOnly = shareCode.fidelity === "axes-only"
   const sparseFamilyOverrides: Record<string, Record<string, unknown>> = {}
   for (const [familyId, famValues] of Object.entries(
     themeState.familyOverrides
@@ -1325,7 +1380,7 @@ function buildContractBExtension(
     }
     if (Object.keys(out).length > 0) sparseFamilyOverrides[familyId] = out
   }
-  if (Object.keys(sparseFamilyOverrides).length > 0) {
+  if (isAxesOnly || Object.keys(sparseFamilyOverrides).length > 0) {
     modeOverrides.familyOverrides = sparseFamilyOverrides
   }
 
@@ -1343,7 +1398,7 @@ function buildContractBExtension(
     }
     if (Object.keys(out).length > 0) sparseCompOverrides[compId] = out
   }
-  if (Object.keys(sparseCompOverrides).length > 0) {
+  if (isAxesOnly || Object.keys(sparseCompOverrides).length > 0) {
     modeOverrides.componentOverrides = sparseCompOverrides
   }
 

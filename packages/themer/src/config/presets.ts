@@ -19,6 +19,7 @@
 import type {
   ThemeColorDomain,
   ThemeComparable,
+  ThemeDomain,
   ThemeFinishDomain,
   ThemeFontSlots,
   ThemeFramingDomain,
@@ -26,6 +27,7 @@ import type {
   ThemePreset,
   ThemeTypographyDomain,
 } from "../types"
+import { THEME_DOMAINS } from "../types/design-axes"
 import {
   BUILT_IN_DEFAULT_PRESET_ID,
   DEFAULT_COLOR_DOMAIN,
@@ -415,4 +417,44 @@ export function getPresetLabel(presetId: string): string {
   return hasPreset(presetId)
     ? (themePresets[presetId]?.label ?? presetId)
     : presetId
+}
+
+/**
+ * Strip entries in `appliedMix` that match the anchored `presetId` (or its
+ * default Color Palette id when the Color domain is back on that palette),
+ * returning `undefined` when no domain remains remixed.
+ */
+export function collapseAppliedMix(
+  mix: Partial<Record<ThemeDomain, string>> | undefined,
+  presetId: string | null,
+  colorPaletteId: string | null
+): Partial<Record<ThemeDomain, string>> | undefined {
+  if (!mix) return undefined
+  const expectedPaletteId =
+    presetId !== null && hasPreset(presetId)
+      ? resolvePreset(presetId).color.paletteId
+      : null
+  const cleaned: Partial<Record<ThemeDomain, string>> = {}
+  let size = 0
+  for (const domain of THEME_DOMAINS) {
+    const source = mix[domain]
+    if (!source) continue
+    if (presetId !== null) {
+      if (domain === "color") {
+        if (
+          source === presetId ||
+          (expectedPaletteId !== null &&
+            source === expectedPaletteId &&
+            colorPaletteId === expectedPaletteId)
+        ) {
+          continue
+        }
+      } else if (source === presetId) {
+        continue
+      }
+    }
+    cleaned[domain] = source
+    size += 1
+  }
+  return size > 0 ? cleaned : undefined
 }

@@ -633,6 +633,18 @@ describe('encodeShareCode / decodeShareCode v"b" compact & extended round-trips'
         '{"c":{"__proto__":{"bg":"#000"}}}',
         '{"m":{"__proto__":"clean"}}',
         JSON.stringify({ m: { unknownDomain: "clean" } }),
+        // S3 / P23: xc allowlist, accentChroma/regionPolarity rejection, recursive unsafe keys
+        JSON.stringify({ xc: ["profile"] }),
+        JSON.stringify({ xc: ["fieldFill"] }),
+        JSON.stringify({ xc: ["shadows"] }),
+        JSON.stringify({ xc: ["accentChroma"] }),
+        JSON.stringify({ xc: ["regionPolarity"] }),
+        JSON.stringify({ xc: ["unknownPin"] }),
+        JSON.stringify({ x: { accentChroma: "vivid" } }),
+        JSON.stringify({ x: { regionPolarity: "synced-sidebar" } }),
+        '{"h":{"hueShift":0,"saturationScale":1,"lightnessScale":1,"__proto__":{"polluted":true}}}',
+        '{"cb":{"t":"neutral","constructor":{"polluted":true}}}',
+        '{"s":{"light":{"color":"#000","prototype":{"polluted":true}}}}',
       ]) {
         const code = `b0.${Buffer.from(badJson, "utf8").toString("base64url")}`
         const res = decodeShareCode(code)

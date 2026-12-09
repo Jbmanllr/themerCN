@@ -14,7 +14,7 @@
 import { describe, expect, it } from "vitest"
 
 import { defaultThemeState } from "../config/defaults"
-import { resolvePreset } from "../config/presets"
+import { configurePresets, resolvePreset } from "../config/presets"
 import type {
   ThemeColorDomain,
   ThemeFinishDomain,
@@ -573,92 +573,89 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
     })
   })
 
-  it("preserves dark-mode orthogonality when resolving (colorMode=dark, contrast=high), (colorMode=dark, neutralTint=warm), and (colorMode=dark, finish=glazed)", () => {
-    const deepMerge = (
-      target: Record<string, unknown>,
-      source: Record<string, unknown>
-    ): Record<string, unknown> => {
-      const out: Record<string, unknown> = { ...target }
-      for (const [key, val] of Object.entries(source)) {
-        if (
-          val &&
-          typeof val === "object" &&
-          !Array.isArray(val) &&
-          !("$value" in val) &&
-          out[key] &&
-          typeof out[key] === "object" &&
-          !Array.isArray(out[key]) &&
-          !("$value" in (out[key] as Record<string, unknown>))
-        ) {
-          out[key] = deepMerge(
-            out[key] as Record<string, unknown>,
-            val as Record<string, unknown>
-          )
-        } else {
-          out[key] = val
-        }
+  function deepMerge(
+    target: Record<string, unknown>,
+    source: Record<string, unknown>
+  ): Record<string, unknown> {
+    const out: Record<string, unknown> = { ...target }
+    for (const [key, val] of Object.entries(source)) {
+      if (
+        val &&
+        typeof val === "object" &&
+        !Array.isArray(val) &&
+        !("$value" in val) &&
+        out[key] &&
+        typeof out[key] === "object" &&
+        !Array.isArray(out[key]) &&
+        !("$value" in (out[key] as Record<string, unknown>))
+      ) {
+        out[key] = deepMerge(
+          out[key] as Record<string, unknown>,
+          val as Record<string, unknown>
+        )
+      } else {
+        out[key] = val
       }
-      return out
     }
+    return out
+  }
 
-    const getByPath = (
-      tree: Record<string, unknown>,
-      dotPath: string
-    ): unknown => {
-      let cur: unknown = tree
-      for (const part of dotPath.split(".")) {
-        if (!cur || typeof cur !== "object") return undefined
-        cur = (cur as Record<string, unknown>)[part]
-      }
-      return cur
+  function getByPath(tree: Record<string, unknown>, dotPath: string): unknown {
+    let cur: unknown = tree
+    for (const part of dotPath.split(".")) {
+      if (!cur || typeof cur !== "object") return undefined
+      cur = (cur as Record<string, unknown>)[part]
     }
+    return cur
+  }
 
-    const resolveAliasValue = (
-      tree: Record<string, unknown>,
-      dotPath: string,
-      depth = 0
-    ): unknown => {
-      if (depth > 8) throw new Error(`Alias cycle at ${dotPath}`)
-      const node = getByPath(tree, dotPath) as
-        { $value?: unknown; $root?: { $value?: unknown } } | undefined
-      const val = node && "$value" in node ? node.$value : node?.$root?.$value
-      if (typeof val === "string" && /^\{[^}]+\}$/.test(val)) {
-        return resolveAliasValue(tree, val.slice(1, -1), depth + 1)
-      }
-      return val
+  function resolveAliasValue(
+    tree: Record<string, unknown>,
+    dotPath: string,
+    depth = 0
+  ): unknown {
+    if (depth > 8) throw new Error(`Alias cycle at ${dotPath}`)
+    const node = getByPath(tree, dotPath) as
+      { $value?: unknown; $root?: { $value?: unknown } } | undefined
+    const val = node && "$value" in node ? node.$value : node?.$root?.$value
+    if (typeof val === "string" && /^\{[^}]+\}$/.test(val)) {
+      return resolveAliasValue(tree, val.slice(1, -1), depth + 1)
     }
+    return val
+  }
 
-    const resolveWithInputs = (
-      resolver: ReturnType<typeof generateDtcgExport>["resolver"],
-      inputs: Partial<Record<keyof typeof resolver.modifiers, string>>
-    ): Record<string, unknown> => {
-      let merged: Record<string, unknown> = {}
-      for (const entry of resolver.resolutionOrder) {
-        if (entry.$ref.startsWith("#/sets/")) {
-          const setName = entry.$ref.slice(
-            "#/sets/".length
-          ) as keyof typeof resolver.sets
-          const set = resolver.sets[setName]
-          if (set) {
-            for (const src of set.sources) {
-              merged = deepMerge(merged, src)
-            }
-          }
-        } else if (entry.$ref.startsWith("#/modifiers/")) {
-          const modName = entry.$ref.slice(
-            "#/modifiers/".length
-          ) as keyof typeof resolver.modifiers
-          const mod = resolver.modifiers[modName]
-          const ctxName = inputs[modName] ?? mod.default
-          const sources = mod.contexts[ctxName] ?? []
-          for (const src of sources) {
+  function resolveWithInputs(
+    resolver: ReturnType<typeof generateDtcgExport>["resolver"],
+    inputs: Partial<Record<keyof typeof resolver.modifiers, string>>
+  ): Record<string, unknown> {
+    let merged: Record<string, unknown> = {}
+    for (const entry of resolver.resolutionOrder) {
+      if (entry.$ref.startsWith("#/sets/")) {
+        const setName = entry.$ref.slice(
+          "#/sets/".length
+        ) as keyof typeof resolver.sets
+        const set = resolver.sets[setName]
+        if (set) {
+          for (const src of set.sources) {
             merged = deepMerge(merged, src)
           }
         }
+      } else if (entry.$ref.startsWith("#/modifiers/")) {
+        const modName = entry.$ref.slice(
+          "#/modifiers/".length
+        ) as keyof typeof resolver.modifiers
+        const mod = resolver.modifiers[modName]
+        const ctxName = inputs[modName] ?? mod.default
+        const sources = mod.contexts[ctxName] ?? []
+        for (const src of sources) {
+          merged = deepMerge(merged, src)
+        }
       }
-      return merged
     }
+    return merged
+  }
 
+  it("preserves dark-mode orthogonality when resolving (colorMode=dark, contrast=high), (colorMode=dark, neutralTint=warm), and (colorMode=dark, finish=glazed)", () => {
     const { resolver, resolverJson } = generateDtcgExport(defaultThemeState)
     expect(resolverJson).not.toContain("color-mix(")
 
@@ -745,5 +742,248 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
     expect(resolveAliasValue(darkGlazed, "shadow.insetSpecular")).not.toEqual(
       resolveAliasValue(lightGlazed, "shadow.insetSpecular")
     )
+  })
+
+  it("emits dark-mode fallback resets for light-only Tier 2 and Tier 3 overrides (P15)", () => {
+    const state = withState({
+      familyOverrides: {
+        cards: { bg: { light: "#fef3c7" } },
+      },
+      componentOverrides: {
+        card: { bg: { light: "#dbeafe" } },
+      },
+    })
+    const { resolver } = generateDtcgExport(state)
+    const darkResolved = resolveWithInputs(resolver, { colorMode: "dark" })
+    const lightResolved = resolveWithInputs(resolver, { colorMode: "light" })
+
+    const lightCardFamily = resolveAliasValue(
+      lightResolved,
+      "family.cards.bg"
+    ) as { hex: string }
+    const darkCardFamily = resolveAliasValue(
+      darkResolved,
+      "family.cards.bg"
+    ) as { hex: string }
+    const darkSemanticCard = resolveAliasValue(
+      darkResolved,
+      "color.card.$root"
+    ) as { hex: string }
+    const lightCardComp = resolveAliasValue(
+      lightResolved,
+      "component.card.bg"
+    ) as { hex: string }
+    const darkCardComp = resolveAliasValue(
+      darkResolved,
+      "component.card.bg"
+    ) as { hex: string }
+
+    expect(lightCardFamily.hex).toBe("#fef3c7")
+    expect(darkCardFamily.hex).toBe(darkSemanticCard.hex)
+    expect(lightCardComp.hex).toBe("#dbeafe")
+    expect(darkCardComp.hex).toBe(darkSemanticCard.hex)
+  })
+
+  it("round-trips resolver documents without mode.dark clobbering mode.light or circular alias warnings (P14)", () => {
+    const state = withState({
+      light: {
+        background: "#f8fafc",
+        "muted-foreground": "#475569",
+      },
+      dark: {
+        background: "#020617",
+        "muted-foreground": "#cbd5e1",
+      },
+    })
+    const { resolver } = generateDtcgExport(state)
+    // Strip shareCode so parseDtcgJson resolves directly through the resolver alias graph.
+    const stripped = structuredClone(resolver) as unknown as Record<
+      string,
+      unknown
+    >
+    delete stripped.$extensions
+
+    const parsed = parseImportInput(JSON.stringify(stripped))
+    expect(parsed.warnings).toEqual([])
+    expect(parsed.color.light?.background).not.toBe(
+      parsed.color.dark?.background
+    )
+    expect(parsed.color.light?.["muted-foreground"]).not.toBe(
+      parsed.color.dark?.["muted-foreground"]
+    )
+    // Light muted-foreground stays dark slate (~0.45 L), not dark-mode light slate (~0.87 L).
+    const lightL = Number(
+      parsed.color.light?.["muted-foreground"]?.match(/oklch\(([\d.]+)/)?.[1]
+    )
+    const darkL = Number(
+      parsed.color.dark?.["muted-foreground"]?.match(/oklch\(([\d.]+)/)?.[1]
+    )
+    expect(lightL).toBeLessThan(0.55)
+    expect(darkL).toBeGreaterThan(0.75)
+  })
+
+  it("preserves precision pins, dark-mode light fonts, and cleared preset overrides in axes-only Contract B DTCG round-trip (P5)", () => {
+    configurePresets({
+      presets: [
+        {
+          id: "luminous",
+          label: "Luminous Host",
+          familyOverrides: { cards: { radius: "20px", framing: "nested" } },
+          componentOverrides: { badge: { radius: "18px" } },
+        },
+      ],
+    })
+    try {
+      const base: ThemeState = {
+        ...resolvePreset("luminous"),
+        presetId: "luminous",
+        currentMode: "dark",
+      }
+      const longOverrides: Record<string, string> = {}
+      for (let i = 0; i < 32; i++) {
+        const key = Object.keys(base.color.light)[i]
+        if (key) {
+          longOverrides[key] =
+            `oklch(${(0.3 + i * 0.015).toFixed(4)} 0.14 ${(i * 11) % 360})`
+        }
+      }
+      const darkOverrides: Record<string, string> = {}
+      for (let i = 0; i < 32; i++) {
+        const key = Object.keys(base.color.dark)[i]
+        if (key) {
+          darkOverrides[key] =
+            `oklch(${(0.2 + i * 0.015).toFixed(4)} 0.12 ${(i * 13) % 360})`
+        }
+      }
+      const massive: ThemeState = {
+        ...base,
+        currentMode: "dark",
+        color: {
+          ...base.color,
+          light: { ...base.color.light, ...longOverrides },
+          dark: { ...base.color.dark, ...darkOverrides },
+        },
+        typography: {
+          ...base.typography,
+          letterSpacing: "0.025em",
+          fonts: {
+            sans: '"Plus Jakarta Sans", sans-serif',
+            heading: '"Fraunces", serif',
+            serif: '"Newsreader", serif',
+            mono: '"JetBrains Mono", monospace',
+          },
+          darkFonts: {
+            mono: '"Fira Code", monospace',
+          },
+        },
+        framing: {
+          ...base.framing,
+          framePad: "20px",
+          radiusOuterPx: 14,
+          radiusInnerPx: 6,
+          segmentedGapPx: 4,
+        },
+        finish: {
+          ...base.finish,
+          borderWidth: "2px",
+          borderOpacityPct: 65,
+          elevationStrengthPct: 120,
+          elevationDepthPx: 10,
+          contourStrengthPct: 75,
+          bevelDepthPct: 80,
+          specularIntensityPct: 90,
+          glassBlurPx: 18,
+          lightAngleDeg: 35,
+        },
+        // Clear preset familyOverrides and add >2KB of componentOverrides to guarantee axes-only overflow.
+        familyOverrides: {},
+        componentOverrides: {
+          card: {
+            bg: { light: "#111111", dark: "#222222" },
+            fg: { light: "#333333", dark: "#444444" },
+            borderColor: { light: "#555555", dark: "#666666" },
+            radius: "18px",
+            shadow: "0 4px 12px rgba(0,0,0,0.25)",
+          },
+          button: {
+            radius: "99px",
+            borderWidth: "2px",
+            height: "44px",
+            padX: "20px",
+            shadow: "0 2px 6px rgba(0,0,0,0.2)",
+          },
+          input: {
+            bg: { light: "#131313", dark: "#242424" },
+            borderColor: { light: "#575757", dark: "#686868" },
+            radius: "10px",
+            shadow: "inset 0 1px 2px rgba(0,0,0,0.2)",
+          },
+          dialog: {
+            bg: { light: "#141414", dark: "#252525" },
+            fg: { light: "#363636", dark: "#474747" },
+            borderColor: { light: "#585858", dark: "#696969" },
+            radius: "20px",
+            shadow: "0 12px 32px rgba(0,0,0,0.4)",
+          },
+          popover: {
+            bg: { light: "#151515", dark: "#262626" },
+            fg: { light: "#373737", dark: "#484848" },
+            borderColor: { light: "#595959", dark: "#6a6a6a" },
+            radius: "12px",
+            shadow: "0 8px 24px rgba(0,0,0,0.3)",
+          },
+          sheet: {
+            bg: { light: "#161616", dark: "#272727" },
+            fg: { light: "#383838", dark: "#494949" },
+            borderColor: { light: "#5a5a5a", dark: "#6b6b6b" },
+            radius: "0px",
+            shadow: "0 10px 28px rgba(0,0,0,0.35)",
+          },
+          tabs: {
+            indicatorBg: { light: "#181818", dark: "#292929" },
+            indicatorFg: { light: "#3a3a3a", dark: "#4b4b4b" },
+            trackBg: { light: "#5c5c5c", dark: "#6d6d6d" },
+            radius: "9px",
+          },
+          table: {
+            headerBg: { light: "#191919", dark: "#2a2a2a" },
+            rowHoverBg: { light: "#3b3b3b", dark: "#4c4c4c" },
+            borderColor: { light: "#5d5d5d", dark: "#6e6e6e" },
+            radius: "11px",
+          },
+        },
+      }
+
+      const exported = generateDtcgExport(massive)
+      const extMap = exported.tokens.$extensions as Record<string, unknown>
+      const ext = extMap["dev.themercn"] as { shareCodeFidelity: string }
+      expect(ext.shareCodeFidelity).toBe("axes-only")
+
+      const parsed = parseImportInput(JSON.stringify(exported.tokens))
+      expect(parsed.typography.letterSpacing).toBe("0.025em")
+      expect(parsed.typography.fonts?.sans).toBe(
+        '"Plus Jakarta Sans", sans-serif'
+      )
+      expect(parsed.typography.fonts?.heading).toBe('"Fraunces", serif')
+      expect(parsed.typography.darkFonts?.mono).toBe('"Fira Code", monospace')
+      expect(parsed.framing.framePad).toBe("20px")
+      expect(parsed.framing.radiusOuterPx).toBe(14)
+      expect(parsed.framing.radiusInnerPx).toBe(6)
+      expect(parsed.framing.segmentedGapPx).toBe(4)
+      expect(parsed.finish.borderWidth).toBe("2px")
+      expect(parsed.finish.borderOpacityPct).toBe(65)
+      expect(parsed.finish.elevationStrengthPct).toBe(120)
+      expect(parsed.finish.elevationDepthPx).toBe(10)
+      expect(parsed.finish.contourStrengthPct).toBe(75)
+      expect(parsed.finish.bevelDepthPct).toBe(80)
+      expect(parsed.finish.specularIntensityPct).toBe(90)
+      expect(parsed.finish.glassBlurPx).toBe(18)
+      expect(parsed.finish.lightAngleDeg).toBe(35)
+      // Cleared preset familyOverrides & badge componentOverride MUST remain cleared!
+      expect(parsed.familyOverrides).toEqual({})
+      expect(parsed.componentOverrides.badge).toBeUndefined()
+    } finally {
+      configurePresets({})
+    }
   })
 })

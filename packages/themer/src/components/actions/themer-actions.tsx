@@ -46,7 +46,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
-import { SHORTCUTS } from "../../config/constants"
+import { SHORTCUTS, VISUAL_WEIGHT_BUDGET } from "../../config/constants"
 import { getPresetLabel } from "../../config/presets"
 import { useGuardrailsSummary } from "../../hooks/use-guardrails-summary"
 import { useIsOnPreset } from "../../hooks/use-editor-selectors"
@@ -116,7 +116,8 @@ interface ResolvedActionProps {
  * Guardrails icon button or menu item, so no other action runs Guardrails timers.
  */
 function GuardrailsWarningBadge({ placement }: { placement: ActionVariant }) {
-  const { blockingCount: count } = useGuardrailsSummary()
+  const { textFailCount, nonTextFailCount } = useGuardrailsSummary()
+  const count = textFailCount + nonTextFailCount
   if (count <= 0) return null
 
   if (placement === "button") {
@@ -221,7 +222,9 @@ export function GuardrailsStatusPill({
   }
 
   const hasWcagFail = wcagFailCount > 0
-  const hasAdvisory = advisoryTotal > 0 || summary.visualWeight > 4.5
+  const hasAdvisory =
+    advisoryTotal > 0 ||
+    summary.visualWeight > VISUAL_WEIGHT_BUDGET.OVERLOAD_NUDGE
   const buttonVariant = hasWcagFail
     ? "destructive"
     : hasAdvisory

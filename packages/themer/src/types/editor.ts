@@ -471,6 +471,11 @@ interface EditorStoreActions {
   /** Clear every scoped override across all Component Families. */
   resetAllFamilyOverrides: () => void
   /**
+   * Clear every Tier 2 Component Family and Tier 3 Component Override
+   * atomically in a single non-debounced undo entry.
+   */
+  resetAllScopeOverrides: () => void
+  /**
    * Set one scoped continuous override property on a curated Tier 3 primitive
    * (passing `undefined` clears that property and prunes an empty object).
    */

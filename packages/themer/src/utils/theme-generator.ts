@@ -41,11 +41,6 @@ import type {
 } from "../types"
 import type { FontInfo } from "../types/fonts"
 import {
-  ALWAYS_DATA_UI_ATTRIBUTES,
-  FRAMING_RECIPES,
-  formatFramingAttr,
-} from "../types/design-axes"
-import {
   COMPONENT_OVERRIDE_REGISTRY,
   FAMILY_OVERRIDE_SCHEMA,
   type FamilyOverrideDescriptor,
@@ -83,6 +78,7 @@ import {
   SHADOW_SCALE_KEYS,
   getShadowMap,
   resolveModeShadowInputs,
+  shadowInputValue,
   type ShadowMap,
 } from "./shadows"
 import { encodeShareCode } from "./share-code"
@@ -354,42 +350,33 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
   },
 ]
 
-const FAMILY_COLOR_VAR_SET = (() => {
-  const vars = new Set<string>()
+/** Canonical Tier 2/3 CSS custom-property lists shared across CSS and registry exports. */
+export const FAMILY_VAR_METADATA: {
+  readonly all: readonly string[]
+  readonly colorVars: ReadonlySet<string>
+} = (() => {
+  const all: string[] = []
+  const colorVars = new Set<string>()
   for (const familySchema of Object.values(FAMILY_OVERRIDE_SCHEMA)) {
     for (const descriptor of Object.values(familySchema) as readonly (
       FamilyOverrideDescriptor | undefined
     )[]) {
-      if (descriptor?.kind === "var" && descriptor.valueType === "color") {
-        vars.add(descriptor.cssVar)
-      }
-    }
-  }
-  for (const spec of Object.values(COMPONENT_OVERRIDE_REGISTRY)) {
-    for (const descriptor of Object.values(spec.tokens)) {
+      if (!descriptor || descriptor.kind !== "var") continue
+      all.push(descriptor.cssVar)
       if (descriptor.valueType === "color") {
-        vars.add(descriptor.cssVar)
+        colorVars.add(descriptor.cssVar)
       }
-    }
-  }
-  return vars
-})()
-
-const FAMILY_ALL_VAR_LIST = (() => {
-  const vars: string[] = []
-  for (const familySchema of Object.values(FAMILY_OVERRIDE_SCHEMA)) {
-    for (const descriptor of Object.values(familySchema) as readonly (
-      FamilyOverrideDescriptor | undefined
-    )[]) {
-      if (descriptor?.kind === "var") vars.push(descriptor.cssVar)
     }
   }
   for (const spec of Object.values(COMPONENT_OVERRIDE_REGISTRY)) {
     for (const descriptor of Object.values(spec.tokens)) {
-      vars.push(descriptor.cssVar)
+      all.push(descriptor.cssVar)
+      if (descriptor.valueType === "color") {
+        colorVars.add(descriptor.cssVar)
+      }
     }
   }
-  return vars
+  return { all, colorVars }
 })()
 
 /** Options controlling Tailwind v4 `globals.css` generation. */
@@ -516,12 +503,7 @@ function hasNonDefaultBridgeState(themeState: ThemeState): boolean {
     return true
   }
   for (const [k, v] of Object.entries(finish)) {
-    if (
-      k !== "profile" &&
-      k !== "fieldFill" &&
-      k !== "shadows" &&
-      v !== undefined
-    ) {
+    if (k !== "profile" && k !== "fieldFill" && v !== undefined) {
       return true
     }
   }
@@ -552,7 +534,7 @@ function formatFamilyVarValue(
   value: string,
   formatColor: (color: string) => string
 ): string {
-  if (FAMILY_COLOR_VAR_SET.has(cssVar) && isValidColor(value)) {
+  if (FAMILY_VAR_METADATA.colorVars.has(cssVar) && isValidColor(value)) {
     return formatColor(value)
   }
   return value
@@ -610,6 +592,8 @@ function selectMinimalA11yBlocks(
   return selected
 }
 
+const CUSTOM_VARIANT_DARK_CSS =
+  '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"], [data-ui-mode="dark"] *):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)));'
 const LIGHT_MODE_SELECTOR = ':root, [data-ui-mode="light"]'
 const DARK_MODE_SELECTOR = '.dark, [data-ui-mode="dark"]'
 const ISLAND_COLOR_SCHEME_CSS = `[data-ui-mode="light"] {\n  color-scheme: light;\n}\n\n[data-ui-mode="dark"] {\n  color-scheme: dark;\n}`
@@ -629,7 +613,7 @@ function collectFamilyEntries(
   formatColor: (color: string) => string
 ): string[] {
   const lines: string[] = []
-  for (const cssVar of FAMILY_ALL_VAR_LIST) {
+  for (const cssVar of FAMILY_VAR_METADATA.all) {
     const value = derivedProps[cssVar]
     const otherValue = otherDerivedProps[cssVar]
     if (value !== undefined) {
@@ -642,26 +626,6 @@ function collectFamilyEntries(
     }
   }
   return lines
-}
-
-function shadowInputValue(
-  inputs: ReturnType<typeof resolveModeShadowInputs>,
-  key: (typeof SHADOW_CSS_ALIASES)[number][1]
-): string {
-  switch (key) {
-    case "shadow-offset-x":
-      return inputs.offsetX
-    case "shadow-offset-y":
-      return inputs.offsetY
-    case "shadow-blur":
-      return inputs.blur
-    case "shadow-spread":
-      return inputs.spread
-    case "shadow-opacity":
-      return inputs.opacity
-    case "shadow-color":
-      return inputs.color
-  }
 }
 
 function buildFullModeBlock(
@@ -1033,13 +997,16 @@ function buildMinimalDiffCss(
 
   const sections: string[] = []
   if (headerComment) sections.push(headerComment)
+  const lightBlock = formatModeBlock(LIGHT_MODE_SELECTOR, lightDecls)
+  const darkBlock = formatModeBlock(DARK_MODE_SELECTOR, darkDecls)
+  if (darkBlock || includeBridge) {
+    sections.push(CUSTOM_VARIANT_DARK_CSS)
+  }
   if (includeBridge) {
     sections.push(BRIDGE_LAYER_ORDER_CSS)
     sections.push(BRIDGE_PROPERTIES_PRETTY_CSS)
   }
-  const lightBlock = formatModeBlock(LIGHT_MODE_SELECTOR, lightDecls)
   if (lightBlock) sections.push(lightBlock)
-  const darkBlock = formatModeBlock(DARK_MODE_SELECTOR, darkDecls)
   if (darkBlock) sections.push(darkBlock)
   if (lightBlock || darkBlock) {
     sections.push(ISLAND_COLOR_SCHEME_CSS)
@@ -1128,9 +1095,7 @@ export function generateThemeCss(
   } else {
     sections.push(preamble)
   }
-  sections.push(
-    '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"], [data-ui-mode="dark"] *):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)));'
-  )
+  sections.push(CUSTOM_VARIANT_DARK_CSS)
   sections.push(BRIDGE_LAYER_ORDER_CSS)
   sections.push(BRIDGE_PROPERTIES_PRETTY_CSS)
   sections.push(lightBlock)
@@ -1180,59 +1145,7 @@ function buildFontWeightLine(family: string): string {
 export function buildCanonicalV2HtmlAttributes(
   themeState: ThemeState
 ): Readonly<Record<string, string>> {
-  const raw = computeThemeAttributes(themeState)
-  const attrs: Record<string, string> = {}
-
-  for (const attr of ALWAYS_DATA_UI_ATTRIBUTES) {
-    if (attr === "data-ui-framing") {
-      attrs[attr] = formatFramingAttr(themeState.framing)
-    } else {
-      const value = raw[attr]
-      if (value !== undefined) {
-        attrs[attr] = value
-      }
-    }
-  }
-
-  if (
-    raw["data-ui-region-polarity"] === "inverted-sidebar" ||
-    raw["data-ui-region-polarity"] === "inverted-overlays"
-  ) {
-    attrs["data-ui-region-polarity"] = raw["data-ui-region-polarity"]
-  }
-
-  if (themeState.framing.shell !== "auto") {
-    attrs["data-ui-shell"] = themeState.framing.shell
-  }
-
-  const familyTokens: string[] = []
-  const cardsFraming = themeState.familyOverrides.cards?.framing
-  if (cardsFraming) {
-    const recipe = FRAMING_RECIPES[cardsFraming]
-    familyTokens.push(
-      "cards-framing",
-      `cards-e-${recipe.envelope}`,
-      `cards-h-${recipe.header}`,
-      `cards-f-${recipe.footer}`
-    )
-  }
-  const buttonsBevel = themeState.familyOverrides.buttons?.bevel
-  if (buttonsBevel) {
-    familyTokens.push("buttons-bevel", `buttons-bevel-${buttonsBevel}`)
-  }
-  const overlaysMaterial = themeState.familyOverrides.overlays?.material
-  if (overlaysMaterial) {
-    familyTokens.push(
-      "overlays-material",
-      `overlays-material-${overlaysMaterial}`
-    )
-  }
-  if (familyTokens.length > 0) {
-    familyTokens.sort()
-    attrs["data-ui-families"] = familyTokens.join(" ")
-  }
-
-  return attrs
+  return computeThemeAttributes(themeState)
 }
 
 export function generateLayoutCode(themeState: ThemeState): string {

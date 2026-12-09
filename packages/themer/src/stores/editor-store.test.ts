@@ -1220,4 +1220,83 @@ describe("v2 orthogonal 5-domain contracts (#263)", () => {
     })
     expect(store.getState().themeState.color.checkpoint).toBeUndefined()
   })
+
+  it("preserves color.dark on light-only applyHarmonizePatch and light-only importThemeStyles (S1/P9)", () => {
+    store.getState().updateColor("primary", "#112233", "dark")
+    store.getState().updateColor("card", "#090a0c", "dark")
+    const darkBefore = { ...store.getState().themeState.color.dark }
+
+    store.getState().applyHarmonizePatch({
+      color: { light: { primary: "#003399" } },
+    })
+    expect(store.getState().themeState.color.light.primary).toBe("#003399")
+    expect(store.getState().themeState.color.dark).toEqual(darkBefore)
+
+    store.getState().importThemeStyles({
+      color: { light: { background: "#fefefe", primary: "#123456" } },
+    })
+    expect(store.getState().themeState.color.light.background).toBe("#fefefe")
+    expect(store.getState().themeState.color.dark).toEqual(darkBefore)
+  })
+
+  it("applyHarmonizePatch merges family override keys without clobbering siblings and deletes removed families (S2/P10)", () => {
+    store.getState().setFamilyOverride("cards", "radius", "16px")
+    store
+      .getState()
+      .setFamilyOverride("cards", "shadow", "inset 0 2px 4px #000")
+    store
+      .getState()
+      .setFamilyOverride("overlays", "shadow", "inset 0 1px 2px #000")
+
+    store.getState().applyHarmonizePatch({
+      familyOverrides: {
+        cards: { shadow: undefined },
+        overlays: undefined,
+      },
+    })
+
+    expect(store.getState().themeState.familyOverrides).toEqual({
+      cards: { radius: "16px" },
+    })
+  })
+
+  it("resetAllFamilyOverrides and resetAllScopeOverrides commit atomically in one undo entry (S6)", () => {
+    store.getState().setFamilyOverride("cards", "radius", "18px")
+    expect(store.getState().history).toHaveLength(1)
+    vi.advanceTimersByTime(50)
+
+    store.getState().resetAllFamilyOverrides()
+    expect(store.getState().themeState.familyOverrides).toEqual({})
+    expect(store.getState().history).toHaveLength(2)
+
+    store.getState().undo()
+    expect(store.getState().themeState.familyOverrides).toEqual({
+      cards: { radius: "18px" },
+    })
+
+    store.getState().setComponentOverride("card", "radius", "24px")
+    const beforeScopeReset = store.getState().history.length
+    vi.advanceTimersByTime(50)
+
+    store.getState().resetAllScopeOverrides()
+    expect(store.getState().themeState.familyOverrides).toEqual({})
+    expect(store.getState().themeState.componentOverrides).toEqual({})
+    expect(store.getState().history).toHaveLength(beforeScopeReset + 1)
+
+    store.getState().undo()
+    expect(store.getState().themeState.familyOverrides).toEqual({
+      cards: { radius: "18px" },
+    })
+    expect(store.getState().themeState.componentOverrides).toEqual({
+      card: { radius: "24px" },
+    })
+  })
+
+  it("resetRecipeDefaults clears framing radiusMode back to concentric (P6)", () => {
+    store.getState().updateFraming({ radiusMode: "uniform" })
+    expect(store.getState().themeState.framing.radiusMode).toBe("uniform")
+
+    store.getState().resetRecipeDefaults("framing")
+    expect(store.getState().themeState.framing.radiusMode).toBe("concentric")
+  })
 })

@@ -18,10 +18,10 @@
 //     `themer-properties.css` (`"type": "registry:file"`) imported via
 //     `'@import "./themer-properties.css"': {}` (never top-level `@property`
 //     in `css`, which duplicates on re-run in `update-css.ts`).
-//   - Optional Local Primitive TSX files (`<CardSurface>`, `<BentoGrid>`,
-//     `<Well>`) emit as `"type": "registry:component"` targeting
-//     `@components/themer/<name>.tsx`, auto-enabled when framing is
-//     `detached` or `sleeve`.
+//   - Optional Local Primitive files (7 files: `frame-props.ts`, `<Section>`,
+//     `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<BentoGrid>`, `<Well>`)
+//     emit under `@components/themer/` when asymmetric framing, non-`"auto"`
+//     Macro App Shell, or Tier 3 `section` overrides are active (or toggled on).
 // - Zero `!important`, zero `data-themer*` strings (ADR 0004).
 //
 // See: packages/themer/ARCHITECTURE.md ("Export and import").
@@ -35,11 +35,6 @@ import type {
   ThemeState,
 } from "../types"
 import { FRAMING_RECIPES } from "../types/design-axes"
-import {
-  COMPONENT_OVERRIDE_REGISTRY,
-  FAMILY_OVERRIDE_SCHEMA,
-  type FamilyOverrideDescriptor,
-} from "../types/slot-registry"
 import {
   CSS_KEY_TO_FONT_SLOT,
   THEME_COLOR_KEYS,
@@ -61,6 +56,7 @@ import {
   SHADOW_CSS_ALIASES,
   SHADOW_SCALE_KEYS,
   resolveModeShadowInputs,
+  shadowInputValue,
 } from "./shadows"
 import { encodeShareCode, type ShareCodeFidelity } from "./share-code"
 import {
@@ -68,6 +64,7 @@ import {
   EXTENDED_RADIUS_TOKENS,
   EXTENDED_SHADOW_KEYS,
   EXTENDED_SURFACE_COLOR_KEYS,
+  FAMILY_VAR_METADATA,
   INSET_SHADOW_KEYS,
   RADIUS_SCALE,
   buildCanonicalV2HtmlAttributes,
@@ -133,31 +130,6 @@ export interface GeneratedRegistryItem {
   readonly needsPropertiesFile: boolean
   readonly command: (packageManager: PackageManager) => string
 }
-
-const FAMILY_VAR_METADATA = (() => {
-  const all: string[] = []
-  const colorVars = new Set<string>()
-  for (const familySchema of Object.values(FAMILY_OVERRIDE_SCHEMA)) {
-    for (const descriptor of Object.values(familySchema) as readonly (
-      FamilyOverrideDescriptor | undefined
-    )[]) {
-      if (!descriptor || descriptor.kind !== "var") continue
-      all.push(descriptor.cssVar)
-      if (descriptor.valueType === "color") {
-        colorVars.add(descriptor.cssVar)
-      }
-    }
-  }
-  for (const spec of Object.values(COMPONENT_OVERRIDE_REGISTRY)) {
-    for (const descriptor of Object.values(spec.tokens)) {
-      all.push(descriptor.cssVar)
-      if (descriptor.valueType === "color") {
-        colorVars.add(descriptor.cssVar)
-      }
-    }
-  }
-  return { all, colorVars }
-})()
 
 const CLI_PREFIX_BY_PACKAGE_MANAGER: Readonly<Record<PackageManager, string>> =
   {
@@ -244,26 +216,6 @@ function toDisplayTitle(
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ")
   return isCustomized ? `${base} (Custom)` : base
-}
-
-function shadowInputValue(
-  inputs: ReturnType<typeof resolveModeShadowInputs>,
-  key: (typeof SHADOW_CSS_ALIASES)[number][1]
-): string {
-  switch (key) {
-    case "shadow-offset-x":
-      return inputs.offsetX
-    case "shadow-offset-y":
-      return inputs.offsetY
-    case "shadow-blur":
-      return inputs.blur
-    case "shadow-spread":
-      return inputs.spread
-    case "shadow-opacity":
-      return inputs.opacity
-    case "shadow-color":
-      return inputs.color
-  }
 }
 
 function buildCssModeDeclarations(

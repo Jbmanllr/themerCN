@@ -182,3 +182,24 @@ export function getShadowParams(
     offsetY: parseLength(inputs.offsetY, "px", DEFAULT_SHADOW_NUMERIC.offsetY),
   }
 }
+
+/** Lookup one shadow CSS alias input value from resolved per-mode shadow inputs. */
+export function shadowInputValue(
+  inputs: ReturnType<typeof resolveModeShadowInputs>,
+  key: (typeof SHADOW_CSS_ALIASES)[number][1]
+): string {
+  switch (key) {
+    case "shadow-offset-x":
+      return inputs.offsetX
+    case "shadow-offset-y":
+      return inputs.offsetY
+    case "shadow-blur":
+      return inputs.blur
+    case "shadow-spread":
+      return inputs.spread
+    case "shadow-opacity":
+      return inputs.opacity
+    case "shadow-color":
+      return inputs.color
+  }
+}

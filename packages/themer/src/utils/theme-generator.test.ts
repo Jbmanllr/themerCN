@@ -470,7 +470,9 @@ describe("generateThemeCss (minimal diff mode)", () => {
 
     expect(css).toContain("/* themercn-code:")
     expect(css).not.toContain('@import "tailwindcss";')
-    expect(css).not.toContain("@custom-variant dark")
+    expect(css).toContain(
+      '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"]'
+    )
     expect(css).not.toContain("@layer base")
     expect(css).not.toContain("@property --_ui-")
     expect(css).not.toContain("@layer components")
@@ -640,5 +642,36 @@ describe("generateLayoutCode", () => {
     expect(css).toContain("--overlays-blur: red;")
     expect(css).toContain("--buttons-pad-x: red;")
     expect(css).toContain("--data-cell-pad-y: red;")
+  })
+
+  it("emits bridge scaffolding, layout attrs, and [data-ui-mode] @custom-variant dark for custom-shadow-only and dark-diff Minimal Diff exports (P4)", () => {
+    const shadowOnly = withState({
+      finish: {
+        shadows: {
+          blur: "6px",
+          spread: "0px",
+          offsetX: "0px",
+          offsetY: "3px",
+          light: { color: "#000000", opacity: "0.18" },
+          dark: { color: "#000000", opacity: "0.45" },
+        },
+      },
+    })
+    const minimalCss = generateThemeCss(shadowOnly, { mode: "minimal" })
+    expect(minimalCss).toContain("@layer")
+    expect(minimalCss).toContain(
+      '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"]'
+    )
+
+    const layoutCode = generateLayoutCode(shadowOnly)
+    expect(layoutCode).toContain('data-ui-finish="flat"')
+
+    const darkColorOnly = withState({
+      dark: { primary: "#60a5fa" },
+    })
+    const darkOnlyMinimal = generateThemeCss(darkColorOnly, { mode: "minimal" })
+    expect(darkOnlyMinimal).toContain(
+      '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"]'
+    )
   })
 })

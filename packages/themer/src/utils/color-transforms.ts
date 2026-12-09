@@ -289,9 +289,9 @@ function applyAccentChromaToMode(
 }
 
 function adjustLightness(
-  value: string | undefined,
+  value: string,
   transform: (l: number) => number
-): string | undefined {
+): string {
   const parsed = parseOklch(value)
   if (!parsed) return value
   const clamped = clampToSrgbOklch({
@@ -323,71 +323,69 @@ function applyContrastLevelToMode(
       for (const key of LIGHT_FOREGROUND_KEYS) {
         next[key] = adjustLightness(next[key], (l) =>
           Math.max(0.08, l - 0.08 * steps)
-        )!
+        )
       }
       next["muted-foreground"] = adjustLightness(
         next["muted-foreground"],
         (l) => Math.max(0.32, l - 0.14 * steps)
-      )!
+      )
       for (const key of BORDER_KEYS) {
         next[key] = adjustLightness(next[key], (l) =>
           Math.max(0.68, l - 0.18 * steps)
-        )!
+        )
       }
     } else {
       for (const key of LIGHT_FOREGROUND_KEYS) {
         next[key] = adjustLightness(next[key], (l) =>
           Math.min(0.28, l + 0.06 * steps)
-        )!
+        )
       }
       const mutedStep = baseLevel === "high" ? 0.08 : 0.04
       next["muted-foreground"] = adjustLightness(
         next["muted-foreground"],
         (l) => Math.min(0.58, l + mutedStep * steps)
-      )!
+      )
       if (baseLevel === "high") {
         for (const key of BORDER_KEYS) {
           next[key] = adjustLightness(next[key], (l) =>
             Math.min(0.88, l + 0.18 * steps)
-          )!
+          )
         }
       }
     }
   } else {
     // Dark mode with Law 4 anti-halation guard (foreground <= 0.94, bg >= 0.08).
-    next.background = adjustLightness(next.background, (l) =>
-      Math.max(0.08, l)
-    )!
+    next.background = adjustLightness(next.background, (l) => Math.max(0.08, l))
     if (delta > 0) {
       for (const key of LIGHT_FOREGROUND_KEYS) {
         next[key] = adjustLightness(next[key], (l) =>
           Math.min(0.94, l + 0.04 * steps)
-        )!
+        )
       }
       next["muted-foreground"] = adjustLightness(
         next["muted-foreground"],
         (l) => Math.min(0.84, l + 0.1 * steps)
-      )!
+      )
       for (const key of BORDER_KEYS) {
         next[key] = adjustLightness(next[key], (l) =>
           Math.min(0.55, l + 0.16 * steps)
-        )!
+        )
       }
     } else {
       for (const key of LIGHT_FOREGROUND_KEYS) {
         next[key] = adjustLightness(next[key], (l) =>
           Math.min(0.9, Math.max(0.76, l - 0.04 * steps))
-        )!
+        )
       }
       if (baseLevel === "high") {
         next["muted-foreground"] = adjustLightness(
           next["muted-foreground"],
           (l) => Math.max(0.6, l - 0.06 * steps)
-        )!
+        )
         for (const key of BORDER_KEYS) {
           next[key] = adjustLightness(next[key], (l) =>
             Math.max(0.28, l - 0.14 * steps)
-          )!
+          )
         }
       }
     }

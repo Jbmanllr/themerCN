@@ -34,7 +34,7 @@ import {
   hasPalette,
   resolveColorPalette,
 } from "../config/palettes"
-import { hasPreset, resolvePreset } from "../config/presets"
+import { collapseAppliedMix, hasPreset, resolvePreset } from "../config/presets"
 import {
   pruneComponentOverrides,
   pruneDarkFonts,
@@ -98,7 +98,6 @@ import {
   MATERIALS,
   NEUTRAL_TINTS,
   RADIUS_MODES,
-  REGION_POLARITIES,
   SHADOW_TINTS,
   SPECULAR_RIMS,
   STATE_RESPONSES,
@@ -876,41 +875,6 @@ function extractDeltaPins(
   return pins
 }
 
-function collapseMixForDelta(
-  mix: Partial<Record<ThemeDomain, string>> | undefined,
-  presetId: string | null,
-  paletteId: string | null
-): Partial<Record<ThemeDomain, string>> | undefined {
-  if (!mix) return undefined
-  const expectedPaletteId =
-    presetId !== null && hasPreset(presetId)
-      ? resolvePreset(presetId).color.paletteId
-      : null
-  const out: Partial<Record<ThemeDomain, string>> = {}
-  let size = 0
-  for (const domain of THEME_DOMAINS) {
-    const source = mix[domain]
-    if (!source) continue
-    if (presetId !== null) {
-      if (domain === "color") {
-        if (
-          source === presetId ||
-          (expectedPaletteId !== null &&
-            source === expectedPaletteId &&
-            paletteId === expectedPaletteId)
-        ) {
-          continue
-        }
-      } else if (source === presetId) {
-        continue
-      }
-    }
-    out[domain] = source
-    size += 1
-  }
-  return size > 0 ? out : undefined
-}
-
 function diffShadowModeSpec(
   actual: CustomShadowModeSpec,
   base: CustomShadowModeSpec
@@ -1007,7 +971,7 @@ function computeDelta(
     metadataCount += 1
   }
 
-  const collapsedMix = collapseMixForDelta(
+  const collapsedMix = collapseAppliedMix(
     themeState.appliedMix,
     themeState.presetId,
     themeState.color.paletteId
@@ -1187,7 +1151,11 @@ function computeDelta(
         if (val === undefined) continue
         if (!modeScopedEqual(val, baseFamily?.[prop])) {
           familyDiff ??= {}
-          familyDiff[familyId] ??= {}
+          let famOut = familyDiff[familyId]
+          if (!famOut) {
+            famOut = {}
+            familyDiff[familyId] = famOut
+          }
           if (
             familyId === "cards" &&
             prop === "framing" &&
@@ -1196,10 +1164,9 @@ function computeDelta(
           ) {
             const tuple = FRAMING_RECIPES[val as ContainerFraming]
             const idx = FRAMING_INDEX_MAP.get(formatFramingAttr(tuple)) ?? 0
-            familyDiff[familyId]![prop] = idx
+            famOut[prop] = idx
           } else {
-            familyDiff[familyId]![prop] =
-              typeof val === "object" ? { ...val } : val
+            famOut[prop] = typeof val === "object" ? { ...val } : val
           }
           familiesCount += 1
         }
@@ -1233,9 +1200,12 @@ function computeDelta(
         if (val === undefined) continue
         if (!modeScopedEqual(val, baseComp?.[prop])) {
           componentDiff ??= {}
-          componentDiff[componentId] ??= {}
-          componentDiff[componentId]![prop] =
-            typeof val === "object" ? { ...val } : val
+          let compOut = componentDiff[componentId]
+          if (!compOut) {
+            compOut = {}
+            componentDiff[componentId] = compOut
+          }
+          compOut[prop] = typeof val === "object" ? { ...val } : val
           componentsCount += 1
         }
       }
@@ -1281,47 +1251,108 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-function isOneOfSet(values: readonly string[]): (v: unknown) => boolean {
+function isOneOfSet<const T extends readonly string[]>(
+  values: T
+): (v: unknown) => v is T[number] {
   const allowed = new Set<unknown>(values)
-  return (v: unknown) => allowed.has(v)
+  return (v: unknown): v is T[number] => allowed.has(v)
 }
 
-function isNonNegativeCssLength(value: unknown): boolean {
+function isNonNegativeCssLength(value: unknown): value is string {
   if (typeof value !== "string") return false
   const px = convertLength(value, "px")
   return px !== null && px >= 0
 }
 
-const DISCRETE_VALIDATORS: Readonly<
-  Record<keyof ResolvedSurfacePhysics, (value: unknown) => boolean>
-> = {
-  accentChroma: isOneOfSet(ACCENT_CHROMAS),
-  regionPolarity: isOneOfSet(REGION_POLARITIES),
-  cornerShape: isOneOfSet(CORNER_SHAPES),
-  borderWidth: isNonNegativeCssLength,
-  borderStyle: isOneOfSet(BORDER_STYLES),
-  radiusMode: isOneOfSet(RADIUS_MODES),
-  framePad: isNonNegativeCssLength,
-  material: isOneOfSet(MATERIALS),
-  elevation: isOneOfSet(ELEVATIONS),
-  darkElevation: isOneOfSet(DARK_ELEVATIONS),
-  surfaceContour: isOneOfSet(SURFACE_CONTOURS),
-  controlBevel: isOneOfSet(CONTROL_BEVELS),
-  specularRim: isOneOfSet(SPECULAR_RIMS),
-  lightAngle: isOneOfSet(LIGHT_ANGLES),
-  shadowTint: isOneOfSet(SHADOW_TINTS),
-  typeScale: isOneOfSet(TYPE_SCALES),
-  headingWeight: isOneOfSet(HEADING_WEIGHTS),
-  iconStroke: isOneOfSet(ICON_STROKES),
-  stateResponse: isOneOfSet(STATE_RESPONSES),
-  focusRing: isOneOfSet(FOCUS_RINGS),
+type DiscretePinKey = Exclude<
+  keyof ResolvedSurfacePhysics,
+  "accentChroma" | "regionPolarity"
+>
+
+type ClearablePinKey = DiscretePinKey | ContinuousOverrideKey
+
+const isValidCornerShape = isOneOfSet(CORNER_SHAPES)
+const isValidBorderStyle = isOneOfSet(BORDER_STYLES)
+const isValidRadiusMode = isOneOfSet(RADIUS_MODES)
+const isValidMaterial = isOneOfSet(MATERIALS)
+const isValidElevation = isOneOfSet(ELEVATIONS)
+const isValidDarkElevation = isOneOfSet(DARK_ELEVATIONS)
+const isValidSurfaceContour = isOneOfSet(SURFACE_CONTOURS)
+const isValidControlBevel = isOneOfSet(CONTROL_BEVELS)
+const isValidSpecularRim = isOneOfSet(SPECULAR_RIMS)
+const isValidLightAngle = isOneOfSet(LIGHT_ANGLES)
+const isValidShadowTint = isOneOfSet(SHADOW_TINTS)
+const isValidTypeScale = isOneOfSet(TYPE_SCALES)
+const isValidHeadingWeight = isOneOfSet(HEADING_WEIGHTS)
+const isValidIconStroke = isOneOfSet(ICON_STROKES)
+const isValidStateResponse = isOneOfSet(STATE_RESPONSES)
+const isValidFocusRing = isOneOfSet(FOCUS_RINGS)
+
+const DISCRETE_PIN_KEYS: readonly DiscretePinKey[] = [
+  "cornerShape",
+  "borderWidth",
+  "borderStyle",
+  "radiusMode",
+  "framePad",
+  "material",
+  "elevation",
+  "darkElevation",
+  "surfaceContour",
+  "controlBevel",
+  "specularRim",
+  "lightAngle",
+  "shadowTint",
+  "typeScale",
+  "headingWeight",
+  "iconStroke",
+  "stateResponse",
+  "focusRing",
+]
+
+const DISCRETE_PIN_KEY_SET: ReadonlySet<string> = new Set(DISCRETE_PIN_KEYS)
+
+const CONTINUOUS_PIN_KEY_SET: ReadonlySet<string> = new Set(
+  Object.keys(CONTINUOUS_OVERRIDE_BOUNDS)
+)
+
+const CLEARABLE_PIN_KEY_SET: ReadonlySet<string> = new Set<string>([
+  ...DISCRETE_PIN_KEYS,
+  ...Object.keys(CONTINUOUS_OVERRIDE_BOUNDS),
+])
+
+function isDiscretePinKey(key: string): key is DiscretePinKey {
+  return DISCRETE_PIN_KEY_SET.has(key)
+}
+
+function isContinuousPinKey(key: string): key is ContinuousOverrideKey {
+  return CONTINUOUS_PIN_KEY_SET.has(key)
+}
+
+function isClearablePinKey(key: string): key is ClearablePinKey {
+  return CLEARABLE_PIN_KEY_SET.has(key)
+}
+
+function findUnsafeKey(value: unknown, depth = 0): string | null {
+  if (depth > 16) return "<max-depth>"
+  if (value === null || typeof value !== "object") return null
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findUnsafeKey(item, depth + 1)
+      if (found !== null) return found
+    }
+    return null
+  }
+  for (const [key, child] of Object.entries(value)) {
+    if (UNSAFE_KEYS.has(key)) return key
+    const found = findUnsafeKey(child, depth + 1)
+    if (found !== null) return found
+  }
+  return null
 }
 
 const isValidNeutralTint = isOneOfSet(NEUTRAL_TINTS)
 const isValidContrastLevel = isOneOfSet(CONTRAST_LEVELS)
 const isValidAccentChroma = isOneOfSet(ACCENT_CHROMAS)
-const isValidControlBevel = isOneOfSet(CONTROL_BEVELS)
-const isValidMaterial = isOneOfSet(MATERIALS)
 
 function isValidModeScopedValue(value: unknown): value is ModeScopedValue {
   if (typeof value === "string") return true
@@ -1525,10 +1556,12 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
     return { ok: false, reason: "Share code delta must be a JSON object." }
   }
 
-  // Reject prototype-pollution keys at top level of delta.
-  for (const key of Object.keys(parsed)) {
-    if (UNSAFE_KEYS.has(key)) {
-      return { ok: false, reason: `Unsafe key "${key}" in share code delta.` }
+  // Reject prototype-pollution keys anywhere in the decoded delta tree.
+  const unsafeKey = findUnsafeKey(parsed)
+  if (unsafeKey !== null) {
+    return {
+      ok: false,
+      reason: `Unsafe key "${unsafeKey}" in share code delta.`,
     }
   }
 
@@ -1634,19 +1667,19 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
       if (!isValidNeutralTint(parsed.cb.t)) {
         return { ok: false, reason: "Invalid checkpoint baseNeutralTint." }
       }
-      baseNeutralTint = parsed.cb.t as NeutralTint
+      baseNeutralTint = parsed.cb.t
     }
     if (parsed.cb.c !== undefined) {
       if (!isValidContrastLevel(parsed.cb.c)) {
         return { ok: false, reason: "Invalid checkpoint baseContrastLevel." }
       }
-      baseContrastLevel = parsed.cb.c as ContrastLevel
+      baseContrastLevel = parsed.cb.c
     }
     if (parsed.cb.a !== undefined) {
       if (!isValidAccentChroma(parsed.cb.a)) {
         return { ok: false, reason: "Invalid checkpoint baseAccentChroma." }
       }
-      baseAccentChroma = parsed.cb.a as AccentChroma
+      baseAccentChroma = parsed.cb.a
     }
   }
 
@@ -1882,41 +1915,237 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
   }
 
   // 6. Optional domain pins: xc, x
-  const applyPinToDomains = (key: string, val: unknown) => {
+  const clearPinInDomains = (key: ClearablePinKey) => {
     switch (key) {
       case "typeScale":
+        delete typography.typeScale
+        break
       case "headingWeight":
+        delete typography.headingWeight
+        break
       case "iconStroke":
-        ;(typography as unknown as Record<string, unknown>)[key] = val
+        delete typography.iconStroke
         break
       case "cornerShape":
+        delete framing.cornerShape
+        break
       case "radiusMode":
+        framing.radiusMode = "concentric"
+        break
       case "framePad":
+        delete framing.framePad
+        break
       case "radiusOuterPx":
+        delete framing.radiusOuterPx
+        break
       case "radiusInnerPx":
+        delete framing.radiusInnerPx
+        break
       case "segmentedGapPx":
-        ;(framing as unknown as Record<string, unknown>)[key] = val
+        delete framing.segmentedGapPx
+        break
+      case "borderWidth":
+        delete finish.borderWidth
+        break
+      case "borderStyle":
+        delete finish.borderStyle
+        break
+      case "material":
+        delete finish.material
+        break
+      case "elevation":
+        delete finish.elevation
+        break
+      case "darkElevation":
+        delete finish.darkElevation
+        break
+      case "surfaceContour":
+        delete finish.surfaceContour
+        break
+      case "controlBevel":
+        delete finish.controlBevel
+        break
+      case "specularRim":
+        delete finish.specularRim
+        break
+      case "lightAngle":
+        delete finish.lightAngle
+        break
+      case "shadowTint":
+        delete finish.shadowTint
+        break
+      case "borderOpacityPct":
+        delete finish.borderOpacityPct
+        break
+      case "elevationStrengthPct":
+        delete finish.elevationStrengthPct
+        break
+      case "elevationDepthPx":
+        delete finish.elevationDepthPx
+        break
+      case "contourStrengthPct":
+        delete finish.contourStrengthPct
+        break
+      case "bevelDepthPct":
+        delete finish.bevelDepthPct
+        break
+      case "specularIntensityPct":
+        delete finish.specularIntensityPct
+        break
+      case "glassBlurPx":
+        delete finish.glassBlurPx
+        break
+      case "lightAngleDeg":
+        delete finish.lightAngleDeg
         break
       case "stateResponse":
+        delete interaction.stateResponse
+        break
       case "focusRing":
-        ;(interaction as unknown as Record<string, unknown>)[key] = val
+        delete interaction.focusRing
         break
-      default:
-        ;(finish as unknown as Record<string, unknown>)[key] = val
+      default: {
+        const _exhaustive: never = key
+        return _exhaustive
+      }
+    }
+  }
+
+  const applyDiscretePin = (key: DiscretePinKey, val: unknown): boolean => {
+    switch (key) {
+      case "typeScale":
+        if (!isValidTypeScale(val)) return false
+        typography.typeScale = val
+        return true
+      case "headingWeight":
+        if (!isValidHeadingWeight(val)) return false
+        typography.headingWeight = val
+        return true
+      case "iconStroke":
+        if (!isValidIconStroke(val)) return false
+        typography.iconStroke = val
+        return true
+      case "cornerShape":
+        if (!isValidCornerShape(val)) return false
+        framing.cornerShape = val
+        return true
+      case "radiusMode":
+        if (!isValidRadiusMode(val)) return false
+        framing.radiusMode = val
+        return true
+      case "framePad":
+        if (!isNonNegativeCssLength(val)) return false
+        framing.framePad = val
+        return true
+      case "borderWidth":
+        if (!isNonNegativeCssLength(val)) return false
+        finish.borderWidth = val
+        return true
+      case "borderStyle":
+        if (!isValidBorderStyle(val)) return false
+        finish.borderStyle = val
+        return true
+      case "material":
+        if (!isValidMaterial(val)) return false
+        finish.material = val
+        return true
+      case "elevation":
+        if (!isValidElevation(val)) return false
+        finish.elevation = val
+        return true
+      case "darkElevation":
+        if (!isValidDarkElevation(val)) return false
+        finish.darkElevation = val
+        return true
+      case "surfaceContour":
+        if (!isValidSurfaceContour(val)) return false
+        finish.surfaceContour = val
+        return true
+      case "controlBevel":
+        if (!isValidControlBevel(val)) return false
+        finish.controlBevel = val
+        return true
+      case "specularRim":
+        if (!isValidSpecularRim(val)) return false
+        finish.specularRim = val
+        return true
+      case "lightAngle":
+        if (!isValidLightAngle(val)) return false
+        finish.lightAngle = val
+        return true
+      case "shadowTint":
+        if (!isValidShadowTint(val)) return false
+        finish.shadowTint = val
+        return true
+      case "stateResponse":
+        if (!isValidStateResponse(val)) return false
+        interaction.stateResponse = val
+        return true
+      case "focusRing":
+        if (!isValidFocusRing(val)) return false
+        interaction.focusRing = val
+        return true
+      default: {
+        const _exhaustive: never = key
+        return _exhaustive
+      }
+    }
+  }
+
+  const applyContinuousPin = (key: ContinuousOverrideKey, val: number) => {
+    switch (key) {
+      case "radiusOuterPx":
+        framing.radiusOuterPx = val
         break
+      case "radiusInnerPx":
+        framing.radiusInnerPx = val
+        break
+      case "segmentedGapPx":
+        framing.segmentedGapPx = val
+        break
+      case "borderOpacityPct":
+        finish.borderOpacityPct = val
+        break
+      case "elevationStrengthPct":
+        finish.elevationStrengthPct = val
+        break
+      case "elevationDepthPx":
+        finish.elevationDepthPx = val
+        break
+      case "contourStrengthPct":
+        finish.contourStrengthPct = val
+        break
+      case "bevelDepthPct":
+        finish.bevelDepthPct = val
+        break
+      case "specularIntensityPct":
+        finish.specularIntensityPct = val
+        break
+      case "glassBlurPx":
+        finish.glassBlurPx = val
+        break
+      case "lightAngleDeg":
+        finish.lightAngleDeg = val
+        break
+      default: {
+        const _exhaustive: never = key
+        return _exhaustive
+      }
     }
   }
 
   if (parsed.xc !== undefined) {
-    if (
-      !Array.isArray(parsed.xc) ||
-      !parsed.xc.every((k) => typeof k === "string" && !UNSAFE_KEYS.has(k))
-    ) {
+    if (!Array.isArray(parsed.xc)) {
       return { ok: false, reason: "Invalid cleared pins list in delta." }
     }
-    for (const key of parsed.xc) {
-      if (key === "radiusMode") framing.radiusMode = "concentric"
-      else applyPinToDomains(key, undefined)
+    for (const rawKey of parsed.xc) {
+      if (typeof rawKey !== "string" || !isClearablePinKey(rawKey)) {
+        return {
+          ok: false,
+          reason: `Invalid cleared pin "${String(rawKey)}" in share code delta.`,
+        }
+      }
+      clearPinInDomains(rawKey)
     }
   }
 
@@ -1928,20 +2157,17 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
       if (UNSAFE_KEYS.has(key)) {
         return { ok: false, reason: `Unsafe pin key "${key}".` }
       }
-      if (Object.hasOwn(DISCRETE_VALIDATORS, key)) {
-        const check = DISCRETE_VALIDATORS[key as keyof ResolvedSurfacePhysics]
-        if (!check(val)) {
+      if (isDiscretePinKey(key)) {
+        if (!applyDiscretePin(key, val)) {
           return {
             ok: false,
             reason: `Invalid pin value for "${key}" in share code delta.`,
           }
         }
-        applyPinToDomains(key, val)
         continue
       }
-      if (Object.hasOwn(CONTINUOUS_OVERRIDE_BOUNDS, key)) {
-        const [min, max] =
-          CONTINUOUS_OVERRIDE_BOUNDS[key as ContinuousOverrideKey]
+      if (isContinuousPinKey(key)) {
+        const [min, max] = CONTINUOUS_OVERRIDE_BOUNDS[key]
         if (
           typeof val !== "number" ||
           !Number.isFinite(val) ||
@@ -1953,7 +2179,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
             reason: `Out-of-range numeric pin "${key}" in share code delta.`,
           }
         }
-        applyPinToDomains(key, val)
+        applyContinuousPin(key, val)
         continue
       }
       return {
@@ -1973,13 +2199,14 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
     }
     for (const item of parsed.fc) {
       const parts = item.split(".")
-      if (parts.length !== 2) {
+      const fam = parts[0]
+      const prop = parts[1]
+      if (parts.length !== 2 || !fam || !prop) {
         return {
           ok: false,
           reason: `Invalid cleared family override "${item}" in delta.`,
         }
       }
-      const [fam, prop] = parts as [string, string]
       if (!FAMILY_ID_SET.has(fam) || UNSAFE_KEYS.has(prop)) {
         return {
           ok: false,
@@ -1996,8 +2223,11 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
           reason: `Unknown cleared family override "${fam}.${prop}" in delta.`,
         }
       }
-      if (Object.hasOwn(familyOverrides, fam)) {
-        delete familyOverrides[fam]![prop]
+      const existingFamily = Object.hasOwn(familyOverrides, fam)
+        ? familyOverrides[fam]
+        : undefined
+      if (existingFamily) {
+        delete existingFamily[prop]
       }
     }
   }
@@ -2020,35 +2250,43 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
       const schema = FAMILY_OVERRIDE_SCHEMA[
         family as ComponentFamilyId
       ] as Record<string, FamilyOverrideDescriptor | undefined>
-      familyOverrides[family] ??= {}
+      let famBag = familyOverrides[family]
+      if (!famBag) {
+        famBag = {}
+        familyOverrides[family] = famBag
+      }
       for (const [propKey, val] of Object.entries(entries)) {
-        if (UNSAFE_KEYS.has(propKey) || !Object.hasOwn(schema, propKey)) {
+        const descriptor =
+          !UNSAFE_KEYS.has(propKey) && Object.hasOwn(schema, propKey)
+            ? schema[propKey]
+            : undefined
+        if (!descriptor) {
           return {
             ok: false,
             reason: `Unknown family override "${family}.${propKey}" in delta.`,
           }
         }
-        const descriptor = schema[propKey]!
         if (descriptor.kind === "attr") {
           if (family === "cards" && propKey === "framing") {
-            if (
-              typeof val !== "number" ||
-              !Number.isInteger(val) ||
-              val < 0 ||
-              val >= LEGAL_FRAME_COMPOSITIONS.length
-            ) {
+            const tuple =
+              typeof val === "number" &&
+              Number.isInteger(val) &&
+              val >= 0 &&
+              val < LEGAL_FRAME_COMPOSITIONS.length
+                ? LEGAL_FRAME_COMPOSITIONS[val]
+                : undefined
+            if (!tuple) {
               return {
                 ok: false,
                 reason: `Invalid cards.framing index "${String(val)}" in share code delta (expected integer 0..49).`,
               }
             }
-            const tuple = LEGAL_FRAME_COMPOSITIONS[val]!
             const recipe = matchFramingRecipe(tuple)
             if (recipe) {
-              familyOverrides[family]![propKey] = recipe
+              famBag[propKey] = recipe
             } else {
               const fallback = canonicalRecipeForEnvelope(tuple.envelope)
-              familyOverrides[family]![propKey] = fallback
+              famBag[propKey] = fallback
               warnings.push(
                 `Coerced non-recipe cards.framing tuple "${formatFramingAttr(tuple)}" to "${fallback}".`
               )
@@ -2070,7 +2308,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
               }
             }
           }
-          familyOverrides[family]![propKey] = val
+          famBag[propKey] = val
         } else if (descriptor.modeScoped) {
           if (!isValidModeScopedValue(val)) {
             return {
@@ -2078,8 +2316,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
               reason: `Invalid mode-scoped value for "${family}.${propKey}".`,
             }
           }
-          familyOverrides[family]![propKey] =
-            typeof val === "object" ? { ...val } : val
+          famBag[propKey] = typeof val === "object" ? { ...val } : val
         } else {
           if (typeof val !== "string") {
             return {
@@ -2087,7 +2324,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
               reason: `Invalid value for "${family}.${propKey}".`,
             }
           }
-          familyOverrides[family]![propKey] = val
+          famBag[propKey] = val
         }
       }
     }
@@ -2103,13 +2340,14 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
     }
     for (const item of parsed.cc) {
       const parts = item.split(".")
-      if (parts.length !== 2) {
+      const comp = parts[0]
+      const prop = parts[1]
+      if (parts.length !== 2 || !comp || !prop) {
         return {
           ok: false,
           reason: `Invalid cleared component override "${item}" in delta.`,
         }
       }
-      const [comp, prop] = parts as [string, string]
       if (!COMPONENT_ID_SET.has(comp) || UNSAFE_KEYS.has(prop)) {
         return {
           ok: false,
@@ -2124,8 +2362,11 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
           reason: `Unknown cleared component override "${comp}.${prop}" in delta.`,
         }
       }
-      if (Object.hasOwn(componentOverrides, comp)) {
-        delete componentOverrides[comp]![prop]
+      const existingComp = Object.hasOwn(componentOverrides, comp)
+        ? componentOverrides[comp]
+        : undefined
+      if (existingComp) {
+        delete existingComp[prop]
       }
     }
   }
@@ -2147,15 +2388,22 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
       }
       const tokens = COMPONENT_OVERRIDE_REGISTRY[comp as ComponentOverrideId]
         .tokens as Record<string, ComponentOverrideTokenDescriptor | undefined>
-      componentOverrides[comp] ??= {}
+      let compBag = componentOverrides[comp]
+      if (!compBag) {
+        compBag = {}
+        componentOverrides[comp] = compBag
+      }
       for (const [propKey, val] of Object.entries(entries)) {
-        if (UNSAFE_KEYS.has(propKey) || !Object.hasOwn(tokens, propKey)) {
+        const descriptor =
+          !UNSAFE_KEYS.has(propKey) && Object.hasOwn(tokens, propKey)
+            ? tokens[propKey]
+            : undefined
+        if (!descriptor) {
           return {
             ok: false,
             reason: `Unknown component override "${comp}.${propKey}" in delta.`,
           }
         }
-        const descriptor = tokens[propKey]!
         if (descriptor.modeScoped) {
           if (!isValidModeScopedValue(val)) {
             return {
@@ -2163,8 +2411,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
               reason: `Invalid mode-scoped value for "${comp}.${propKey}".`,
             }
           }
-          componentOverrides[comp]![propKey] =
-            typeof val === "object" ? { ...val } : val
+          compBag[propKey] = typeof val === "object" ? { ...val } : val
         } else {
           if (typeof val !== "string") {
             return {
@@ -2172,7 +2419,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
               reason: `Invalid value for "${comp}.${propKey}".`,
             }
           }
-          componentOverrides[comp]![propKey] = val
+          compBag[propKey] = val
         }
       }
     }

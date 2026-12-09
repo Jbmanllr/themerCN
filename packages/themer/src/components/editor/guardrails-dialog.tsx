@@ -80,7 +80,6 @@ import type {
   A11ySimulatorKey,
   ContrastResult,
   GuardrailsHarmonizePreview,
-  GuardrailsTab,
   PhysicsFinding,
   ThemeMode,
   VisualWeightZone,
@@ -211,8 +210,9 @@ function GuardrailsDialogBody() {
   const activeSimCount = Object.values(a11ySimulators).filter(Boolean).length
   const wcagFailCount =
     report.summary.textFailCount + report.summary.nonTextFailCount
-  const advisoryTotal =
-    report.summary.physicsErrorCount + report.summary.advisoryCount
+  const hasPhysicsAdvisory =
+    report.physicsFindings.length > 0 ||
+    report.visualWeight.total > VISUAL_WEIGHT_BUDGET.OVERLOAD_NUDGE
 
   return (
     <>
@@ -228,7 +228,7 @@ function GuardrailsDialogBody() {
       <Tabs
         value={guardrailsTab}
         onValueChange={(value) => {
-          if (isGuardrailsTab(value)) setGuardrailsTab(value as GuardrailsTab)
+          if (isGuardrailsTab(value)) setGuardrailsTab(value)
         }}
         className="flex min-h-0 flex-1 flex-col gap-0"
       >
@@ -253,13 +253,7 @@ function GuardrailsDialogBody() {
             >
               <Scale aria-hidden />
               <span>Advisory · Physics &amp; W</span>
-              <Badge
-                variant={
-                  advisoryTotal > 0 || report.visualWeight.total > 4.5
-                    ? "outline"
-                    : "secondary"
-                }
-              >
+              <Badge variant={hasPhysicsAdvisory ? "outline" : "secondary"}>
                 <span className="tabular-nums">
                   W {report.visualWeight.total.toFixed(1)}
                 </span>
@@ -968,6 +962,7 @@ function PhysicsFindingRow({
   finding: PhysicsFinding
   canFocus: boolean
 }) {
+  const targetToken = finding.targetToken
   return (
     <div className="flex items-start justify-between gap-2 rounded-md bg-muted/50 px-2.5 py-2 text-xs">
       <div className="flex flex-col gap-0.5">
@@ -979,14 +974,14 @@ function PhysicsFindingRow({
         </div>
         <p className="text-muted-foreground">{finding.message}</p>
       </div>
-      {finding.targetToken ? (
+      {targetToken ? (
         <Button
           variant="link"
           size="xs"
           disabled={!canFocus}
-          onClick={() => jumpToColor(finding.targetToken!)}
+          onClick={() => jumpToColor(targetToken)}
         >
-          {finding.targetToken}
+          {targetToken}
         </Button>
       ) : null}
     </div>

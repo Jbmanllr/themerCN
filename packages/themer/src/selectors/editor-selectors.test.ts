@@ -289,5 +289,11 @@ describe("isOnPreset", () => {
         color: { ...defaultThemeState.color, hslAdjustments: hueShifted },
       })
     ).toBe(false)
+    expect(
+      isOnPreset({
+        ...defaultThemeState,
+        appliedMix: { color: "vega" },
+      })
+    ).toBe(false)
   })
 })

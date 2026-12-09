@@ -396,16 +396,36 @@ describe("GuardrailsDialog", () => {
       useEditorStore
         .getState()
         .updateFinish({ material: "frosted", elevation: "hard" })
+      flushGuardrails("light")
     })
-    await vi.waitFor(() => {
-      expect(
-        pill?.querySelector('[data-testid="themer-guardrails-pill-advisory"]')
-          ?.textContent
-      ).toContain("Adv")
-    })
+    expect(
+      pill?.querySelector('[data-testid="themer-guardrails-pill-advisory"]')
+        ?.textContent
+    ).toContain("Adv")
     expect(
       pill?.querySelector('[data-testid="themer-guardrails-pill-normative"]')
         ?.textContent
     ).toContain("AA ✓")
+    expect(pill?.getAttribute("data-status")).toBe("warn")
+
+    // Icon variant MUST NOT stamp a destructive badge when WCAG failures === 0 (S5/P21).
+    await mount(<GuardrailsStatusPill variant="icon" />)
+    expect(
+      container.querySelector('[data-testid="themer-contrast-warning-badge"]')
+    ).toBeNull()
+  })
+
+  it("styles Advisory Physics & W tab badge strictly from physicsFindings / W overload, not Tab 1 contrast advisories (S5/P21)", async () => {
+    useThemerUIStore.getState().open()
+    useEditorStore.getState().applyThemePreset("clean")
+    await mount(<GuardrailsDialog open={true} onOpenChange={onOpenChange} />)
+    await vi.waitFor(() => expect(dialog()).not.toBeNull())
+
+    // Clean has 0 physicsFindings and W=1.5 (<= 4.5), even though Tab 1 has APCA/contrast advisories.
+    const physicsTab = document.querySelector(
+      '[data-testid="themer-guardrails-tab-physics"]'
+    )
+    const badge = physicsTab?.querySelector('[data-slot="badge"]')
+    expect(badge?.getAttribute("data-variant")).toBe("secondary")
   })
 })

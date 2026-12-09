@@ -38,6 +38,7 @@ import type {
   ShadowTint,
   SpecularRim,
   ThemeColorKey,
+  ThemeFamilyOverrides,
   ThemeFinishDomain,
   ThemeFramingDomain,
   ThemeMode,
@@ -765,6 +766,49 @@ const derivedCache = new WeakMap<
 const resolvedRestoreCache = new WeakMap<ThemeState, ResolvedRestoreCache>()
 
 /**
+ * Build the canonically sorted space-delimited `data-ui-families` token list
+ * for discrete Tier 2 Family Overrides (`cards.framing`, `buttons.bevel`,
+ * `overlays.material`), optionally filtered to one Component Family.
+ */
+export function formatFamilyAttrTokens(
+  familyOverrides: ThemeFamilyOverrides,
+  filterFamily?: ComponentFamilyId
+): string[] {
+  const tokens: string[] = []
+  if (
+    (!filterFamily || filterFamily === "cards") &&
+    familyOverrides.cards?.framing
+  ) {
+    const cardTuple = FRAMING_RECIPES[familyOverrides.cards.framing]
+    tokens.push(
+      "cards-framing",
+      `cards-e-${cardTuple.envelope}`,
+      `cards-h-${cardTuple.header}`,
+      `cards-f-${cardTuple.footer}`
+    )
+  }
+  if (
+    (!filterFamily || filterFamily === "buttons") &&
+    familyOverrides.buttons?.bevel
+  ) {
+    tokens.push(
+      "buttons-bevel",
+      `buttons-bevel-${familyOverrides.buttons.bevel}`
+    )
+  }
+  if (
+    (!filterFamily || filterFamily === "overlays") &&
+    familyOverrides.overlays?.material
+  ) {
+    tokens.push(
+      "overlays-material",
+      `overlays-material-${familyOverrides.overlays.material}`
+    )
+  }
+  return tokens.sort()
+}
+
+/**
  * Compute all `data-ui-*` attributes for `<html>` (`16` always + conditional
  * per ADR 0004), memoized per `ThemeState` identity.
  */
@@ -807,30 +851,9 @@ export function computeThemeAttributes(
   if (framing.shell !== "auto") {
     attrs["data-ui-shell"] = framing.shell
   }
-  const familyTokens: string[] = []
-  if (familyOverrides.cards?.framing) {
-    const cardTuple = FRAMING_RECIPES[familyOverrides.cards.framing]
-    familyTokens.push(
-      "cards-framing",
-      `cards-e-${cardTuple.envelope}`,
-      `cards-h-${cardTuple.header}`,
-      `cards-f-${cardTuple.footer}`
-    )
-  }
-  if (familyOverrides.buttons?.bevel) {
-    familyTokens.push(
-      "buttons-bevel",
-      `buttons-bevel-${familyOverrides.buttons.bevel}`
-    )
-  }
-  if (familyOverrides.overlays?.material) {
-    familyTokens.push(
-      "overlays-material",
-      `overlays-material-${familyOverrides.overlays.material}`
-    )
-  }
+  const familyTokens = formatFamilyAttrTokens(familyOverrides)
   if (familyTokens.length > 0) {
-    attrs["data-ui-families"] = familyTokens.sort().join(" ")
+    attrs["data-ui-families"] = familyTokens.join(" ")
   }
 
   const frozen = Object.freeze(attrs)

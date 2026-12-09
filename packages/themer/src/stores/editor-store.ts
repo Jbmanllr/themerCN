@@ -34,7 +34,12 @@ import {
 } from "../config/defaults"
 import { getExtraColorKeys } from "../config/extra-colors"
 import { hasPalette, resolveColorPalette } from "../config/palettes"
-import { getDefaultPresetId, hasPreset, resolvePreset } from "../config/presets"
+import {
+  collapseAppliedMix,
+  getDefaultPresetId,
+  hasPreset,
+  resolvePreset,
+} from "../config/presets"
 import {
   omitUndefinedKeys,
   pruneComponentOverrides,
@@ -83,7 +88,6 @@ import type {
 import {
   APPLY_SCOPE_FULL,
   FRAMING_RECIPES,
-  THEME_DOMAINS,
   coerceFrameComposition,
   coerceFrameEnvelopeSwitch,
   isFullApplyScope,
@@ -147,44 +151,6 @@ function putOnPreset(
     themeState,
     presetBaseline: baselineOf(themeState),
   }
-}
-
-function collapseAppliedMix(
-  mix: Partial<Record<ThemeDomain, string>>,
-  presetId: string | null,
-  colorPaletteId: string | null
-): Partial<Record<ThemeDomain, string>> | undefined {
-  const expectedPaletteId =
-    presetId !== null && hasPreset(presetId)
-      ? resolvePreset(presetId).color.paletteId
-      : null
-  const cleaned: Partial<Record<ThemeDomain, string>> = {}
-  for (const domain of THEME_DOMAINS) {
-    const source = mix[domain]
-    if (!source) continue
-    if (presetId !== null) {
-      if (domain === "color") {
-        if (
-          source === presetId ||
-          (expectedPaletteId !== null &&
-            source === expectedPaletteId &&
-            colorPaletteId === expectedPaletteId)
-        ) {
-          continue
-        }
-      } else if (source === presetId) {
-        continue
-      }
-    }
-    cleaned[domain] = source
-  }
-  if (
-    Object.keys(cleaned).length === 0 &&
-    (presetId === null || colorPaletteId === expectedPaletteId)
-  ) {
-    return undefined
-  }
-  return Object.keys(cleaned).length > 0 ? cleaned : undefined
 }
 
 function withOptionalAppliedMix(
@@ -476,12 +442,13 @@ function clearDomainPins(
   if (includes("framing")) {
     if (
       state.framing.cornerShape !== undefined ||
+      state.framing.radiusMode !== "concentric" ||
       state.framing.framePad !== undefined ||
       state.framing.radiusOuterPx !== undefined ||
       state.framing.radiusInnerPx !== undefined ||
       state.framing.segmentedGapPx !== undefined
     ) {
-      const rest = { ...state.framing }
+      const rest = { ...state.framing, radiusMode: "concentric" as const }
       delete rest.cornerShape
       delete rest.framePad
       delete rest.radiusOuterPx
@@ -592,9 +559,7 @@ function mergeImportedPayload(
       : baseColorClean.light
     const dark: ThemeColorTokens = payload.color.dark
       ? { ...baseColorClean.dark, ...payload.color.dark }
-      : payload.color.light
-        ? { ...baseColorClean.dark, ...payload.color.light }
-        : baseColorClean.dark
+      : baseColorClean.dark
     nextColor = {
       ...baseColorClean,
       paletteId:
@@ -1359,7 +1324,22 @@ export const useEditorStore = create<EditorStore>()(
         resetAllFamilyOverrides: () => {
           const current = get().themeState
           if (Object.keys(current.familyOverrides).length === 0) return
-          commitDebounced({ ...current, familyOverrides: {} })
+          commitAtomic({ ...current, familyOverrides: {} })
+        },
+
+        resetAllScopeOverrides: () => {
+          const current = get().themeState
+          if (
+            Object.keys(current.familyOverrides).length === 0 &&
+            Object.keys(current.componentOverrides).length === 0
+          ) {
+            return
+          }
+          commitAtomic({
+            ...current,
+            familyOverrides: {},
+            componentOverrides: {},
+          })
         },
 
         setComponentOverride: <
@@ -1435,28 +1415,48 @@ export const useEditorStore = create<EditorStore>()(
           let nextFamilyOverrides: ThemeFamilyOverrides =
             current.familyOverrides
           if (patch.familyOverrides) {
-            const merged = { ...current.familyOverrides }
+            const merged: Record<string, Record<string, unknown>> = {}
+            for (const [family, existing] of Object.entries(
+              current.familyOverrides
+            )) {
+              if (existing) {
+                merged[family] = { ...(existing as Record<string, unknown>) }
+              }
+            }
             for (const [family, value] of Object.entries(
               patch.familyOverrides
-            ) as [
-              ComponentFamilyId,
-              ThemeFamilyOverrides[ComponentFamilyId],
-            ][]) {
-              if (value === undefined) delete merged[family]
-              else merged[family] = value as never
+            )) {
+              if (value === undefined) {
+                delete merged[family]
+              } else {
+                const nextFamily: Record<string, unknown> = {
+                  ...(merged[family] ?? {}),
+                }
+                for (const [key, entryVal] of Object.entries(
+                  value as Record<string, unknown>
+                )) {
+                  if (entryVal === undefined) delete nextFamily[key]
+                  else nextFamily[key] = entryVal
+                }
+                merged[family] = nextFamily
+              }
             }
-            nextFamilyOverrides = pruneFamilyOverrides(merged)
+            nextFamilyOverrides = pruneFamilyOverrides(
+              merged as ThemeFamilyOverrides
+            )
           }
 
-          const nextState = mergeImportedPayload(current, {
+          const mergedPayload = mergeImportedPayload(current, {
             color: patch.color,
             typography: patch.typography,
             framing: patch.framing,
             finish: patch.finish,
             interaction: patch.interaction,
-            familyOverrides: nextFamilyOverrides,
             componentOverrides: patch.componentOverrides,
           })
+          const nextState: ThemeState = patch.familyOverrides
+            ? { ...mergedPayload, familyOverrides: nextFamilyOverrides }
+            : mergedPayload
           commitAtomic(nextState)
         },
       }

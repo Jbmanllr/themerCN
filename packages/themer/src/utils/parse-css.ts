@@ -1,10 +1,10 @@
 // Adapted from tweakcn (Apache-2.0, github.com/jnsahaj/tweakcn @ a3b47b37); modified for themercn.
 //
 // Universal 3-stage Theme importer (`parseThemeCss` + `parseImportInput`):
-// reads pasted Tailwind v4/v3 stylesheets, Base62 Share Codes (`a...`), and
-// custom shadcn `registry-item.json` documents into the editor's 3-layer state
-// (Layer 1 per-mode tokens, Layer 2 Design Axes, Layer 3 Expert Overrides, and
-// all 10 Component Families).
+// reads pasted Tailwind v4/v3 stylesheets, Base62 Share Codes (`b...`),
+// W3C DTCG 2025.10 JSON, and custom shadcn `registry-item.json` documents into
+// the editor's v2 5-domain state (Color, Typography, Framing, Finish,
+// Interaction, plus Tier 2 Component Family and Tier 3 Component Overrides).
 //
 // Contract:
 // - Pure (no DOM, no I/O); bad input is reported in `warnings` and `ignored`,
@@ -526,39 +526,6 @@ function applyRootDataUiAttribute(
     case "data-ui-region-polarity":
       if (isOneOf(REGION_POLARITIES, val)) domains.color.regionPolarity = val
       break
-    case "data-ui-card-framing":
-      if (isOneOf(CONTAINER_FRAMINGS, val)) {
-        domains.familyOverrides.cards = {
-          ...domains.familyOverrides.cards,
-          framing: val,
-        }
-        warnings.push(
-          `Legacy v1 attribute data-ui-card-framing="${val}" imported; v2 exports use data-ui-families.`
-        )
-      }
-      break
-    case "data-ui-button-bevel":
-      if (isOneOf(CONTROL_BEVELS, val)) {
-        domains.familyOverrides.buttons = {
-          ...domains.familyOverrides.buttons,
-          bevel: val,
-        }
-        warnings.push(
-          `Legacy v1 attribute data-ui-button-bevel="${val}" imported; v2 exports use data-ui-families.`
-        )
-      }
-      break
-    case "data-ui-overlay-material":
-      if (isOneOf(MATERIALS, val)) {
-        domains.familyOverrides.overlays = {
-          ...domains.familyOverrides.overlays,
-          material: val,
-        }
-        warnings.push(
-          `Legacy v1 attribute data-ui-overlay-material="${val}" imported; v2 exports use data-ui-families.`
-        )
-      }
-      break
     default:
       break
   }
@@ -995,6 +962,37 @@ function extractHtmlSnippetAttrs(css: string): {
   return { cleanedCss, attrs }
 }
 
+function mergeModeScopedOverrideValue(
+  prev: ModeScopedValue | undefined,
+  normalized: string,
+  mode: Mode,
+  modeScoped: boolean,
+  opposingInitial: boolean
+): ModeScopedValue {
+  if (!modeScoped) return normalized
+  if (mode === "light") {
+    if (prev && typeof prev === "object" && prev.dark !== undefined) {
+      return prev.dark === normalized
+        ? normalized
+        : { light: normalized, dark: prev.dark }
+    }
+    return opposingInitial ? { light: normalized } : normalized
+  }
+  const prevLight =
+    typeof prev === "string"
+      ? prev
+      : prev && typeof prev === "object"
+        ? prev.light
+        : undefined
+  if (prevLight !== undefined && prevLight !== normalized) {
+    return { light: prevLight, dark: normalized }
+  }
+  if (prevLight === undefined) {
+    return { dark: normalized }
+  }
+  return prevLight
+}
+
 function recordFamilyOverrideValue(
   familyOverrides: ThemeFamilyOverrides,
   target: FamilyVarTarget,
@@ -1007,38 +1005,13 @@ function recordFamilyOverrideValue(
     unknown
   >
   const normalized = target.isColor ? (normalizeColor(value) ?? value) : value
-  let nextValue: ModeScopedValue = normalized
-
-  if (target.modeScoped) {
-    const prev = existingFamily[target.prop] as ModeScopedValue | undefined
-    if (mode === "light") {
-      if (prev && typeof prev === "object" && prev.dark !== undefined) {
-        nextValue =
-          prev.dark === normalized
-            ? normalized
-            : { light: normalized, dark: prev.dark }
-      } else if (opposingInitial) {
-        nextValue = { light: normalized }
-      } else {
-        nextValue = normalized
-      }
-    } else {
-      const prevLight =
-        typeof prev === "string"
-          ? prev
-          : prev && typeof prev === "object"
-            ? prev.light
-            : undefined
-      if (prevLight !== undefined && prevLight !== normalized) {
-        nextValue = { light: prevLight, dark: normalized }
-      } else if (prevLight === undefined) {
-        nextValue = { dark: normalized }
-      } else {
-        nextValue = prevLight
-      }
-    }
-  }
-
+  const nextValue = mergeModeScopedOverrideValue(
+    existingFamily[target.prop] as ModeScopedValue | undefined,
+    normalized,
+    mode,
+    target.modeScoped,
+    opposingInitial
+  )
   ;(familyOverrides as Record<string, Record<string, unknown>>)[target.family] =
     {
       ...existingFamily,
@@ -1058,38 +1031,13 @@ function recordComponentOverrideValue(
     unknown
   >
   const normalized = target.isColor ? (normalizeColor(value) ?? value) : value
-  let nextValue: ModeScopedValue = normalized
-
-  if (target.modeScoped) {
-    const prev = existing[target.prop] as ModeScopedValue | undefined
-    if (mode === "light") {
-      if (prev && typeof prev === "object" && prev.dark !== undefined) {
-        nextValue =
-          prev.dark === normalized
-            ? normalized
-            : { light: normalized, dark: prev.dark }
-      } else if (opposingInitial) {
-        nextValue = { light: normalized }
-      } else {
-        nextValue = normalized
-      }
-    } else {
-      const prevLight =
-        typeof prev === "string"
-          ? prev
-          : prev && typeof prev === "object"
-            ? prev.light
-            : undefined
-      if (prevLight !== undefined && prevLight !== normalized) {
-        nextValue = { light: prevLight, dark: normalized }
-      } else if (prevLight === undefined) {
-        nextValue = { dark: normalized }
-      } else {
-        nextValue = prevLight
-      }
-    }
-  }
-
+  const nextValue = mergeModeScopedOverrideValue(
+    existing[target.prop] as ModeScopedValue | undefined,
+    normalized,
+    mode,
+    target.modeScoped,
+    opposingInitial
+  )
   ;(componentOverrides as Record<string, Record<string, unknown>>)[
     target.component
   ] = {

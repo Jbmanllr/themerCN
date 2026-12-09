@@ -114,7 +114,20 @@ describe("formatScopedOverrideCss", () => {
     expect(cardOut.hasContent).toBe(true)
     expect(cardOut.css).toContain("--card-radius: 1rem;")
     expect(cardOut.css).toContain('frameProps("nested")')
-    expect(cardOut.css).toContain("<CardSurface")
+    expect(cardOut.css).toContain("<Card {...frameProps")
+    expect(cardOut.css).not.toContain("<CardSurface")
+
+    // Section scope under global unified MUST ignore cards.framing and emit nothing when it has 0 overrides (S10/P16).
+    const cardsOnlyFraming = makeState({
+      framing: { ...defaultThemeState.framing, ...FRAMING_RECIPES.unified },
+      familyOverrides: { cards: { framing: "nested" } },
+    })
+    const neutralSection = formatScopedOverrideCss(
+      cardsOnlyFraming,
+      "cards",
+      "section"
+    )
+    expect(neutralSection).toEqual({ css: "", hasContent: false })
   })
 
   it("reports hasContent: false when the target scope has no overrides and framing is neutral unified", () => {

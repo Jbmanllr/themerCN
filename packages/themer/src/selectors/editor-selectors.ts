@@ -112,12 +112,13 @@ function sameComparableRef(
 }
 
 /**
- * The one "on Preset" rule: `presetId !== null`, HSL adjustment is neutral,
- * and the Theme's 5 domains + Tier 2/3 overrides equal its resolved Preset
- * in a single `isDeepEqual` call.
+ * The one "on Preset" rule: `presetId !== null`, `appliedMix === undefined`,
+ * HSL adjustment is neutral, and the Theme's 5 domains + Tier 2/3 overrides
+ * equal its resolved Preset in a single `isDeepEqual` call.
  */
 export function isOnPreset(themeState: ThemeState): boolean {
   if (themeState.presetId === null) return false
+  if (themeState.appliedMix !== undefined) return false
   return onPreset(themeState, resolvePreset(themeState.presetId))
 }
 

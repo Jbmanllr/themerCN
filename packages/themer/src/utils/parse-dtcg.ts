@@ -40,6 +40,7 @@ import {
   APP_SHELL_MODES,
   BORDER_STYLES,
   CONTAINER_FRAMINGS,
+  CONTINUOUS_OVERRIDE_BOUNDS,
   CONTRAST_LEVELS,
   CONTROL_BEVELS,
   CONTROL_SHAPES,
@@ -47,9 +48,12 @@ import {
   DARK_ELEVATIONS,
   DENSITIES,
   ELEVATIONS,
+  ENVELOPE_DEFAULT_CAP,
   FIELD_FILLS,
   FINISHES,
   FOCUS_RINGS,
+  FRAME_CAPS,
+  FRAME_ENVELOPES,
   FRAMING_RECIPES,
   HEADING_WEIGHTS,
   ICON_STROKES,
@@ -287,15 +291,40 @@ function formatDtcgDimensionRem(value: unknown): string | null {
 
 interface ExtractedLeaf {
   readonly path: readonly string[]
+  readonly rawPath: readonly string[]
   readonly dotPath: string
   readonly mode: Mode
   readonly type: string | undefined
   readonly value: unknown
 }
 
+const DTCG_REF_RE = /^\{([A-Za-z0-9_.$ -]+)\}$/
+
+function isAliasRefValue(value: unknown): boolean {
+  return typeof value === "string" && DTCG_REF_RE.test(value.trim())
+}
+
+function registerAliasLeaf(
+  aliasMap: Map<string, ExtractedLeaf>,
+  key: string,
+  leaf: ExtractedLeaf
+): void {
+  const existing = aliasMap.get(key)
+  if (!existing) {
+    aliasMap.set(key, leaf)
+    return
+  }
+  // Never let an alias reference overwrite a concrete value leaf at the same key.
+  if (isAliasRefValue(leaf.value) && !isAliasRefValue(existing.value)) {
+    return
+  }
+  aliasMap.set(key, leaf)
+}
+
 function collectLeavesFromTree(
   node: unknown,
   path: readonly string[],
+  rawPath: readonly string[],
   mode: Mode,
   inheritedType: string | undefined,
   out: ExtractedLeaf[],
@@ -308,17 +337,19 @@ function collectLeavesFromTree(
 
   if ("$value" in node) {
     const dotPath = path.join(".")
+    const rawDotPath = rawPath.join(".")
     const leaf: ExtractedLeaf = {
       path,
+      rawPath,
       dotPath,
       mode,
       type: currentType,
       value: node.$value,
     }
     out.push(leaf)
-    aliasMap.set(dotPath, leaf)
-    if (path[path.length - 1] === "$root" && path.length > 1) {
-      aliasMap.set(path.slice(0, -1).join("."), leaf)
+    registerAliasLeaf(aliasMap, rawDotPath, leaf)
+    if (rawPath[rawPath.length - 1] === "$root" && rawPath.length > 1) {
+      registerAliasLeaf(aliasMap, rawPath.slice(0, -1).join("."), leaf)
     }
     return
   }
@@ -334,6 +365,7 @@ function collectLeavesFromTree(
         collectLeavesFromTree(
           child.light,
           [],
+          [...rawPath, "mode", "light"],
           "light",
           currentType,
           out,
@@ -345,6 +377,7 @@ function collectLeavesFromTree(
         collectLeavesFromTree(
           child.dark,
           [],
+          [...rawPath, "mode", "dark"],
           "dark",
           currentType,
           out,
@@ -358,6 +391,7 @@ function collectLeavesFromTree(
       collectLeavesFromTree(
         child,
         [],
+        [...rawPath, key],
         key,
         currentType,
         out,
@@ -370,6 +404,7 @@ function collectLeavesFromTree(
     collectLeavesFromTree(
       child,
       [...path, key],
+      [...rawPath, key],
       mode,
       currentType,
       out,
@@ -378,8 +413,6 @@ function collectLeavesFromTree(
     )
   }
 }
-
-const DTCG_REF_RE = /^\{([A-Za-z0-9_.$ -]+)\}$/
 
 function resolveDtcgLeafValue(
   leaf: ExtractedLeaf,
@@ -395,10 +428,18 @@ function resolveDtcgLeafValue(
       if (seen.has(refPath) || seen.size >= 10) {
         return { ok: false, ref: refPath }
       }
-      const target =
+      const modePrefix = `mode.${leaf.mode}.${refPath}`
+      const shortModePrefix = `${leaf.mode}.${refPath}`
+      const stripped = refPath.replace(/^mode\.(?:light|dark)\./, "")
+      const candidate =
         aliasMap.get(refPath) ??
         aliasMap.get(`${refPath}.$root`) ??
-        aliasMap.get(refPath.replace(/^mode\.(?:light|dark)\./, ""))
+        aliasMap.get(modePrefix) ??
+        aliasMap.get(`${modePrefix}.$root`) ??
+        aliasMap.get(shortModePrefix) ??
+        aliasMap.get(`${shortModePrefix}.$root`) ??
+        (stripped !== refPath ? aliasMap.get(stripped) : undefined)
+      const target = candidate && candidate !== leaf ? candidate : undefined
       if (!target) {
         return { ok: false, ref: refPath }
       }
@@ -418,6 +459,10 @@ function resolveSemanticColorKey(
   if (cleaned.length === 0) return null
 
   const normalized = cleaned.map(toKebabCase)
+  // Tier 2/3 override namespaces (`family.*`, `component.*`) are never root semantic colour roles.
+  if (normalized[0] === "family" || normalized[0] === "component") {
+    return null
+  }
   // Strip leading namespace segments such as `color`, `colors`, `semantic`, `theme`.
   const prefixes = new Set(["color", "colors", "semantic", "theme", "tokens"])
   let start = 0
@@ -495,17 +540,33 @@ function extractTokensFromDtcgObject(
   },
   recordIgnored: boolean
 ): void {
-  const leaves: ExtractedLeaf[] = []
-  const aliasMap = new Map<string, ExtractedLeaf>()
+  const leafEntries: Array<{
+    readonly leaf: ExtractedLeaf
+    readonly aliasMap: ReadonlyMap<string, ExtractedLeaf>
+  }> = []
 
   if (isRecord(obj.sets) && isRecord(obj.modifiers)) {
+    const baseLeaves: ExtractedLeaf[] = []
+    const baseAliasMap = new Map<string, ExtractedLeaf>()
     for (const setKey of ["foundation", "semantic", "families", "components"]) {
       const setObj = obj.sets[setKey]
       if (!isRecord(setObj) || !Array.isArray(setObj.sources)) continue
       for (const src of setObj.sources) {
-        collectLeavesFromTree(src, [], "light", undefined, leaves, aliasMap)
+        collectLeavesFromTree(
+          src,
+          [],
+          [],
+          "light",
+          undefined,
+          baseLeaves,
+          baseAliasMap
+        )
       }
     }
+    for (const leaf of baseLeaves) {
+      leafEntries.push({ leaf, aliasMap: baseAliasMap })
+    }
+
     const colorModeMod = isRecord(obj.modifiers.colorMode)
       ? obj.modifiers.colorMode
       : null
@@ -514,15 +575,33 @@ function extractTokensFromDtcgObject(
         ? colorModeMod.contexts
         : null
     if (contexts && Array.isArray(contexts.dark)) {
+      const darkLeaves: ExtractedLeaf[] = []
+      const darkAliasMap = new Map<string, ExtractedLeaf>(baseAliasMap)
       for (const src of contexts.dark) {
-        collectLeavesFromTree(src, [], "dark", undefined, leaves, aliasMap)
+        collectLeavesFromTree(
+          src,
+          [],
+          [],
+          "dark",
+          undefined,
+          darkLeaves,
+          darkAliasMap
+        )
+      }
+      for (const leaf of darkLeaves) {
+        leafEntries.push({ leaf, aliasMap: darkAliasMap })
       }
     }
   } else {
-    collectLeavesFromTree(obj, [], defaultMode, undefined, leaves, aliasMap)
+    const leaves: ExtractedLeaf[] = []
+    const aliasMap = new Map<string, ExtractedLeaf>()
+    collectLeavesFromTree(obj, [], [], defaultMode, undefined, leaves, aliasMap)
+    for (const leaf of leaves) {
+      leafEntries.push({ leaf, aliasMap })
+    }
   }
 
-  for (const leaf of leaves) {
+  for (const { leaf, aliasMap } of leafEntries) {
     const resolved = resolveDtcgLeafValue(leaf, aliasMap)
     if (!resolved.ok) {
       if (recordIgnored) {
@@ -589,6 +668,22 @@ function extractTokensFromDtcgObject(
   }
 }
 
+function isNonNegativeLength(value: unknown): value is string {
+  if (typeof value !== "string") return false
+  const px = convertLength(value.trim(), "px")
+  return px !== null && px >= 0
+}
+
+function readBoundedPin(
+  axes: Record<string, unknown>,
+  key: keyof typeof CONTINUOUS_OVERRIDE_BOUNDS
+): number | undefined {
+  const val = axes[key]
+  if (typeof val !== "number" || !Number.isFinite(val)) return undefined
+  const [min, max] = CONTINUOUS_OVERRIDE_BOUNDS[key]
+  return val >= min && val <= max ? val : undefined
+}
+
 function applyContractBAxes(
   axes: Record<string, unknown>,
   target: {
@@ -617,6 +712,9 @@ function applyContractBAxes(
   if (isOneOf(OPTICAL_TRACKINGS, axes.opticalTracking)) {
     target.typography.opticalTracking = axes.opticalTracking
   }
+  if (typeof axes.letterSpacing === "string" && axes.letterSpacing.trim()) {
+    target.typography.letterSpacing = axes.letterSpacing.trim()
+  }
   if (isOneOf(TYPE_SCALES, axes.typeScale)) {
     target.typography.typeScale = axes.typeScale
   }
@@ -626,9 +724,9 @@ function applyContractBAxes(
   if (isOneOf(ICON_STROKES, axes.iconStroke)) {
     target.typography.iconStroke = axes.iconStroke
   }
-  if (isOneOf(APP_SHELL_MODES, axes.shell ?? axes.appShell)) {
-    target.framing.shell = (axes.shell ??
-      axes.appShell) as (typeof APP_SHELL_MODES)[number]
+  const rawShell = axes.shell ?? axes.appShell
+  if (isOneOf(APP_SHELL_MODES, rawShell)) {
+    target.framing.shell = rawShell
   }
   if (typeof axes.framing === "string") {
     const parsedTuple = parseFramingAttr(axes.framing)
@@ -644,18 +742,14 @@ function applyContractBAxes(
     }
   } else if (isRecord(axes.framing)) {
     const env = axes.framing.envelope
-    const head = axes.framing.header
-    const foot = axes.framing.footer
-    if (
-      typeof env === "string" &&
-      typeof head === "string" &&
-      typeof foot === "string"
-    ) {
-      const coerced = coerceFrameComposition(
-        env as never,
-        head as never,
-        foot as never
-      )
+    if (isOneOf(FRAME_ENVELOPES, env)) {
+      const head = isOneOf(FRAME_CAPS, axes.framing.header)
+        ? axes.framing.header
+        : ENVELOPE_DEFAULT_CAP[env]
+      const foot = isOneOf(FRAME_CAPS, axes.framing.footer)
+        ? axes.framing.footer
+        : ENVELOPE_DEFAULT_CAP[env]
+      const coerced = coerceFrameComposition(env, head, foot)
       target.framing.envelope = coerced.envelope
       target.framing.header = coerced.header
       target.framing.footer = coerced.footer
@@ -673,12 +767,26 @@ function applyContractBAxes(
   if (isOneOf(RADIUS_MODES, axes.radiusMode)) {
     target.framing.radiusMode = axes.radiusMode
   }
-  if (isOneOf(FINISHES, axes.finish ?? axes.profile)) {
-    target.finish.profile = (axes.finish ??
-      axes.profile) as (typeof FINISHES)[number]
+  if (isNonNegativeLength(axes.framePad)) {
+    target.framing.framePad = axes.framePad.trim()
+  }
+  const radiusOuterPx = readBoundedPin(axes, "radiusOuterPx")
+  if (radiusOuterPx !== undefined) target.framing.radiusOuterPx = radiusOuterPx
+  const radiusInnerPx = readBoundedPin(axes, "radiusInnerPx")
+  if (radiusInnerPx !== undefined) target.framing.radiusInnerPx = radiusInnerPx
+  const segmentedGapPx = readBoundedPin(axes, "segmentedGapPx")
+  if (segmentedGapPx !== undefined) {
+    target.framing.segmentedGapPx = segmentedGapPx
+  }
+  const rawFinish = axes.finish ?? axes.profile
+  if (isOneOf(FINISHES, rawFinish)) {
+    target.finish.profile = rawFinish
   }
   if (isOneOf(FIELD_FILLS, axes.fieldFill)) {
     target.finish.fieldFill = axes.fieldFill
+  }
+  if (isNonNegativeLength(axes.borderWidth)) {
+    target.finish.borderWidth = axes.borderWidth.trim()
   }
   if (isOneOf(MATERIALS, axes.material)) {
     target.finish.material = axes.material
@@ -707,6 +815,32 @@ function applyContractBAxes(
   if (isOneOf(BORDER_STYLES, axes.borderStyle)) {
     target.finish.borderStyle = axes.borderStyle
   }
+  const borderOpacityPct = readBoundedPin(axes, "borderOpacityPct")
+  if (borderOpacityPct !== undefined) {
+    target.finish.borderOpacityPct = borderOpacityPct
+  }
+  const elevationStrengthPct = readBoundedPin(axes, "elevationStrengthPct")
+  if (elevationStrengthPct !== undefined) {
+    target.finish.elevationStrengthPct = elevationStrengthPct
+  }
+  const elevationDepthPx = readBoundedPin(axes, "elevationDepthPx")
+  if (elevationDepthPx !== undefined) {
+    target.finish.elevationDepthPx = elevationDepthPx
+  }
+  const contourStrengthPct = readBoundedPin(axes, "contourStrengthPct")
+  if (contourStrengthPct !== undefined) {
+    target.finish.contourStrengthPct = contourStrengthPct
+  }
+  const bevelDepthPct = readBoundedPin(axes, "bevelDepthPct")
+  if (bevelDepthPct !== undefined) target.finish.bevelDepthPct = bevelDepthPct
+  const specularIntensityPct = readBoundedPin(axes, "specularIntensityPct")
+  if (specularIntensityPct !== undefined) {
+    target.finish.specularIntensityPct = specularIntensityPct
+  }
+  const glassBlurPx = readBoundedPin(axes, "glassBlurPx")
+  if (glassBlurPx !== undefined) target.finish.glassBlurPx = glassBlurPx
+  const lightAngleDeg = readBoundedPin(axes, "lightAngleDeg")
+  if (lightAngleDeg !== undefined) target.finish.lightAngleDeg = lightAngleDeg
   if (isOneOf(MOTIONS, axes.motion)) {
     target.interaction.motion = axes.motion
   }
@@ -747,12 +881,18 @@ function mergeSafeFamilyOverrides(
           if (isOneOf(CONTAINER_FRAMINGS, val)) {
             existing[prop] = val
           } else if (isRecord(val)) {
-            const matched = matchFramingRecipe({
-              envelope: val.envelope as never,
-              header: val.header as never,
-              footer: val.footer as never,
-            })
-            if (matched) existing[prop] = matched
+            if (
+              isOneOf(FRAME_ENVELOPES, val.envelope) &&
+              isOneOf(FRAME_CAPS, val.header) &&
+              isOneOf(FRAME_CAPS, val.footer)
+            ) {
+              const matched = matchFramingRecipe({
+                envelope: val.envelope,
+                header: val.header,
+                footer: val.footer,
+              })
+              if (matched) existing[prop] = matched
+            }
           }
         } else if (
           family === "buttons" &&
@@ -930,7 +1070,39 @@ export function parseDtcgJson(
       if (Object.keys(nextMix).length > 0) appliedMix = nextMix
     }
 
+    const isAxesOnly = shareCodeFidelity === "axes-only"
+
     if (isRecord(ext.axes)) {
+      if (isAxesOnly) {
+        delete typography.typeScale
+        delete typography.headingWeight
+        delete typography.iconStroke
+        delete framing.cornerShape
+        delete framing.framePad
+        delete framing.radiusOuterPx
+        delete framing.radiusInnerPx
+        delete framing.segmentedGapPx
+        delete finish.borderWidth
+        delete finish.borderStyle
+        delete finish.material
+        delete finish.elevation
+        delete finish.darkElevation
+        delete finish.surfaceContour
+        delete finish.controlBevel
+        delete finish.specularRim
+        delete finish.lightAngle
+        delete finish.shadowTint
+        delete finish.borderOpacityPct
+        delete finish.elevationStrengthPct
+        delete finish.elevationDepthPx
+        delete finish.contourStrengthPct
+        delete finish.bevelDepthPct
+        delete finish.specularIntensityPct
+        delete finish.glassBlurPx
+        delete finish.lightAngleDeg
+        delete interaction.stateResponse
+        delete interaction.focusRing
+      }
       applyContractBAxes(ext.axes, {
         color,
         typography,
@@ -940,27 +1112,63 @@ export function parseDtcgJson(
       })
     }
 
+    const mo = isRecord(ext.modeOverrides) ? ext.modeOverrides : null
+    if (isAxesOnly && mo && isRecord(mo.familyOverrides)) {
+      for (const fam of Object.keys(familyOverrides) as ComponentFamilyId[]) {
+        delete familyOverrides[fam]
+      }
+    }
+    if (isAxesOnly && mo && isRecord(mo.componentOverrides)) {
+      for (const comp of Object.keys(
+        componentOverrides
+      ) as ComponentOverrideId[]) {
+        delete componentOverrides[comp]
+      }
+    }
+
     if (isRecord(ext.discreteOverrides)) {
       mergeSafeFamilyOverrides(familyOverrides, ext.discreteOverrides)
     }
 
-    if (isRecord(ext.modeOverrides)) {
-      const mo = ext.modeOverrides
-      if (isRecord(mo.darkFonts)) {
-        const nextDarkFonts: Partial<ThemeFontSlots> = {
-          ...(typography.darkFonts ?? {}),
+    const moFonts: Partial<ThemeFontSlots> = {}
+    const moDarkFonts: Partial<ThemeFontSlots> = {}
+    const moLightColors: PartialThemeColorTokens = {}
+    const moDarkColors: PartialThemeColorTokens = {}
+
+    if (mo) {
+      if (isRecord(mo.fonts)) {
+        for (const [slot, val] of Object.entries(mo.fonts)) {
+          if (
+            FONT_SLOT_SET.has(slot) &&
+            typeof val === "string" &&
+            val.trim()
+          ) {
+            moFonts[slot as FontSlotKey] = val
+          }
         }
+        if (Object.keys(moFonts).length > 0) {
+          typography.fonts = { ...(typography.fonts ?? {}), ...moFonts }
+        }
+      }
+      if (isAxesOnly) {
+        delete typography.darkFonts
+        delete finish.shadows
+      }
+      if (isRecord(mo.darkFonts)) {
         for (const [slot, val] of Object.entries(mo.darkFonts)) {
           if (
             FONT_SLOT_SET.has(slot) &&
             typeof val === "string" &&
             val.trim()
           ) {
-            nextDarkFonts[slot as FontSlotKey] = val
+            moDarkFonts[slot as FontSlotKey] = val
           }
         }
-        if (Object.keys(nextDarkFonts).length > 0) {
-          typography.darkFonts = nextDarkFonts
+        if (Object.keys(moDarkFonts).length > 0) {
+          typography.darkFonts = {
+            ...(typography.darkFonts ?? {}),
+            ...moDarkFonts,
+          }
         }
       }
       const parsedShadows = parseSafeShadows(mo.shadows)
@@ -975,62 +1183,79 @@ export function parseDtcgJson(
       }
       if (isRecord(mo.colors)) {
         if (isRecord(mo.colors.light)) {
-          const nextLight: PartialThemeColorTokens = { ...(color.light ?? {}) }
           for (const [k, v] of Object.entries(mo.colors.light)) {
             if (!UNSAFE_KEYS.has(k) && allowedColors.has(k)) {
               const formatted = formatDtcgColor(v)
-              if (formatted) nextLight[k] = formatted
+              if (formatted) moLightColors[k] = formatted
             }
           }
-          if (Object.keys(nextLight).length > 0) color.light = nextLight
+          if (Object.keys(moLightColors).length > 0) {
+            color.light = { ...(color.light ?? {}), ...moLightColors }
+          }
         }
         if (isRecord(mo.colors.dark)) {
-          const nextDark: PartialThemeColorTokens = { ...(color.dark ?? {}) }
           for (const [k, v] of Object.entries(mo.colors.dark)) {
             if (!UNSAFE_KEYS.has(k) && allowedColors.has(k)) {
               const formatted = formatDtcgColor(v)
-              if (formatted) nextDark[k] = formatted
+              if (formatted) moDarkColors[k] = formatted
             }
           }
-          if (Object.keys(nextDark).length > 0) color.dark = nextDark
+          if (Object.keys(moDarkColors).length > 0) {
+            color.dark = { ...(color.dark ?? {}), ...moDarkColors }
+          }
         }
       }
     }
 
     // When axes-only (delta overflowed 2,000 chars) or shareCode missing, also
-    // recover explicit token values from the DTCG document body.
-    if (!shareCodeDecoded || shareCodeFidelity === "axes-only") {
+    // recover explicit token values from the DTCG document body (precedence:
+    // shareCode base < DTCG body < explicit Contract B modeOverrides).
+    if (!shareCodeDecoded || isAxesOnly) {
       const defaultMode: Mode = ext.mode === "dark" ? "dark" : "light"
-      const extractedLight: PartialThemeColorTokens = { ...(color.light ?? {}) }
-      const extractedDark: PartialThemeColorTokens = { ...(color.dark ?? {}) }
-      const extractedFonts: Partial<ThemeFontSlots> = {
-        ...(typography.fonts ?? {}),
-      }
-      const extractedDarkFonts: Partial<ThemeFontSlots> = {
-        ...(typography.darkFonts ?? {}),
-      }
+      const bodyLight: PartialThemeColorTokens = {}
+      const bodyDark: PartialThemeColorTokens = {}
+      const bodyFonts: Partial<ThemeFontSlots> = {}
+      const bodyDarkFonts: Partial<ThemeFontSlots> = {}
       extractTokensFromDtcgObject(
         obj,
         defaultMode,
         allowedColors,
         {
-          lightColors: extractedLight,
-          darkColors: extractedDark,
-          fonts: extractedFonts,
-          darkFonts: extractedDarkFonts,
+          lightColors: bodyLight,
+          darkColors: bodyDark,
+          fonts: bodyFonts,
+          darkFonts: bodyDarkFonts,
           framing,
           ignored,
           warnings,
         },
         false
       )
-      if (Object.keys(extractedLight).length > 0) color.light = extractedLight
-      if (Object.keys(extractedDark).length > 0) color.dark = extractedDark
-      if (Object.keys(extractedFonts).length > 0) {
-        typography.fonts = extractedFonts
+      const mergedLight = {
+        ...(color.light ?? {}),
+        ...bodyLight,
+        ...moLightColors,
       }
-      if (Object.keys(extractedDarkFonts).length > 0) {
-        typography.darkFonts = extractedDarkFonts
+      const mergedDark = {
+        ...(color.dark ?? {}),
+        ...bodyDark,
+        ...moDarkColors,
+      }
+      const mergedFonts = {
+        ...(typography.fonts ?? {}),
+        ...bodyFonts,
+        ...moFonts,
+      }
+      const mergedDarkFonts = {
+        ...(typography.darkFonts ?? {}),
+        ...bodyDarkFonts,
+        ...moDarkFonts,
+      }
+      if (Object.keys(mergedLight).length > 0) color.light = mergedLight
+      if (Object.keys(mergedDark).length > 0) color.dark = mergedDark
+      if (Object.keys(mergedFonts).length > 0) typography.fonts = mergedFonts
+      if (Object.keys(mergedDarkFonts).length > 0) {
+        typography.darkFonts = mergedDarkFonts
       }
     }
 

@@ -28,6 +28,7 @@ import {
   COMPONENT_OVERRIDE_REGISTRY,
   FAMILY_OVERRIDE_SCHEMA,
 } from "../types/slot-registry"
+import { formatFamilyAttrTokens } from "./derive-surface"
 
 export interface ScopedOverrideCssResult {
   /** Ready-to-paste CSS (and optional `frameProps(...)` snippet) or empty string when nothing is active. */
@@ -68,34 +69,8 @@ function formatDiscreteFamilyComment(
   themeState: ThemeState,
   familyId: ComponentFamilyId
 ): string | null {
-  const tokens: string[] = []
-  if (familyId === "cards" && themeState.familyOverrides.cards?.framing) {
-    const tuple = FRAMING_RECIPES[themeState.familyOverrides.cards.framing]
-    tokens.push(
-      "cards-framing",
-      `cards-e-${tuple.envelope}`,
-      `cards-h-${tuple.header}`,
-      `cards-f-${tuple.footer}`
-    )
-  } else if (
-    familyId === "buttons" &&
-    themeState.familyOverrides.buttons?.bevel
-  ) {
-    tokens.push(
-      "buttons-bevel",
-      `buttons-bevel-${themeState.familyOverrides.buttons.bevel}`
-    )
-  } else if (
-    familyId === "overlays" &&
-    themeState.familyOverrides.overlays?.material
-  ) {
-    tokens.push(
-      "overlays-material",
-      `overlays-material-${themeState.familyOverrides.overlays.material}`
-    )
-  }
+  const tokens = formatFamilyAttrTokens(themeState.familyOverrides, familyId)
   if (tokens.length === 0) return null
-  tokens.sort()
   return `/* Root attribute: <html data-ui-families="${tokens.join(" ")}"> */`
 }
 
@@ -119,6 +94,7 @@ function formatFramePropsSnippet(
   if (!isSection && !isCard && !isCardsAll) return null
 
   const cardsFraming = themeState.familyOverrides.cards?.framing
+  const applyCardsFraming = !isSection && Boolean(cardsFraming)
   const effectiveTuple: FrameComposition =
     !isSection && cardsFraming
       ? FRAMING_RECIPES[cardsFraming]
@@ -128,7 +104,7 @@ function formatFramePropsSnippet(
           footer: themeState.framing.footer,
         }
 
-  if (isNeutralUnified(effectiveTuple) && !cardsFraming) {
+  if (isNeutralUnified(effectiveTuple) && !applyCardsFraming) {
     return null
   }
 
@@ -137,7 +113,7 @@ function formatFramePropsSnippet(
     ? `frameProps("${matchedRecipe}")`
     : `frameProps({ envelope: "${effectiveTuple.envelope}", header: "${effectiveTuple.header}", footer: "${effectiveTuple.footer}" })`
 
-  const componentTag = isSection ? "Section" : "CardSurface"
+  const componentTag = isSection ? "Section" : "Card"
   return [
     `/* Local Primitive framing helper (optional):`,
     ` * <${componentTag} {...${callExpr}}>...</${componentTag}>`,

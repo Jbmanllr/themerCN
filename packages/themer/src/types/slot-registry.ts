@@ -74,7 +74,7 @@ export interface CardsFamilyOverrides {
   shadow?: ModeScopedValue
   /** Cards family framing padding (`--cards-pad`). */
   pad?: string
-  /** Scoped Container Framing override (`data-ui-card-framing`). */
+  /** Scoped Container Framing override (`data-ui-families` `cards-framing*` tokens). */
   framing?: ContainerFraming
 }
 
@@ -92,7 +92,7 @@ export interface ButtonsFamilyOverrides {
   height?: string
   /** Buttons family horizontal padding (`--buttons-pad-x`). */
   padX?: string
-  /** Scoped Control Bevel override (`data-ui-button-bevel`). */
+  /** Scoped Control Bevel override (`data-ui-families` `buttons-bevel*` tokens). */
   bevel?: ControlBevel
 }
 
@@ -130,7 +130,7 @@ export interface OverlaysFamilyOverrides {
   shadow?: ModeScopedValue
   /** Overlays family backdrop blur (`--overlays-blur`). */
   blur?: string
-  /** Scoped Material override (`data-ui-overlay-material`). */
+  /** Scoped Material override (`data-ui-families` `overlays-material*` tokens). */
   material?: Material
 }
 
@@ -277,13 +277,13 @@ export type FamilyOverrideDescriptor =
       readonly valueType: FamilyOverrideValueType
     }
   | {
-      /** Descriptor variant targeting a scoped `data-ui-*` attribute. */
+      /** Descriptor variant targeting an axis-scoped token inside `data-ui-families`. */
       readonly kind: "attr"
-      /** Scoped `data-ui-*` attribute name written onto `<html>`. */
-      readonly attr:
-        | "data-ui-card-framing"
-        | "data-ui-button-bevel"
-        | "data-ui-overlay-material"
+      /** Consolidated root `data-ui-families` attribute written onto `<html>`. */
+      readonly attr: "data-ui-families"
+      /** Axis-scoped sentinel and token prefix inside `data-ui-families`. */
+      readonly familyTokenPrefix:
+        "cards-framing" | "buttons-bevel" | "overlays-material"
     }
 
 /**
@@ -345,7 +345,11 @@ export const FAMILY_OVERRIDE_SCHEMA: {
       modeScoped: false,
       valueType: "dimension",
     },
-    framing: { kind: "attr", attr: "data-ui-card-framing" },
+    framing: {
+      kind: "attr",
+      attr: "data-ui-families",
+      familyTokenPrefix: "cards-framing",
+    },
   },
   buttons: {
     radius: {
@@ -384,7 +388,11 @@ export const FAMILY_OVERRIDE_SCHEMA: {
       modeScoped: false,
       valueType: "dimension",
     },
-    bevel: { kind: "attr", attr: "data-ui-button-bevel" },
+    bevel: {
+      kind: "attr",
+      attr: "data-ui-families",
+      familyTokenPrefix: "buttons-bevel",
+    },
   },
   fields: {
     bg: {
@@ -473,7 +481,11 @@ export const FAMILY_OVERRIDE_SCHEMA: {
       modeScoped: false,
       valueType: "dimension",
     },
-    material: { kind: "attr", attr: "data-ui-overlay-material" },
+    material: {
+      kind: "attr",
+      attr: "data-ui-families",
+      familyTokenPrefix: "overlays-material",
+    },
   },
   navigation: {
     radius: {

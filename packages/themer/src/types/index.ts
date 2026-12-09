@@ -37,6 +37,7 @@ export type {
   RadiusMode,
   RegionPolarity,
   ResolvedRestoreCache,
+  ResolvedRestoreFonts,
   ResolvedSurfacePhysics,
   ShadowTint,
   SpecularRim,

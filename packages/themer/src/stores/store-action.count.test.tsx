@@ -57,7 +57,7 @@ import {
   selectTypographyDomain,
 } from "../selectors/editor-selectors"
 import type { ThemerExtraColorGroup } from "../types"
-import { getShadowMap } from "../utils/shadows"
+import { colorToHslChannels } from "../utils/color-converter"
 import { isDeepEqual } from "../utils/deep-equal"
 import { useEditorStore } from "./editor-store"
 import { hydrateThemerStores } from "./hydrate"
@@ -381,7 +381,9 @@ function ExtraOnPresetCaller() {
 }
 
 function ExtraShadowCaller() {
-  useEditorStore((state) => getShadowMap(state.themeState).shadow)
+  useEditorStore((state) =>
+    colorToHslChannels(state.themeState.color.light.primary)
+  )
   return null
 }
 

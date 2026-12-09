@@ -96,22 +96,29 @@ function reload(namespace: string): Document {
   return fresh
 }
 
-/** The custom properties the restore sheet's rule for `selector` declares. */
+/** The custom properties declared by the restore sheet for `selector` plus `:root:root` common tokens. */
 function restoredTokens(page: Document, selector: string) {
   const css = page.getElementById(RESTORE_STYLE_ID)?.textContent ?? ""
-  const start = css.indexOf(`${selector} {`)
-  if (start === -1) return {}
-  const body = css.slice(start + selector.length + 2, css.indexOf("}", start))
-  return Object.fromEntries(
-    [...body.matchAll(/--([\w-]+): ([^;]*);/g)].map(([, key, value]) => [
-      key,
-      value,
-    ])
-  )
+  const parseBlock = (sel: string) => {
+    const start = css.indexOf(`${sel} {`)
+    if (start === -1) return {}
+    const body = css.slice(start + sel.length + 2, css.indexOf("}", start))
+    return Object.fromEntries(
+      [...body.matchAll(/--([\w-]+): ([^;]*);/g)].map(([, key, value]) => [
+        key,
+        value,
+      ])
+    )
+  }
+  return {
+    ...parseBlock(COMMON_RULE),
+    ...parseBlock(selector),
+  }
 }
 
-const LIGHT_RULE = "html:root:not(.dark)"
-const DARK_RULE = "html:root.dark"
+const COMMON_RULE = ":root:root"
+const LIGHT_RULE = ':root:root, [data-ui-mode="light"][data-ui-mode="light"]'
+const DARK_RULE = '.dark.dark, [data-ui-mode="dark"][data-ui-mode="dark"]'
 
 const linkedFamilies = (page: Document) =>
   [...page.head.querySelectorAll(`link[${HEAD_FONT_LINK_ATTRIBUTE}]`)].map(
@@ -234,6 +241,7 @@ it("restores saved Layer 2 axes, Layer 3 overrides, and Component Family overrid
   editor.setFamilyOverride("cards", "framing", "segmented")
   editor.setFamilyOverride("buttons", "bevel", "machined")
   editor.setFamilyOverride("overlays", "material", "liquid-glass")
+  editor.updateFraming({ shell: "floating" })
 
   const page = reload(namespace)
   const lightTokens = restoredTokens(page, LIGHT_RULE)
@@ -247,23 +255,21 @@ it("restores saved Layer 2 axes, Layer 3 overrides, and Component Family overrid
   expect(darkTokens["cards-bg"]).toBe("#18181b")
   expect(lightTokens["surface-tray"]).not.toBe(darkTokens["surface-tray"])
 
-  // All 16 always + 4 conditional = 20 validated data-ui-* attributes restored.
+  // All 16 always + 3 conditional (region-polarity, shell, families) = 19 validated data-ui-* attributes restored.
   const uiAttrs = page.documentElement
     .getAttributeNames()
     .filter((name) => name.startsWith("data-ui-"))
-  expect(uiAttrs).toHaveLength(20)
+  expect(uiAttrs).toHaveLength(19)
   expect(page.documentElement.getAttribute("data-ui-finish")).toBe("glazed")
-  expect(page.documentElement.getAttribute("data-ui-framing")).toBe("nested")
+  expect(page.documentElement.getAttribute("data-ui-framing")).toBe(
+    "e-nested h-nested f-nested"
+  )
   expect(page.documentElement.getAttribute("data-ui-region-polarity")).toBe(
     "inverted-sidebar"
   )
-  expect(page.documentElement.getAttribute("data-ui-card-framing")).toBe(
-    "segmented"
+  expect(page.documentElement.getAttribute("data-ui-shell")).toBe("floating")
+  expect(page.documentElement.getAttribute("data-ui-families")).toBe(
+    "buttons-bevel buttons-bevel-machined cards-e-split cards-f-segmented cards-framing cards-h-segmented overlays-material overlays-material-liquid-glass"
   )
-  expect(page.documentElement.getAttribute("data-ui-button-bevel")).toBe(
-    "machined"
-  )
-  expect(page.documentElement.getAttribute("data-ui-overlay-material")).toBe(
-    "liquid-glass"
-  )
+  expect(page.documentElement.getAttribute("data-ui-mode")).toBeNull()
 })

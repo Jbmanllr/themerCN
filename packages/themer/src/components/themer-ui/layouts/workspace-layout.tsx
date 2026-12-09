@@ -8,7 +8,7 @@
 // `transform` or `contain`): popups position against the viewport.
 
 import { X } from "lucide-react"
-import { SidebarInset, SidebarTrigger } from "@workspace/ui/components/sidebar"
+import { SidebarTrigger } from "@workspace/ui/components/sidebar"
 import { useThemerSetting } from "../../../hooks/use-themer-settings"
 import { useThemerUIStore } from "../../../stores/themer-ui-store"
 import { ActionBar } from "../../action-bar"
@@ -44,7 +44,10 @@ export function WorkspaceLayout({ onClose, zIndex }: ThemerLayoutProps) {
     >
       <ThemerSidebarProvider>
         {sidebarSide === "left" ? sidebar : null}
-        <SidebarInset className="flex flex-col">
+        <main
+          data-themer-workspace-main=""
+          className="relative flex w-full flex-1 flex-col bg-background"
+        >
           {!isFullscreen && (
             <div
               data-themer-surface=""
@@ -69,7 +72,7 @@ export function WorkspaceLayout({ onClose, zIndex }: ThemerLayoutProps) {
             </div>
             <PreviewTabs />
           </div>
-        </SidebarInset>
+        </main>
         {sidebarSide === "right" ? sidebar : null}
       </ThemerSidebarProvider>
     </div>

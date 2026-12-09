@@ -1210,7 +1210,7 @@ export function buildCanonicalV2HtmlAttributes(
   if (cardsFraming) {
     const recipe = FRAMING_RECIPES[cardsFraming]
     familyTokens.push(
-      "cards-frame",
+      "cards-framing",
       `cards-e-${recipe.envelope}`,
       `cards-h-${recipe.header}`,
       `cards-f-${recipe.footer}`

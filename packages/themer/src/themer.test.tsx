@@ -20,6 +20,7 @@ import { usePreferencesStore } from "./stores/preferences-store"
 import { THEMER_CSS } from "./generated/themer-css"
 import { getThemerHeadScript } from "./head-script"
 import { Themer, type ThemerProps } from "./index"
+import { buildResolvedRestore } from "./utils/derive-surface"
 
 // happy-dom applies injected sheets to getComputedStyle but resolves custom
 // properties without cycle detection, and overflows on the real sheet's
@@ -50,7 +51,9 @@ function trigger() {
 }
 
 function rootVar(name: string) {
-  return document.documentElement.style.getPropertyValue(name)
+  return getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim()
 }
 
 const LIGHT_PRIMARY = defaultThemeState.color.light.primary
@@ -301,6 +304,7 @@ describe("Themer", () => {
       /** Everything the Themer writes on the Host page is gone. */
       function expectHostPageClear() {
         expect(document.documentElement.style.length).toBe(0)
+        expect(document.head.querySelector("[data-themer-tokens]")).toBeNull()
         expect(
           document.documentElement
             .getAttributeNames()
@@ -360,6 +364,7 @@ describe("Themer", () => {
             state: {
               themeState,
               presetBaseline: null,
+              resolvedRestore: buildResolvedRestore(themeState),
             },
             version: EDITOR_STATE_VERSION,
           })
@@ -866,12 +871,9 @@ describe("Themer", () => {
       expect(rootVar("--primary")).toBe(DARK_PRIMARY)
     })
 
-    it("shows the new mode on its control before the page is themed for it", async () => {
+    it("shows the new mode on its control and resolves the new mode immediately without inline style mutations", async () => {
       await mount()
       await openThemer()
-      // Records arrive in the order the DOM changed: the control's label
-      // must change no later than the commit that themes the Host page, not
-      // one commit behind it.
       const records: MutationRecord[] = []
       const observer = new MutationObserver((batch) => records.push(...batch))
       observer.observe(document.documentElement, {
@@ -883,21 +885,16 @@ describe("Themer", () => {
       await act(async () => document.documentElement.classList.add("dark"))
 
       records.push(...observer.takeRecords())
-      const changes = records
-        .filter(
-          (record) =>
-            record.target === document.documentElement ||
-            record.attributeName === "aria-label"
-        )
-        .map((record) =>
-          record.attributeName === "aria-label"
-            ? (record.target as Element).getAttribute("aria-label")
-            : "page themed"
-        )
+      const labelChanges = records
+        .filter((record) => record.attributeName === "aria-label")
+        .map((record) => (record.target as Element).getAttribute("aria-label"))
+      const styleChanges = records.filter(
+        (record) => record.target === document.documentElement
+      )
       observer.disconnect()
       expect(rootVar("--primary")).toBe(DARK_PRIMARY)
-      expect(changes[0]).toBe("Switch to light mode")
-      expect(changes).toContain("page themed")
+      expect(labelChanges[0]).toBe("Switch to light mode")
+      expect(styleChanges).toEqual([])
     })
 
     it("shows the new mode's colours on the Preset picker before the page is themed for it", async () => {
@@ -988,10 +985,13 @@ describe("Themer", () => {
       expect(changes).toEqual(["remove"])
     })
 
-    it("applies the mode the Host passes, whatever the class says", async () => {
+    it("tracks the mode the Host passes in the store while leaving .dark to the Host", async () => {
       await mount({ colorMode: "dark", onColorModeChange: () => {} })
 
-      expect(rootVar("--primary")).toBe(DARK_PRIMARY)
+      expect(useEditorStore.getState().themeState.currentMode).toBe("dark")
+      expect(
+        document.head.querySelector("style[data-themer-tokens]")?.textContent
+      ).toContain(`--primary: ${DARK_PRIMARY};`)
       expect(document.documentElement.classList.contains("dark")).toBe(false)
     })
 
@@ -1036,12 +1036,14 @@ describe("Themer", () => {
       const onColorModeChange = vi.fn()
       await mount({ colorMode: "light", onColorModeChange })
 
-      await act(async () =>
+      await act(async () => {
+        document.documentElement.classList.add("dark")
         root?.render(
           <Themer colorMode="dark" onColorModeChange={onColorModeChange} />
         )
-      )
+      })
 
+      expect(useEditorStore.getState().themeState.currentMode).toBe("dark")
       expect(rootVar("--primary")).toBe(DARK_PRIMARY)
     })
   })

@@ -58,12 +58,15 @@ function saveTheme(payload: ImportedThemePayload, mode: ThemeMode = "light") {
 const saveColorMode = (mode: ThemeMode) =>
   saveColorModeOf(DEFAULT_STORAGE_NAMESPACE, mode)
 
-/** Writes an editor entry by hand, to inject hostile data the head script
- *  must drop. */
-function saveEditorByHand(themeState: unknown) {
+/** Writes an editor entry by hand, to inject hostile data into resolvedRestore
+ *  that the schema-agnostic head script must drop. */
+function saveEditorByHand(resolvedRestore: unknown) {
   localStorage.setItem(
     STORAGE_KEYS.editor,
-    JSON.stringify({ state: { themeState }, version: EDITOR_STATE_VERSION })
+    JSON.stringify({
+      state: { resolvedRestore },
+      version: EDITOR_STATE_VERSION,
+    })
   )
 }
 
@@ -277,17 +280,17 @@ describe("generateThemeScript", () => {
     // drop: the editor store's import action checks neither, and the CSS
     // import dialog can feed it such a value.
     saveEditorByHand({
-      currentMode: "light",
-      color: {
-        light: {
-          primary: "red} body{display:none",
-          secondary: "blue/* x */",
-          accent: "#123456",
-          "bad key": "#000000",
-          muted: "#222222",
-        },
-        dark: { primary: "#eeeeee", border: "x;y", ring: "#333333" },
+      attrs: {},
+      common: {},
+      light: {
+        primary: "red} body{display:none",
+        secondary: "blue/* x */",
+        accent: "#123456",
+        "bad key": "#000000",
+        muted: "#222222",
       },
+      dark: { primary: "#eeeeee", border: "x;y", ring: "#333333" },
+      fonts: { light: [], dark: [] },
     })
     runScript()
     expect([primary(), rootVar("--secondary"), rootVar("--accent")]).toEqual([

@@ -563,7 +563,7 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
 
   it("parses 3-token data-ui-framing, coerces invalid/partial tuples with warning, warns on legacy flat values, and parses data-ui-shell + data-ui-families", () => {
     const valid = parseThemeCss(`
-      <html data-ui-framing="h-outboard e-split f-sleeve" data-ui-shell="inset" data-ui-families="buttons-bevel buttons-bevel-machined cards-e-split cards-f-sleeve cards-frame cards-h-integrated overlays-material overlays-material-frosted">
+      <html data-ui-framing="h-outboard e-split f-sleeve" data-ui-shell="inset" data-ui-families="buttons-bevel buttons-bevel-machined cards-e-split cards-f-sleeve cards-framing cards-h-integrated overlays-material overlays-material-frosted">
       :root { --primary: #112233; }
     `)
     expect(valid.warnings).toEqual([])
@@ -576,7 +576,7 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     expect(valid.familyOverrides.overlays?.material).toBe("frosted")
 
     const invalidTuple = parseThemeCss(`
-      <html data-ui-framing="e-unified h-detached f-integrated" data-ui-families="cards-frame cards-e-unified cards-h-detached cards-f-integrated mystery-token">
+      <html data-ui-framing="e-unified h-detached f-integrated" data-ui-families="cards-framing cards-e-unified cards-h-detached cards-f-integrated mystery-token">
       :root { --primary: #112233; }
     `)
     expect(invalidTuple.framing.envelope).toBe("unified")

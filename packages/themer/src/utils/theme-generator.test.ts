@@ -607,7 +607,7 @@ describe("generateLayoutCode", () => {
     expect(customCode).toContain('data-ui-density="standard"')
     expect(customCode).toContain('data-ui-field-fill="outlined"')
     expect(customCode).toContain(
-      'data-ui-families="buttons-bevel buttons-bevel-machined cards-e-split cards-f-sleeve cards-frame cards-h-integrated"'
+      'data-ui-families="buttons-bevel buttons-bevel-machined cards-e-split cards-f-sleeve cards-framing cards-h-integrated"'
     )
     // Forbidden attributes per ADR 0004.
     expect(customCode).not.toContain("data-themer")

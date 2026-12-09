@@ -482,14 +482,14 @@ describe("Floating trigger visibility and corner placement (#191)", () => {
 })
 
 describe("Sidebar docking and Toolbar anchoring (#192)", () => {
-  it("docks Workspace sidebar right after SidebarInset with side=right and follows Host/user precedence", async () => {
+  it("docks Workspace sidebar right after main preview pane with side=right and follows Host/user precedence", async () => {
     await mount({ layout: "workspace", sidebarSide: "right" })
     await open()
 
     const provider = query('[data-slot="sidebar-wrapper"]')
     const children = [...(provider?.children ?? [])]
     const insetIndex = children.findIndex((el) =>
-      el.matches('[data-slot="sidebar-inset"]')
+      el.matches("[data-themer-workspace-main]")
     )
     const sidebarIndex = children.findIndex((el) =>
       el.matches('[data-slot="sidebar"]')
@@ -509,7 +509,7 @@ describe("Sidebar docking and Toolbar anchoring (#192)", () => {
     expect(
       nextChildren.findIndex((el) => el.matches('[data-slot="sidebar"]'))
     ).toBeLessThan(
-      nextChildren.findIndex((el) => el.matches('[data-slot="sidebar-inset"]'))
+      nextChildren.findIndex((el) => el.matches("[data-themer-workspace-main]"))
     )
   })
 

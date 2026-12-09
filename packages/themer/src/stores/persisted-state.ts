@@ -700,17 +700,17 @@ function isThemeInteractionDomain(
   )
 }
 
-type FamilyAttrName = Extract<
+type FamilyTokenPrefix = Extract<
   FamilyOverrideDescriptor,
   { kind: "attr" }
->["attr"]
+>["familyTokenPrefix"]
 
 const FAMILY_ATTR_VALIDATORS: Readonly<
-  Record<FamilyAttrName, (value: unknown) => boolean>
+  Record<FamilyTokenPrefix, (value: unknown) => boolean>
 > = {
-  "data-ui-card-framing": isContainerFraming,
-  "data-ui-button-bevel": isControlBevel,
-  "data-ui-overlay-material": isMaterial,
+  "cards-framing": isContainerFraming,
+  "buttons-bevel": isControlBevel,
+  "overlays-material": isMaterial,
 }
 
 function isModeScopedValue(value: unknown): boolean {
@@ -738,8 +738,11 @@ function isThemeFamilyOverrides(value: unknown): value is ThemeFamilyOverrides {
       if (!descriptor) return false
       if (descriptor.kind === "attr") {
         if (
-          !Object.hasOwn(FAMILY_ATTR_VALIDATORS, descriptor.attr) ||
-          !FAMILY_ATTR_VALIDATORS[descriptor.attr](raw)
+          !Object.hasOwn(
+            FAMILY_ATTR_VALIDATORS,
+            descriptor.familyTokenPrefix
+          ) ||
+          !FAMILY_ATTR_VALIDATORS[descriptor.familyTokenPrefix](raw)
         ) {
           return false
         }

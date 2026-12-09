@@ -656,30 +656,40 @@ export const ALWAYS_DATA_UI_ATTRIBUTES = [
 /** The conditional `data-ui-*` attributes emitted on `<html>` only when active (ADR 0004). */
 const CONDITIONAL_DATA_UI_ATTRIBUTES = [
   "data-ui-region-polarity",
-  "data-ui-card-framing",
-  "data-ui-button-bevel",
-  "data-ui-overlay-material",
+  "data-ui-shell",
+  "data-ui-families",
 ] as const
 
-/** All managed `data-ui-*` attributes written by `apply-theme` and the pre-paint head script. */
+/** All managed `data-ui-*` attributes written by `apply-theme` and the pre-paint head script (`<= 19 / 20`). */
 export const KNOWN_DATA_UI_ATTRIBUTES = [
   ...ALWAYS_DATA_UI_ATTRIBUTES,
   ...CONDITIONAL_DATA_UI_ATTRIBUTES,
 ] as const
 
+/** Pre-extracted Google font family names per Color mode for pre-paint `<link>` loading. */
+export interface ResolvedRestoreFonts {
+  /** Deduplicated Google font families needed in light Color mode (`<= 4`). */
+  readonly light: readonly string[]
+  /** Deduplicated Google font families needed in dark Color mode (`<= 4`). */
+  readonly dark: readonly string[]
+}
+
 /**
- * Write-only pre-paint restore payload embedded inside `<ns>:editor` for the
- * isolated head script (`utils/theme-script.ts`): validated `data-ui-*`
- * attributes plus mode-shared and per-mode derived CSS custom properties
- * (keys without leading `--`).
+ * Schema-agnostic pre-paint restore payload embedded inside `<ns>:editor` for
+ * the isolated head script (`utils/theme-script.ts`): validated `data-ui-*`
+ * attributes, mode-shared and per-mode CSS custom properties (keys without
+ * leading `--`, with opposing-mode `initial` resets), and pre-extracted
+ * active-mode Google font family names.
  */
 export interface ResolvedRestoreCache {
   /** Validated `data-ui-*` attribute map applied to `<html>` before paint. */
   readonly attrs: Readonly<Record<string, string>>
-  /** Derived CSS variables shared by both light and dark modes (keys without `--`). */
+  /** CSS variables shared by both light and dark modes (keys without `--`). */
   readonly common: Readonly<Record<string, string>>
-  /** Light-mode-specific derived CSS variables and overrides (keys without `--`). */
+  /** Light-mode-specific CSS variables and opposing-mode `initial` resets (keys without `--`). */
   readonly light: Readonly<Record<string, string>>
-  /** Dark-mode-specific derived CSS variables and overrides (keys without `--`). */
+  /** Dark-mode-specific CSS variables and opposing-mode `initial` resets (keys without `--`). */
   readonly dark: Readonly<Record<string, string>>
+  /** Pre-extracted Google font family names per Color mode (`<= 4` per mode). */
+  readonly fonts: ResolvedRestoreFonts
 }

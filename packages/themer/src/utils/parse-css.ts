@@ -415,7 +415,7 @@ function applyRootDataUiAttribute(
       const cardFramingTokens: string[] = []
       let sawCardFrameSentinel = false
       for (const token of tokens) {
-        if (token === "cards-frame") {
+        if (token === "cards-framing" || token === "cards-frame") {
           sawCardFrameSentinel = true
         } else if (
           token.startsWith("cards-e-") ||

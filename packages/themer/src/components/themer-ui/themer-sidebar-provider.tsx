@@ -38,9 +38,12 @@ const SIDEBAR_STYLE = {
 
 export function ThemerSidebarProvider({
   className,
+  isolate = false,
   children,
 }: {
   className?: string
+  /** Stamp `data-ui-isolate` on the provider wrapper so Macro `App Shell` rules never match in-place Themer UI chrome. */
+  isolate?: boolean
   children: React.ReactNode
 }) {
   const sidebarCollapsed = usePreferencesStore(
@@ -80,6 +83,7 @@ export function ThemerSidebarProvider({
         className
       )}
       style={SIDEBAR_STYLE}
+      {...(isolate ? { "data-ui-isolate": "" } : {})}
     >
       {children}
     </SidebarProvider>

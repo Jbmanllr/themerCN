@@ -67,18 +67,9 @@ const TRANSPARENT_OUTER_FRAMING_SELECTORS = [
   '[data-ui-framing~="e-split"]',
   '[data-ui-framing~="e-nested"]',
   '[data-ui-framing~="e-open"]',
-  '[data-ui-framing="nested"]',
-  '[data-ui-framing="segmented"]',
-  '[data-ui-framing="outboard"]',
-  '[data-ui-framing="open"]',
-  '[data-ui-framing="detached"]',
-  '[data-ui-framing="sleeve"]',
-  '[data-ui-card-framing="nested"]',
-  '[data-ui-card-framing="segmented"]',
-  '[data-ui-card-framing="outboard"]',
-  '[data-ui-card-framing="open"]',
-  '[data-ui-card-framing="detached"]',
-  '[data-ui-card-framing="sleeve"]',
+  '[data-ui-families~="cards-e-split"]',
+  '[data-ui-families~="cards-e-nested"]',
+  '[data-ui-families~="cards-e-open"]',
 ]
 
 /**
@@ -497,7 +488,7 @@ function buildWorkspacePreviewMirror(bridgeRoot, previewShadows) {
     ]).join(", ")
     const guardScope = postcss.atRule({
       name: "scope",
-      params: `(${guardRoots}) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-card-framing], [data-ui-isolate])`,
+      params: `(${guardRoots}) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate])`,
     })
     const guardRule = postcss.rule({
       selector: [...new Set(previewShadows.wildcardCardSelectors)].join(", "),

@@ -88,6 +88,26 @@ export function resolveModeShadowInputs(
   }
 }
 
+const SHADOW_HSL_CACHE_LIMIT = 128
+const shadowHslCache = new Map<string, string>()
+
+/**
+ * Memoize `colorToHslChannels` by colour string (bounded, zero `JSON.stringify`)
+ * so light and dark modes sharing a shadow colour parse it at most once across
+ * both modes and across mode toggles.
+ */
+function cachedColorToHslChannels(color: string): string {
+  const cached = shadowHslCache.get(color)
+  if (cached !== undefined) return cached
+  const hsl = colorToHslChannels(color)
+  if (shadowHslCache.size >= SHADOW_HSL_CACHE_LIMIT) {
+    const oldest = shadowHslCache.keys().next().value
+    if (oldest !== undefined) shadowHslCache.delete(oldest)
+  }
+  shadowHslCache.set(color, hsl)
+  return hsl
+}
+
 /**
  * The shadow scale for one mode from `CustomShadowScale`. Missing scale falls
  * back to `DEFAULT_CUSTOM_SHADOW_SCALE`.
@@ -98,7 +118,7 @@ export function getModeShadowMap(
 ): ShadowMap {
   const inputs = resolveModeShadowInputs(scale, mode)
   const opacity = parseFloat(inputs.opacity)
-  const hsl = colorToHslChannels(inputs.color)
+  const hsl = cachedColorToHslChannels(inputs.color)
   const color = (opacityMultiplier: number) =>
     `hsl(${hsl} / ${(opacity * opacityMultiplier).toFixed(2)})`
 

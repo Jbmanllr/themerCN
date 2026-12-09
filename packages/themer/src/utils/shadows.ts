@@ -15,7 +15,9 @@ import type {
 } from "../types"
 import { DEFAULT_CUSTOM_SHADOW_SCALE } from "../config/defaults"
 import { colorToHslChannels } from "./color-converter"
-import { parseLength } from "./length"
+import { formatCssNumber, parseLength } from "./length"
+
+const HSL_CHANNELS_RE = /^-?[\d.]+ [\d.]+% [\d.]+%$/
 
 /** The shadow scale keys, in Tailwind order (`shadow` is the base size). */
 export const SHADOW_SCALE_KEYS = [
@@ -117,10 +119,23 @@ export function getModeShadowMap(
   mode: ThemeMode = "light"
 ): ShadowMap {
   const inputs = resolveModeShadowInputs(scale, mode)
-  const opacity = parseFloat(inputs.opacity)
+  const rawOpacity = parseFloat(inputs.opacity)
+  const defaultOpacity = parseFloat(DEFAULT_CUSTOM_SHADOW_SCALE[mode].opacity)
+  const opacity = Number.isFinite(rawOpacity)
+    ? Math.min(1, Math.max(0, rawOpacity))
+    : defaultOpacity
   const hsl = cachedColorToHslChannels(inputs.color)
-  const color = (opacityMultiplier: number) =>
-    `hsl(${hsl} / ${(opacity * opacityMultiplier).toFixed(2)})`
+  const isParsedHsl = HSL_CHANNELS_RE.test(hsl)
+  const color = (opacityMultiplier: number) => {
+    if (isParsedHsl) {
+      return `hsl(${hsl} / ${(opacity * opacityMultiplier).toFixed(2)})`
+    }
+    const pct = formatCssNumber(
+      Math.min(100, Math.max(0, opacity * opacityMultiplier * 100)),
+      2
+    )
+    return `color-mix(in oklab, ${inputs.color} ${pct}%, transparent)`
+  }
 
   const firstLayer = (opacityMultiplier: number) =>
     `${inputs.offsetX} ${inputs.offsetY} ${inputs.blur} ${inputs.spread} ${color(opacityMultiplier)}`

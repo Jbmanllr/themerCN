@@ -191,6 +191,76 @@ describe("Managed <style data-themer-tokens> & live [data-ui-mode] islands (#265
     store.setState({ previewThemeState: null })
     expect(sheet.textContent).toContain("--primary: #111111;")
   })
+
+  it("emits equal mode-bound tokens and var()-bearing derived surfaces on BOTH mode blocks (S2-F03), rejects unsafe CSS before diffing (Neon P1#3), and avoids clobbering Host extra colors on untouched modes (S2-F04)", () => {
+    const themed: ThemeState = {
+      ...defaultThemeState,
+      color: {
+        ...defaultThemeState.color,
+        light: {
+          ...defaultThemeState.color.light,
+          primary: "#ff0000", // equal in both modes -> must appear in BOTH light and dark blocks
+          secondary: "url(https://evil.example/x.png)", // unsafe -> dropped BEFORE diffing -> light gets initial!
+          accent: "rgb(1, 2", // unbalanced paren -> dropped
+          "light-only-extra": "#22c55e", // Host extra color set in light only
+        },
+        dark: {
+          ...defaultThemeState.color.dark,
+          primary: "#ff0000",
+          secondary: "#334155",
+          "dark-only-extra": "#f97316", // Host extra color set in dark only
+        },
+      },
+    }
+
+    applyThemeToElement(themed, document.documentElement)
+    const css =
+      document.head.querySelector(`style[${THEMER_TOKENS_ATTRIBUTE}]`)
+        ?.textContent ?? ""
+
+    const commonEnd = css.indexOf(
+      ':root:root, [data-ui-mode="light"][data-ui-mode="light"] {'
+    )
+    const darkStart = css.indexOf(
+      '.dark.dark, [data-ui-mode="dark"][data-ui-mode="dark"] {'
+    )
+    const commonBlock = css.slice(0, commonEnd)
+    const lightBlock = css.slice(commonEnd, darkStart)
+    const darkEnd = css.indexOf("\n}", darkStart) + 2
+    const darkBlock = css.slice(darkStart, darkEnd)
+
+    // S2-F03 / S5-F02: Equal raw colors & var()-bearing derived surfaces appear in BOTH light and dark blocks.
+    expect(commonBlock).not.toContain("--primary:")
+    expect(lightBlock).toContain("--primary: #ff0000;")
+    expect(darkBlock).toContain("--primary: #ff0000;")
+    expect(commonBlock).not.toContain("--surface-hairline:")
+    expect(lightBlock).toContain("--surface-hairline:")
+    expect(darkBlock).toContain("--surface-hairline:")
+    expect(commonBlock).not.toContain("--ui-state-hover:")
+    expect(lightBlock).toContain("--ui-state-hover:")
+    expect(darkBlock).toContain("--ui-state-hover:")
+
+    // Neon P1#3: Unsafe light values are dropped BEFORE computing opposing-mode initial resets.
+    expect(css).not.toContain("url(")
+    expect(css).not.toContain("rgb(1, 2")
+    expect(lightBlock).toContain("--secondary: initial;")
+    expect(darkBlock).toContain("--secondary: #334155;")
+
+    // S2-F04: Single-mode Host extra color edits never clobber the untouched mode's root with `initial`.
+    expect(css).toContain(
+      ':root:not(.dark), [data-ui-mode="light"][data-ui-mode="light"] {\n  --light-only-extra: #22c55e;\n}'
+    )
+    expect(darkBlock).not.toContain("--light-only-extra: initial;")
+    expect(css).toContain(
+      ':where([data-ui-mode="dark"]) {\n  --light-only-extra: initial;\n}'
+    )
+
+    expect(darkBlock).toContain("--dark-only-extra: #f97316;")
+    expect(lightBlock).not.toContain("--dark-only-extra: initial;")
+    expect(css).toContain(
+      ':where([data-ui-mode="light"]) {\n  --dark-only-extra: initial;\n}'
+    )
+  })
 })
 
 describe("Root token-revision seam wired into useRootComputedStyle (#265)", () => {

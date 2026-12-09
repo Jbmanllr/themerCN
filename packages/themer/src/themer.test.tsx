@@ -10,7 +10,10 @@ import {
   COLOR_MODE_RECORD,
   colorModeRecordHost,
   EDITOR_STATE_VERSION,
+  HEAD_FONT_LINK_ATTRIBUTE,
   PREFERENCES_VERSION,
+  RESTORE_ATTRS_RECORD,
+  restoreAttrsRecordHost,
 } from "./config/constants"
 import { defaultThemeState } from "./config/defaults"
 import { selectCanUndo } from "./selectors/editor-selectors"
@@ -123,6 +126,7 @@ function runHeadScript(storageNamespace: string) {
 // The stores are module singletons: start every test from a fresh Themer.
 beforeEach(() => {
   delete colorModeRecordHost()[COLOR_MODE_RECORD]
+  delete restoreAttrsRecordHost()[RESTORE_ATTRS_RECORD]
   useEditorStore.setState(useEditorStore.getInitialState(), true)
   usePreferencesStore.setState(usePreferencesStore.getInitialState(), true)
   useThemerUIStore.setState(useThemerUIStore.getInitialState(), true)
@@ -251,10 +255,30 @@ describe("Themer", () => {
       expect(document.getElementById("themercn-restore")).toBeNull()
     })
 
-    it("drops the head script's restore sheet and data-ui-* attributes when the Theme override is off", async () => {
+    it("drops the head script's restore sheet, restores recorded pre-paint data-ui-* baseline, and cleans unadopted head font links when the Theme override is off", async () => {
       addHeadScriptRestore()
       document.documentElement.setAttribute("data-ui-finish", "glazed")
-      document.documentElement.setAttribute("data-ui-framing", "nested")
+      document.documentElement.setAttribute(
+        "data-ui-framing",
+        "e-nested h-nested f-nested"
+      )
+      restoreAttrsRecordHost()[RESTORE_ATTRS_RECORD] = {
+        "data-ui-finish": "hairline",
+        "data-ui-framing": null,
+      }
+      const headFont = document.createElement("link")
+      headFont.setAttribute("rel", "stylesheet")
+      headFont.setAttribute(
+        "href",
+        "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      )
+      headFont.setAttribute(HEAD_FONT_LINK_ATTRIBUTE, "Inter")
+      document.head.append(headFont)
+      const hostFont = document.createElement("link")
+      hostFont.setAttribute("rel", "stylesheet")
+      hostFont.setAttribute("href", "https://example.com/host.css")
+      document.head.append(hostFont)
+
       localStorage.setItem(
         "override-off-restore:preferences",
         JSON.stringify({
@@ -263,12 +287,68 @@ describe("Themer", () => {
         })
       )
 
-      await mount({ storageNamespace: "override-off-restore" })
+      try {
+        await mount({ storageNamespace: "override-off-restore" })
 
-      expect(document.getElementById("themercn-restore")).toBeNull()
-      expect(document.documentElement.getAttribute("data-ui-finish")).toBeNull()
+        expect(document.getElementById("themercn-restore")).toBeNull()
+        expect(document.documentElement.getAttribute("data-ui-finish")).toBe(
+          "hairline"
+        )
+        expect(
+          document.documentElement.getAttribute("data-ui-framing")
+        ).toBeNull()
+        expect(
+          document.head.querySelector(`link[${HEAD_FONT_LINK_ATTRIBUTE}]`)
+        ).toBeNull()
+        expect(hostFont.isConnected).toBe(true)
+      } finally {
+        headFont.remove()
+        hostFont.remove()
+      }
+    })
+
+    it("preserves static Host data-ui-* attributes on disabled mount and restores them when toggling override off", async () => {
+      document.documentElement.setAttribute("data-ui-finish", "hairline")
+      document.documentElement.setAttribute(
+        "data-ui-framing",
+        "e-unified h-integrated f-integrated"
+      )
+      localStorage.setItem(
+        "static-host-off:preferences",
+        JSON.stringify({
+          state: { themeOverrideEnabled: false },
+          version: PREFERENCES_VERSION,
+        })
+      )
+
+      await mount({ storageNamespace: "static-host-off" })
+      expect(document.documentElement.getAttribute("data-ui-finish")).toBe(
+        "hairline"
+      )
+      expect(document.documentElement.getAttribute("data-ui-framing")).toBe(
+        "e-unified h-integrated f-integrated"
+      )
+
+      // Enable override, apply a different finish, then disable override -> Host static attrs return verbatim.
+      await act(async () => {
+        usePreferencesStore.getState().setThemeOverrideEnabled(true)
+        useEditorStore.getState().updateFinish({ profile: "glazed" })
+      })
+      expect(document.documentElement.getAttribute("data-ui-finish")).toBe(
+        "glazed"
+      )
+
+      await act(async () => {
+        usePreferencesStore.getState().setThemeOverrideEnabled(false)
+      })
+      expect(document.documentElement.getAttribute("data-ui-finish")).toBe(
+        "hairline"
+      )
+      expect(document.documentElement.getAttribute("data-ui-framing")).toBe(
+        "e-unified h-integrated f-integrated"
+      )
       expect(
-        document.documentElement.getAttribute("data-ui-framing")
+        document.documentElement.getAttribute("data-ui-material")
       ).toBeNull()
     })
 

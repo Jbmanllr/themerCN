@@ -34,6 +34,7 @@ import {
   clearRestoreAttributes,
   startThemedDocument,
 } from "../utils/apply-theme"
+import { removeUnadoptedHeadFontLinks } from "../utils/font-links"
 import { useColorMode } from "../hooks/use-color-mode"
 import { ThemerContext } from "../hooks/use-themer-context"
 import {
@@ -134,6 +135,7 @@ export function ThemerProvider({
     if (!themeOverrideEnabled) {
       document.getElementById(RESTORE_STYLE_ID)?.remove()
       clearRestoreAttributes(document.documentElement)
+      removeUnadoptedHeadFontLinks(document)
       return undefined
     }
     return startThemedDocument(document, useEditorStore)

@@ -33,6 +33,10 @@ const bridgeRuntimeOutFile = path.join(
   pkg,
   "src/generated/bridge-runtime-css.ts"
 )
+const bridgePreviewOutFile = path.join(
+  pkg,
+  "src/generated/bridge-preview-css.ts"
+)
 const bridgeExportOutFile = path.join(pkg, "src/generated/bridge-export-css.ts")
 const legacyBridgeOutFile = path.join(pkg, "src/generated/bridge-css.ts")
 
@@ -64,13 +68,16 @@ const SHADOW_SCALE_SET = new Set([
  * still win cleanly.
  */
 const TRANSPARENT_OUTER_FRAMING_SELECTORS = [
-  '[data-ui-framing~="e-split"]:not([data-ui-families~="cards-framing"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"])',
-  '[data-ui-framing~="e-nested"]:not([data-ui-families~="cards-framing"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"])',
-  '[data-ui-framing~="e-open"]:not([data-ui-families~="cards-framing"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"])',
+  '[data-ui-framing~="e-split"]:not([data-ui-families~="cards-framing"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])',
+  '[data-ui-framing~="e-nested"]:not([data-ui-families~="cards-framing"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])',
+  '[data-ui-framing~="e-open"]:not([data-ui-families~="cards-framing"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])',
   '[data-ui-families~="cards-e-split"]',
   '[data-ui-families~="cards-e-nested"]',
   '[data-ui-families~="cards-e-open"]',
 ]
+
+const TRANSPARENT_OUTER_FRAMING_LIMIT =
+  ':scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]'
 
 /**
  * Tier A `@theme inline` indirection block for Host apps and exported CSS.
@@ -167,6 +174,15 @@ function prefixKeyframes(root) {
   })
 }
 
+function rewriteNestedScopesForThemer(node) {
+  if (node.type === "atrule" && node.name === "scope") {
+    node.params = rewriteScopePreludeForPreview(node.params)
+  }
+  node.walkAtRules?.("scope", (scopeRule) => {
+    scopeRule.params = rewriteScopePreludeForPreview(scopeRule.params)
+  })
+}
+
 function scopeThemerCss(css) {
   const root = postcss.parse(css)
 
@@ -185,6 +201,7 @@ function scopeThemerCss(css) {
       continue
     }
     rootToScope(node)
+    rewriteNestedScopesForThemer(node)
     scope.append(node)
   }
 
@@ -266,11 +283,12 @@ function extractPreviewVariantShadows(themerCss) {
         return
       }
       if (node.type === "atrule" && node.nodes) {
-        if (node.name === "scope") {
+        if (node.name === "scope" && node.params === SCOPE_PRELUDE) {
           walkContainer(node, wildcardTarget, directTarget)
           return
         }
         if (
+          node.name === "scope" ||
           node.name === "media" ||
           node.name === "supports" ||
           node.name === "container"
@@ -380,6 +398,7 @@ function expandSelfSelector(selector) {
 }
 
 function expandSelfScopedRules(root) {
+  const expanded = new WeakSet()
   root.walkAtRules("scope", (atRule) => {
     if (
       atRule.params.replace(/\s+/g, " ").trim() ===
@@ -387,7 +406,9 @@ function expandSelfScopedRules(root) {
     )
       return
     atRule.walkRules((rule) => {
-      rule.selectors = rule.selectors.flatMap(expandSelfSelector)
+      if (expanded.has(rule)) return
+      expanded.add(rule)
+      rule.selectors = [...new Set(rule.selectors.flatMap(expandSelfSelector))]
     })
   })
 }
@@ -434,7 +455,11 @@ function buildWorkspacePreviewMirror(bridgeRoot, previewShadows) {
         return clone.nodes.slice()
       }
       clone.params = rewriteScopePreludeForPreview(clone.params)
-      if (!keepSpecificity) zeroSpecificityRules(clone)
+      const mirroredChildren = clone.nodes.flatMap((child) =>
+        mirrorNode(child, { keepSpecificity })
+      )
+      clone.removeAll()
+      for (const child of mirroredChildren) clone.append(child)
       return [clone]
     }
     if (
@@ -488,7 +513,7 @@ function buildWorkspacePreviewMirror(bridgeRoot, previewShadows) {
     ]).join(", ")
     const guardScope = postcss.atRule({
       name: "scope",
-      params: `(${guardRoots}) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate])`,
+      params: `(${guardRoots}) to (${TRANSPARENT_OUTER_FRAMING_LIMIT})`,
     })
     const guardRule = postcss.rule({
       selector: [...new Set(previewShadows.wildcardCardSelectors)].join(", "),
@@ -497,8 +522,30 @@ function buildWorkspacePreviewMirror(bridgeRoot, previewShadows) {
     guardScope.append(guardRule)
     donut.append(guardScope)
   }
+  // Ensure single-class direct shadow rules (e.g. `2xl:shadow-md`, `shadow-none`)
+  // reach at least (0,2,0) specificity so they beat the (0,2,0) wildcard card
+  // shadow rules & transparent-wrapper guard above (Astra S2-F11).
+  const boostDirectShadowRule = (node) => {
+    const cloned = node.clone()
+    const boostRule = (rule) => {
+      rule.selectors = rule.selectors.map((sel) => {
+        const trimmed = sel.trim()
+        const match = trimmed.match(
+          /^(\.(?:\\[\da-f]{1,6} ?|\\.|[\w-])+)(.*)$/i
+        )
+        if (!match) return trimmed
+        const cls = match[1]
+        const rest = match[2] ?? ""
+        if (rest.startsWith(cls)) return trimmed
+        return `${cls}${cls}${rest}`
+      })
+    }
+    if (cloned.type === "rule") boostRule(cloned)
+    else cloned.walkRules?.(boostRule)
+    return cloned
+  }
   for (const shadowNode of previewShadows.directNodes) {
-    donut.append(shadowNode.clone())
+    donut.append(boostDirectShadowRule(shadowNode))
   }
 
   const out = postcss.root()
@@ -583,30 +630,66 @@ function normalizeRegistryText(value) {
     .trim()
 }
 
+function deepMergeRegistryCss(target, source) {
+  const merged = { ...target }
+  for (const [k, v] of Object.entries(source)) {
+    const prev = merged[k]
+    if (prev && typeof prev === "object" && v && typeof v === "object") {
+      merged[k] = deepMergeRegistryCss(prev, v)
+    } else {
+      merged[k] = v
+    }
+  }
+  return merged
+}
+
 /**
  * Converts a PostCSS AST into the nested JSON shape accepted by
  * `@shadcn/registry` `css` (`update-css.ts`), normalizing every selector,
  * at-rule prelude, and value to canonical single-line single-spaced strings so
  * repeated `npx shadcn@latest add` runs are byte-for-byte idempotent.
+ *
+ * Uses recursive deep-merge for adjacent duplicate keys and throws if a
+ * duplicate rule or at-rule key crosses an intervening sibling block (which
+ * would silently hoist late CSS rules above earlier ones).
  */
-function astToRegistryCss(container) {
+function astToRegistryCss(container, pathLabel = "<root>") {
   const out = {}
+  let lastKey = null
   container.each((node) => {
     if (node.type === "decl") {
       out[node.prop] = normalizeRegistryText(node.value)
     } else if (node.type === "rule") {
       const key = normalizeRegistryText(node.selector)
-      const val = astToRegistryCss(node)
+      if (key in out && lastKey !== key) {
+        throw new Error(
+          `astToRegistryCss: non-adjacent duplicate rule "${key}" inside ${pathLabel} would reorder CSS`
+        )
+      }
+      const val = astToRegistryCss(node, `${pathLabel} > ${key}`)
       out[key] =
-        out[key] && typeof out[key] === "object" ? { ...out[key], ...val } : val
+        out[key] && typeof out[key] === "object"
+          ? deepMergeRegistryCss(out[key], val)
+          : val
+      lastKey = key
     } else if (node.type === "atrule") {
       if (node.name === "property") return
       const key = node.params
         ? `@${node.name} ${normalizeRegistryText(node.params)}`
         : `@${node.name}`
-      const val = node.nodes ? astToRegistryCss(node) : {}
+      if (key in out && lastKey !== key) {
+        throw new Error(
+          `astToRegistryCss: non-adjacent duplicate at-rule "${key}" inside ${pathLabel} would reorder CSS`
+        )
+      }
+      const val = node.nodes
+        ? astToRegistryCss(node, `${pathLabel} > ${key}`)
+        : {}
       out[key] =
-        out[key] && typeof out[key] === "object" ? { ...out[key], ...val } : val
+        out[key] && typeof out[key] === "object"
+          ? deepMergeRegistryCss(out[key], val)
+          : val
+      lastKey = key
     }
   })
   return out
@@ -662,7 +745,12 @@ function buildBridgeModules(previewShadows) {
   })
 
   const propertiesPrettyCss = propertyRoot.toString().trim()
-  const layersPrettyCss = layersRoot.toString().trim()
+  // Append static-only marker `@layer themer-bridge { :root { --themer-static-bridge: 1; } }`
+  // to `BRIDGE_LAYERS_PRETTY_CSS` (synced into static Host `themer-bridge.css`
+  // and exported CSS, NEVER in runtime `HOST_BRIDGE_CSS`) so `ensureBridgeStyle`
+  // avoids duplicating 200+ KB of Host bridge CSS on Tier A static Hosts while
+  // `parseThemeCss` silently skips `@layer themer-bridge` with 0 ignored tokens.
+  const layersPrettyCss = `${layersRoot.toString().trim()}\n\n@layer themer-bridge {\n  :root {\n    --themer-static-bridge: 1;\n  }\n}`
   const registryCss = astToRegistryCss(rulesRoot)
 
   const propertiesCss = compactCss(propertiesPrettyCss)
@@ -681,7 +769,6 @@ function buildBridgeModules(previewShadows) {
   const workspacePreviewCss = compactCss(
     buildWorkspacePreviewMirror(rulesRoot, previewShadows)
   )
-  const runtimeBridgeCss = `${hostBridgeCss}\n${workspacePreviewCss}`
 
   for (const [label, css] of [
     ["HOST_BRIDGE_CSS", hostBridgeCss],
@@ -697,14 +784,21 @@ function buildBridgeModules(previewShadows) {
 
   const runtimeModuleSource = [
     "// Generated by scripts/build-css.mjs from src/styles/css-bridge.css. Do not edit.",
+    `export const TRANSPARENT_OUTER_FRAMING_SELECTORS = ${JSON.stringify(TRANSPARENT_OUTER_FRAMING_SELECTORS)} as const;`,
+    `export const TRANSPARENT_OUTER_FRAMING_LIMIT = ${JSON.stringify(TRANSPARENT_OUTER_FRAMING_LIMIT)};`,
     `export const BRIDGE_PROPERTY_NAMES = ${JSON.stringify(propertyNames)} as const;`,
     `export const BRIDGE_PROPERTIES_CSS = ${JSON.stringify(propertiesCss)};`,
     `export const BRIDGE_LAYER_ORDER_CSS = ${JSON.stringify(layerOrderCss)};`,
     `export const BRIDGE_RULES_CSS = ${JSON.stringify(rulesCss)};`,
     `export const BRIDGE_RADII_FALLBACK_CSS = ${JSON.stringify(radiiFallbackCss)};`,
-    `export const WORKSPACE_PREVIEW_BRIDGE_CSS = ${JSON.stringify(workspacePreviewCss)};`,
     "export const HOST_BRIDGE_CSS = `${BRIDGE_PROPERTIES_CSS}\\n${BRIDGE_RULES_CSS}`;",
-    "export const RUNTIME_BRIDGE_CSS = `${HOST_BRIDGE_CSS}\\n${WORKSPACE_PREVIEW_BRIDGE_CSS}`;",
+    "",
+  ].join("\n")
+
+  const previewModuleSource = [
+    "// Generated by scripts/build-css.mjs from src/styles/css-bridge.css. Do not edit.",
+    "// Lazy Workspace Preview mirror CSS — loaded only while WorkspaceLayout is mounted.",
+    `export const WORKSPACE_PREVIEW_BRIDGE_CSS = ${JSON.stringify(workspacePreviewCss)};`,
     "",
   ].join("\n")
 
@@ -722,13 +816,14 @@ function buildBridgeModules(previewShadows) {
   ].join("\n")
 
   writeAtomic(bridgeRuntimeOutFile, runtimeModuleSource)
+  writeAtomic(bridgePreviewOutFile, previewModuleSource)
   writeAtomic(bridgeExportOutFile, exportModuleSource)
   if (fs.existsSync(legacyBridgeOutFile)) {
     fs.unlinkSync(legacyBridgeOutFile)
   }
 
   console.log(
-    `bridge css: host ${(hostBridgeCss.length / 1024).toFixed(1)} kB, radii-fallback ${(radiiFallbackCss.length / 1024).toFixed(1)} kB, preview-donut ${(workspacePreviewCss.length / 1024).toFixed(1)} kB, runtime ${(runtimeBridgeCss.length / 1024).toFixed(1)} kB -> src/generated/bridge-runtime-css.ts + bridge-export-css.ts`
+    `bridge css: host ${(hostBridgeCss.length / 1024).toFixed(1)} kB, radii-fallback ${(radiiFallbackCss.length / 1024).toFixed(1)} kB, preview-donut ${(workspacePreviewCss.length / 1024).toFixed(1)} kB -> src/generated/bridge-runtime-css.ts + bridge-preview-css.ts + bridge-export-css.ts`
   )
 }
 

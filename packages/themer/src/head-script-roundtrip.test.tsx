@@ -135,19 +135,25 @@ it("restores the saved Theme's tokens for both modes", async () => {
 
   const page = reload(namespace)
 
-  expect(restoredTokens(page, LIGHT_RULE)).toMatchObject({
+  const light = restoredTokens(page, LIGHT_RULE)
+  const dark = restoredTokens(page, DARK_RULE)
+  expect(light).toMatchObject({
     primary: "#123456",
     background: "oklch(1 0 0)",
     "font-sans": "Inter, sans-serif",
-    "shadow-color": "hsl(240 10% 20%)",
-    "shadow-blur": "12px",
   })
-  expect(restoredTokens(page, DARK_RULE)).toMatchObject({
+  expect(light["shadow-md"]).toContain("12px")
+  expect(light["shadow-md"]).toContain("hsl(240 10% 20%)")
+  expect(light["shadow-color"]).toBeUndefined()
+  expect(light["shadow-blur"]).toBeUndefined()
+  expect(dark).toMatchObject({
     primary: "#abcdef",
     background: "oklch(0.15 0 0)",
-    "shadow-color": "hsl(240 10% 2%)",
-    "shadow-blur": "12px",
   })
+  expect(dark["shadow-md"]).toContain("12px")
+  expect(dark["shadow-md"]).toContain("hsl(240 10% 2%)")
+  expect(dark["shadow-color"]).toBeUndefined()
+  expect(dark["shadow-blur"]).toBeUndefined()
   expect(page.documentElement.classList.contains("dark")).toBe(false)
 })
 

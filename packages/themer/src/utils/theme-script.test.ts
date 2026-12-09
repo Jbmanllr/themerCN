@@ -27,7 +27,9 @@ import {
   EDITOR_STATE_VERSION,
   HEAD_FONT_LINK_ATTRIBUTE,
   PREFERENCES_VERSION,
+  RESTORE_ATTRS_RECORD,
   getStorageKeys,
+  restoreAttrsRecordHost,
 } from "../config/constants"
 import {
   saveColorMode as saveColorModeOf,
@@ -121,6 +123,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   localStorage.clear()
+  delete restoreAttrsRecordHost()[RESTORE_ATTRS_RECORD]
   document.documentElement.removeAttribute("style")
   document.documentElement.className = ""
   for (const name of document.documentElement.getAttributeNames()) {
@@ -392,6 +395,57 @@ describe("generateThemeScript", () => {
         .getAttributeNames()
         .filter((name) => name.startsWith("data-ui-"))
     ).toEqual([])
+    expect(restoreAttrsRecordHost()[RESTORE_ATTRS_RECORD]).toBeUndefined()
+  })
+
+  it("snapshots preexisting Host data-ui-* attributes into window memory before mutating <html> and preserves the original baseline across reruns", () => {
+    document.documentElement.setAttribute("data-ui-finish", "hairline")
+    document.documentElement.setAttribute(
+      "data-ui-framing",
+      "e-unified h-integrated f-integrated"
+    )
+    saveEditorByHand({
+      attrs: {
+        "data-ui-finish": "glazed",
+        "data-ui-framing": "e-nested h-nested f-nested",
+        "data-ui-shell": "floating",
+      },
+      common: {},
+      light: { primary: "#123456" },
+      dark: {},
+      fonts: { light: [], dark: [] },
+    })
+
+    runScript()
+    expect(document.documentElement.getAttribute("data-ui-finish")).toBe(
+      "glazed"
+    )
+    expect(document.documentElement.getAttribute("data-ui-shell")).toBe(
+      "floating"
+    )
+    expect(restoreAttrsRecordHost()[RESTORE_ATTRS_RECORD]).toEqual({
+      "data-ui-finish": "hairline",
+      "data-ui-framing": "e-unified h-integrated f-integrated",
+      "data-ui-shell": null,
+    })
+
+    // Running again with a different Theme keeps the original Host values, never overwriting with "glazed".
+    saveEditorByHand({
+      attrs: {
+        "data-ui-finish": "molded",
+        "data-ui-shell": "inset",
+      },
+      common: {},
+      light: { primary: "#654321" },
+      dark: {},
+      fonts: { light: [], dark: [] },
+    })
+    runScript()
+    expect(restoreAttrsRecordHost()[RESTORE_ATTRS_RECORD]).toEqual({
+      "data-ui-finish": "hairline",
+      "data-ui-framing": "e-unified h-integrated f-integrated",
+      "data-ui-shell": null,
+    })
   })
 
   it("escapes hostile storageNamespace characters so inline <script> cannot break out", () => {

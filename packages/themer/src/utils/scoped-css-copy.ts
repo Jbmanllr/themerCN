@@ -28,6 +28,7 @@ import {
   COMPONENT_OVERRIDE_REGISTRY,
   FAMILY_OVERRIDE_SCHEMA,
 } from "../types/slot-registry"
+import { isSafeCssValue } from "./css-value-safety"
 import { formatFamilyAttrTokens } from "./derive-surface"
 
 export interface ScopedOverrideCssResult {
@@ -37,6 +38,11 @@ export interface ScopedOverrideCssResult {
   readonly hasContent: boolean
 }
 
+function sanitizeValue(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim()
+  return trimmed && isSafeCssValue(trimmed) ? trimmed : undefined
+}
+
 function appendModeScopedVar(
   cssVar: string,
   value: ModeScopedValue,
@@ -44,15 +50,18 @@ function appendModeScopedVar(
   darkLines: string[]
 ): void {
   if (typeof value === "string") {
-    const trimmed = value.trim()
-    if (trimmed) lightLines.push(`  ${cssVar}: ${trimmed};`)
+    const safe = sanitizeValue(value)
+    if (safe) {
+      lightLines.push(`  ${cssVar}: ${safe};`)
+      darkLines.push(`  ${cssVar}: ${safe};`)
+    }
     return
   }
-  const lightVal = value.light?.trim()
-  const darkVal = value.dark?.trim()
+  const lightVal = sanitizeValue(value.light)
+  const darkVal = sanitizeValue(value.dark)
   if (lightVal && darkVal) {
     lightLines.push(`  ${cssVar}: ${lightVal};`)
-    if (darkVal !== lightVal) darkLines.push(`  ${cssVar}: ${darkVal};`)
+    darkLines.push(`  ${cssVar}: ${darkVal};`)
     return
   }
   if (lightVal) {
@@ -61,7 +70,23 @@ function appendModeScopedVar(
     return
   }
   if (darkVal) {
+    lightLines.push(`  ${cssVar}: initial;`)
     darkLines.push(`  ${cssVar}: ${darkVal};`)
+  }
+}
+
+function appendUnscopedVar(
+  cssVar: string,
+  raw: unknown,
+  lightLines: string[],
+  darkLines: string[]
+): void {
+  if (typeof raw !== "string") return
+  const safe = sanitizeValue(raw)
+  if (!safe) return
+  lightLines.push(`  ${cssVar}: ${safe};`)
+  if (safe.includes("var(")) {
+    darkLines.push(`  ${cssVar}: ${safe};`)
   }
 }
 
@@ -155,8 +180,8 @@ export function formatScopedOverrideCss(
             lightLines,
             darkLines
           )
-        } else if (typeof raw === "string" && raw.trim()) {
-          lightLines.push(`  ${descriptor.cssVar}: ${raw.trim()};`)
+        } else {
+          appendUnscopedVar(descriptor.cssVar, raw, lightLines, darkLines)
         }
       }
     }
@@ -176,10 +201,14 @@ export function formatScopedOverrideCss(
     sections.push(`/* ${familyLabel} — Tier 2 Family Overrides */`)
     if (discreteComment) sections.push(discreteComment)
     if (lightLines.length > 0) {
-      sections.push(`:root {\n${lightLines.join("\n")}\n}`)
+      sections.push(
+        `:root, [data-ui-mode="light"] {\n${lightLines.join("\n")}\n}`
+      )
     }
     if (darkLines.length > 0) {
-      sections.push(`.dark {\n${darkLines.join("\n")}\n}`)
+      sections.push(
+        `.dark, [data-ui-mode="dark"] {\n${darkLines.join("\n")}\n}`
+      )
     }
     if (frameSnippet) sections.push(frameSnippet)
     return { css: sections.join("\n\n"), hasContent: true }
@@ -199,8 +228,8 @@ export function formatScopedOverrideCss(
           lightLines,
           darkLines
         )
-      } else if (typeof raw === "string" && raw.trim()) {
-        lightLines.push(`  ${descriptor.cssVar}: ${raw.trim()};`)
+      } else {
+        appendUnscopedVar(descriptor.cssVar, raw, lightLines, darkLines)
       }
     }
   }
@@ -212,10 +241,12 @@ export function formatScopedOverrideCss(
 
   sections.push(`/* ${spec.label} — Tier 3 Component Overrides */`)
   if (lightLines.length > 0) {
-    sections.push(`:root {\n${lightLines.join("\n")}\n}`)
+    sections.push(
+      `:root, [data-ui-mode="light"] {\n${lightLines.join("\n")}\n}`
+    )
   }
   if (darkLines.length > 0) {
-    sections.push(`.dark {\n${darkLines.join("\n")}\n}`)
+    sections.push(`.dark, [data-ui-mode="dark"] {\n${darkLines.join("\n")}\n}`)
   }
   if (frameSnippet) sections.push(frameSnippet)
   return { css: sections.join("\n\n"), hasContent: true }

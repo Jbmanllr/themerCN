@@ -7,6 +7,7 @@
 // Contract: the container must not clip overflow (no `overflow-hidden`,
 // `transform` or `contain`): popups position against the viewport.
 
+import { useEffect } from "react"
 import { X } from "lucide-react"
 import { SidebarTrigger } from "@workspace/ui/components/sidebar"
 import { useThemerSetting } from "../../../hooks/use-themer-settings"
@@ -29,6 +30,19 @@ import type { ThemerLayoutProps } from "./types"
 export function WorkspaceLayout({ onClose, zIndex }: ThemerLayoutProps) {
   const isFullscreen = useThemerUIStore((state) => state.fullscreenPreview)
   const sidebarSide = useThemerSetting("sidebarSide")
+
+  useEffect(() => {
+    let disposed = false
+    let unmountPreviewBridge: (() => void) | undefined
+    void import("../../../utils/css-bridge-preview").then((mod) => {
+      if (disposed) return
+      unmountPreviewBridge = mod.mountWorkspacePreviewBridge(document)
+    })
+    return () => {
+      disposed = true
+      unmountPreviewBridge?.()
+    }
+  }, [])
   const sidebar = !isFullscreen ? (
     <ThemerSidebar onClose={onClose} side={sidebarSide} />
   ) : null

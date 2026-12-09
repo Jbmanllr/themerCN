@@ -82,6 +82,18 @@ type ColorModeRecordHost = {
 export const colorModeRecordHost = (): ColorModeRecordHost =>
   window as ColorModeRecordHost
 
+// `window` key recording original Host `data-ui-*` attribute values overwritten
+// by the pre-paint head script so override-off/unmount restores static Host
+// attributes without adding DOM `data-*` attributes (ADR 0004).
+export const RESTORE_ATTRS_RECORD = "__themercnRestoreAttrs"
+
+export type RestoreAttrsRecordHost = {
+  [RESTORE_ATTRS_RECORD]?: Record<string, string | null>
+}
+
+export const restoreAttrsRecordHost = (): RestoreAttrsRecordHost =>
+  window as RestoreAttrsRecordHost
+
 // Persisted store versions (zustand persist `version`); bumped on persisted
 // shape changes with no migrations (pre-release). Kept here so head-script
 // reaches no store code (scripts/check-entries.mjs).
@@ -102,6 +114,9 @@ export { THEMER_STYLE_ATTRIBUTE } from "./themer-style-attribute"
 
 // Attribute on the runtime CSS Bridge <style> injected by apply-theme.
 export const THEMER_BRIDGE_ATTRIBUTE = "data-themer-bridge"
+
+// Attribute on the lazily-loaded Workspace Preview CSS Bridge <style> (ADR 0004).
+export const THEMER_PREVIEW_BRIDGE_ATTRIBUTE = "data-themer-preview-bridge"
 
 // Attribute on the managed dual-mode Theme token <style> injected by apply-theme.
 export const THEMER_TOKENS_ATTRIBUTE = "data-themer-tokens"

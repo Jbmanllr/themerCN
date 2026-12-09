@@ -76,10 +76,25 @@ describe("Clean baseline CSS & CSS Bridge parity", () => {
       }
     }
 
-    // Exact 16 data-ui-* attributes, shadows, and derived tokens in rendered CSS.
+    // Exact 16 data-ui-* attributes, shadows, and derived tokens in (0,1,0) dual-mode CSS.
     const renderedCss = renderCleanCss()
-    const rootTokens = parseRuleBlock(renderedCss, ":root")
-    const darkTokens = parseRuleBlock(renderedCss, ".dark")
+    const sharedTokens = parseRuleBlock(renderedCss, ":root")
+    const lightTokens = parseRuleBlock(
+      renderedCss,
+      ':root, [data-ui-mode="light"]'
+    )
+    const darkTokens = parseRuleBlock(
+      renderedCss,
+      '.dark, [data-ui-mode="dark"]'
+    )
+
+    expect(renderedCss).not.toContain("data-mode")
+    expect(renderedCss).toContain(
+      ':root, [data-ui-mode="light"] {\n  color-scheme: light;'
+    )
+    expect(renderedCss).toContain(
+      '.dark, [data-ui-mode="dark"] {\n  color-scheme: dark;'
+    )
 
     for (const mode of ["light", "dark"] as const) {
       const state = {
@@ -94,7 +109,9 @@ describe("Clean baseline CSS & CSS Bridge parity", () => {
       expect(Object.keys(cleanHtmlAttributes)).toHaveLength(16)
 
       const block =
-        mode === "light" ? rootTokens : { ...rootTokens, ...darkTokens }
+        mode === "light"
+          ? { ...sharedTokens, ...lightTokens }
+          : { ...sharedTokens, ...darkTokens }
       for (const [prop, expectedValue] of Object.entries(derived.properties)) {
         const key = prop.replace(/^--/, "")
         expect(
@@ -133,6 +150,7 @@ describe("Clean baseline CSS & CSS Bridge parity", () => {
     const stripped = appBridge.replace(/\/\*[\s\S]*?\*\//g, "")
     expect(stripped).not.toContain("!important")
     expect(stripped).not.toContain("data-themer")
+    expect(stripped).not.toContain("data-mode")
     expect(stripped).not.toMatch(/\[class\s*\*=/)
     expect(stripped).toContain(
       "@layer theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants;"
@@ -184,7 +202,15 @@ describe("Clean baseline CSS & CSS Bridge parity", () => {
 
     expect(appGlobals).toContain('@import "./clean.css";')
     expect(appGlobals).toContain('@import "./themer-bridge.css";')
-    expect(appGlobals).toContain("--radius-4xl: var(--_ui-r-4xl")
+    expect(appGlobals).toContain(
+      "@layer theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants;"
+    )
+    expect(appGlobals).toContain("--themer-tier-a-radii: 1;")
+    for (const step of ["sm", "md", "lg", "xl", "2xl", "3xl", "4xl"]) {
+      expect(appGlobals).toContain(`--radius-${step}: var(--_ui-r-${step}`)
+    }
     expect(appGlobals).toContain("@custom-variant dark")
+    expect(appGlobals).not.toContain("data-mode")
+    expect(cleanCss).not.toContain("data-mode")
   })
 })

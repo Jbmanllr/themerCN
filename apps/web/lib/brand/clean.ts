@@ -8,7 +8,7 @@
 // group.
 
 import type { ThemeColorTokens, ThemePreset } from "themercn"
-import { formatTokenBlock, renderModeScopeCss } from "./mode-scope"
+import { renderModeScopeCss } from "./mode-scope"
 
 /** Built-in Flagship Preset id the Playground boots on. */
 export const CLEAN_PRESET_ID = "clean"
@@ -193,11 +193,8 @@ export const cleanHtmlAttributes = {
   "data-ui-type-scale": "compact",
 } as const
 
-/** Derived surface, geometry, motion, focus, and shadow tokens for `Clean` light mode. */
+/** Mode-invariant derived geometry, motion, focus, and typography tokens on `:root`. */
 const cleanDerivedCommon = {
-  "surface-floating": "var(--popover)",
-  "surface-hairline": "color-mix(in oklab, var(--border) 75%, transparent)",
-  "ui-surface-current": "var(--background)",
   "ui-stroke-transparent": "transparent",
   "radius-outer": "var(--radius)",
   "radius-inner":
@@ -223,10 +220,17 @@ const cleanDerivedCommon = {
   "duration-slow": "200ms",
   "focus-ring-width": "2px",
   "focus-ring-offset": "2px",
-  "ui-state-hover": "color-mix(in oklab, var(--foreground) 8%, transparent)",
-  "ui-state-active": "color-mix(in oklab, var(--foreground) 10%, transparent)",
   "font-weight-heading": "500",
   "icon-stroke-width": "1.5",
+} as const
+
+/** Derived surface tokens that reference mode-scoped color roles (`--background`, `--foreground`, `--border`, `--popover`). */
+const cleanDerivedModeBound = {
+  "surface-floating": "var(--popover)",
+  "surface-hairline": "color-mix(in oklab, var(--border) 75%, transparent)",
+  "ui-surface-current": "var(--background)",
+  "ui-state-hover": "color-mix(in oklab, var(--foreground) 8%, transparent)",
+  "ui-state-active": "color-mix(in oklab, var(--foreground) 10%, transparent)",
 } as const
 
 const cleanDerivedLight = {
@@ -299,51 +303,44 @@ const cleanFontCss = {
 } as const
 
 /**
- * Generates `app/clean.css`: `:root` (light + shared + derived + shadows),
- * `.dark` (dark palette + dark shadows + dark derived), and `[data-mode]`
- * split-specimen scopes. Written via `clean-css.test.ts` snapshot.
+ * Generates `app/clean.css` with `(0,1,0)` arbitrary-depth mode scopes:
+ * - `:root` (shared mode-invariant fonts, geometry, motion, focus, and typography tokens)
+ * - `:root, [data-ui-mode="light"]` (`color-scheme: light`, light palette, shadows, and derived tokens)
+ * - `.dark, [data-ui-mode="dark"]` (`color-scheme: dark`, dark palette, shadows, and derived tokens)
+ * Written via `clean-css.test.ts` snapshot.
  */
 export function renderCleanCss(): string {
-  const sharedKeys = new Set<string>(Object.keys(shared))
-  const modeOnly = (tokens: Record<string, string>) =>
-    Object.fromEntries(
-      Object.entries(tokens)
-        .filter(([key]) => !sharedKeys.has(key))
-        .map(([key, value]) => [
-          key,
-          key === "shadow-opacity" ? String(Number(value)) : value,
-        ])
-    )
-  const cleanBlock = (selector: string, tokens: Record<string, string>) =>
-    formatTokenBlock(selector, tokens).replaceAll(": \n", ":\n")
+  const shadowInputs = (tokens: {
+    readonly "shadow-color": string
+    readonly "shadow-opacity": string
+  }) => ({
+    "shadow-color": tokens["shadow-color"],
+    "shadow-opacity": String(Number(tokens["shadow-opacity"])),
+  })
+
+  const css = renderModeScopeCss(cleanPreset.color, {
+    shared: {
+      ...shared,
+      ...cleanFontCss,
+      ...cleanDerivedCommon,
+    },
+    light: {
+      ...shadowInputs(light),
+      ...cleanShadowsLight,
+      ...cleanDerivedModeBound,
+      ...cleanDerivedLight,
+    },
+    dark: {
+      ...shadowInputs(dark),
+      ...cleanShadowsDark,
+      ...cleanDerivedModeBound,
+      ...cleanDerivedDark,
+    },
+  }).replaceAll(": \n", ":\n")
 
   return [
     "/* Generated from lib/brand/clean.ts. Do not edit by hand:",
     "   update Clean parity, then run `pnpm --filter web test -u`. */\n",
-    `${cleanBlock(":root", {
-      ...modeOnly(light),
-      ...shared,
-      ...cleanFontCss,
-      ...cleanShadowsLight,
-      ...cleanDerivedCommon,
-      ...cleanDerivedLight,
-    })}\n`,
-    `${cleanBlock(".dark", {
-      ...modeOnly(dark),
-      ...cleanShadowsDark,
-      ...cleanDerivedDark,
-    })}\n`,
-    renderModeScopeCss(cleanPreset.color).trimEnd(),
-    "",
-    `${cleanBlock('.dark [data-mode="light"]', {
-      ...cleanDerivedLight,
-      "surface-hairline": cleanDerivedCommon["surface-hairline"],
-      "ui-surface-current": "var(--background)",
-    })}\n`,
-    `${cleanBlock(':root:not(.dark) [data-mode="dark"]', {
-      ...cleanDerivedDark,
-      "surface-hairline": cleanDerivedCommon["surface-hairline"],
-      "ui-surface-current": "var(--background)",
-    })}\n`,
+    css,
   ].join("\n")
 }

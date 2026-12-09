@@ -16,6 +16,9 @@ export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
+  // Multi-step Playground/Themer journeys take ~20–28s under shared CI CPU load;
+  // give CI 60s headroom while keeping failOnFlakyTests strictly enforced.
+  timeout: process.env.CI ? 60_000 : 30_000,
   retries: process.env.CI ? 1 : 0,
   // A test that passes only on its retry fails a CI run: flakes are fixed or
   // quarantined (`tag: "@quarantine"`, see the README), not retried away.

@@ -596,18 +596,20 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     expect(cardCss).toContain("--card-radius: 0px;")
     expect(cardCss).not.toContain("--primary:")
 
-    // Jump to Family-level defaults, add a family borderWidth + framing override, and verify Copy CSS includes frameProps.
+    // Jump to Family-level defaults, add a family framing + borderWidth override (top-to-bottom in drawer order), and verify Copy CSS includes frameProps.
     await drawer.getByTestId("themer-drawer-jump-family-level").click()
-    await drawer
-      .getByTestId("themer-drawer-field-borderWidth")
-      .getByRole("group", { name: "Border Width presets" })
-      .getByRole("button", { name: "3px", exact: true })
-      .click()
-    await drawer
+    const framingNested = drawer
       .getByTestId("themer-drawer-field-framing")
       .getByRole("group", { name: "Container Framing" })
       .getByRole("button", { name: "Nested", exact: true })
-      .click()
+    await framingNested.scrollIntoViewIfNeeded()
+    await framingNested.click()
+    const borderWidth3px = drawer
+      .getByTestId("themer-drawer-field-borderWidth")
+      .getByRole("group", { name: "Border Width presets" })
+      .getByRole("button", { name: "3px", exact: true })
+    await borderWidth3px.scrollIntoViewIfNeeded()
+    await borderWidth3px.click()
     await copyBtn.click()
     const familyCss = await page.evaluate(() => navigator.clipboard.readText())
     expect(familyCss).toContain("--cards-border-width: 3px;")

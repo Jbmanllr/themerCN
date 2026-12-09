@@ -529,9 +529,9 @@ function PlaygroundWorkspace({
       <SidebarInset id="main" className="min-w-0">
         <header
           data-testid="playground-topbar"
-          className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur-xs sm:px-6"
+          className="@container/topbar sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur-xs sm:px-6"
         >
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5 overflow-hidden">
             <SidebarTrigger />
             <a
               href="#overview"
@@ -547,51 +547,51 @@ function PlaygroundWorkspace({
             </a>
             <Separator
               orientation="vertical"
-              className="hidden h-4 self-center md:block"
+              className="hidden h-4 shrink-0 self-center @[62rem]/topbar:block"
             />
             <nav
               aria-label="Quick section links"
-              className="hidden items-center gap-3 text-sm md:flex"
+              className="hidden min-w-0 items-center gap-3 overflow-hidden text-sm whitespace-nowrap @[62rem]/topbar:flex"
             >
               <a
                 href="#sec-framing"
                 onClick={(event) => handleNavigate("sec-framing", event)}
-                className="hidden text-muted-foreground transition-colors hover:text-foreground xl:inline"
+                className="hidden shrink-0 text-muted-foreground transition-colors hover:text-foreground @[78rem]/topbar:inline"
               >
                 Framing
               </a>
               <a
                 href="#sec-layers"
                 onClick={(event) => handleNavigate("sec-layers", event)}
-                className="hidden text-muted-foreground transition-colors hover:text-foreground xl:inline"
+                className="hidden shrink-0 text-muted-foreground transition-colors hover:text-foreground @[78rem]/topbar:inline"
               >
                 Layers
               </a>
               <a
                 href="#sec-scopes"
                 onClick={(event) => handleNavigate("sec-scopes", event)}
-                className="hidden text-muted-foreground transition-colors hover:text-foreground xl:inline"
+                className="hidden shrink-0 text-muted-foreground transition-colors hover:text-foreground @[78rem]/topbar:inline"
               >
                 Scopes
               </a>
               <a
                 href="#sec-forms"
                 onClick={(event) => handleNavigate("sec-forms", event)}
-                className="text-muted-foreground transition-colors hover:text-foreground"
+                className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
               >
                 Forms
               </a>
               <a
                 href="#sec-ai"
                 onClick={(event) => handleNavigate("sec-ai", event)}
-                className="font-medium text-primary underline-offset-4 hover:underline"
+                className="shrink-0 font-medium text-primary underline-offset-4 hover:underline"
               >
                 AI Workspace
               </a>
               <a
                 href="#sec-overlays"
                 onClick={(event) => handleNavigate("sec-overlays", event)}
-                className="text-muted-foreground transition-colors hover:text-foreground"
+                className="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
               >
                 Overlays
               </a>
@@ -599,7 +599,7 @@ function PlaygroundWorkspace({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <InputGroup className="hidden w-44 sm:flex md:w-48 xl:w-56">
+            <InputGroup className="hidden w-44 sm:flex @[78rem]/topbar:w-56">
               <InputGroupAddon align="inline-start">
                 <SearchIcon aria-hidden="true" />
               </InputGroupAddon>

@@ -176,7 +176,7 @@ export function SectionHero({
         </div>
       </div>
 
-      <div className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-card p-5">
+      <div className="@container/telemetry flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-card p-5">
         <dl
           data-testid="hero-live-telemetry"
           data-framing-tuple={theme.framing}
@@ -205,7 +205,7 @@ export function SectionHero({
 
         <ul
           aria-label="Live semantic surface tokens"
-          className="grid grid-cols-3 gap-2 sm:grid-cols-6"
+          className="grid grid-cols-3 gap-2 @[32rem]/telemetry:grid-cols-6"
         >
           {HERO_SURFACE_CHIPS.map((chip) => (
             <li key={chip.label} className="flex min-w-0 flex-col gap-1">

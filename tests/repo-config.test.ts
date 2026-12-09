@@ -2614,18 +2614,28 @@ describe("the heavy slot", () => {
       env: { ...process.env, HEAVY_SLOT_WAIT: "5" },
       stdio: "ignore",
     })
-    const deadline = Date.now() + 5000
-    while (!existsSync(join(slot, "pid")) && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 25))
-    }
-    expect(existsSync(join(slot, "pid"))).toBe(true)
     const exited = new Promise<number | null>((resolve) =>
       child.once("exit", (code) => resolve(code))
     )
-    child.kill("SIGTERM")
-    const code = await exited
-    expect(code).not.toBe(0)
-    expect(existsSync(slot)).toBe(false)
+    try {
+      const deadline = Date.now() + 10_000
+      while (
+        !existsSync(join(slot, "pid")) &&
+        child.exitCode === null &&
+        Date.now() < deadline
+      ) {
+        await new Promise((r) => setTimeout(r, 25))
+      }
+      expect(existsSync(join(slot, "pid"))).toBe(true)
+      child.kill("SIGTERM")
+      const code = await exited
+      expect(code).not.toBe(0)
+      expect(existsSync(slot)).toBe(false)
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill("SIGKILL")
+      }
+    }
   })
 })
 

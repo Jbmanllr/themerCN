@@ -50,9 +50,53 @@ export function resolveColor(page: Page, color: string, selector?: string) {
 export const pageColor = (page: Page, variable: string) =>
   resolveColor(page, `var(${variable})`)
 
-/** Reads an inline style property value written on `<html>`. */
+/**
+ * Reads an inline style property value written directly on `<html>`.
+ * Use strictly for ADR 0001 physical Push offsets (`margin-left`, `margin-right`,
+ * `--themer-inset-left`, `--themer-inset-right`) and View Transition coordinates;
+ * Theme tokens live in `<style data-themer-tokens>` and are read via `rootTokenProp`.
+ */
 export const rootStyleProp = (page: Page, property: string) =>
   page.evaluate(
     (prop) => document.documentElement.style.getPropertyValue(prop).trim(),
     property
   )
+
+/**
+ * Reads a computed Theme CSS custom property or property value on `<html>`
+ * (`getComputedStyle(document.documentElement)`), backing v2's managed
+ * `<style data-themer-tokens>` sheet.
+ */
+export const rootTokenProp = (page: Page, property: string) =>
+  page.evaluate(
+    (prop) =>
+      getComputedStyle(document.documentElement).getPropertyValue(prop).trim(),
+    property
+  )
+
+/**
+ * Lists any inline Theme custom properties written directly on `<html>`,
+ * excluding ADR 0001 physical Push (`--themer-inset-*`) and View Transition
+ * (`--themer-vt-*`) variables. Always `[]` under v2's managed token sheet.
+ */
+export const rootInlineThemeProps = (page: Page) =>
+  page.evaluate(() => {
+    const style = document.documentElement.style
+    const found: string[] = []
+    for (let i = 0; i < style.length; i += 1) {
+      const prop = style.item(i)
+      if (
+        prop.startsWith("--") &&
+        !prop.startsWith("--themer-inset-") &&
+        !prop.startsWith("--themer-vt-")
+      ) {
+        found.push(prop)
+      }
+    }
+    return found
+  })
+
+/** Asserts `<html>` carries zero inline Theme custom properties (Push/VT excluded). */
+export async function expectZeroInlineThemeProps(page: Page) {
+  expect(await rootInlineThemeProps(page)).toEqual([])
+}

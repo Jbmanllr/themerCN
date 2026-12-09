@@ -17,17 +17,31 @@
 
 import { create } from "zustand"
 import { FAMILY_DEFAULT_PANEL } from "../config/themer-panels"
-import type { A11ySimulatorsState, ThemerUIStore } from "../types"
+import type {
+  A11ySimulatorsState,
+  ComponentFamilyId,
+  DrawerScopeTarget,
+  ThemerUIStore,
+} from "../types"
 import {
   APPLY_SCOPE_FULL,
   THEME_DOMAINS,
   normalizeApplyScope,
 } from "../types/design-axes"
 import { DEFAULT_A11Y_SIMULATORS } from "../types/guardrails"
+import { COMPONENT_OVERRIDE_REGISTRY } from "../types/slot-registry"
 import { colorMatchesSearch } from "../utils/color-groups"
 import { enterFullscreen, exitFullscreen } from "../utils/fullscreen"
 import { useEditorStore } from "./editor-store"
 import { usePreferencesStore } from "./preferences-store"
+
+function resolveDrawerScope(
+  family: ComponentFamilyId,
+  scope: DrawerScopeTarget | undefined
+): DrawerScopeTarget {
+  if (!scope || scope === "all") return "all"
+  return COMPONENT_OVERRIDE_REGISTRY[scope]?.family === family ? scope : "all"
+}
 
 let pendingFocusStop: (() => void) | null = null
 let familyFocusSeq = 0
@@ -60,6 +74,8 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
     activePanel: "colors",
     applyScope: APPLY_SCOPE_FULL,
     activeFamilyDrawer: null,
+    activeComponentScope: "all",
+    inspectorSampled: null,
     familyBrowserOpen: false,
     familyFocusRequest: null,
     guardrailsTab: "contrast",
@@ -87,6 +103,8 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
         activePanel: "colors",
         applyScope: APPLY_SCOPE_FULL,
         activeFamilyDrawer: null,
+        activeComponentScope: "all",
+        inspectorSampled: null,
         familyBrowserOpen: false,
         familyFocusRequest: null,
         guardrailsTab: "contrast",
@@ -139,22 +157,57 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
           applyScope: THEME_DOMAINS.filter((entry) => nextSet.has(entry)),
         }
       }),
-    openFamilyDrawer: (family) =>
-      set({ activeFamilyDrawer: family, familyBrowserOpen: false }),
+    openFamilyDrawer: (family, options) => {
+      const scope = resolveDrawerScope(family, options?.scope)
+      set({
+        activeFamilyDrawer: family,
+        activeComponentScope: scope,
+        inspectorSampled: options?.sampled ?? null,
+        familyBrowserOpen: false,
+      })
+    },
+    setActiveComponentScope: (scope) =>
+      set((state) => {
+        const family = state.activeFamilyDrawer
+        const nextScope = family ? resolveDrawerScope(family, scope) : "all"
+        if (
+          state.activeComponentScope === nextScope &&
+          state.inspectorSampled === null
+        ) {
+          return state
+        }
+        return {
+          activeComponentScope: nextScope,
+          inspectorSampled: null,
+        }
+      }),
     closeFamilyDrawer: () =>
-      set({ activeFamilyDrawer: null, familyBrowserOpen: false }),
+      set({
+        activeFamilyDrawer: null,
+        activeComponentScope: "all",
+        inspectorSampled: null,
+        familyBrowserOpen: false,
+      }),
     openFamilyBrowser: () =>
-      set({ activeFamilyDrawer: null, familyBrowserOpen: true }),
+      set({
+        activeFamilyDrawer: null,
+        activeComponentScope: "all",
+        inspectorSampled: null,
+        familyBrowserOpen: true,
+      }),
     closeFamilyBrowser: () => set({ familyBrowserOpen: false }),
-    requestFamilyFocus: (family) => {
+    requestFamilyFocus: (family, options) => {
       const { fullscreenPreview } = get()
+      const scope = resolveDrawerScope(family, options?.scope)
       familyFocusSeq += 1
       set({
         activePanel: FAMILY_DEFAULT_PANEL[family],
         activeFamilyDrawer: family,
+        activeComponentScope: scope,
+        inspectorSampled: options?.sampled ?? null,
         familyBrowserOpen: false,
         fullscreenPreview: false,
-        familyFocusRequest: { family, seq: familyFocusSeq },
+        familyFocusRequest: { family, scope, seq: familyFocusSeq },
       })
       if (fullscreenPreview) {
         void exitFullscreen(setFullscreen)
@@ -201,6 +254,8 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
       set({
         activePanel: "colors",
         activeFamilyDrawer: null,
+        activeComponentScope: "all",
+        inspectorSampled: null,
         familyBrowserOpen: false,
         fullscreenPreview: false,
         focusRequest: token,

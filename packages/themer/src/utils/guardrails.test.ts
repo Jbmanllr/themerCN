@@ -15,6 +15,7 @@ import { FRAMING_RECIPES } from "../types/design-axes"
 import {
   computeContrastFixAllPatch,
   computeHarmonizePatch,
+  computeHarmonizePreview,
   computeSingleContrastFixPatch,
   computeVisualWeight,
   evaluateGuardrails,
@@ -619,5 +620,45 @@ describe("Visual Weight Budget (W) & deterministic 2-phase idempotent harmonizeT
 
     useEditorStore.getState().undo()
     expect(useEditorStore.getState().themeState).toEqual(brokenState)
+  })
+
+  it("computeHarmonizePreview builds previewState, explicit before -> after diffs, and weightBefore -> weightAfter without mutating state", () => {
+    const base = makeCleanState("light")
+    expect(computeHarmonizePreview(base, "light")).toBeNull()
+
+    const broken: ThemeState = {
+      ...base,
+      finish: {
+        ...base.finish,
+        material: "liquid-glass",
+        elevation: "hard",
+        controlBevel: "press",
+        specularRim: "crisp",
+        shadows: {
+          ...(base.finish.shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE),
+          offsetX: "0px",
+          offsetY: "-4px",
+        },
+      },
+    }
+
+    const preview = computeHarmonizePreview(broken, "light")
+    expect(preview).not.toBeNull()
+    expect(preview!.weightBefore).toBeGreaterThan(4.5)
+    expect(preview!.weightAfter).toBeLessThanOrEqual(4.0)
+    expect(preview!.diffs.length).toBeGreaterThanOrEqual(2)
+    expect(
+      preview!.diffs.every(
+        (item) =>
+          item.label.length > 0 &&
+          item.before.length > 0 &&
+          item.after.length > 0 &&
+          item.before !== item.after
+      )
+    ).toBe(true)
+    expect(
+      evaluateGuardrails(preview!.previewState, "light").summary
+        .physicsErrorCount
+    ).toBe(0)
   })
 })

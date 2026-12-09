@@ -84,13 +84,18 @@ describe("findThemeClasses", () => {
   const node = (
     className: unknown,
     parentElement: Node | null,
-    slot?: string
+    slot?: string,
+    frame?: string
   ): Node => ({
     nodeType: 1,
     parentElement,
     className,
     getAttribute: (name: string) =>
-      name === "data-slot" ? (slot ?? null) : null,
+      name === "data-slot"
+        ? (slot ?? null)
+        : name === "data-frame"
+          ? (frame ?? null)
+          : null,
     getBoundingClientRect: () => ({}) as DOMRect,
   })
 
@@ -100,6 +105,7 @@ describe("findThemeClasses", () => {
     const label = node("text-sm", card)
     expect(findThemeClasses(label, root)).toEqual({
       element: card,
+      familyElement: card,
       matches: ["bg-card", "text-card-foreground"],
       family: "cards",
       component: "card",
@@ -113,20 +119,45 @@ describe("findThemeClasses", () => {
     const item = node("bg-accent text-accent-foreground", selectPopup)
     expect(findThemeClasses(item, root)).toEqual({
       element: item,
+      familyElement: selectPopup,
       matches: ["bg-accent", "text-accent-foreground"],
       family: "overlays",
       component: null,
       slot: "select-content",
     })
 
+    // Inline select-trigger maps to fields -> curated Tier 3 `select`.
+    const selectTrigger = node("bg-input", root, "select-trigger")
+    expect(findThemeClasses(selectTrigger, root)).toEqual({
+      element: selectTrigger,
+      familyElement: selectTrigger,
+      matches: ["bg-input"],
+      family: "fields",
+      component: "select",
+      slot: "select-trigger",
+    })
+
     // Element carrying data-slot without colour classes still resolves its Component Family.
     const plainCard = node("p-4", root, "card")
     expect(findThemeClasses(plainCard, root)).toEqual({
       element: plainCard,
+      familyElement: plainCard,
       matches: [],
       family: "cards",
       component: "card",
       slot: "card",
+    })
+
+    // Local Primitive <Section data-frame="section"> resolves cards -> section even alongside unmapped data-slot.
+    const section = node("p-6", root, "custom-wrapper", "section")
+    const sectionChild = node("text-sm", section)
+    expect(findThemeClasses(sectionChild, root)).toEqual({
+      element: section,
+      familyElement: section,
+      matches: [],
+      family: "cards",
+      component: "section",
+      slot: "section",
     })
   })
 

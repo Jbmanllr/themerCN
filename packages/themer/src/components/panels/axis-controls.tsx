@@ -22,7 +22,14 @@ import {
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
 import { cn } from "@workspace/ui/lib/utils"
-import { selectFamilyOverrides } from "../../selectors/editor-selectors"
+import {
+  selectComponentOverrides,
+  selectFamilyOverrides,
+} from "../../selectors/editor-selectors"
+import {
+  COMPONENT_OVERRIDE_IDS,
+  COMPONENT_OVERRIDE_REGISTRY,
+} from "../../types/slot-registry"
 import { useEditorStore } from "../../stores/editor-store"
 import type {
   AccentChroma,
@@ -702,6 +709,7 @@ export function InlineFamilyChips({
   label = "Override per family",
 }: InlineFamilyChipsProps) {
   const familyOverrides = useEditorStore(selectFamilyOverrides)
+  const componentOverrides = useEditorStore(selectComponentOverrides)
   const openFamilyDrawer = useThemerUIStore((state) => state.openFamilyDrawer)
 
   return (
@@ -712,7 +720,14 @@ export function InlineFamilyChips({
       <div className="flex flex-wrap items-center gap-1">
         {families.map((familyId) => {
           const entry = familyOverrides[familyId]
-          const count = entry ? Object.keys(entry).length : 0
+          let count = entry ? Object.keys(entry).length : 0
+          for (const compId of COMPONENT_OVERRIDE_IDS) {
+            if (COMPONENT_OVERRIDE_REGISTRY[compId].family !== familyId) {
+              continue
+            }
+            const compEntry = componentOverrides[compId]
+            if (compEntry) count += Object.keys(compEntry).length
+          }
           return (
             <Button
               key={familyId}

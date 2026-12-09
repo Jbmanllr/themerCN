@@ -17,8 +17,10 @@ import type {
   ContrastResult,
   CustomShadowScale,
   Elevation,
+  GuardrailsHarmonizePreview,
   GuardrailsReport,
   GuardrailsStatus,
+  HarmonizeDiffItem,
   HarmonizePatch,
   ModeScopedValue,
   PhysicsFinding,
@@ -1570,23 +1572,82 @@ export function harmonizeTheme(
   }
 }
 
-export function computeHarmonizePatch(
-  themeState: ThemeState,
-  mode: ThemeMode = themeState.currentMode
-): HarmonizePatch | null {
-  const next = harmonizeTheme(themeState, mode)
-  if (next === themeState) return null
+function formatDiffValue(value: unknown): string {
+  if (value === undefined) return "auto"
+  if (typeof value === "string") return value
+  if (typeof value === "number") return String(value)
+  if (typeof value === "object" && value !== null) {
+    const obj = value as Record<string, unknown>
+    if ("offsetX" in obj || "offsetY" in obj) {
+      return `${String(obj.offsetX ?? "0px")} ${String(obj.offsetY ?? "0px")}`
+    }
+    if ("light" in obj || "dark" in obj) {
+      const parts: string[] = []
+      if (typeof obj.light === "string") parts.push(`L:${obj.light}`)
+      if (typeof obj.dark === "string") parts.push(`D:${obj.dark}`)
+      return parts.join(" / ") || "auto"
+    }
+  }
+  return String(value)
+}
 
+const FINISH_DIFF_LABELS: Readonly<Record<string, string>> = {
+  profile: "Finish profile",
+  elevation: "Elevation",
+  elevationStrengthPct: "Elevation strength (%)",
+  elevationDepthPx: "Elevation depth (px)",
+  material: "Material",
+  glassBlurPx: "Glass blur (px)",
+  surfaceContour: "Surface contour",
+  contourStrengthPct: "Contour strength (%)",
+  controlBevel: "Control bevel",
+  bevelDepthPct: "Bevel depth (%)",
+  specularRim: "Specular rim",
+  specularIntensityPct: "Specular intensity (%)",
+  lightAngle: "Light angle",
+  lightAngleDeg: "Light angle (deg)",
+  darkElevation: "Dark elevation",
+  borderStyle: "Border style",
+  borderWidth: "Border width",
+  borderOpacityPct: "Border opacity (%)",
+  shadows: "Shadow offset",
+}
+
+const FRAMING_DIFF_LABELS: Readonly<Record<string, string>> = {
+  radiusOuterPx: "Outer radius (px)",
+  radiusInnerPx: "Inner radius (px)",
+  radiusMode: "Radius mode",
+  controlShape: "Control shape",
+}
+
+function buildHarmonizePatchAndDiffs(
+  themeState: ThemeState,
+  next: ThemeState
+): { patch: HarmonizePatch; diffs: HarmonizeDiffItem[] } {
+  const diffs: HarmonizeDiffItem[] = []
   const lightDiff: Record<string, string> = {}
   const darkDiff: Record<string, string> = {}
+
   for (const [key, value] of Object.entries(next.color.light)) {
-    if (value !== undefined && value !== themeState.color.light[key]) {
+    const prevVal = themeState.color.light[key]
+    if (value !== undefined && value !== prevVal) {
       lightDiff[key] = value
+      diffs.push({
+        label: `Light --${key}`,
+        before: prevVal ?? "unset",
+        after: value,
+      })
     }
   }
   for (const [key, value] of Object.entries(next.color.dark)) {
-    if (value !== undefined && value !== themeState.color.dark[key]) {
+    const prevVal = themeState.color.dark[key]
+    if (value !== undefined && value !== prevVal) {
       darkDiff[key] = value
+      diffs.push({
+        label: `Dark --${key}`,
+        before: prevVal ?? "unset",
+        after: value,
+      })
     }
   }
 
@@ -1603,6 +1664,11 @@ export function computeHarmonizePatch(
     if (prevVal !== nextVal) {
       framingDiff[key] = nextVal
       hasFramingDiff = true
+      diffs.push({
+        label: FRAMING_DIFF_LABELS[key] ?? `Framing ${key}`,
+        before: formatDiffValue(prevVal),
+        after: formatDiffValue(nextVal),
+      })
     }
   }
 
@@ -1619,6 +1685,13 @@ export function computeHarmonizePatch(
     if (prevVal !== nextVal) {
       finishDiff[key] = nextVal
       hasFinishDiff = true
+      const beforeStr = formatDiffValue(prevVal)
+      const afterStr = formatDiffValue(nextVal)
+      diffs.push({
+        label: FINISH_DIFF_LABELS[key] ?? `Finish ${key}`,
+        before: beforeStr,
+        after: afterStr === beforeStr ? "aligned" : afterStr,
+      })
     }
   }
 
@@ -1636,6 +1709,13 @@ export function computeHarmonizePatch(
     if (!nextFam && prevFam) {
       familyPatch[familyId] = undefined
       hasFamilyDiff = true
+      for (const [k, v] of Object.entries(prevFam)) {
+        diffs.push({
+          label: `${familyId}.${k}`,
+          before: formatDiffValue(v),
+          after: "inherited",
+        })
+      }
       continue
     }
     if (nextFam) {
@@ -1645,12 +1725,22 @@ export function computeHarmonizePatch(
         if (!Object.hasOwn(nextFam, key)) {
           diff[key] = undefined
           famChanged = true
+          diffs.push({
+            label: `${familyId}.${key}`,
+            before: formatDiffValue(prevFam?.[key]),
+            after: "inherited",
+          })
         }
       }
       for (const [key, value] of Object.entries(nextFam)) {
         if (prevFam?.[key] !== value) {
           diff[key] = value
           famChanged = true
+          diffs.push({
+            label: `${familyId}.${key}`,
+            before: formatDiffValue(prevFam?.[key]),
+            after: formatDiffValue(value),
+          })
         }
       }
       if (famChanged) {
@@ -1663,7 +1753,7 @@ export function computeHarmonizePatch(
   const hasLight = Object.keys(lightDiff).length > 0
   const hasDark = Object.keys(darkDiff).length > 0
 
-  return {
+  const patch: HarmonizePatch = {
     ...(hasLight || hasDark
       ? {
           color: {
@@ -1682,6 +1772,41 @@ export function computeHarmonizePatch(
       ? { familyOverrides: familyPatch as HarmonizePatch["familyOverrides"] }
       : {}),
   }
+
+  return { patch, diffs }
+}
+
+export function computeHarmonizePatch(
+  themeState: ThemeState,
+  mode: ThemeMode = themeState.currentMode
+): HarmonizePatch | null {
+  const next = harmonizeTheme(themeState, mode)
+  if (next === themeState) return null
+  return buildHarmonizePatchAndDiffs(themeState, next).patch
+}
+
+/**
+ * Compute an ephemeral live preview of 1-click Harmonize with explicit before ->
+ * after diffs and Visual Weight Budget (`W`) deltas. Designed to feed directly
+ * into `EditorStore.setPreviewThemeState(preview.previewState)` with zero
+ * undo history or storage writes until committed via `applyHarmonizePatch`.
+ */
+export function computeHarmonizePreview(
+  themeState: ThemeState,
+  mode: ThemeMode = themeState.currentMode
+): GuardrailsHarmonizePreview | null {
+  const next = harmonizeTheme(themeState, mode)
+  if (next === themeState) return null
+  const { patch, diffs } = buildHarmonizePatchAndDiffs(themeState, next)
+  const weightBefore = computeVisualWeight(themeState).total
+  const weightAfter = computeVisualWeight(next).total
+  return Object.freeze({
+    patch,
+    previewState: next,
+    diffs: Object.freeze(diffs),
+    weightBefore,
+    weightAfter,
+  })
 }
 
 export function computeSingleContrastFixPatch(

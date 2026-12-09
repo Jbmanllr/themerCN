@@ -184,4 +184,194 @@ describe("FamilyOverrideDrawer views", () => {
     await act(async () => browse?.click())
     expect(useThemerUIStore.getState().familyBrowserOpen).toBe(true)
   })
+
+  it("supports curated Tier 3 component scoping with 3-node Cascade Trace, Family-level pointers, Inspector-sampled separation, Copy CSS, and separated 1-undo resets", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+
+    // Open cards drawer directly on curated Tier 3 `card` scope with Inspector telemetry.
+    useThemerUIStore.getState().openFamilyDrawer("cards", {
+      scope: "card",
+      sampled: {
+        slot: "card",
+        property: "border-radius",
+        renderedValue: "12px",
+      },
+    })
+    useEditorStore.getState().updateFraming({
+      envelope: "nested",
+      header: "nested",
+      footer: "nested",
+    })
+    useEditorStore.getState().setFamilyOverride("cards", "radius", "0.75rem")
+    useEditorStore.getState().setComponentOverride("section", "pad", "10px")
+    useEditorStore.getState().setComponentOverride("button", "height", "44px")
+
+    await mount(
+      <FamilyOverrideView family="cards" backLabel="Global" onBack={() => {}} />
+    )
+
+    // Scope selector renders in header; provenance separates Configured vs Inspector-sampled.
+    expect(
+      container.querySelector('[data-testid="themer-drawer-scope-select"]')
+    ).not.toBeNull()
+    expect(
+      container.querySelector('[data-testid="themer-drawer-inspector-sampled"]')
+        ?.textContent
+    ).toContain("12px")
+    expect(
+      container.querySelector('[data-testid="themer-drawer-configured-radius"]')
+        ?.textContent
+    ).toContain("Configured: Cards & Containers (0.75rem)")
+
+    // 3-node Cascade Trace marks Family active before Card override is set.
+    const trace = container.querySelector(
+      '[data-testid="themer-drawer-cascade-radius"]'
+    )
+    expect(trace?.textContent).toContain("Global")
+    expect(trace?.textContent).toContain("Card")
+    expect(
+      trace?.querySelector('[data-tier="family"]')?.getAttribute("data-active")
+    ).toBe("true")
+
+    // Discrete family-only rule shows compact Family-level pointer when a component is selected.
+    const pointer = container.querySelector(
+      '[data-testid="themer-drawer-family-level-pointer"]'
+    )
+    expect(pointer?.textContent).toContain("Container Framing")
+    expect(pointer?.textContent).toContain("Family-level")
+
+    // Edit Card radius -> updates ONLY card, leaves sibling section & parent cards untouched!
+    const radiusBtn = [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        '[aria-label="Radius presets"] button'
+      ),
+    ].find((btn) => btn.textContent?.trim() === "1rem")
+    expect(radiusBtn).toBeTruthy()
+    await act(async () => radiusBtn?.click())
+    expect(
+      useEditorStore.getState().themeState.componentOverrides.card?.radius
+    ).toBe("1rem")
+    expect(
+      useEditorStore.getState().themeState.componentOverrides.section?.radius
+    ).toBeUndefined()
+    expect(
+      useEditorStore.getState().themeState.familyOverrides.cards?.radius
+    ).toBe("0.75rem")
+    expect(
+      container.querySelector('[data-testid="themer-drawer-configured-radius"]')
+        ?.textContent
+    ).toContain("Configured: Card (1rem)")
+    expect(
+      container
+        .querySelector(
+          '[data-testid="themer-drawer-cascade-radius"] [data-tier="component"]'
+        )
+        ?.getAttribute("data-active")
+    ).toBe("true")
+
+    // 1-click Copy CSS copies strictly --card-* plus frameProps("nested") and shows Copied feedback.
+    const copyBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-drawer-copy-css"]'
+    )
+    expect(copyBtn?.disabled).toBe(false)
+    await act(async () => copyBtn?.click())
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const copied = writeText.mock.calls[0]?.[0] as string
+    expect(copied).toContain("--card-radius: 1rem;")
+    expect(copied).toContain('frameProps("nested")')
+    expect(copied).not.toContain("--cards-radius")
+    expect(copied).not.toContain("--section-pad")
+    expect(copyBtn?.textContent).toContain("Copied")
+
+    // Separated single-undo Reset Card clears ONLY card, preserving cards family and sibling section.
+    const histBeforeComp = useEditorStore.getState().history.length
+    const resetComp = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-drawer-reset-component"]'
+    )
+    expect(resetComp?.disabled).toBe(false)
+    await act(async () => resetComp?.click())
+    expect(useEditorStore.getState().history.length).toBe(histBeforeComp + 1)
+    expect(
+      useEditorStore.getState().themeState.componentOverrides.card
+    ).toBeUndefined()
+    expect(
+      useEditorStore.getState().themeState.componentOverrides.section?.pad
+    ).toBe("10px")
+    expect(
+      useEditorStore.getState().themeState.familyOverrides.cards?.radius
+    ).toBe("0.75rem")
+
+    // Separated single-undo Reset family defaults clears ONLY cards family, keeping section child.
+    const histBeforeFam = useEditorStore.getState().history.length
+    const resetFam = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-family-reset"]'
+    )
+    await act(async () => resetFam?.click())
+    expect(useEditorStore.getState().history.length).toBe(histBeforeFam + 1)
+    expect(
+      useEditorStore.getState().themeState.familyOverrides.cards
+    ).toBeUndefined()
+    expect(
+      useEditorStore.getState().themeState.componentOverrides.section?.pad
+    ).toBe("10px")
+
+    // Separated single-undo Reset child overrides clears cards children (section), keeping button untouched.
+    const histBeforeChildren = useEditorStore.getState().history.length
+    const resetChildren = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-drawer-reset-children"]'
+    )
+    expect(resetChildren?.disabled).toBe(false)
+    await act(async () => resetChildren?.click())
+    expect(useEditorStore.getState().history.length).toBe(
+      histBeforeChildren + 1
+    )
+    expect(
+      useEditorStore.getState().themeState.componentOverrides.section
+    ).toBeUndefined()
+    expect(
+      useEditorStore.getState().themeState.componentOverrides.button?.height
+    ).toBe("44px")
+
+    // Clicking Family-level pointer jumps cleanly to All Cards & Containers and clears Inspector telemetry.
+    const jumpFamilyBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-drawer-jump-family-level"]'
+    )
+    await act(async () => jumpFamilyBtn?.click())
+    expect(useThemerUIStore.getState().activeComponentScope).toBe("all")
+    expect(useThemerUIStore.getState().inspectorSampled).toBeNull()
+  })
+
+  it("omits child reset controls on families with zero curated Tier 3 components and maps code-block.bg to parent data.codeBg", async () => {
+    await mount(
+      <FamilyOverrideView
+        family="conversation"
+        backLabel="Global"
+        onBack={() => {}}
+      />
+    )
+    expect(
+      container.querySelector('[data-testid="themer-drawer-reset-children"]')
+    ).toBeNull()
+    expect(container.textContent).toContain("Family only")
+
+    await act(async () => root?.unmount())
+    root = null
+    container.remove()
+
+    useThemerUIStore
+      .getState()
+      .openFamilyDrawer("data", { scope: "code-block" })
+    useEditorStore.getState().setFamilyOverride("data", "codeBg", "#1e293b")
+    await mount(
+      <FamilyOverrideView family="data" backLabel="Global" onBack={() => {}} />
+    )
+    expect(
+      container.querySelector('[data-testid="themer-drawer-configured-bg"]')
+        ?.textContent
+    ).toContain("Configured: Data & Code (#1e293b)")
+  })
 })

@@ -3,27 +3,43 @@
 // Adapted from tweakcn (Apache-2.0, github.com/jnsahaj/tweakcn @ a3b47b37); modified for themercn.
 // Source: components/editor/inspector-overlay.tsx.
 //
-// Highlight box and dual-jump card for the inspector:
-// - When a hovered/pinned element belongs to a vendored Component Family
-//   (resolved in findThemeClasses's single ancestor walk via static
-//   DATA_SLOT_TO_FAMILY, zero extra DOM queries), displays an "Override <Family>"
-//   CTA with active override count above the matched colour-token buttons.
-// - Clicking the family CTA calls `requestFamilyFocus(family)` on
-//   `ThemerUIStore` (exiting fullscreen preview, expanding collapsed rails,
-//   opening the matching Toolbar PanelPopover, or sliding open the Contextual
-//   Drawer); clicking a colour token clears any open family drawer and jumps to
-//   that token in `Colors`.
+// Highlight box and scope-aware dual-jump card for the inspector:
+// - When a hovered/pinned element belongs to a vendored Component Family or
+//   curated Tier 3 primitive (resolved in findThemeClasses's single ancestor
+//   walk via static O(1) capability maps on `data-slot` and `data-frame`, zero
+//   extra DOM queries), displays configured source provenance, pick-only
+//   Inspector-sampled rendered telemetry, primary "Edit <Component> scope" CTA
+//   (when curated), and secondary "All <Family>" CTA above matched colour tokens.
+// - Clicking either scope CTA calls `requestFamilyFocus(family, { scope, sampled })`
+//   on `ThemerUIStore` (exiting fullscreen preview, expanding collapsed rails,
+//   opening the matching Toolbar PanelPopover, or sliding open the 320px
+//   Contextual Scope Drawer); clicking a colour token clears the drawer and
+//   jumps to that token in `Colors`.
 
 import { memo, type CSSProperties } from "react"
-import { ArrowRight, Inspect, Layers, Pin } from "lucide-react"
+import {
+  ArrowRight,
+  Inspect,
+  Layers,
+  Pin,
+  SlidersHorizontal,
+} from "lucide-react"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Separator } from "@workspace/ui/components/separator"
 import { cn } from "@workspace/ui/lib/utils"
 import { useEditorStore } from "../../../stores/editor-store"
 import { useThemerUIStore } from "../../../stores/themer-ui-store"
-import type { ComponentFamilyId } from "../../../types"
-import { COMPONENT_FAMILIES } from "../../../types/families"
+import type {
+  ComponentFamilyId,
+  ComponentOverrideId,
+  InspectorSampledTelemetry,
+  ScopeDrawerOpenOptions,
+} from "../../../types"
+import {
+  COMPONENT_FAMILIES,
+  COMPONENT_OVERRIDE_REGISTRY,
+} from "../../../types/slot-registry"
 import { InspectorClassItem } from "./inspector-class-item"
 import { INSPECTOR_CARD_ATTRIBUTE, type InspectorState } from "./use-inspector"
 
@@ -34,39 +50,128 @@ const MIN_ROOM_ABOVE = 140
 
 const cardAttributes = { [INSPECTOR_CARD_ATTRIBUTE]: "" }
 
-function defaultFocusFamily(family: ComponentFamilyId): void {
-  useThemerUIStore.getState().requestFamilyFocus(family)
+function defaultFocusFamily(
+  family: ComponentFamilyId,
+  options?: ScopeDrawerOpenOptions
+): void {
+  useThemerUIStore.getState().requestFamilyFocus(family, options)
 }
 
-function InspectorFamilyJumpButton({
+function readConfiguredRadius(
+  entry: Record<string, unknown> | undefined
+): string | undefined {
+  if (!entry) return undefined
+  if (typeof entry.radius === "string") return entry.radius
+  if (typeof entry.bubbleRadius === "string") return entry.bubbleRadius
+  return undefined
+}
+
+function InspectorScopeJumpSection({
   family,
+  component,
+  sampled,
   onFocusFamily,
 }: {
   family: ComponentFamilyId
-  onFocusFamily: (family: ComponentFamilyId) => void
+  component: ComponentOverrideId | null
+  sampled: InspectorSampledTelemetry | null
+  onFocusFamily: (
+    family: ComponentFamilyId,
+    options?: ScopeDrawerOpenOptions
+  ) => void
 }) {
-  const overrideCount = useEditorStore((state) => {
-    const entry = state.themeState.familyOverrides[family]
-    return entry ? Object.keys(entry).length : 0
-  })
-  const label = COMPONENT_FAMILIES[family].label
+  const familyEntry = useEditorStore(
+    (state) => state.themeState.familyOverrides[family]
+  )
+  const componentEntry = useEditorStore((state) =>
+    component ? state.themeState.componentOverrides[component] : undefined
+  )
+  const globalRadius = useEditorStore(
+    (state) => state.themeState.framing.radius
+  )
+
+  const familyOverrideCount = familyEntry ? Object.keys(familyEntry).length : 0
+  const compOverrideCount = componentEntry
+    ? Object.keys(componentEntry).length
+    : 0
+  const familyLabel = COMPONENT_FAMILIES[family].label
+  const compSpec = component ? COMPONENT_OVERRIDE_REGISTRY[component] : null
+
+  const compRadius = readConfiguredRadius(
+    componentEntry as Record<string, unknown> | undefined
+  )
+  const famRadius = readConfiguredRadius(
+    familyEntry as Record<string, unknown> | undefined
+  )
+
+  const configuredSource =
+    compSpec && compRadius
+      ? `${compSpec.label} (--${compSpec.prefix}radius: ${compRadius})`
+      : famRadius
+        ? `${familyLabel} (${famRadius})`
+        : `Global (--radius-outer: ${globalRadius})`
 
   return (
-    <div className="px-2 py-1">
+    <div className="flex flex-col gap-1.5 px-2 py-1">
+      <div
+        data-testid="themer-inspector-provenance"
+        className="text-2xs flex flex-col gap-0.5 rounded-md border bg-muted/40 px-2 py-1 text-muted-foreground"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="shrink-0">Configured</span>
+          <span className="truncate font-mono text-foreground">
+            {configuredSource}
+          </span>
+        </div>
+        {sampled ? (
+          <div
+            data-testid="themer-inspector-sampled"
+            className="flex items-center justify-between gap-2"
+          >
+            <span className="shrink-0">Inspector-sampled</span>
+            <span className="shrink-0 font-mono font-medium text-foreground tabular-nums">
+              {sampled.renderedValue}
+            </span>
+          </div>
+        ) : null}
+      </div>
+
+      {compSpec ? (
+        <Button
+          variant="default"
+          size="sm"
+          className="w-full justify-between"
+          data-testid={`themer-inspector-component-${compSpec.id}`}
+          onClick={() => onFocusFamily(family, { scope: compSpec.id, sampled })}
+        >
+          <span className="flex min-w-0 items-center gap-1.5 truncate">
+            <SlidersHorizontal data-icon="inline-start" aria-hidden />
+            <span className="truncate">Edit {compSpec.label} scope</span>
+          </span>
+          {compOverrideCount > 0 ? (
+            <Badge variant="secondary">
+              <span className="tabular-nums">{compOverrideCount}</span>
+            </Badge>
+          ) : (
+            <ArrowRight data-icon="inline-end" aria-hidden />
+          )}
+        </Button>
+      ) : null}
+
       <Button
         variant="secondary"
         size="sm"
         className="w-full justify-between"
         data-testid={`themer-inspector-family-${family}`}
-        onClick={() => onFocusFamily(family)}
+        onClick={() => onFocusFamily(family, { scope: "all", sampled })}
       >
         <span className="flex min-w-0 items-center gap-1.5 truncate">
           <Layers data-icon="inline-start" aria-hidden />
-          <span className="truncate">Override {label}</span>
+          <span className="truncate">All {familyLabel}</span>
         </span>
-        {overrideCount > 0 ? (
+        {familyOverrideCount > 0 ? (
           <Badge variant="default">
-            <span className="tabular-nums">{overrideCount}</span>
+            <span className="tabular-nums">{familyOverrideCount}</span>
           </Badge>
         ) : (
           <ArrowRight data-icon="inline-end" aria-hidden />
@@ -83,9 +188,13 @@ export const InspectorOverlay = memo(function InspectorOverlay({
 }: {
   state: InspectorState
   onFocusColor: (colorKey: string) => void
-  onFocusFamily?: (family: ComponentFamilyId) => void
+  onFocusFamily?: (
+    family: ComponentFamilyId,
+    options?: ScopeDrawerOpenOptions
+  ) => void
 }) {
-  const { rect, classes, family, slot, bounds, pinned } = state
+  const { rect, classes, family, component, slot, sampled, bounds, pinned } =
+    state
   if (!rect || (classes.length === 0 && family === null)) return null
 
   const above = rect.top >= MIN_ROOM_ABOVE
@@ -150,8 +259,10 @@ export const InspectorOverlay = memo(function InspectorOverlay({
         <Separator className="my-1" />
         {family !== null ? (
           <>
-            <InspectorFamilyJumpButton
+            <InspectorScopeJumpSection
               family={family}
+              component={component}
+              sampled={sampled}
               onFocusFamily={onFocusFamily}
             />
             {classes.length > 0 ? <Separator className="my-1" /> : null}

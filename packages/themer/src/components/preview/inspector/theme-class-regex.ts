@@ -135,6 +135,7 @@ export function matchThemeClasses(
 /** Result of a single-walk element inspection: colour token matches, Component Family, and optional Tier 3 component target. */
 export interface FoundThemeElement {
   readonly element: ElementLike
+  readonly familyElement: ElementLike | null
   readonly matches: string[]
   readonly family: ComponentFamilyId | null
   readonly component: ComponentOverrideId | null
@@ -171,7 +172,8 @@ export function findThemeClasses(
           slot = candidateSlot
           familyElement = current
         }
-      } else {
+      }
+      if (family === null) {
         const candidateFrame = current.getAttribute?.("data-frame")
         if (candidateFrame) {
           const cap = FRAME_ATTR_TO_CAPABILITY.get(candidateFrame)
@@ -196,6 +198,7 @@ export function findThemeClasses(
     if (matchedElement !== null && family !== null) {
       return {
         element: matchedElement,
+        familyElement,
         matches: matchedClasses,
         family,
         component,
@@ -209,6 +212,7 @@ export function findThemeClasses(
   if (matchedElement !== null) {
     return {
       element: matchedElement,
+      familyElement,
       matches: matchedClasses,
       family,
       component,
@@ -219,6 +223,7 @@ export function findThemeClasses(
   if (familyElement !== null && family !== null) {
     return {
       element: familyElement,
+      familyElement,
       matches: [],
       family,
       component,

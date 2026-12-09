@@ -313,6 +313,29 @@ export function acquireFontPreview(
 const themeFontSlots = new WeakMap<Document, Map<string, FontRelease>>()
 
 /**
+ * Remove any pre-paint `<link data-tcn-head-font>` elements in `doc.head` that
+ * were not adopted into the live registry (`data-themer-font`), leaving
+ * unmarked Host stylesheet links untouched.
+ */
+export function removeUnadoptedHeadFontLinks(doc?: Document): void {
+  const target = resolveDocument(doc)
+  const children = target?.head?.children
+  if (!children) return
+
+  for (let i = children.length - 1; i >= 0; i -= 1) {
+    const child = children[i]
+    if (
+      child &&
+      child.tagName.toLowerCase() === "link" &&
+      child.getAttribute(HEAD_FONT_LINK_ATTRIBUTE) !== null &&
+      child.getAttribute(FONT_LINK_ATTRIBUTE) === null
+    ) {
+      child.remove()
+    }
+  }
+}
+
+/**
  * Make `families` the document's theme fonts: newly named families are
  * acquired and families the theme no longer names are released, so
  * replacing a theme font unloads the old one.
@@ -346,6 +369,7 @@ export function setThemeFonts(
     held?.()
     slot.set(family, acquireGoogleFont(family, { doc: target }))
   }
+  removeUnadoptedHeadFontLinks(target)
 }
 
 export function clearThemeFonts(doc?: Document): void {
@@ -353,9 +377,11 @@ export function clearThemeFonts(doc?: Document): void {
   if (!target) return
 
   const slot = themeFontSlots.get(target)
-  if (!slot) return
-  for (const release of slot.values()) release()
-  themeFontSlots.delete(target)
+  if (slot) {
+    for (const release of slot.values()) release()
+    themeFontSlots.delete(target)
+  }
+  removeUnadoptedHeadFontLinks(target)
 }
 
 /**

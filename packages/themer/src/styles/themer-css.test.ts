@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url"
 import postcss, { type AtRule, type Container, type Rule } from "postcss"
 import { describe, expect, it } from "vitest"
 
-import { WORKSPACE_PREVIEW_BRIDGE_CSS } from "../generated/bridge-runtime-css"
+import { WORKSPACE_PREVIEW_BRIDGE_CSS } from "../generated/bridge-preview-css"
 import { THEMER_CSS } from "../generated/themer-css"
 
 const SCOPE = "([data-themer]) to ([data-themer-host])"
@@ -227,9 +227,11 @@ describe("the Themer's CSS", () => {
   })
 
   it("ships unlayered, with Preflight and utilities inside the Themer's scope", () => {
-    const scopes: AtRule[] = []
+    const topScopes: AtRule[] = []
+    const innerScopes: AtRule[] = []
     root.walkAtRules("scope", (rule) => {
-      scopes.push(rule)
+      if (rule.parent === root) topScopes.push(rule)
+      else innerScopes.push(rule)
     })
     const layers: AtRule[] = []
     root.walkAtRules("layer", (rule) => {
@@ -237,7 +239,15 @@ describe("the Themer's CSS", () => {
     })
 
     expect(layers).toEqual([])
-    expect(scopes.map((s) => s.params)).toEqual([SCOPE])
+    expect(topScopes.map((s) => s.params)).toEqual([SCOPE])
+    // Inner `@scope` blocks come exclusively from nearest-ancestor `@custom-variant dark`
+    // rewritten for the outer `[data-themer]` scope so nested dark islands inside light islands work (Neon S2-P2#6).
+    expect(innerScopes.length).toBeGreaterThan(0)
+    for (const inner of innerScopes) {
+      expect(inner.params).toContain(".dark :scope")
+      expect(inner.params).toContain("[data-ui-mode=dark]")
+      expect(inner.params).toContain("to ([data-ui-mode=light])")
+    }
     // Only the light/dark reveal stays outside: it targets <html>.
     expect(
       unscopedRules().filter(
@@ -340,9 +350,15 @@ describe("the Themer's CSS", () => {
     expect(
       tailRules.some((r) => r.selector.includes("hover\\:shadow-md"))
     ).toBe(true)
-    expect(tailRules.some((r) => r.selector.includes("xl\\:shadow-md"))).toBe(
-      true
-    )
+    // Astra S2-F11: single-class direct responsive shadow rules (`2xl:shadow-md`)
+    // are boosted to (0,2,0) so they beat (0,2,0) wildcard card shadow rules & guard.
+    expect(
+      tailRules.some(
+        (r) =>
+          r.selector.includes("xl\\:shadow-md") &&
+          r.selector.includes(".\\32 xl\\:shadow-md.\\32 xl\\:shadow-md")
+      )
+    ).toBe(true)
     expect(
       tailRules.some(
         (r) => r.selector.includes("shadow-none") && r.value === "0 0 #0000"

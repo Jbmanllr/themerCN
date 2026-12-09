@@ -11,12 +11,13 @@ import {
   defaultThemeState,
 } from "../config/defaults"
 import {
+  RESTORE_ATTRS_RECORD,
   THEMER_BRIDGE_ATTRIBUTE,
   THEMER_SIM_ATTRIBUTE,
   THEMER_STYLE_ATTRIBUTE,
   THEMER_TOKENS_ATTRIBUTE,
 } from "../config/constants"
-import { getRuntimeBridgeCss } from "./css-bridge"
+import { BRIDGE_RADII_FALLBACK_CSS, getRuntimeBridgeCss } from "./css-bridge"
 import { configureExtraColors } from "../config/extra-colors"
 import type { CustomShadowScale, ThemeState } from "../types"
 import { FRAMING_RECIPES } from "../types/design-axes"
@@ -153,7 +154,13 @@ function parseTokenSheetMode(
       ? '.dark.dark, [data-ui-mode="dark"][data-ui-mode="dark"]'
       : ':root:root, [data-ui-mode="light"][data-ui-mode="light"]'
   )
-  const merged = { ...common, ...modeBlock }
+  const hostOptLight =
+    mode === "light"
+      ? parseBlock(
+          ':root:not(.dark), [data-ui-mode="light"][data-ui-mode="light"]'
+        )
+      : {}
+  const merged = { ...common, ...modeBlock, ...hostOptLight }
   for (const [k, v] of Object.entries(merged)) {
     if (v === "initial") delete merged[k]
   }
@@ -607,6 +614,110 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
 
     expect(overrideSheet(doc)!.textContent).toBe(SHADOW_OVERRIDE_CSS)
   })
+
+  it("re-mirrors variant shadow rules on an equal-length SPA stylesheet swap without using Array.from on steady-state edits (Neon P3#11)", () => {
+    const doc = new FakeDocument()
+    const html = root(doc)
+    const theme = themeWith({ "shadow-opacity": "0.3" })
+    const routeA = String.raw`.data-active\:shadow-sm[data-active]`
+    const routeB = String.raw`.data-active\:shadow-xl[data-active]`
+    const sheetA = { cssRules: [shadowRule(routeA)] }
+    const sheetB = { cssRules: [shadowRule(routeB)] }
+
+    doc.styleSheets = [sheetA]
+    applyThemeToElement(theme, html)
+    expect(overrideSheet(doc)!.textContent).toContain(routeA)
+
+    // Steady-state edit with unchanged sheet references triggers zero CSSOM walks.
+    const arrayFromSpy = vi.spyOn(Array, "from")
+    applyThemeToElement(
+      themeWith({ "shadow-opacity": "0.3", primary: "#123456" }),
+      html
+    )
+    expect(
+      arrayFromSpy.mock.calls.filter(([arg]) => arg === doc.styleSheets)
+    ).toHaveLength(0)
+
+    // Equal-length swap (1 sheet -> 1 different sheet) must re-mirror routeB.
+    doc.styleSheets = [sheetB]
+    applyThemeToElement(theme, html)
+    expect(overrideSheet(doc)!.textContent).toContain(routeB)
+    expect(overrideSheet(doc)!.textContent).not.toContain(routeA)
+  })
+
+  it("skips disabled sheets, preserves sheet-level media conditions, walks nested CSS rules, and guards wildcard card shadow rules (S2-F12, Neon P2#5)", () => {
+    const doc = new FakeDocument()
+    const html = root(doc)
+    const printOnly = String.raw`.data-active\:shadow-sm[data-active]`
+    const disabledRule = String.raw`.data-active\:shadow-xs[data-active]`
+    const nestedHover = String.raw`&:hover`
+    const nestedParent = String.raw`.hover\:shadow-md`
+    const wildcardCard = String.raw`:is(.\*\:data-\[slot\=card\]\:shadow-xs > *)[data-slot=card]`
+    const directWide = String.raw`.\32 xl\:shadow-lg`
+
+    doc.styleSheets = [
+      {
+        disabled: true,
+        cssRules: [shadowRule(disabledRule)],
+      },
+      {
+        media: { mediaText: "print" },
+        cssRules: [shadowRule(printOnly)],
+      },
+      {
+        cssRules: [
+          {
+            cssText: `${nestedParent} { ${nestedHover} { --tw-shadow: 0 4px 6px red; } }`,
+            selectorText: nestedParent,
+            cssRules: [
+              {
+                cssText: `${nestedHover} { --tw-shadow: 0 4px 6px red; }`,
+                selectorText: nestedHover,
+                style: {
+                  getPropertyValue: (p: string) =>
+                    p === "--tw-shadow" ? "0 4px 6px red" : "",
+                },
+              },
+            ],
+          },
+          shadowRule(wildcardCard),
+          shadowRule(directWide),
+        ],
+      },
+    ]
+
+    applyThemeToElement(themeWith({ "shadow-opacity": "0.3" }), html)
+
+    const text = overrideSheet(doc)!.textContent
+    expect(text).not.toContain(disabledRule)
+    expect(text).toContain(
+      `@media print {\n${printOnly} { --tw-shadow: var(--shadow-sm); }\n}`
+    )
+    expect(text).toContain(
+      `${nestedParent} {\n${nestedHover} { --tw-shadow: var(--shadow-md); }\n}`
+    )
+    // Wildcard card shadow rule is guarded by transparent outer framing @scope before direct rules.
+    const wildcardGuardIdx = text.indexOf(
+      '@scope ([data-ui-framing~="e-split"]'
+    )
+    const directWideIdx = text.indexOf(
+      `${directWide} { --tw-shadow: var(--shadow-lg); }`
+    )
+    expect(wildcardGuardIdx).toBeGreaterThan(-1)
+    expect(text).toContain(`${wildcardCard} { --tw-shadow: 0 0 #0000; }`)
+    expect(directWideIdx).toBeGreaterThan(wildcardGuardIdx)
+  })
+
+  it("skips scanning doc.head.children on steady-state shadow-free applies (S2-F23)", () => {
+    const doc = new FakeDocument()
+    const html = root(doc)
+    applyThemeToElement(defaultThemeState, html)
+
+    const childrenGetter = vi.spyOn(doc.head, "children", "get")
+    applyThemeToElement(themeWith({ primary: "#123456" }), html)
+    // Only token sheet update happens via cached reference; head.children is never scanned.
+    expect(childrenGetter).not.toHaveBeenCalled()
+  })
 })
 
 /** A compiled Tailwind shadow rule, as the CSSOM gives it. */
@@ -773,7 +884,7 @@ describe("startThemedDocument", () => {
     expect(doc.headChildren("style")).toEqual([])
   })
 
-  it("omits fallback radii when Host signals --themer-tier-a-radii: 1 and omits Workspace preview mirror in frame documents", () => {
+  it("omits fallback radii on Tier A hosts, skips duplicating HOST_BRIDGE_CSS when Host signals --themer-static-bridge: 1, and adopts/cleans orphan bridge styles (Neon S2-P2#9)", () => {
     const tierADoc = new FakeDocument()
     tierADoc.view = {
       getComputedStyle: () => ({
@@ -784,11 +895,47 @@ describe("startThemedDocument", () => {
     const store = createStore(() => ({ themeState: themeWith({}) }))
     const stopTierA = startThemedDocument(tierADoc.asDocument, store)
     const tierABridge = bridgeSheet(tierADoc)!.textContent
-    expect(tierABridge).toBe(
-      getRuntimeBridgeCss({ tierARadii: true, includePreviewMirror: true })
-    )
+    expect(tierABridge).toBe(getRuntimeBridgeCss({ tierARadii: true }))
+    expect(tierABridge).not.toContain("[data-themer-preview-canvas]")
     stopTierA()
 
+    // Static Tier A Host (e.g. apps/web shipping static themer-bridge.css):
+    // skips mounting `<style data-themer-bridge>` completely.
+    const staticTierADoc = new FakeDocument()
+    staticTierADoc.view = {
+      getComputedStyle: () => ({
+        getPropertyValue: (prop: string) =>
+          prop === "--themer-tier-a-radii" || prop === "--themer-static-bridge"
+            ? "1"
+            : "",
+      }),
+    }
+    const stopStaticTierA = startThemedDocument(
+      staticTierADoc.asDocument,
+      store
+    )
+    expect(bridgeSheet(staticTierADoc)).toBeUndefined()
+    stopStaticTierA()
+
+    // Static Tier B Host (static bridge present, but no Tier A @theme inline):
+    // mounts ONLY BRIDGE_RADII_FALLBACK_CSS.
+    const staticTierBDoc = new FakeDocument()
+    staticTierBDoc.view = {
+      getComputedStyle: () => ({
+        getPropertyValue: (prop: string) =>
+          prop === "--themer-static-bridge" ? "1" : "",
+      }),
+    }
+    const stopStaticTierB = startThemedDocument(
+      staticTierBDoc.asDocument,
+      store
+    )
+    expect(bridgeSheet(staticTierBDoc)!.textContent).toBe(
+      BRIDGE_RADII_FALLBACK_CSS
+    )
+    stopStaticTierB()
+
+    // Live frame document: omits Workspace preview mirror and respects Tier A.
     const frameDoc = new FakeDocument()
     frameDoc.view = {
       frameElement: {},
@@ -797,13 +944,39 @@ describe("startThemedDocument", () => {
           prop === "--themer-tier-a-radii" ? "1" : "",
       }),
     }
-    const stopFrame = startThemedDocument(frameDoc.asDocument, store)
+    const stopFrame = startThemedDocument(frameDoc.asDocument, store, {
+      includePreviewMirror: false,
+    })
     const frameBridge = bridgeSheet(frameDoc)!.textContent
-    expect(frameBridge).toBe(
-      getRuntimeBridgeCss({ tierARadii: true, includePreviewMirror: false })
-    )
+    expect(frameBridge).toBe(getRuntimeBridgeCss({ tierARadii: true }))
     expect(frameBridge).not.toContain("[data-themer-preview-canvas]")
     stopFrame()
+  })
+
+  it("loads dark Google fonts for a dark Live iframe even while the Host store is in light mode (S2-F14)", () => {
+    const frameDoc = new FakeDocument()
+    frameDoc.view = { frameElement: {} }
+    frameDoc.documentElement.classList.toggle("dark", true)
+
+    const theme: ThemeState = {
+      ...defaultThemeState,
+      currentMode: "light",
+      typography: {
+        ...defaultThemeState.typography,
+        fonts: {
+          ...defaultThemeState.typography.fonts,
+          sans: "Inter, sans-serif",
+        },
+        darkFonts: {
+          sans: "Space Grotesk, sans-serif",
+        },
+      },
+    }
+    const store = createStore(() => ({ themeState: theme }))
+    const stop = startThemedDocument(frameDoc.asDocument, store)
+
+    expect(fontLinks(frameDoc)).toEqual(["Space Grotesk"])
+    stop()
   })
 
   it("lets a fault in an apply to a shown document reach the caller", () => {
@@ -979,19 +1152,88 @@ describe("diffed data-ui-* attributes and restore reconciliation", () => {
     expect(removeSpy.mock.calls).toEqual([["data-ui-families"]])
   })
 
-  it("clearRestoreAttributes removes pre-paint data-ui-* attributes while keeping data-ui-isolate and non-ui attrs", () => {
+  it("clearRestoreAttributes restores recorded pre-paint baseline values and preserves untouched static Host data-ui-* attributes", () => {
     const doc = new FakeDocument()
     const html = root(doc)
     html.setAttribute("lang", "en")
     html.setAttribute("data-ui-finish", "glazed")
-    html.setAttribute("data-ui-framing", "nested")
+    html.setAttribute("data-ui-framing", "e-nested h-nested f-nested")
+    html.setAttribute("data-ui-shell", "floating")
+    html.setAttribute("data-ui-custom-host", "keep")
     html.setAttribute("data-ui-isolate", "")
+    doc.view[RESTORE_ATTRS_RECORD] = {
+      "data-ui-finish": "hairline",
+      "data-ui-framing": null,
+      "data-ui-shell": null,
+    }
 
     clearRestoreAttributes(html)
 
     expect(html.getAttribute("lang")).toBe("en")
     expect(html.getAttribute("data-ui-isolate")).toBe("")
-    expect(html.getAttribute("data-ui-finish")).toBeNull()
+    expect(html.getAttribute("data-ui-custom-host")).toBe("keep")
+    expect(html.getAttribute("data-ui-finish")).toBe("hairline")
     expect(html.getAttribute("data-ui-framing")).toBeNull()
+    expect(html.getAttribute("data-ui-shell")).toBeNull()
+    expect(doc.view[RESTORE_ATTRS_RECORD]).toBeUndefined()
+
+    // Calling clearRestoreAttributes again with no recorded pre-paint mutations leaves static Host attrs untouched.
+    clearRestoreAttributes(html)
+    expect(html.getAttribute("data-ui-finish")).toBe("hairline")
+    expect(html.getAttribute("data-ui-custom-host")).toBe("keep")
+  })
+
+  it("snapshots preexisting Host data-ui-* baseline before first live apply (or from pre-paint record) and restores it on removeThemeFromElement", () => {
+    const doc = new FakeDocument()
+    const html = root(doc)
+    html.setAttribute("data-ui-finish", "hairline")
+    html.setAttribute("data-ui-framing", "e-unified h-integrated f-integrated")
+    html.setAttribute("data-ui-shell", "inset")
+    html.setAttribute("data-ui-custom-host", "keep")
+
+    const glazedTheme: ThemeState = {
+      ...defaultThemeState,
+      finish: { ...defaultThemeState.finish, profile: "glazed" },
+      framing: { ...defaultThemeState.framing, ...FRAMING_RECIPES.nested },
+    }
+    applyThemeToElement(glazedTheme, html)
+    expect(html.getAttribute("data-ui-finish")).toBe("glazed")
+    expect(html.getAttribute("data-ui-framing")).toBe(
+      "e-nested h-nested f-nested"
+    )
+    // Active theme has shell="auto" so Host's data-ui-shell is hidden while override is on.
+    expect(html.getAttribute("data-ui-shell")).toBeNull()
+    expect(html.getAttribute("data-ui-custom-host")).toBe("keep")
+
+    // Disabling / unmounting restores exact original Host attributes and strips Themer-added ones.
+    removeThemeFromElement(html)
+    expect(html.getAttribute("data-ui-finish")).toBe("hairline")
+    expect(html.getAttribute("data-ui-framing")).toBe(
+      "e-unified h-integrated f-integrated"
+    )
+    expect(html.getAttribute("data-ui-shell")).toBe("inset")
+    expect(html.getAttribute("data-ui-custom-host")).toBe("keep")
+    expect(html.getAttribute("data-ui-material")).toBeNull()
+  })
+
+  it("adopts pre-paint RESTORE_ATTRS_RECORD baseline on first live apply so subsequent teardown restores original Host values rather than pre-paint values", () => {
+    const doc = new FakeDocument()
+    const html = root(doc)
+    // Simulate head script having already mutated data-ui-finish from "hairline" -> "molded"
+    // and added data-ui-shell="floating" (originally null).
+    html.setAttribute("data-ui-finish", "molded")
+    html.setAttribute("data-ui-shell", "floating")
+    doc.view[RESTORE_ATTRS_RECORD] = {
+      "data-ui-finish": "hairline",
+      "data-ui-shell": null,
+    }
+
+    applyThemeToElement(defaultThemeState, html)
+    expect(html.getAttribute("data-ui-finish")).toBe("flat")
+    expect(html.getAttribute("data-ui-shell")).toBeNull()
+
+    removeThemeFromElement(html)
+    expect(html.getAttribute("data-ui-finish")).toBe("hairline")
+    expect(html.getAttribute("data-ui-shell")).toBeNull()
   })
 })

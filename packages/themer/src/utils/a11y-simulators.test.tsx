@@ -130,6 +130,16 @@ describe("a11y-simulators CSS and DOM contract", () => {
     expect(frameCss).toContain("data-themer-sim-forced-colors")
     expect(frameCss).toContain("--ui-stroke-transparent")
     expect(frameCss).not.toContain("body > :not([data-themer])")
+
+    // More Contrast must be non-cyclic (reads --ui-border-width-base, never self-referencing --border-width)
+    // and bind `color: var(--foreground)` so inherited Host text updates alongside custom properties.
+    for (const css of [docCss, frameCss]) {
+      expect(css).not.toMatch(/--border-width:\s*max\([^)]*var\(--border-width/)
+      expect(css).toContain(
+        "--border-width: max(1px, var(--ui-border-width-base, 1px));"
+      )
+      expect(css).toContain("color: var(--foreground);")
+    }
   })
 
   it("mounts <style data-themer-sim> lazily only when active and removes it when all 4 are off", () => {

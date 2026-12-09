@@ -29,6 +29,19 @@ const ALLOWED = [
 const REQUIRED = ["package.json", "README.md", "LICENSE", "NOTICE"]
 
 /**
+ * Extracts every third-party license file path (`LICENSES/<name>.txt`)
+ * referenced in `NOTICE` so tarball validation proves every cited notice file
+ * ships in the published package.
+ *
+ * @param {string} noticeText
+ * @returns {string[]}
+ */
+export function extractNoticeLicenseFiles(noticeText) {
+  const matches = noticeText.match(/\bLICENSES\/[^\s)]+\.txt\b/g) ?? []
+  return [...new Set(matches)]
+}
+
+/**
  * Parses `npm pack --dry-run --json` stdout across npm <=11 (array) and npm 12+
  * (object keyed by package name) output formats.
  *
@@ -103,8 +116,19 @@ function main() {
   for (const file of [...required, ...targets]) {
     if (!files.has(file)) errors.push(`missing from tarball: ${file}`)
   }
-  if (![...files].some((f) => f.startsWith("LICENSES/")))
-    errors.push("missing from tarball: LICENSES/")
+  const noticePath = path.join(pkgDir, "NOTICE")
+  const referencedLicenses = fs.existsSync(noticePath)
+    ? extractNoticeLicenseFiles(fs.readFileSync(noticePath, "utf8"))
+    : []
+  if (referencedLicenses.length === 0) {
+    errors.push("NOTICE lists no LICENSES/*.txt files to verify")
+  } else {
+    for (const licenseFile of referencedLicenses) {
+      if (!files.has(licenseFile)) {
+        errors.push(`missing license referenced in NOTICE: ${licenseFile}`)
+      }
+    }
+  }
 
   for (const file of targets.filter((t) => t.endsWith(".js"))) {
     const abs = path.join(pkgDir, file)

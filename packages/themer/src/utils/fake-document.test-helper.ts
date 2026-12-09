@@ -12,6 +12,8 @@ type Listener = () => void
 /** A stylesheet as apply-theme reads it: CSSOM-like rules, set by a test. */
 export type FakeStyleSheet = Readonly<{
   ownerNode?: unknown
+  disabled?: boolean
+  media?: { readonly mediaText: string }
   cssRules: readonly unknown[]
 }>
 

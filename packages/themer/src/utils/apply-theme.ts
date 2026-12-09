@@ -38,21 +38,35 @@
 // See: packages/themer/ARCHITECTURE.md ("Applying a theme").
 import type { StoreApi } from "zustand"
 import {
+  RESTORE_ATTRS_RECORD,
   RESTORE_STYLE_ID,
   THEMER_BRIDGE_ATTRIBUTE,
+  THEMER_PREVIEW_BRIDGE_ATTRIBUTE,
   THEMER_SIM_ATTRIBUTE,
   THEMER_TOKENS_ATTRIBUTE,
   TRACKING_OFFSETS,
+  type RestoreAttrsRecordHost,
 } from "../config/constants"
 import { THEMER_STYLE_ATTRIBUTE } from "../config/themer-style-attribute"
 import type { ThemeMode, ThemeState } from "../types"
 import { KNOWN_DATA_UI_ATTRIBUTES } from "../types/design-axes"
-import { FONT_SLOT_KEYS, FONT_SLOT_TO_CSS_KEY } from "../types/theme"
-import { getRuntimeBridgeCss } from "./css-bridge"
+import {
+  FONT_SLOT_KEYS,
+  FONT_SLOT_TO_CSS_KEY,
+  THEME_COLOR_KEYS,
+} from "../types/theme"
+import {
+  BRIDGE_RADII_FALLBACK_CSS,
+  TRANSPARENT_OUTER_FRAMING_LIMIT,
+  TRANSPARENT_OUTER_FRAMING_SELECTORS,
+  getRuntimeBridgeCss,
+} from "./css-bridge"
+import { isSafeCssValue } from "./css-value-safety"
 import {
   computeThemeAttributes,
   deriveSurfaceProperties,
   hasOwnShadowsForMode,
+  isModeBoundProperty,
 } from "./derive-surface"
 import { clearThemeFonts, setThemeFonts } from "./font-links"
 import { getThemeFonts, resolveModeFonts } from "./font-names"
@@ -74,11 +88,11 @@ const SHADOW_LAYER_ORDER_CSS =
 
 /** Tailwind shadow utilities the override sheet rewires, by variable name. */
 const SHADOW_VARIABLE_SET: ReadonlySet<string> = new Set(SHADOW_SCALE_KEYS)
+const BUILTIN_COLOR_KEY_SET: ReadonlySet<string> = new Set(THEME_COLOR_KEYS)
 
 export const THEMER_OVERRIDES_ATTRIBUTE = "data-themer-overrides"
 
 const SAFE_PROP_KEY_RE = /^(?:--)?[a-zA-Z0-9-]+$/
-const UNSAFE_CSS_VALUE_RE = /[{};<>\\\r\n\f]|\/\*|\*\//
 const NEUTRAL_LETTER_SPACING_RE = /^(?:0(?:em|px|rem)?|normal)$/i
 
 /**
@@ -123,6 +137,11 @@ export const SHADOW_OVERRIDE_CSS = [
 
 /** The `data-ui-*` attributes last written per element (ADR 0004). */
 const appliedAttributes = new WeakMap<HTMLElement, Map<string, string>>()
+/** Original preexisting Host `data-ui-*` attribute values captured before first mutation (`null` if absent). */
+const hostBaselineAttributes = new WeakMap<
+  HTMLElement,
+  Map<string, string | null>
+>()
 /**
  * The property map per ThemeState and mode, so one Theme state's map is built
  * once and shared by every themed document while any state-level change
@@ -151,8 +170,10 @@ const rootTokenRevisions = new WeakMap<Document, number>()
 const rootTokenListeners = new WeakMap<Document, Set<() => void>>()
 /** The override `<style>` per document. */
 const overrideStyles = new WeakMap<Document, HTMLStyleElement>()
-/** How many stylesheets the document had when its override was written. */
-const overrideSheetCounts = new WeakMap<Document, number>()
+/** Snapshot of non-Themer `CSSStyleSheet` object references when the override was written. */
+const overrideSheetSnapshots = new WeakMap<Document, readonly CSSStyleSheet[]>()
+/** Documents whose head has been reconciled for orphan override sheets at least once. */
+const overrideReconciledDocs = new WeakSet<Document>()
 
 /** Current revision counter of `doc`'s managed `<style data-themer-tokens>` sheet. */
 export function getRootTokenRevision(doc: Document): number {
@@ -287,13 +308,39 @@ export function computeThemeProperties(
 }
 
 function isSafeDeclaration(key: string, value: string): boolean {
-  return SAFE_PROP_KEY_RE.test(key) && !UNSAFE_CSS_VALUE_RE.test(value)
+  return SAFE_PROP_KEY_RE.test(key) && isSafeCssValue(value)
+}
+
+function isHostOwnedOptionalToken(
+  key: string,
+  themeState: Pick<ThemeState, "color">
+): boolean {
+  if (!key.startsWith("--")) return false
+  const bare = key.slice(2)
+  if (SHADOW_VARIABLE_SET.has(bare)) return true
+  if (BUILTIN_COLOR_KEY_SET.has(bare)) return false
+  return (
+    Object.hasOwn(themeState.color.light, bare) ||
+    Object.hasOwn(themeState.color.dark, bare)
+  )
+}
+
+function filterSafeProps(
+  props: Readonly<Record<string, string>>
+): Record<string, string> {
+  const safe: Record<string, string> = {}
+  for (const [key, val] of Object.entries(props)) {
+    if (isSafeDeclaration(key, val)) safe[key] = val
+  }
+  return safe
 }
 
 /**
  * Build the dual-mode `<style data-themer-tokens>` CSS string for `themeState`,
  * memoized per `ThemeState` identity via `WeakMap` so Host page and Live frame
- * share one string. Emits three `(0,2,0)` blocks (with opposing-mode `initial`
+ * share one string. Emits three `(0,2,0)` blocks (re-emitting mode-bound equal
+ * tokens on both modes, scoping single-mode Host-owned optional tokens cleanly
+ * without clobbering untouched Host roots, and emitting opposing-mode `initial`
  * resets for live `[data-ui-mode]` theme islands) plus island-only
  * `color-scheme` declarations.
  */
@@ -301,42 +348,74 @@ export function buildTokenSheetCss(themeState: ThemeState): string {
   const cached = tokenSheetCssCache.get(themeState)
   if (cached !== undefined) return cached
 
-  const lightProps = computeThemeProperties(themeState, "light")
-  const darkProps = computeThemeProperties(themeState, "dark")
+  const safeLight = filterSafeProps(computeThemeProperties(themeState, "light"))
+  const safeDark = filterSafeProps(computeThemeProperties(themeState, "dark"))
 
   const commonDecls: string[] = []
   const lightDecls: string[] = []
   const darkDecls: string[] = []
+  const hostOptLightOnlyDecls: string[] = []
+  const hostOptDarkIslandResets: string[] = []
+  const hostOptLightIslandResets: string[] = []
 
-  for (const [key, lightVal] of Object.entries(lightProps)) {
-    if (!isSafeDeclaration(key, lightVal)) continue
-    const darkVal = darkProps[key]
+  for (const [key, lightVal] of Object.entries(safeLight)) {
+    const darkVal = safeDark[key]
     if (darkVal === lightVal) {
-      commonDecls.push(`  ${key}: ${lightVal};`)
+      if (isModeBoundProperty(key, lightVal, themeState)) {
+        lightDecls.push(`  ${key}: ${lightVal};`)
+        darkDecls.push(`  ${key}: ${darkVal};`)
+      } else {
+        commonDecls.push(`  ${key}: ${lightVal};`)
+      }
+    } else if (darkVal !== undefined) {
+      lightDecls.push(`  ${key}: ${lightVal};`)
+    } else if (isHostOwnedOptionalToken(key, themeState)) {
+      // Single-mode Host extra colour / one-mode shadow scale: apply on light
+      // root & light islands without writing `initial` onto `.dark.dark`.
+      hostOptLightOnlyDecls.push(`  ${key}: ${lightVal};`)
+      hostOptDarkIslandResets.push(`  ${key}: initial;`)
     } else {
       lightDecls.push(`  ${key}: ${lightVal};`)
-      if (darkVal === undefined) {
-        darkDecls.push(`  ${key}: initial;`)
+      darkDecls.push(`  ${key}: initial;`)
+    }
+  }
+
+  for (const [key, darkVal] of Object.entries(safeDark)) {
+    if (safeLight[key] === darkVal) continue
+    darkDecls.push(`  ${key}: ${darkVal};`)
+    if (!(key in safeLight)) {
+      if (isHostOwnedOptionalToken(key, themeState)) {
+        // Leave light `:root` untouched so Host stylesheet value shows; block
+        // inheritance into nested light islands at `(0,0,0)`.
+        hostOptLightIslandResets.push(`  ${key}: initial;`)
+      } else {
+        lightDecls.push(`  ${key}: initial;`)
       }
     }
   }
 
-  for (const [key, darkVal] of Object.entries(darkProps)) {
-    if (!isSafeDeclaration(key, darkVal)) continue
-    if (lightProps[key] === darkVal) continue
-    darkDecls.push(`  ${key}: ${darkVal};`)
-    if (!(key in lightProps)) {
-      lightDecls.push(`  ${key}: initial;`)
-    }
-  }
-
-  const css = [
+  const blocks = [
     `:root:root {\n${commonDecls.join("\n")}\n}`,
     `:root:root, [data-ui-mode="light"][data-ui-mode="light"] {\n${lightDecls.join("\n")}\n}`,
     `.dark.dark, [data-ui-mode="dark"][data-ui-mode="dark"] {\n${darkDecls.join("\n")}\n}`,
+  ]
+  if (hostOptLightOnlyDecls.length > 0) {
+    blocks.push(
+      `:root:not(.dark), [data-ui-mode="light"][data-ui-mode="light"] {\n${hostOptLightOnlyDecls.join("\n")}\n}`,
+      `:where([data-ui-mode="dark"]) {\n${hostOptDarkIslandResets.join("\n")}\n}`
+    )
+  }
+  if (hostOptLightIslandResets.length > 0) {
+    blocks.push(
+      `:where([data-ui-mode="light"]) {\n${hostOptLightIslandResets.join("\n")}\n}`
+    )
+  }
+  blocks.push(
     `[data-ui-mode="light"] { color-scheme: light; }`,
-    `[data-ui-mode="dark"] { color-scheme: dark; }`,
-  ].join("\n")
+    `[data-ui-mode="dark"] { color-scheme: dark; }`
+  )
+
+  const css = blocks.join("\n")
 
   tokenSheetCssCache.set(themeState, css)
   return css
@@ -371,9 +450,15 @@ function unescapeClass(escaped: string): string {
   )
 }
 
+type VariantShadowInfo = {
+  readonly size: string
+  readonly isWildcardCardDescendant: boolean
+}
+
 /** The one shadow size a rule's variant classes set, if any (including `shadow-none`). */
-function variantShadowSize(selectorText: string): string | null {
+function variantShadowInfo(selectorText: string): VariantShadowInfo | null {
   let size: string | null = null
+  let isWildcardCardDescendant = false
   for (const [, escaped = ""] of selectorText.matchAll(SELECTOR_CLASS)) {
     const unescaped = unescapeClass(escaped)
     const colon = unescaped.lastIndexOf(":")
@@ -381,8 +466,14 @@ function variantShadowSize(selectorText: string): string | null {
     if (found !== "shadow-none" && !SHADOW_VARIABLE_SET.has(found)) continue
     if (size !== null && size !== found) return null
     size = found
+    if (
+      (unescaped.startsWith("*:") || unescaped.startsWith("**:")) &&
+      selectorText.includes("[data-slot=card]")
+    ) {
+      isWildcardCardDescendant = true
+    }
   }
-  return size
+  return size ? { size, isWildcardCardDescendant } : null
 }
 
 function groupRulePrelude(rule: CssRuleLike): string {
@@ -395,39 +486,104 @@ function groupRulePrelude(rule: CssRuleLike): string {
   return ""
 }
 
-function mirrorShadowRules(rules: ArrayLike<CssRuleLike>, out: string[]) {
+interface MirrorBuckets {
+  readonly wildcardOut: string[]
+  readonly wildcardSelectors: string[]
+  readonly directOut: string[]
+}
+
+function mirrorShadowRules(
+  rules: ArrayLike<CssRuleLike>,
+  buckets: MirrorBuckets,
+  inheritedInfo: VariantShadowInfo | null = null
+) {
   for (const rule of Array.from(rules)) {
     if (rule.selectorText !== undefined) {
-      const size = rule.style?.getPropertyValue("--tw-shadow")
-        ? variantShadowSize(rule.selectorText)
-        : null
-      if (size) {
-        const value = size === "shadow-none" ? "0 0 #0000" : `var(--${size})`
-        out.push(`${rule.selectorText} { --tw-shadow: ${value}; }`)
+      const ownInfo = variantShadowInfo(rule.selectorText)
+      const effectiveInfo = ownInfo ?? inheritedInfo
+      if (effectiveInfo && rule.style?.getPropertyValue("--tw-shadow")) {
+        const value =
+          effectiveInfo.size === "shadow-none"
+            ? "0 0 #0000"
+            : `var(--${effectiveInfo.size})`
+        const decl = `${rule.selectorText} { --tw-shadow: ${value}; }`
+        if (
+          effectiveInfo.isWildcardCardDescendant &&
+          effectiveInfo.size !== "shadow-none"
+        ) {
+          buckets.wildcardOut.push(decl)
+          buckets.wildcardSelectors.push(rule.selectorText)
+        } else {
+          buckets.directOut.push(decl)
+        }
+      }
+      if (rule.cssRules && rule.cssRules.length > 0) {
+        const nested: MirrorBuckets = {
+          wildcardOut: [],
+          wildcardSelectors: [],
+          directOut: [],
+        }
+        mirrorShadowRules(rule.cssRules, nested, effectiveInfo)
+        if (nested.wildcardOut.length > 0) {
+          buckets.wildcardOut.push(
+            `${rule.selectorText} {\n${nested.wildcardOut.join("\n")}\n}`
+          )
+          buckets.wildcardSelectors.push(
+            ...nested.wildcardSelectors.map((sel) =>
+              sel.includes("&")
+                ? sel.replaceAll("&", rule.selectorText!)
+                : `${rule.selectorText} ${sel}`
+            )
+          )
+        }
+        if (nested.directOut.length > 0) {
+          buckets.directOut.push(
+            `${rule.selectorText} {\n${nested.directOut.join("\n")}\n}`
+          )
+        }
       }
       continue
     }
     if (!rule.cssRules) continue
-    const inner: string[] = []
-    mirrorShadowRules(rule.cssRules, inner)
-    if (inner.length === 0) continue
+    const inner: MirrorBuckets = {
+      wildcardOut: [],
+      wildcardSelectors: [],
+      directOut: [],
+    }
+    mirrorShadowRules(rule.cssRules, inner, inheritedInfo)
+    if (inner.wildcardOut.length === 0 && inner.directOut.length === 0) continue
     // Unwrap `@layer` blocks so mirrored rules land directly inside
     // `@layer themer-shadow-variants`; preserve `@media`, `@supports`, and
     // `@container` (`CSSContainerRule.containerName`) wrappers.
     if (typeof rule.name === "string" && rule.containerName === undefined) {
-      out.push(...inner)
+      buckets.wildcardOut.push(...inner.wildcardOut)
+      buckets.wildcardSelectors.push(...inner.wildcardSelectors)
+      buckets.directOut.push(...inner.directOut)
     } else {
       const prelude = groupRulePrelude(rule)
-      if (prelude) out.push(`${prelude} {\n${inner.join("\n")}\n}`)
-      else out.push(...inner)
+      if (inner.wildcardOut.length > 0) {
+        buckets.wildcardOut.push(
+          prelude
+            ? `${prelude} {\n${inner.wildcardOut.join("\n")}\n}`
+            : inner.wildcardOut.join("\n")
+        )
+        buckets.wildcardSelectors.push(...inner.wildcardSelectors)
+      }
+      if (inner.directOut.length > 0) {
+        buckets.directOut.push(
+          prelude
+            ? `${prelude} {\n${inner.directOut.join("\n")}\n}`
+            : inner.directOut.join("\n")
+        )
+      }
     }
   }
 }
 
 /**
  * A sheet the Themer wrote: the override sheet itself, the Themer's own CSS,
- * the runtime CSS Bridge sheet, the managed token sheet, or transient OS
- * simulator sheets.
+ * the runtime CSS Bridge sheet, the lazy Workspace Preview bridge sheet, the
+ * managed token sheet, or transient OS simulator sheets.
  */
 function isThemerSheet(owner: CSSStyleSheet["ownerNode"]): boolean {
   return (
@@ -436,6 +592,7 @@ function isThemerSheet(owner: CSSStyleSheet["ownerNode"]): boolean {
     (owner.hasAttribute(THEMER_OVERRIDES_ATTRIBUTE) ||
       owner.hasAttribute(THEMER_STYLE_ATTRIBUTE) ||
       owner.hasAttribute(THEMER_BRIDGE_ATTRIBUTE) ||
+      owner.hasAttribute(THEMER_PREVIEW_BRIDGE_ATTRIBUTE) ||
       owner.hasAttribute(THEMER_TOKENS_ATTRIBUTE) ||
       owner.hasAttribute(THEMER_SIM_ATTRIBUTE))
   )
@@ -447,8 +604,10 @@ function findHeadStyle(
 ): HTMLStyleElement | undefined {
   const children = doc.head?.children
   if (!children) return undefined
-  for (const child of Array.from(children)) {
+  for (let i = 0; i < children.length; i += 1) {
+    const child = children[i]
     if (
+      child &&
       "hasAttribute" in child &&
       typeof child.hasAttribute === "function" &&
       child.hasAttribute(attribute)
@@ -460,46 +619,55 @@ function findHeadStyle(
 }
 
 /**
- * Mounts the static runtime CSS Bridge sheet once per themed document.
- * Checks `--themer-tier-a-radii: 1` once on document mount so Tier A Hosts
- * omit `BRIDGE_RADII_FALLBACK_CSS` while unpatched Hosts receive it cleanly,
- * and omits `WORKSPACE_PREVIEW_BRIDGE_CSS` inside Live frame documents that
- * contain no Workspace canvas.
- * Must run before `ensureOverrideStyle` caches `doc.styleSheets.length` so
+ * Mounts the static runtime Host CSS Bridge sheet once per themed document.
+ * Reads `--themer-tier-a-radii: 1` and `--themer-static-bridge: 1` from a
+ * single `getComputedStyle(doc.documentElement)` call on mount so:
+ * - Static Tier A Hosts (such as `apps/web`, which ships `themer-bridge.css`)
+ *   skip duplicating ~225 KB of `HOST_BRIDGE_CSS` entirely.
+ * - Static non-Tier-A Hosts receive only `BRIDGE_RADII_FALLBACK_CSS`.
+ * - Unpatched Hosts receive `HOST_BRIDGE_CSS` (+ Tier B radii fallbacks).
+ * Workspace Preview mirror CSS is lazy-loaded separately by `WorkspaceLayout`
+ * into `<style data-themer-preview-bridge>`.
+ * Must run before `ensureOverrideStyle` snapshots `doc.styleSheets` so
  * steady-state edits incur zero extra CSSOM walks or override sheet writes.
  */
-function ensureBridgeStyle(
-  doc: Document,
-  includePreviewMirror?: boolean
-): void {
-  const existing = bridgeStyles.get(doc)
-  if (existing?.isConnected === true) return
+function ensureBridgeStyle(doc: Document): void {
+  const existing =
+    bridgeStyles.get(doc) ?? findHeadStyle(doc, THEMER_BRIDGE_ATTRIBUTE)
+  if (existing?.isConnected === true) {
+    bridgeStyles.set(doc, existing)
+    return
+  }
 
   const view = doc.defaultView
+  const computed =
+    view !== null && typeof view.getComputedStyle === "function"
+      ? view.getComputedStyle(doc.documentElement)
+      : null
   const tierARadii =
-    view !== null &&
-    typeof view.getComputedStyle === "function" &&
-    view
-      .getComputedStyle(doc.documentElement)
-      .getPropertyValue("--themer-tier-a-radii")
-      .trim() === "1"
-  const isIframeDoc =
-    view !== null && "frameElement" in view && view.frameElement !== null
-  const withPreviewMirror = includePreviewMirror ?? !isIframeDoc
+    computed?.getPropertyValue("--themer-tier-a-radii").trim() === "1"
+  const staticBridge =
+    computed?.getPropertyValue("--themer-static-bridge").trim() === "1"
+
+  if (staticBridge && tierARadii) return
+
+  const css = staticBridge
+    ? BRIDGE_RADII_FALLBACK_CSS
+    : getRuntimeBridgeCss({ tierARadii })
+  if (!css) return
 
   const style = doc.createElement("style")
   style.setAttribute(THEMER_BRIDGE_ATTRIBUTE, "")
-  style.textContent = getRuntimeBridgeCss({
-    tierARadii,
-    includePreviewMirror: withPreviewMirror,
-  })
+  style.textContent = css
   doc.head.appendChild(style)
   bridgeStyles.set(doc, style)
 }
 
 function removeBridgeStyle(doc: Document | null | undefined): void {
   if (!doc) return
-  bridgeStyles.get(doc)?.remove()
+  const style =
+    bridgeStyles.get(doc) ?? findHeadStyle(doc, THEMER_BRIDGE_ATTRIBUTE)
+  style?.remove()
   bridgeStyles.delete(doc)
 }
 
@@ -527,7 +695,6 @@ function ensureTokenStyle(doc: Document, css: string): void {
     style.textContent = css
     doc.head.appendChild(style)
     tokenStyles.set(doc, style)
-    noteThemerSheetDelta(doc, 1)
   }
 
   lastTokenCss.set(doc, css)
@@ -541,48 +708,138 @@ function removeTokenStyle(doc: Document | null | undefined): void {
   tokenStyles.delete(doc)
   lastTokenCss.delete(doc)
   if (existing) {
-    const wasConnected = existing.isConnected
     existing.remove()
-    if (wasConnected) {
-      noteThemerSheetDelta(doc, -1)
-    }
     notifyRootTokenUpdate(doc)
   }
+}
+
+/** Themer-owned `CSSStyleSheet` instances cached for O(1) lookup across browsers and happy-dom. */
+const themerStyleSheets = new WeakSet<CSSStyleSheet>()
+
+function isThemerStyleSheet(doc: Document, sheet: CSSStyleSheet): boolean {
+  if (themerStyleSheets.has(sheet)) return true
+  if (sheet.ownerNode !== undefined) {
+    if (isThemerSheet(sheet.ownerNode)) {
+      themerStyleSheets.add(sheet)
+      return true
+    }
+    return false
+  }
+  const children = doc.head?.children
+  if (children) {
+    for (let i = 0; i < children.length; i += 1) {
+      const child = children[i] as (Element & { sheet?: unknown }) | undefined
+      if (child && child.sheet === sheet) {
+        if (isThemerSheet(child)) {
+          themerStyleSheets.add(sheet)
+          return true
+        }
+        return false
+      }
+    }
+  }
+  return false
+}
+
+function sameNonThemerStyleSheets(
+  doc: Document,
+  prev: readonly CSSStyleSheet[] | undefined
+): boolean {
+  if (!prev) return false
+  const sheets = doc.styleSheets
+  let idx = 0
+  for (let i = 0; i < sheets.length; i += 1) {
+    const sheet = sheets[i]
+    if (!sheet || isThemerStyleSheet(doc, sheet)) continue
+    if (idx >= prev.length || prev[idx] !== sheet) return false
+    idx += 1
+  }
+  return idx === prev.length
+}
+
+function snapshotNonThemerStyleSheets(doc: Document): CSSStyleSheet[] {
+  const sheets = doc.styleSheets
+  const snapshot: CSSStyleSheet[] = []
+  for (let i = 0; i < sheets.length; i += 1) {
+    const sheet = sheets[i]
+    if (!sheet || isThemerStyleSheet(doc, sheet)) continue
+    snapshot.push(sheet)
+  }
+  return snapshot
 }
 
 /**
  * The host's variant shadow rules (`hover:shadow-md` inside its @media,
  * `data-active:shadow-sm`), pointed at the theme's variables like the fixed
  * part. Tailwind inlines shadow values, so without these a compound or
- * variant-only class would show the stock shadow. Base classes, `shadow-none`,
- * arbitrary values and opacity modifiers are left alone; a cross-origin sheet
- * cannot be read, and the Themer's own sheets are skipped.
+ * variant-only class would show the stock shadow. Skips disabled and
+ * Themer-owned sheets, preserves sheet-level `@media`, walks nested rules, and
+ * guards wildcard `*:data-[slot=card]:shadow-*` rules under transparent outer
+ * framing wrappers before direct variant rules.
  */
 function collectVariantShadowRules(doc: Document): string {
-  const out: string[] = []
+  const wildcardOut: string[] = []
+  const wildcardSelectors: string[] = []
+  const directOut: string[] = []
+
   for (const sheet of Array.from(doc.styleSheets)) {
-    if (isThemerSheet(sheet.ownerNode)) continue
+    if (sheet.disabled || isThemerStyleSheet(doc, sheet)) continue
     let rules: ArrayLike<CssRuleLike>
     try {
       rules = sheet.cssRules
     } catch {
       continue
     }
-    mirrorShadowRules(rules, out)
+    const sheetBuckets: MirrorBuckets = {
+      wildcardOut: [],
+      wildcardSelectors: [],
+      directOut: [],
+    }
+    mirrorShadowRules(rules, sheetBuckets)
+    const mediaText = sheet.media?.mediaText?.trim()
+    const wrapMedia = Boolean(mediaText && mediaText.toLowerCase() !== "all")
+    if (sheetBuckets.wildcardOut.length > 0) {
+      wildcardOut.push(
+        wrapMedia
+          ? `@media ${mediaText} {\n${sheetBuckets.wildcardOut.join("\n")}\n}`
+          : sheetBuckets.wildcardOut.join("\n")
+      )
+      wildcardSelectors.push(...sheetBuckets.wildcardSelectors)
+    }
+    if (sheetBuckets.directOut.length > 0) {
+      directOut.push(
+        wrapMedia
+          ? `@media ${mediaText} {\n${sheetBuckets.directOut.join("\n")}\n}`
+          : sheetBuckets.directOut.join("\n")
+      )
+    }
   }
+
+  const out: string[] = [...wildcardOut]
+  if (wildcardSelectors.length > 0) {
+    const uniqueWildcard = [...new Set(wildcardSelectors)].join(", ")
+    out.push(
+      `@scope (${TRANSPARENT_OUTER_FRAMING_SELECTORS.join(", ")}) to (${TRANSPARENT_OUTER_FRAMING_LIMIT}) {\n${uniqueWildcard} { --tw-shadow: 0 0 #0000; }\n}`
+    )
+  }
+  out.push(...directOut)
   return out.join("\n")
 }
 
 /**
- * Writes the override sheet, and writes it again when the document's
- * stylesheets changed since (a CSS chunk loaded), so the next apply covers
- * that chunk's variant rules too.
+ * Writes the override sheet, and writes it again when the document's non-Themer
+ * stylesheets changed since (a CSS chunk loaded or an equal-length SPA route
+ * chunk swapped), so the next apply covers that chunk's variant rules too.
  */
 function ensureOverrideStyle(doc: Document): void {
   const existing = overrideStyles.get(doc)
   const connected = existing?.isConnected === true
-  if (connected && overrideSheetCounts.get(doc) === doc.styleSheets.length)
+  if (
+    connected &&
+    sameNonThemerStyleSheets(doc, overrideSheetSnapshots.get(doc))
+  ) {
     return
+  }
 
   const mirrored = collectVariantShadowRules(doc)
   const css = mirrored
@@ -597,44 +854,68 @@ function ensureOverrideStyle(doc: Document): void {
     doc.head.appendChild(style)
     overrideStyles.set(doc, style)
   }
-  // Read after the append: the sheet itself is one of the document's.
-  overrideSheetCounts.set(doc, doc.styleSheets.length)
+  overrideReconciledDocs.add(doc)
+  overrideSheetSnapshots.set(doc, snapshotNonThemerStyleSheets(doc))
 }
 
-function removeOverrideStyle(doc: Document | null | undefined): void {
+function removeOverrideStyle(
+  doc: Document | null | undefined,
+  fullTeardown = false
+): void {
   if (!doc) return
-  const existing =
-    overrideStyles.get(doc) ?? findHeadStyle(doc, THEMER_OVERRIDES_ATTRIBUTE)
-  existing?.remove()
-  overrideStyles.delete(doc)
-  overrideSheetCounts.delete(doc)
-}
-
-/**
- * Adjust the cached stylesheet count for `doc` when a Themer-owned `<style>`
- * sheet skipped by `isThemerSheet` (such as `<style data-themer-sim>` or
- * `<style data-themer-tokens>`) is appended or removed after
- * `ensureOverrideStyle` ran, preventing redundant CSSOM walks and override
- * sheet writes (ADR 0002).
- */
-export function noteThemerSheetDelta(doc: Document, delta: number): void {
-  if (delta === 0) return
-  const recorded = overrideSheetCounts.get(doc)
-  if (recorded !== undefined) {
-    overrideSheetCounts.set(doc, Math.max(0, recorded + delta))
+  const cached = overrideStyles.get(doc)
+  if (cached) {
+    cached.remove()
+    overrideStyles.delete(doc)
+    overrideSheetSnapshots.delete(doc)
+    if (fullTeardown) overrideReconciledDocs.delete(doc)
+    else overrideReconciledDocs.add(doc)
+    return
   }
+  if (!fullTeardown && overrideReconciledDocs.has(doc)) return
+  findHeadStyle(doc, THEMER_OVERRIDES_ATTRIBUTE)?.remove()
+  overrideSheetSnapshots.delete(doc)
+  if (fullTeardown) overrideReconciledDocs.delete(doc)
+  else overrideReconciledDocs.add(doc)
 }
 
-const DATA_UI_PREFIX = "data-ui-"
-const DATA_UI_ISOLATE = "data-ui-isolate"
-const DATA_UI_MODE = "data-ui-mode"
+const KNOWN_DATA_UI_SET: ReadonlySet<string> = new Set(KNOWN_DATA_UI_ATTRIBUTES)
 
 function isManagedUiAttribute(name: string): boolean {
-  return (
-    name.startsWith(DATA_UI_PREFIX) &&
-    name !== DATA_UI_ISOLATE &&
-    name !== DATA_UI_MODE
-  )
+  return KNOWN_DATA_UI_SET.has(name)
+}
+
+function adoptHeadRestoreBaseline(
+  element: HTMLElement
+): Map<string, string | null> | undefined {
+  const view = element.ownerDocument
+    ?.defaultView as RestoreAttrsRecordHost | null
+  const raw = view?.[RESTORE_ATTRS_RECORD]
+  if (!raw || typeof raw !== "object") return undefined
+
+  const adopted = new Map<string, string | null>()
+  for (const [name, value] of Object.entries(raw)) {
+    if (!isManagedUiAttribute(name)) continue
+    if (value === null || typeof value === "string") {
+      adopted.set(name, value)
+    }
+  }
+  delete view[RESTORE_ATTRS_RECORD]
+  return adopted.size > 0 ? adopted : undefined
+}
+
+function restoreHostAttributes(
+  element: HTMLElement,
+  baseline: ReadonlyMap<string, string | null>
+): void {
+  for (const [name, original] of baseline) {
+    if (!isManagedUiAttribute(name)) continue
+    if (original === null) {
+      if (element.hasAttribute(name)) element.removeAttribute(name)
+    } else if (element.getAttribute(name) !== original) {
+      element.setAttribute(name, original)
+    }
+  }
 }
 
 function applyThemeAttributes(
@@ -644,24 +925,35 @@ function applyThemeAttributes(
   const attributes = computeThemeAttributes(themeState)
   const previous = appliedAttributes.get(element)
 
+  let baseline = hostBaselineAttributes.get(element)
+  if (!baseline) {
+    baseline =
+      adoptHeadRestoreBaseline(element) ?? new Map<string, string | null>()
+    hostBaselineAttributes.set(element, baseline)
+  }
+
   if (previous) {
     for (const name of previous.keys()) {
       if (!(name in attributes)) element.removeAttribute(name)
     }
     for (const [name, value] of Object.entries(attributes)) {
+      if (!baseline.has(name)) baseline.set(name, element.getAttribute(name))
       if (previous.get(name) !== value) element.setAttribute(name, value)
     }
   } else {
     // First apply reconciles with any pre-paint `data-ui-*` attributes written
-    // by the head script: remove stale ones and skip already-matching values.
+    // by the head script: snapshot preexisting Host values before mutating,
+    // remove stale ones, and skip already-matching values.
     const existingNames =
       typeof element.getAttributeNames === "function"
         ? element.getAttributeNames().filter(isManagedUiAttribute)
         : KNOWN_DATA_UI_ATTRIBUTES
     for (const name of existingNames) {
+      if (!baseline.has(name)) baseline.set(name, element.getAttribute(name))
       if (!(name in attributes)) element.removeAttribute(name)
     }
     for (const [name, value] of Object.entries(attributes)) {
+      if (!baseline.has(name)) baseline.set(name, element.getAttribute(name))
       if (element.getAttribute(name) !== value) {
         element.setAttribute(name, value)
       }
@@ -672,18 +964,28 @@ function applyThemeAttributes(
 }
 
 /**
- * Remove any pre-paint or applied `data-ui-*` attributes from `element`
- * (preserving `data-ui-isolate`, `data-ui-mode`, and all non-Theme attributes).
- * Called by `ThemerProvider` when Theme override is disabled.
+ * Restore any preexisting Host `data-ui-*` attribute values overwritten by the
+ * pre-paint head script (removing attributes the head script added that were
+ * originally absent) while leaving untouched Host attributes, `data-ui-isolate`,
+ * and `data-ui-mode` intact. Called by `ThemerProvider` when Theme override is
+ * disabled.
  */
 export function clearRestoreAttributes(element: HTMLElement): void {
-  const names =
-    typeof element.getAttributeNames === "function"
-      ? element.getAttributeNames().filter(isManagedUiAttribute)
-      : KNOWN_DATA_UI_ATTRIBUTES
-  for (const name of names) {
-    element.removeAttribute(name)
+  const adopted = adoptHeadRestoreBaseline(element)
+  const recorded = hostBaselineAttributes.get(element)
+  if (adopted) {
+    if (recorded) {
+      for (const [name, value] of adopted) {
+        if (!recorded.has(name)) recorded.set(name, value)
+      }
+      restoreHostAttributes(element, recorded)
+    } else {
+      restoreHostAttributes(element, adopted)
+    }
+  } else if (recorded) {
+    restoreHostAttributes(element, recorded)
   }
+  hostBaselineAttributes.delete(element)
   appliedAttributes.delete(element)
 }
 
@@ -731,16 +1033,56 @@ export function applyThemeToElement(
 export function removeThemeFromElement(element: HTMLElement): void {
   removeTokenStyle(element.ownerDocument)
 
+  const adopted = adoptHeadRestoreBaseline(element)
+  const baseline = hostBaselineAttributes.get(element) ?? adopted
   const recordedAttrs = appliedAttributes.get(element)
-  const attrTargets = recordedAttrs
-    ? [...recordedAttrs.keys()]
-    : KNOWN_DATA_UI_ATTRIBUTES
-  for (const name of attrTargets) {
-    if (isManagedUiAttribute(name)) element.removeAttribute(name)
+  if (baseline) {
+    if (adopted && adopted !== baseline) {
+      for (const [name, value] of adopted) {
+        if (!baseline.has(name)) baseline.set(name, value)
+      }
+    }
+    restoreHostAttributes(element, baseline)
+    if (recordedAttrs) {
+      for (const name of recordedAttrs.keys()) {
+        if (!baseline.has(name) && isManagedUiAttribute(name)) {
+          element.removeAttribute(name)
+        }
+      }
+    }
+  } else if (recordedAttrs) {
+    for (const name of recordedAttrs.keys()) {
+      if (isManagedUiAttribute(name)) element.removeAttribute(name)
+    }
   }
+  hostBaselineAttributes.delete(element)
   appliedAttributes.delete(element)
 
-  removeOverrideStyle(element.ownerDocument)
+  removeOverrideStyle(element.ownerDocument, true)
+}
+
+function isIframeDocument(doc: Document): boolean {
+  const view = doc.defaultView
+  return view !== null && "frameElement" in view && view.frameElement !== null
+}
+
+function resolveDocumentFontMode(
+  doc: Document,
+  themeState: ThemeState
+): ThemeMode {
+  if (isIframeDocument(doc)) {
+    return doc.documentElement.classList.contains("dark") ? "dark" : "light"
+  }
+  return themeState.currentMode
+}
+
+function syncDocumentThemeFonts(doc: Document, themeState: ThemeState): void {
+  const fonts = getThemeFonts(themeState.typography)
+  const fontMode = resolveDocumentFontMode(doc, themeState)
+  setThemeFonts(
+    doc,
+    fontMode === "dark" ? fonts.darkFamilies : fonts.lightFamilies
+  )
 }
 
 /**
@@ -751,11 +1093,7 @@ export function removeThemeFromElement(element: HTMLElement): void {
  */
 function applyThemeToDocument(doc: Document, themeState: ThemeState) {
   applyThemeToElementCore(themeState, doc.documentElement, true)
-  const fonts = getThemeFonts(themeState.typography)
-  setThemeFonts(
-    doc,
-    themeState.currentMode === "dark" ? fonts.darkFamilies : fonts.lightFamilies
-  )
+  syncDocumentThemeFonts(doc, themeState)
 }
 
 function removeThemeFromDocument(doc: Document): void {
@@ -779,7 +1117,10 @@ type ThemeStateSource = Pick<
 
 /** Options for `startThemedDocument`. */
 export interface StartThemedDocumentOptions {
-  /** Override whether `WORKSPACE_PREVIEW_BRIDGE_CSS` is mounted (default: true for Host page, false for iframes). */
+  /**
+   * Retained for Live frame callers; Workspace Preview bridge CSS is lazy-loaded
+   * strictly by `WorkspaceLayout` into `<style data-themer-preview-bridge>`.
+   */
   includePreviewMirror?: boolean
 }
 
@@ -788,9 +1129,10 @@ export function startThemedDocument(
   store: ThemeStateSource,
   options?: StartThemedDocumentOptions
 ): () => void {
+  void options?.includePreviewMirror
   const apply = (themeState: ThemeState) => {
     if (isGone(doc)) return
-    ensureBridgeStyle(doc, options?.includePreviewMirror)
+    ensureBridgeStyle(doc)
     applyThemeToDocument(doc, themeState)
   }
 
@@ -799,12 +1141,42 @@ export function startThemedDocument(
     previewThemeState?: ThemeState | null
   }) => s.previewThemeState ?? s.themeState
 
-  apply(effectiveOf(store.getState()))
+  let latestEffective = effectiveOf(store.getState())
+  apply(latestEffective)
   const unsubscribe = store.subscribe((next, previous) => {
     const nextEffective = effectiveOf(next)
-    if (nextEffective !== effectiveOf(previous)) apply(nextEffective)
+    if (nextEffective !== effectiveOf(previous)) {
+      latestEffective = nextEffective
+      apply(nextEffective)
+    }
   })
+
+  // Live preview iframes own their own `.dark` class independently of the Host
+  // page; observe only iframe `<html>` class flips to refresh mode-specific
+  // Google Fonts without touching Host `<html>` observers (ADR 0002).
+  let frameClassObserver: MutationObserver | null = null
+  if (
+    isIframeDocument(doc) &&
+    typeof MutationObserver !== "undefined" &&
+    typeof Node !== "undefined" &&
+    doc.documentElement instanceof Node
+  ) {
+    let lastDark = doc.documentElement.classList.contains("dark")
+    frameClassObserver = new MutationObserver(() => {
+      if (isGone(doc)) return
+      const isDark = doc.documentElement.classList.contains("dark")
+      if (isDark === lastDark) return
+      lastDark = isDark
+      syncDocumentThemeFonts(doc, latestEffective)
+    })
+    frameClassObserver.observe(doc.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    })
+  }
+
   return () => {
+    frameClassObserver?.disconnect()
     unsubscribe()
     removeThemeFromDocument(doc)
   }

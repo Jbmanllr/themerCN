@@ -9,9 +9,9 @@
 // - Uses `data-themer-sim-*` attributes and a lazy `<style data-themer-sim>`
 //   sheet (`THEMER_SIM_ATTRIBUTE`, ADR 0004) mounted ONLY while >= 1 simulator
 //   is active and removed immediately when all 4 are off.
-// - Calls `noteThemerSheetDelta` when appending/removing `<style data-themer-sim>`
-//   so `apply-theme`'s stylesheet-count check incurs 0 extra CSSOM walks and
-//   0 extra override sheet writes (ADR 0002).
+// - `apply-theme` skips `<style data-themer-sim>` when checking non-Themer
+//   stylesheet references, so toggling simulators incurs 0 extra CSSOM walks
+//   and 0 extra override sheet writes (ADR 0002).
 // - Protects `[data-themer]` in both `themerTheme="default"` and `"active"` via
 //   `@scope (:root) to ([data-themer])` plus custom-property overrides scoped to
 //   `body > :not([data-themer])` (never mutating `<html>` custom properties).
@@ -24,7 +24,6 @@ import {
 } from "../config/constants"
 import type { A11ySimulatorKey, A11ySimulatorsState } from "../types"
 import { A11Y_SIMULATOR_KEYS } from "../types/guardrails"
-import { noteThemerSheetDelta } from "./apply-theme"
 
 export type A11ySimulatorScope = "document" | "frame"
 
@@ -104,7 +103,8 @@ const MORE_CONTRAST_LIGHT_VARS = `
   --border: oklch(0.42 0 0);
   --input: oklch(0.42 0 0);
   --ring: oklch(0.14 0 0);
-  --border-width: max(1px, var(--border-width, 1px));
+  --border-width: max(1px, var(--ui-border-width-base, 1px));
+  color: var(--foreground);
 `
 
 const MORE_CONTRAST_DARK_VARS = `
@@ -115,7 +115,8 @@ const MORE_CONTRAST_DARK_VARS = `
   --border: oklch(0.68 0 0);
   --input: oklch(0.68 0 0);
   --ring: oklch(0.95 0 0);
-  --border-width: max(1px, var(--border-width, 1px));
+  --border-width: max(1px, var(--ui-border-width-base, 1px));
+  color: var(--foreground);
 `
 
 const MORE_CONTRAST_VISUAL = `
@@ -350,8 +351,8 @@ export function clearA11ySimulatorAttributes(
 
 /**
  * Lazily mount `<style data-themer-sim>` into `doc.head` when `active` is true,
- * and remove it when `active` is false. Keeps `apply-theme`'s cached sheet count
- * synchronized via `noteThemerSheetDelta` so toggling incurs 0 CSSOM walks.
+ * and remove it when `active` is false. `apply-theme` excludes Themer-owned
+ * sheets from its stylesheet reference snapshot so toggling incurs 0 CSSOM walks.
  */
 export function syncA11ySimulatorStyle(
   doc: Document | null | undefined,
@@ -363,10 +364,8 @@ export function syncA11ySimulatorStyle(
 
   if (!active) {
     if (!existing) return
-    const before = doc.styleSheets.length
     existing.remove()
     simStyleElements.delete(doc)
-    noteThemerSheetDelta(doc, doc.styleSheets.length - before)
     return
   }
 
@@ -379,10 +378,8 @@ export function syncA11ySimulatorStyle(
   const style = doc.createElement("style")
   style.setAttribute(THEMER_SIM_ATTRIBUTE, "")
   style.textContent = css
-  const before = doc.styleSheets.length
   doc.head.appendChild(style)
   simStyleElements.set(doc, style)
-  noteThemerSheetDelta(doc, doc.styleSheets.length - before)
 }
 
 /**

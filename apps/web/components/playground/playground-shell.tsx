@@ -133,14 +133,14 @@ const SECTION_ICONS: Record<PlaygroundSectionId, ComponentType> = {
 type ShowcaseSectionId = Exclude<PlaygroundSectionId, "sec-framing">
 
 const SHOWCASE_SECTION_TONES: Record<ShowcaseSectionId, SectionTone> = {
-  "sec-ai": "default",
-  "sec-actions": "muted",
-  "sec-forms": "default",
-  "sec-nav": "muted",
-  "sec-data": "default",
-  "sec-overlays": "muted",
-  "sec-media": "default",
-  "sec-feedback": "muted",
+  "sec-ai": "muted",
+  "sec-actions": "default",
+  "sec-forms": "muted",
+  "sec-nav": "default",
+  "sec-data": "muted",
+  "sec-overlays": "default",
+  "sec-media": "muted",
+  "sec-feedback": "default",
 }
 
 export type PlaygroundActiveSectionId =

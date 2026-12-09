@@ -88,14 +88,23 @@ describe("Playground architecture labs SSR render & contracts", () => {
     }
     expect(html).toContain("Colors &amp; Type")
     expect(html).toContain("Framing &amp; Finish")
+    expect(html).not.toContain("rounded-2xl border border-border bg-card p-5")
     expect(html).not.toMatch(/data-mode="(light|dark)"/)
   })
 
-  it("renders SectionScopes with all Flow 1/2/4/6/8/9 testids, global & isolated Panel framing contracts, Mode Islands, and Escape Hatches without duplicating section#sec-scopes", () => {
+  it("renders SectionScopes as 4 dedicated Macro Section bands without box-in-box wrappers, preserving Flow 1/2/4/6/8/9 testids, Panel isolation, Mode Islands, and Escape Hatches", () => {
     const html = renderToStaticMarkup(<SectionScopes />)
 
-    expect(html).not.toContain('id="sec-scopes"')
-    expect(html).not.toMatch(/<h2\b/)
+    for (const sectionId of [
+      "sec-scopes",
+      "sec-isolation",
+      "live-theme-island",
+      "sec-escape-hatches",
+    ]) {
+      expect(html, `band ${sectionId}`).toContain(`id="${sectionId}"`)
+    }
+    expect(html.match(/<section[^>]*data-frame="section"/g)).toHaveLength(4)
+    expect(html).not.toContain("rounded-2xl border border-border bg-card p-5")
     expect(html).toContain('data-testid="scope-cascade-ladder"')
 
     // Global <Panel> inherits global framing (no local data-ui-framing) and houses all Tier 3 probes.
@@ -163,7 +172,12 @@ describe("Playground architecture labs SSR render & contracts", () => {
     expect(html).toContain("data-island-portals")
     expect(html).toContain('data-depth="sunken"')
 
-    // Escape Hatches contracts.
+    // Escape Hatches renders as a Macro Section band with 3 depth-1 Cards (never wrapped in a Meso Panel).
+    const escapeBandTag = html.match(
+      /<section[^>]*data-testid="playground-escape-hatches"[^>]*>/
+    )
+    expect(escapeBandTag).not.toBeNull()
+    expect(escapeBandTag?.[0]).toContain('data-frame="section"')
     for (const escapeTestId of [
       "playground-escape-hatches",
       "escape-hatch-lane-1",
@@ -194,13 +208,13 @@ describe("Playground architecture labs SSR render & contracts", () => {
       <SectionActions filter={emptyFilter} />
     )
     expect(actionsHtml).toContain("grid-cols-[minmax(0,1fr)]")
-    expect(actionsHtml).toContain('data-slot="card"')
-    expect(actionsHtml).not.toContain('data-slot="card-surface"')
+    expect(actionsHtml).not.toContain('data-slot="card"')
 
     const formsHtml = renderToStaticMarkup(
       <SectionForms filter={emptyFilter} />
     )
     expect(formsHtml).toContain("grid-cols-[minmax(0,1fr)]")
+    expect(formsHtml).not.toContain('data-slot="card"')
 
     const navHtml = renderToStaticMarkup(
       <SidebarProvider>
@@ -217,6 +231,7 @@ describe("Playground architecture labs SSR render & contracts", () => {
     expect(navHtml).toContain('data-testid="section-nav-shell-badge"')
     expect(navHtml).toContain('data-testid="section-nav-toggle-app-shell"')
     expect(navHtml).toContain("Toggle Page App Shell (⌘B)")
+    expect(navHtml).not.toContain('data-slot="card"')
 
     const dataHtml = renderToStaticMarkup(<SectionData filter={emptyFilter} />)
     const tablePanelTag = dataHtml.match(
@@ -229,12 +244,14 @@ describe("Playground architecture labs SSR render & contracts", () => {
     expect(dataHtml).toContain('data-frame-part="header"')
     expect(dataHtml).toContain('data-frame-part="body"')
     expect(dataHtml).not.toContain('data-frame-part="surface"')
+    expect(dataHtml).toContain('data-slot="card"')
     expect(dataHtml).toContain("grid-cols-[minmax(0,1fr)]")
 
     const overlaysHtml = renderToStaticMarkup(
       <SectionOverlays filter={emptyFilter} />
     )
     expect(overlaysHtml).toContain("grid-cols-[minmax(0,1fr)]")
+    expect(overlaysHtml).not.toContain('data-slot="card"')
 
     const mediaHtml = renderToStaticMarkup(
       <SectionMedia filter={emptyFilter} direction="ltr" />
@@ -248,6 +265,7 @@ describe("Playground architecture labs SSR render & contracts", () => {
     expect(itemsPanelTag?.[0]).not.toContain("data-ui-framing=")
     expect(mediaHtml).toContain('data-frame-part="header"')
     expect(mediaHtml).toContain('data-frame-part="body"')
+    expect(mediaHtml).not.toContain('data-slot="card"')
     expect(mediaHtml).not.toContain('data-frame-part="surface"')
     expect(mediaHtml).toContain('data-testid="playground-item-body-demo"')
     expect(mediaHtml).toContain('data-frame-part="item-body"')
@@ -293,6 +311,7 @@ describe("Playground architecture labs SSR render & contracts", () => {
       <SectionFeedback filter={emptyFilter} />
     )
     expect(feedbackHtml).toContain("grid-cols-[minmax(0,1fr)]")
+    expect(feedbackHtml).not.toContain('data-slot="card"')
   })
 
   it("keeps all architecture lab runtime modules free of themercn imports and legacy data-mode attributes", () => {

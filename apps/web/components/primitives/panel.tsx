@@ -60,7 +60,7 @@ export function PanelHeader({ className, ...props }: PanelHeaderProps) {
     <div
       data-frame-part="header"
       className={cn(
-        "group/panel-header @container/panel-header grid auto-rows-min items-start gap-1.5 rounded-t-4xl px-(--panel-spacing) has-data-[frame-part=action]:grid-cols-[1fr_auto] has-data-[frame-part=description]:grid-rows-[auto_auto] [.border-b]:pb-(--panel-spacing)",
+        "group/panel-header @container/panel-header grid auto-rows-min items-start gap-1.5 rounded-t-4xl has-data-[frame-part=action]:grid-cols-[1fr_auto] has-data-[frame-part=description]:grid-rows-[auto_auto] [.border-b]:pb-(--panel-spacing)",
         className
       )}
       {...props}
@@ -75,7 +75,10 @@ export function PanelTitle({ className, ...props }: PanelTitleProps) {
   return (
     <div
       data-frame-part="title"
-      className={cn("font-heading text-base font-medium", className)}
+      className={cn(
+        "col-start-1 font-heading text-base font-medium",
+        className
+      )}
       {...props}
     />
   )
@@ -91,7 +94,7 @@ export function PanelDescription({
   return (
     <div
       data-frame-part="description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("col-start-1 text-sm text-muted-foreground", className)}
       {...props}
     />
   )
@@ -117,13 +120,7 @@ export type PanelBodyProps = ComponentProps<"div">
 
 /** Main content body slot (`data-frame-part="body"`). */
 export function PanelBody({ className, ...props }: PanelBodyProps) {
-  return (
-    <div
-      data-frame-part="body"
-      className={cn("px-(--panel-spacing)", className)}
-      {...props}
-    />
-  )
+  return <div data-frame-part="body" className={cn(className)} {...props} />
 }
 
 export type PanelFooterProps = ComponentProps<"div">
@@ -134,7 +131,7 @@ export function PanelFooter({ className, ...props }: PanelFooterProps) {
     <div
       data-frame-part="footer"
       className={cn(
-        "flex items-center rounded-b-4xl px-(--panel-spacing) [.border-t]:pt-(--panel-spacing)",
+        "flex items-center rounded-b-4xl [.border-t]:pt-(--panel-spacing)",
         className
       )}
       {...props}

@@ -736,7 +736,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       }, frameProps(framing)["data-ui-framing"])
       const metrics = await page.evaluate(() => {
         const regular = document.querySelector(
-          'section#sec-actions [data-slot="card"]'
+          'section#sec-data [data-slot="card"]'
         )!
         const surfaceCard = document.querySelector(
           'section#sec-ai [data-slot="card"]'
@@ -845,7 +845,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
         )!
       ).backgroundColor,
       globalImmersiveHeader: getComputedStyle(
-        document.querySelector('section#sec-actions [data-slot="card-header"]')!
+        document.querySelector('section#sec-data [data-slot="card-header"]')!
       ).backgroundColor,
       localOpenHeader: getComputedStyle(
         document.querySelector(

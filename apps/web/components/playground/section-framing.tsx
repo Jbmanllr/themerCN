@@ -6,6 +6,7 @@ import { useState } from "react"
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
 import { FramingComposer } from "@/components/playground/framing-composer"
+import { PlaygroundSection } from "@/components/playground/playground-section"
 import { SurfaceOpticsLab } from "@/components/playground/surface-optics-lab"
 import { BentoGrid } from "@/components/primitives/bento-grid"
 import { CardSurface } from "@/components/primitives/card-surface"
@@ -83,133 +84,147 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
   } = useCanvasLayout()
 
   const activeRecipe = matchCanonicalRecipe(composerComposition)
+  const showRecipesBand = !filter.isFiltering || filter.matchedSlugs.has("card")
   const showBentoGrid =
     !filter.isFiltering ||
     BENTO_SLOT_SLUGS.some((slug) => filter.matchedSlugs.has(slug))
 
   return (
-    <div className={cn("flex min-w-0 flex-col", gridGapClass)}>
+    <>
       {!filter.isFiltering && (
-        <FramingComposer
-          composition={composerComposition}
-          onCompositionChange={setComposerComposition}
-        />
+        <PlaygroundSection
+          id="sec-framing"
+          eyebrow="Architecture 01 · Container Framing"
+          title="Interactive Container Framing Composer"
+          description="Combine 5 outer envelopes and 7 header/footer caps across all 50 legal compositions and inspect how Card, Panel, and Item respond together without affecting Macro page Sections."
+          badge="50 Legal Tuples"
+          tone="default"
+        >
+          <FramingComposer
+            composition={composerComposition}
+            onCompositionChange={setComposerComposition}
+          />
+        </PlaygroundSection>
       )}
 
-      <ComponentSlot slug="card" filter={filter}>
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-col gap-0.5">
-              <h3 className="font-heading text-base font-medium tracking-tight">
-                All 8 Container Framing Recipes
-              </h3>
-              <p className="text-sm text-muted-foreground">
-                Compare every named one-click recipe side by side and load any
-                card directly into the composer above.
-              </p>
-            </div>
-            <Badge variant="outline">
-              {activeRecipe !== null
-                ? `Composer: ${activeRecipe}`
-                : formatFrameTuple(composerComposition)}
-            </Badge>
-          </div>
-
-          <div
-            className={cn(
-              "grid",
-              gridGapClass,
-              resolveCols(
-                "grid-cols-[minmax(0,1fr)] sm:grid-cols-2 xl:grid-cols-4"
-              )
-            )}
-          >
-            {CONTAINER_FRAMINGS.map((framing) => {
-              const isSelected = activeRecipe === framing.id
-              const header = (
-                <CardHeader>
-                  <CardTitle className="flex items-center justify-between gap-2">
-                    <span>{framing.label}</span>
-                    <Badge variant={isSelected ? "default" : "secondary"}>
-                      {framing.usesCardSurface ? "CardSurface" : "Universal"}
-                    </Badge>
-                  </CardTitle>
-                  <CardDescription>{framing.summary}</CardDescription>
-                </CardHeader>
-              )
-              const body = (
-                <CardContent>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground">Release gate</span>
-                    <span className="font-mono font-medium tabular-nums">
-                      99.4%
-                    </span>
-                  </div>
-                </CardContent>
-              )
-
-              return (
-                <div
-                  key={framing.id}
-                  data-framing-demo={framing.id}
-                  className="min-w-0"
-                  {...frameProps(framing.id)}
-                >
-                  <Card size="sm">
-                    {framing.usesCardSurface ? (
-                      <CardSurface>
-                        {header}
-                        {body}
-                      </CardSurface>
-                    ) : (
-                      <>
-                        {header}
-                        {body}
-                      </>
-                    )}
-                    <CardFooter className="justify-between gap-2">
-                      <span className="font-mono text-xs text-muted-foreground">
-                        {framing.id}
+      {showRecipesBand && (
+        <PlaygroundSection
+          id="sec-framing-recipes"
+          eyebrow="Architecture 02 · Named Recipes"
+          title="All 8 Container Framing Recipes"
+          description="Compare every named one-click recipe side by side and load any card directly into the composer above."
+          badge={
+            activeRecipe !== null
+              ? `Composer: ${activeRecipe}`
+              : formatFrameTuple(composerComposition)
+          }
+          tone="muted"
+        >
+          <ComponentSlot slug="card" filter={filter}>
+            <div
+              className={cn(
+                "grid",
+                gridGapClass,
+                resolveCols(
+                  "grid-cols-[minmax(0,1fr)] sm:grid-cols-2 xl:grid-cols-4"
+                )
+              )}
+            >
+              {CONTAINER_FRAMINGS.map((framing) => {
+                const isSelected = activeRecipe === framing.id
+                const header = (
+                  <CardHeader>
+                    <CardTitle className="flex items-center justify-between gap-2">
+                      <span>{framing.label}</span>
+                      <Badge variant={isSelected ? "default" : "secondary"}>
+                        {framing.usesCardSurface ? "CardSurface" : "Universal"}
+                      </Badge>
+                    </CardTitle>
+                    <CardDescription>{framing.summary}</CardDescription>
+                  </CardHeader>
+                )
+                const body = (
+                  <CardContent>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground">
+                        Release gate
                       </span>
-                      <Button
-                        size="xs"
-                        variant={isSelected ? "default" : "outline"}
-                        onClick={() =>
-                          setComposerComposition(
-                            FRAMING_PRESET_RECIPES[framing.id]
-                          )
-                        }
-                      >
-                        {isSelected ? "In Composer" : "Load"}
-                      </Button>
-                    </CardFooter>
-                  </Card>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      </ComponentSlot>
+                      <span className="font-mono font-medium tabular-nums">
+                        99.4%
+                      </span>
+                    </div>
+                  </CardContent>
+                )
 
-      {!filter.isFiltering && <SurfaceOpticsLab />}
+                return (
+                  <div
+                    key={framing.id}
+                    data-framing-demo={framing.id}
+                    className="min-w-0"
+                    {...frameProps(framing.id)}
+                  >
+                    <Card size="sm">
+                      {framing.usesCardSurface ? (
+                        <CardSurface>
+                          {header}
+                          {body}
+                        </CardSurface>
+                      ) : (
+                        <>
+                          {header}
+                          {body}
+                        </>
+                      )}
+                      <CardFooter className="justify-between gap-2">
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {framing.id}
+                        </span>
+                        <Button
+                          size="xs"
+                          variant={isSelected ? "default" : "outline"}
+                          onClick={() =>
+                            setComposerComposition(
+                              FRAMING_PRESET_RECIPES[framing.id]
+                            )
+                          }
+                        >
+                          {isSelected ? "In Composer" : "Load"}
+                        </Button>
+                      </CardFooter>
+                    </Card>
+                  </div>
+                )
+              })}
+            </div>
+          </ComponentSlot>
+        </PlaygroundSection>
+      )}
+
+      {!filter.isFiltering && (
+        <PlaygroundSection
+          id="sec-surface-optics"
+          eyebrow="Architecture 03 · Local Optics"
+          title="Local Surface Optics"
+          description="Exercise four local Class B surface opt-ins (Material, Contour, Bevel, Corner Shape) plus scoped Field Fill directly on an isolated specimen without changing global page tokens."
+          badge="Class B Opt-Ins"
+          tone="default"
+        >
+          <SurfaceOpticsLab />
+        </PlaygroundSection>
+      )}
 
       {showBentoGrid && (
-        <div className="flex flex-col gap-4">
-          <div
-            data-testid="bento-grid-controls"
-            className="flex flex-wrap items-center justify-between gap-3"
-          >
-            <div className="flex flex-col gap-0.5">
-              <h3 className="font-heading text-base font-medium tracking-tight">
-                BentoGrid &amp; Structural Primitives
-              </h3>
-              <p className="text-sm text-muted-foreground">
-                Switch between shared hairline cells and spaced cards, and
-                toggle corner registration marks on seamless grids.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-4">
+        <PlaygroundSection
+          id="sec-bento-grid"
+          eyebrow="Architecture 04 · Structural Primitives"
+          title="BentoGrid & Structural Primitives"
+          description="Switch between shared hairline cells and spaced cards, and toggle corner registration marks on seamless grids."
+          tone="muted"
+          headerAction={
+            <div
+              data-testid="bento-grid-controls"
+              className="flex flex-wrap items-center gap-4"
+            >
               <ToggleGroup
                 aria-label="BentoGrid layout variant"
                 variant="outline"
@@ -238,8 +253,8 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                 <Label htmlFor="bento-corner-marks">Corner marks</Label>
               </div>
             </div>
-          </div>
-
+          }
+        >
           <BentoGrid
             variant={gridVariant}
             marks={gridVariant === "seamless" && gridMarks}
@@ -252,7 +267,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
           >
             <div className="flex min-w-0 flex-col gap-4 bg-card p-5">
               <div className="flex items-center justify-between gap-2">
-                <h4 className="text-sm font-medium">Recessed Well</h4>
+                <h3 className="text-sm font-medium">Recessed Well</h3>
                 <Badge variant="outline">Local Primitive</Badge>
               </div>
               <Well>
@@ -299,7 +314,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
             <div className="flex min-w-0 flex-col gap-4 bg-card p-5">
               <ComponentSlot slug="accordion" filter={filter}>
                 <div className="flex flex-col gap-2">
-                  <h4 className="text-sm font-medium">Accordion</h4>
+                  <h3 className="text-sm font-medium">Accordion</h3>
                   <Accordion defaultValue={["bridge"]}>
                     <AccordionItem value="bridge">
                       <AccordionTrigger>
@@ -397,8 +412,8 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
               </ComponentSlot>
             </div>
           </BentoGrid>
-        </div>
+        </PlaygroundSection>
       )}
-    </div>
+    </>
   )
 }

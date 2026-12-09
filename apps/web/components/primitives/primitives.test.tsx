@@ -265,6 +265,19 @@ describe("Local Primitives", () => {
     expect(html).toContain('data-frame-part="body"')
     expect(html).toContain('data-frame-part="footer"')
 
+    // Panel slots rely on CSS Bridge envelope padding (no duplicate px-(--panel-spacing)),
+    // and title/description pin to col-start-1 so narrow @container/panel-header stacking stays vertical.
+    const headerMatch = html.match(/<div[^>]*data-frame-part="header"[^>]*>/)
+    const titleMatch = html.match(/<div[^>]*data-frame-part="title"[^>]*>/)
+    const descMatch = html.match(/<div[^>]*data-frame-part="description"[^>]*>/)
+    const bodyMatch = html.match(/<div[^>]*data-frame-part="body"[^>]*>/)
+    const footerMatch = html.match(/<div[^>]*data-frame-part="footer"[^>]*>/)
+    expect(headerMatch?.[0]).not.toContain("px-(--panel-spacing)")
+    expect(bodyMatch?.[0]).not.toContain("px-(--panel-spacing)")
+    expect(footerMatch?.[0]).not.toContain("px-(--panel-spacing)")
+    expect(titleMatch?.[0]).toContain("col-start-1")
+    expect(descMatch?.[0]).toContain("col-start-1")
+
     // PanelSurface must always be a flex column (never display:contents or @container).
     const surfaceMatch = html.match(/<div[^>]*data-frame-part="surface"[^>]*>/)
     expect(surfaceMatch?.[0]).toContain("flex flex-col")

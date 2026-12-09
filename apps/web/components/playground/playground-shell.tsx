@@ -130,8 +130,9 @@ const SECTION_ICONS: Record<PlaygroundSectionId, ComponentType> = {
   "sec-feedback": BellIcon,
 }
 
-const SHOWCASE_SECTION_TONES: Record<PlaygroundSectionId, SectionTone> = {
-  "sec-framing": "default",
+type ShowcaseSectionId = Exclude<PlaygroundSectionId, "sec-framing">
+
+const SHOWCASE_SECTION_TONES: Record<ShowcaseSectionId, SectionTone> = {
   "sec-ai": "default",
   "sec-actions": "muted",
   "sec-forms": "default",
@@ -180,6 +181,7 @@ export function isTargetFilteredOut(
   if (
     targetId === "live-theme-island" ||
     targetId === "overview" ||
+    targetId === "sec-framing" ||
     targetId === "sec-layers" ||
     targetId === "sec-scopes"
   ) {
@@ -282,13 +284,12 @@ function PlaygroundWorkspace({
     (section) => section.id === "sec-framing"
   )
   const componentSections = playgroundSections.filter(
-    (section) => section.id !== "sec-framing"
+    (section): section is PlaygroundSectionMeta & { id: ShowcaseSectionId } =>
+      section.id !== "sec-framing"
   )
 
-  const renderSectionBody = (id: PlaygroundSectionId) => {
+  const renderSectionBody = (id: ShowcaseSectionId) => {
     switch (id) {
-      case "sec-framing":
-        return <SectionFraming filter={filter} />
       case "sec-ai":
         return <SectionAi filter={filter} />
       case "sec-actions":
@@ -321,7 +322,7 @@ function PlaygroundWorkspace({
   }
 
   const renderShowcaseSection = (
-    section: PlaygroundSectionMeta,
+    section: PlaygroundSectionMeta & { id: ShowcaseSectionId },
     eyebrowPrefix: string
   ) => (
     <PlaygroundSection
@@ -673,31 +674,20 @@ function PlaygroundWorkspace({
                 pageStyle={pageStyle === "global" ? undefined : pageStyle}
                 width={railWidth}
               >
-                {framingSection &&
-                  renderShowcaseSection(framingSection, "Architecture 01")}
+                <SectionFraming filter={filter} />
 
                 <PlaygroundSection
                   id="sec-layers"
-                  eyebrow="Architecture 02 · Layers & Cascade"
+                  eyebrow="Architecture 05 · Layers & Cascade"
                   title="Layers, Domains & CSS Cascade"
                   description="Explore how five independent Theme domains, live document Design Axes, and seven CSS layers coordinate untouched components."
                   badge="3 Layers · 5 Domains"
-                  tone="muted"
+                  tone="default"
                 >
                   <SectionLayers />
                 </PlaygroundSection>
 
-                <PlaygroundSection
-                  id="sec-scopes"
-                  eyebrow="Architecture 03 · Scopes & Isolation"
-                  title="Scopes, Isolation & Mode Islands"
-                  description="Trace how Global, Family, Component, and Instance tokens cascade without leaking, how local framing stays isolated, and how live Mode Islands coexist on one page."
-                  badge="10 Families · 17 Components"
-                  tone="default"
-                  marks
-                >
-                  <SectionScopes />
-                </PlaygroundSection>
+                <SectionScopes />
 
                 <Section
                   as="section"
@@ -796,8 +786,9 @@ function PlaygroundWorkspace({
               ) : (
                 <>
                   {framingSection &&
-                    filter.matchedSectionIds.has(framingSection.id) &&
-                    renderShowcaseSection(framingSection, "Architecture 01")}
+                    filter.matchedSectionIds.has(framingSection.id) && (
+                      <SectionFraming filter={filter} />
+                    )}
 
                   {componentSections
                     .filter((section) =>

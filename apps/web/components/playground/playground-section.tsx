@@ -43,6 +43,7 @@ import {
   type CatalogFrameComposition,
 } from "@/lib/framing-catalog"
 import { useLiveDocumentTheme } from "@/lib/live-theme-attrs"
+import { cn } from "@workspace/ui/lib/utils"
 import { Badge } from "@workspace/ui/components/badge"
 import {
   Select,
@@ -80,6 +81,8 @@ export interface PlaygroundSectionProps {
   contentFrame?: SectionContentFrame
   /** Optional footer framing (`open` or `ruled`). */
   footerFrame?: SectionFooterFrame
+  /** Optional test identifier forwarded to the root `<Section>` element. */
+  testId?: string
   /** Optional count badge label (e.g. `"8 components"` or `"5 Domains"`). */
   badge?: string
   /** Optional extra action node rendered in `<SectionAction>`. */
@@ -264,6 +267,7 @@ export function PlaygroundSection({
   align = "start",
   contentFrame = "open",
   footerFrame = "ruled",
+  testId,
   badge,
   headerAction,
   footerNote,
@@ -279,6 +283,7 @@ export function PlaygroundSection({
     <Section
       as="section"
       id={id}
+      data-testid={testId}
       aria-label={title}
       tone={tone}
       layout={layout}
@@ -313,5 +318,45 @@ export function PlaygroundSection({
         )}
       </SectionContainer>
     </Section>
+  )
+}
+
+/**
+ * Open editorial column rendered directly inside a Catalog `<SectionContent>`
+ * grid (no wrapper `<Card>`). When `divided` is true, renders a leading hairline
+ * divider only when a preceding sibling is mounted (`not-first:`) and aligns
+ * its breakpoint to the Studio Bar's active column override (`auto` activates at
+ * `lg`, explicit multi-column overrides activate at `md`).
+ */
+export function ShowcaseColumn({
+  title,
+  description,
+  divided = false,
+  className,
+  children,
+}: {
+  title: string
+  description: string
+  divided?: boolean
+  className?: string
+  children: ReactNode
+}) {
+  const { gridCols } = useCanvasLayout()
+  const dividerClass = !divided
+    ? undefined
+    : gridCols === "auto"
+      ? "not-first:lg:border-s not-first:lg:border-border/70 not-first:lg:ps-6"
+      : "not-first:md:border-s not-first:md:border-border/70 not-first:md:ps-6"
+
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-5", dividerClass, className)}>
+      <div className="flex flex-col gap-1">
+        <h3 className="font-heading text-base font-medium tracking-tight">
+          {title}
+        </h3>
+        <p className="text-sm text-muted-foreground">{description}</p>
+      </div>
+      <div className="flex flex-col gap-5">{children}</div>
+    </div>
   )
 }

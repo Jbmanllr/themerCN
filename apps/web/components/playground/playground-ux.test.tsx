@@ -138,7 +138,7 @@ describe("Playground UX fixes (A-F12, A-F13, N-14, N-15)", () => {
     const rafCallbacks: Array<() => void> = []
     vi.stubGlobal("document", {
       getElementById: (id: string) =>
-        id === "sec-data" || id === "live-theme-island"
+        id === "sec-data" || id === "live-theme-island" || id === "sec-framing"
           ? { scrollIntoView }
           : null,
     })
@@ -186,6 +186,27 @@ describe("Playground UX fixes (A-F12, A-F13, N-14, N-15)", () => {
       })
       expect(clearFilter).toHaveBeenCalledTimes(1)
       expect(setActiveSection).not.toHaveBeenCalled()
+      expect(closeMobileSidebar).toHaveBeenCalledTimes(1)
+      for (const cb of rafCallbacks) cb()
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+
+      // Navigating to #sec-framing while filtering a framing component clears the filter
+      // because #sec-framing (FramingComposer) unmounts during search filtering.
+      clearFilter.mockClear()
+      setActiveSection.mockClear()
+      closeMobileSidebar.mockClear()
+      scrollIntoView.mockClear()
+      rafCallbacks.length = 0
+
+      navigateToPlaygroundTarget({
+        targetId: "sec-framing",
+        filter: filterPlaygroundCatalog("accordion"),
+        clearFilter,
+        setActiveSection,
+        closeMobileSidebar,
+      })
+      expect(clearFilter).toHaveBeenCalledTimes(1)
+      expect(setActiveSection).toHaveBeenCalledWith("sec-framing")
       expect(closeMobileSidebar).toHaveBeenCalledTimes(1)
       for (const cb of rafCallbacks) cb()
       expect(scrollIntoView).toHaveBeenCalledTimes(1)

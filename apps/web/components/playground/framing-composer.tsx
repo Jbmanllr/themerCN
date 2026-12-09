@@ -245,41 +245,26 @@ export function FramingComposer({
   const stageColumnClass = activeWidthMeta.columnClass
 
   return (
-    <div
-      data-testid="framing-composer"
-      className="flex min-w-0 flex-col gap-6 rounded-2xl border border-border bg-card/50 p-5 sm:p-6"
-    >
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h3 className="font-heading text-base font-medium tracking-tight">
-            Interactive Container Framing Composer
-          </h3>
-          <p className="max-w-3xl text-sm text-muted-foreground">
-            Combine 5 outer envelopes and 7 header/footer caps across all 50
-            legal compositions and inspect how Card, Panel, and Item respond
-            together without affecting Macro page Sections.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline">
-            <span className="tabular-nums">{compositionIndex}</span> / 50
-          </Badge>
-          <Badge variant="secondary">
-            {activeRecipe !== null ? `Recipe: ${activeRecipe}` : "Asymmetric"}
-          </Badge>
-        </div>
-      </div>
-
+    <div data-testid="framing-composer" className="flex min-w-0 flex-col gap-6">
       {/* Named Recipes Quick-Pick */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-foreground">
-            8 Named Recipes
-          </span>
-          <span className="text-xs text-muted-foreground">
-            One-click recipes or compose any custom tuple below
-          </span>
+      <div className="flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-foreground">
+              8 Named Recipes
+            </span>
+            <span className="text-xs text-muted-foreground">
+              One-click recipes or compose any custom tuple below
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline">
+              <span className="tabular-nums">{compositionIndex}</span> / 50
+            </Badge>
+            <Badge variant="secondary">
+              {activeRecipe !== null ? `Recipe: ${activeRecipe}` : "Asymmetric"}
+            </Badge>
+          </div>
         </div>
         <ToggleGroup
           aria-label="Named framing recipes"
@@ -318,7 +303,7 @@ export function FramingComposer({
       />
 
       {/* Container Width Switcher + Live Wire Output Bar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted/40 p-3.5">
+      <div className="flex flex-col gap-3 border-y border-border/70 py-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">

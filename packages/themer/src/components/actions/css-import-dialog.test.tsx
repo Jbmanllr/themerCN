@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { defaultThemeState } from "../../config/defaults"
 import { useEditorStore } from "../../stores/editor-store"
+import { FRAMING_RECIPES, matchFramingRecipe } from "../../types/design-axes"
 import { generateRegistryItem } from "../../utils/registry-item-generator"
 import { encodeShareCode } from "../../utils/share-code"
 import { CssImportDialog } from "./css-import-dialog"
@@ -63,7 +64,6 @@ beforeEach(async () => {
   closed.mockReset()
   useEditorStore.setState({
     themeState: defaultThemeState,
-    themeCheckpoint: null,
     history: [],
     future: [],
   })
@@ -94,7 +94,7 @@ describe("CssImportDialog", () => {
         )
     })
 
-    expect(useEditorStore.getState().themeState.styles.light.background).toBe(
+    expect(useEditorStore.getState().themeState.color.light.background).toBe(
       "#fafafa"
     )
     expect(
@@ -172,8 +172,8 @@ describe("CssImportDialog", () => {
     expect(submitButton()?.disabled).toBe(true)
 
     // Modify secondary first so we can verify replace mode resets unmentioned tokens.
-    useEditorStore.getState().updateModeStyle("secondary", "#123456")
-    expect(useEditorStore.getState().themeState.styles.light.secondary).toBe(
+    useEditorStore.getState().updateColor("secondary", "#123456")
+    expect(useEditorStore.getState().themeState.color.light.secondary).toBe(
       "#123456"
     )
 
@@ -192,23 +192,24 @@ describe("CssImportDialog", () => {
         )
     })
 
-    const { light } = useEditorStore.getState().themeState.styles
+    const { light } = useEditorStore.getState().themeState.color
     expect(light.primary).toBe("#abcdef")
-    expect(light.secondary).toBe(defaultThemeState.styles.light.secondary)
+    expect(light.secondary).toBe(defaultThemeState.color.light.secondary)
     const result = document.querySelector(
       '[data-testid="themer-css-import-result"]'
     )
     expect(result?.textContent).toContain("--unknown-var")
   })
 
-  it("imports Base62 Share Codes and custom registry-item.json atomically with 3-layer state", async () => {
+  it("imports Base62 Share Codes and custom registry-item.json atomically with 5-domain state", async () => {
     const shareCode = encodeShareCode({
       ...defaultThemeState,
-      axes: { ...defaultThemeState.axes, framing: "detached", finish: "soft" },
+      framing: { ...defaultThemeState.framing, ...FRAMING_RECIPES.detached },
+      finish: { ...defaultThemeState.finish, profile: "soft" },
       familyOverrides: { cards: { radius: "20px" } },
-      styles: {
-        ...defaultThemeState.styles,
-        light: { ...defaultThemeState.styles.light, primary: "#2244dd" },
+      color: {
+        ...defaultThemeState.color,
+        light: { ...defaultThemeState.color.light, primary: "#2244dd" },
       },
     }).full!
 
@@ -222,10 +223,10 @@ describe("CssImportDialog", () => {
     })
 
     const afterCode = useEditorStore.getState().themeState
-    expect(afterCode.axes.framing).toBe("detached")
-    expect(afterCode.axes.finish).toBe("soft")
+    expect(matchFramingRecipe(afterCode.framing)).toBe("detached")
+    expect(afterCode.finish.profile).toBe("soft")
     expect(afterCode.familyOverrides.cards?.radius).toBe("20px")
-    expect(afterCode.styles.light.primary).toBe("#2244dd")
+    expect(afterCode.color.light.primary).toBe("#2244dd")
     expect(
       document.querySelector('[data-testid="themer-css-import-result"]')
         ?.textContent
@@ -234,11 +235,11 @@ describe("CssImportDialog", () => {
     const registryJson = generateRegistryItem(
       {
         ...defaultThemeState,
-        axes: { ...defaultThemeState.axes, framing: "nested" },
+        framing: { ...defaultThemeState.framing, ...FRAMING_RECIPES.nested },
         familyOverrides: { buttons: { fontWeight: "700" } },
-        styles: {
-          ...defaultThemeState.styles,
-          light: { ...defaultThemeState.styles.light, primary: "#119966" },
+        color: {
+          ...defaultThemeState.color,
+          light: { ...defaultThemeState.color.light, primary: "#119966" },
         },
       },
       { colorFormat: "hex" }
@@ -254,11 +255,70 @@ describe("CssImportDialog", () => {
     })
 
     const afterRegistry = useEditorStore.getState().themeState
-    expect(afterRegistry.axes.framing).toBe("nested")
+    expect(matchFramingRecipe(afterRegistry.framing)).toBe("nested")
     expect(afterRegistry.familyOverrides.buttons?.fontWeight).toBe("700")
-    expect(afterRegistry.styles.light.primary).toBe("#119966")
+    expect(afterRegistry.color.light.primary).toBe("#119966")
     expect(
       document.querySelector('[data-testid="themer-css-import-warnings"]')
     ).toBeNull()
+  })
+
+  it("imports W3C DTCG 2025.10 JSON (Contract B and external fallback) atomically in one undo step", async () => {
+    const externalDtcg = JSON.stringify({
+      $schema: "https://www.designtokens.org/schemas/2025.10/format.json",
+      color: {
+        $type: "color",
+        primary: { $value: "#1d4ed8" },
+      },
+      radius: {
+        base: { $type: "dimension", $value: { value: 0.75, unit: "rem" } },
+      },
+    })
+
+    await paste(externalDtcg)
+    await act(async () => {
+      document
+        .querySelector("[role=dialog] form")
+        ?.dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true })
+        )
+    })
+
+    expect(useEditorStore.getState().themeState.color.light.primary).toBe(
+      "#1d4ed8"
+    )
+    expect(useEditorStore.getState().themeState.framing.radius).toBe("0.75rem")
+    expect(useEditorStore.getState().history).toHaveLength(1)
+    expect(
+      document.querySelector('[data-testid="themer-css-import-result"]')
+    ).not.toBeNull()
+  })
+
+  it("imports Color-domain-axis-only stylesheets without rejecting them as empty", async () => {
+    await paste(
+      '/* <html data-ui-region-polarity="inverted-sidebar" data-ui-contrast="high"> */'
+    )
+    await act(async () => {
+      document
+        .querySelector("[role=dialog] form")
+        ?.dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true })
+        )
+    })
+
+    expect(
+      document.querySelector('[data-testid="themer-css-import-empty"]')
+    ).toBeNull()
+    const result = document.querySelector(
+      '[data-testid="themer-css-import-result"]'
+    )
+    expect(result).not.toBeNull()
+    expect(result?.textContent).toContain("2 axes imported")
+    expect(useEditorStore.getState().themeState.color.regionPolarity).toBe(
+      "inverted-sidebar"
+    )
+    expect(useEditorStore.getState().themeState.color.contrastLevel).toBe(
+      "high"
+    )
   })
 })

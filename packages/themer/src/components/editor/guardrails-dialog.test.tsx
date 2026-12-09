@@ -12,9 +12,14 @@ import { act, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { defaultThemeState } from "../../config/defaults"
+import {
+  DEFAULT_CUSTOM_SHADOW_SCALE,
+  defaultThemeState,
+} from "../../config/defaults"
+import { flushGuardrails } from "../../hooks/use-guardrails-summary"
 import { useEditorStore } from "../../stores/editor-store"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
+import { GuardrailsStatusPill } from "../actions/themer-actions"
 import { GuardrailsDialog } from "./guardrails-dialog"
 
 ;(
@@ -105,16 +110,17 @@ describe("GuardrailsDialog", () => {
       themeState: {
         ...defaultThemeState,
         currentMode: "light",
-        styles: {
+        color: {
+          ...defaultThemeState.color,
           light: {
-            ...defaultThemeState.styles.light,
+            ...defaultThemeState.color.light,
             primary: "#ffffff",
             "primary-foreground": "#ffffff",
             secondary: "#ffffff",
             "secondary-foreground": "#ffffff",
           },
           dark: {
-            ...defaultThemeState.styles.dark,
+            ...defaultThemeState.color.dark,
             primary: "#000000",
             "primary-foreground": "#ffffff",
           },
@@ -165,7 +171,7 @@ describe("GuardrailsDialog", () => {
     expect(autoFixPrimary).not.toBeNull()
     await act(async () => autoFixPrimary?.click())
     expect(
-      useEditorStore.getState().themeState.styles.light["primary-foreground"]
+      useEditorStore.getState().themeState.color.light["primary-foreground"]
     ).not.toBe("#ffffff")
     expect(useEditorStore.getState().history.length).toBe(
       historyBeforeAutoFix + 1
@@ -174,7 +180,7 @@ describe("GuardrailsDialog", () => {
     // Undo restores the broken primary-foreground in 1 step, then Fix All resolves every failing pair in 1 undo step.
     await act(async () => useEditorStore.getState().undo())
     expect(
-      useEditorStore.getState().themeState.styles.light["primary-foreground"]
+      useEditorStore.getState().themeState.color.light["primary-foreground"]
     ).toBe("#ffffff")
 
     const historyBeforeFixAll = useEditorStore.getState().history.length
@@ -189,7 +195,7 @@ describe("GuardrailsDialog", () => {
     // Fix All resolves every required failing pair in 1 undoable step (0 failing text pairs left).
     expect(dialog()?.textContent).toContain("0 failing")
     expect(
-      useEditorStore.getState().themeState.styles.light["secondary-foreground"]
+      useEditorStore.getState().themeState.color.light["secondary-foreground"]
     ).not.toBe("#ffffff")
   })
 
@@ -199,10 +205,10 @@ describe("GuardrailsDialog", () => {
       themeState: {
         ...defaultThemeState,
         currentMode: "light",
-        styles: {
-          ...defaultThemeState.styles,
+        color: {
+          ...defaultThemeState.color,
           light: {
-            ...defaultThemeState.styles.light,
+            ...defaultThemeState.color.light,
             // Make advisory/informational border & input non-text pairs fail while all required pairs pass.
             border: "#ffffff",
             input: "#ffffff",
@@ -228,39 +234,111 @@ describe("GuardrailsDialog", () => {
     expect(advisoryItems.length).toBeGreaterThan(0)
   })
 
-  it("Physics & W tab: displays Visual Weight Budget W, 4 Physical Laws, and resolves contradictions via single-undo 1-Click Harmonize", async () => {
-    // Seed Law 2 hard contradiction: frosted material + hard elevation.
-    useEditorStore.getState().setExpertOverride("material", "frosted")
-    useEditorStore.getState().setExpertOverride("elevation", "hard")
+  it("Physics & W tab: separates Advisory zone from Normative WCAG, previews Harmonize via previewThemeState with 0 history/storage writes, cancels cleanly, and commits in 1 undo", async () => {
+    // Seed Law 2 hard contradiction (frosted + hard elevation + bottom-lit shadow angle desync).
+    useEditorStore.getState().updateFinish({
+      material: "frosted",
+      elevation: "hard",
+      shadows: {
+        ...DEFAULT_CUSTOM_SHADOW_SCALE,
+        offsetX: "0px",
+        offsetY: "-4px",
+      },
+    })
 
-    await mount(<GuardrailsDialog open={true} onOpenChange={onOpenChange} />)
-    await vi.waitFor(() => expect(dialog()).not.toBeNull())
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem")
+    try {
+      await mount(<GuardrailsDialog open={true} onOpenChange={onOpenChange} />)
+      await vi.waitFor(() => expect(dialog()).not.toBeNull())
 
-    await act(async () => tabNamed("Physics")?.click())
-    expect(dialog()?.textContent).toContain("Visual Weight Budget")
-    expect(dialog()?.textContent).toContain("Law 2")
+      // Contrast tab exposes Normative WCAG zone cleanly.
+      expect(
+        document.querySelector(
+          '[data-testid="themer-guardrails-normative-zone"]'
+        )
+      ).not.toBeNull()
 
-    const historyBefore = useEditorStore.getState().history.length
-    const harmonizeBtn = document.querySelector<HTMLButtonElement>(
-      '[data-testid="themer-guardrails-harmonize"]'
-    )
-    expect(harmonizeBtn?.disabled).toBe(false)
-    await act(async () => harmonizeBtn?.click())
+      await act(async () => tabNamed("Physics")?.click())
+      const advisoryZone = document.querySelector(
+        '[data-testid="themer-guardrails-advisory-zone"]'
+      )
+      expect(advisoryZone).not.toBeNull()
+      expect(advisoryZone?.textContent).toContain("Advisory · Non-blocking")
+      expect(advisoryZone?.textContent).toContain("Visual Weight Budget")
+      expect(advisoryZone?.textContent).toContain("Law 2")
+      expect(advisoryZone?.textContent).toContain("Shadow vector disagrees")
 
-    expect(useEditorStore.getState().history.length).toBe(historyBefore + 1)
-    expect(useEditorStore.getState().themeState.overrides.elevation).not.toBe(
-      "hard"
-    )
+      // Preview Harmonize updates unified previewThemeState with ZERO history & ZERO storage writes!
+      const historyBefore = useEditorStore.getState().history.length
+      setItemSpy.mockClear()
 
-    // Single undo restores the prior state.
-    await act(async () => useEditorStore.getState().undo())
-    expect(useEditorStore.getState().themeState.overrides.elevation).toBe(
-      "hard"
-    )
+      const previewBtn = document.querySelector<HTMLButtonElement>(
+        '[data-testid="themer-guardrails-preview-harmonize"]'
+      )
+      expect(previewBtn?.disabled).toBe(false)
+      await act(async () => previewBtn?.click())
+
+      expect(useEditorStore.getState().previewThemeState).not.toBeNull()
+      expect(
+        useEditorStore.getState().previewThemeState?.finish.elevation
+      ).not.toBe("hard")
+      expect(useEditorStore.getState().themeState.finish.elevation).toBe("hard")
+      expect(useEditorStore.getState().history.length).toBe(historyBefore)
+      expect(setItemSpy).not.toHaveBeenCalled()
+
+      const previewBox = document.querySelector(
+        '[data-testid="themer-guardrails-harmonize-preview"]'
+      )
+      expect(previewBox).not.toBeNull()
+      expect(previewBox?.textContent).toContain("Not committed yet")
+      expect(previewBox?.textContent).toContain("→")
+
+      // Cancel clears previewThemeState cleanly with 0 history & 0 storage writes.
+      const cancelBtn = document.querySelector<HTMLButtonElement>(
+        '[data-testid="themer-guardrails-cancel-harmonize"]'
+      )
+      await act(async () => cancelBtn?.click())
+      expect(useEditorStore.getState().previewThemeState).toBeNull()
+      expect(useEditorStore.getState().themeState.finish.elevation).toBe("hard")
+      expect(useEditorStore.getState().history.length).toBe(historyBefore)
+      expect(setItemSpy).not.toHaveBeenCalled()
+
+      // Preview again, then Commit Harmonize (1 undo) -> clears preview, commits in 1 undo step.
+      await act(async () => previewBtn?.click())
+      expect(useEditorStore.getState().previewThemeState).not.toBeNull()
+      const commitBtn = document.querySelector<HTMLButtonElement>(
+        '[data-testid="themer-guardrails-commit-harmonize"]'
+      )
+      expect(commitBtn).not.toBeNull()
+      await act(async () => commitBtn?.click())
+
+      expect(useEditorStore.getState().previewThemeState).toBeNull()
+      expect(useEditorStore.getState().history.length).toBe(historyBefore + 1)
+      expect(useEditorStore.getState().themeState.finish.elevation).not.toBe(
+        "hard"
+      )
+
+      // Single undo restores the prior state.
+      await act(async () => {
+        useEditorStore.getState().undo()
+        flushGuardrails("light")
+      })
+      expect(useEditorStore.getState().themeState.finish.elevation).toBe("hard")
+
+      // Verify closing/unmounting while preview is active clears previewThemeState automatically!
+      expect(previewBtn?.disabled).toBe(false)
+      await act(async () => previewBtn?.click())
+      expect(useEditorStore.getState().previewThemeState).not.toBeNull()
+      await act(async () => root?.unmount())
+      root = null
+      expect(useEditorStore.getState().previewThemeState).toBeNull()
+    } finally {
+      setItemSpy.mockRestore()
+    }
   })
 
   it("OS Simulators tab: toggles all 4 non-destructive simulators without mutating EditorStore and resets all", async () => {
-    const beforeStyles = useEditorStore.getState().themeState.styles
+    const beforeColor = useEditorStore.getState().themeState.color
     await mount(<GuardrailsDialog open={true} onOpenChange={onOpenChange} />)
     await vi.waitFor(() => expect(dialog()).not.toBeNull())
 
@@ -280,7 +358,7 @@ describe("GuardrailsDialog", () => {
     }
 
     // EditorStore stays completely untouched!
-    expect(useEditorStore.getState().themeState.styles).toBe(beforeStyles)
+    expect(useEditorStore.getState().themeState.color).toBe(beforeColor)
 
     const resetBtn = document.querySelector<HTMLButtonElement>(
       '[data-testid="themer-sim-reset-all"]'
@@ -293,5 +371,61 @@ describe("GuardrailsDialog", () => {
       moreContrast: false,
       forcedColors: false,
     })
+  })
+
+  it("GuardrailsStatusPill splits Normative WCAG status from Advisory Weight W telemetry", async () => {
+    useThemerUIStore.getState().open()
+    useEditorStore.getState().applyThemePreset("clean")
+
+    await mount(<GuardrailsStatusPill variant="full" />)
+    const pill = container.querySelector(
+      '[data-testid="themer-guardrails-pill"]'
+    )
+    expect(pill?.getAttribute("aria-label")).toBeNull()
+    expect(
+      pill?.querySelector('[data-testid="themer-guardrails-pill-normative"]')
+        ?.textContent
+    ).toContain("AA ✓")
+    expect(
+      pill?.querySelector('[data-testid="themer-guardrails-pill-advisory"]')
+        ?.textContent
+    ).toContain("W 1.5")
+
+    // Advisory physics contradiction keeps Normative side AA ✓ while showing Adv count on Advisory side.
+    await act(async () => {
+      useEditorStore
+        .getState()
+        .updateFinish({ material: "frosted", elevation: "hard" })
+      flushGuardrails("light")
+    })
+    expect(
+      pill?.querySelector('[data-testid="themer-guardrails-pill-advisory"]')
+        ?.textContent
+    ).toContain("Adv")
+    expect(
+      pill?.querySelector('[data-testid="themer-guardrails-pill-normative"]')
+        ?.textContent
+    ).toContain("AA ✓")
+    expect(pill?.getAttribute("data-status")).toBe("warn")
+
+    // Icon variant MUST NOT stamp a destructive badge when WCAG failures === 0 (S5/P21).
+    await mount(<GuardrailsStatusPill variant="icon" />)
+    expect(
+      container.querySelector('[data-testid="themer-contrast-warning-badge"]')
+    ).toBeNull()
+  })
+
+  it("styles Advisory Physics & W tab badge strictly from physicsFindings / W overload, not Tab 1 contrast advisories (S5/P21)", async () => {
+    useThemerUIStore.getState().open()
+    useEditorStore.getState().applyThemePreset("clean")
+    await mount(<GuardrailsDialog open={true} onOpenChange={onOpenChange} />)
+    await vi.waitFor(() => expect(dialog()).not.toBeNull())
+
+    // Clean has 0 physicsFindings and W=1.5 (<= 4.5), even though Tab 1 has APCA/contrast advisories.
+    const physicsTab = document.querySelector(
+      '[data-testid="themer-guardrails-tab-physics"]'
+    )
+    const badge = physicsTab?.querySelector('[data-slot="badge"]')
+    expect(badge?.getAttribute("data-variant")).toBe("secondary")
   })
 })

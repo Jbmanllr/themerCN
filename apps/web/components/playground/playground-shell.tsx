@@ -7,16 +7,17 @@ import {
   GalleryHorizontalEndIcon,
   LayersIcon,
   LayoutGridIcon,
+  MoonIcon,
   PanelTopIcon,
   SearchIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
-  SplitSquareHorizontalIcon,
   TableIcon,
   XIcon,
 } from "lucide-react"
 import { useState, type ComponentType } from "react"
 
+import { LiveThemeIsland } from "@/components/playground/live-theme-island"
 import { SectionActions } from "@/components/playground/section-actions"
 import { SectionAi } from "@/components/playground/section-ai"
 import { SectionData } from "@/components/playground/section-data"
@@ -28,7 +29,7 @@ import {
 } from "@/components/playground/section-media-feedback"
 import { SectionNavigation } from "@/components/playground/section-navigation"
 import { SectionOverlays } from "@/components/playground/section-overlays"
-import { SpecimenSplitStrip } from "@/components/playground/specimen-split"
+import { AppSidebar } from "@/components/primitives/app-sidebar"
 import {
   filterPlaygroundCatalog,
   isShellSidebarVariant,
@@ -51,7 +52,6 @@ import {
 } from "@workspace/ui/components/empty"
 import { Separator } from "@workspace/ui/components/separator"
 import {
-  Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
@@ -114,7 +114,6 @@ export function CuratedPlayground() {
   const [sidebarCollapsible, setSidebarCollapsible] =
     useState<ShellSidebarCollapsible>("icon")
   const [direction, setDirection] = useState<"ltr" | "rtl">("ltr")
-  const [splitOpen, setSplitOpen] = useState(false)
   const [query, setQuery] = useState("")
   const [activeSection, setActiveSection] =
     useState<PlaygroundSectionId>("sec-framing")
@@ -172,14 +171,12 @@ export function CuratedPlayground() {
         </a>
 
         <SidebarProvider>
-          {/* Fixed to the viewport, so it opts in to Themer Push via
-              --themer-inset-left / --themer-inset-right while preserving
-              offcanvas collapse hiding. */}
-          <Sidebar
+          {/* Consuming AppSidebar adapter follows live html[data-ui-shell]
+              and opts in to physical Themer Push offsets automatically. */}
+          <AppSidebar
             variant={sidebarVariant}
             collapsible={sidebarCollapsible}
             side={direction === "rtl" ? "right" : "left"}
-            className="data-[side=left]:left-[var(--themer-inset-left,0px)] data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-[var(--themer-inset-right,0px)] data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]"
           >
             <SidebarHeader>
               <SidebarMenu>
@@ -267,20 +264,17 @@ export function CuratedPlayground() {
               <SidebarMenu>
                 <SidebarMenuItem>
                   <SidebarMenuButton
-                    tooltip={splitOpen ? "Hide Split L/D" : "Show Split L/D"}
-                    isActive={splitOpen}
-                    onClick={() => setSplitOpen((prev) => !prev)}
+                    tooltip="Live Theme Island"
+                    render={<a href="#live-theme-island" />}
                   >
-                    <SplitSquareHorizontalIcon />
-                    <span>
-                      {splitOpen ? "Hide Split L/D" : "Show Split L/D"}
-                    </span>
+                    <MoonIcon />
+                    <span>Live Theme Island</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               </SidebarMenu>
             </SidebarFooter>
             <SidebarRail />
-          </Sidebar>
+          </AppSidebar>
 
           <SidebarInset id="main" className="min-w-0">
             <header
@@ -350,16 +344,6 @@ export function CuratedPlayground() {
                   <span className="sr-only">Text direction: </span>
                   {direction.toUpperCase()}
                 </Toggle>
-
-                <Toggle
-                  size="sm"
-                  variant="outline"
-                  pressed={splitOpen}
-                  onPressedChange={setSplitOpen}
-                >
-                  <SplitSquareHorizontalIcon data-icon="inline-start" />
-                  Split L/D
-                </Toggle>
               </div>
             </header>
 
@@ -380,11 +364,12 @@ export function CuratedPlayground() {
                       Curated Canvas Playground
                     </h1>
                     <p className="max-w-3xl text-sm text-muted-foreground sm:text-base">
-                      Boots on built-in Clean tokens and 16 pre-painted{" "}
-                      <code className="font-mono">data-ui-*</code> attributes.
-                      Inspect all 62 visual vendored components, all 8 Container
-                      Framings, 3 Local Primitives, and live App Shell chrome on
-                      one continuous canvas.
+                      Boots on built-in Clean tokens and{" "}
+                      <code className="font-mono">&lt;= 19 data-ui-*</code>{" "}
+                      attributes. Inspect all 62 visual vendored components, all
+                      8 Container Framings, 7 Local Primitives, Family &amp;
+                      Component Overrides, and live App Shell chrome on one
+                      continuous canvas.
                     </p>
                   </div>
 
@@ -396,7 +381,7 @@ export function CuratedPlayground() {
                     <Badge variant="secondary">
                       direction ({direction.toUpperCase()})
                     </Badge>
-                    <Badge variant="outline">3 Local Primitives</Badge>
+                    <Badge variant="outline">7 Local Primitives</Badge>
                   </div>
                 </div>
 
@@ -420,7 +405,7 @@ export function CuratedPlayground() {
                   </div>
                 )}
 
-                {splitOpen && <SpecimenSplitStrip />}
+                {!filter.isFiltering && <LiveThemeIsland />}
               </section>
 
               {filter.isFiltering && filter.matchCount === 0 ? (

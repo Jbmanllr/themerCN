@@ -3,178 +3,190 @@
 // on plain inputs: no store needed for the pure rules.
 import { describe, expect, it } from "vitest"
 
-import { defaultHSLAdjustments, defaultThemeState } from "../config/defaults"
+import {
+  DEFAULT_CUSTOM_SHADOW_SCALE,
+  defaultHSLAdjustments,
+  defaultThemeState,
+} from "../config/defaults"
 import type {
   PresetBaseline,
+  ThemeColorDomain,
   ThemeComparable,
-  ThemeEditorState,
-  ThemeStyles,
+  ThemeState,
 } from "../types"
-import { DEFAULT_DESIGN_AXES } from "../types/design-axes"
+import { FRAMING_RECIPES } from "../types/design-axes"
 import {
   isOnPreset,
   isUntouchedPreset,
   shouldAdoptPreset,
 } from "./editor-selectors"
 
-const brandStyles: ThemeStyles = {
+const brandColor: ThemeColorDomain = {
+  ...defaultThemeState.color,
+  paletteId: "brand",
   light: {
-    ...defaultThemeState.styles.light,
+    ...defaultThemeState.color.light,
     primary: "#111111",
     "sidebar-primary": "#999999",
   },
-  dark: { ...defaultThemeState.styles.dark },
+  dark: { ...defaultThemeState.color.dark },
 }
 // The Host's new source for "brand".
-const brandV2: ThemeStyles = {
-  ...brandStyles,
-  light: { ...brandStyles.light, primary: "#222222" },
+const brandV2Color: ThemeColorDomain = {
+  ...brandColor,
+  light: { ...brandColor.light, primary: "#222222" },
 }
-const edited: ThemeStyles = {
-  ...brandStyles,
-  light: { ...brandStyles.light, primary: "#000000" },
+const editedColor: ThemeColorDomain = {
+  ...brandColor,
+  light: { ...brandColor.light, primary: "#000000" },
 }
 // A Host Preset registered as "default", unlike the built-in one.
-const hostDefault: ThemeStyles = {
-  ...defaultThemeState.styles,
-  light: { ...defaultThemeState.styles.light, primary: "#3457FF" },
+const hostDefaultColor: ThemeColorDomain = {
+  ...defaultThemeState.color,
+  light: { ...defaultThemeState.color.light, primary: "#3457FF" },
 }
 
 function theme(
-  styles: ThemeStyles,
-  overrides: Partial<ThemeEditorState> = {}
-): ThemeEditorState {
+  color: ThemeColorDomain,
+  overrides: Partial<ThemeState> = {}
+): ThemeState {
   return {
     ...defaultThemeState,
-    preset: "brand",
-    styles,
-    hslAdjustments: defaultHSLAdjustments,
+    presetId: "brand",
+    color,
     ...overrides,
   }
 }
 
 function comparable(
-  styles: ThemeStyles,
-  extra: Partial<Omit<ThemeComparable, "styles">> = {}
+  color: ThemeColorDomain,
+  extra: Partial<Omit<ThemeComparable, "color">> = {}
 ): ThemeComparable {
   return {
-    styles,
-    axes: extra.axes ?? defaultThemeState.axes,
-    overrides: extra.overrides ?? defaultThemeState.overrides,
+    color,
+    typography: extra.typography ?? defaultThemeState.typography,
+    framing: extra.framing ?? defaultThemeState.framing,
+    finish: extra.finish ?? defaultThemeState.finish,
+    interaction: extra.interaction ?? defaultThemeState.interaction,
     familyOverrides: extra.familyOverrides ?? defaultThemeState.familyOverrides,
+    componentOverrides:
+      extra.componentOverrides ?? defaultThemeState.componentOverrides,
   }
 }
 
-const ownBaseline = (state: ThemeEditorState): PresetBaseline => ({
-  preset: state.preset ?? "default",
-  styles: state.styles,
-  axes: state.axes,
-  overrides: state.overrides,
+const ownBaseline = (state: ThemeState): PresetBaseline => ({
+  presetId: state.presetId ?? "default",
+  color: state.color,
+  typography: state.typography,
+  framing: state.framing,
+  finish: state.finish,
+  interaction: state.interaction,
   familyOverrides: state.familyOverrides,
+  componentOverrides: state.componentOverrides,
 })
 
-const baselineOfStyles = (
-  preset: string,
-  styles: ThemeStyles
+const baselineOfColor = (
+  presetId: string,
+  color: ThemeColorDomain
 ): PresetBaseline => ({
-  preset,
-  ...comparable(styles),
+  presetId,
+  ...comparable(color),
 })
 
-const onOwnStyles = theme(brandStyles)
+const onOwnColor = theme(brandColor)
 const hueShifted = { ...defaultHSLAdjustments, hueShift: 30 }
 
 const cases: [
   name: string,
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   baseline: PresetBaseline | null,
   preset: ThemeComparable,
   untouched: boolean,
 ][] = [
   [
-    "a baseline on the Theme's own styles object",
-    onOwnStyles,
-    ownBaseline(onOwnStyles),
-    comparable(brandV2),
+    "a baseline on the Theme's own domain objects",
+    onOwnColor,
+    ownBaseline(onOwnColor),
+    comparable(brandV2Color),
     true,
   ],
   [
     "a restored copy equal to its baseline",
-    theme(structuredClone(brandStyles)),
-    baselineOfStyles("brand", brandStyles),
-    comparable(brandV2),
-    true,
-  ],
-  [
-    "a missing HSL adjustment, counted as neutral",
-    theme(brandStyles, { hslAdjustments: undefined }),
-    baselineOfStyles("brand", brandStyles),
-    comparable(brandV2),
+    theme(structuredClone(brandColor)),
+    baselineOfColor("brand", brandColor),
+    comparable(brandV2Color),
     true,
   ],
   [
     "a non-neutral HSL adjustment",
-    theme(brandStyles, { hslAdjustments: hueShifted }),
-    baselineOfStyles("brand", brandStyles),
-    comparable(brandV2),
+    theme({ ...brandColor, hslAdjustments: hueShifted }),
+    baselineOfColor("brand", brandColor),
+    comparable(brandV2Color),
     false,
   ],
   [
     "an edit off the baseline",
-    theme(edited),
-    baselineOfStyles("brand", brandStyles),
-    comparable(brandStyles),
+    theme(editedColor),
+    baselineOfColor("brand", brandColor),
+    comparable(brandColor),
     false,
   ],
   [
-    "an axis edit off the baseline",
-    theme(brandStyles, {
-      axes: { ...DEFAULT_DESIGN_AXES, finish: "glazed" },
+    "a finish edit off the baseline",
+    theme(brandColor, {
+      finish: { ...defaultThemeState.finish, profile: "glazed" },
     }),
-    baselineOfStyles("brand", brandStyles),
-    comparable(brandStyles),
+    baselineOfColor("brand", brandColor),
+    comparable(brandColor),
     false,
   ],
   [
     "a baseline at another Preset",
-    theme(brandStyles),
-    baselineOfStyles("plain", brandStyles),
-    comparable(brandStyles),
+    theme(brandColor),
+    baselineOfColor("plain", brandColor),
+    comparable(brandColor),
     false,
   ],
   [
     "no baseline, already its Preset",
-    theme(structuredClone(brandStyles)),
+    theme(structuredClone(brandColor)),
     null,
-    comparable(brandStyles),
+    comparable(brandColor),
     true,
   ],
   [
     "no baseline, the fresh default then edited",
-    theme(edited, { preset: "default" }),
+    theme(editedColor, { presetId: "default" }),
     null,
-    comparable(defaultThemeState.styles),
+    comparable(defaultThemeState.color),
     false,
   ],
   [
     "no baseline, a non-neutral HSL adjustment",
-    theme(brandStyles, { hslAdjustments: hueShifted }),
+    theme({ ...brandColor, hslAdjustments: hueShifted }),
     null,
-    comparable(brandStyles),
+    comparable(brandColor),
     false,
   ],
   [
     "a Host Preset replacing default, on the built-in default baseline",
-    theme(defaultThemeState.styles, { preset: "default" }),
-    baselineOfStyles("default", defaultThemeState.styles),
-    comparable(hostDefault),
+    theme(defaultThemeState.color, { presetId: "default" }),
+    baselineOfColor("default", defaultThemeState.color),
+    comparable(hostDefaultColor),
     true,
   ],
   [
     "a Host Preset replacing default, no baseline on the built-in styles",
-    theme(structuredClone(defaultThemeState.styles), { preset: "default" }),
+    theme(structuredClone(defaultThemeState.color), { presetId: "default" }),
     null,
-    comparable(hostDefault),
+    comparable(hostDefaultColor),
+    false,
+  ],
+  [
+    "a detached Theme with presetId === null is never untouched",
+    theme(brandColor, { presetId: null }),
+    null,
+    comparable(brandColor),
     false,
   ],
 ]
@@ -187,7 +199,7 @@ describe("isUntouchedPreset", () => {
 
 const adoptCases: [
   name: string,
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   presetId: string,
   preset: ThemeComparable,
   adopt: boolean,
@@ -196,36 +208,36 @@ const adoptCases: [
     "a fresh default Theme and another Preset id",
     defaultThemeState,
     "brand",
-    comparable(brandStyles),
+    comparable(brandColor),
     true,
   ],
   [
     "a Theme on another Preset than the built-in default",
-    theme(brandStyles),
+    theme(brandColor),
     "plain",
-    comparable(defaultThemeState.styles),
+    comparable(defaultThemeState.color),
     false,
   ],
   [
     "the same id whose resolved state equals the Theme's",
     defaultThemeState,
     "default",
-    comparable(structuredClone(defaultThemeState.styles)),
+    comparable(structuredClone(defaultThemeState.color)),
     false,
   ],
   [
-    "a Host Preset replacing default: the same id, other styles",
+    "a Host Preset replacing default: the same id, other colors",
     defaultThemeState,
     "default",
-    comparable(hostDefault),
+    comparable(hostDefaultColor),
     true,
   ],
   [
-    "a Host Preset replacing default: the same id, other axes",
+    "a Host Preset replacing default: the same id, other framing",
     defaultThemeState,
     "default",
-    comparable(defaultThemeState.styles, {
-      axes: { ...DEFAULT_DESIGN_AXES, framing: "nested" },
+    comparable(defaultThemeState.color, {
+      framing: { ...defaultThemeState.framing, ...FRAMING_RECIPES.nested },
     }),
     true,
   ],
@@ -238,27 +250,31 @@ describe("shouldAdoptPreset", () => {
 })
 
 describe("isOnPreset", () => {
-  it("compares styles, axes, overrides, and familyOverrides against the resolved preset with neutral HSL", () => {
+  it("compares all 5 domains, familyOverrides, and componentOverrides against the resolved preset and returns false when presetId is null", () => {
     expect(isOnPreset(defaultThemeState)).toBe(true)
+    expect(isOnPreset({ ...defaultThemeState, presetId: null })).toBe(false)
     expect(
       isOnPreset({
         ...defaultThemeState,
-        styles: {
-          ...defaultThemeState.styles,
-          dark: { ...defaultThemeState.styles.dark, "shadow-opacity": "0.5" },
+        finish: {
+          ...defaultThemeState.finish,
+          shadows: {
+            ...DEFAULT_CUSTOM_SHADOW_SCALE,
+            dark: { ...DEFAULT_CUSTOM_SHADOW_SCALE.dark, opacity: "0.5" },
+          },
         },
       })
     ).toBe(false)
     expect(
       isOnPreset({
         ...defaultThemeState,
-        axes: { ...DEFAULT_DESIGN_AXES, finish: "soft" },
+        finish: { ...defaultThemeState.finish, profile: "soft" },
       })
     ).toBe(false)
     expect(
       isOnPreset({
         ...defaultThemeState,
-        overrides: { borderWidth: "2px" },
+        finish: { ...defaultThemeState.finish, borderWidth: "2px" },
       })
     ).toBe(false)
     expect(
@@ -270,7 +286,13 @@ describe("isOnPreset", () => {
     expect(
       isOnPreset({
         ...defaultThemeState,
-        hslAdjustments: hueShifted,
+        color: { ...defaultThemeState.color, hslAdjustments: hueShifted },
+      })
+    ).toBe(false)
+    expect(
+      isOnPreset({
+        ...defaultThemeState,
+        appliedMix: { color: "vega" },
       })
     ).toBe(false)
   })

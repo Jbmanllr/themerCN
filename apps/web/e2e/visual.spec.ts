@@ -48,18 +48,19 @@ const screens: {
     },
   },
   {
-    name: "playground-split-specimen",
+    name: "playground-live-theme-island",
     tag: "@playground",
     fullPage: false,
     show: async (page) => {
       await page.goto("/")
       await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
       await hydrated(page)
-      await page
-        .getByTestId("playground-topbar")
-        .getByRole("button", { name: "Split L/D" })
-        .click()
-      await expect(page.getByTestId("playground-split-specimen")).toBeVisible()
+      const island = page.getByTestId("playground-live-theme-island")
+      await island.scrollIntoViewIfNeeded()
+      await expect(page.getByTestId("playground-dark-island")).toBeVisible()
+      await expect(
+        page.getByTestId("playground-nested-light-island")
+      ).toBeVisible()
     },
   },
   {

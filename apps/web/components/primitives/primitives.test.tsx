@@ -1,9 +1,155 @@
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemFooter,
+  ItemHeader,
+  ItemMedia,
+  ItemTitle,
+} from "@workspace/ui/components/item"
+import { SidebarProvider } from "@workspace/ui/components/sidebar"
+import {
+  AppSidebar,
+  getAppShellSnapshot,
+  resolveAppSidebarVariant,
+  stripMobileFramingProps,
+  subscribeAppShell,
+} from "./app-sidebar"
 import { BentoGrid } from "./bento-grid"
 import { CardSurface } from "./card-surface"
+import {
+  ENVELOPE_COMPATIBLE_CAPS,
+  FRAME_CAPS,
+  FRAME_ENVELOPES,
+  FRAMING_PRESET_RECIPES,
+  coerceFrameComposition,
+  frameProps,
+} from "./frame-props"
+import { ItemBody } from "./item-body"
+import {
+  Section,
+  SectionAction,
+  SectionBody,
+  SectionDescription,
+  SectionFooter,
+  SectionHeader,
+  SectionSurface,
+  SectionTitle,
+} from "./section"
 import { Well } from "./well"
+
+describe("frameProps Local Primitive helper", () => {
+  it("defines 5 envelopes, 7 caps (never floating), and exactly 50 legal compositions", () => {
+    expect(FRAME_ENVELOPES).toEqual([
+      "unified",
+      "nested",
+      "split",
+      "immersive",
+      "open",
+    ])
+    expect(FRAME_CAPS).toEqual([
+      "integrated",
+      "nested",
+      "segmented",
+      "outboard",
+      "detached",
+      "sleeve",
+      "immersive",
+    ])
+    expect(FRAME_CAPS).not.toContain("floating")
+
+    let totalLegal = 0
+    for (const envelope of FRAME_ENVELOPES) {
+      const caps = ENVELOPE_COMPATIBLE_CAPS[envelope]
+      totalLegal += caps.length * caps.length
+    }
+    expect(totalLegal).toBe(50)
+  })
+
+  it("emits complete canonical 3-token tuples for all 8 named recipes", () => {
+    expect(frameProps("unified")).toEqual({
+      "data-ui-framing": "e-unified h-integrated f-integrated",
+    })
+    expect(frameProps("nested")).toEqual({
+      "data-ui-framing": "e-nested h-nested f-nested",
+    })
+    expect(frameProps("segmented")).toEqual({
+      "data-ui-framing": "e-split h-segmented f-segmented",
+    })
+    expect(frameProps("outboard")).toEqual({
+      "data-ui-framing": "e-split h-outboard f-outboard",
+    })
+    expect(frameProps("detached")).toEqual({
+      "data-ui-framing": "e-split h-integrated f-detached",
+    })
+    expect(frameProps("open")).toEqual({
+      "data-ui-framing": "e-open h-integrated f-integrated",
+    })
+    expect(frameProps("sleeve")).toEqual({
+      "data-ui-framing": "e-split h-integrated f-sleeve",
+    })
+    expect(frameProps("immersive")).toEqual({
+      "data-ui-framing": "e-immersive h-immersive f-immersive",
+    })
+    expect(Object.keys(FRAMING_PRESET_RECIPES)).toHaveLength(8)
+  })
+
+  it("defaults omitted sibling cap to integrated when one cap is explicit, and to envelope default when both are omitted", () => {
+    expect(frameProps({ envelope: "nested" })).toEqual({
+      "data-ui-framing": "e-nested h-nested f-nested",
+    })
+    expect(frameProps({ envelope: "nested", footer: "nested" })).toEqual({
+      "data-ui-framing": "e-nested h-integrated f-nested",
+    })
+    expect(frameProps({ envelope: "split", header: "sleeve" })).toEqual({
+      "data-ui-framing": "e-split h-sleeve f-integrated",
+    })
+    expect(frameProps({ envelope: "open", footer: "outboard" })).toEqual({
+      "data-ui-framing": "e-open h-integrated f-outboard",
+    })
+  })
+
+  it("resolves base overrides and coerces illegal cross-envelope cap combinations cleanly", () => {
+    expect(
+      frameProps({ base: "nested", header: "integrated", footer: "nested" })
+    ).toEqual({
+      "data-ui-framing": "e-nested h-integrated f-nested",
+    })
+    // Switching from nested to split coerces incompatible "nested" caps to split's default ("segmented").
+    expect(frameProps({ base: "nested", envelope: "split" })).toEqual({
+      "data-ui-framing": "e-split h-segmented f-segmented",
+    })
+    // Incompatible cap on unified coerces cleanly to integrated.
+    expect(frameProps({ base: "unified", header: "detached" })).toEqual({
+      "data-ui-framing": "e-unified h-integrated f-integrated",
+    })
+    // Unknown runtime strings coerce safely without throwing (P26.5).
+    expect(
+      coerceFrameComposition({
+        envelope: "bogus",
+        header: "floating",
+        footer: "sleeve",
+      })
+    ).toEqual({
+      envelope: "unified",
+      header: "integrated",
+      footer: "integrated",
+    })
+    expect(frameProps("bogus" as never)).toEqual({
+      "data-ui-framing": "e-unified h-integrated f-integrated",
+    })
+    expect(frameProps({ base: "bogus" as never })).toEqual({
+      "data-ui-framing": "e-unified h-integrated f-integrated",
+    })
+  })
+})
 
 describe("Local Primitives", () => {
   it("renders CardSurface with data-slot='card-surface' as a flex column, never display:contents", () => {
@@ -72,5 +218,279 @@ describe("Local Primitives", () => {
     expect(standard).toContain("extra-well")
     expect(small).toContain('data-depth="sunken"')
     expect(small).toContain('data-size="sm"')
+  })
+
+  it("renders Section family with ADR 0004 Namespace 4 attributes, @container/section default, and container={false} opt-out", () => {
+    const html = renderToStaticMarkup(
+      <Section framing="open" size="sm" as="article" className="custom-section">
+        <SectionSurface>
+          <SectionHeader>
+            <SectionTitle>Audit Section</SectionTitle>
+            <SectionDescription>Semantic framing container</SectionDescription>
+            <SectionAction>
+              <span>Action</span>
+            </SectionAction>
+          </SectionHeader>
+          <SectionBody>Body content</SectionBody>
+        </SectionSurface>
+        <SectionFooter>Footer content</SectionFooter>
+      </Section>
+    )
+
+    expect(html).toMatch(/^<article\b/)
+    expect(html).toContain('data-frame="section"')
+    expect(html).toContain('data-size="sm"')
+    expect(html).toContain('data-ui-framing="e-open h-integrated f-integrated"')
+    expect(html).toContain("@container/section")
+    expect(html).toContain("w-full")
+    expect(html).toContain("custom-section")
+    expect(html).toContain('data-frame-part="surface"')
+    expect(html).toContain('data-frame-part="header"')
+    expect(html).toContain("@container/section-header")
+    expect(html).toContain('data-frame-part="title"')
+    expect(html).toContain('data-frame-part="description"')
+    expect(html).toContain('data-frame-part="action"')
+    expect(html).toContain('data-frame-part="body"')
+    expect(html).toContain('data-frame-part="footer"')
+
+    // SectionSurface must always be a flex column (never display:contents or @container).
+    const surfaceMatch = html.match(/<div[^>]*data-frame-part="surface"[^>]*>/)
+    expect(surfaceMatch?.[0]).toContain("flex flex-col")
+    expect(surfaceMatch?.[0]).not.toContain("contents")
+    expect(surfaceMatch?.[0]).not.toContain("@container")
+
+    const noContainer = renderToStaticMarkup(
+      <Section container={false} as="aside">
+        <SectionBody>Intrinsic width</SectionBody>
+      </Section>
+    )
+    expect(noContainer).toMatch(/^<aside\b/)
+    expect(noContainer).toContain('data-frame="section"')
+    expect(noContainer).toContain('data-size="default"')
+    expect(noContainer).not.toContain("@container/section")
+    expect(noContainer).not.toContain("data-ui-framing")
+  })
+
+  it("renders ItemBody with data-frame-part='item-body' preserving horizontal flex-wrap inside an opted-in framed Item", () => {
+    const html = renderToStaticMarkup(
+      <Item size="sm" {...frameProps("segmented")}>
+        <ItemHeader>Header</ItemHeader>
+        <ItemBody className="custom-item-body">
+          <ItemMedia variant="icon">
+            <span>I</span>
+          </ItemMedia>
+          <ItemContent>
+            <ItemTitle>Segmented Row</ItemTitle>
+            <ItemDescription>Preserves horizontal alignment</ItemDescription>
+          </ItemContent>
+          <ItemActions>
+            <span>Act</span>
+          </ItemActions>
+        </ItemBody>
+        <ItemFooter>Footer</ItemFooter>
+      </Item>
+    )
+
+    expect(html).toContain('data-ui-framing="e-split h-segmented f-segmented"')
+    const bodyMatch = html.match(/<div[^>]*data-frame-part="item-body"[^>]*>/)
+    expect(bodyMatch?.[0]).toContain("flex")
+    expect(bodyMatch?.[0]).toContain("flex-wrap")
+    expect(bodyMatch?.[0]).toContain("items-center")
+    expect(bodyMatch?.[0]).toContain("custom-item-body")
+    expect(bodyMatch?.[0]).not.toContain("@container")
+    expect(html).toContain('data-slot="item-header"')
+    expect(html).toContain('data-slot="item-footer"')
+    expect(html).toContain('data-slot="item-content"')
+  })
+
+  it("resolves AppSidebar variants across auto, docked, floating, and inset", () => {
+    expect(resolveAppSidebarVariant("auto", "sidebar")).toBe("sidebar")
+    expect(resolveAppSidebarVariant("auto", "floating")).toBe("floating")
+    expect(resolveAppSidebarVariant("auto", "inset")).toBe("inset")
+    expect(resolveAppSidebarVariant("auto", undefined)).toBe("sidebar")
+    expect(resolveAppSidebarVariant("docked", "floating")).toBe("sidebar")
+    expect(resolveAppSidebarVariant("floating", "sidebar")).toBe("floating")
+    expect(resolveAppSidebarVariant("inset", "sidebar")).toBe("inset")
+  })
+
+  it("renders AppSidebar across desktop (left/right + Push opt-in) and inline collapsible='none' paths", () => {
+    const desktopAuto = renderToStaticMarkup(
+      <SidebarProvider>
+        <AppSidebar variant="floating" side="right" collapsible="icon">
+          <span>Nav</span>
+        </AppSidebar>
+      </SidebarProvider>
+    )
+    expect(desktopAuto).toContain('data-slot="sidebar"')
+    expect(desktopAuto).toContain('data-variant="floating"')
+    expect(desktopAuto).toContain('data-side="right"')
+    expect(desktopAuto).toContain("--themer-inset-left")
+    expect(desktopAuto).toContain("--themer-inset-right")
+
+    const desktopDockedOverride = renderToStaticMarkup(
+      <SidebarProvider>
+        <AppSidebar variant="inset" shell="docked" collapsible="offcanvas">
+          <span>Nav</span>
+        </AppSidebar>
+      </SidebarProvider>
+    )
+    expect(desktopDockedOverride).toContain('data-variant="sidebar"')
+
+    const inlineFloating = renderToStaticMarkup(
+      <SidebarProvider>
+        <AppSidebar
+          collapsible="none"
+          variant="sidebar"
+          shell="floating"
+          className="h-44 w-full"
+        >
+          <span>Inline Nav</span>
+        </AppSidebar>
+      </SidebarProvider>
+    )
+    expect(inlineFloating).toContain('data-slot="sidebar"')
+    expect(inlineFloating).toContain('data-variant="floating"')
+    expect(inlineFloating).toContain('data-app-sidebar-inline="floating"')
+    expect(inlineFloating).toContain("rounded-2xl")
+    expect(inlineFloating).toContain("h-44")
+
+    const inlineInset = renderToStaticMarkup(
+      <SidebarProvider>
+        <AppSidebar collapsible="none" shell="inset">
+          <span>Inset Nav</span>
+        </AppSidebar>
+      </SidebarProvider>
+    )
+    expect(inlineInset).toContain('data-variant="inset"')
+    expect(inlineInset).toContain('data-app-sidebar-inline="inset"')
+
+    const inlineDocked = renderToStaticMarkup(
+      <SidebarProvider>
+        <AppSidebar collapsible="none" shell="docked">
+          <span>Docked Nav</span>
+        </AppSidebar>
+      </SidebarProvider>
+    )
+    expect(inlineDocked).toContain('data-variant="sidebar"')
+    expect(inlineDocked).toContain('data-app-sidebar-inline="docked"')
+    expect(inlineDocked).toContain("border-e")
+
+    const inlineDockedRight = renderToStaticMarkup(
+      <SidebarProvider>
+        <AppSidebar collapsible="none" shell="docked" side="right">
+          <span>Right Docked Nav</span>
+        </AppSidebar>
+      </SidebarProvider>
+    )
+    expect(inlineDockedRight).toContain("border-s")
+    expect(inlineDockedRight).not.toContain("border-e ")
+
+    // Mobile Sheet path strips unknown framing/depth attributes while preserving standard props.
+    expect(
+      stripMobileFramingProps({
+        id: "mobile-nav",
+        "aria-label": "Main navigation",
+        "data-testid": "host-sidebar",
+        "data-ui-framing": "e-nested h-nested f-nested",
+        "data-frame": "section",
+        "data-depth": "sunken",
+      })
+    ).toEqual({
+      id: "mobile-nav",
+      "aria-label": "Main navigation",
+      "data-testid": "host-sidebar",
+    })
+  })
+
+  it("observes html[data-ui-shell] with one ref-counted MutationObserver and disconnects on last unsubscribe", () => {
+    let attrValue: string | null = null
+    let observeCount = 0
+    let disconnectCount = 0
+    const observerCallbacks: Array<() => void> = []
+    let observedFilter: string[] | undefined
+
+    class FakeMutationObserver {
+      constructor(cb: () => void) {
+        observerCallbacks.push(cb)
+      }
+      observe(_target: unknown, opts?: { attributeFilter?: string[] }) {
+        observeCount += 1
+        observedFilter = opts?.attributeFilter
+      }
+      disconnect() {
+        disconnectCount += 1
+      }
+    }
+
+    vi.stubGlobal("document", {
+      documentElement: {
+        getAttribute: (name: string) =>
+          name === "data-ui-shell" ? attrValue : null,
+      },
+    })
+    vi.stubGlobal("MutationObserver", FakeMutationObserver)
+
+    try {
+      expect(getAppShellSnapshot()).toBe("auto")
+
+      const listenerA = vi.fn()
+      const listenerB = vi.fn()
+      const unsubA = subscribeAppShell(listenerA)
+      const unsubB = subscribeAppShell(listenerB)
+
+      expect(observeCount).toBe(1)
+      expect(observedFilter).toEqual(["data-ui-shell"])
+
+      const triggerMutation = () => {
+        for (const cb of observerCallbacks) cb()
+      }
+
+      attrValue = "floating"
+      triggerMutation()
+      expect(getAppShellSnapshot()).toBe("floating")
+      expect(listenerA).toHaveBeenCalledTimes(1)
+      expect(listenerB).toHaveBeenCalledTimes(1)
+
+      // Unchanged mutation does not re-notify listeners.
+      triggerMutation()
+      expect(listenerA).toHaveBeenCalledTimes(1)
+
+      // Unknown attribute value resolves back to "auto".
+      attrValue = "unknown"
+      triggerMutation()
+      expect(getAppShellSnapshot()).toBe("auto")
+      expect(listenerA).toHaveBeenCalledTimes(2)
+
+      unsubA()
+      expect(disconnectCount).toBe(0)
+      unsubB()
+      expect(disconnectCount).toBe(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it("keeps all 7 Local Primitives completely free of runtime themercn imports", () => {
+    const primitivesDir = dirname(fileURLToPath(import.meta.url))
+    const files = [
+      "frame-props.ts",
+      "section.tsx",
+      "card-surface.tsx",
+      "app-sidebar.tsx",
+      "item-body.tsx",
+      "bento-grid.tsx",
+      "well.tsx",
+    ] as const
+
+    for (const file of files) {
+      const source = readFileSync(join(primitivesDir, file), "utf8")
+      expect(source, `${file} must not import themercn`).not.toMatch(
+        /from\s+["']themercn/
+      )
+      expect(
+        source,
+        `${file} must not dynamically import themercn`
+      ).not.toMatch(/import\(\s*["']themercn/)
+    }
   })
 })

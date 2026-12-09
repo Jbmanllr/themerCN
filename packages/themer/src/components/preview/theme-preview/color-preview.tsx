@@ -7,12 +7,12 @@ import type { CSSProperties } from "react"
 import { ActionButton } from "../../ui/action-button"
 import { CopyButton } from "../../ui/copy-button"
 import { focusColor } from "../../../hooks/use-color-focus"
-import type { ThemeModeStyles } from "../../../types"
+import type { ThemeColorTokens } from "../../../types"
 import { getColorListGroups } from "../../../utils/color-groups"
 import { Copy, SquarePen } from "lucide-react"
 
 interface ColorPreviewProps {
-  styles: ThemeModeStyles
+  styles: ThemeColorTokens
 }
 
 function ColorPreviewItem({

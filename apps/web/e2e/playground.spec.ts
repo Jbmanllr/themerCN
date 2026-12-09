@@ -3,13 +3,14 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
 
+import { frameProps } from "../components/primitives/frame-props"
 import { cleanPreset } from "../lib/brand/clean"
 import {
   CONTAINER_FRAMINGS,
   playgroundSections,
   visualPlaygroundComponents,
 } from "../lib/design-system"
-import { hydrated, resolveColor } from "./page"
+import { expectZeroInlineThemeProps, hydrated, resolveColor } from "./page"
 import { openToolbar, waitForAnimations } from "./themer-ui"
 
 const webRoot = join(dirname(fileURLToPath(import.meta.url)), "..")
@@ -109,16 +110,18 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await expect(page.locator('[data-playground-dir="ltr"]')).toBeVisible()
   })
 
-  test("showcases all 8 Container Framings and all 3 Local Primitives", async ({
+  test("showcases all 8 Container Framings and all 7 Local Primitives", async ({
     page,
   }) => {
     await page.goto("/")
     await hydrated(page)
+    await expectZeroInlineThemeProps(page)
 
     for (const framing of CONTAINER_FRAMINGS) {
+      const expectedTuple = frameProps(framing.id)["data-ui-framing"]
       await expect(
         page.locator(
-          `[data-framing-demo="${framing.id}"][data-ui-framing="${framing.id}"]`
+          `[data-framing-demo="${framing.id}"][data-ui-framing="${expectedTuple}"]`
         )
       ).toBeVisible()
     }
@@ -133,18 +136,69 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     expect(cardSurfaceMetrics.display).toBe("flex")
     expect(cardSurfaceMetrics.height).toBeGreaterThan(20)
 
+    // <Section> + <SectionSurface> (global), asymmetric <CardSurface>, and open <Section> isolation.
+    const globalSection = page.getByTestId("playground-section-global")
+    await expect(globalSection).toHaveAttribute("data-frame", "section")
+    const sectionSurfaceDisplay = await globalSection
+      .locator('[data-frame-part="surface"]')
+      .evaluate((el) => getComputedStyle(el).display)
+    expect(sectionSurfaceDisplay).toBe("flex")
+
+    await expect(
+      page.getByTestId("playground-card-asymmetric")
+    ).toHaveAttribute("data-ui-framing", "e-nested h-integrated f-nested")
+    await expect(
+      page.getByTestId("playground-section-open-isolation")
+    ).toHaveAttribute("data-ui-framing", "e-open h-integrated f-integrated")
+
+    // <AppSidebar> inline specimen + readout badge in Section 05.
+    await expect(page.getByTestId("section-nav-app-sidebar")).toHaveAttribute(
+      "data-variant",
+      "sidebar"
+    )
+    await expect(page.getByTestId("section-nav-shell-badge")).toContainText(
+      "Auto (Host: sidebar)"
+    )
+
+    // <ItemBody> preserves horizontal flex-wrap inside opted-in segmented <Item> in Section 08.
+    const itemDemo = page.getByTestId("playground-item-body-demo")
+    await expect(itemDemo).toHaveAttribute(
+      "data-ui-framing",
+      "e-split h-segmented f-segmented"
+    )
+    const itemBodyLayout = await itemDemo
+      .locator('[data-frame-part="item-body"]')
+      .evaluate((el) => {
+        const cs = getComputedStyle(el)
+        return {
+          display: cs.display,
+          flexDirection: cs.flexDirection,
+          flexWrap: cs.flexWrap,
+        }
+      })
+    expect(itemBodyLayout).toEqual({
+      display: "flex",
+      flexDirection: "row",
+      flexWrap: "wrap",
+    })
+
     // <BentoGrid variant="seamless" marks> renders 4 out-of-flow corner marks.
     const bento = page.locator('[data-grid="seamless"][data-grid-marks="true"]')
     await expect(bento).toBeVisible()
     await expect(bento.locator("[data-grid-mark]")).toHaveCount(4)
 
-    // <Well data-depth="sunken"> is visible and never stamped on <html>.
+    // <Well data-depth="sunken"> and <Section data-frame="section"> stay strictly off <html>.
     await expect(page.locator('[data-depth="sunken"]').first()).toBeVisible()
-    expect(
-      await page.evaluate(() =>
-        document.documentElement.hasAttribute("data-depth")
-      )
-    ).toBe(false)
+    const rootNamespace4 = await page.evaluate(() => ({
+      hasDepth: document.documentElement.hasAttribute("data-depth"),
+      hasFrame: document.documentElement.hasAttribute("data-frame"),
+      hasGrid: document.documentElement.hasAttribute("data-grid"),
+    }))
+    expect(rootNamespace4).toEqual({
+      hasDepth: false,
+      hasFrame: false,
+      hasGrid: false,
+    })
   })
 
   test("exercises all 8 AI & Agent Workspace primitives interactively", async ({
@@ -437,10 +491,10 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     // Family Override radii win over pill Control Shape.
     const familyUnderPill = await page.evaluate(() => {
       const html = document.documentElement
-      html.style.setProperty("--button-radius", "4px")
-      html.style.setProperty("--field-radius", "4px")
+      html.style.setProperty("--buttons-radius", "4px")
+      html.style.setProperty("--fields-radius", "4px")
       html.style.setProperty("--nav-radius", "4px")
-      html.style.setProperty("--badge-radius", "4px")
+      html.style.setProperty("--badges-radius", "4px")
       const r = (sel: string) =>
         getComputedStyle(document.querySelector(sel)!).borderRadius
       const res = {
@@ -451,10 +505,10 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
         ),
         badge: r('section#sec-framing [data-slot="badge"]'),
       }
-      html.style.removeProperty("--button-radius")
-      html.style.removeProperty("--field-radius")
+      html.style.removeProperty("--buttons-radius")
+      html.style.removeProperty("--fields-radius")
       html.style.removeProperty("--nav-radius")
-      html.style.removeProperty("--badge-radius")
+      html.style.removeProperty("--badges-radius")
       return res
     })
     expect(familyUnderPill).toEqual({
@@ -523,9 +577,9 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       "sleeve",
       "immersive",
     ] as const) {
-      await page.evaluate((f) => {
-        document.documentElement.setAttribute("data-ui-framing", f)
-      }, framing)
+      await page.evaluate((tuple) => {
+        document.documentElement.setAttribute("data-ui-framing", tuple)
+      }, frameProps(framing)["data-ui-framing"])
       const metrics = await page.evaluate(() => {
         const regular = document.querySelector(
           'section#sec-actions [data-slot="card"]'
@@ -604,26 +658,26 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
         }
       }
     }
-    await page.evaluate(() => {
-      document.documentElement.setAttribute("data-ui-framing", "unified")
+    await page.evaluate((tuple) => {
+      document.documentElement.setAttribute("data-ui-framing", tuple)
       document.documentElement.setAttribute("data-ui-contour", "flat")
-    })
+    }, frameProps("unified")["data-ui-framing"])
 
     // 4. Region Polarity: inverted-overlays keeps BOTH local & global immersive/detached bars
     //    on light card polarity (zero leak onto local open/outboard/sleeve cards) and preserves
     //    dark-mode frosted translucency.
     const cardBg = await resolveColor(page, "var(--card)")
-    await page.evaluate(() => {
+    await page.evaluate((tuple) => {
       document.documentElement.setAttribute(
         "data-ui-region-polarity",
         "inverted-overlays"
       )
-      document.documentElement.setAttribute("data-ui-framing", "immersive")
+      document.documentElement.setAttribute("data-ui-framing", tuple)
       document.documentElement.style.setProperty(
         "--surface-floating",
         "oklch(0.265 0.006 286)"
       )
-    })
+    }, frameProps("immersive")["data-ui-framing"])
     const invertedCardBars = await page.evaluate(() => ({
       localImmersiveHeader: getComputedStyle(
         document.querySelector(
@@ -674,7 +728,10 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       ).backgroundColor
       html.classList.remove("dark")
       html.setAttribute("data-ui-material", "opaque")
-      html.setAttribute("data-ui-framing", "unified")
+      html.setAttribute(
+        "data-ui-framing",
+        "e-unified h-integrated f-integrated"
+      )
       html.removeAttribute("data-ui-region-polarity")
       html.style.removeProperty("--surface-floating")
       return bg
@@ -1034,44 +1091,159 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await selectPreset("Sera")
     await expect(page.locator("html")).toHaveAttribute(
       "data-ui-framing",
-      "open"
+      frameProps("open")["data-ui-framing"]
     )
     const seraAttrs = await page.evaluate(() => ({
       framing: document.documentElement.getAttribute("data-ui-framing"),
       fieldFill: document.documentElement.getAttribute("data-ui-field-fill"),
     }))
     expect(seraAttrs).toEqual({
-      framing: "open",
+      framing: frameProps("open")["data-ui-framing"],
       fieldFill: "underlined",
     })
   })
 
   for (const pageMode of ["light", "dark"] as const) {
-    test(`Split L/D pins independent light & dark Clean tokens when the page is in ${pageMode} mode`, async ({
+    test(`Live Theme Island renders simultaneous light/dark tokens, nested light dark:-exclusion, and portalled overlays in ${pageMode} mode`, async ({
       page,
     }) => {
       await page.emulateMedia({ colorScheme: pageMode })
       await page.goto("/")
       await hydrated(page)
+      await expectZeroInlineThemeProps(page)
 
-      await page
-        .getByTestId("playground-topbar")
-        .getByRole("button", { name: "Split L/D" })
-        .click()
-      const split = page.getByTestId("playground-split-specimen")
-      await expect(split).toBeVisible()
+      const darkIsland = page.getByTestId("playground-dark-island")
+      const nestedLight = page.getByTestId("playground-nested-light-island")
+      await expect(darkIsland).toBeVisible()
+      await expect(nestedLight).toBeVisible()
 
-      for (const halfMode of ["light", "dark"] as const) {
-        const half = split.locator(`[data-mode="${halfMode}"]`)
-        const bg = await half.evaluate(
-          (el) => getComputedStyle(el).backgroundColor
-        )
-        expect(await resolveColor(page, bg)).toBe(
-          await resolveColor(page, cleanPreset.styles[halfMode].background)
-        )
-      }
+      const darkBg = await darkIsland.evaluate(
+        (el) => getComputedStyle(el).backgroundColor
+      )
+      expect(await resolveColor(page, darkBg)).toBe(
+        await resolveColor(page, cleanPreset.color.dark.background)
+      )
+
+      const nestedLightBg = await nestedLight.evaluate(
+        (el) => getComputedStyle(el).backgroundColor
+      )
+      expect(await resolveColor(page, nestedLightBg)).toBe(
+        await resolveColor(page, cleanPreset.color.light.background)
+      )
+
+      // Nested `[data-ui-mode="light"]` excludes `dark:` variant utilities while outer dark island activates them.
+      const darkProbeBg = await page
+        .getByTestId("dark-island-dark-variant-probe")
+        .evaluate((el) => getComputedStyle(el).backgroundColor)
+      const nestedLightProbeBg = await page
+        .getByTestId("nested-light-dark-variant-probe")
+        .evaluate((el) => getComputedStyle(el).backgroundColor)
+      expect(await resolveColor(page, darkProbeBg)).toBe(
+        await resolveColor(page, cleanPreset.color.dark.accent)
+      )
+      expect(await resolveColor(page, nestedLightProbeBg)).toBe(
+        await resolveColor(page, cleanPreset.color.light.muted)
+      )
+
+      // Portalled Popover and Select render inside `[data-island-portals]` within `playground-dark-island`.
+      await page.getByTestId("dark-island-popover-trigger").click()
+      const popoverContent = darkIsland.locator(
+        '[data-island-portals] [data-testid="dark-island-popover-content"]'
+      )
+      await expect(popoverContent).toBeVisible()
+      await page.keyboard.press("Escape")
+
+      await page.getByTestId("dark-island-select-trigger").click()
+      const selectContent = darkIsland.locator(
+        '[data-island-portals] [data-testid="dark-island-select-content"]'
+      )
+      await expect(selectContent).toBeVisible()
+      await page.keyboard.press("Escape")
     })
   }
+
+  test("Section 01 Utility & Token Escape Hatches prove all three developer override lanes with zero !important", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" })
+    await page.goto("/")
+    await hydrated(page)
+
+    const escapeCard = page.getByTestId("playground-escape-hatches")
+    await escapeCard.scrollIntoViewIfNeeded()
+    await expect(escapeCard).toBeVisible()
+
+    // Lane 1: inline --card-radius and --button-bg override locally without leaking to sibling cards.
+    const lane1CardStyle = await page
+      .getByTestId("escape-lane-1-card")
+      .evaluate((el) => {
+        const cs = getComputedStyle(el)
+        return { borderRadius: cs.borderRadius, boxShadow: cs.boxShadow }
+      })
+    expect(lane1CardStyle.borderRadius).toBe("2px")
+
+    const lane1BtnBg = await page
+      .getByTestId("escape-lane-1-button")
+      .evaluate((el) => getComputedStyle(el).backgroundColor)
+    expect(await resolveColor(page, lane1BtnBg)).toBe(
+      await resolveColor(page, "var(--accent)")
+    )
+
+    // Lane 2: unlayered author CSS rule in globals.css outranks layered bridge/utilities.
+    const lane2Style = await page
+      .getByTestId("escape-lane-2-card")
+      .evaluate((el) => {
+        const cs = getComputedStyle(el)
+        return {
+          borderStyle: cs.borderTopStyle,
+          borderWidth: cs.borderTopWidth,
+          borderRadius: cs.borderRadius,
+        }
+      })
+    expect(lane2Style).toEqual({
+      borderStyle: "dashed",
+      borderWidth: "2px",
+      borderRadius: "4px",
+    })
+
+    // Lane 3: Tailwind v4 utilities (md:shadow-xl, rounded-t-none, border-b-2, inline-start icon button) win natively.
+    const lane3CardStyle = await page
+      .getByTestId("escape-lane-3-card")
+      .evaluate((el) => {
+        const cs = getComputedStyle(el)
+        return {
+          boxShadow: cs.boxShadow,
+          tl: cs.borderTopLeftRadius,
+          tr: cs.borderTopRightRadius,
+          borderBottomWidth: cs.borderBottomWidth,
+        }
+      })
+    const expectedXlShadow = await page.evaluate(() => {
+      const probe = document.createElement("div")
+      probe.style.boxShadow = "var(--shadow-xl)"
+      document.body.append(probe)
+      const shadow = getComputedStyle(probe).boxShadow
+      probe.remove()
+      return shadow
+    })
+    expect(lane3CardStyle.boxShadow).not.toBe("none")
+    expect(lane3CardStyle.boxShadow).not.toBe(lane1CardStyle.boxShadow)
+    expect(lane3CardStyle.boxShadow).toContain(expectedXlShadow)
+    expect(lane3CardStyle.tl).toBe("0px")
+    expect(lane3CardStyle.tr).toBe("0px")
+    expect(lane3CardStyle.borderBottomWidth).toBe("2px")
+
+    const iconBtnPadding = await page
+      .getByTestId("escape-lane-3-icon-button")
+      .evaluate((el) => {
+        const cs = getComputedStyle(el)
+        return {
+          left: Number.parseFloat(cs.paddingLeft),
+          right: Number.parseFloat(cs.paddingRight),
+        }
+      })
+    expect(iconBtnPadding.left).toBeLessThan(iconBtnPadding.right)
+  })
 
   test("statically prerenders / and returns HTTP 404 on unknown routes", async ({
     page,

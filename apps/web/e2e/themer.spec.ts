@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 
 import { cleanPreset } from "../lib/brand/clean"
-import { hydrated, resolveColor } from "./page"
+import { expectZeroInlineThemeProps, hydrated, resolveColor } from "./page"
 import {
   openToolbarPanel,
   selectToolbarPanel,
@@ -24,13 +24,12 @@ test("the page starts on Clean, and the Themer applying it changes nothing", asy
   )
   await expect(page.locator("html")).toHaveAttribute(
     "data-ui-framing",
-    "unified"
+    "e-unified h-integrated f-integrated"
   )
+  await expect(page.locator("style[data-themer-tokens]")).toHaveCount(1)
+  await expectZeroInlineThemeProps(page)
 
-  const cleanPrimary = await resolveColor(
-    page,
-    cleanPreset.styles.light.primary
-  )
+  const cleanPrimary = await resolveColor(page, cleanPreset.color.light.primary)
   expect(await pagePrimary(page)).toBe(cleanPrimary)
 
   const colors = await openToolbarPanel(page, "Colors")
@@ -38,6 +37,7 @@ test("the page starts on Clean, and the Themer applying it changes nothing", asy
     colors.getByRole("button", { name: /^Primary & Secondary/ })
   ).toBeVisible()
   expect(await pagePrimary(page)).toBe(cleanPrimary)
+  await expectZeroInlineThemeProps(page)
 })
 
 test(
@@ -54,10 +54,13 @@ test(
     await colors.getByLabel("Primary", { exact: true }).fill("#ff0000")
 
     await expect.poll(() => pagePrimary(page)).toBe("rgb(255, 0, 0)")
+    await expect(page.locator("style[data-themer-tokens]")).toHaveCount(1)
+    await expectZeroInlineThemeProps(page)
 
     await page.reload()
     await expect(home(page)).toBeVisible()
     expect(await pagePrimary(page)).toBe("rgb(255, 0, 0)")
+    await expectZeroInlineThemeProps(page)
   }
 )
 
@@ -69,7 +72,7 @@ test(
     await hydrated(page)
     await expect(page.locator("html")).toHaveAttribute(
       "data-ui-framing",
-      "unified"
+      "e-unified h-integrated f-integrated"
     )
 
     const framing = await openToolbarPanel(page, "Framing")
@@ -80,14 +83,14 @@ test(
 
     await expect(page.locator("html")).toHaveAttribute(
       "data-ui-framing",
-      "nested"
+      "e-nested h-nested f-nested"
     )
 
     await page.reload()
     await expect(home(page)).toBeVisible()
     await expect(page.locator("html")).toHaveAttribute(
       "data-ui-framing",
-      "nested"
+      "e-nested h-nested f-nested"
     )
   }
 )
@@ -128,6 +131,8 @@ test("a reload paints the saved Theme in the mode next-themes restores, whatever
   await page.reload()
 
   await expect(page.locator("html")).toHaveClass(/\bdark\b/)
+  await expect(page.locator("style#themercn-restore")).toHaveCount(1)
+  await expectZeroInlineThemeProps(page)
   expect(await pagePrimary(page)).toBe("rgb(0, 0, 255)")
 
   await page.evaluate(() => {

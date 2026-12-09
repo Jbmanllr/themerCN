@@ -1,13 +1,15 @@
 "use client"
 
-// Shared Layer 2 Design Axis and Layer 3 precision override control primitives
-// for the 4-panel Themer UI.
+// Shared 5-domain Design Axis and precision-pin control primitives for the
+// 4-panel Themer UI.
 //
 // Contract:
-// - Every Layer 2 control writes through `EditorStore.setDesignAxis`, which
-//   clears dependent Layer 3 overrides in the same commit (`EXPERT_OVERRIDE_DEPS`).
-// - Every Layer 3 control displays a `Derived` or `Override` badge and, when
-//   overridden, a 1-click Reset button (`resetExpertOverride`).
+// - Every domain axis control writes through the corresponding domain action
+//   on `EditorStore` (`setColorTransform`, `updateFraming`, `updateFinish`,
+//   `setTypographyPairing`, `updateTypography`, `updateInteraction`), preserving
+//   author Explicit Pins across recipe switches until explicitly reset.
+// - Every precision control displays a `Derived (<Source>)` or `Pinned` badge
+//   and, when pinned, a 1-click Reset button.
 // - Numeric/length controls keep preset chips and `SliderWithInput` strictly
 //   bidirectionally synced.
 // - Inline Component Family chips display active override counts and open the
@@ -23,8 +25,7 @@ import {
 } from "@workspace/ui/components/toggle-group"
 import { cn } from "@workspace/ui/lib/utils"
 import {
-  selectDesignAxes,
-  selectExpertOverrides,
+  selectComponentOverrides,
   selectFamilyOverrides,
 } from "../../selectors/editor-selectors"
 import { useEditorStore } from "../../stores/editor-store"
@@ -32,15 +33,99 @@ import { useThemerUIStore } from "../../stores/themer-ui-store"
 import type {
   ComponentFamilyId,
   ContinuousOverrideKey,
-  DesignAxisKey,
+  ContrastLevel,
+  ControlShape,
+  Density,
+  FieldFill,
+  Finish,
+  Motion,
+  NeutralTint,
+  OpticalTracking,
   ResolvedSurfacePhysics,
-  ThemeDesignAxes,
+  ThemeState,
+  TypographyPairing,
 } from "../../types"
 import { CONTINUOUS_OVERRIDE_BOUNDS } from "../../types/design-axes"
-import { resolveEffectivePhysics } from "../../utils/derive-surface"
+import {
+  COMPONENT_OVERRIDE_IDS,
+  COMPONENT_OVERRIDE_REGISTRY,
+} from "../../types/slot-registry"
+import {
+  resolveDiscretePhysicsValue,
+  resolveLengthPhysicsValue,
+  type DiscretePhysicsKey,
+} from "../../utils/derive-surface"
 import { parseLength } from "../../utils/length"
 import { singleToggleProps } from "../../utils/single-toggle"
 import { SliderWithInput } from "../editor/slider-with-input"
+
+interface AxisChipMap {
+  neutralTint: NeutralTint
+  contrastLevel: ContrastLevel
+  controlShape: ControlShape
+  density: Density
+  finish: Finish
+  fieldFill: FieldFill
+  typographyPairing: TypographyPairing
+  opticalTracking: OpticalTracking
+  motion: Motion
+}
+
+type AxisChipKey = keyof AxisChipMap
+
+interface AxisChipAccessor<K extends AxisChipKey> {
+  readonly read: (state: ThemeState) => AxisChipMap[K]
+  readonly write: (value: AxisChipMap[K]) => void
+}
+
+const AXIS_CHIP_ACCESSORS: {
+  readonly [K in AxisChipKey]: AxisChipAccessor<K>
+} = {
+  neutralTint: {
+    read: (state) => state.color.neutralTint,
+    write: (value) =>
+      useEditorStore.getState().setColorTransform("neutralTint", value),
+  },
+  contrastLevel: {
+    read: (state) => state.color.contrastLevel,
+    write: (value) =>
+      useEditorStore.getState().setColorTransform("contrastLevel", value),
+  },
+  controlShape: {
+    read: (state) => state.framing.controlShape,
+    write: (value) =>
+      useEditorStore.getState().updateFraming({ controlShape: value }),
+  },
+  density: {
+    read: (state) => state.framing.density,
+    write: (value) =>
+      useEditorStore.getState().updateFraming({ density: value }),
+  },
+  finish: {
+    read: (state) => state.finish.profile,
+    write: (value) =>
+      useEditorStore.getState().updateFinish({ profile: value }),
+  },
+  fieldFill: {
+    read: (state) => state.finish.fieldFill,
+    write: (value) =>
+      useEditorStore.getState().updateFinish({ fieldFill: value }),
+  },
+  typographyPairing: {
+    read: (state) => state.typography.pairing,
+    write: (value) => useEditorStore.getState().setTypographyPairing(value),
+  },
+  opticalTracking: {
+    read: (state) => state.typography.opticalTracking,
+    write: (value) =>
+      useEditorStore.getState().updateTypography({ opticalTracking: value }),
+  },
+  motion: {
+    read: (state) => state.interaction.motion,
+    write: (value) =>
+      useEditorStore.getState().updateInteraction({ motion: value }),
+  },
+}
 
 export interface ChipOption<T extends string> {
   readonly value: T
@@ -62,35 +147,36 @@ const SHORT_FAMILY_LABELS: Readonly<Record<ComponentFamilyId, string>> = {
   conversation: "AI",
 }
 
-interface AxisChipGroupProps<K extends DesignAxisKey> {
+interface AxisChipGroupProps<K extends AxisChipKey> {
   axis: K
   label: string
   hint?: string
-  options: readonly ChipOption<ThemeDesignAxes[K]>[]
+  options: readonly ChipOption<AxisChipMap[K]>[]
   cols?: GridCols
 }
 
-/** Layer 2 Design Axis single-select chip group. */
-export function AxisChipGroup<K extends DesignAxisKey>({
+/** Domain axis single-select chip group. */
+export function AxisChipGroup<K extends AxisChipKey>({
   axis,
   label,
   hint,
   options,
   cols = 3,
 }: AxisChipGroupProps<K>) {
-  const value = useEditorStore((state) => state.themeState.axes[axis])
-  const setDesignAxis = useEditorStore((state) => state.setDesignAxis)
+  const value = useEditorStore((state) =>
+    AXIS_CHIP_ACCESSORS[axis].read(state.themeState)
+  )
 
   const guard = React.useCallback(
-    (candidate: unknown): candidate is ThemeDesignAxes[K] =>
+    (candidate: unknown): candidate is AxisChipMap[K] =>
       typeof candidate === "string" &&
       options.some((option) => option.value === candidate),
     [options]
   )
 
   const handleChange = React.useCallback(
-    (next: ThemeDesignAxes[K]) => setDesignAxis(axis, next),
-    [axis, setDesignAxis]
+    (next: AxisChipMap[K]) => AXIS_CHIP_ACCESSORS[axis].write(next),
+    [axis]
   )
 
   return (
@@ -137,14 +223,16 @@ interface OverrideRowHeaderProps {
   isOverridden: boolean
   onReset: () => void
   meta?: string
+  source?: string
 }
 
-/** Header row for any Layer 3 precision control: label + Derived/Override badge + 1-click Reset. */
+/** Header row for any Layer 3 precision control: label + Derived (<Source>)/Pinned badge + 1-click Reset. */
 function OverrideRowHeader({
   label,
   isOverridden,
   onReset,
   meta,
+  source,
 }: OverrideRowHeaderProps) {
   return (
     <div className="flex items-center justify-between gap-2">
@@ -156,7 +244,7 @@ function OverrideRowHeader({
           </span>
         ) : null}
         <Badge variant={isOverridden ? "default" : "secondary"}>
-          {isOverridden ? "Override" : "Derived"}
+          {isOverridden ? "Pinned" : source ? `Derived (${source})` : "Derived"}
         </Badge>
         {isOverridden ? (
           <Button
@@ -173,34 +261,180 @@ function OverrideRowHeader({
   )
 }
 
-type DiscreteEnumOverrideKey = Exclude<
-  keyof ResolvedSurfacePhysics,
-  "borderWidth" | "framePad"
->
+type DiscreteEnumOverrideKey = DiscretePhysicsKey
+
+interface DiscretePinAccessor<K extends DiscreteEnumOverrideKey> {
+  readonly isOverridden: (theme: ThemeState) => boolean
+  readonly write: (value: ResolvedSurfacePhysics[K] | undefined) => void
+}
+
+const DISCRETE_PIN_ACCESSORS: {
+  readonly [K in DiscreteEnumOverrideKey]: DiscretePinAccessor<K>
+} = {
+  accentChroma: {
+    isOverridden: (theme) => theme.color.accentChroma !== "balanced",
+    write: (value) =>
+      useEditorStore
+        .getState()
+        .setColorTransform("accentChroma", value ?? "balanced"),
+  },
+  regionPolarity: {
+    isOverridden: (theme) => theme.color.regionPolarity !== "matched",
+    write: (value) =>
+      useEditorStore.getState().setRegionPolarity(value ?? "matched"),
+  },
+  typeScale: {
+    isOverridden: (theme) => theme.typography.typeScale !== undefined,
+    write: (value) =>
+      useEditorStore.getState().updateTypography({ typeScale: value }),
+  },
+  headingWeight: {
+    isOverridden: (theme) => theme.typography.headingWeight !== undefined,
+    write: (value) =>
+      useEditorStore.getState().updateTypography({ headingWeight: value }),
+  },
+  iconStroke: {
+    isOverridden: (theme) => theme.typography.iconStroke !== undefined,
+    write: (value) =>
+      useEditorStore.getState().updateTypography({ iconStroke: value }),
+  },
+  cornerShape: {
+    isOverridden: (theme) => theme.framing.cornerShape !== undefined,
+    write: (value) =>
+      useEditorStore.getState().updateFraming({ cornerShape: value }),
+  },
+  radiusMode: {
+    isOverridden: (theme) => theme.framing.radiusMode !== "concentric",
+    write: (value) =>
+      useEditorStore
+        .getState()
+        .updateFraming({ radiusMode: value ?? "concentric" }),
+  },
+  stateResponse: {
+    isOverridden: (theme) => theme.interaction.stateResponse !== undefined,
+    write: (value) =>
+      useEditorStore.getState().updateInteraction({ stateResponse: value }),
+  },
+  focusRing: {
+    isOverridden: (theme) => theme.interaction.focusRing !== undefined,
+    write: (value) =>
+      useEditorStore.getState().updateInteraction({ focusRing: value }),
+  },
+  material: {
+    isOverridden: (theme) => theme.finish.material !== undefined,
+    write: (value) =>
+      useEditorStore.getState().updateFinish({ material: value }),
+  },
+  elevation: {
+    isOverridden: (theme) => theme.finish.elevation !== undefined,
+    write: (value) =>
+      useEditorStore.getState().updateFinish({ elevation: value }),
+  },
+  darkElevation: {
+    isOverridden: (theme) => theme.finish.darkElevation !== undefined,
+    write: (value) =>
+      useEditorStore.getState().updateFinish({ darkElevation: value }),
+  },
+  surfaceContour: {
+    isOverridden: (theme) => theme.finish.surfaceContour !== undefined,
+    write: (value) =>
+      useEditorStore.getState().updateFinish({ surfaceContour: value }),
+  },
+  controlBevel: {
+    isOverridden: (theme) => theme.finish.controlBevel !== undefined,
+    write: (value) =>
+      useEditorStore.getState().updateFinish({ controlBevel: value }),
+  },
+  specularRim: {
+    isOverridden: (theme) => theme.finish.specularRim !== undefined,
+    write: (value) =>
+      useEditorStore.getState().updateFinish({ specularRim: value }),
+  },
+  lightAngle: {
+    isOverridden: (theme) => theme.finish.lightAngle !== undefined,
+    write: (value) =>
+      useEditorStore.getState().updateFinish({ lightAngle: value }),
+  },
+  shadowTint: {
+    isOverridden: (theme) => theme.finish.shadowTint !== undefined,
+    write: (value) =>
+      useEditorStore.getState().updateFinish({ shadowTint: value }),
+  },
+  borderStyle: {
+    isOverridden: (theme) => theme.finish.borderStyle !== undefined,
+    write: (value) =>
+      useEditorStore.getState().updateFinish({ borderStyle: value }),
+  },
+}
+
+function readNumericPin(
+  theme: ThemeState,
+  key: ContinuousOverrideKey
+): number | undefined {
+  switch (key) {
+    case "radiusOuterPx":
+      return theme.framing.radiusOuterPx
+    case "radiusInnerPx":
+      return theme.framing.radiusInnerPx
+    case "segmentedGapPx":
+      return theme.framing.segmentedGapPx
+    case "borderOpacityPct":
+      return theme.finish.borderOpacityPct
+    case "glassBlurPx":
+      return theme.finish.glassBlurPx
+    case "elevationStrengthPct":
+      return theme.finish.elevationStrengthPct
+    case "elevationDepthPx":
+      return theme.finish.elevationDepthPx
+    case "contourStrengthPct":
+      return theme.finish.contourStrengthPct
+    case "bevelDepthPct":
+      return theme.finish.bevelDepthPct
+    case "specularIntensityPct":
+      return theme.finish.specularIntensityPct
+    case "lightAngleDeg":
+      return theme.finish.lightAngleDeg
+  }
+}
+
+function writeNumericPin(
+  key: ContinuousOverrideKey,
+  value: number | undefined
+): void {
+  const store = useEditorStore.getState()
+  switch (key) {
+    case "radiusOuterPx":
+    case "radiusInnerPx":
+    case "segmentedGapPx":
+      store.updateFraming({ [key]: value })
+      return
+    default:
+      store.updateFinish({ [key]: value })
+  }
+}
 
 interface OverrideChipGroupProps<K extends DiscreteEnumOverrideKey> {
   overrideKey: K
   label: string
   options: readonly ChipOption<ResolvedSurfacePhysics[K]>[]
   cols?: GridCols
+  source?: string
 }
 
-/** Layer 3 discrete surface-physics override control with Derived/Override badge and 1-click Reset. */
+/** Discrete surface-physics precision control with Derived (<Source>)/Pinned badge and 1-click Reset. */
 export function OverrideChipGroup<K extends DiscreteEnumOverrideKey>({
   overrideKey,
   label,
   options,
   cols = 2,
+  source,
 }: OverrideChipGroupProps<K>) {
-  const axes = useEditorStore(selectDesignAxes)
-  const overrides = useEditorStore(selectExpertOverrides)
-  const setExpertOverride = useEditorStore((state) => state.setExpertOverride)
-  const resetExpertOverride = useEditorStore(
-    (state) => state.resetExpertOverride
+  const resolvedValue = useEditorStore((state) =>
+    resolveDiscretePhysicsValue(state.themeState, overrideKey)
   )
-
-  const resolvedValue = resolveEffectivePhysics(axes, overrides)[overrideKey]
-  const isOverridden = Object.hasOwn(overrides, overrideKey)
+  const isOverridden = useEditorStore((state) =>
+    DISCRETE_PIN_ACCESSORS[overrideKey].isOverridden(state.themeState)
+  )
 
   const guard = React.useCallback(
     (candidate: unknown): candidate is ResolvedSurfacePhysics[K] =>
@@ -210,13 +444,14 @@ export function OverrideChipGroup<K extends DiscreteEnumOverrideKey>({
   )
 
   const handleChange = React.useCallback(
-    (next: ResolvedSurfacePhysics[K]) => setExpertOverride(overrideKey, next),
-    [overrideKey, setExpertOverride]
+    (next: ResolvedSurfacePhysics[K]) =>
+      DISCRETE_PIN_ACCESSORS[overrideKey].write(next),
+    [overrideKey]
   )
 
   const handleReset = React.useCallback(
-    () => resetExpertOverride(overrideKey),
-    [overrideKey, resetExpertOverride]
+    () => DISCRETE_PIN_ACCESSORS[overrideKey].write(undefined),
+    [overrideKey]
   )
 
   return (
@@ -225,6 +460,7 @@ export function OverrideChipGroup<K extends DiscreteEnumOverrideKey>({
         label={label}
         isOverridden={isOverridden}
         onReset={handleReset}
+        source={source}
       />
       <ToggleGroup
         aria-label={label}
@@ -264,11 +500,12 @@ interface OverrideLengthControlProps {
   min: number
   max: number
   step: number
+  source?: string
 }
 
 /**
  * Layer 3 CSS-length override (`borderWidth`, `framePad`) with bidirectionally
- * synced preset chips and continuous slider, plus Derived/Override badge & Reset.
+ * synced preset chips and continuous slider, plus Derived/Pinned badge & Reset.
  */
 export function OverrideLengthControl({
   overrideKey,
@@ -277,16 +514,19 @@ export function OverrideLengthControl({
   min,
   max,
   step,
+  source,
 }: OverrideLengthControlProps) {
-  const axes = useEditorStore(selectDesignAxes)
-  const overrides = useEditorStore(selectExpertOverrides)
-  const setExpertOverride = useEditorStore((state) => state.setExpertOverride)
-  const resetExpertOverride = useEditorStore(
-    (state) => state.resetExpertOverride
+  const resolvedValue = useEditorStore((state) =>
+    resolveLengthPhysicsValue(state.themeState, overrideKey)
   )
+  const isOverridden = useEditorStore((state) =>
+    overrideKey === "framePad"
+      ? state.themeState.framing.framePad !== undefined
+      : state.themeState.finish.borderWidth !== undefined
+  )
+  const updateFraming = useEditorStore((state) => state.updateFraming)
+  const updateFinish = useEditorStore((state) => state.updateFinish)
 
-  const resolvedValue = resolveEffectivePhysics(axes, overrides)[overrideKey]
-  const isOverridden = Object.hasOwn(overrides, overrideKey)
   const numericValue = parseLength(resolvedValue, "px", 0)
   const activePreset = presets.find(
     (preset) => Math.abs(parseLength(preset, "px", -1) - numericValue) < 0.001
@@ -298,19 +538,27 @@ export function OverrideLengthControl({
     [presets]
   )
 
+  const writeLength = React.useCallback(
+    (next: string | undefined) => {
+      if (overrideKey === "framePad") updateFraming({ framePad: next })
+      else updateFinish({ borderWidth: next })
+    },
+    [overrideKey, updateFraming, updateFinish]
+  )
+
   const handlePresetChange = React.useCallback(
-    (next: string) => setExpertOverride(overrideKey, next),
-    [overrideKey, setExpertOverride]
+    (next: string) => writeLength(next),
+    [writeLength]
   )
 
   const handleSliderChange = React.useCallback(
-    (next: number) => setExpertOverride(overrideKey, `${next}px`),
-    [overrideKey, setExpertOverride]
+    (next: number) => writeLength(`${next}px`),
+    [writeLength]
   )
 
   const handleReset = React.useCallback(
-    () => resetExpertOverride(overrideKey),
-    [overrideKey, resetExpertOverride]
+    () => writeLength(undefined),
+    [writeLength]
   )
 
   return (
@@ -319,6 +567,7 @@ export function OverrideLengthControl({
         label={label}
         isOverridden={isOverridden}
         onReset={handleReset}
+        source={source}
       />
       <ToggleGroup
         aria-label={`${label} presets`}
@@ -358,11 +607,12 @@ interface OverrideNumericControlProps {
   step: number
   unit: string
   presets?: readonly number[]
+  source?: string
 }
 
 /**
  * Layer 3 continuous numeric override (from `CONTINUOUS_OVERRIDE_BOUNDS`) with
- * optional bidirectionally synced chips, slider, Derived/Override badge & Reset.
+ * optional bidirectionally synced chips, slider, Derived/Pinned badge & Reset.
  */
 export function OverrideNumericControl({
   overrideKey,
@@ -371,15 +621,13 @@ export function OverrideNumericControl({
   step,
   unit,
   presets,
+  source,
 }: OverrideNumericControlProps) {
-  const overrides = useEditorStore(selectExpertOverrides)
-  const setExpertOverride = useEditorStore((state) => state.setExpertOverride)
-  const resetExpertOverride = useEditorStore(
-    (state) => state.resetExpertOverride
+  const rawValue = useEditorStore((state) =>
+    readNumericPin(state.themeState, overrideKey)
   )
 
   const [min, max] = CONTINUOUS_OVERRIDE_BOUNDS[overrideKey]
-  const rawValue = overrides[overrideKey]
   const isOverridden = rawValue !== undefined
   const value = rawValue ?? defaultValue
 
@@ -400,19 +648,19 @@ export function OverrideNumericControl({
   const handlePresetChange = React.useCallback(
     (next: string) => {
       const parsed = Number(next)
-      if (Number.isFinite(parsed)) setExpertOverride(overrideKey, parsed)
+      if (Number.isFinite(parsed)) writeNumericPin(overrideKey, parsed)
     },
-    [overrideKey, setExpertOverride]
+    [overrideKey]
   )
 
   const handleSliderChange = React.useCallback(
-    (next: number) => setExpertOverride(overrideKey, next),
-    [overrideKey, setExpertOverride]
+    (next: number) => writeNumericPin(overrideKey, next),
+    [overrideKey]
   )
 
   const handleReset = React.useCallback(
-    () => resetExpertOverride(overrideKey),
-    [overrideKey, resetExpertOverride]
+    () => writeNumericPin(overrideKey, undefined),
+    [overrideKey]
   )
 
   return (
@@ -421,6 +669,7 @@ export function OverrideNumericControl({
         label={label}
         isOverridden={isOverridden}
         onReset={handleReset}
+        source={source}
       />
       {presets && presets.length > 0 ? (
         <ToggleGroup
@@ -477,6 +726,7 @@ export function InlineFamilyChips({
   label = "Override per family",
 }: InlineFamilyChipsProps) {
   const familyOverrides = useEditorStore(selectFamilyOverrides)
+  const componentOverrides = useEditorStore(selectComponentOverrides)
   const openFamilyDrawer = useThemerUIStore((state) => state.openFamilyDrawer)
 
   return (
@@ -487,7 +737,14 @@ export function InlineFamilyChips({
       <div className="flex flex-wrap items-center gap-1">
         {families.map((familyId) => {
           const entry = familyOverrides[familyId]
-          const count = entry ? Object.keys(entry).length : 0
+          let count = entry ? Object.keys(entry).length : 0
+          for (const compId of COMPONENT_OVERRIDE_IDS) {
+            if (COMPONENT_OVERRIDE_REGISTRY[compId].family !== familyId) {
+              continue
+            }
+            const compEntry = componentOverrides[compId]
+            if (compEntry) count += Object.keys(compEntry).length
+          }
           return (
             <Button
               key={familyId}
@@ -505,6 +762,147 @@ export function InlineFamilyChips({
           )
         })}
       </div>
+    </div>
+  )
+}
+
+export type PinBarScope = "framing" | "finish" | "type"
+
+const FINISH_PIN_KEYS = [
+  "borderWidth",
+  "borderStyle",
+  "borderOpacityPct",
+  "material",
+  "glassBlurPx",
+  "elevation",
+  "elevationStrengthPct",
+  "elevationDepthPx",
+  "darkElevation",
+  "surfaceContour",
+  "contourStrengthPct",
+  "controlBevel",
+  "bevelDepthPct",
+  "specularRim",
+  "specularIntensityPct",
+  "lightAngle",
+  "lightAngleDeg",
+  "shadowTint",
+] as const
+
+export function countDomainPins(
+  themeState: ThemeState,
+  scope: PinBarScope
+): number {
+  let count = 0
+  if (scope === "framing") {
+    const f = themeState.framing
+    if (f.cornerShape !== undefined) count += 1
+    if (f.radiusMode !== "concentric") count += 1
+    if (f.framePad !== undefined) count += 1
+    if (f.radiusOuterPx !== undefined) count += 1
+    if (f.radiusInnerPx !== undefined) count += 1
+    if (f.segmentedGapPx !== undefined) count += 1
+    return count
+  }
+  if (scope === "finish") {
+    const fin = themeState.finish
+    for (const key of FINISH_PIN_KEYS) {
+      if (fin[key] !== undefined) count += 1
+    }
+    return count
+  }
+  const t = themeState.typography
+  const inter = themeState.interaction
+  if (t.typeScale !== undefined) count += 1
+  if (t.headingWeight !== undefined) count += 1
+  if (t.iconStroke !== undefined) count += 1
+  if (inter.stateResponse !== undefined) count += 1
+  if (inter.focusRing !== undefined) count += 1
+  return count
+}
+
+export function countAllThemePins(themeState: ThemeState): number {
+  return (
+    countDomainPins(themeState, "framing") +
+    countDomainPins(themeState, "finish") +
+    countDomainPins(themeState, "type")
+  )
+}
+
+/**
+ * Per-domain `"N pinned · Reset to defaults"` bar (1 undo) plus optional
+ * Theme-level `"Reset all precision pins to recipe defaults"` trigger.
+ */
+export function DomainPinBar({
+  scope,
+  showGlobalReset = false,
+}: {
+  scope: PinBarScope
+  showGlobalReset?: boolean
+}) {
+  const domainCount = useEditorStore((state) =>
+    countDomainPins(state.themeState, scope)
+  )
+  const totalCount = useEditorStore((state) =>
+    showGlobalReset ? countAllThemePins(state.themeState) : 0
+  )
+  const resetRecipeDefaults = useEditorStore(
+    (state) => state.resetRecipeDefaults
+  )
+
+  if (domainCount === 0 && totalCount === 0) return null
+
+  const label =
+    scope === "framing"
+      ? "Framing"
+      : scope === "finish"
+        ? "Finish & Depth"
+        : "Type & Motion"
+
+  const handleDomainReset = () => {
+    if (scope === "type") {
+      resetRecipeDefaults(["typography", "interaction"])
+    } else {
+      resetRecipeDefaults(scope)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      {domainCount > 0 ? (
+        <div
+          data-testid={`themer-pin-bar-${scope}`}
+          className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs"
+        >
+          <span className="text-muted-foreground tabular-nums">
+            <span className="font-medium text-foreground">
+              {domainCount} pinned
+            </span>{" "}
+            in {label}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={handleDomainReset}
+          >
+            Reset to defaults
+          </Button>
+        </div>
+      ) : null}
+
+      {showGlobalReset && totalCount > 0 ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          data-testid="themer-reset-all-pins"
+          onClick={() => resetRecipeDefaults()}
+          className="w-full justify-center"
+        >
+          Reset all precision pins to recipe defaults ({totalCount})
+        </Button>
+      ) : null}
     </div>
   )
 }

@@ -1,21 +1,19 @@
 // The Theme fonts module: font categories and their fallbacks, quoting, the
 // family a font-family value names, the Google families a Theme needs per
-// mode and slot (derived once per Theme state), and their link URLs' inputs
-// (the CSS API and the default weights), which the link registry
+// mode and slot (derived once per Typography domain object), and their link
+// URLs' inputs (the CSS API and the default weights), which the link registry
 // (font-links.ts) builds from. Pure (no DOM, no fetch, no catalogue), so the
 // head script (utils/theme-script.ts) imports from it without carrying the
 // rest.
-//
-// Contract: never treat as a Google family a value that starts with
-// `var(...)` (a host font the host already loads), a generic keyword or an OS
-// family (Google answers 400 for those). theme-script.ts embeds
-// GENERIC_FONT_FAMILIES, LOCAL_FONT_FAMILY_NAMES, GOOGLE_FONTS_CSS_URL and
-// DEFAULT_FONT_WEIGHTS, so the inline script and the link registry
-// (font-links.ts) skip the same names and link the same URLs; its ES5 copy of
-// getGoogleFontFamily is held to this one by theme-script.test.ts's parity
-// table.
+
 import type { FontCategory } from "../types/fonts"
-import { THEME_FONT_KEYS, type ThemeFontKey } from "../types/theme"
+import {
+  THEME_FONT_KEYS,
+  type ThemeFontKey,
+  type ThemeFontSlots,
+  type ThemeMode,
+  type ThemeTypographyDomain,
+} from "../types/theme"
 
 /** The editor's font slots; heading takes serif faces by default. */
 export type ThemeFontRole = "sans" | "heading" | "serif" | "mono"
@@ -72,8 +70,7 @@ export const GENERIC_FONT_FAMILIES = /* @__PURE__ */ new Set([
 /**
  * A family name as CSS needs it in a font-family list. Names with spaces or
  * parts that are not CSS identifiers ("Source Serif 4") are quoted; generic
- * keywords, var() references and already quoted names are kept as they are
- * (quoting `serif` would turn the keyword into a family called "serif").
+ * keywords, var() references and already quoted names are kept as they are.
  */
 export function quoteFontFamily(family: string): string {
   const name = family.trim()
@@ -93,9 +90,7 @@ export function buildFontFamily(
 
 /**
  * The Google family a font-family value starts with, or null when it starts
- * with a system/generic family or a var() reference (a host font such as
- * `var(--font-dm-sans), sans-serif`, which is already loaded by the host and
- * must not be requested from Google).
+ * with a system/generic family or a var() reference.
  */
 export function extractFontFamily(
   fontFamilyValue: string | undefined | null
@@ -202,56 +197,78 @@ export function getGoogleFontFamily(
   return family && !isLocalFontFamily(family) ? family : null
 }
 
-type ThemeFontSlots = Readonly<Record<ThemeFontKey, string | null>>
+/** Resolve all four concrete font stacks for `mode` (merging sparse `darkFonts` over `fonts`). */
+export function resolveModeFonts(
+  typography: Pick<ThemeTypographyDomain, "fonts" | "darkFonts">,
+  mode: ThemeMode
+): ThemeFontSlots {
+  if (mode === "light" || !typography.darkFonts) {
+    return typography.fonts
+  }
+  return {
+    sans: typography.darkFonts.sans ?? typography.fonts.sans,
+    heading: typography.darkFonts.heading ?? typography.fonts.heading,
+    serif: typography.darkFonts.serif ?? typography.fonts.serif,
+    mono: typography.darkFonts.mono ?? typography.fonts.mono,
+  }
+}
+
+type ThemeGoogleFontSlots = Readonly<Record<ThemeFontKey, string | null>>
 
 type ThemeFonts = {
-  readonly light: ThemeFontSlots
-  readonly dark: ThemeFontSlots
+  readonly light: ThemeGoogleFontSlots
+  readonly dark: ThemeGoogleFontSlots
+  /** Unique Google families needed by light mode (<= 4). */
+  readonly lightFamilies: readonly string[]
+  /** Unique Google families needed by dark mode (<= 4). */
+  readonly darkFamilies: readonly string[]
   /** Both modes' families, light first, in slot order, without duplicates. */
   readonly families: readonly string[]
 }
 
-type ThemeFontModeStyles = Partial<Record<ThemeFontKey, string>> | undefined
+type ThemeFontInput = Pick<ThemeTypographyDomain, "fonts" | "darkFonts">
 
-type ThemeFontStyles = {
-  readonly light?: ThemeFontModeStyles
-  readonly dark?: ThemeFontModeStyles
-}
-
-// A literal over the slots, so the compiler rejects a missing one.
-function slotsOf(styles: ThemeFontModeStyles): ThemeFontSlots {
+function slotsOf(fonts: ThemeFontSlots): ThemeGoogleFontSlots {
   return {
-    "font-sans": getGoogleFontFamily(styles?.["font-sans"]),
-    "font-heading": getGoogleFontFamily(styles?.["font-heading"]),
-    "font-serif": getGoogleFontFamily(styles?.["font-serif"]),
-    "font-mono": getGoogleFontFamily(styles?.["font-mono"]),
+    "font-sans": getGoogleFontFamily(fonts.sans),
+    "font-heading": getGoogleFontFamily(fonts.heading),
+    "font-serif": getGoogleFontFamily(fonts.serif),
+    "font-mono": getGoogleFontFamily(fonts.mono),
   }
 }
 
-// Keyed by the Theme's styles object: the store replaces it on every Theme
-// change, so the Host page's and the Live frame's applies of one Theme state
-// share one derivation.
-const themeFontsByStyles = new WeakMap<ThemeFontStyles, ThemeFonts>()
+function uniqueFamilies(slots: ThemeGoogleFontSlots): readonly string[] {
+  const seen = new Set<string>()
+  for (const key of THEME_FONT_KEYS) {
+    const family = slots[key]
+    if (family) seen.add(family)
+  }
+  return [...seen]
+}
+
+const themeFontsByTypography = new WeakMap<ThemeFontInput, ThemeFonts>()
 
 /**
- * The Google families a Theme names, per mode and slot and all together.
- * Derived once per styles object: pass the store's `themeState.styles`
- * itself, since a rebuilt object derives them again.
+ * The Google families a Theme names, per mode and slot and deduplicated per
+ * mode and combined. Memoized per Typography domain reference.
  */
-export function getThemeFonts(styles: ThemeFontStyles): ThemeFonts {
-  const cached = themeFontsByStyles.get(styles)
+export function getThemeFonts(typography: ThemeFontInput): ThemeFonts {
+  const cached = themeFontsByTypography.get(typography)
   if (cached) return cached
 
-  const light = slotsOf(styles.light)
-  const dark = slotsOf(styles.dark)
-  const families = new Set<string>()
-  for (const slots of [light, dark]) {
-    for (const key of THEME_FONT_KEYS) {
-      const family = slots[key]
-      if (family) families.add(family)
-    }
+  const light = slotsOf(resolveModeFonts(typography, "light"))
+  const dark = slotsOf(resolveModeFonts(typography, "dark"))
+  const lightFamilies = uniqueFamilies(light)
+  const darkFamilies = uniqueFamilies(dark)
+  const combined = new Set<string>([...lightFamilies, ...darkFamilies])
+
+  const fonts: ThemeFonts = {
+    light,
+    dark,
+    lightFamilies,
+    darkFamilies,
+    families: [...combined],
   }
-  const fonts: ThemeFonts = { light, dark, families: [...families] }
-  themeFontsByStyles.set(styles, fonts)
+  themeFontsByTypography.set(typography, fonts)
   return fonts
 }

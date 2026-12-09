@@ -190,7 +190,7 @@ export interface PhysicsFinding {
   readonly id: PhysicsRuleId
   /** Law number (`1`–`4`) or `"weight"`. */
   readonly law: PhysicsLawCategory
-  /** `"error"` increments `blockingCount`; `"warn"` is a non-blocking advisory. */
+  /** `"error"` marks a physical-law conflict (`physicsErrorCount`, non-blocking); `"warn"` is a calibration advisory. */
   readonly severity: PhysicsRuleSeverity
   /** Short human-readable heading. */
   readonly title: string
@@ -232,19 +232,19 @@ export type GuardrailsStatus = "ok" | "warn" | "error"
 
 /** Compact Guardrails summary consumed by the ActionBar badge and Guardrails pill. */
 export interface GuardrailsSummary {
-  /** Blocking issue total: required text failures + required SC 1.4.11 failures + hard physical contradictions. */
+  /** Normative WCAG 2.2 blocking issue total: required text failures + required SC 1.4.11 failures. */
   readonly blockingCount: number
   /** Count of failing required text contrast pairs. */
   readonly textFailCount: number
   /** Count of failing required SC 1.4.11 non-text contrast pairs. */
   readonly nonTextFailCount: number
-  /** Count of hard physical-law contradiction errors (`severity === "error"`). */
+  /** Count of non-blocking physical-law contradiction findings (`severity === "error"`). */
   readonly physicsErrorCount: number
   /** Count of non-blocking advisories (advisory contrast pairs, APCA beta notes, Law 4/W nudges). */
   readonly advisoryCount: number
   /** Global Visual Weight Budget `W`, rounded to 2 decimals. */
   readonly visualWeight: number
-  /** Aggregate Guardrails pill status (`"error"` when `blockingCount > 0`, `"warn"` when `advisoryCount > 0`, else `"ok"`). */
+  /** Aggregate Guardrails pill status (`"error"` when `blockingCount > 0`, `"warn"` when `physicsErrorCount > 0`, `advisoryCount > 0`, or `visualWeight > OVERLOAD_NUDGE`, else `"ok"`). */
   readonly status: GuardrailsStatus
   /** Number of currently active non-destructive OS A11y simulators (`0`–`4`). */
   readonly activeSimulatorCount: number

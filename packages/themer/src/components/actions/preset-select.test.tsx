@@ -14,7 +14,14 @@ import {
 } from "../../config/presets"
 import { FLAGSHIP_PRESET_IDS } from "../../config/flagship-presets"
 import { useEditorStore } from "../../stores/editor-store"
+import { useThemerUIStore } from "../../stores/themer-ui-store"
 import type { ThemePreset } from "../../types"
+import {
+  APPLY_SCOPE_FULL,
+  APPLY_SCOPE_VISUAL_IDENTITY,
+} from "../../types/design-axes"
+import { ColorPaletteGrid } from "../panels/color-palette-grid"
+import { ThemerActionButton } from "./themer-actions"
 import { PresetSelect } from "./preset-select"
 
 ;(
@@ -23,7 +30,7 @@ import { PresetSelect } from "./preset-select"
 
 let root: Root | null = null
 let container: HTMLDivElement
-const appliedPreset = () => useEditorStore.getState().themeState.preset
+const appliedPreset = () => useEditorStore.getState().themeState.presetId
 
 const byTestId = (id: string) =>
   container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!
@@ -32,6 +39,13 @@ beforeEach(async () => {
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
+  useThemerUIStore.setState({
+    ...useThemerUIStore.getInitialState(),
+    applyScope: APPLY_SCOPE_FULL,
+  })
+  useEditorStore.setState({
+    ...useEditorStore.getInitialState(),
+  })
   useEditorStore.getState().applyThemePreset(getPresetIds()[0]!)
   await act(async () => root?.render(<PresetSelect />))
 })
@@ -41,6 +55,7 @@ afterEach(async () => {
   root = null
   container.remove()
   configurePresets({})
+  vi.useRealTimers()
 })
 
 describe("PresetSelect", () => {
@@ -105,7 +120,7 @@ describe("PresetSelect", () => {
 
     // Editing a colour marks the preset trigger with *.
     await act(async () => {
-      useEditorStore.getState().updateModeStyle("primary", "#ff0000")
+      useEditorStore.getState().updateColor("primary", "#ff0000")
     })
     expect(byTestId("themer-preset-trigger").textContent).toContain("*")
 
@@ -172,12 +187,12 @@ describe("PresetSelect", () => {
       {
         id: "host-zeta",
         label: "Zeta Studio",
-        styles: { light: { primary: "#111111" }, dark: {} },
+        color: { light: { primary: "#111111" } },
       },
       {
         id: "host-alpha",
         label: "Alpha Studio",
-        styles: { light: { primary: "#222222" }, dark: {} },
+        color: { light: { primary: "#222222" } },
       },
     ]
 
@@ -262,5 +277,326 @@ describe("PresetSelect", () => {
       (el) => el.textContent?.trim()
     )
     expect(reorderedAppOptions).toEqual(["Zeta Studio", "Alpha Studio"])
+  })
+
+  it("exposes composable ApplyScope shortcuts, folded Custom scope domain locks, Keep Framing & Finish toggle, conditional scope strip, Custom mix provenance, and dynamic Reset to <Preset>", async () => {
+    // Full scope pays zero vertical tax: conditional scope strip is NOT rendered.
+    expect(
+      container.querySelector('[data-testid="themer-preset-scope-strip"]')
+    ).toBeNull()
+
+    // Anchor on `classic` (full theme).
+    await act(async () => {
+      useEditorStore.getState().applyThemePreset("classic")
+    })
+    const classicFraming = useEditorStore.getState().themeState.framing
+
+    // Open popover and switch scope via Classic Catalog's Keep Framing & Finish toggle.
+    await act(async () => byTestId("themer-preset-trigger").click())
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="themer-keep-framing-toggle"]')
+      ).not.toBeNull()
+    )
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>(
+          '[data-testid="themer-keep-framing-toggle"]'
+        )
+        ?.click()
+    })
+    expect(useThemerUIStore.getState().applyScope).toEqual(
+      APPLY_SCOPE_VISUAL_IDENTITY
+    )
+
+    // Conditional 26px scope strip appears while partial scope is active.
+    const strip = container.querySelector(
+      '[data-testid="themer-preset-scope-strip"]'
+    )
+    expect(strip).not.toBeNull()
+    expect(strip?.textContent).toContain("Colors & Type")
+
+    // Expand folded Custom scope… and verify per-domain locks prevent an empty mask.
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>(
+          '[data-testid="themer-scope-custom-toggle"]'
+        )
+        ?.click()
+    })
+    const typeLock = document.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-scope-domain-typography"]'
+    )!
+    const colorLock = document.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-scope-domain-color"]'
+    )!
+    await act(async () => typeLock.click())
+    expect(useThemerUIStore.getState().applyScope).toEqual(["color"])
+    // Last remaining unlocked domain cannot be toggled off.
+    expect(colorLock.disabled).toBe(true)
+
+    // Switch back to Colors & Type shortcut and pick `amethyst-haze`:
+    // keeps `classic` framing, updates colors, commits in 1 undo step, shows "Custom mix".
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>(
+          '[data-testid="themer-scope-colors-type"]'
+        )
+        ?.click()
+    })
+    const historyBefore = useEditorStore.getState().history.length
+    const amethystOption = [
+      ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+    ].find((el) => el.textContent?.trim() === "Amethyst Haze")!
+    await act(async () => amethystOption.click())
+
+    const mixedState = useEditorStore.getState().themeState
+    expect(mixedState.presetId).toBe("classic")
+    expect(mixedState.framing).toEqual(classicFraming)
+    expect(mixedState.color.paletteId).toBe("amethyst-haze")
+    expect(mixedState.appliedMix).toEqual({
+      color: "amethyst-haze",
+      typography: "amethyst-haze",
+    })
+    expect(useEditorStore.getState().history.length).toBe(historyBefore + 1)
+    expect(byTestId("themer-preset-trigger").textContent).toContain(
+      "Custom mix"
+    )
+    expect(byTestId("themer-preset-trigger").getAttribute("title")).toContain(
+      "Amethyst Haze"
+    )
+
+    // Closed-popover Next arrow obeys partial applyScope (preserves framing).
+    await act(async () => byTestId("themer-preset-next").click())
+    expect(useEditorStore.getState().themeState.framing).toEqual(classicFraming)
+    expect(useEditorStore.getState().themeState.presetId).toBe("classic")
+
+    // Dynamic Reset button reads "Reset to Classic (full theme)" when mixed.
+    const resetHost = document.createElement("div")
+    document.body.append(resetHost)
+    const resetRoot = createRoot(resetHost)
+    await act(async () => resetRoot.render(<ThemerActionButton id="reset" />))
+    const resetBtn = resetHost.querySelector<HTMLButtonElement>("button")!
+    expect(resetBtn.getAttribute("aria-label")).toBe(
+      "Reset to Classic (full theme)"
+    )
+    await act(async () => resetRoot.unmount())
+    resetHost.remove()
+
+    // Clicking "Full theme" inside the conditional strip resets scope back to all 5.
+    const resetScopeBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-preset-scope-reset"]'
+    )!
+    await act(async () => resetScopeBtn.click())
+    expect(useThemerUIStore.getState().applyScope).toEqual(APPLY_SCOPE_FULL)
+    expect(
+      container.querySelector('[data-testid="themer-preset-scope-strip"]')
+    ).toBeNull()
+  })
+
+  it("auditions presets live via unified previewThemeState (60ms hover, 0ms focus) with zero history writes and clean clear on mouseleave/Escape", async () => {
+    vi.useFakeTimers()
+    await act(async () => {
+      useEditorStore.getState().applyThemePreset("classic")
+    })
+    const historyBefore = useEditorStore.getState().history.length
+
+    await act(async () => byTestId("themer-preset-trigger").click())
+    const luminousOption = [
+      ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+    ].find((el) => el.textContent?.trim() === "Luminous")!
+    expect(luminousOption).toBeDefined()
+
+    // Pointer hover is debounced ~60ms (React maps onMouseEnter/onMouseLeave to mouseover/mouseout).
+    await act(async () => {
+      luminousOption.dispatchEvent(
+        new MouseEvent("mouseover", { bubbles: true })
+      )
+    })
+    expect(useEditorStore.getState().previewThemeState).toBeNull()
+
+    await act(async () => {
+      vi.advanceTimersByTime(65)
+    })
+    expect(useEditorStore.getState().previewThemeState?.presetId).toBe(
+      "luminous"
+    )
+    expect(useEditorStore.getState().history.length).toBe(historyBefore)
+
+    // Mouseleave clears preview immediately.
+    const list = document.querySelector<HTMLElement>(
+      '[data-slot="command-list"]'
+    )!
+    await act(async () => {
+      list.dispatchEvent(
+        new MouseEvent("mouseout", {
+          bubbles: true,
+          relatedTarget: document.body,
+        })
+      )
+    })
+    expect(useEditorStore.getState().previewThemeState).toBeNull()
+
+    // Keyboard focus previews immediately (0ms; React maps onFocus to focusin).
+    await act(async () => {
+      luminousOption.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))
+    })
+    expect(useEditorStore.getState().previewThemeState?.presetId).toBe(
+      "luminous"
+    )
+    expect(useEditorStore.getState().history.length).toBe(historyBefore)
+
+    // Escape / popover close clears preview cleanly.
+    await act(async () => {
+      luminousOption.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      )
+    })
+    expect(useEditorStore.getState().previewThemeState).toBeNull()
+  })
+
+  it("previews uppercase and space-containing Host preset IDs on keyboard nav and clears preview when CommandInput blurs", async () => {
+    const hostPresets: readonly ThemePreset[] = [
+      {
+        id: "Acme Brand",
+        label: "Acme Brand",
+        color: { light: { primary: "#123456" } },
+      },
+      {
+        id: "StudioPro",
+        label: "Studio Pro",
+        color: { light: { primary: "#654321" } },
+      },
+    ]
+
+    configurePresets({ presets: hostPresets, defaultPreset: "Acme Brand" })
+    await act(async () => {
+      useEditorStore.getState().applyThemePreset("Acme Brand")
+      root?.render(<PresetSelect />)
+    })
+
+    await act(async () => byTestId("themer-preset-trigger").click())
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('input[placeholder="Search themes..."]')
+      ).not.toBeNull()
+    )
+
+    const search = document.querySelector<HTMLInputElement>(
+      'input[placeholder="Search themes..."]'
+    )!
+
+    // ArrowDown moves active item to StudioPro (mixed-case ID) and triggers exact focus preview.
+    await act(async () => {
+      search.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })
+      )
+    })
+    expect(useEditorStore.getState().previewThemeState?.presetId).toBe(
+      "StudioPro"
+    )
+
+    // ArrowUp moves back to "Acme Brand" (uppercase + space ID) and resolves exact presetId.
+    await act(async () => {
+      search.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })
+      )
+    })
+    expect(useEditorStore.getState().previewThemeState?.presetId).toBe(
+      "Acme Brand"
+    )
+
+    // Blurring the search input clears previewThemeState so no stale preview leaks.
+    await act(async () => {
+      search.dispatchEvent(
+        new FocusEvent("focusout", { bubbles: true, relatedTarget: null })
+      )
+    })
+    expect(useEditorStore.getState().previewThemeState).toBeNull()
+  })
+
+  it("suppresses synthetic mouseenter on ColorPaletteGrid at the same pointer coordinate when the Preset popover dismisses", async () => {
+    vi.useFakeTimers()
+    await act(async () =>
+      root?.render(
+        <>
+          <PresetSelect />
+          <ColorPaletteGrid />
+        </>
+      )
+    )
+
+    await act(async () => byTestId("themer-preset-trigger").click())
+    const cyberpunkOption = [
+      ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+    ].find((el) => el.textContent?.trim() === "Cyberpunk")!
+    expect(cyberpunkOption).toBeDefined()
+
+    // Hover Cyberpunk inside the popover at (120, 410).
+    await act(async () => {
+      cyberpunkOption.dispatchEvent(
+        new MouseEvent("mouseover", {
+          bubbles: true,
+          clientX: 120,
+          clientY: 410,
+        })
+      )
+      vi.advanceTimersByTime(65)
+    })
+    expect(useEditorStore.getState().previewThemeState?.presetId).toBe(
+      "cyberpunk"
+    )
+
+    // Dismiss the popover via Escape while the cursor remains stationary at (120, 410).
+    await act(async () => {
+      cyberpunkOption.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      )
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      )
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(500)
+    })
+    expect(useEditorStore.getState().previewThemeState).toBeNull()
+
+    // Browser fires synthetic mouseover on the revealed palette swatch at the exact same coordinate.
+    const classicSwatch = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-palette-swatch-classic"]'
+    )!
+    expect(classicSwatch).not.toBeNull()
+    await act(async () => {
+      classicSwatch.dispatchEvent(
+        new MouseEvent("mouseover", {
+          bubbles: true,
+          clientX: 120,
+          clientY: 410,
+        })
+      )
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(65)
+    })
+    expect(useEditorStore.getState().previewThemeState).toBeNull()
+
+    // Moving the pointer to a new coordinate (after leaving/entering a sibling swatch) resumes hover previews.
+    const cleanSwatch = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-palette-swatch-clean"]'
+    )!
+    expect(cleanSwatch).not.toBeNull()
+    await act(async () => {
+      cleanSwatch.dispatchEvent(
+        new MouseEvent("mouseover", {
+          bubbles: true,
+          clientX: 190,
+          clientY: 410,
+        })
+      )
+      vi.advanceTimersByTime(65)
+    })
+    expect(useEditorStore.getState().previewThemeState?.color.paletteId).toBe(
+      "clean"
+    )
   })
 })

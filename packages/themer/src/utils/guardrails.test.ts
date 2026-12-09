@@ -6,26 +6,16 @@
 // convergence, strict idempotency, and single-Undo applyHarmonizePatch.
 import { describe, expect, it, vi } from "vitest"
 
-import {
-  defaultDarkStyles,
-  defaultLightStyles,
-  defaultThemeState,
-} from "../config/defaults"
-import {
-  FLAGSHIP_PRESET_IDS,
-  flagshipThemePresets,
-} from "../config/flagship-presets"
+import { DEFAULT_CUSTOM_SHADOW_SCALE } from "../config/defaults"
+import { FLAGSHIP_PRESET_IDS } from "../config/flagship-presets"
+import { resolvePreset } from "../config/presets"
 import { useEditorStore } from "../stores/editor-store"
-import type {
-  ThemeDesignAxes,
-  ThemeEditorState,
-  ThemeMode,
-  ThemePreset,
-} from "../types"
-import { DEFAULT_DESIGN_AXES } from "../types/design-axes"
+import type { ThemeMode, ThemeState } from "../types"
+import { FRAMING_RECIPES } from "../types/design-axes"
 import {
   computeContrastFixAllPatch,
   computeHarmonizePatch,
+  computeHarmonizePreview,
   computeSingleContrastFixPatch,
   computeVisualWeight,
   evaluateGuardrails,
@@ -34,30 +24,18 @@ import {
 import { CONTRAST_PAIR_CATALOG } from "./contrast-checker"
 
 function presetToState(
-  preset: ThemePreset,
+  presetId: string,
   mode: ThemeMode = "light"
-): ThemeEditorState {
-  const axes: ThemeDesignAxes = { ...DEFAULT_DESIGN_AXES, ...preset.axes }
+): ThemeState {
   return {
-    ...defaultThemeState,
     currentMode: mode,
-    preset: preset.id,
-    axes,
-    overrides: { ...(preset.overrides ?? {}) },
-    familyOverrides: { ...(preset.familyOverrides ?? {}) },
-    styles: {
-      light: { ...defaultLightStyles, ...preset.styles.light },
-      dark: {
-        ...defaultDarkStyles,
-        ...preset.styles.light,
-        ...preset.styles.dark,
-      },
-    },
+    presetId,
+    ...resolvePreset(presetId),
   }
 }
 
-function makeCleanState(mode: ThemeMode = "light"): ThemeEditorState {
-  return presetToState(flagshipThemePresets.clean, mode)
+function makeCleanState(mode: ThemeMode = "light"): ThemeState {
+  return presetToState("clean", mode)
 }
 
 describe("Flagship Presets Guardrails calibration & WeakMap caching", () => {
@@ -82,9 +60,8 @@ describe("Flagship Presets Guardrails calibration & WeakMap caching", () => {
 
   it("grades all 15 Flagship Presets in 1.0 <= W <= 4.0 with 0 blocking issues and 0 contradictions", () => {
     for (const id of FLAGSHIP_PRESET_IDS) {
-      const preset = flagshipThemePresets[id]
       for (const mode of ["light", "dark"] as const satisfies ThemeMode[]) {
-        const state = presetToState(preset, mode)
+        const state = presetToState(id, mode)
         const report = evaluateGuardrails(state, mode)
 
         expect(report.visualWeight.total, `${id} ${mode} W`).toBe(
@@ -130,18 +107,20 @@ describe("Flagship Presets Guardrails calibration & WeakMap caching", () => {
 describe("Law 1 — Figure-Ground separation", () => {
   it("flags law-1-separation when card merges invisibly into background with no border, shadow, or glass", () => {
     const base = makeCleanState("light")
-    const flatMerged: ThemeEditorState = {
+    const flatMerged: ThemeState = {
       ...base,
-      axes: { ...base.axes, finish: "flat", framing: "unified" },
-      overrides: {
+      framing: { ...base.framing, ...FRAMING_RECIPES.unified },
+      finish: {
+        ...base.finish,
+        profile: "flat",
         borderWidth: "0px",
         borderStyle: "solid",
         elevation: "none",
       },
-      styles: {
-        ...base.styles,
+      color: {
+        ...base.color,
         light: {
-          ...base.styles.light,
+          ...base.color.light,
           background: "#ffffff",
           card: "#ffffff",
           border: "#ffffff",
@@ -154,11 +133,15 @@ describe("Law 1 — Figure-Ground separation", () => {
       report.physicsFindings.some((f) => f.id === "law-1-separation")
     ).toBe(true)
     expect(report.summary.physicsErrorCount).toBeGreaterThanOrEqual(1)
-    expect(report.summary.blockingCount).toBeGreaterThanOrEqual(1)
+    expect(report.summary.blockingCount).toBe(0)
+    expect(report.summary.status).toBe("warn")
 
     // Open framing exempts card separation cleanly.
     const openReport = evaluateGuardrails(
-      { ...flatMerged, axes: { ...flatMerged.axes, framing: "open" } },
+      {
+        ...flatMerged,
+        framing: { ...flatMerged.framing, ...FRAMING_RECIPES.open },
+      },
       "light"
     )
     expect(
@@ -169,17 +152,17 @@ describe("Law 1 — Figure-Ground separation", () => {
   it("emits non-blocking law-1-well-separation advisory when muted disappears inside --surface-well", () => {
     const base = makeCleanState("light")
     // Light well is 94% background + 6% foreground; match muted to well with invisible border.
-    const wellBlend: ThemeEditorState = {
+    const wellBlend: ThemeState = {
       ...base,
-      overrides: {
-        ...base.overrides,
+      finish: {
+        ...base.finish,
         borderWidth: "0px",
         borderStyle: "solid",
       },
-      styles: {
-        ...base.styles,
+      color: {
+        ...base.color,
         light: {
-          ...base.styles.light,
+          ...base.color.light,
           background: "oklch(0.985 0 0)",
           foreground: "oklch(0.2 0 0)",
           muted: "oklch(0.938 0 0)",
@@ -198,9 +181,9 @@ describe("Law 1 — Figure-Ground separation", () => {
 describe("Law 2 — Lighting unity, 6 hard contradictions, and Norman Anti-False-Signifier", () => {
   it("flags law-2-hard-glass on frosted/liquid-glass combined with hard elevation or oblique light", () => {
     const base = makeCleanState("light")
-    const hardGlass: ThemeEditorState = {
+    const hardGlass: ThemeState = {
       ...base,
-      overrides: { material: "frosted", elevation: "hard" },
+      finish: { ...base.finish, material: "frosted", elevation: "hard" },
     }
     expect(
       evaluateGuardrails(hardGlass, "light").physicsFindings.some(
@@ -208,9 +191,13 @@ describe("Law 2 — Lighting unity, 6 hard contradictions, and Norman Anti-False
       )
     ).toBe(true)
 
-    const obliqueGlass: ThemeEditorState = {
+    const obliqueGlass: ThemeState = {
       ...base,
-      overrides: { material: "liquid-glass", lightAngle: "top-left" },
+      finish: {
+        ...base.finish,
+        material: "liquid-glass",
+        lightAngle: "top-left",
+      },
     }
     expect(
       evaluateGuardrails(obliqueGlass, "light").physicsFindings.some(
@@ -221,7 +208,7 @@ describe("Law 2 — Lighting unity, 6 hard contradictions, and Norman Anti-False
 
   it("flags law-2-sunken-portal when overlays family override attempts an inset shadow or sunken depth", () => {
     const base = makeCleanState("light")
-    const sunkenOverlay: ThemeEditorState = {
+    const sunkenOverlay: ThemeState = {
       ...base,
       familyOverrides: {
         overlays: { shadow: "inset 0 2px 4px oklch(0 0 0 / 0.4)" },
@@ -236,10 +223,9 @@ describe("Law 2 — Lighting unity, 6 hard contradictions, and Norman Anti-False
 
   it("flags law-2-pillow-conflict when pillow contour is combined with flat finish", () => {
     const base = makeCleanState("light")
-    const pillowFlat: ThemeEditorState = {
+    const pillowFlat: ThemeState = {
       ...base,
-      axes: { ...base.axes, finish: "flat" },
-      overrides: { surfaceContour: "pillow" },
+      finish: { ...base.finish, profile: "flat", surfaceContour: "pillow" },
     }
     expect(
       evaluateGuardrails(pillowFlat, "light").physicsFindings.some(
@@ -250,11 +236,14 @@ describe("Law 2 — Lighting unity, 6 hard contradictions, and Norman Anti-False
 
   it("flags law-2-angle-desync on bottom-lit shadows or shadow vectors misaligned with bevel/specular light angle", () => {
     const base = makeCleanState("light")
-    const bottomLit: ThemeEditorState = {
+    const bottomLit: ThemeState = {
       ...base,
-      styles: {
-        ...base.styles,
-        light: { ...base.styles.light, "shadow-offset-y": "-4px" },
+      finish: {
+        ...base.finish,
+        shadows: {
+          ...(base.finish.shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE),
+          offsetY: "-4px",
+        },
       },
     }
     expect(
@@ -263,15 +252,16 @@ describe("Law 2 — Lighting unity, 6 hard contradictions, and Norman Anti-False
       )
     ).toBe(true)
 
-    const desyncedAngle: ThemeEditorState = {
+    const desyncedAngle: ThemeState = {
       ...base,
-      overrides: { specularRim: "subtle", lightAngle: "overhead" },
-      styles: {
-        ...base.styles,
-        light: {
-          ...base.styles.light,
-          "shadow-offset-x": "6px",
-          "shadow-offset-y": "1px",
+      finish: {
+        ...base.finish,
+        specularRim: "subtle",
+        lightAngle: "overhead",
+        shadows: {
+          ...(base.finish.shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE),
+          offsetX: "6px",
+          offsetY: "1px",
         },
       },
     }
@@ -283,7 +273,7 @@ describe("Law 2 — Lighting unity, 6 hard contradictions, and Norman Anti-False
   })
 
   it("flags law-2-glass-on-glass when translucent cards.bg sits inside translucent global material", () => {
-    const luminous = presetToState(flagshipThemePresets.luminous, "light")
+    const luminous = presetToState("luminous", "light")
     // Default Luminous nested keeps inner card opaque -> 0 errors.
     expect(
       evaluateGuardrails(luminous, "light").physicsFindings.some(
@@ -292,7 +282,7 @@ describe("Law 2 — Lighting unity, 6 hard contradictions, and Norman Anti-False
     ).toBe(false)
 
     // Translucent inner card override triggers glass-on-glass!
-    const doubleGlass: ThemeEditorState = {
+    const doubleGlass: ThemeState = {
       ...luminous,
       familyOverrides: {
         cards: { bg: "oklch(1 0 0 / 0.55)" },
@@ -306,8 +296,8 @@ describe("Law 2 — Lighting unity, 6 hard contradictions, and Norman Anti-False
   })
 
   it("flags law-2-sunken-graphic when graphic finish or hard elevation combines with sunken cavity overrides", () => {
-    const ink = presetToState(flagshipThemePresets.ink, "light")
-    const sunkenGraphic: ThemeEditorState = {
+    const ink = presetToState("ink", "light")
+    const sunkenGraphic: ThemeState = {
       ...ink,
       familyOverrides: {
         cards: { shadow: "inset 0 2px 4px oklch(0 0 0 / 0.4)" },
@@ -322,12 +312,12 @@ describe("Law 2 — Lighting unity, 6 hard contradictions, and Norman Anti-False
 
   it("flags law-2-false-signifier when a passive container family carries bevel or press-depress overrides", () => {
     const base = makeCleanState("light")
-    const falseSignifier: ThemeEditorState = {
+    const falseSignifier: ThemeState = {
       ...base,
       familyOverrides: {
         cards: {
           controlBevel: "press",
-        } as unknown as ThemeEditorState["familyOverrides"]["cards"],
+        } as unknown as ThemeState["familyOverrides"]["cards"],
       },
     }
     expect(
@@ -342,9 +332,9 @@ describe("Law 3 — Concentric geometry", () => {
   it("flags law-3-radius-inversion (error), law-3-zero-guard (warn), law-3-concentric-drift (warn), and law-3-textarea-pill (warn)", () => {
     const base = makeCleanState("light")
 
-    const inverted: ThemeEditorState = {
+    const inverted: ThemeState = {
       ...base,
-      overrides: { radiusOuterPx: 8, radiusInnerPx: 14 },
+      framing: { ...base.framing, radiusOuterPx: 8, radiusInnerPx: 14 },
     }
     const invFinding = evaluateGuardrails(
       inverted,
@@ -352,9 +342,9 @@ describe("Law 3 — Concentric geometry", () => {
     ).physicsFindings.find((f) => f.id === "law-3-radius-inversion")
     expect(invFinding?.severity).toBe("error")
 
-    const zeroGuard: ThemeEditorState = {
+    const zeroGuard: ThemeState = {
       ...base,
-      overrides: { radiusOuterPx: 0, radiusInnerPx: 6 },
+      framing: { ...base.framing, radiusOuterPx: 0, radiusInnerPx: 6 },
     }
     expect(
       evaluateGuardrails(zeroGuard, "light").physicsFindings.some(
@@ -362,9 +352,10 @@ describe("Law 3 — Concentric geometry", () => {
       )
     ).toBe(true)
 
-    const drift: ThemeEditorState = {
+    const drift: ThemeState = {
       ...base,
-      overrides: {
+      framing: {
+        ...base.framing,
         radiusOuterPx: 24,
         radiusInnerPx: 10,
         radiusMode: "concentric",
@@ -376,9 +367,9 @@ describe("Law 3 — Concentric geometry", () => {
       )
     ).toBe(true)
 
-    const textareaPill: ThemeEditorState = {
+    const textareaPill: ThemeState = {
       ...base,
-      axes: { ...base.axes, controlShape: "pill" },
+      framing: { ...base.framing, controlShape: "pill" },
       familyOverrides: { fields: { radius: "24px" } },
     }
     expect(
@@ -392,20 +383,21 @@ describe("Law 3 — Concentric geometry", () => {
 describe("Law 4 — Dark elevation, chroma clamp, anti-halation, yellow ink, black floor", () => {
   it("flags law-4-dark-elevation on dark shadow-only separation below L=0.16", () => {
     const base = makeCleanState("dark")
-    const darkShadowOnly: ThemeEditorState = {
+    const darkShadowOnly: ThemeState = {
       ...base,
-      axes: { ...base.axes, finish: "flat" },
-      overrides: {
+      finish: {
+        ...base.finish,
+        profile: "flat",
         darkElevation: "shadow",
         specularRim: "off",
         borderWidth: "0px",
         borderStyle: "solid",
         elevation: "soft",
       },
-      styles: {
-        ...base.styles,
+      color: {
+        ...base.color,
         dark: {
-          ...base.styles.dark,
+          ...base.color.dark,
           background: "oklch(0.11 0 0)",
           card: "oklch(0.12 0 0)",
           border: "oklch(0.11 0 0)",
@@ -418,12 +410,12 @@ describe("Law 4 — Dark elevation, chroma clamp, anti-halation, yellow ink, bla
 
   it("flags law-4-anti-halation, law-4-chroma-clamp (advisory), and law-4-yellow-ink (error)", () => {
     const base = makeCleanState("dark")
-    const harshDark: ThemeEditorState = {
+    const harshDark: ThemeState = {
       ...base,
-      styles: {
-        ...base.styles,
+      color: {
+        ...base.color,
         dark: {
-          ...base.styles.dark,
+          ...base.color.dark,
           background: "#000000",
           foreground: "#ffffff",
           primary: "#ff0000",
@@ -438,12 +430,12 @@ describe("Law 4 — Dark elevation, chroma clamp, anti-halation, yellow ink, bla
       darkFindings.find((f) => f.id === "law-4-chroma-clamp")?.severity
     ).toBe("warn")
 
-    const yellowLight: ThemeEditorState = {
+    const yellowLight: ThemeState = {
       ...makeCleanState("light"),
-      styles: {
-        ...makeCleanState("light").styles,
+      color: {
+        ...makeCleanState("light").color,
         light: {
-          ...makeCleanState("light").styles.light,
+          ...makeCleanState("light").color.light,
           primary: "#ffde59",
           "primary-foreground": "#ffffff",
         },
@@ -457,12 +449,12 @@ describe("Law 4 — Dark elevation, chroma clamp, anti-halation, yellow ink, bla
 
     // High-contrast dark ink (e.g. roast brown L=0.28, ~9:1 AAA) on warm ochre
     // yellow must NOT raise a false yellow-ink error.
-    const ochreDarkInk: ThemeEditorState = {
+    const ochreDarkInk: ThemeState = {
       ...makeCleanState("light"),
-      styles: {
-        ...makeCleanState("light").styles,
+      color: {
+        ...makeCleanState("light").color,
         light: {
-          ...makeCleanState("light").styles.light,
+          ...makeCleanState("light").color.light,
           accent: "oklch(0.86 0.1 85)",
           "accent-foreground": "oklch(0.28 0.05 55)",
         },
@@ -479,9 +471,10 @@ describe("Law 4 — Dark elevation, chroma clamp, anti-halation, yellow ink, bla
 describe("Visual Weight Budget (W) & deterministic 2-phase idempotent harmonizeTheme", () => {
   it("reports W > 4.5 as a non-blocking advisory nudge (never increments blockingCount)", () => {
     const base = makeCleanState("light")
-    const heavy: ThemeEditorState = {
+    const heavy: ThemeState = {
       ...base,
-      overrides: {
+      finish: {
+        ...base.finish,
         borderWidth: "1px",
         borderStyle: "solid",
         elevation: "diffused",
@@ -504,15 +497,21 @@ describe("Visual Weight Budget (W) & deterministic 2-phase idempotent harmonizeT
 
   it("converts worst-case contradictory theme (W = 11.0) to W <= 4.0 with 0 contradictions in 1 pass and is strictly idempotent", () => {
     const base = makeCleanState("light")
-    const worstCase: ThemeEditorState = {
+    const worstCase: ThemeState = {
       ...base,
-      axes: {
-        ...base.axes,
-        finish: "graphic",
+      color: {
+        ...base.color,
         contrastLevel: "high",
-        framing: "unified",
       },
-      overrides: {
+      framing: {
+        ...base.framing,
+        ...FRAMING_RECIPES.unified,
+        radiusOuterPx: 8,
+        radiusInnerPx: 18,
+      },
+      finish: {
+        ...base.finish,
+        profile: "graphic",
         borderWidth: "2px",
         borderStyle: "solid",
         elevation: "hard",
@@ -521,8 +520,11 @@ describe("Visual Weight Budget (W) & deterministic 2-phase idempotent harmonizeT
         specularRim: "crisp",
         material: "liquid-glass",
         lightAngle: "top-left",
-        radiusOuterPx: 8,
-        radiusInnerPx: 18,
+        shadows: {
+          ...(base.finish.shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE),
+          offsetX: "0px",
+          offsetY: "-4px",
+        },
       },
       familyOverrides: {
         overlays: { shadow: "inset 0 2px 4px oklch(0 0 0 / 0.5)" },
@@ -530,20 +532,7 @@ describe("Visual Weight Budget (W) & deterministic 2-phase idempotent harmonizeT
           bg: "oklch(1 0 0 / 0.5)",
           shadow: "inset 0 2px 4px oklch(0 0 0 / 0.5)",
           controlBevel: "press",
-        } as unknown as ThemeEditorState["familyOverrides"]["cards"],
-      },
-      styles: {
-        ...base.styles,
-        light: {
-          ...base.styles.light,
-          "shadow-offset-x": "0px",
-          "shadow-offset-y": "-4px",
-        },
-        dark: {
-          ...base.styles.dark,
-          "shadow-offset-x": "0px",
-          "shadow-offset-y": "-4px",
-        },
+        } as unknown as ThemeState["familyOverrides"]["cards"],
       },
     }
 
@@ -571,11 +560,13 @@ describe("Visual Weight Budget (W) & deterministic 2-phase idempotent harmonizeT
     useEditorStore.setState(useEditorStore.getInitialState(), true)
     const store = useEditorStore.getState()
     store.applyThemePreset("clean")
-    store.setExpertOverride("material", "liquid-glass")
-    store.setExpertOverride("elevation", "hard")
-    store.setExpertOverride("surfaceContour", "pillow")
-    store.setExpertOverride("controlBevel", "press")
-    store.setExpertOverride("specularRim", "crisp")
+    store.updateFinish({
+      material: "liquid-glass",
+      elevation: "hard",
+      surfaceContour: "pillow",
+      controlBevel: "press",
+      specularRim: "crisp",
+    })
 
     const beforeState = useEditorStore.getState().themeState
     const historyLenBefore = useEditorStore.getState().history.length
@@ -599,9 +590,9 @@ describe("Visual Weight Budget (W) & deterministic 2-phase idempotent harmonizeT
     useEditorStore.setState(useEditorStore.getInitialState(), true)
     const store = useEditorStore.getState()
     store.applyThemePreset("clean")
-    store.updateModeStyle("primary", "#ffffff")
-    store.updateModeStyle("primary-foreground", "#ffffff")
-    store.updateModeStyle("muted-foreground", "oklch(0.75 0 0)")
+    store.updateColor("primary", "#ffffff")
+    store.updateColor("primary-foreground", "#ffffff")
+    store.updateColor("muted-foreground", "oklch(0.75 0 0)")
 
     const brokenState = useEditorStore.getState().themeState
     const primaryPair = CONTRAST_PAIR_CATALOG.find(
@@ -630,5 +621,235 @@ describe("Visual Weight Budget (W) & deterministic 2-phase idempotent harmonizeT
 
     useEditorStore.getState().undo()
     expect(useEditorStore.getState().themeState).toEqual(brokenState)
+  })
+
+  it("computeHarmonizePreview builds previewState, explicit before -> after diffs, and weightBefore -> weightAfter without mutating state", () => {
+    const base = makeCleanState("light")
+    expect(computeHarmonizePreview(base, "light")).toBeNull()
+
+    const broken: ThemeState = {
+      ...base,
+      finish: {
+        ...base.finish,
+        material: "liquid-glass",
+        elevation: "hard",
+        controlBevel: "press",
+        specularRim: "crisp",
+        shadows: {
+          ...(base.finish.shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE),
+          offsetX: "0px",
+          offsetY: "-4px",
+        },
+      },
+    }
+
+    const preview = computeHarmonizePreview(broken, "light")
+    expect(preview).not.toBeNull()
+    expect(preview!.weightBefore).toBeGreaterThan(4.5)
+    expect(preview!.weightAfter).toBeLessThanOrEqual(4.0)
+    expect(preview!.diffs.length).toBeGreaterThanOrEqual(2)
+    expect(
+      preview!.diffs.every(
+        (item) =>
+          item.label.length > 0 &&
+          item.before.length > 0 &&
+          item.after.length > 0 &&
+          item.before !== item.after
+      )
+    ).toBe(true)
+    expect(
+      evaluateGuardrails(preview!.previewState, "light").summary
+        .physicsErrorCount
+    ).toBe(0)
+  })
+
+  it("harmonizes Law 1 light separation, Law 4 yellow-ink, Law 2 family/angle conflicts, and Law 3 cards.innerRadius with complete preview diffs", () => {
+    const base = makeCleanState("light")
+    const broken: ThemeState = {
+      ...base,
+      framing: {
+        ...base.framing,
+        ...FRAMING_RECIPES.unified,
+        radiusOuterPx: 8,
+        radiusInnerPx: 16,
+      },
+      color: {
+        ...base.color,
+        light: {
+          ...base.color.light,
+          background: "#ffffff",
+          card: "#ffffff",
+          border: "#ffffff",
+          primary: "#ffde59",
+          "primary-foreground": "#ffffff",
+        },
+      },
+      finish: {
+        ...base.finish,
+        profile: "flat",
+        material: "frosted",
+        elevation: "hard",
+        elevationStrengthPct: 160,
+        elevationDepthPx: 12,
+        lightAngle: "top-left",
+        lightAngleDeg: 15,
+        borderWidth: "0px",
+        borderStyle: "solid",
+        shadows: {
+          ...(base.finish.shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE),
+          offsetX: "4px",
+          offsetY: "-4px",
+        },
+      },
+      familyOverrides: {
+        overlays: {
+          depth: "sunken",
+          shadow: {
+            light: "inset 0 2px 4px #000",
+            dark: "inset 0 2px 4px #000",
+          },
+        } as unknown as ThemeState["familyOverrides"]["overlays"],
+        cards: {
+          radius: "12px",
+          innerRadius: "24px",
+          material: "frosted",
+          depth: "sunken",
+          bg: { light: "oklch(1 0 0 / 0.5)", dark: "oklch(0 0 0 / 0.5)" },
+        } as unknown as ThemeState["familyOverrides"]["cards"],
+      },
+    }
+
+    const preview = computeHarmonizePreview(broken, "light")
+    expect(preview).not.toBeNull()
+    const next = preview!.previewState
+
+    // Law 4 yellow-ink fixed light primary-foreground color.
+    expect(next.color.light["primary-foreground"]).not.toBe("#ffffff")
+    // Law 2 + Law 3 cleared invalid family keys while preserving valid cards.radius.
+    expect(next.familyOverrides.overlays).toBeUndefined()
+    expect(next.familyOverrides.cards?.radius).toBe("12px")
+    expect(next.familyOverrides.cards?.innerRadius).toBeUndefined()
+    expect(next.framing.radiusInnerPx).toBeUndefined()
+    expect(next.finish.lightAngleDeg).toBeUndefined()
+    expect(next.finish.shadows?.offsetX).toBe("0px")
+
+    // Diffs report color, framing, finish, full family removal, and partial family removal.
+    const labels = preview!.diffs.map((d) => d.label)
+    expect(labels.some((l) => l.startsWith("Light --"))).toBe(true)
+    expect(labels).toContain("Inner radius (px)")
+    expect(labels.some((l) => l.startsWith("overlays."))).toBe(true)
+    expect(labels).toContain("cards.innerRadius")
+
+    const afterReport = evaluateGuardrails(next, "light")
+    expect(afterReport.summary.physicsErrorCount).toBe(0)
+    expect(harmonizeTheme(next, "light")).toBe(next)
+
+    // Law 1 opaque flat merged card: enables hairline-ring and nudges invisible light --border.
+    const flatMerged: ThemeState = {
+      ...base,
+      framing: { ...base.framing, ...FRAMING_RECIPES.unified },
+      color: {
+        ...base.color,
+        light: {
+          ...base.color.light,
+          background: "#ffffff",
+          card: "#ffffff",
+          border: "#ffffff",
+        },
+      },
+      finish: {
+        ...base.finish,
+        profile: "flat",
+        borderWidth: "0px",
+        borderStyle: "solid",
+        elevation: "none",
+      },
+    }
+    const sepHarmonized = harmonizeTheme(flatMerged, "light")
+    expect(sepHarmonized.finish.borderStyle).toBe("hairline-ring")
+    expect(sepHarmonized.color.light.border).not.toBe("#ffffff")
+    expect(
+      evaluateGuardrails(sepHarmonized, "light").summary.physicsErrorCount
+    ).toBe(0)
+  })
+
+  it("harmonizes Law 4 dark elevation and trims Phase 2 bevel and heavy border when W remains above 4.0", () => {
+    const base = makeCleanState("dark")
+    const darkBroken: ThemeState = {
+      ...base,
+      framing: { ...base.framing, ...FRAMING_RECIPES.unified },
+      color: {
+        ...base.color,
+        dark: {
+          ...base.color.dark,
+          background: "oklch(0.11 0 0)",
+          card: "oklch(0.12 0 0)",
+          border: "oklch(0.11 0 0)",
+          primary: "#ffde59",
+          "primary-foreground": "#ffffff",
+        },
+      },
+      finish: {
+        ...base.finish,
+        profile: "flat",
+        darkElevation: "shadow",
+        specularRim: "off",
+        borderWidth: "0px",
+        borderStyle: "solid",
+        elevation: "soft",
+      },
+    }
+
+    const darkPreview = computeHarmonizePreview(darkBroken, "dark")
+    expect(darkPreview).not.toBeNull()
+    expect(darkPreview!.previewState.finish.darkElevation).toBe("border-rim")
+    expect(darkPreview!.previewState.finish.specularRim).toBe("subtle")
+    expect(darkPreview!.previewState.color.dark.border).not.toBe(
+      "oklch(0.11 0 0)"
+    )
+    expect(darkPreview!.diffs.some((d) => d.label.startsWith("Dark --"))).toBe(
+      true
+    )
+    expect(
+      evaluateGuardrails(darkPreview!.previewState, "dark").summary
+        .physicsErrorCount
+    ).toBe(0)
+
+    // Phase 2 heavy border + bevel + glass + specular kept for separation -> trims bevel to "none" and borderWidth to "1px".
+    const heavyBorderLight: ThemeState = {
+      ...makeCleanState("light"),
+      color: {
+        ...makeCleanState("light").color,
+        contrastLevel: "high",
+        light: {
+          ...makeCleanState("light").color.light,
+          background: "#ffffff",
+          card: "#ffffff",
+          border: "#ffffff",
+        },
+      },
+      finish: {
+        ...makeCleanState("light").finish,
+        borderWidth: "4px",
+        borderStyle: "solid",
+        borderOpacityPct: 90,
+        elevation: "hard",
+        elevationStrengthPct: 180,
+        elevationDepthPx: 14,
+        surfaceContour: "pillow",
+        contourStrengthPct: 80,
+        controlBevel: "press",
+        bevelDepthPct: 90,
+        specularRim: "crisp",
+        specularIntensityPct: 90,
+        material: "liquid-glass",
+        glassBlurPx: 24,
+      },
+    }
+    const trimmed = harmonizeTheme(heavyBorderLight, "light")
+    expect(computeVisualWeight(trimmed).total).toBeLessThanOrEqual(4.0)
+    expect(evaluateGuardrails(trimmed, "light").summary.physicsErrorCount).toBe(
+      0
+    )
   })
 })

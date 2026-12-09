@@ -1,20 +1,19 @@
 // Adapted from tweakcn (Apache-2.0, github.com/jnsahaj/tweakcn @ a3b47b37); modified for themercn.
 //
-// Shadow scale from the six shadow parameters, with tweakcn's getShadowMap
-// semantics (utils/shadows.ts): every size uses the user's offset, blur and
-// spread verbatim; sizes differ only in opacity (x0.5 for 2xs/xs, x1 for
-// sm..xl, x2.5 for 2xl) and, for sm..xl, a second layer with a fixed offset
-// and blur and the spread minus 1px (`shadow` equals `shadow-sm`). Never scale
-// the user's offset, blur or spread per size: that made a preset's shadows
-// (e.g. neo-brutalism's hard offset) look unlike tweakcn's; shadows.test.ts pins
-// tweakcn's strings. Change from tweakcn: the map is computed for an explicit
-// mode (export writes both).
+// Shadow scale from the mode-aware `CustomShadowScale` parameters (`finish.shadows`):
+// every size uses the mode's resolved offset, blur, and spread verbatim
+// (`scale[mode][k] ?? scale[k]`), supporting mode-divergent geometry such as
+// `doom-64` (light `4px` blur vs dark `5px` blur).
 //
 // See: packages/themer/ARCHITECTURE.md ("Applying a theme").
 
-import type { ThemeEditorState, ThemeMode, ThemeStyleProps } from "../types"
-import type { ThemeShadowKey } from "../types/theme"
-import { defaultLightStyles, getDefaultModeStyles } from "../config/defaults"
+import type {
+  CustomShadowScale,
+  ThemeMode,
+  ThemeShadowKey,
+  ThemeState,
+} from "../types"
+import { DEFAULT_CUSTOM_SHADOW_SCALE } from "../config/defaults"
 import { colorToHslChannels } from "./color-converter"
 import { parseLength } from "./length"
 
@@ -32,7 +31,7 @@ export const SHADOW_SCALE_KEYS = [
 
 /**
  * Raw CSS custom property aliases exported in `:root`/`.dark` (`--shadow-x`, ...)
- * and accepted by the CSS importer, mapped to their editor shadow style keys.
+ * and accepted by the CSS importer, mapped to their canonical shadow input keys.
  */
 export const SHADOW_CSS_ALIASES: readonly (readonly [
   string,
@@ -50,45 +49,87 @@ type ShadowScaleKey = (typeof SHADOW_SCALE_KEYS)[number]
 
 export type ShadowMap = Record<ShadowScaleKey, string>
 
-const DEFAULT_SHADOW_PARAMS = {
-  color: defaultLightStyles["shadow-color"],
-  opacity: parseFloat(defaultLightStyles["shadow-opacity"]),
-  blur: parseLength(defaultLightStyles["shadow-blur"], "px", 3),
-  spread: parseLength(defaultLightStyles["shadow-spread"], "px", 0),
-  offsetX: parseLength(defaultLightStyles["shadow-offset-x"], "px", 0),
-  offsetY: parseLength(defaultLightStyles["shadow-offset-y"], "px", 1),
+/** Resolved concrete 6 shadow inputs for one Color mode. */
+export interface ResolvedModeShadowInputs {
+  readonly color: string
+  readonly opacity: string
+  readonly blur: string
+  readonly spread: string
+  readonly offsetX: string
+  readonly offsetY: string
+}
+
+const DEFAULT_SHADOW_NUMERIC = {
+  color: DEFAULT_CUSTOM_SHADOW_SCALE.light.color,
+  blur: parseLength(DEFAULT_CUSTOM_SHADOW_SCALE.blur, "px", 3),
+  spread: parseLength(DEFAULT_CUSTOM_SHADOW_SCALE.spread, "px", 0),
+  offsetX: parseLength(DEFAULT_CUSTOM_SHADOW_SCALE.offsetX, "px", 0),
+  offsetY: parseLength(DEFAULT_CUSTOM_SHADOW_SCALE.offsetY, "px", 1),
 } as const
 
 /**
- * The shadow scale for one mode's shadow styles. Missing parameters fall back
- * to that mode's default theme.
+ * Resolve all six concrete shadow inputs for `mode` from a `CustomShadowScale`
+ * (or defaults when `scale` is `undefined`), applying sparse per-mode geometry
+ * overrides (`scale[mode][k] ?? scale[k]`).
+ */
+export function resolveModeShadowInputs(
+  scale: CustomShadowScale | undefined,
+  mode: ThemeMode = "light"
+): ResolvedModeShadowInputs {
+  const source = scale ?? DEFAULT_CUSTOM_SHADOW_SCALE
+  const spec = source[mode]
+  return {
+    color: spec.color,
+    opacity: spec.opacity,
+    blur: spec.blur ?? source.blur,
+    spread: spec.spread ?? source.spread,
+    offsetX: spec.offsetX ?? source.offsetX,
+    offsetY: spec.offsetY ?? source.offsetY,
+  }
+}
+
+const SHADOW_HSL_CACHE_LIMIT = 128
+const shadowHslCache = new Map<string, string>()
+
+/**
+ * Memoize `colorToHslChannels` by colour string (bounded, zero `JSON.stringify`)
+ * so light and dark modes sharing a shadow colour parse it at most once across
+ * both modes and across mode toggles.
+ */
+function cachedColorToHslChannels(color: string): string {
+  const cached = shadowHslCache.get(color)
+  if (cached !== undefined) return cached
+  const hsl = colorToHslChannels(color)
+  if (shadowHslCache.size >= SHADOW_HSL_CACHE_LIMIT) {
+    const oldest = shadowHslCache.keys().next().value
+    if (oldest !== undefined) shadowHslCache.delete(oldest)
+  }
+  shadowHslCache.set(color, hsl)
+  return hsl
+}
+
+/**
+ * The shadow scale for one mode from `CustomShadowScale`. Missing scale falls
+ * back to `DEFAULT_CUSTOM_SHADOW_SCALE`.
  */
 export function getModeShadowMap(
-  modeStyles: Partial<Pick<ThemeStyleProps, ThemeShadowKey>>,
+  scale: CustomShadowScale | undefined,
   mode: ThemeMode = "light"
 ): ShadowMap {
-  const defaults = getDefaultModeStyles(mode)
-  const shadowColor = modeStyles["shadow-color"] ?? defaults["shadow-color"]
-  const offsetX = modeStyles["shadow-offset-x"] ?? defaults["shadow-offset-x"]
-  const offsetY = modeStyles["shadow-offset-y"] ?? defaults["shadow-offset-y"]
-  const blur = modeStyles["shadow-blur"] ?? defaults["shadow-blur"]
-  const spread = modeStyles["shadow-spread"] ?? defaults["shadow-spread"]
-  const opacity = parseFloat(
-    modeStyles["shadow-opacity"] ?? defaults["shadow-opacity"]
-  )
-
-  const hsl = colorToHslChannels(shadowColor)
+  const inputs = resolveModeShadowInputs(scale, mode)
+  const opacity = parseFloat(inputs.opacity)
+  const hsl = cachedColorToHslChannels(inputs.color)
   const color = (opacityMultiplier: number) =>
     `hsl(${hsl} / ${(opacity * opacityMultiplier).toFixed(2)})`
 
   const firstLayer = (opacityMultiplier: number) =>
-    `${offsetX} ${offsetY} ${blur} ${spread} ${color(opacityMultiplier)}`
+    `${inputs.offsetX} ${inputs.offsetY} ${inputs.blur} ${inputs.spread} ${color(opacityMultiplier)}`
 
   // Same offset X and colour as the first layer, a fixed offset Y and blur
   // per size, and the first layer's spread minus one pixel.
   const secondLayer = (fixedOffsetY: string, fixedBlur: string): string => {
-    const spread2 = `${parseLength(spread, "px", 0) - 1}px`
-    return `${offsetX} ${fixedOffsetY} ${fixedBlur} ${spread2} ${color(1.0)}`
+    const spread2 = `${parseLength(inputs.spread, "px", 0) - 1}px`
+    return `${inputs.offsetX} ${fixedOffsetY} ${fixedBlur} ${spread2} ${color(1.0)}`
   }
 
   return {
@@ -104,24 +145,22 @@ export function getModeShadowMap(
 }
 
 /**
- * The shadow scale for one mode (defaults to the state's current mode).
- * Missing parameters fall back to the default theme, as tweakcn does.
+ * The shadow scale for one mode of `themeState` (defaults to `themeState.currentMode`).
  */
 export function getShadowMap(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode = themeState.currentMode
 ): ShadowMap {
-  return getModeShadowMap(themeState.styles[mode], mode)
+  return getModeShadowMap(themeState.finish.shadows, mode)
 }
 
 /**
  * The six shadow parameters as numbers (lengths in px, whichever unit they
- * were stored in). A missing or unreadable number, or a missing colour, falls
- * back on its own to that mode's default theme shadow, not the whole shadow.
- * The shadow controls read their starting values from here.
+ * were stored in) for editor controls. Falls back per-field to the mode's
+ * baseline defaults when `scale` is `undefined`.
  */
 export function getShadowParams(
-  styles: Partial<Pick<ThemeStyleProps, ThemeShadowKey>>,
+  scale: CustomShadowScale | undefined,
   mode: ThemeMode = "light"
 ): {
   color: string
@@ -131,29 +170,36 @@ export function getShadowParams(
   offsetX: number
   offsetY: number
 } {
-  const defaults = getDefaultModeStyles(mode)
-  const defaultOpacity = parseFloat(defaults["shadow-opacity"])
-  const opacity = parseFloat(
-    styles["shadow-opacity"] || defaults["shadow-opacity"]
-  )
+  const inputs = resolveModeShadowInputs(scale, mode)
+  const defaultOpacity = parseFloat(DEFAULT_CUSTOM_SHADOW_SCALE[mode].opacity)
+  const opacity = parseFloat(inputs.opacity)
   return {
-    color: styles["shadow-color"] || DEFAULT_SHADOW_PARAMS.color,
+    color: inputs.color || DEFAULT_SHADOW_NUMERIC.color,
     opacity: Number.isFinite(opacity) ? opacity : defaultOpacity,
-    blur: parseLength(styles["shadow-blur"], "px", DEFAULT_SHADOW_PARAMS.blur),
-    spread: parseLength(
-      styles["shadow-spread"],
-      "px",
-      DEFAULT_SHADOW_PARAMS.spread
-    ),
-    offsetX: parseLength(
-      styles["shadow-offset-x"],
-      "px",
-      DEFAULT_SHADOW_PARAMS.offsetX
-    ),
-    offsetY: parseLength(
-      styles["shadow-offset-y"],
-      "px",
-      DEFAULT_SHADOW_PARAMS.offsetY
-    ),
+    blur: parseLength(inputs.blur, "px", DEFAULT_SHADOW_NUMERIC.blur),
+    spread: parseLength(inputs.spread, "px", DEFAULT_SHADOW_NUMERIC.spread),
+    offsetX: parseLength(inputs.offsetX, "px", DEFAULT_SHADOW_NUMERIC.offsetX),
+    offsetY: parseLength(inputs.offsetY, "px", DEFAULT_SHADOW_NUMERIC.offsetY),
+  }
+}
+
+/** Lookup one shadow CSS alias input value from resolved per-mode shadow inputs. */
+export function shadowInputValue(
+  inputs: ReturnType<typeof resolveModeShadowInputs>,
+  key: (typeof SHADOW_CSS_ALIASES)[number][1]
+): string {
+  switch (key) {
+    case "shadow-offset-x":
+      return inputs.offsetX
+    case "shadow-offset-y":
+      return inputs.offsetY
+    case "shadow-blur":
+      return inputs.blur
+    case "shadow-spread":
+      return inputs.spread
+    case "shadow-opacity":
+      return inputs.opacity
+    case "shadow-color":
+      return inputs.color
   }
 }

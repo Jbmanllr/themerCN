@@ -8,11 +8,10 @@
 // so closed dialogs carry zero store subscriptions and Base UI's exit
 // transitions run consistently across all four.
 
-import type * as React from "react"
+import * as React from "react"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
 import type { ThemerDialog } from "../../types/editor"
 import { GuardrailsDialog } from "../editor/guardrails-dialog"
-import { CodePanelDialog } from "./code-panel-dialog"
 import { CssImportDialog } from "./css-import-dialog"
 import { SettingsDialog } from "./settings/settings-dialog"
 
@@ -21,17 +20,24 @@ interface ThemerDialogComponentProps {
   onOpenChange: (open: boolean) => void
 }
 
-const DIALOG_COMPONENTS: Record<
-  ThemerDialog,
+const LazyCodePanelDialog = React.lazy(() =>
+  import("./code-panel-dialog").then((mod) => ({
+    default: mod.CodePanelDialog,
+  }))
+)
+
+type EagerDialogId = Exclude<ThemerDialog, "code">
+
+const EAGER_DIALOG_COMPONENTS: Record<
+  EagerDialogId,
   React.ComponentType<ThemerDialogComponentProps>
 > = {
   guardrails: GuardrailsDialog,
   importCss: CssImportDialog,
-  code: CodePanelDialog,
   settings: SettingsDialog,
 }
 
-const DIALOG_IDS = Object.keys(DIALOG_COMPONENTS) as ThemerDialog[]
+const EAGER_DIALOG_IDS = Object.keys(EAGER_DIALOG_COMPONENTS) as EagerDialogId[]
 
 export function ThemerDialogs() {
   const dialog = useThemerUIStore((state) => state.dialog)
@@ -42,8 +48,8 @@ export function ThemerDialogs() {
 
   return (
     <>
-      {DIALOG_IDS.map((id) => {
-        const DialogComponent = DIALOG_COMPONENTS[id]
+      {EAGER_DIALOG_IDS.map((id) => {
+        const DialogComponent = EAGER_DIALOG_COMPONENTS[id]
         return (
           <DialogComponent
             key={id}
@@ -52,6 +58,11 @@ export function ThemerDialogs() {
           />
         )
       })}
+      {dialog === "code" ? (
+        <React.Suspense fallback={null}>
+          <LazyCodePanelDialog open onOpenChange={onOpenChange} />
+        </React.Suspense>
+      ) : null}
     </>
   )
 }

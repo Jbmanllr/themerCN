@@ -2,9 +2,10 @@
 
 // One control for a shared length style (radius, spacing, letter spacing):
 // a row of named presets as a single-select ToggleGroup and a slider with a
-// numeric input. Reads the current mode's value narrowly from the store and
-// writes through updateCommonStyle, so both modes change together and every
-// write is a functional update (no stale snapshot of the theme state).
+// numeric input. Reads the domain field narrowly from the store and writes
+// through `updateFraming` (`radius`, `spacing`) or `updateTypography`
+// (`letter-spacing`), so every write is an atomic domain update (no stale
+// snapshot of the theme state).
 
 import * as React from "react"
 import {
@@ -14,16 +15,33 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 import { useEditorStore } from "../../stores/editor-store"
 import { CONTROL_RANGES } from "../../config/constants"
-import { defaultLightStyles } from "../../config/defaults"
-import type { CommonStyleKey } from "../../types"
+import {
+  DEFAULT_FRAMING_DOMAIN,
+  DEFAULT_TYPOGRAPHY_DOMAIN,
+} from "../../config/defaults"
+import type { ThemeState } from "../../types"
 import { parseLength } from "../../utils/length"
 import { singleToggleProps } from "../../utils/single-toggle"
 import { SliderWithInput } from "./slider-with-input"
 
-type PresetSliderKey = Extract<
-  CommonStyleKey,
-  "radius" | "spacing" | "letter-spacing"
->
+type PresetSliderKey = "radius" | "spacing" | "letter-spacing"
+
+const DEFAULT_SLIDER_VALUES: Readonly<Record<PresetSliderKey, string>> = {
+  radius: DEFAULT_FRAMING_DOMAIN.radius,
+  spacing: DEFAULT_FRAMING_DOMAIN.spacing,
+  "letter-spacing": DEFAULT_TYPOGRAPHY_DOMAIN.letterSpacing,
+}
+
+function readSliderValue(state: ThemeState, key: PresetSliderKey): string {
+  switch (key) {
+    case "radius":
+      return state.framing.radius
+    case "spacing":
+      return state.framing.spacing
+    case "letter-spacing":
+      return state.typography.letterSpacing
+  }
+}
 
 interface PresetSliderControlProps {
   /** The shared style this control edits; its range is CONTROL_RANGES[key]. */
@@ -48,15 +66,20 @@ export function PresetSliderControl({
   presetClassName,
   renderPreview,
 }: PresetSliderControlProps) {
-  const storedValue = useEditorStore(
-    (state) => state.themeState.styles[state.themeState.currentMode][styleKey]
+  const storedValue = useEditorStore((state) =>
+    readSliderValue(state.themeState, styleKey)
   )
-  const updateCommonStyle = useEditorStore((state) => state.updateCommonStyle)
+  const updateFraming = useEditorStore((state) => state.updateFraming)
+  const updateTypography = useEditorStore((state) => state.updateTypography)
   const range = CONTROL_RANGES[styleKey]
 
   const handleChange = React.useCallback(
-    (value: string) => updateCommonStyle(styleKey, value),
-    [styleKey, updateCommonStyle]
+    (value: string) => {
+      if (styleKey === "radius") updateFraming({ radius: value })
+      else if (styleKey === "spacing") updateFraming({ spacing: value })
+      else updateTypography({ letterSpacing: value })
+    },
+    [styleKey, updateFraming, updateTypography]
   )
 
   const isPresetKey = React.useCallback(
@@ -104,7 +127,7 @@ export function PresetSliderControl({
         value={parseLength(
           storedValue,
           range.unit,
-          parseLength(defaultLightStyles[styleKey], range.unit)
+          parseLength(DEFAULT_SLIDER_VALUES[styleKey], range.unit)
         )}
         onChange={(value) => handleChange(`${value}${range.unit}`)}
         min={range.min}

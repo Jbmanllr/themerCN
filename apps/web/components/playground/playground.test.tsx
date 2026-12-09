@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest"
 
 import NotFound from "@/app/not-found"
 import { ComponentSlot } from "@/components/playground/component-slot"
+import { LiveThemeIsland } from "@/components/playground/live-theme-island"
 import { CuratedPlayground } from "@/components/playground/playground-shell"
 import { SectionForms } from "@/components/playground/section-forms"
-import { SpecimenSplitStrip } from "@/components/playground/specimen-split"
+import { frameProps } from "@/components/primitives/frame-props"
 import {
   CONTAINER_FRAMINGS,
   filterPlaygroundCatalog,
@@ -16,45 +17,92 @@ import {
 } from "@/lib/design-system"
 
 describe("Curated Canvas Playground SSR render & completeness", () => {
-  it("renders all 62/62 visual components, all 9 sections, all 8 Container Framings, and all 3 Local Primitives inside main#main", () => {
+  it("renders all 62/62 visual components across 9 sections, canonical 3-token framings, all 7 Local Primitives, Live Theme Island, and Escape Hatches inside main#main", () => {
     const html = renderToStaticMarkup(<CuratedPlayground />)
 
     expect(html).toContain('id="main"')
     expect(html).toContain("Curated Canvas Playground")
+    expect(html).toContain("7 Local Primitives")
+    expect(html).not.toMatch(/data-mode="(light|dark)"/)
 
     for (const section of playgroundSections) {
       expect(html, `section ${section.id}`).toContain(`id="${section.id}"`)
     }
 
-    const renderedSlugs = new Set(
-      Array.from(
-        html.matchAll(/data-component="([^"]+)"/g),
-        (match) => match[1]
-      )
+    const renderedSlugs = Array.from(
+      html.matchAll(/data-component="([^"]+)"/g),
+      (match) => match[1]
     )
+    const uniqueSlugs = new Set(renderedSlugs)
     const expectedSlugs = visualPlaygroundComponents.map((c) => c.slug).sort()
-    expect([...renderedSlugs].sort()).toEqual(expectedSlugs)
-    expect(renderedSlugs.size).toBe(62)
+    expect(renderedSlugs).toHaveLength(62)
+    expect([...uniqueSlugs].sort()).toEqual(expectedSlugs)
 
+    // All 8 canonical Container Framing recipes emit complete 3-token tuples via frameProps.
     for (const framing of CONTAINER_FRAMINGS) {
+      const expectedTuple = frameProps(framing.id)["data-ui-framing"]
       expect(html, `framing ${framing.id}`).toContain(
-        `data-ui-framing="${framing.id}"`
+        `data-framing-demo="${framing.id}"`
+      )
+      expect(html, `framing tuple ${framing.id}`).toContain(
+        `data-ui-framing="${expectedTuple}"`
       )
     }
 
+    // Unified flagship Live Theme Island (replacing duplicated Split L/D specimen).
+    expect(html).toContain('data-testid="playground-live-theme-island"')
+    expect(html).toContain('data-testid="playground-dark-island"')
+    expect(html).toContain('data-ui-mode="dark"')
+    expect(html).toContain('data-testid="playground-nested-light-island"')
+    expect(html).toContain('data-ui-mode="light"')
+    expect(html).toContain('data-testid="dark-island-popover-trigger"')
+    expect(html).toContain('data-testid="dark-island-select-trigger"')
+    expect(html).toContain("data-island-portals")
+    expect(html).not.toContain("Split L/D")
+
+    // Section 01 Local Primitives, Scoping Composition, and Escape Hatches proof card.
+    expect(html).toContain('data-testid="playground-section-global"')
+    expect(html).toContain('data-frame="section"')
+    expect(html).toContain('data-frame-part="surface"')
+    expect(html).toContain('data-testid="playground-card-asymmetric"')
+    expect(html).toContain('data-ui-framing="e-nested h-integrated f-nested"')
+    expect(html).toContain('data-testid="playground-section-open-isolation"')
+    expect(html).toContain('data-testid="playground-escape-hatches"')
+    expect(html).toContain('data-escape-hatch="inline-tokens"')
+    expect(html).toContain('data-escape-hatch="unlayered-css"')
+    expect(html).toContain('data-escape-hatch="tailwind-utilities"')
+    expect(html).toContain("md:shadow-xl")
+    expect(html).toContain("rounded-t-none")
+    expect(html).toContain("border-b-2")
+
+    // Section 05 AppSidebar inline specimen, Section 06 Table <Section>, Section 08 ItemGroup <Section> + <ItemBody>.
+    expect(html).toContain('data-testid="section-nav-app-sidebar"')
+    expect(html).toContain('data-testid="section-nav-shell-badge"')
+    expect(html).toContain('data-testid="playground-section-table"')
+    expect(html).toContain('data-testid="playground-section-items"')
+    expect(html).toContain('data-testid="playground-item-body-demo"')
+    expect(html).toContain('data-frame-part="item-body"')
+
+    // Retained Local Primitives still mounted cleanly.
     expect(html).toContain('data-slot="card-surface"')
     expect(html).toContain('data-grid="seamless"')
     expect(html).toContain('data-grid-marks="true"')
     expect(html).toContain('data-depth="sunken"')
   })
 
-  it("renders Split L/D calibration strip with both light and dark data-mode scopes", () => {
-    const html = renderToStaticMarkup(<SpecimenSplitStrip />)
+  it("renders unified LiveThemeIsland with [data-ui-mode='dark'], nested [data-ui-mode='light'], and [data-island-portals]", () => {
+    const html = renderToStaticMarkup(<LiveThemeIsland />)
 
-    expect(html).toContain('data-mode="light"')
-    expect(html).toContain('data-mode="dark"')
+    expect(html).toContain('data-testid="playground-dark-island"')
+    expect(html).toContain('data-ui-mode="dark"')
+    expect(html).toContain('data-testid="playground-nested-light-island"')
+    expect(html).toContain('data-ui-mode="light"')
+    expect(html).toContain('data-testid="dark-island-popover-trigger"')
+    expect(html).toContain('data-testid="dark-island-select-trigger"')
+    expect(html).toContain("data-island-portals")
     expect(html).toContain('data-slot="card-surface"')
     expect(html).toContain('data-depth="sunken"')
+    expect(html).not.toContain("data-mode=")
   })
 
   it("keeps ancestor ComponentSlot visible when a descendant matches a filter query", () => {
@@ -106,12 +154,13 @@ describe("Curated Canvas Playground SSR render & completeness", () => {
     expect(isShellSidebarCollapsible(undefined)).toBe(false)
   })
 
-  it("renders themed 404 screen with main#main landmark, h1 heading, and link back to /", () => {
+  it("renders themed 404 screen with main#main landmark, h1 heading, 7 Local Primitives copy, and link back to /", () => {
     const html = renderToStaticMarkup(<NotFound />)
 
     expect(html).toContain('id="main"')
     expect(html).toContain("<h1")
     expect(html).toContain("Surface not found")
+    expect(html).toContain("7 Local Primitives")
     expect(html).toContain('href="/"')
   })
 })

@@ -12,18 +12,12 @@ import { describe, expect, it } from "vitest"
 
 import type {
   ResolvedSurfacePhysics,
-  ThemeDesignAxes,
-  ThemeEditorState,
   ThemeMode,
   ThemePreset,
+  ThemeState,
 } from "../types"
-import { DEFAULT_DESIGN_AXES, DESIGN_AXIS_KEYS } from "../types/design-axes"
-import {
-  SHADOW_INPUT_KEYS,
-  THEME_COLOR_KEYS,
-  THEME_FONT_KEYS,
-} from "../types/theme"
-import { TYPOGRAPHY_PAIRING_FONTS } from "../utils/color-transforms"
+import { FONT_SLOT_KEYS, THEME_COLOR_KEYS } from "../types/theme"
+import { TYPOGRAPHY_PAIRING_FONTS } from "./typography-pairings"
 import {
   deriveSurfaceProperties,
   resolveEffectivePhysics,
@@ -33,11 +27,11 @@ import { getThemeFonts } from "../utils/font-names"
 import { parseLength } from "../utils/length"
 import {
   BUILT_IN_DEFAULT_PRESET_ID,
-  defaultDarkStyles,
-  defaultLightStyles,
-  defaultThemeState,
+  DEFAULT_COLOR_DARK,
+  DEFAULT_COLOR_LIGHT,
 } from "./defaults"
 import { FLAGSHIP_PRESET_IDS, flagshipThemePresets } from "./flagship-presets"
+import { resolvePreset } from "./presets"
 import { tweakcnThemePresets } from "./tweakcn-presets"
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -168,7 +162,7 @@ const W_MATERIAL: Readonly<Record<ResolvedSurfacePhysics["material"], number>> =
   }
 
 function computeVisualWeight(
-  axes: ThemeDesignAxes,
+  theme: ThemeState,
   physics: ResolvedSurfacePhysics
 ): number {
   const borderWidthPx = parseLength(physics.borderWidth, "px", 0)
@@ -179,7 +173,7 @@ function computeVisualWeight(
         : 1.0
       : borderWidthPx === 0
         ? 0
-        : borderWidthPx >= 2 && axes.contrastLevel === "high"
+        : borderWidthPx >= 2 && theme.color.contrastLevel === "high"
           ? 2.0
           : 1.0
 
@@ -196,7 +190,7 @@ function computeVisualWeight(
 }
 
 function checkHardContradictions(
-  axes: ThemeDesignAxes,
+  theme: ThemeState,
   physics: ResolvedSurfacePhysics,
   preset: ThemePreset
 ): string[] {
@@ -209,14 +203,14 @@ function checkHardContradictions(
   if ((isHard || isTopLeft) && hasGlass) {
     errors.push("law-2-hard-glass")
   }
-  if (physics.surfaceContour === "pillow" && axes.finish === "flat") {
+  if (physics.surfaceContour === "pillow" && theme.finish.profile === "flat") {
     errors.push("law-2-pillow-conflict")
   }
 
   // Raw shadow vector must never be bottom-lit (dy < -0.5) or conflict with
   // directional light angle when bevel/specular is active.
-  const dx = parseLength(preset.styles.light["shadow-offset-x"], "px", 0)
-  const dy = parseLength(preset.styles.light["shadow-offset-y"], "px", 0)
+  const dx = parseLength(preset.finish?.shadows?.offsetX, "px", 0)
+  const dy = parseLength(preset.finish?.shadows?.offsetY, "px", 0)
   if (Math.hypot(dx, dy) >= 1) {
     if (dy < -0.5) errors.push("law-2-angle-desync: bottom-lit")
     if (physics.controlBevel !== "none" || physics.specularRim !== "off") {
@@ -231,22 +225,11 @@ function checkHardContradictions(
   return errors
 }
 
-function toFullThemeState(preset: ThemePreset): ThemeEditorState {
-  const axes: ThemeDesignAxes = { ...DEFAULT_DESIGN_AXES, ...preset.axes }
+function toFullThemeState(preset: ThemePreset): ThemeState {
   return {
-    ...defaultThemeState,
-    preset: preset.id,
-    axes,
-    overrides: preset.overrides ?? {},
-    familyOverrides: preset.familyOverrides ?? {},
-    styles: {
-      light: { ...defaultLightStyles, ...preset.styles.light },
-      dark: {
-        ...defaultDarkStyles,
-        ...preset.styles.light,
-        ...preset.styles.dark,
-      },
-    },
+    currentMode: "light",
+    presetId: preset.id,
+    ...resolvePreset(preset.id),
   }
 }
 
@@ -328,48 +311,60 @@ describe("Flagship Presets catalog structure", () => {
     expect(source).not.toMatch(/\bdocument\b|\bwindow\b/)
   })
 
-  it("declares complete light/dark tokens, all 10 Design Axes, and zero active Family Overrides on every Flagship Preset", () => {
+  it("declares complete 5-domain definitions and zero active Family Overrides on every Flagship Preset", () => {
     for (const id of FLAGSHIP_PRESET_IDS) {
       const preset = flagshipThemePresets[id]
+      const resolved = resolvePreset(id)
 
       for (const key of THEME_COLOR_KEYS) {
-        expect(preset.styles.light[key], `${id} light.${key}`).toBeTruthy()
-        expect(preset.styles.dark[key], `${id} dark.${key}`).toBeTruthy()
+        expect(resolved.color.light[key], `${id} light.${key}`).toBeTruthy()
+        expect(resolved.color.dark[key], `${id} dark.${key}`).toBeTruthy()
       }
       expect(
-        preset.styles.light["shadow-color"],
-        `${id} light shadow-color`
+        preset.finish?.shadows?.light?.color,
+        `${id} light shadow color`
       ).toBeTruthy()
       expect(
-        preset.styles.light["shadow-opacity"],
-        `${id} light shadow-opacity`
+        preset.finish?.shadows?.light?.opacity,
+        `${id} light shadow opacity`
       ).toBeTruthy()
       expect(
-        preset.styles.dark["shadow-color"],
-        `${id} dark shadow-color`
+        preset.finish?.shadows?.dark?.color,
+        `${id} dark shadow color`
       ).toBeTruthy()
       expect(
-        preset.styles.dark["shadow-opacity"],
-        `${id} dark shadow-opacity`
+        preset.finish?.shadows?.dark?.opacity,
+        `${id} dark shadow opacity`
+      ).toBeTruthy()
+      expect(preset.finish?.shadows?.blur, `${id} shadow blur`).toBeTruthy()
+      expect(preset.finish?.shadows?.spread, `${id} shadow spread`).toBeTruthy()
+      expect(
+        preset.finish?.shadows?.offsetX,
+        `${id} shadow offsetX`
+      ).toBeTruthy()
+      expect(
+        preset.finish?.shadows?.offsetY,
+        `${id} shadow offsetY`
       ).toBeTruthy()
 
-      for (const key of SHADOW_INPUT_KEYS) {
-        expect(preset.styles.light[key], `${id} light.${key}`).toBeTruthy()
+      for (const slot of FONT_SLOT_KEYS) {
+        expect(
+          preset.typography?.fonts?.[slot],
+          `${id} fonts.${slot}`
+        ).toBeTruthy()
       }
-      for (const key of THEME_FONT_KEYS) {
-        expect(preset.styles.light[key], `${id} light.${key}`).toBeTruthy()
-      }
-      expect(preset.styles.light.radius, `${id} radius`).toBeTruthy()
-      expect(preset.styles.light.spacing, `${id} spacing`).toBeTruthy()
+      expect(preset.framing?.radius, `${id} radius`).toBeTruthy()
+      expect(preset.framing?.spacing, `${id} spacing`).toBeTruthy()
       expect(
-        preset.styles.light["letter-spacing"],
-        `${id} letter-spacing`
+        preset.typography?.letterSpacing,
+        `${id} letterSpacing`
       ).toBeTruthy()
 
-      expect(preset.axes, `${id} axes`).toBeDefined()
-      for (const axisKey of DESIGN_AXIS_KEYS) {
-        expect(preset.axes?.[axisKey], `${id} axes.${axisKey}`).toBeDefined()
-      }
+      expect(preset.color, `${id} color`).toBeDefined()
+      expect(preset.typography, `${id} typography`).toBeDefined()
+      expect(preset.framing, `${id} framing`).toBeDefined()
+      expect(preset.finish, `${id} finish`).toBeDefined()
+      expect(preset.interaction, `${id} interaction`).toBeDefined()
 
       expect(preset.familyOverrides ?? {}, `${id} familyOverrides`).toEqual({})
     }
@@ -381,8 +376,8 @@ describe("Flagship Presets catalog structure", () => {
     )
 
     for (const id of FLAGSHIP_PRESET_IDS) {
-      const preset = flagshipThemePresets[id]
-      const { families } = getThemeFonts(preset.styles)
+      const resolved = resolvePreset(id)
+      const { families } = getThemeFonts(resolved.typography)
       expect(families.length, `${id} Google font count`).toBeGreaterThan(0)
       expect(families.length, `${id} Google font cap <= 4`).toBeLessThanOrEqual(
         4
@@ -400,20 +395,20 @@ describe("Flagship Presets catalog structure", () => {
       }
     }
 
-    // C8 & P8: Every Flagship Preset with a concrete typographyPairing matches
+    // C8 & P8: Every Flagship Preset with a concrete typography pairing matches
     // TYPOGRAPHY_PAIRING_FONTS verbatim so re-selecting it never flips fonts.
-    const clean = flagshipThemePresets.clean
-    expect(clean.axes?.typographyPairing).toBe("geometric")
+    const clean = resolvePreset("clean")
+    expect(clean.typography.pairing).toBe("geometric")
     for (const id of FLAGSHIP_PRESET_IDS) {
-      const preset = flagshipThemePresets[id]
-      const pairing = preset.axes?.typographyPairing
-      expect(pairing, `${id} typographyPairing`).toBeDefined()
-      if (pairing && pairing !== "custom") {
-        for (const fontKey of THEME_FONT_KEYS) {
+      const resolved = resolvePreset(id)
+      const pairing = resolved.typography.pairing
+      expect(pairing, `${id} typography.pairing`).toBeDefined()
+      if (pairing !== "custom") {
+        for (const slot of FONT_SLOT_KEYS) {
           expect(
-            preset.styles.light[fontKey],
-            `${id} (${pairing}) ${fontKey}`
-          ).toBe(TYPOGRAPHY_PAIRING_FONTS[pairing][fontKey])
+            resolved.typography.fonts[slot],
+            `${id} (${pairing}) ${slot}`
+          ).toBe(TYPOGRAPHY_PAIRING_FONTS[pairing][slot])
         }
       }
     }
@@ -421,24 +416,24 @@ describe("Flagship Presets catalog structure", () => {
     // R11: Clean maintains safe 8-bit sRGB separation from built-in default in both modes.
     expect(
       rgb8ChannelDistance(
-        clean.styles.light.background!,
-        defaultLightStyles.background
+        clean.color.light.background,
+        DEFAULT_COLOR_LIGHT.background
       )
     ).toBeGreaterThanOrEqual(4)
     expect(
       rgb8ChannelDistance(
-        clean.styles.light.primary!,
-        defaultLightStyles.primary
+        clean.color.light.primary,
+        DEFAULT_COLOR_LIGHT.primary
       )
     ).toBeGreaterThanOrEqual(4)
     expect(
       rgb8ChannelDistance(
-        clean.styles.dark.background!,
-        defaultDarkStyles.background
+        clean.color.dark.background,
+        DEFAULT_COLOR_DARK.background
       )
     ).toBeGreaterThanOrEqual(4)
     expect(
-      rgb8ChannelDistance(clean.styles.dark.primary!, defaultDarkStyles.primary)
+      rgb8ChannelDistance(clean.color.dark.primary, DEFAULT_COLOR_DARK.primary)
     ).toBeGreaterThanOrEqual(4)
   })
 })
@@ -448,22 +443,21 @@ describe("Flagship Presets mathematical verification (WCAG 2.2, sRGB gamut, Laws
     it(`${id}: passes WCAG 2.2 AA/AAA, SC 1.4.11 rings, sRGB gamut, Laws 1–4, zero hard contradictions, and 1.0 <= W <= 4.0`, () => {
       const preset = flagshipThemePresets[id]
       const fullState = toFullThemeState(preset)
-      const axes = fullState.axes
-      const physics = resolveEffectivePhysics(axes, fullState.overrides)
+      const physics = resolveEffectivePhysics(fullState)
 
       // Visual Weight Budget: 1.0 <= W <= 4.0
-      const weight = computeVisualWeight(axes, physics)
+      const weight = computeVisualWeight(fullState, physics)
       expect(weight, `${id} Visual Weight W`).toBeGreaterThanOrEqual(1.0)
       expect(weight, `${id} Visual Weight W`).toBeLessThanOrEqual(4.0)
 
       // Law 2: zero hard contradictions
       expect(
-        checkHardContradictions(axes, physics, preset),
+        checkHardContradictions(fullState, physics, preset),
         `${id} hard contradictions`
       ).toEqual([])
 
       // Law 3: concentric geometry (including zero-radius DaisyUI guard for boxy styles like Lyra/Sera) and Textarea pill cap
-      const rOuterPx = parseLength(fullState.styles.light.radius, "px", 0)
+      const rOuterPx = parseLength(fullState.framing.radius, "px", 0)
       const framePadPx = parseLength(physics.framePad, "px", 4)
       const borderWidthPx = parseLength(physics.borderWidth, "px", 1)
       const rInnerPx =
@@ -488,16 +482,17 @@ describe("Flagship Presets mathematical verification (WCAG 2.2, sRGB gamut, Laws
         "min(16px, var(--radius-inner))"
       )
 
-      const textFloor = axes.contrastLevel === "high" ? 7.0 : 4.5
+      const textFloor = fullState.color.contrastLevel === "high" ? 7.0 : 4.5
 
       for (const mode of [
         "light",
         "dark",
       ] as const satisfies readonly ThemeMode[]) {
-        const s = fullState.styles[mode]
+        const s = fullState.color[mode]
+        const shadowColor = fullState.finish.shadows?.[mode].color
 
         // 1. sRGB gamut containment across all 32 colours + shadow-color
-        for (const key of [...THEME_COLOR_KEYS, "shadow-color"] as const) {
+        for (const key of THEME_COLOR_KEYS) {
           const raw = s[key]
           const parsed = culori.parse(raw)
           expect(parsed, `${id} ${mode} parse(${key})`).toBeDefined()
@@ -508,6 +503,29 @@ describe("Flagship Presets mathematical verification (WCAG 2.2, sRGB gamut, Laws
           expect(rgb.g, `${id} ${mode} ${key}.g`).toBeLessThanOrEqual(1.002)
           expect(rgb.b, `${id} ${mode} ${key}.b`).toBeGreaterThanOrEqual(-0.002)
           expect(rgb.b, `${id} ${mode} ${key}.b`).toBeLessThanOrEqual(1.002)
+        }
+        if (shadowColor) {
+          const parsed = culori.parse(shadowColor)
+          expect(parsed, `${id} ${mode} parse(shadowColor)`).toBeDefined()
+          const rgb = toRgb(parsed!)
+          expect(rgb.r, `${id} ${mode} shadowColor.r`).toBeGreaterThanOrEqual(
+            -0.002
+          )
+          expect(rgb.r, `${id} ${mode} shadowColor.r`).toBeLessThanOrEqual(
+            1.002
+          )
+          expect(rgb.g, `${id} ${mode} shadowColor.g`).toBeGreaterThanOrEqual(
+            -0.002
+          )
+          expect(rgb.g, `${id} ${mode} shadowColor.g`).toBeLessThanOrEqual(
+            1.002
+          )
+          expect(rgb.b, `${id} ${mode} shadowColor.b`).toBeGreaterThanOrEqual(
+            -0.002
+          )
+          expect(rgb.b, `${id} ${mode} shadowColor.b`).toBeLessThanOrEqual(
+            1.002
+          )
         }
 
         // 2. WCAG 2.2 AA (AAA for Ink) across all 18 token text pairs
@@ -569,7 +587,7 @@ describe("Flagship Presets mathematical verification (WCAG 2.2, sRGB gamut, Laws
             `${id} ${mode} SC 1.4.11 ${ringKey}/${bgKey} (${cr.toFixed(2)}:1 >= 3.0)`
           ).toBeGreaterThanOrEqual(3.0)
         }
-        if (axes.contrastLevel === "high") {
+        if (fullState.color.contrastLevel === "high") {
           const inputCr = contrastRatio(s.input, s.card)
           expect(
             inputCr,
@@ -582,7 +600,11 @@ describe("Flagship Presets mathematical verification (WCAG 2.2, sRGB gamut, Laws
         const lCard = toOklch(s.card)!.l
         const dLCardBg = Math.abs(lCard - lBg)
         const deltaMin =
-          axes.contrastLevel === "high" ? 0.055 : mode === "dark" ? 0.04 : 0.035
+          fullState.color.contrastLevel === "high"
+            ? 0.055
+            : mode === "dark"
+              ? 0.04
+              : 0.035
         const borderVis =
           (borderWidthPx > 0 || physics.borderStyle === "hairline-ring") &&
           Math.max(
@@ -654,8 +676,8 @@ describe("Flagship Presets mathematical verification (WCAG 2.2, sRGB gamut, Laws
 
       // 8. Law 4 dark OKLCH chroma clamp: C_dark <= min(0.80 * C_light, 0.92 * C_max(L_dark, H))
       for (const key of CHROMATIC_CLAMP_KEYS) {
-        const oLight = toOklch(fullState.styles.light[key])!
-        const oDark = toOklch(fullState.styles.dark[key])!
+        const oLight = toOklch(fullState.color.light[key])!
+        const oDark = toOklch(fullState.color.dark[key])!
         if (oLight.c >= 0.04) {
           const cMax = cMaxInSrgb(oDark.l, oDark.h ?? 0)
           const cap = Math.min(0.8 * oLight.c, 0.92 * cMax)

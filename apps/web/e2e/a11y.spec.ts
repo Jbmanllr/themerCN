@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test"
 import {
   openLayout,
   openMobileDrawer,
+  openScopeDrawer,
   openSettings,
   openToolbar,
   openToolbarPanel,
@@ -56,17 +57,25 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 test(
-  "/ with Split L/D expanded has no serious or critical axe violations",
+  "/ Live Theme Island with open dark-island Popover and Select has no serious or critical axe violations",
   { tag: "@playground" },
   async ({ page }) => {
     await page.goto("/")
     await settlePage(page)
-    await page
-      .getByTestId("playground-topbar")
-      .getByRole("button", { name: "Split L/D" })
-      .click()
-    await expect(page.getByTestId("playground-split-specimen")).toBeVisible()
+    await expect(page.getByTestId("playground-dark-island")).toBeVisible()
+    await expect(
+      page.getByTestId("playground-nested-light-island")
+    ).toBeVisible()
+
+    await page.getByTestId("dark-island-popover-trigger").click()
+    await expect(page.getByTestId("dark-island-popover-content")).toBeVisible()
     expect(await blockingViolations(page)).toEqual([])
+    await page.keyboard.press("Escape")
+
+    await page.getByTestId("dark-island-select-trigger").click()
+    await expect(page.getByTestId("dark-island-select-content")).toBeVisible()
+    expect(await blockingViolations(page)).toEqual([])
+    await page.keyboard.press("Escape")
   }
 )
 
@@ -134,6 +143,106 @@ test("the open Toolbar and its panel popup have no serious or critical axe viola
   await expect(
     colors.getByRole("button", { name: /^Primary & Secondary/ })
   ).toBeVisible()
+  expect(await blockingViolations(page)).toEqual([])
+})
+
+test("the open 320px Contextual Scope Drawer (Card scope) has no serious or critical axe violations", async ({
+  page,
+}) => {
+  await page.goto("/")
+  await settlePage(page)
+  await openLayout(page, "Overlay")
+
+  const drawer = await openScopeDrawer(page, "cards", "Card")
+  await expect(drawer.getByTestId("themer-drawer-field-radius")).toBeVisible()
+  await expect(
+    drawer.getByTestId("themer-drawer-family-level-pointer")
+  ).toBeVisible()
+  expect(await blockingViolations(page)).toEqual([])
+})
+
+test("the open Guardrails dialog (Normative, Advisory Physics & Preview Harmonize, OS Simulators) has no serious or critical axe violations", async ({
+  page,
+}) => {
+  await page.goto("/")
+  await settlePage(page)
+  await openLayout(page, "Workspace")
+
+  // Trigger a harmonizable physics conflict so Preview Harmonize is active during audit.
+  await page.getByRole("tab", { name: "Finish & Depth" }).click()
+  await page.getByRole("button", { name: /^Surface Physics Precision/ }).click()
+  await page
+    .getByRole("group", { name: "Material" })
+    .getByRole("button", { name: "Liquid-Glass", exact: true })
+    .click()
+  await page
+    .getByRole("group", { name: "Surface Contour" })
+    .getByRole("button", { name: "Pillow", exact: true })
+    .click()
+
+  await page.getByTestId("themer-guardrails-pill").click()
+  const dialog = page.getByRole("dialog", { name: "Guardrails" })
+  await expect(dialog).toBeVisible()
+  expect(await blockingViolations(page), "Normative · Contrast").toEqual([])
+
+  await dialog.getByTestId("themer-guardrails-tab-physics").click()
+  await expect(
+    dialog.getByTestId("themer-guardrails-advisory-zone")
+  ).toBeVisible()
+  await dialog.getByTestId("themer-guardrails-preview-harmonize").click()
+  await expect(
+    dialog.getByTestId("themer-guardrails-harmonize-preview")
+  ).toBeVisible()
+  expect(
+    await blockingViolations(page),
+    "Advisory · Physics & W (Preview Harmonize)"
+  ).toEqual([])
+  await dialog.getByTestId("themer-guardrails-cancel-harmonize").click()
+
+  await dialog.getByTestId("themer-guardrails-tab-simulators").click()
+  expect(await blockingViolations(page), "OS Simulators").toEqual([])
+})
+
+test("the 53-entry Color Palette visual swatch grid meets WCAG contrast, keyboard navigation, and ARIA semantics", async ({
+  page,
+}) => {
+  await page.goto("/")
+  await settlePage(page)
+  await openLayout(page, "Overlay")
+
+  const sidebar = page.getByTestId("themer-ui")
+  const moodGroup = sidebar.getByRole("group", { name: "Palette mood filter" })
+  await expect(moodGroup).toBeVisible()
+
+  const grid = sidebar.getByTestId("themer-palette-grid")
+  await expect(grid).toBeVisible()
+  const swatches = grid.getByRole("button")
+  expect(await swatches.count()).toBeGreaterThanOrEqual(53)
+
+  // Every swatch exposes aria-pressed state and is keyboard-focusable without mutating storage.
+  const firstSwatch = swatches.first()
+  await expect(firstSwatch).toHaveAttribute("aria-pressed", /^(true|false)$/)
+  const secondSwatch = swatches.nth(1)
+  await secondSwatch.focus()
+  await expect(secondSwatch).toBeFocused()
+  await page.keyboard.press("Escape")
+
+  // Mood filtering updates visible count cleanly and restores All.
+  await sidebar.getByTestId("themer-palette-mood-warm").click()
+  const warmCount = await swatches.count()
+  expect(warmCount).toBeGreaterThan(0)
+  expect(warmCount).toBeLessThan(53)
+  await sidebar.getByTestId("themer-palette-mood-all").click()
+  expect(await swatches.count()).toBeGreaterThanOrEqual(53)
+
+  // Brand Accent row exposes accessible swatch buttons and labelled custom input.
+  await expect(
+    sidebar.getByRole("button", { name: "Apply Indigo brand accent" })
+  ).toBeVisible()
+  await expect(
+    sidebar.getByRole("textbox", { name: "Custom brand accent" })
+  ).toBeVisible()
+
   expect(await blockingViolations(page)).toEqual([])
 })
 

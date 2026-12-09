@@ -5,10 +5,10 @@
 // The colour list: search, one ControlSection per group, and one memoised
 // ColorPicker per token.
 //
-// Store access is narrow: the current mode's styles object (stable until a
-// style changes) and UI search state. Every write is the store's
-// updateModeStyle, so the change handler is stable and pickers' debounces
-// survive re-renders.
+// Store access is narrow: the current mode's colour token map (stable until a
+// token changes) and UI search state. Every write is the store's `updateColor`
+// action, so the change handler is stable and pickers' debounces survive
+// re-renders.
 //
 // Host extra colours (ThemerConfig.extraColors) follow the built-in groups.
 // An extra the theme does not set shows the host's computed value (read from
@@ -17,6 +17,8 @@
 
 import * as React from "react"
 import { Search, X } from "lucide-react"
+import { Badge } from "@workspace/ui/components/badge"
+import { Button } from "@workspace/ui/components/button"
 import {
   InputGroup,
   InputGroupAddon,
@@ -34,7 +36,8 @@ import {
   getColorSectionId,
 } from "../../utils/color-groups"
 import { getExtraColorKeys } from "../../config/extra-colors"
-import type { ThemeModeStyles } from "../../types"
+import type { ThemeColorTokens } from "../../types"
+import { resolveDisplayedColor } from "../../utils/derive-surface"
 
 const NO_HOST_VALUES: Readonly<Record<string, string>> = {}
 
@@ -56,7 +59,7 @@ function sameValues(
  */
 function useHostExtraColorValues(
   extraKeys: readonly string[],
-  styles: ThemeModeStyles
+  styles: ThemeColorTokens
 ): Readonly<Record<string, string>> {
   const unsetKey = extraKeys.filter((key) => !styles[key]?.trim()).join("\0")
   const unsetKeys = React.useMemo(
@@ -88,16 +91,22 @@ function useHostExtraColorValues(
  * A search match opens its section without changing the stored layout.
  */
 export function ColorControls() {
-  const currentStyles = useEditorStore(
-    (state) => state.themeState.styles[state.themeState.currentMode]
+  const currentMode = useEditorStore((state) => state.themeState.currentMode)
+  const colorDomain = useEditorStore((state) => state.themeState.color)
+  const currentStyles = colorDomain[currentMode]
+  const updateColor = useEditorStore((state) => state.updateColor)
+  const unbindSyncedSidebar = useEditorStore(
+    (state) => state.unbindSyncedSidebar
   )
-  const updateModeStyle = useEditorStore((state) => state.updateModeStyle)
   const search = useThemerUIStore((state) => state.colorSearch)
   const setSearch = useThemerUIStore((state) => state.setColorSearch)
+  const isSyncedSidebar = colorDomain.regionPolarity === "synced-sidebar"
+  const isInvertedLightSidebar =
+    currentMode === "light" && colorDomain.regionPolarity === "inverted-sidebar"
 
   const handleColorChange = React.useCallback(
-    (value: string, name: string) => updateModeStyle(name, value),
-    [updateModeStyle]
+    (value: string, name: string) => updateColor(name, value),
+    [updateColor]
   )
 
   const isSearching = search.trim() !== ""
@@ -142,26 +151,73 @@ export function ColorControls() {
         </p>
       ) : null}
 
-      {groups.map((group) => (
-        <ControlSection
-          key={group.title}
-          id={getColorSectionId(group)}
-          title={group.title}
-          description={group.description}
-          forceOpen={isSearching}
-          keepMounted
-        >
-          {group.colors.map(({ key, label }) => (
-            <ColorPicker
-              key={key}
-              name={key}
-              label={label}
-              color={currentStyles[key] || hostValues[key] || ""}
-              onChange={handleColorChange}
-            />
-          ))}
-        </ControlSection>
-      ))}
+      {groups.map((group) => {
+        const isSidebarGroup = group.title === "Sidebar"
+        const headerAction =
+          isSidebarGroup && isSyncedSidebar ? (
+            <Badge variant="secondary">Synced</Badge>
+          ) : isSidebarGroup && isInvertedLightSidebar ? (
+            <Badge variant="outline">Dark</Badge>
+          ) : undefined
+
+        return (
+          <ControlSection
+            key={group.title}
+            id={getColorSectionId(group)}
+            title={group.title}
+            description={group.description}
+            forceOpen={isSearching}
+            keepMounted
+            headerAction={headerAction}
+          >
+            {isSidebarGroup && isSyncedSidebar ? (
+              <div
+                data-testid="themer-sidebar-synced-banner"
+                className="mb-3 flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground"
+              >
+                <span>Synced with canvas · editing auto-unbinds</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  data-testid="themer-sidebar-unbind"
+                  onClick={() => unbindSyncedSidebar()}
+                >
+                  Unbind
+                </Button>
+              </div>
+            ) : null}
+
+            {isSidebarGroup && isInvertedLightSidebar ? (
+              <div
+                data-testid="themer-sidebar-inverted-indicator"
+                className="mb-3 rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground"
+              >
+                Showing Dark sidebar
+              </div>
+            ) : null}
+
+            {group.colors.map(({ key, label }) => (
+              <ColorPicker
+                key={key}
+                name={key}
+                label={label}
+                badge={isSidebarGroup && isSyncedSidebar ? "Synced" : undefined}
+                color={
+                  resolveDisplayedColor(
+                    { color: colorDomain },
+                    currentMode,
+                    key
+                  ) ||
+                  hostValues[key] ||
+                  ""
+                }
+                onChange={handleColorChange}
+              />
+            ))}
+          </ControlSection>
+        )
+      })}
     </div>
   )
 }

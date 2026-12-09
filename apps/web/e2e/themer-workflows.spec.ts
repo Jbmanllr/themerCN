@@ -1,24 +1,20 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test } from "@playwright/test"
 
-import { hydrated, pageColor, rootStyleProp } from "./page"
+import {
+  expectZeroInlineThemeProps,
+  hydrated,
+  pageColor,
+  rootTokenProp,
+} from "./page"
 import {
   openLayout,
   openSettings,
   openToolbar,
+  selectPreset,
   selectToolbarPanel,
   themerToolbar,
   themerTrigger,
 } from "./themer-ui"
-
-/** Selects a built-in Preset from PresetSelect's searchable popover. */
-async function selectPreset(page: Page, query: string, label: string) {
-  await page.getByTestId("themer-preset-trigger").click()
-  const popover = page.locator('[data-slot="popover-content"]').last()
-  await expect(popover).toBeVisible()
-  await popover.getByPlaceholder("Search themes...").fill(query)
-  await popover.getByRole("option", { name: label }).first().click()
-  await expect(popover).toHaveCount(0)
-}
 
 test.describe("Themer end-to-end workflows", () => {
   test("Presets (search, pick, prev/next/random), Undo/Redo/Reset + shortcuts, and Theme Override across reload", async ({
@@ -97,32 +93,45 @@ test.describe("Themer end-to-end workflows", () => {
     await page.keyboard.press("Control+Shift+z")
     await expect.poll(() => pageColor(page, "--primary")).toBe("rgb(0, 255, 0)")
 
-    // Reset to preset restores Neo Brutalism and removes the unsaved marker.
+    // Reset to <Preset> restores Neo Brutalism, removes the unsaved marker, and reverts in 1 undo.
     await bar.getByRole("button", { name: "More actions" }).click()
-    await page.getByRole("menuitem", { name: "Reset to preset" }).click()
+    await page.getByRole("menuitem", { name: "Reset to Neo Brutalism" }).click()
     await expect.poll(() => pageColor(page, "--primary")).toBe(brutalismPrimary)
     await expect(page.getByTestId("themer-preset-trigger")).not.toContainText(
       "*"
     )
+    await page.keyboard.press("Control+z")
+    await expect.poll(() => pageColor(page, "--primary")).toBe("rgb(0, 255, 0)")
+    await page.keyboard.press("Control+Shift+z")
+    await expect.poll(() => pageColor(page, "--primary")).toBe(brutalismPrimary)
 
-    // Theme override OFF removes inline styles from <html> and persists across reload.
+    // Persisted EditorStore carries EDITOR_STATE_VERSION = 2.
+    const savedEditor = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("themercn:editor") ?? "{}")
+    )
+    expect(savedEditor.version).toBe(2)
+
+    // Theme override OFF removes <style data-themer-tokens> (with zero inline writes) and persists across reload.
     await bar.getByRole("button", { name: "More actions" }).click()
     const overrideItem = page.getByTestId("themer-theme-override-switch")
     await expect(overrideItem).toHaveAttribute("aria-checked", "true")
     await overrideItem.click()
-    await expect.poll(() => rootStyleProp(page, "--primary")).toBe("")
+    await expect(page.locator("style[data-themer-tokens]")).toHaveCount(0)
+    await expectZeroInlineThemeProps(page)
     await expect.poll(() => pageColor(page, "--primary")).toBe(cleanPrimary)
 
     await page.reload()
     await hydrated(page)
     expect(await pageColor(page, "--primary")).toBe(cleanPrimary)
 
-    // Turning Theme override back ON reapplies Neo Brutalism immediately.
+    // Turning Theme override back ON reapplies Neo Brutalism immediately via managed token sheet.
     await openToolbar(page)
     await themerToolbar(page)
       .getByRole("button", { name: "More actions" })
       .click()
     await page.getByTestId("themer-theme-override-switch").click()
+    await expect(page.locator("style[data-themer-tokens]")).toHaveCount(1)
+    await expectZeroInlineThemeProps(page)
     await expect.poll(() => pageColor(page, "--primary")).toBe(brutalismPrimary)
   })
 
@@ -157,7 +166,7 @@ test.describe("Themer end-to-end workflows", () => {
     const copiedShareCode = await page.evaluate(() =>
       navigator.clipboard.readText()
     )
-    expect(copiedShareCode).toMatch(/^a[0-9A-Za-z]+/)
+    expect(copiedShareCode).toMatch(/^b[0-9A-Za-z]+/)
 
     // Universal registry CLI command works for every theme and updates per package manager.
     await expect(codeDialog).toContainText(
@@ -184,6 +193,10 @@ test.describe("Themer end-to-end workflows", () => {
 
     const cssPanel = codeDialog.getByTestId("themer-code-tab-globals.css")
     await expect(cssPanel).toContainText('@import "tailwindcss";')
+    await expect(cssPanel).toContainText(
+      "@layer theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants;"
+    )
+    await expect(cssPanel).toContainText("--themer-tier-a-radii: 1")
     await expect(cssPanel).toContainText("@theme inline")
     await expect(cssPanel).toContainText("@layer themer-bridge")
 
@@ -198,7 +211,7 @@ test.describe("Themer end-to-end workflows", () => {
     await page.getByRole("option", { name: "hex", exact: true }).click()
     await expect(cssPanel).toContainText("#")
 
-    // registry-item.json tab with Local Primitives toggle.
+    // registry-item.json tab with Local Primitives toggle (all 7 modules).
     await codeDialog.getByRole("tab", { name: "registry-item.json" }).click()
     const registryPanel = codeDialog.getByTestId(
       "themer-code-tab-registry-item.json"
@@ -206,7 +219,17 @@ test.describe("Themer end-to-end workflows", () => {
     await expect(registryPanel).toContainText('"registry:theme"')
     await expect(registryPanel).not.toContainText("card-surface.tsx")
     await codeDialog.getByTestId("themer-code-include-primitives").click()
-    await expect(registryPanel).toContainText("card-surface.tsx")
+    for (const primitiveFile of [
+      "frame-props.ts",
+      "section.tsx",
+      "card-surface.tsx",
+      "app-sidebar.tsx",
+      "item-body.tsx",
+      "bento-grid.tsx",
+      "well.tsx",
+    ]) {
+      await expect(registryPanel).toContainText(primitiveFile)
+    }
 
     // layout.tsx tab and Copy code button.
     await codeDialog.getByRole("tab", { name: "layout.tsx (Next.js)" }).click()
@@ -278,7 +301,8 @@ test.describe("Themer end-to-end workflows", () => {
     await expect
       .poll(() => pageColor(page, "--primary"))
       .toBe("rgb(18, 52, 86)")
-    expect(await rootStyleProp(page, "--radius")).toBe("2rem")
+    expect(await rootTokenProp(page, "--radius")).toBe("2rem")
+    await expectZeroInlineThemeProps(page)
 
     // Imported CSS is a single undoable step.
     await page.keyboard.press("Control+z")
@@ -300,10 +324,13 @@ test.describe("Themer end-to-end workflows", () => {
     const badge = page.getByTestId("themer-contrast-warning-badge")
     await expect(badge).toBeVisible()
 
-    // Open Guardrails and exercise filters + opposite-mode view.
+    // Open Guardrails and verify split Normative Contrast vs Advisory Physics & W + Preview Harmonize.
     await page.getByTestId("themer-guardrails-pill").click()
     const dialog = page.getByRole("dialog", { name: "Guardrails" })
     await expect(dialog).toBeVisible()
+    await expect(
+      dialog.getByTestId("themer-guardrails-normative-zone")
+    ).toBeVisible()
 
     const rows = dialog.getByRole("listitem")
     const totalRows = await rows.count()
@@ -330,6 +357,15 @@ test.describe("Themer end-to-end workflows", () => {
       dialog.getByRole("button", { name: "primary", exact: true }).first()
     ).toBeDisabled()
 
+    // Advisory Physics & W tab is strictly separated from Normative Contrast.
+    await dialog.getByTestId("themer-guardrails-tab-physics").click()
+    await expect(
+      dialog.getByTestId("themer-guardrails-advisory-zone")
+    ).toBeVisible()
+    await expect(
+      dialog.getByTestId("themer-guardrails-advisory-zone")
+    ).toContainText("Visual Weight Budget (W)")
+
     await dialog.getByRole("button", { name: "Close" }).click()
     await expect(dialog).toHaveCount(0)
 
@@ -341,6 +377,33 @@ test.describe("Themer end-to-end workflows", () => {
       .click()
     await settings.getByRole("button", { name: "Close" }).click()
     await expect(badge).toHaveCount(0)
+
+    // Trigger a physics conflict (Liquid-Glass + Pillow) and verify Preview Harmonize -> Commit Harmonize (1 undo).
+    await page.getByRole("tab", { name: "Finish & Depth" }).click()
+    await page
+      .getByRole("button", { name: /^Surface Physics Precision/ })
+      .click()
+    await page
+      .getByRole("group", { name: "Material" })
+      .getByRole("button", { name: "Liquid-Glass", exact: true })
+      .click()
+    await page
+      .getByRole("group", { name: "Surface Contour" })
+      .getByRole("button", { name: "Pillow", exact: true })
+      .click()
+    await page.getByTestId("themer-guardrails-pill").click()
+    await expect(dialog).toBeVisible()
+    await dialog.getByTestId("themer-guardrails-tab-physics").click()
+    await dialog.getByTestId("themer-guardrails-preview-harmonize").click()
+    await expect(
+      dialog.getByTestId("themer-guardrails-harmonize-preview")
+    ).toBeVisible()
+    await dialog.getByTestId("themer-guardrails-commit-harmonize").click()
+    await expect(
+      dialog.getByTestId("themer-guardrails-harmonize-preview")
+    ).toHaveCount(0)
+    await dialog.getByRole("button", { name: "Close" }).click()
+    await expect(dialog).toHaveCount(0)
   })
 
   test("Workspace preview tabs (all 7) and Live iframe sync, width presets, URL navigation & refresh", async ({
@@ -389,13 +452,21 @@ test.describe("Themer end-to-end workflows", () => {
     await expect.poll(() => new URL(frame.url()).pathname).toBe("/")
 
     await page.getByLabel("Primary", { exact: true }).fill("#ef4444")
+    await expect(frame.locator("style[data-themer-tokens]")).toHaveCount(1)
     await expect
       .poll(() =>
         frame.evaluate(() =>
-          document.documentElement.style.getPropertyValue("--primary").trim()
+          getComputedStyle(document.documentElement)
+            .getPropertyValue("--primary")
+            .trim()
         )
       )
       .toBe("#ef4444")
+    expect(
+      await frame.evaluate(() =>
+        document.documentElement.style.getPropertyValue("--primary").trim()
+      )
+    ).toBe("")
 
     // Width presets (Tablet, Mobile, Desktop) toggle pressed state.
     const widthGroup = page.getByRole("group", { name: "Preview width" })

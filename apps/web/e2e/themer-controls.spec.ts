@@ -1,6 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 
-import { hydrated, pageColor, resolveColor, rootStyleProp } from "./page"
+import {
+  expectZeroInlineThemeProps,
+  hydrated,
+  pageColor,
+  resolveColor,
+  rootTokenProp,
+} from "./page"
 import { openToolbarPanel, selectToolbarPanel } from "./themer-ui"
 
 /** Sets a SliderWithInput's numeric input and commits the change. */
@@ -130,6 +136,7 @@ test.describe("Themer panel controls", () => {
 
     await fillSliderInput(colors, "Lightness Multiplier", "0.5")
     await expect.poll(() => pageColor(page, "--primary")).toBe("rgb(0, 128, 0)")
+    await expectZeroInlineThemeProps(page)
   })
 
   test("Type & Motion panel: all four Google Font pickers and Letter Spacing presets + slider/input", async ({
@@ -147,7 +154,7 @@ test.describe("Themer panel controls", () => {
     await typePanel.getByRole("button", { name: /^Font Families/ }).click()
     await pickGoogleFont(page, typePanel, "Monospace", "JetBrains Mono")
     await expect
-      .poll(() => rootStyleProp(page, "--font-mono"))
+      .poll(() => rootTokenProp(page, "--font-mono"))
       .toContain("JetBrains Mono")
     await expect(
       page.locator('link[data-themer-font="JetBrains Mono"]')
@@ -155,17 +162,17 @@ test.describe("Themer panel controls", () => {
 
     await pickGoogleFont(page, typePanel, "Serif", "Lora", "Serif Fonts")
     await expect
-      .poll(() => rootStyleProp(page, "--font-serif"))
+      .poll(() => rootTokenProp(page, "--font-serif"))
       .toContain("Lora")
 
     await pickGoogleFont(page, typePanel, "Sans-serif", "Inter")
     await expect
-      .poll(() => rootStyleProp(page, "--font-sans"))
+      .poll(() => rootTokenProp(page, "--font-sans"))
       .toContain("Inter")
 
     await pickGoogleFont(page, typePanel, "Heading", "Playfair Display")
     await expect
-      .poll(() => rootStyleProp(page, "--font-heading"))
+      .poll(() => rootTokenProp(page, "--font-heading"))
       .toContain("Playfair Display")
 
     // Letter Spacing section: presets + numeric input + keyboard slider step.
@@ -175,20 +182,23 @@ test.describe("Themer panel controls", () => {
     })
     await presets.getByRole("button", { name: "wider", exact: true }).click()
     await expect
-      .poll(() => rootStyleProp(page, "letter-spacing"))
+      .poll(() => rootTokenProp(page, "--letter-spacing"))
       .toBe("0.05em")
     await expect
-      .poll(() => rootStyleProp(page, "--tracking-normal"))
-      .toBe("var(--letter-spacing)")
+      .poll(() => rootTokenProp(page, "--tracking-normal"))
+      .toBe("0.05em")
+    await expect
+      .poll(() => page.locator("style[data-themer-tokens]").textContent())
+      .toContain("letter-spacing: 0.05em;")
 
     await presets.getByRole("button", { name: "tighter", exact: true }).click()
     await expect
-      .poll(() => rootStyleProp(page, "letter-spacing"))
+      .poll(() => rootTokenProp(page, "--letter-spacing"))
       .toBe("-0.05em")
 
     await fillSliderInput(typePanel, "Custom Letter Spacing", "0.08")
     await expect
-      .poll(() => rootStyleProp(page, "letter-spacing"))
+      .poll(() => rootTokenProp(page, "--letter-spacing"))
       .toBe("0.08em")
 
     const letterSlider = typePanel.getByRole("slider", {
@@ -198,8 +208,9 @@ test.describe("Themer panel controls", () => {
     await letterSlider.focus()
     await page.keyboard.press("ArrowRight")
     await expect
-      .poll(() => rootStyleProp(page, "letter-spacing"))
+      .poll(() => rootTokenProp(page, "--letter-spacing"))
       .toBe("0.085em")
+    await expectZeroInlineThemeProps(page)
   })
 
   test("Framing and Finish & Depth panels: Border Radius, Base Spacing, and all Shadow controls", async ({
@@ -216,21 +227,21 @@ test.describe("Themer panel controls", () => {
     await radiusPresets
       .getByRole("button", { name: "none", exact: true })
       .click()
-    await expect.poll(() => rootStyleProp(page, "--radius")).toBe("0")
+    await expect.poll(() => rootTokenProp(page, "--radius")).toBe("0")
     await radiusPresets
       .getByRole("button", { name: "full", exact: true })
       .click()
-    await expect.poll(() => rootStyleProp(page, "--radius")).toBe("9999px")
+    await expect.poll(() => rootTokenProp(page, "--radius")).toBe("9999px")
 
     await fillSliderInput(framing, "Custom", "1.25")
-    await expect.poll(() => rootStyleProp(page, "--radius")).toBe("1.25rem")
+    await expect.poll(() => rootTokenProp(page, "--radius")).toBe("1.25rem")
     const radiusSlider = framing.getByRole("slider", {
       name: "Custom",
       exact: true,
     })
     await radiusSlider.focus()
     await page.keyboard.press("ArrowRight")
-    await expect.poll(() => rootStyleProp(page, "--radius")).toBe("1.275rem")
+    await expect.poll(() => rootTokenProp(page, "--radius")).toBe("1.275rem")
     await framing.getByRole("button", { name: /^Border Radius/ }).click()
 
     // 2. Base Spacing: presets + numeric input + slider step.
@@ -241,24 +252,46 @@ test.describe("Themer panel controls", () => {
     await spacingPresets
       .getByRole("button", { name: "tight", exact: true })
       .click()
-    await expect.poll(() => rootStyleProp(page, "--spacing")).toBe("0.15rem")
+    await expect.poll(() => rootTokenProp(page, "--spacing")).toBe("0.15rem")
     await spacingPresets
       .getByRole("button", { name: "relaxed", exact: true })
       .click()
-    await expect.poll(() => rootStyleProp(page, "--spacing")).toBe("0.35rem")
+    await expect.poll(() => rootTokenProp(page, "--spacing")).toBe("0.35rem")
 
     await fillSliderInput(framing, "Custom", "0.3")
-    await expect.poll(() => rootStyleProp(page, "--spacing")).toBe("0.3rem")
+    await expect.poll(() => rootTokenProp(page, "--spacing")).toBe("0.3rem")
     const spacingSlider = framing.getByRole("slider", {
       name: "Custom",
       exact: true,
     })
     await spacingSlider.focus()
     await page.keyboard.press("ArrowLeft")
-    await expect.poll(() => rootStyleProp(page, "--spacing")).toBe("0.29rem")
+    await expect.poll(() => rootTokenProp(page, "--spacing")).toBe("0.29rem")
 
-    // 3. Shadows in Finish & Depth panel: color + all five sliders/inputs + override stylesheet injection.
+    // 3. Relocated Borders & Strokes (with pin preservation across Finish switches) + Shadows in Finish & Depth.
     const finish = await selectToolbarPanel(page, "Finish & Depth")
+    const bordersSection = finish.getByTestId("themer-finish-borders")
+    await bordersSection
+      .getByRole("button", { name: /^Borders & Strokes/ })
+      .click()
+    await bordersSection
+      .getByRole("group", { name: "Border Width presets" })
+      .getByRole("button", { name: "2px", exact: true })
+      .click()
+    await expect.poll(() => rootTokenProp(page, "--border-width")).toBe("2px")
+    // Switching Finish preserves pinned Border Width.
+    await finish
+      .getByRole("group", { name: "Finish" })
+      .getByRole("button", { name: "Soft", exact: true })
+      .click()
+    await expect.poll(() => rootTokenProp(page, "--border-width")).toBe("2px")
+    await bordersSection
+      .getByRole("button", { name: "Reset Border Width" })
+      .click()
+    await bordersSection
+      .getByRole("button", { name: /^Borders & Strokes/ })
+      .click()
+
     await finish.getByRole("button", { name: /^Shadows/ }).click()
     await finish.getByLabel("Shadow Color", { exact: true }).fill("#ff0000")
     await fillSliderInput(finish, "Opacity", "0.4")
@@ -269,8 +302,9 @@ test.describe("Themer panel controls", () => {
 
     await expect(page.locator("style[data-themer-overrides]")).toHaveCount(1)
     await expect
-      .poll(() => rootStyleProp(page, "--shadow-md"))
+      .poll(() => rootTokenProp(page, "--shadow-md"))
       .toContain("6px 8px 12px 4px")
-    await expect.poll(() => rootStyleProp(page, "--shadow-md")).toContain("0.4")
+    await expect.poll(() => rootTokenProp(page, "--shadow-md")).toContain("0.4")
+    await expectZeroInlineThemeProps(page)
   })
 })

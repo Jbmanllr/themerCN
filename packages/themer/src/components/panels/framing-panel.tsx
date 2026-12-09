@@ -1,41 +1,59 @@
 "use client"
 
-// Panel 2 — Framing:
-// - Level 1 (always visible): Container Framing (8 visual mini-diagram tiles),
-//   Control Shape (matched / pill with Textarea 16px cap note), Density
-//   (compact / standard / comfortable), plus inline family chips.
-// - Level 2 (collapsible): Border Radius (presets + slider + live Law 3
-//   concentric inner radius readout), Geometry Precision (Corner Shape,
-//   Radius Mode, Border Width, Border Style, Border Opacity, Frame Pad,
-//   Outer/Inner Radius & Segmented Gap overrides), and Base Spacing.
+// Panel 2 — Framing (Linear Studio):
+// - Level 1 (always visible): 8 canonical Container Framing recipe tiles
+//   (4x2 diagrams; badge switches to "Custom" on any of the 42 non-recipe
+//   legal tuples), Control Shape, Density, inline Component Family chips
+//   (Cards, Navigation, Shell; plus Buttons, Fields, Badges), and Framing
+//   pin bar (`N pinned · Reset to defaults`).
+// - Level 2 (collapsible): Macro App Shell (`Auto | Docked | Floating | Inset`),
+//   Meso `Envelope × Compatible Caps` composer with live coercion notice pill,
+//   Border Radius, Geometry Precision (zero border controls — Borders & Strokes
+//   live in Panel 3 Finish & Depth), and Base Spacing.
 
 import * as React from "react"
+import { Badge } from "@workspace/ui/components/badge"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select"
 import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
 import { RADIUS_PRESETS, SPACING_PRESETS } from "../../config/constants"
-import { defaultLightStyles } from "../../config/defaults"
+import { DEFAULT_FRAMING_DOMAIN } from "../../config/defaults"
 import { isOneOf } from "../../config/settings"
-import {
-  selectDesignAxes,
-  selectExpertOverrides,
-} from "../../selectors/editor-selectors"
 import { useEditorStore } from "../../stores/editor-store"
 import type {
-  BorderStyle,
+  AppShellMode,
   ComponentFamilyId,
   ContainerFraming,
   ControlShape,
   CornerShape,
   Density,
+  FrameCap,
+  FrameEnvelope,
   RadiusMode,
 } from "../../types"
-import { CONTAINER_FRAMINGS } from "../../types/design-axes"
+import {
+  APP_SHELL_MODES,
+  CONTAINER_FRAMINGS,
+  ENVELOPE_COMPATIBLE_CAPS,
+  FRAME_CAPS,
+  FRAME_ENVELOPES,
+  coerceFrameEnvelopeSwitch,
+  formatFramingAttr,
+  matchFramingRecipe,
+} from "../../types/design-axes"
 import {
   computeInnerRadiusPx,
   computeOuterRadiusPx,
-  resolveEffectivePhysics,
+  resolveFramingPhysics,
 } from "../../utils/derive-surface"
 import { formatCssNumber, parseLength } from "../../utils/length"
 import { singleToggleProps } from "../../utils/single-toggle"
@@ -43,6 +61,7 @@ import { ControlSection } from "../editor/control-section"
 import { PresetSliderControl } from "../editor/preset-slider-control"
 import {
   AxisChipGroup,
+  DomainPinBar,
   InlineFamilyChips,
   OverrideChipGroup,
   OverrideLengthControl,
@@ -51,6 +70,9 @@ import {
 } from "./axis-controls"
 
 const isContainerFraming = isOneOf(CONTAINER_FRAMINGS)
+const isAppShellMode = isOneOf(APP_SHELL_MODES)
+const isFrameEnvelope = isOneOf(FRAME_ENVELOPES)
+const isFrameCap = isOneOf(FRAME_CAPS)
 
 const CONTROL_SHAPE_OPTIONS: readonly ChipOption<ControlShape>[] = [
   { value: "matched", label: "Matched" },
@@ -61,6 +83,13 @@ const DENSITY_OPTIONS: readonly ChipOption<Density>[] = [
   { value: "compact", label: "Compact" },
   { value: "standard", label: "Standard" },
   { value: "comfortable", label: "Comfortable" },
+]
+
+const APP_SHELL_OPTIONS: readonly ChipOption<AppShellMode>[] = [
+  { value: "auto", label: "Auto" },
+  { value: "docked", label: "Docked" },
+  { value: "floating", label: "Floating" },
+  { value: "inset", label: "Inset" },
 ]
 
 const CORNER_SHAPE_OPTIONS: readonly ChipOption<CornerShape>[] = [
@@ -74,25 +103,22 @@ const RADIUS_MODE_OPTIONS: readonly ChipOption<RadiusMode>[] = [
   { value: "uniform", label: "Uniform" },
 ]
 
-const BORDER_STYLE_OPTIONS: readonly ChipOption<BorderStyle>[] = [
-  { value: "solid", label: "Solid" },
-  { value: "hairline-ring", label: "Hairline Ring" },
-  { value: "dashed", label: "Dashed" },
-]
-
-const BORDER_WIDTH_PRESETS = ["0px", "1px", "1.5px", "2px", "3px"] as const
 const FRAME_PAD_PRESETS = ["0px", "4px", "6px", "8px", "12px"] as const
 
 const FRAMING_FAMILIES: readonly ComponentFamilyId[] = [
   "cards",
   "navigation",
-  "data",
+  "shell",
 ]
 const SHAPE_FAMILIES: readonly ComponentFamilyId[] = [
   "buttons",
   "fields",
   "badges",
 ]
+
+function capitalize(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1)
+}
 
 function FramingGlyph({ framing }: { framing: ContainerFraming }) {
   switch (framing) {
@@ -172,14 +198,13 @@ function FramingGlyph({ framing }: { framing: ContainerFraming }) {
   }
 }
 
-function ContainerFramingPicker() {
-  const framing = useEditorStore((state) => state.themeState.axes.framing)
-  const setDesignAxis = useEditorStore((state) => state.setDesignAxis)
-
-  const handleChange = React.useCallback(
-    (next: ContainerFraming) => setDesignAxis("framing", next),
-    [setDesignAxis]
-  )
+function ContainerFramingPicker({
+  onSelectRecipe,
+}: {
+  onSelectRecipe: (recipe: ContainerFraming) => void
+}) {
+  const framingDomain = useEditorStore((state) => state.themeState.framing)
+  const framing = matchFramingRecipe(framingDomain)
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -187,9 +212,18 @@ function ContainerFramingPicker() {
         <span className="text-xs font-medium text-foreground">
           Container Framing
         </span>
-        <span className="text-2xs text-muted-foreground capitalize">
-          {framing}
-        </span>
+        {framing === null ? (
+          <Badge variant="outline" data-testid="themer-framing-recipe-readout">
+            Custom
+          </Badge>
+        ) : (
+          <span
+            data-testid="themer-framing-recipe-readout"
+            className="text-2xs text-muted-foreground capitalize"
+          >
+            {framing}
+          </span>
+        )}
       </div>
       <ToggleGroup
         aria-label="Container Framing"
@@ -198,15 +232,16 @@ function ContainerFramingPicker() {
         spacing={1}
         className="grid w-full grid-cols-4"
         {...singleToggleProps({
-          value: framing,
+          value: framing ?? undefined,
           guard: isContainerFraming,
-          onValueChange: handleChange,
+          onValueChange: onSelectRecipe,
         })}
       >
         {CONTAINER_FRAMINGS.map((option) => (
           <ToggleGroupItem
             key={option}
             value={option}
+            data-testid={`themer-framing-recipe-${option}`}
             className="flex flex-col gap-0.5 px-1 py-1"
           >
             <FramingGlyph framing={option} />
@@ -218,17 +253,197 @@ function ContainerFramingPicker() {
   )
 }
 
-function RadiusPreviewWithConcentricReadout({ radius }: { radius: string }) {
-  const axes = useEditorStore(selectDesignAxes)
-  const overrides = useEditorStore(selectExpertOverrides)
-  const physics = resolveEffectivePhysics(axes, overrides)
+function AppShellControl() {
+  const shell = useEditorStore((state) => state.themeState.framing.shell)
+  const updateFraming = useEditorStore((state) => state.updateFraming)
 
-  const radiusValue = radius || defaultLightStyles.radius
-  const outerPx = computeOuterRadiusPx(radiusValue, overrides)
+  const handleChange = React.useCallback(
+    (next: AppShellMode) => updateFraming({ shell: next }),
+    [updateFraming]
+  )
+
+  return (
+    <div className="flex flex-col gap-2">
+      <ToggleGroup
+        aria-label="App Shell"
+        variant="outline"
+        size="sm"
+        spacing={1}
+        className="grid w-full grid-cols-4"
+        {...singleToggleProps({
+          value: shell,
+          guard: isAppShellMode,
+          onValueChange: handleChange,
+        })}
+      >
+        {APP_SHELL_OPTIONS.map((option) => (
+          <ToggleGroupItem
+            key={option.value}
+            value={option.value}
+            data-testid={`themer-shell-${option.value}`}
+            className="min-w-0 px-1.5"
+          >
+            <span className="truncate text-xs">{option.label}</span>
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      <p className="text-2xs text-muted-foreground">
+        Emits <code className="font-mono">data-ui-shell</code> on Host; omitted
+        on <code className="font-mono">auto</code>.
+      </p>
+    </div>
+  )
+}
+
+function EnvelopeCapsComposer({
+  coercionNotice,
+  onEnvelopeChange,
+  onCapChange,
+}: {
+  coercionNotice: string | null
+  onEnvelopeChange: (nextEnvelope: FrameEnvelope) => void
+  onCapChange: (position: "header" | "footer", cap: FrameCap) => void
+}) {
+  const framing = useEditorStore((state) => state.themeState.framing)
+  const compatibleCaps = ENVELOPE_COMPATIBLE_CAPS[framing.envelope]
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-foreground">Envelope</span>
+          <span className="text-2xs text-muted-foreground tabular-nums">
+            {compatibleCaps.length} compatible{" "}
+            {compatibleCaps.length === 1 ? "cap" : "caps"}
+          </span>
+        </div>
+        <ToggleGroup
+          aria-label="Framing Envelope"
+          variant="outline"
+          size="sm"
+          spacing={1}
+          className="flex w-full flex-wrap"
+          {...singleToggleProps({
+            value: framing.envelope,
+            guard: isFrameEnvelope,
+            onValueChange: onEnvelopeChange,
+          })}
+        >
+          {FRAME_ENVELOPES.map((env) => (
+            <ToggleGroupItem
+              key={env}
+              value={env}
+              data-testid={`themer-envelope-${env}`}
+              className="px-2"
+            >
+              <span className="text-xs capitalize">{env}</span>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+
+      {coercionNotice ? (
+        <div
+          role="status"
+          data-testid="themer-framing-coercion-notice"
+          className="text-2xs rounded-md border bg-muted/50 px-2.5 py-1.5 text-muted-foreground"
+        >
+          {coercionNotice}
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-foreground">
+            Header Cap
+          </span>
+          <Select
+            value={framing.header}
+            onValueChange={(next) => {
+              if (isFrameCap(next)) onCapChange("header", next)
+            }}
+          >
+            <SelectTrigger
+              size="sm"
+              className="w-full"
+              aria-label="Header Cap"
+              data-testid="themer-header-cap-select"
+            >
+              <SelectValue>{capitalize(framing.header)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {compatibleCaps.map((cap) => (
+                  <SelectItem key={cap} value={cap}>
+                    {capitalize(cap)}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <span className="text-xs font-medium text-foreground">
+            Footer Cap
+          </span>
+          <Select
+            value={framing.footer}
+            onValueChange={(next) => {
+              if (isFrameCap(next)) onCapChange("footer", next)
+            }}
+          >
+            <SelectTrigger
+              size="sm"
+              className="w-full"
+              aria-label="Footer Cap"
+              data-testid="themer-footer-cap-select"
+            >
+              <SelectValue>{capitalize(framing.footer)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {compatibleCaps.map((cap) => (
+                  <SelectItem key={cap} value={cap}>
+                    {capitalize(cap)}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      <p className="text-2xs text-muted-foreground">
+        Tuple:{" "}
+        <code className="font-mono text-foreground">
+          {formatFramingAttr(framing)}
+        </code>
+      </p>
+    </div>
+  )
+}
+
+function RadiusPreviewWithConcentricReadout({ radius }: { radius: string }) {
+  const framing = useEditorStore((state) => state.themeState.framing)
+  const finishProfile = useEditorStore(
+    (state) => state.themeState.finish.profile
+  )
+  const finishBorderWidth = useEditorStore(
+    (state) => state.themeState.finish.borderWidth
+  )
+  const physics = resolveFramingPhysics(
+    framing,
+    finishProfile,
+    finishBorderWidth
+  )
+
+  const radiusValue = radius || DEFAULT_FRAMING_DOMAIN.radius
+  const outerPx = computeOuterRadiusPx(radiusValue, framing)
   const innerPx = computeInnerRadiusPx({
     radius: radiusValue,
     physics,
-    overrides,
+    framing,
   })
 
   return (
@@ -274,14 +489,28 @@ function renderRadiusPreview(radius: string) {
 }
 
 export function FramingPanel() {
-  const radiusRaw = useEditorStore(
-    (state) => state.themeState.styles[state.themeState.currentMode].radius
+  const framing = useEditorStore((state) => state.themeState.framing)
+  const finishProfile = useEditorStore(
+    (state) => state.themeState.finish.profile
   )
-  const axes = useEditorStore(selectDesignAxes)
-  const overrides = useEditorStore(selectExpertOverrides)
-  const physics = resolveEffectivePhysics(axes, overrides)
+  const finishBorderWidth = useEditorStore(
+    (state) => state.themeState.finish.borderWidth
+  )
+  const setFrameRecipe = useEditorStore((state) => state.setFrameRecipe)
+  const setFrameEnvelope = useEditorStore((state) => state.setFrameEnvelope)
+  const setFrameCap = useEditorStore((state) => state.setFrameCap)
+  const [coercionNotice, setCoercionNotice] = React.useState<string | null>(
+    null
+  )
 
-  const radiusValue = radiusRaw || defaultLightStyles.radius
+  const radiusRaw = framing.radius
+  const physics = resolveFramingPhysics(
+    framing,
+    finishProfile,
+    finishBorderWidth
+  )
+
+  const radiusValue = radiusRaw || DEFAULT_FRAMING_DOMAIN.radius
   const defaultOuterPx = Math.min(
     64,
     Math.round(computeOuterRadiusPx(radiusValue))
@@ -291,16 +520,53 @@ export function FramingPanel() {
     computeInnerRadiusPx({
       radius: radiusValue,
       physics,
-      overrides,
+      framing,
       ignoreInnerOverride: true,
     })
   )
   const defaultSegGapPx = Math.max(3, Math.round(defaultBorderPx * 2 + 1))
 
+  const handleSelectRecipe = React.useCallback(
+    (recipe: ContainerFraming) => {
+      setCoercionNotice(null)
+      setFrameRecipe(recipe)
+    },
+    [setFrameRecipe]
+  )
+
+  const handleEnvelopeChange = React.useCallback(
+    (nextEnvelope: FrameEnvelope) => {
+      const prev = useEditorStore.getState().themeState.framing
+      const coerced = coerceFrameEnvelopeSwitch(prev, nextEnvelope)
+      const changed: string[] = []
+      if (coerced.header !== prev.header) {
+        changed.push(`header -> ${coerced.header}`)
+      }
+      if (coerced.footer !== prev.footer) {
+        changed.push(`footer -> ${coerced.footer}`)
+      }
+      setCoercionNotice(
+        changed.length > 0
+          ? `Adjusted caps for ${nextEnvelope} envelope: ${changed.join(", ")}.`
+          : null
+      )
+      setFrameEnvelope(nextEnvelope)
+    },
+    [setFrameEnvelope]
+  )
+
+  const handleCapChange = React.useCallback(
+    (position: "header" | "footer", cap: FrameCap) => {
+      setCoercionNotice(null)
+      setFrameCap(position, cap)
+    },
+    [setFrameCap]
+  )
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3">
-        <ContainerFramingPicker />
+        <ContainerFramingPicker onSelectRecipe={handleSelectRecipe} />
         <InlineFamilyChips families={FRAMING_FAMILIES} />
         <AxisChipGroup
           axis="controlShape"
@@ -316,9 +582,35 @@ export function FramingPanel() {
           cols={3}
         />
         <InlineFamilyChips families={SHAPE_FAMILIES} />
+        <DomainPinBar scope="framing" showGlobalReset />
       </div>
 
       <div className="flex flex-col">
+        <ControlSection
+          id="framing-shell"
+          title="App Shell"
+          description="Macro Host sidebar chrome (isolated from Themer UI)"
+          headerAction={
+            <Badge variant="secondary">
+              <span className="capitalize">{framing.shell}</span>
+            </Badge>
+          }
+        >
+          <AppShellControl />
+        </ControlSection>
+
+        <ControlSection
+          id="framing-compose"
+          title="Envelope × Compatible Caps"
+          description={formatFramingAttr(framing)}
+        >
+          <EnvelopeCapsComposer
+            coercionNotice={coercionNotice}
+            onEnvelopeChange={handleEnvelopeChange}
+            onCapChange={handleCapChange}
+          />
+        </ControlSection>
+
         <ControlSection
           id="framing-radius"
           title="Border Radius"
@@ -336,7 +628,7 @@ export function FramingPanel() {
         <ControlSection
           id="framing-geometry"
           title="Geometry Precision"
-          description="Corners, borders, frame padding & nested radii"
+          description="Corners, frame padding & nested radii"
         >
           <div className="flex flex-col gap-4">
             <OverrideChipGroup
@@ -344,33 +636,14 @@ export function FramingPanel() {
               label="Corner Shape"
               options={CORNER_SHAPE_OPTIONS}
               cols={3}
+              source="Finish"
             />
             <OverrideChipGroup
               overrideKey="radiusMode"
               label="Radius Mode"
               options={RADIUS_MODE_OPTIONS}
               cols={2}
-            />
-            <OverrideLengthControl
-              overrideKey="borderWidth"
-              label="Border Width"
-              presets={BORDER_WIDTH_PRESETS}
-              min={0}
-              max={4}
-              step={0.5}
-            />
-            <OverrideChipGroup
-              overrideKey="borderStyle"
-              label="Border Style"
-              options={BORDER_STYLE_OPTIONS}
-              cols={3}
-            />
-            <OverrideNumericControl
-              overrideKey="borderOpacityPct"
-              label="Border Opacity"
-              defaultValue={100}
-              step={5}
-              unit="%"
+              source="Default"
             />
             <OverrideLengthControl
               overrideKey="framePad"
@@ -379,6 +652,7 @@ export function FramingPanel() {
               min={0}
               max={24}
               step={1}
+              source="Finish"
             />
             <OverrideNumericControl
               overrideKey="radiusOuterPx"
@@ -386,6 +660,7 @@ export function FramingPanel() {
               defaultValue={defaultOuterPx}
               step={1}
               unit="px"
+              source="Radius"
             />
             <OverrideNumericControl
               overrideKey="radiusInnerPx"
@@ -393,6 +668,7 @@ export function FramingPanel() {
               defaultValue={defaultInnerPx}
               step={1}
               unit="px"
+              source="Concentric"
             />
             <OverrideNumericControl
               overrideKey="segmentedGapPx"
@@ -400,6 +676,7 @@ export function FramingPanel() {
               defaultValue={defaultSegGapPx}
               step={1}
               unit="px"
+              source="Border"
             />
           </div>
         </ControlSection>

@@ -15,7 +15,7 @@ import { getThemerHeadScript } from "./head-script"
 import { saveColorMode, saveThemeStyles } from "./saved-entries.test-helper"
 
 function save(namespace: string, primary: string) {
-  saveThemeStyles(namespace, { light: { primary } })
+  saveThemeStyles(namespace, { color: { light: { primary } } })
 }
 
 const primary = () =>

@@ -16,9 +16,21 @@ import { readFileSync } from "node:fs"
 import postcss from "postcss"
 import { describe, expect, it, vi } from "vitest"
 
-import { defaultThemeState } from "../config/defaults"
-import { flagshipThemePresets } from "../config/flagship-presets"
-import type { ThemeEditorState } from "../types"
+import {
+  DEFAULT_CUSTOM_SHADOW_SCALE,
+  defaultThemeState,
+} from "../config/defaults"
+import { resolvePreset } from "../config/presets"
+import type {
+  ContainerFraming,
+  ThemeColorDomain,
+  ThemeFinishDomain,
+  ThemeFramingDomain,
+  ThemeInteractionDomain,
+  ThemeState,
+  ThemeTypographyDomain,
+} from "../types"
+import { FRAMING_RECIPES } from "../types/design-axes"
 import {
   A11Y_MEDIA_BLOCKS,
   EXTENDED_RADIUS_TOKENS,
@@ -28,20 +40,45 @@ import {
   generateThemeCss,
 } from "./theme-generator"
 
-function withState(
-  patch: Partial<Omit<ThemeEditorState, "styles">> & {
-    light?: Partial<ThemeEditorState["styles"]["light"]>
-    dark?: Partial<ThemeEditorState["styles"]["dark"]>
-  }
-): ThemeEditorState {
-  const { light, dark, ...rest } = patch
+function withState(patch: {
+  presetId?: string | null
+  color?: Partial<ThemeColorDomain>
+  typography?: Partial<ThemeTypographyDomain>
+  framing?: Partial<ThemeFramingDomain> & { recipe?: ContainerFraming }
+  finish?: Partial<ThemeFinishDomain>
+  interaction?: Partial<ThemeInteractionDomain>
+  familyOverrides?: ThemeState["familyOverrides"]
+  light?: Partial<ThemeState["color"]["light"]>
+  dark?: Partial<ThemeState["color"]["dark"]>
+}): ThemeState {
+  const { recipe, ...framingRest } = patch.framing ?? {}
   return {
     ...defaultThemeState,
-    ...rest,
-    styles: {
-      light: { ...defaultThemeState.styles.light, ...light },
-      dark: { ...defaultThemeState.styles.dark, ...dark },
+    ...(patch.presetId !== undefined ? { presetId: patch.presetId } : {}),
+    color: {
+      ...defaultThemeState.color,
+      ...patch.color,
+      light: { ...defaultThemeState.color.light, ...patch.light },
+      dark: { ...defaultThemeState.color.dark, ...patch.dark },
     },
+    typography: {
+      ...defaultThemeState.typography,
+      ...patch.typography,
+    },
+    framing: {
+      ...defaultThemeState.framing,
+      ...(recipe ? FRAMING_RECIPES[recipe] : {}),
+      ...framingRest,
+    },
+    finish: {
+      ...defaultThemeState.finish,
+      ...patch.finish,
+    },
+    interaction: {
+      ...defaultThemeState.interaction,
+      ...patch.interaction,
+    },
+    familyOverrides: patch.familyOverrides ?? defaultThemeState.familyOverrides,
   }
 }
 
@@ -69,9 +106,19 @@ function block(
   css: string,
   selector: ":root" | ".dark" | "@theme inline"
 ): string {
-  const start = css.indexOf(`${selector} {`)
-  if (start === -1) return ""
-  return css.slice(start, css.indexOf("}", start) + 1)
+  const candidates =
+    selector === ":root"
+      ? [':root, [data-ui-mode="light"] {', ":root {"]
+      : selector === ".dark"
+        ? ['.dark, [data-ui-mode="dark"] {', ".dark {"]
+        : ["@theme inline {"]
+  for (const prefix of candidates) {
+    const start = css.indexOf(prefix)
+    if (start !== -1) {
+      return css.slice(start, css.indexOf("}", start) + 1)
+    }
+  }
+  return ""
 }
 
 function parseRootVarBlock(css: string, selector: ":root" | ".dark") {
@@ -100,16 +147,19 @@ describe("STOCK_SHADCN_V4_BASELINE parity", () => {
 })
 
 describe("generateThemeCss (full mode)", () => {
-  it("emits themercn-code header, Tailwind v4 imports, 5-layer order, and top-level @property rules", () => {
+  it("emits themercn-code header, Tailwind v4 imports, 7-layer order, Tier A radii marker, and top-level @property rules", () => {
     const css = generateThemeCss(defaultThemeState)
 
-    expect(css.startsWith("/* themercn-code: a0 */\n")).toBe(true)
+    expect(css.startsWith("/* themercn-code: b0 */\n")).toBe(true)
     expect(css).toContain('@import "tailwindcss";')
     expect(css).toContain('@import "tw-animate-css";')
     expect(css).toContain('@import "shadcn/tailwind.css";')
-    expect(css).toContain("@custom-variant dark (&:is(.dark *));")
     expect(css).toContain(
-      "@layer theme, base, components, utilities, themer-bridge;"
+      '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"], [data-ui-mode="dark"] *):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)));'
+    )
+    expect(css).toContain("--themer-tier-a-radii: 1;")
+    expect(css).toContain(
+      "@layer theme, base, components, utilities, themer-shadow-base, themer-bridge, themer-shadow-variants;"
     )
     expect(css).not.toContain("@tailwind ")
     expect(css).not.toContain("!important")
@@ -122,8 +172,10 @@ describe("generateThemeCss (full mode)", () => {
         topLevelProperties.push(node.params.trim())
       }
     })
-    expect(topLevelProperties.length).toBeGreaterThanOrEqual(14)
+    expect(topLevelProperties.length).toBeGreaterThanOrEqual(20)
     expect(topLevelProperties).toContain("--_ui-bg")
+    expect(topLevelProperties).toContain("--_ui-r-sm")
+    expect(topLevelProperties).toContain("--_ui-r-4xl")
     expect(topLevelProperties).toContain("--_ui-shadow")
   })
 
@@ -135,16 +187,14 @@ describe("generateThemeCss (full mode)", () => {
     expect(css.startsWith('@import "tailwindcss";')).toBe(true)
   })
 
-  it("declares each mode's letter spacing in its own block without self-reference", () => {
+  it("declares letter spacing in :root without self-reference", () => {
     const css = generateThemeCss(
       withState({
-        light: { "letter-spacing": "0em" },
-        dark: { "letter-spacing": "0.02em" },
+        typography: { letterSpacing: "0.02em" },
       }),
       { colorFormat: "oklch" }
     )
-    expect(block(css, ":root")).toContain("--tracking-normal: 0em;")
-    expect(block(css, ".dark")).toContain("--tracking-normal: 0.02em;")
+    expect(block(css, ":root")).toContain("--tracking-normal: 0.02em;")
     expect(css).toContain("letter-spacing: var(--tracking-normal);")
     expect(css).toContain(
       "--tracking-wide: calc(var(--tracking-normal) + 0.025em);"
@@ -153,16 +203,19 @@ describe("generateThemeCss (full mode)", () => {
     expect(block(css, "@theme inline")).not.toContain("--spacing:")
   })
 
-  it("exports the heading font in both blocks and @theme inline", () => {
+  it("exports the heading font in :root and @theme inline", () => {
     const css = generateThemeCss(
       withState({
-        light: { "font-heading": "Fraunces, serif" },
-        dark: { "font-heading": "Fraunces, serif" },
+        typography: {
+          fonts: {
+            ...defaultThemeState.typography.fonts,
+            heading: "Fraunces, serif",
+          },
+        },
       }),
       { colorFormat: "oklch" }
     )
     expect(block(css, ":root")).toContain("--font-heading: Fraunces, serif;")
-    expect(block(css, ".dark")).toContain("--font-heading: Fraunces, serif;")
     expect(block(css, "@theme inline")).toContain(
       "--font-heading: var(--font-heading);"
     )
@@ -171,8 +224,13 @@ describe("generateThemeCss (full mode)", () => {
   it("preserves per-mode shadow opacity and emits 0 0 #0000 sentinel (never none) when opacity is 0", () => {
     const css = generateThemeCss(
       withState({
-        light: { "shadow-opacity": "0" },
-        dark: { "shadow-opacity": "0.4" },
+        finish: {
+          shadows: {
+            ...DEFAULT_CUSTOM_SHADOW_SCALE,
+            light: { ...DEFAULT_CUSTOM_SHADOW_SCALE.light, opacity: "0" },
+            dark: { ...DEFAULT_CUSTOM_SHADOW_SCALE.dark, opacity: "0.4" },
+          },
+        },
       }),
       { colorFormat: "oklch" }
     )
@@ -185,19 +243,72 @@ describe("generateThemeCss (full mode)", () => {
     expect(block(generateThemeCss(defaultThemeState), ":root")).toContain(
       "--shadow-surface: 0 0 #0000;"
     )
+    // Default theme has no custom shadows: omits raw --shadow-opacity / --shadow-md from :root.
+    expect(block(generateThemeCss(defaultThemeState), ":root")).not.toContain(
+      "--shadow-opacity:"
+    )
 
     expect(darkBlock).toContain("--shadow-opacity: 0.4;")
     expect(darkBlock).toContain("hsl(0 0% 0% / 0.40)")
+  })
+
+  it("emits [data-ui-mode] island selectors with color-scheme, sparse darkFonts, doom-64 per-mode shadow blur, opposing-mode initial resets, and updated A11y [data-frame=section] rules", () => {
+    const doomState: ThemeState = {
+      currentMode: "light",
+      presetId: "doom-64",
+      ...resolvePreset("doom-64"),
+      typography: {
+        ...resolvePreset("doom-64").typography,
+        darkFonts: { mono: '"Fira Code", monospace' },
+      },
+      familyOverrides: {
+        cards: { bg: { light: "#fafafa" } },
+      },
+      componentOverrides: {
+        card: { bg: { dark: "#121216" } },
+      },
+    }
+    const css = generateThemeCss(doomState, { colorFormat: "hex" })
+
+    expect(css).toContain(':root, [data-ui-mode="light"] {')
+    expect(css).toContain('.dark, [data-ui-mode="dark"] {')
+    expect(css).toContain('[data-ui-mode="light"] {\n  color-scheme: light;\n}')
+    expect(css).toContain('[data-ui-mode="dark"] {\n  color-scheme: dark;\n}')
+
+    const lightBlock = block(css, ":root")
+    const darkBlock = block(css, ".dark")
+    // Sparse darkFonts: only divergent mono slot appears in dark block.
+    expect(darkBlock).toContain('--font-mono: "Fira Code", monospace;')
+    expect(darkBlock).not.toContain("--font-sans:")
+    // doom-64 mode-aware shadow blur: 4px light vs 5px dark.
+    expect(lightBlock).toContain("--shadow-blur: 4px;")
+    expect(darkBlock).toContain("--shadow-blur: 5px;")
+    // Opposing-mode initial resets for single-mode Tier 2/3 overrides.
+    expect(lightBlock).toContain("--cards-bg: #fafafa;")
+    expect(darkBlock).toContain("--cards-bg: initial;")
+    expect(lightBlock).toContain("--card-bg: initial;")
+    expect(darkBlock).toContain("--card-bg: #121216;")
+    // A11y @media blocks cover [data-frame="section"] and [data-ui-mode].
+    expect(css).toContain('[data-frame="section"]')
+    expect(css).toContain(
+      ':root, .dark, [data-ui-mode="light"], [data-ui-mode="dark"]'
+    )
   })
 
   // The preview's host rounds on shadcn v4's 7 multiplicative steps (`sm..4xl`);
   // scope 4-way parity strictly to those 7 steps against untouched
   // `packages/ui/src/styles/globals.css`, while validating extended concentric
   // geometry radius tokens independently.
-  it("preserves exact 4-way parity for the 7 shadcn radius steps (sm..4xl) and exports extended concentric radius tokens", () => {
+  it("preserves exact Tier A 7-step radius parity (sm..4xl) and exports extended concentric radius tokens", () => {
     const css = generateThemeCss(defaultThemeState, { colorFormat: "oklch" })
     const themeInline = block(css, "@theme inline")
     const exportedStock = stockRadiusScale(themeInline)
+    const uiStock = stockRadiusScale(
+      stylesheet("../../../ui/src/styles/globals.css")
+    )
+    const expectedTierA = uiStock.map(
+      ([step, stockVal]) => [step, `var(--_ui-r-${step}, ${stockVal})`] as const
+    )
 
     expect(exportedStock.map(([step]) => step)).toEqual([
       "sm",
@@ -208,20 +319,19 @@ describe("generateThemeCss (full mode)", () => {
       "3xl",
       "4xl",
     ])
+    expect(exportedStock).toEqual(expectedTierA)
     expect(Object.fromEntries(exportedStock)).toMatchObject({
-      sm: "calc(var(--radius) * 0.6)",
-      lg: "var(--radius)",
+      sm: "var(--_ui-r-sm, calc(var(--radius) * 0.6))",
+      lg: "var(--_ui-r-lg, var(--radius))",
     })
     const themerCss = stylesheet("../styles/themer.css")
     expect(stockRadiusScale(block(themerCss, "@theme inline"))).toEqual(
-      exportedStock
+      expectedTierA
     )
+    // Default neutral Themer UI surface keeps bare stock radii so editor chrome stays immune.
     expect(
       stockRadiusScale(themerCss.slice(themerCss.indexOf("@layer base")))
-    ).toEqual(exportedStock)
-    expect(
-      stockRadiusScale(stylesheet("../../../ui/src/styles/globals.css"))
-    ).toEqual(exportedStock)
+    ).toEqual(uiStock)
 
     // Never emit `--radius-xs` (would alter Host `rounded-xs`).
     expect(themeInline).not.toContain("--radius-xs:")
@@ -249,8 +359,8 @@ describe("generateThemeCss (full mode)", () => {
     expect(untouched).toContain(
       "--inset-shadow-well: var(--inset-shadow-well);"
     )
-    expect(untouched).not.toContain("--card-bg:")
-    expect(untouched).not.toContain("--button-radius:")
+    expect(untouched).not.toContain("--cards-bg:")
+    expect(untouched).not.toContain("--buttons-radius:")
     expect(untouched).not.toContain("/* Component Family overrides */")
 
     const withFamilies = generateThemeCss(
@@ -267,13 +377,15 @@ describe("generateThemeCss (full mode)", () => {
       }),
       { colorFormat: "hex" }
     )
-    expect(block(withFamilies, ":root")).toContain("--card-bg: #fafafa;")
-    expect(block(withFamilies, ":root")).toContain("--card-radius: 16px;")
-    expect(block(withFamilies, ":root")).toContain("--button-font-weight: 600;")
-    expect(block(withFamilies, ".dark")).toContain("--card-bg: #18181b;")
+    expect(block(withFamilies, ":root")).toContain("--cards-bg: #fafafa;")
+    expect(block(withFamilies, ":root")).toContain("--cards-radius: 16px;")
+    expect(block(withFamilies, ":root")).toContain(
+      "--buttons-font-weight: 600;"
+    )
+    expect(block(withFamilies, ".dark")).toContain("--cards-bg: #18181b;")
     // Non-overridden families emit zero vars.
-    expect(withFamilies).not.toContain("--field-bg:")
-    expect(withFamilies).not.toContain("--badge-radius:")
+    expect(withFamilies).not.toContain("--fields-bg:")
+    expect(withFamilies).not.toContain("--badges-radius:")
   })
 
   it("includes @layer base selection/tabular rules, @layer components + @layer themer-bridge, and all 6 top-level unlayered A11y @media blocks", () => {
@@ -358,7 +470,9 @@ describe("generateThemeCss (minimal diff mode)", () => {
 
     expect(css).toContain("/* themercn-code:")
     expect(css).not.toContain('@import "tailwindcss";')
-    expect(css).not.toContain("@custom-variant dark")
+    expect(css).toContain(
+      '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"]'
+    )
     expect(css).not.toContain("@layer base")
     expect(css).not.toContain("@property --_ui-")
     expect(css).not.toContain("@layer components")
@@ -377,14 +491,11 @@ describe("generateThemeCss (minimal diff mode)", () => {
   })
 
   it("includes @property, bridge layers, and material-applicable A11y @media when non-default axes are active", () => {
-    const luminous = flagshipThemePresets.luminous!
-    const luminousState = withState({
-      preset: "luminous",
-      axes: { ...defaultThemeState.axes, ...luminous.axes },
-      overrides: { ...luminous.overrides },
-      light: luminous.styles.light,
-      dark: luminous.styles.dark,
-    })
+    const luminousState: ThemeState = {
+      currentMode: "light",
+      presetId: "luminous",
+      ...resolvePreset("luminous"),
+    }
 
     const css = generateThemeCss(luminousState, {
       colorFormat: "oklch",
@@ -403,9 +514,12 @@ describe("generateLayoutCode", () => {
   it("imports a family shared by heading and serif once and binds font variables on <body>", () => {
     const code = generateLayoutCode(
       withState({
-        light: {
-          "font-heading": "Fraunces, serif",
-          "font-serif": "Fraunces, serif",
+        typography: {
+          fonts: {
+            ...defaultThemeState.typography.fonts,
+            heading: "Fraunces, serif",
+            serif: "Fraunces, serif",
+          },
         },
       })
     )
@@ -419,11 +533,13 @@ describe("generateLayoutCode", () => {
   it("imports no OS family or var(...) host font and keeps clean body classes", () => {
     const code = generateLayoutCode(
       withState({
-        light: {
-          "font-sans": "DM Sans, sans-serif",
-          "font-heading": "Georgia, serif",
-          "font-serif": "Georgia, serif",
-          "font-mono": "Menlo, monospace",
+        typography: {
+          fonts: {
+            sans: "DM Sans, sans-serif",
+            heading: "Georgia, serif",
+            serif: "Georgia, serif",
+            mono: "Menlo, monospace",
+          },
         },
       })
     )
@@ -442,11 +558,13 @@ describe("generateLayoutCode", () => {
   it("auto-emits weight for non-variable Google fonts and omits weight for variable fonts", () => {
     const code = generateLayoutCode(
       withState({
-        light: {
-          "font-sans": "Lato, sans-serif",
-          "font-heading": "Instrument Serif, serif",
-          "font-serif": "Inter, sans-serif",
-          "font-mono": "JetBrains Mono, monospace",
+        typography: {
+          fonts: {
+            sans: "Lato, sans-serif",
+            heading: "Instrument Serif, serif",
+            serif: "Inter, sans-serif",
+            mono: "JetBrains Mono, monospace",
+          },
         },
       })
     )
@@ -465,38 +583,52 @@ describe("generateLayoutCode", () => {
     )
   })
 
-  it("stamps suppressHydrationWarning and ONLY non-default data-ui-* attributes on <html> (never data-themer* or local-primitive attrs)", () => {
+  it("emits bare <html> on neutral baseline and complete canonical v2 root attributes + split darkFonts + static bridge parity comment when customized", () => {
     const defaultCode = generateLayoutCode(defaultThemeState)
     expect(defaultCode).toContain('<html lang="en" suppressHydrationWarning>')
     expect(defaultCode).not.toContain("data-ui-")
+    expect(defaultCode).toContain("ThemerHeadScript")
 
     const customCode = generateLayoutCode(
       withState({
-        axes: {
-          ...defaultThemeState.axes,
-          framing: "detached",
-          finish: "glazed",
-        },
+        framing: { recipe: "detached", shell: "floating" },
+        finish: { profile: "glazed" },
         familyOverrides: {
           cards: { framing: "sleeve" },
+          buttons: { bevel: "machined" },
         },
       })
     )
     expect(customCode).toContain("suppressHydrationWarning")
-    expect(customCode).toContain('data-ui-framing="detached"')
+    expect(customCode).toContain(
+      'data-ui-framing="e-split h-integrated f-detached"'
+    )
+    expect(customCode).toContain('data-ui-shell="floating"')
     expect(customCode).toContain('data-ui-finish="glazed"')
     expect(customCode).toContain('data-ui-material="frosted"')
-    expect(customCode).toContain('data-ui-card-framing="sleeve"')
-    // Unchanged axes stay omitted from <html>.
-    expect(customCode).not.toContain('data-ui-density="standard"')
-    expect(customCode).not.toContain('data-ui-field-fill="outlined"')
+    expect(customCode).toContain('data-ui-density="standard"')
+    expect(customCode).toContain('data-ui-field-fill="outlined"')
+    expect(customCode).toContain(
+      'data-ui-families="buttons-bevel buttons-bevel-machined cards-e-split cards-f-sleeve cards-framing cards-h-integrated"'
+    )
     // Forbidden attributes per ADR 0004.
     expect(customCode).not.toContain("data-themer")
+    expect(customCode).not.toContain("data-ui-mode")
     expect(customCode).not.toContain("data-depth")
     expect(customCode).not.toContain("data-grid")
+
+    // Mode-divergent darkFonts bind split --font-*-light / --font-*-dark variables so <body> never shadows .dark.
+    const divergentCode = generateLayoutCode({
+      currentMode: "light",
+      presetId: "quantum-rose",
+      ...resolvePreset("quantum-rose"),
+    })
+    expect(divergentCode).toContain("--font-sans-light")
+    expect(divergentCode).toContain("--font-sans-dark")
+    expect(divergentCode).not.toContain('variable: "--font-sans"')
   })
 
-  it("classifies --overlay-blur, --button-pad-x, and --data-cell-pad-y as non-color dimensions (never reformatting them as colors)", () => {
+  it("classifies --overlays-blur, --buttons-pad-x, and --data-cell-pad-y as non-color dimensions (never reformatting them as colors)", () => {
     const state = withState({
       familyOverrides: {
         cards: { bg: "red" },
@@ -506,9 +638,40 @@ describe("generateLayoutCode", () => {
       },
     })
     const css = generateThemeCss(state, { colorFormat: "hex" })
-    expect(css).toContain("--card-bg: #ff0000;")
-    expect(css).toContain("--overlay-blur: red;")
-    expect(css).toContain("--button-pad-x: red;")
+    expect(css).toContain("--cards-bg: #ff0000;")
+    expect(css).toContain("--overlays-blur: red;")
+    expect(css).toContain("--buttons-pad-x: red;")
     expect(css).toContain("--data-cell-pad-y: red;")
+  })
+
+  it("emits bridge scaffolding, layout attrs, and [data-ui-mode] @custom-variant dark for custom-shadow-only and dark-diff Minimal Diff exports (P4)", () => {
+    const shadowOnly = withState({
+      finish: {
+        shadows: {
+          blur: "6px",
+          spread: "0px",
+          offsetX: "0px",
+          offsetY: "3px",
+          light: { color: "#000000", opacity: "0.18" },
+          dark: { color: "#000000", opacity: "0.45" },
+        },
+      },
+    })
+    const minimalCss = generateThemeCss(shadowOnly, { mode: "minimal" })
+    expect(minimalCss).toContain("@layer")
+    expect(minimalCss).toContain(
+      '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"]'
+    )
+
+    const layoutCode = generateLayoutCode(shadowOnly)
+    expect(layoutCode).toContain('data-ui-finish="flat"')
+
+    const darkColorOnly = withState({
+      dark: { primary: "#60a5fa" },
+    })
+    const darkOnlyMinimal = generateThemeCss(darkColorOnly, { mode: "minimal" })
+    expect(darkOnlyMinimal).toContain(
+      '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"]'
+    )
   })
 })

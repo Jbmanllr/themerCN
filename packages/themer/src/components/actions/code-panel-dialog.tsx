@@ -370,7 +370,8 @@ function CodePanelDialogBody() {
                   htmlFor={primitivesCheckboxId}
                   className="whitespace-nowrap"
                 >
-                  Include Local Primitives (CardSurface, BentoGrid, Well)
+                  Include 7 Local Primitives (frameProps, Section, CardSurface,
+                  AppSidebar, ItemBody, BentoGrid, Well)
                 </FieldLabel>
               </Field>
 
@@ -549,7 +550,8 @@ function ShareCodeBar({ shareCode }: { shareCode: EncodedShareCode }) {
 
       {shareCode.fidelity === "axes-only" ? (
         <span className="text-muted-foreground">
-          Use registry-item.json or globals.css to share the full theme.
+          Use globals.css, registry-item.json, or DTCG 2025.10 to share the full
+          theme.
         </span>
       ) : null}
 

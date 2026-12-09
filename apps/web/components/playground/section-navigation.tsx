@@ -9,6 +9,7 @@ import {
 import { useState } from "react"
 
 import { ComponentSlot } from "@/components/playground/component-slot"
+import { AppSidebar, useAppShell } from "@/components/primitives/app-sidebar"
 import {
   isShellSidebarCollapsible,
   isShellSidebarVariant,
@@ -68,7 +69,6 @@ import {
 } from "@workspace/ui/components/resizable"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
 import {
-  Sidebar,
   SidebarContent,
   SidebarGroup,
   SidebarGroupContent,
@@ -135,6 +135,11 @@ export function SectionNavigation({
   onSidebarCollapsibleChange: (next: ShellSidebarCollapsible) => void
 }) {
   const [pageNumber, setPageNumber] = useState(2)
+  const activeShell = useAppShell()
+  const shellReadout =
+    activeShell === "auto"
+      ? `Auto (Host: ${sidebarVariant})`
+      : `data-ui-shell: ${activeShell}`
 
   return (
     <div className="grid gap-6 lg:grid-cols-2">
@@ -167,8 +172,10 @@ export function SectionNavigation({
                 </TabsContent>
                 <TabsContent value="bridge">
                   <p className="text-sm text-muted-foreground">
-                    Class-guarded @layer themer-bridge lets consumer className
-                    utilities detach stock rules naturally.
+                    Zero-<code>[class*=]</code>{" "}
+                    <code>@layer themer-bridge</code> and Tier A variable
+                    cascades let consumer utilities override stock rules
+                    naturally.
                   </p>
                 </TabsContent>
               </Tabs>
@@ -393,15 +400,31 @@ export function SectionNavigation({
                     </ToggleGroupItem>
                   </ToggleGroup>
                 </div>
+                <div className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Active App Shell
+                  </span>
+                  <Badge
+                    variant="outline"
+                    data-testid="section-nav-shell-badge"
+                  >
+                    {shellReadout}
+                  </Badge>
+                </div>
               </div>
 
               <SidebarProvider className="min-h-0" keyboardShortcut={false}>
                 <div className="w-full overflow-hidden rounded-2xl border border-border">
-                  <Sidebar collapsible="none" className="h-44 w-full">
+                  <AppSidebar
+                    collapsible="none"
+                    variant={sidebarVariant}
+                    data-testid="section-nav-app-sidebar"
+                    className="h-44 w-full"
+                  >
                     <SidebarContent>
                       <SidebarGroup>
                         <SidebarGroupLabel>
-                          Shell Specimen ({sidebarVariant})
+                          Shell Specimen ({shellReadout})
                         </SidebarGroupLabel>
                         <SidebarGroupContent>
                           <SidebarMenu>
@@ -422,7 +445,7 @@ export function SectionNavigation({
                         </SidebarGroupContent>
                       </SidebarGroup>
                     </SidebarContent>
-                  </Sidebar>
+                  </AppSidebar>
                 </div>
               </SidebarProvider>
             </div>

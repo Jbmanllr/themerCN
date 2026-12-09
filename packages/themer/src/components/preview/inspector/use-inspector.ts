@@ -32,7 +32,11 @@
 // tells the toggle to disable itself.
 
 import { useCallback, useEffect, useEffectEvent, useState } from "react"
-import type { ComponentFamilyId } from "../../../types"
+import type {
+  ComponentFamilyId,
+  ComponentOverrideId,
+  InspectorSampledTelemetry,
+} from "../../../types"
 import { findThemeClasses, type ElementLike } from "./theme-class-regex"
 
 /** Attribute on the overlay card: pointer events there are the editor's. */
@@ -50,10 +54,14 @@ export interface InspectorState {
   rect: InspectorRect | null
   /** Token classes of the element. */
   classes: readonly string[]
-  /** Resolved Component Family from the element's nearest `data-slot`, or null. */
+  /** Resolved Component Family from the element's nearest `data-slot` / `data-frame`, or null. */
   family: ComponentFamilyId | null
-  /** Matched vendored `data-slot` name, or null. */
+  /** Resolved curated Tier 3 Component Override target, or null. */
+  component: ComponentOverrideId | null
+  /** Matched `data-slot` or `data-frame` name, or null. */
   slot: string | null
+  /** Rendered telemetry sampled once at element pick (strictly null during pointer move). */
+  sampled: InspectorSampledTelemetry | null
   /** Container size, for placing the card inside it. */
   bounds: { width: number; height: number }
   /** The card is pinned by a click. */
@@ -64,15 +72,32 @@ const EMPTY_INSPECTOR_STATE: InspectorState = {
   rect: null,
   classes: [],
   family: null,
+  component: null,
   slot: null,
+  sampled: null,
   bounds: { width: 0, height: 0 },
   pinned: false,
+}
+
+function sameSampled(
+  a: InspectorSampledTelemetry | null,
+  b: InspectorSampledTelemetry | null
+): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return (
+    a.slot === b.slot &&
+    a.property === b.property &&
+    a.renderedValue === b.renderedValue
+  )
 }
 
 function sameState(a: InspectorState, b: InspectorState): boolean {
   if (a.pinned !== b.pinned) return false
   if (a.family !== b.family) return false
+  if (a.component !== b.component) return false
   if (a.slot !== b.slot) return false
+  if (!sameSampled(a.sampled, b.sampled)) return false
   if (a.bounds.width !== b.bounds.width) return false
   if (a.bounds.height !== b.bounds.height) return false
   if (a.classes.join(" ") !== b.classes.join(" ")) return false
@@ -83,6 +108,27 @@ function sameState(a: InspectorState, b: InspectorState): boolean {
     a.rect.width === b.rect.width &&
     a.rect.height === b.rect.height
   )
+}
+
+/** Sample rendered `border-radius` once at element pick (never called on `mousemove`). */
+function sampleElementTelemetry(
+  element: ElementLike | null,
+  slot: string | null
+): InspectorSampledTelemetry | null {
+  if (!element || !slot) return null
+  try {
+    const el = element as unknown as Element
+    const view = el.ownerDocument?.defaultView ?? window
+    const computed = view.getComputedStyle?.(el)
+    const renderedValue = computed?.borderRadius?.trim() || "0px"
+    return {
+      slot,
+      property: "border-radius",
+      renderedValue,
+    }
+  } catch {
+    return null
+  }
 }
 
 /** The frame's document when it is readable (same origin), else null. */
@@ -161,9 +207,12 @@ export function useInspector({
     if (frame && !iframe) return undefined
 
     let current: ElementLike | null = null
+    let familyElement: ElementLike | null = null
     let classes: readonly string[] = []
     let family: ComponentFamilyId | null = null
+    let component: ComponentOverrideId | null = null
     let slot: string | null = null
+    let sampled: InspectorSampledTelemetry | null = null
     let pinned = false
     let frameDoc: Document | null = null
     let raf = 0
@@ -193,7 +242,9 @@ export function useInspector({
         },
         classes,
         family,
+        component,
         slot,
+        sampled,
         bounds: { width: origin.width, height: origin.height },
         pinned,
       })
@@ -206,9 +257,12 @@ export function useInspector({
 
     const clear = () => {
       current = null
+      familyElement = null
       classes = []
       family = null
+      component = null
       slot = null
+      sampled = null
       pinned = false
       if (raf) window.cancelAnimationFrame(raf)
       raf = 0
@@ -223,15 +277,20 @@ export function useInspector({
       }
       if (
         found.element === current &&
+        found.familyElement === familyElement &&
         found.family === family &&
+        found.component === component &&
         found.slot === slot
       ) {
         return true
       }
       current = found.element
+      familyElement = found.familyElement
       classes = found.matches
       family = found.family
+      component = found.component
       slot = found.slot
+      sampled = null
       schedule()
       return true
     }
@@ -260,6 +319,7 @@ export function useInspector({
       pinned = false
       if (!select(event.target)) return
       pinned = true
+      sampled = sampleElementTelemetry(familyElement ?? current, slot)
       const first = classes[0]
       measure()
       if (first) handlePick(first)

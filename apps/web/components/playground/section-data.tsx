@@ -5,6 +5,14 @@ import { useState } from "react"
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
 
 import { ComponentSlot } from "@/components/playground/component-slot"
+import {
+  Section,
+  SectionBody,
+  SectionDescription,
+  SectionFooter,
+  SectionHeader,
+  SectionTitle,
+} from "@/components/primitives/section"
 import type { PlaygroundFilterResult } from "@/lib/design-system"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -123,15 +131,15 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
   return (
     <div className="flex flex-col gap-6">
       <ComponentSlot slug="table" filter={filter}>
-        <Card>
-          <CardHeader>
-            <CardTitle>Token Contrast Audit Table</CardTitle>
-            <CardDescription>
-              Sortable WCAG 2.2 ratios and advisory APCA Lc values aligned with
-              tabular numerals.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+        <Section data-testid="playground-section-table">
+          <SectionHeader>
+            <SectionTitle>Token Contrast Audit Table</SectionTitle>
+            <SectionDescription>
+              Sortable WCAG 2.2 ratios and advisory APCA Lc values inside a
+              semantic &lt;Section&gt; container with tabular numerals.
+            </SectionDescription>
+          </SectionHeader>
+          <SectionBody>
             <Table>
               <TableCaption>
                 Clean Flagship Preset baseline contrast audit (light mode).
@@ -190,8 +198,12 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
                 </TableRow>
               </TableFooter>
             </Table>
-          </CardContent>
-        </Card>
+          </SectionBody>
+          <SectionFooter className="justify-between text-xs text-muted-foreground">
+            <span>Wrapped in &lt;Section&gt; (ADR 0004 Namespace 4)</span>
+            <Badge variant="outline">5 / 5 AA &amp; AAA</Badge>
+          </SectionFooter>
+        </Section>
       </ComponentSlot>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.4fr)_auto]">

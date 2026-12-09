@@ -134,9 +134,11 @@ describe("useInspector", () => {
     })
   })
 
-  it("resolves Component Family from data-slot without calling closest('[data-slot]')", async () => {
+  it("resolves Component Family from data-slot without calling closest('[data-slot]') and samples telemetry on pick only", async () => {
     target.setAttribute("data-slot", "button")
+    target.style.borderRadius = "10px"
     const closestSpy = vi.spyOn(target, "closest")
+    const computedSpy = vi.spyOn(window, "getComputedStyle")
     const { exposed } = await mount()
 
     await showCardFor(target)
@@ -144,9 +146,57 @@ describe("useInspector", () => {
     expect(exposed.state).toMatchObject({
       classes: ["bg-primary", "text-primary-foreground"],
       family: "buttons",
+      component: "button",
       slot: "button",
+      sampled: null,
     })
     expect(closestSpy).not.toHaveBeenCalledWith("[data-slot]")
+    expect(computedSpy).not.toHaveBeenCalled()
+
+    // Picking samples rendered border-radius once and attaches telemetry.
+    click()
+    expect(computedSpy).toHaveBeenCalledTimes(1)
+    expect(exposed.state?.sampled).toEqual({
+      slot: "button",
+      property: "border-radius",
+      renderedValue: "10px",
+    })
+  })
+
+  it("resolves Local Primitive data-frame='section' on hover and pick without colour classes", async () => {
+    const section = document.createElement("section")
+    section.setAttribute("data-frame", "section")
+    section.style.borderRadius = "16px"
+    const child = document.createElement("p")
+    child.textContent = "Usage"
+    section.append(child)
+    host.append(section)
+
+    const { exposed } = await mount()
+    await showCardFor(child)
+    expect(exposed.state).toMatchObject({
+      family: "cards",
+      component: "section",
+      slot: "section",
+      sampled: null,
+    })
+
+    act(() => {
+      child.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true })
+      )
+    })
+    expect(exposed.state).toMatchObject({
+      pinned: true,
+      family: "cards",
+      component: "section",
+      slot: "section",
+      sampled: {
+        slot: "section",
+        property: "border-radius",
+        renderedValue: "16px",
+      },
+    })
   })
 
   it("takes Esc on a pinned card, so one press does not also leave fullscreen", async () => {

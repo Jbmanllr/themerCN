@@ -9,9 +9,12 @@ import { describe, expect, it } from "vitest"
 
 import { defaultThemeState } from "../config/defaults"
 import { adjustColorByHsl } from "./color-converter"
-import { adjustColor, adjustThemeStyles } from "./hsl-adjust"
+import { adjustColor, adjustThemeColors } from "./hsl-adjust"
 
-const defaultThemeStyles = defaultThemeState.styles
+const defaultThemeColors = {
+  light: defaultThemeState.color.light,
+  dark: defaultThemeState.color.dark,
+}
 
 const identity = { hueShift: 0, saturationScale: 1, lightnessScale: 1 }
 
@@ -51,34 +54,30 @@ describe("adjustColor", () => {
   })
 })
 
-describe("adjustThemeStyles", () => {
-  it("adjusts per-mode colours in both modes and leaves shared styles", () => {
+describe("adjustThemeColors", () => {
+  it("adjusts per-mode colours in both modes", () => {
     const red = {
-      light: { ...defaultThemeStyles.light, primary: "#ff0000" },
-      dark: { ...defaultThemeStyles.dark, primary: "#ff0000" },
+      light: { ...defaultThemeColors.light, primary: "#ff0000" },
+      dark: { ...defaultThemeColors.dark, primary: "#ff0000" },
     }
-    const adjusted = adjustThemeStyles(red, { ...identity, hueShift: 120 })
+    const adjusted = adjustThemeColors(red, { ...identity, hueShift: 120 })
     // Red a third of the way round the hue circle is green, in both modes.
     expect(adjusted.light.primary).toBe("#00ff00")
     expect(adjusted.dark.primary).toBe("#00ff00")
-    expect(adjusted.light["font-sans"]).toBe(
-      defaultThemeStyles.light["font-sans"]
-    )
-    expect(adjusted.dark.radius).toBe(defaultThemeStyles.dark.radius)
   })
 
   it("restores the base colours exactly at the neutral adjustment", () => {
-    expect(adjustThemeStyles(defaultThemeStyles, identity)).toEqual(
-      defaultThemeStyles
+    expect(adjustThemeColors(defaultThemeColors, identity)).toEqual(
+      defaultThemeColors
     )
   })
 
   it("adjusts host extra colours that are set and leaves unset ones absent", () => {
     const base = {
-      light: { ...defaultThemeStyles.light, signal: "#ff0000" },
-      dark: { ...defaultThemeStyles.dark },
+      light: { ...defaultThemeColors.light, signal: "#ff0000" },
+      dark: { ...defaultThemeColors.dark },
     }
-    const adjusted = adjustThemeStyles(base, { ...identity, hueShift: 120 }, [
+    const adjusted = adjustThemeColors(base, { ...identity, hueShift: 120 }, [
       "signal",
       "success",
     ])
@@ -87,7 +86,7 @@ describe("adjustThemeStyles", () => {
     expect("success" in adjusted.light).toBe(false)
     // Without the key list an extra is not the adjustment's business.
     expect(
-      adjustThemeStyles(base, { ...identity, hueShift: 120 }).light.signal
+      adjustThemeColors(base, { ...identity, hueShift: 120 }).light.signal
     ).toBe("#ff0000")
   })
 })

@@ -79,7 +79,7 @@ import { useThemerUIStore } from "../../stores/themer-ui-store"
 import type {
   A11ySimulatorKey,
   ContrastResult,
-  GuardrailsTab,
+  GuardrailsHarmonizePreview,
   PhysicsFinding,
   ThemeMode,
   VisualWeightZone,
@@ -92,7 +92,7 @@ import {
 } from "../../utils/contrast-checker"
 import {
   computeContrastFixAllPatch,
-  computeHarmonizePatch,
+  computeHarmonizePreview,
   computeSingleContrastFixPatch,
 } from "../../utils/guardrails"
 import { singleToggleProps } from "../../utils/single-toggle"
@@ -151,25 +151,84 @@ function GuardrailsDialogBody() {
   const setGuardrailsTab = useThemerUIStore((state) => state.setGuardrailsTab)
   const pageMode = useColorMode().mode
   const [viewMode, setViewMode] = React.useState<ThemeMode>(pageMode)
+  const [harmonizePreview, setHarmonizePreview] =
+    React.useState<GuardrailsHarmonizePreview | null>(null)
+  const previewActiveRef = React.useRef(false)
+
+  const clearHarmonizePreview = React.useCallback(() => {
+    if (previewActiveRef.current) {
+      previewActiveRef.current = false
+      useEditorStore.getState().setPreviewThemeState(null)
+    }
+    setHarmonizePreview(null)
+  }, [])
+
+  React.useEffect(
+    () => () => {
+      if (previewActiveRef.current) {
+        previewActiveRef.current = false
+        useEditorStore.getState().setPreviewThemeState(null)
+      }
+    },
+    []
+  )
+
+  const handleViewModeChange = React.useCallback(
+    (nextMode: ThemeMode) => {
+      clearHarmonizePreview()
+      setViewMode(nextMode)
+    },
+    [clearHarmonizePreview]
+  )
+
+  const handleToggleHarmonizePreview = React.useCallback(() => {
+    if (previewActiveRef.current) {
+      clearHarmonizePreview()
+      return
+    }
+    const themeState = useEditorStore.getState().themeState
+    const nextPreview = computeHarmonizePreview(themeState, viewMode)
+    if (!nextPreview) return
+    previewActiveRef.current = true
+    setHarmonizePreview(nextPreview)
+    useEditorStore.getState().setPreviewThemeState(nextPreview.previewState)
+  }, [clearHarmonizePreview, viewMode])
+
+  const handleCommitHarmonize = React.useCallback(() => {
+    const activePreview = harmonizePreview
+    if (!activePreview) return
+    previewActiveRef.current = false
+    setHarmonizePreview(null)
+    const store = useEditorStore.getState()
+    store.setPreviewThemeState(null)
+    store.applyHarmonizePatch(activePreview.patch)
+    flushGuardrails(viewMode)
+  }, [harmonizePreview, viewMode])
 
   const report = useGuardrailsReport(viewMode)
   const a11ySimulators = useThemerUIStore((state) => state.a11ySimulators)
   const activeSimCount = Object.values(a11ySimulators).filter(Boolean).length
+  const wcagFailCount =
+    report.summary.textFailCount + report.summary.nonTextFailCount
+  const hasPhysicsAdvisory =
+    report.physicsFindings.length > 0 ||
+    report.visualWeight.total > VISUAL_WEIGHT_BUDGET.OVERLOAD_NUDGE
 
   return (
     <>
       <DialogHeader className="shrink-0 border-b px-6 py-4">
         <DialogTitle>Guardrails</DialogTitle>
         <DialogDescription>
-          Live WCAG 2.2 contrast audit, physical surface laws, Visual Weight
-          Budget (W), and non-destructive OS accessibility simulators.
+          Normative WCAG 2.2 / SC 1.4.11 accessibility checks separated from
+          non-blocking physical-style advisories, Visual Weight Budget (W), APCA
+          telemetry, and OS simulators.
         </DialogDescription>
       </DialogHeader>
 
       <Tabs
         value={guardrailsTab}
         onValueChange={(value) => {
-          if (isGuardrailsTab(value)) setGuardrailsTab(value as GuardrailsTab)
+          if (isGuardrailsTab(value)) setGuardrailsTab(value)
         }}
         className="flex min-h-0 flex-1 flex-col gap-0"
       >
@@ -180,14 +239,10 @@ function GuardrailsDialogBody() {
               data-testid="themer-guardrails-tab-contrast"
             >
               <ShieldCheck aria-hidden />
-              <span>Contrast</span>
-              {report.summary.textFailCount + report.summary.nonTextFailCount >
-              0 ? (
+              <span>Normative · Contrast</span>
+              {wcagFailCount > 0 ? (
                 <Badge variant="destructive">
-                  <span className="tabular-nums">
-                    {report.summary.textFailCount +
-                      report.summary.nonTextFailCount}
-                  </span>
+                  <span className="tabular-nums">{wcagFailCount}</span>
                 </Badge>
               ) : null}
             </TabsTrigger>
@@ -197,14 +252,8 @@ function GuardrailsDialogBody() {
               data-testid="themer-guardrails-tab-physics"
             >
               <Scale aria-hidden />
-              <span>Physics &amp; W</span>
-              <Badge
-                variant={
-                  report.summary.physicsErrorCount > 0
-                    ? "destructive"
-                    : "secondary"
-                }
-              >
+              <span>Advisory · Physics &amp; W</span>
+              <Badge variant={hasPhysicsAdvisory ? "outline" : "secondary"}>
                 <span className="tabular-nums">
                   W {report.visualWeight.total.toFixed(1)}
                 </span>
@@ -232,12 +281,20 @@ function GuardrailsDialogBody() {
               <GuardrailsContrastTab
                 viewMode={viewMode}
                 pageMode={pageMode}
-                onViewModeChange={setViewMode}
+                onViewModeChange={handleViewModeChange}
+                onOpenAdvisory={() => setGuardrailsTab("physics")}
               />
             </TabsContent>
 
             <TabsContent value="physics" className="mt-0">
-              <GuardrailsPhysicsTab viewMode={viewMode} pageMode={pageMode} />
+              <GuardrailsPhysicsTab
+                viewMode={viewMode}
+                pageMode={pageMode}
+                harmonizePreview={harmonizePreview}
+                onToggleHarmonizePreview={handleToggleHarmonizePreview}
+                onCommitHarmonize={handleCommitHarmonize}
+                onCancelHarmonize={clearHarmonizePreview}
+              />
             </TabsContent>
 
             <TabsContent value="simulators" className="mt-0">
@@ -275,10 +332,12 @@ function GuardrailsContrastTab({
   viewMode,
   pageMode,
   onViewModeChange,
+  onOpenAdvisory,
 }: {
   viewMode: ThemeMode
   pageMode: ThemeMode
   onViewModeChange: (mode: ThemeMode) => void
+  onOpenAdvisory: () => void
 }) {
   const [filterMode, setFilterMode] = React.useState<FilterMode>("all")
   const report = useGuardrailsReport(viewMode)
@@ -292,6 +351,7 @@ function GuardrailsContrastTab({
       (!result.passes && result.tier === "advisory") ||
       result.apcaAdvisoryBelowTarget
   ).length
+  const physicsNoticeCount = report.physicsFindings.length
 
   const visibleResults = results.filter((result) => {
     switch (filterMode) {
@@ -333,23 +393,25 @@ function GuardrailsContrastTab({
   )
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="flex items-center gap-1.5 tabular-nums">
-            <CheckCircle2 aria-hidden className="size-4 text-primary" />
-            {passingCount} passing
-          </span>
-          <span className="flex items-center gap-1.5 tabular-nums">
-            <XCircle aria-hidden className="size-4 text-destructive" />
-            {failingCount} failing
-          </span>
-          {advisoryCount > 0 ? (
-            <span className="flex items-center gap-1.5 text-muted-foreground tabular-nums">
-              <AlertCircle aria-hidden className="size-4" />
-              {advisoryCount} advisory
-            </span>
-          ) : null}
+    <section
+      data-testid="themer-guardrails-normative-zone"
+      className="flex flex-col gap-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-3.5">
+        <div className="flex flex-col gap-0.5">
+          <div className="flex items-center gap-2">
+            <Badge variant={failingCount > 0 ? "destructive" : "secondary"}>
+              Normative
+            </Badge>
+            <h3 className="text-sm font-semibold text-foreground">
+              WCAG 2.2 &amp; SC 1.4.11 Contrast
+            </h3>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {failingCount === 0
+              ? "All required text and UI contrast pairs pass normative WCAG 2.2 thresholds."
+              : `${failingCount} normative contrast ${failingCount === 1 ? "failure requires" : "failures require"} adjustment.`}
+          </p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -361,7 +423,7 @@ function GuardrailsContrastTab({
             onClick={handleFixAll}
           >
             <Wrench data-icon="inline-start" aria-hidden />
-            Fix All
+            Fix All (1 undo)
           </Button>
           <ToggleGroup
             aria-label="Theme mode to check"
@@ -383,6 +445,34 @@ function GuardrailsContrastTab({
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="flex items-center gap-1.5 tabular-nums">
+            <CheckCircle2 aria-hidden className="size-4 text-primary" />
+            {passingCount} passing
+          </span>
+          <span className="flex items-center gap-1.5 tabular-nums">
+            <XCircle aria-hidden className="size-4 text-destructive" />
+            {failingCount} failing
+          </span>
+          {advisoryCount > 0 ? (
+            <span className="flex items-center gap-1.5 text-muted-foreground tabular-nums">
+              <AlertCircle aria-hidden className="size-4" />
+              {advisoryCount} advisory
+            </span>
+          ) : null}
+        </div>
+
+        {physicsNoticeCount > 0 ? (
+          <Button variant="link" size="xs" onClick={onOpenAdvisory}>
+            <span className="tabular-nums">
+              {physicsNoticeCount} physical-style{" "}
+              {physicsNoticeCount === 1 ? "advisory" : "advisories"} →
+            </span>
+          </Button>
+        ) : null}
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ToggleGroup
           aria-label="Filter results"
@@ -402,7 +492,7 @@ function GuardrailsContrastTab({
         </ToggleGroup>
 
         <span className="text-2xs text-muted-foreground">
-          WCAG 2.2 normative · APCA Lc (Advisory Beta)
+          WCAG 2.2 normative · APCA Lc (Advisory Beta · ADR 0005)
         </span>
       </div>
 
@@ -423,7 +513,7 @@ function GuardrailsContrastTab({
           />
         ))}
       </ItemGroup>
-    </div>
+    </section>
   )
 }
 
@@ -600,22 +690,26 @@ const PHYSICAL_LAWS = [
 function GuardrailsPhysicsTab({
   viewMode,
   pageMode,
+  harmonizePreview,
+  onToggleHarmonizePreview,
+  onCommitHarmonize,
+  onCancelHarmonize,
 }: {
   viewMode: ThemeMode
   pageMode: ThemeMode
+  harmonizePreview: GuardrailsHarmonizePreview | null
+  onToggleHarmonizePreview: () => void
+  onCommitHarmonize: () => void
+  onCancelHarmonize: () => void
 }) {
   const report = useGuardrailsReport(viewMode)
-  const { visualWeight, physicsFindings, canHarmonize } = report
+  const { visualWeight, physicsFindings, canHarmonize, contrastResults } =
+    report
   const zoneMeta = ZONE_META[visualWeight.zone]
   const meterPct = Math.min(100, Math.round((visualWeight.total / 6) * 100))
-
-  const handleHarmonize = React.useCallback(() => {
-    const themeState = useEditorStore.getState().themeState
-    const patch = computeHarmonizePatch(themeState, viewMode)
-    if (!patch) return
-    useEditorStore.getState().applyHarmonizePatch(patch)
-    flushGuardrails(viewMode)
-  }, [viewMode])
+  const apcaBelowTarget = contrastResults.filter(
+    (result) => result.apcaAdvisoryBelowTarget
+  )
 
   const dimensions = [
     { label: "Border", value: visualWeight.border },
@@ -627,7 +721,25 @@ function GuardrailsPhysicsTab({
   ]
 
   return (
-    <div className="flex flex-col gap-5">
+    <section
+      data-testid="themer-guardrails-advisory-zone"
+      className="flex flex-col gap-5"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/30 p-3.5">
+        <div className="flex flex-col gap-0.5">
+          <div className="flex items-center gap-2">
+            <Badge variant="outline">Advisory · Non-blocking</Badge>
+            <h3 className="text-sm font-semibold text-foreground">
+              Physical Laws, Weight (W) &amp; APCA
+            </h3>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Aesthetic and physical-coherence guidance — separated from normative
+            WCAG 2.2 accessibility checks.
+          </p>
+        </div>
+      </div>
+
       <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-col gap-0.5">
@@ -688,16 +800,69 @@ function GuardrailsPhysicsTab({
             {VISUAL_WEIGHT_BUDGET.SUNKEN_LOCAL_DELTA.toFixed(1)})
           </span>
           <Button
-            variant="default"
+            variant={harmonizePreview ? "secondary" : "default"}
             size="sm"
-            data-testid="themer-guardrails-harmonize"
-            disabled={!canHarmonize}
-            onClick={handleHarmonize}
+            data-testid="themer-guardrails-preview-harmonize"
+            disabled={!canHarmonize && !harmonizePreview}
+            onClick={onToggleHarmonizePreview}
           >
             <Sparkles data-icon="inline-start" aria-hidden />
-            1-Click Harmonize
+            {harmonizePreview ? "Hide Preview" : "Preview Harmonize"}
           </Button>
         </div>
+
+        {harmonizePreview ? (
+          <div
+            data-testid="themer-guardrails-harmonize-preview"
+            className="flex flex-col gap-2.5 rounded-lg border bg-muted/50 p-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-foreground tabular-nums">
+                Live Preview Active on Canvas (W{" "}
+                {harmonizePreview.weightBefore.toFixed(2)} →{" "}
+                {harmonizePreview.weightAfter.toFixed(2)})
+              </span>
+              <Badge variant="secondary">Not committed yet</Badge>
+            </div>
+
+            {harmonizePreview.diffs.length > 0 ? (
+              <ul className="flex flex-col gap-1 text-xs text-muted-foreground">
+                {harmonizePreview.diffs.map((diff) => (
+                  <li
+                    key={`${diff.label}-${diff.before}-${diff.after}`}
+                    className="flex items-center justify-between gap-2"
+                  >
+                    <span className="font-medium text-foreground">
+                      {diff.label}
+                    </span>
+                    <span className="font-mono text-xs tabular-nums">
+                      {diff.before} → {diff.after}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Button
+                variant="default"
+                size="xs"
+                data-testid="themer-guardrails-commit-harmonize"
+                onClick={onCommitHarmonize}
+              >
+                Commit Harmonize (1 undo)
+              </Button>
+              <Button
+                variant="outline"
+                size="xs"
+                data-testid="themer-guardrails-cancel-harmonize"
+                onClick={onCancelHarmonize}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="flex flex-col gap-3">
@@ -708,7 +873,6 @@ function GuardrailsPhysicsTab({
           const findings = physicsFindings.filter(
             (item) => item.law === lawMeta.law
           )
-          const hasError = findings.some((item) => item.severity === "error")
           return (
             <div
               key={lawMeta.law}
@@ -729,12 +893,8 @@ function GuardrailsPhysicsTab({
                     Pass
                   </Badge>
                 ) : (
-                  <Badge variant={hasError ? "destructive" : "outline"}>
-                    {hasError ? (
-                      <XCircle aria-hidden />
-                    ) : (
-                      <AlertCircle aria-hidden />
-                    )}
+                  <Badge variant="outline">
+                    <AlertCircle aria-hidden />
                     <span className="tabular-nums">{findings.length}</span>
                   </Badge>
                 )}
@@ -755,7 +915,43 @@ function GuardrailsPhysicsTab({
           )
         })}
       </div>
-    </div>
+
+      <div className="flex flex-col gap-2 rounded-lg border bg-card p-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-xs font-semibold text-foreground">
+              APCA Perceptual Readability (Advisory Beta)
+            </span>
+            <span className="text-2xs text-muted-foreground">
+              Clean-room APCA 0.0.98G-4g telemetry per ADR 0005 — informational
+              only alongside normative WCAG 2.2.
+            </span>
+          </div>
+          <Badge variant="secondary">
+            <span className="tabular-nums">
+              {apcaBelowTarget.length === 0
+                ? "Aligned"
+                : `${apcaBelowTarget.length} notes`}
+            </span>
+          </Badge>
+        </div>
+        {apcaBelowTarget.length > 0 ? (
+          <div className="flex flex-col gap-1 border-t pt-2">
+            {apcaBelowTarget.slice(0, 6).map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-2 text-xs text-muted-foreground"
+              >
+                <span className="truncate text-foreground">{item.label}</span>
+                <span className="shrink-0 font-mono tabular-nums">
+                  {item.apcaFormatted} (target |Lc| ≥ {item.apcaTarget})
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </section>
   )
 }
 
@@ -766,27 +962,26 @@ function PhysicsFindingRow({
   finding: PhysicsFinding
   canFocus: boolean
 }) {
+  const targetToken = finding.targetToken
   return (
     <div className="flex items-start justify-between gap-2 rounded-md bg-muted/50 px-2.5 py-2 text-xs">
       <div className="flex flex-col gap-0.5">
         <div className="flex items-center gap-1.5">
-          <Badge
-            variant={finding.severity === "error" ? "destructive" : "outline"}
-          >
-            {finding.severity === "error" ? "Contradiction" : "Advisory"}
+          <Badge variant="outline">
+            {finding.severity === "error" ? "Physical conflict" : "Advisory"}
           </Badge>
           <span className="font-medium text-foreground">{finding.title}</span>
         </div>
         <p className="text-muted-foreground">{finding.message}</p>
       </div>
-      {finding.targetToken ? (
+      {targetToken ? (
         <Button
           variant="link"
           size="xs"
           disabled={!canFocus}
-          onClick={() => jumpToColor(finding.targetToken!)}
+          onClick={() => jumpToColor(targetToken)}
         >
-          {finding.targetToken}
+          {targetToken}
         </Button>
       ) : null}
     </div>

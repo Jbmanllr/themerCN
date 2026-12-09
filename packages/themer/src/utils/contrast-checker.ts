@@ -26,8 +26,8 @@ import type {
   FieldFill,
   Material,
   SrgbTuple,
+  ThemeColorTokens,
   ThemeMode,
-  ThemeStyleProps,
   WCAGLevel,
 } from "../types"
 import { classifyApcaBand, computeApcaLc, formatApcaLc } from "./apca"
@@ -698,7 +698,7 @@ function gradeWcag(
  * values. Pairs whose required tokens are absent are skipped cleanly.
  */
 export function checkThemeContrast(
-  styles: Partial<ThemeStyleProps> | Partial<Record<string, string>>,
+  styles: Partial<ThemeColorTokens> | Partial<Record<string, string>>,
   options: CheckThemeContrastOptions = {}
 ): ContrastResult[] {
   const mode = options.mode ?? "light"
@@ -951,7 +951,7 @@ function binarySearchL(
  */
 export function computeContrastAutoFix(
   pair: ContrastPairSpec,
-  styles: Partial<ThemeStyleProps> | Partial<Record<string, string>>,
+  styles: Partial<ThemeColorTokens> | Partial<Record<string, string>>,
   options: ContrastAutoFixOptions = {}
 ): ContrastAutoFixResult | null {
   const mode = options.mode ?? "light"
@@ -1316,7 +1316,7 @@ function solveTokenAcrossPairs(
  */
 export function computeAllContrastFixes(
   results: readonly ContrastResult[],
-  styles: Partial<ThemeStyleProps> | Partial<Record<string, string>>,
+  styles: Partial<ThemeColorTokens> | Partial<Record<string, string>>,
   options: ContrastAutoFixOptions & { readonly includeAdvisory?: boolean } = {}
 ): ContrastFixAllResult {
   const includeAdvisory = options.includeAdvisory ?? false

@@ -19,7 +19,9 @@ import { defaultThemeState } from "../../config/defaults"
 import { configurePresets } from "../../config/presets"
 import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
+import { useThemerUIStore } from "../../stores/themer-ui-store"
 import { CodePanelDialog } from "./code-panel-dialog"
+import { ThemerDialogs } from "./themer-dialogs"
 
 ;(
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -58,7 +60,6 @@ beforeEach(() => {
   useEditorStore.setState({
     ...useEditorStore.getInitialState(),
     themeState: defaultThemeState,
-    themeCheckpoint: defaultThemeState,
   })
   usePreferencesStore.setState(usePreferencesStore.getInitialState(), true)
   writeText.mockReset().mockResolvedValue(undefined)
@@ -106,7 +107,7 @@ describe("CodePanelDialog", () => {
 
     // Editing the theme KEEPS the universal registry command active with a -custom slug.
     await act(async () => {
-      useEditorStore.getState().updateModeStyle("primary", "#ff0000")
+      useEditorStore.getState().updateColor("primary", "#ff0000")
     })
     expect(dialog()?.textContent).toContain(
       "bunx shadcn@latest add ./themer-neo-brutalism-custom.json"
@@ -129,7 +130,7 @@ describe("CodePanelDialog", () => {
       '[data-testid="themer-code-share-bar"]'
     )
     expect(shareBar).not.toBeNull()
-    expect(shareBar?.textContent).toContain("a0")
+    expect(shareBar?.textContent).toContain("b0")
     expect(
       document.querySelector('[data-testid="themer-code-share-fidelity"]')
         ?.textContent
@@ -139,11 +140,11 @@ describe("CodePanelDialog", () => {
       'button[aria-label="Copy share code"]'
     )!
     await act(async () => copyShare.click())
-    expect(writeText).toHaveBeenCalledWith("a0")
+    expect(writeText).toHaveBeenCalledWith("b0")
 
     // Custom edit produces lossless extended code + secondary compact axis copy button.
     await act(async () => {
-      useEditorStore.getState().updateModeStyle("primary", "#3355ff")
+      useEditorStore.getState().updateColor("primary", "#3355ff")
     })
     expect(
       document.querySelector('[data-testid="themer-code-share-fidelity"]')
@@ -154,7 +155,7 @@ describe("CodePanelDialog", () => {
     )
     expect(copyCompact).not.toBeNull()
     await act(async () => copyCompact?.click())
-    expect(writeText).toHaveBeenLastCalledWith("a0")
+    expect(writeText).toHaveBeenLastCalledWith("b0")
   })
 
   it("exposes all 4 Tailwind v4-only tabs (zero v3 controls), Full/Minimal Diff toggle, Registry options, layout.tsx, and DTCG 2025.10", async () => {
@@ -242,5 +243,33 @@ describe("CodePanelDialog", () => {
     await act(async () => resolverBtn.click())
     expect(dtcgPanel?.textContent).toContain('"version": "2025.10"')
     expect(dtcgPanel?.textContent).toContain('"#/modifiers/contrast"')
+  })
+
+  it("mounts CodePanelDialog lazily through ThemerDialogs Suspense seam only when dialog === 'code'", async () => {
+    useThemerUIStore.setState({
+      ...useThemerUIStore.getInitialState(),
+      dialog: null,
+    })
+    container = document.createElement("div")
+    document.body.append(container)
+    root = createRoot(container)
+    await act(async () => root?.render(<ThemerDialogs />))
+
+    expect(
+      document.querySelector('[data-testid="themer-theme-code-dialog"]')
+    ).toBeNull()
+
+    await act(async () => {
+      useThemerUIStore.getState().openDialog("code")
+    })
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="themer-theme-code-dialog"]')
+      ).not.toBeNull()
+    })
+    expect(
+      document.querySelector('[data-testid="themer-code-share-bar"]')
+        ?.textContent
+    ).toContain("b0")
   })
 })

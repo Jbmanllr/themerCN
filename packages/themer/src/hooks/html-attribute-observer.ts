@@ -7,10 +7,16 @@
 //   disconnected after the last; a mutation batch wakes each listener of the
 //   changed attributes once.
 // - One cached getComputedStyle(document.documentElement) per document and
-//   `(class, style)` attribute pair, shared across all computed-style
-//   subscribers so a mutation batch triggers at most one layout read.
+//   `(class, style, tokenRevision)` tuple, shared across all computed-style
+//   subscribers so a mutation batch or managed `<style data-themer-tokens>`
+//   update triggers at most one layout read. Subscribes to
+//   `subscribeRootTokenUpdates` only while computed-style listeners exist.
 
 import { useCallback, useMemo, useSyncExternalStore } from "react"
+import {
+  getRootTokenRevision,
+  subscribeRootTokenUpdates,
+} from "../utils/apply-theme"
 
 type HtmlAttribute = "class" | "style" | "dir"
 
@@ -20,12 +26,14 @@ const NOOP_SUBSCRIBE = () => () => {}
 interface SharedObserver {
   observer: MutationObserver
   listeners: Map<HtmlAttribute, Set<() => void>>
-  computedSubscribers: number
+  computedListeners: Set<() => void>
+  unsubscribeTokens: (() => void) | null
 }
 
 interface ComputedStyleEntry {
   classAttr: string | null
   styleAttr: string | null
+  tokenRevision: number
   revision: number
   computed: CSSStyleDeclaration
 }
@@ -58,7 +66,8 @@ function connect(doc: Document): SharedObserver {
   const shared: SharedObserver = {
     observer,
     listeners,
-    computedSubscribers: 0,
+    computedListeners: new Set(),
+    unsubscribeTokens: null,
   }
   observers.set(doc, shared)
   return shared
@@ -84,6 +93,8 @@ function subscribeToHtmlAttribute(
     attributeListeners.delete(listener)
     if (attributeListeners.size === 0) shared.listeners.delete(attribute)
     if (shared.listeners.size === 0 && observers.get(doc) === shared) {
+      shared.unsubscribeTokens?.()
+      shared.unsubscribeTokens = null
       shared.observer.disconnect()
       observers.delete(doc)
       computedStyleCaches.delete(doc)
@@ -96,15 +107,26 @@ function subscribeToRootStyle(onChange: () => void): () => void {
   const unsubscribeClass = subscribeToHtmlAttribute("class", onChange)
   const unsubscribeStyle = subscribeToHtmlAttribute("style", onChange)
   const shared = observers.get(doc)
-  if (shared) shared.computedSubscribers += 1
+  if (shared) {
+    shared.computedListeners.add(onChange)
+    if (shared.unsubscribeTokens === null) {
+      shared.unsubscribeTokens = subscribeRootTokenUpdates(doc, () => {
+        for (const listener of [...shared.computedListeners]) {
+          listener()
+        }
+      })
+    }
+  }
 
   let active = true
   return () => {
     if (!active) return
     active = false
     if (shared) {
-      shared.computedSubscribers -= 1
-      if (shared.computedSubscribers === 0) {
+      shared.computedListeners.delete(onChange)
+      if (shared.computedListeners.size === 0) {
+        shared.unsubscribeTokens?.()
+        shared.unsubscribeTokens = null
         computedStyleCaches.delete(doc)
       }
     }
@@ -117,17 +139,20 @@ function getRootComputedStyle(doc: Document): ComputedStyleEntry {
   const html = doc.documentElement
   const classAttr = html.getAttribute("class")
   const styleAttr = html.getAttribute("style")
+  const tokenRevision = getRootTokenRevision(doc)
   const cached = computedStyleCaches.get(doc)
   if (
     cached &&
     cached.classAttr === classAttr &&
-    cached.styleAttr === styleAttr
+    cached.styleAttr === styleAttr &&
+    cached.tokenRevision === tokenRevision
   ) {
     return cached
   }
   const next: ComputedStyleEntry = {
     classAttr,
     styleAttr,
+    tokenRevision,
     revision: ++nextRevision,
     computed: getComputedStyle(html),
   }

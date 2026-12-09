@@ -1,41 +1,42 @@
 // Adapted from tweakcn (Apache-2.0, github.com/jnsahaj/tweakcn @ a3b47b37); modified for themercn.
 //
-// The preset registry and its single resolution rule. Every reader of a
-// preset's colours (applying, resetting, the "unsaved" indicator, the picker
-// swatches) goes through resolvePresetStyles, tweakcn's
-// mergePresetWithDefaults (utils/theme-preset-helper.ts): a preset only lists
-// the keys it changes, and dark inherits the preset's light values before
-// its own dark ones. Reading `preset.styles` directly shows stale or default
-// dark colours for presets that only define light.
+// The Preset registry and its single 5-domain resolution rule. Every reader of
+// a Preset's tokens goes through `resolvePreset`, which resolves sparse
+// 5-domain Preset declarations over built-in defaults (dark colours inherit
+// light values before falling back to dark defaults; omitted `font-heading`
+// falls back to the Preset's resolved `font-serif`; sparse `darkFonts` keeps
+// only slots differing from light; `finish.shadows` resolves Law 4 dark shadow
+// opacity while staying omitted when the Preset declares no custom shadows;
+// Region Polarity `synced-sidebar` NEVER copies/mutates authored sidebar colours).
 //
-// Registry order: the 15 Flagship Presets (7 curated + 8 shadcn/ui styles),
+// Registry order: 15 Flagship Presets (7 curated + 8 shadcn/ui styles),
 // "default", tweakcn's 42-preset catalog, then Host Presets from
-// ThemerConfig.presets, which win on an id clash (and replace a built-in in
-// its existing group slot). Picker groups follow `getPresetGroups()`: (1) App
-// Presets (Host-only, omitted when empty, promoting configured `defaultPreset`
-// to index 0), (2) Flagship (15 in curated order), and (3) Classic Catalog
-// (`default` + 42 tweakcn sorted by label). `getPresetIds()` returns the exact
-// concatenation of those groups.
-//
-// Contract: configurePresets mutates the private `themePresets` map in place
-// and clears the resolved-styles, preset-group, and ordered-id caches whenever
-// Host Presets or `defaultPreset` changes; no other code may write to them or
-// read `preset.styles` directly.
+// `ThemerConfig.presets`, which win on an id clash (replacing a built-in in its
+// existing group slot).
 //
 // See: packages/themer/ARCHITECTURE.md (EditorStore)
 
 import type {
+  ThemeColorDomain,
   ThemeComparable,
+  ThemeDomain,
+  ThemeFinishDomain,
+  ThemeFontSlots,
+  ThemeFramingDomain,
+  ThemeInteractionDomain,
   ThemePreset,
-  ThemeStyleProps,
-  ThemeStyles,
+  ThemeTypographyDomain,
 } from "../types"
-import { DEFAULT_DESIGN_AXES } from "../types/design-axes"
+import { THEME_DOMAINS } from "../types/design-axes"
 import {
   BUILT_IN_DEFAULT_PRESET_ID,
-  defaultLightStyles,
-  defaultDarkStyles,
-  deriveDarkShadowOpacity,
+  DEFAULT_COLOR_DOMAIN,
+  DEFAULT_FINISH_DOMAIN,
+  DEFAULT_FONT_SLOTS,
+  DEFAULT_FRAMING_DOMAIN,
+  DEFAULT_INTERACTION_DOMAIN,
+  DEFAULT_TYPOGRAPHY_DOMAIN,
+  defaultHSLAdjustments,
 } from "./defaults"
 import {
   FLAGSHIP_PRESET_IDS,
@@ -43,9 +44,20 @@ import {
   type FlagshipPresetId,
 } from "./flagship-presets"
 import {
-  applySidebarSync,
-  pruneExpertOverrides,
+  hasPalette,
+  resolveColorPalette,
+  resolveColorTokens,
+  syncHostPalettes,
+} from "./palettes"
+import {
+  pruneComponentOverrides,
+  pruneDarkFonts,
   pruneFamilyOverrides,
+  pruneFinishDomain,
+  pruneFramingDomain,
+  pruneInteractionDomain,
+  pruneTypographyDomain,
+  resolveCustomShadowScale,
 } from "./theme-normalization"
 import { tweakcnThemePresets } from "./tweakcn-presets"
 
@@ -63,18 +75,19 @@ export interface PresetGroup {
 }
 
 type ThemePresetMeta = Readonly<
-  Omit<ThemePreset, "styles"> & { category: PresetCategory }
+  Pick<ThemePreset, "id" | "label" | "description" | "createdAt" | "source"> & {
+    category: PresetCategory
+  }
 >
 
-/** The registry's "default" preset: tweakcn's default theme (defaults.ts). */
+/** The registry's "default" preset: neutral v2 5-domain baseline. */
 const tweakcnDefaultThemePreset: ThemePreset = {
   id: BUILT_IN_DEFAULT_PRESET_ID,
   label: "Default",
-  description: "The default tweakcn theme",
+  description: "The default theme",
   source: "BUILT_IN",
-  styles: {
-    light: defaultLightStyles,
-    dark: defaultDarkStyles,
+  color: {
+    paletteId: BUILT_IN_DEFAULT_PRESET_ID,
   },
 }
 
@@ -103,7 +116,7 @@ const builtInThemePresets: Readonly<Record<string, ThemePreset>> = {
 
 /**
  * Live preset registry: built-ins plus registered Host Presets. Module-private
- * so callers cannot mutate it or read unresolved `preset.styles` directly.
+ * so callers cannot mutate it or read unresolved domain partials directly.
  */
 const themePresets: Record<string, ThemePreset> = {
   ...builtInThemePresets,
@@ -112,7 +125,6 @@ const themePresets: Record<string, ThemePreset> = {
 const NO_HOST_PRESETS: readonly ThemePreset[] = []
 let registeredHostPresets: readonly ThemePreset[] = NO_HOST_PRESETS
 let configuredDefaultPresetId: string = BUILT_IN_DEFAULT_PRESET_ID
-const resolvedStylesCache = new Map<string, ThemeStyles>()
 const resolvedPresetCache = new Map<string, ThemeComparable>()
 let cachedPresetIds: readonly string[] | null = null
 let cachedPresetGroups: readonly PresetGroup[] | null = null
@@ -126,11 +138,9 @@ interface PresetRegistryConfig {
 
 /**
  * Register Host Presets and the default preset id. Idempotent for the same
- * `(presets, defaultPreset)` pair; a new array replaces the previous Host
- * Presets (restoring any built-in a Host Preset had shadowed), and changing
- * `defaultPreset` alone invalidates cached IDs and group partitions so
- * `App Presets` promotes the new default to index 0. Called by ThemerProvider
- * during render so the registry is complete before any child reads it.
+ * `(presets, defaultPreset)` pair; a new array replaces previous Host Presets
+ * (restoring any built-in shadowed by Host Presets) and syncs runtime Host
+ * Color Palettes without shifting the 53 built-in palette indices.
  */
 export function configurePresets({
   presets = NO_HOST_PRESETS,
@@ -149,7 +159,7 @@ export function configurePresets({
       themePresets[preset.id] = preset
     }
     registeredHostPresets = presets
-    resolvedStylesCache.clear()
+    syncHostPalettes(presets)
     resolvedPresetCache.clear()
     cachedPresetIds = null
     cachedPresetGroups = null
@@ -202,8 +212,8 @@ export function getPresetMeta(presetId: string): ThemePresetMeta | undefined {
 }
 
 /**
- * The host's default preset id (ThemerConfig.defaultPreset when registered,
- * otherwise "default").
+ * The host's default preset id (`ThemerConfig.defaultPreset` when registered,
+ * otherwise `"default"`).
  */
 export function getDefaultPresetId(): string {
   return configuredDefaultPresetId
@@ -217,69 +227,116 @@ export function isTweakcnPreset(presetId: string): boolean {
   return Object.hasOwn(tweakcnThemePresets, presetId)
 }
 
-function resolveModeHeading(
-  resolved: ThemeStyleProps,
-  ...declared: (Partial<ThemeStyleProps> | undefined)[]
-): ThemeStyleProps {
-  // A preset without a heading font uses its own serif for headings, not
-  // the default heading stack (tweakcn presets have no heading slot).
-  const declaresHeading = declared.some(
-    (styles) => styles?.["font-heading"] !== undefined
-  )
-  return declaresHeading
-    ? resolved
-    : { ...resolved, "font-heading": resolved["font-serif"] }
-}
+function resolveColorDomain(
+  presetId: string,
+  preset: ThemePreset | undefined
+): Omit<ThemeColorDomain, "checkpoint"> {
+  const partial = preset?.color
+  const paletteId =
+    partial?.paletteId !== undefined ? partial.paletteId : presetId
 
-/**
- * Full light and dark styles for a preset: defaults, then the preset's light
- * values, then (for dark) its dark values on top of its light ones, as
- * tweakcn's mergePresetWithDefaults. When neither the mode's own values nor
- * (for dark) the preset's light values declare `font-heading`, the mode's
- * resolved `font-serif` is its heading font (a themercn addition; tweakcn presets
- * have no heading slot). Unknown ids resolve to "default". The result is
- * cached per id and shared: treat it as read-only.
- */
-export function resolvePresetStyles(presetId: string): ThemeStyles {
-  const id = hasPreset(presetId) ? presetId : BUILT_IN_DEFAULT_PRESET_ID
-  const cached = resolvedStylesCache.get(id)
-  if (cached) return cached
+  const { light, dark } =
+    partial?.light === undefined &&
+    partial?.dark === undefined &&
+    paletteId !== null &&
+    hasPalette(paletteId)
+      ? resolveColorPalette(paletteId)
+      : resolveColorTokens(partial)
 
-  const presetStyles = themePresets[id]?.styles
-  const light = presetStyles?.light
-  const dark = presetStyles?.dark
-
-  const darkShadowOpacity =
-    dark?.["shadow-opacity"] !== undefined
-      ? dark["shadow-opacity"]
-      : light?.["shadow-opacity"] !== undefined
-        ? deriveDarkShadowOpacity(light["shadow-opacity"])
-        : defaultDarkStyles["shadow-opacity"]
-
-  const resolved: ThemeStyles = {
-    light: resolveModeHeading({ ...defaultLightStyles, ...light }, light),
-    dark: resolveModeHeading(
-      {
-        ...defaultDarkStyles,
-        ...light,
-        ...dark,
-        "shadow-opacity": darkShadowOpacity,
-      },
-      light,
-      dark
-    ),
+  return {
+    paletteId,
+    light,
+    dark,
+    neutralTint: partial?.neutralTint ?? DEFAULT_COLOR_DOMAIN.neutralTint,
+    contrastLevel: partial?.contrastLevel ?? DEFAULT_COLOR_DOMAIN.contrastLevel,
+    accentChroma: partial?.accentChroma ?? DEFAULT_COLOR_DOMAIN.accentChroma,
+    regionPolarity:
+      partial?.regionPolarity ?? DEFAULT_COLOR_DOMAIN.regionPolarity,
+    hslAdjustments: defaultHSLAdjustments,
   }
-  resolvedStylesCache.set(id, resolved)
-  return resolved
+}
+
+function resolveTypographyDomain(
+  preset: ThemePreset | undefined
+): ThemeTypographyDomain {
+  const partial = preset?.typography
+  const declaredFonts = partial?.fonts
+  const declaredDarkFonts = partial?.darkFonts
+
+  const sans = declaredFonts?.sans ?? DEFAULT_FONT_SLOTS.sans
+  const serif = declaredFonts?.serif ?? DEFAULT_FONT_SLOTS.serif
+  const mono = declaredFonts?.mono ?? DEFAULT_FONT_SLOTS.mono
+  // A preset omitting `heading` inherits its resolved `serif` (tweakcn presets
+  // declare no separate heading slot).
+  const heading = declaredFonts?.heading ?? serif
+
+  const fonts: ThemeFontSlots = { sans, heading, serif, mono }
+
+  let rawDarkFonts: Partial<ThemeFontSlots> | undefined
+  if (declaredDarkFonts) {
+    rawDarkFonts = { ...declaredDarkFonts }
+    if (
+      declaredFonts?.heading === undefined &&
+      declaredDarkFonts.heading === undefined &&
+      declaredDarkFonts.serif !== undefined
+    ) {
+      rawDarkFonts.heading = declaredDarkFonts.serif
+    }
+  }
+
+  return pruneTypographyDomain({
+    pairing: partial?.pairing ?? DEFAULT_TYPOGRAPHY_DOMAIN.pairing,
+    fonts,
+    darkFonts: pruneDarkFonts(fonts, rawDarkFonts),
+    opticalTracking:
+      partial?.opticalTracking ?? DEFAULT_TYPOGRAPHY_DOMAIN.opticalTracking,
+    letterSpacing:
+      partial?.letterSpacing ?? DEFAULT_TYPOGRAPHY_DOMAIN.letterSpacing,
+    typeScale: partial?.typeScale,
+    headingWeight: partial?.headingWeight,
+    iconStroke: partial?.iconStroke,
+  })
+}
+
+function resolveFramingDomain(
+  preset: ThemePreset | undefined
+): ThemeFramingDomain {
+  const partial = preset?.framing
+  return pruneFramingDomain({
+    ...DEFAULT_FRAMING_DOMAIN,
+    ...partial,
+  })
+}
+
+function resolveFinishDomain(
+  preset: ThemePreset | undefined
+): ThemeFinishDomain {
+  const partial = preset?.finish
+  const { shadows: partialShadows, ...rest } = partial ?? {}
+  const shadows = resolveCustomShadowScale(partialShadows)
+  return pruneFinishDomain({
+    ...DEFAULT_FINISH_DOMAIN,
+    ...rest,
+    shadows,
+  })
+}
+
+function resolveInteractionDomain(
+  preset: ThemePreset | undefined
+): ThemeInteractionDomain {
+  const partial = preset?.interaction
+  return pruneInteractionDomain({
+    ...DEFAULT_INTERACTION_DOMAIN,
+    ...partial,
+  })
 }
 
 /**
- * Full 3-layer resolved Preset snapshot (`styles`, `axes`, `overrides`,
- * `familyOverrides`), cached per id and invalidated by `configurePresets`.
- * Legacy Presets omitting `axes`, `overrides`, or `familyOverrides` resolve
- * to `DEFAULT_DESIGN_AXES` and empty sparse override maps. When a Preset sets
- * `overrides.regionPolarity: "synced-sidebar"`, its resolved `styles` carry
- * synced sidebar tokens.
+ * Full 5-domain resolved Preset snapshot (`color`, `typography`, `framing`,
+ * `finish`, `interaction`, `familyOverrides`, `componentOverrides`), cached
+ * per id and invalidated by `configurePresets`. Unknown ids resolve to
+ * `"default"`. Never mutates authored sidebar colours (`synced-sidebar` is
+ * derived read-only in `deriveSurfaceProperties`).
  */
 export function resolvePreset(presetId: string): ThemeComparable {
   const id = hasPreset(presetId) ? presetId : BUILT_IN_DEFAULT_PRESET_ID
@@ -287,22 +344,14 @@ export function resolvePreset(presetId: string): ThemeComparable {
   if (cached) return cached
 
   const preset = themePresets[id]
-  const axes = preset?.axes
-    ? { ...DEFAULT_DESIGN_AXES, ...preset.axes }
-    : { ...DEFAULT_DESIGN_AXES }
-  const overrides = pruneExpertOverrides(preset?.overrides)
-  const familyOverrides = pruneFamilyOverrides(preset?.familyOverrides)
-  const baseStyles = resolvePresetStyles(id)
-  const styles =
-    overrides.regionPolarity === "synced-sidebar"
-      ? applySidebarSync(baseStyles)
-      : baseStyles
-
   const resolved: ThemeComparable = {
-    styles,
-    axes,
-    overrides,
-    familyOverrides,
+    color: resolveColorDomain(id, preset),
+    typography: resolveTypographyDomain(preset),
+    framing: resolveFramingDomain(preset),
+    finish: resolveFinishDomain(preset),
+    interaction: resolveInteractionDomain(preset),
+    familyOverrides: pruneFamilyOverrides(preset?.familyOverrides),
+    componentOverrides: pruneComponentOverrides(preset?.componentOverrides),
   }
   resolvedPresetCache.set(id, resolved)
   return resolved
@@ -312,11 +361,8 @@ export function resolvePreset(presetId: string): ThemeComparable {
  * Ordered Preset picker sections:
  * 1. `App Presets` (omitted when empty; Host-only presets in Host array order,
  *    promoting configured `defaultPreset` to index 0 when it belongs here)
- * 2. `Flagship` (15 built-in Flagship Presets in curated order: 7 curated `clean` -> `ink` + 8 shadcn/ui styles `nova` -> `rhea`)
+ * 2. `Flagship` (15 built-in Flagship Presets in curated order)
  * 3. `Classic Catalog` (`default` followed by 42 `tweakcn` presets sorted by label)
- *
- * Built once per `(presets, defaultPreset)` configuration (cleared by
- * `configurePresets`).
  */
 export function getPresetGroups(): readonly PresetGroup[] {
   if (cachedPresetGroups) return cachedPresetGroups
@@ -359,8 +405,7 @@ export function getPresetGroups(): readonly PresetGroup[] {
 
 /**
  * Every registered preset id in exact picker group order
- * (`App Presets` -> `Flagship` -> `Classic Catalog`). Built once per
- * `(presets, defaultPreset)` configuration (cleared by `configurePresets`).
+ * (`App Presets` -> `Flagship` -> `Classic Catalog`).
  */
 export function getPresetIds(): readonly string[] {
   if (cachedPresetIds) return cachedPresetIds
@@ -372,4 +417,44 @@ export function getPresetLabel(presetId: string): string {
   return hasPreset(presetId)
     ? (themePresets[presetId]?.label ?? presetId)
     : presetId
+}
+
+/**
+ * Strip entries in `appliedMix` that match the anchored `presetId` (or its
+ * default Color Palette id when the Color domain is back on that palette),
+ * returning `undefined` when no domain remains remixed.
+ */
+export function collapseAppliedMix(
+  mix: Partial<Record<ThemeDomain, string>> | undefined,
+  presetId: string | null,
+  colorPaletteId: string | null
+): Partial<Record<ThemeDomain, string>> | undefined {
+  if (!mix) return undefined
+  const expectedPaletteId =
+    presetId !== null && hasPreset(presetId)
+      ? resolvePreset(presetId).color.paletteId
+      : null
+  const cleaned: Partial<Record<ThemeDomain, string>> = {}
+  let size = 0
+  for (const domain of THEME_DOMAINS) {
+    const source = mix[domain]
+    if (!source) continue
+    if (presetId !== null) {
+      if (domain === "color") {
+        if (
+          source === presetId ||
+          (expectedPaletteId !== null &&
+            source === expectedPaletteId &&
+            colorPaletteId === expectedPaletteId)
+        ) {
+          continue
+        }
+      } else if (source === presetId) {
+        continue
+      }
+    }
+    cleaned[domain] = source
+    size += 1
+  }
+  return size > 0 ? cleaned : undefined
 }

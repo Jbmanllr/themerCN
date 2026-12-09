@@ -15,34 +15,34 @@ links them together.
 
 ## Section Map
 
-| Section                                                                                                           | Covers                                                                                            | Lines   |
-| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------- |
-| [Package shape](#package-shape)                                                                                   | Five public entries, four tsdown configs, `sideEffects: false`, `check:package`                   | 47–114  |
-| [Mounting](#mounting)                                                                                             | Mount tree from `<ThemerLoader>` through `ThemerScope` portal                                     | 115–133 |
-| [Core Entry Points](#core-entry-points)                                                                           | `loader`, `themer`, `color-mode`, `themer-provider`, `themer-root`, `themer-ui`, `themer-trigger` | 134–145 |
-| [Themer layouts](#themer-layouts)                                                                                 | Registry, shared sidebar, popups, actions, Workspace/Overlay/Push/Toolbar, Host page inspector    | 146–230 |
-| [Decision: a usable collapsed rail, and instant collapse](#decision-a-usable-collapsed-rail-and-instant-collapse) | Rail icon popups and instant sidebar/Push collapse rationale                                      | 231–264 |
-| [Runtime CSS and `@scope`](#runtime-css-and-scope)                                                                | Tailwind v4 `@scope` isolation, `build-css.mjs`, `themerTheme`, runtime CSS Bridge                | 265–333 |
-| [Popup layering](#popup-layering)                                                                                 | `PortalContainerContext`, `[data-themer-portals]`, Positioner invariant                           | 334–365 |
-| [Colour mode](#colour-mode)                                                                                       | Controlled vs uncontrolled `.dark` ownership, shared `<html>` observer, View Transitions          | 366–418 |
-| [Persistence and the head script](#persistence-and-the-head-script)                                               | `skipHydration`, namespaces, versioned validation, pre-paint `<ThemerHeadScript>`                 | 419–513 |
-| [State Management](#state-management)                                                                             | Zustand stores overview (two persisted, one transient)                                            | 514–517 |
-| [EditorStore](#editorstore)                                                                                       | `themeState`, Design Axes, Layer 3 & Family Overrides, checkpoint, history, `isOnPreset`          | 518–597 |
-| [Preset registry](#preset-registry)                                                                               | 58 built-in Presets, Host overrides, `getPresetGroups`, single `resolvePreset` rule               | 598–601 |
-| [PreferencesStore](#preferencesstore)                                                                             | Persisted user preferences (`<ns>:preferences`)                                                   | 602–616 |
-| [ThemerUIStore](#themeruistore)                                                                                   | Transient open/panel/drawer/dialog/simulator/focus state and `close()`                            | 617–644 |
-| [Data Flow](#data-flow)                                                                                           | Runtime apply, export/import, and font catalog pipelines                                          | 645–646 |
-| [Applying a theme](#applying-a-theme)                                                                             | `startThemedDocument`, shadows, CSS Bridge, `derive-surface`, diffed writes, memos                | 647–707 |
-| [Export and import](#export-and-import)                                                                           | `globals.css`, `layout.tsx`, `registry-item.json`, DTCG 2025.10, Share Codes, 3-stage importer    | 708–746 |
-| [Font Catalog Flow](#font-catalog-flow)                                                                           | `useFontSearch`, `createFontCatalog`, link registry, font picker scroll ownership                 | 747–811 |
-| [Preview System](#preview-system)                                                                                 | Built-in + Host preview tabs, `LivePreview`, `InspectorOverlay`, fullscreen sync                  | 812–831 |
-| [Color System](#color-system)                                                                                     | 32 shadcn colour tokens + Host extra colours, `culori` conversion                                 | 832–839 |
-| [HSL Adjustments](#hsl-adjustments)                                                                               | Checkpoint-based hue/saturation/lightness transforms and presets                                  | 840–847 |
-| [Guardrails, Contrast & Simulators](#guardrails-contrast--simulators)                                             | WCAG 2.2, SC 1.4.11, APCA, physics checks, Harmonize, OS simulators                               | 848–866 |
-| [Keyboard Shortcuts](#keyboard-shortcuts)                                                                         | `SHORTCUTS`, `useKeyboardShortcut`, role bindings, `Esc` precedence                               | 867–892 |
-| [Console messages](#console-messages)                                                                             | `[themercn]` prefix, dev-only once warnings, unparseable CSS colour warnings                      | 893–905 |
-| [Testing](#testing)                                                                                               | Vitest, happy-dom, TSDoc/README recipe checks, app Playwright suites                              | 906–923 |
-| [File Structure](#file-structure)                                                                                 | `packages/themer/` directory layout and ADR 0003 import layers                                    | 924–954 |
+| Section                                                                                                           | Covers                                                                                                  | Lines   |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------- |
+| [Package shape](#package-shape)                                                                                   | Five public entries, four tsdown configs, `sideEffects: false`, `check:package`                         | 47–114  |
+| [Mounting](#mounting)                                                                                             | Mount tree from `<ThemerLoader>` through `ThemerScope` portal                                           | 115–133 |
+| [Core Entry Points](#core-entry-points)                                                                           | `loader`, `themer`, `color-mode`, `themer-provider`, `themer-root`, `themer-ui`, `themer-trigger`       | 134–145 |
+| [Themer layouts](#themer-layouts)                                                                                 | Registry, shared sidebar, popups, actions, Workspace/Overlay/Push/Toolbar, Host page inspector          | 146–231 |
+| [Decision: a usable collapsed rail, and instant collapse](#decision-a-usable-collapsed-rail-and-instant-collapse) | Rail icon popups and instant sidebar/Push collapse rationale                                            | 232–265 |
+| [Runtime CSS and `@scope`](#runtime-css-and-scope)                                                                | Tailwind v4 `@scope` isolation, `build-css.mjs`, `themerTheme`, 7-layer Tier A CSS Bridge               | 266–340 |
+| [Popup layering](#popup-layering)                                                                                 | `PortalContainerContext`, `[data-themer-portals]`, Positioner invariant                                 | 341–372 |
+| [Colour mode](#colour-mode)                                                                                       | Controlled vs uncontrolled `.dark` ownership, shared `<html>` observer + token updates, Transitions     | 373–426 |
+| [Persistence and the head script](#persistence-and-the-head-script)                                               | `skipHydration`, namespaces, versioned validation, schema-agnostic pre-paint `<ThemerHeadScript>`       | 427–525 |
+| [State Management](#state-management)                                                                             | Zustand stores overview (two persisted, one transient)                                                  | 526–529 |
+| [EditorStore](#editorstore)                                                                                       | v2 5-domain `ThemeState`, 3-scale Framing, Tier 2/3 overrides, transient preview, history, `isOnPreset` | 530–607 |
+| [Preset & Palette registries](#preset--palette-registries)                                                        | 58 built-in Presets, 53-entry Color Palettes, Host overrides, `getPresetGroups`, `resolvePreset`        | 608–611 |
+| [PreferencesStore](#preferencesstore)                                                                             | Persisted user preferences (`<ns>:preferences`)                                                         | 612–626 |
+| [ThemerUIStore](#themeruistore)                                                                                   | Transient open/panel/applyScope/Scope Drawer/dialog/simulator/focus state and `close()`                 | 627–657 |
+| [Data Flow](#data-flow)                                                                                           | Runtime apply, export/import, and font catalog pipelines                                                | 658–659 |
+| [Applying a theme](#applying-a-theme)                                                                             | Managed `<style data-themer-tokens>`, 7-layer shadows, CSS Bridge, `derive-surface`, diffed attrs       | 660–722 |
+| [Export and import](#export-and-import)                                                                           | Tier A `globals.css`, `layout.tsx`, 7-primitive `registry-item.json`, DTCG 2025.10, Share Code v`"b"`   | 723–765 |
+| [Font Catalog Flow](#font-catalog-flow)                                                                           | `useFontSearch`, `createFontCatalog`, link registry, font picker scroll ownership                       | 766–830 |
+| [Preview System](#preview-system)                                                                                 | Built-in + Host preview tabs, `LivePreview`, dual-jump `InspectorOverlay`, fullscreen sync              | 831–850 |
+| [Color System](#color-system)                                                                                     | 32 shadcn colour tokens + Host extra colours, `culori` conversion                                       | 851–858 |
+| [HSL Adjustments](#hsl-adjustments)                                                                               | Checkpoint-based hue/saturation/lightness transforms and presets                                        | 859–866 |
+| [Guardrails, Contrast & Simulators](#guardrails-contrast--simulators)                                             | Split Normative WCAG 2.2 vs Advisory Physics/W/APCA, Preview Harmonize, 4 OS simulators                 | 867–887 |
+| [Keyboard Shortcuts](#keyboard-shortcuts)                                                                         | `SHORTCUTS`, `useKeyboardShortcut`, role bindings, `Esc` precedence                                     | 888–913 |
+| [Console messages](#console-messages)                                                                             | `[themercn]` prefix, dev-only once warnings, unparseable CSS colour warnings                            | 914–926 |
+| [Testing](#testing)                                                                                               | Vitest, happy-dom, TSDoc/README recipe checks, app Playwright suites                                    | 927–944 |
+| [File Structure](#file-structure)                                                                                 | `packages/themer/` directory layout and ADR 0003 import layers                                          | 945–975 |
 
 ## Package shape
 
@@ -161,10 +161,11 @@ the Themer's portal beside the Host tree and never wrap it.
 | Actions         | [actions/themer-actions.tsx](src/components/actions/themer-actions.tsx)                                                                                | `THEMER_ACTIONS` metadata plus narrowly subscribed per-action components (`ThemerActionButton`, `ThemerCodeButton`, `GuardrailsStatusPill`, `ActiveSimulatorsChip`, `ThemeOverrideSwitch`, `ThemerHistoryMenuGroup`, `ThemerMenuActions`) so each control subscribes only to its own slice. `ActionBar` lays them out as buttons; `ThemerActionsMenu` is the "More actions" menu (the Toolbar's adds its layout submenu, the collapsed rail's leads with undo/redo and mode). A dialog action only sets the ThemerUIStore's `dialog`; `ThemerDialogs` ([themer-dialogs.tsx](src/components/actions/themer-dialogs.tsx)), rendered once by `ThemerUI`, owns the dialogs (`CodePanelDialog`, `CssImportDialog`, `GuardrailsDialog`, and the modular `actions/settings/` `SettingsDialog`), each mounting its body only while open. |
 
 - **Workspace** ([workspace-layout.tsx](src/components/themer-ui/layouts/workspace-layout.tsx)):
-  `fixed inset-0`, the sidebar beside `SidebarInset` with the top header strip
-  (sidebar trigger, switcher, close), `ActionBar`, and `PreviewTabs`. The only
-  layout with Preview tabs and fullscreen preview; its inspector works on
-  the Preview tabs.
+  `fixed inset-0`, the sidebar beside `<main data-themer-workspace-main="">`
+  (decoupled from `<SidebarInset>` so Host `App Shell = inset` never indents
+  the Workspace canvas) with the top header strip (sidebar trigger, switcher,
+  close), `ActionBar`, and `PreviewTabs`. The only layout with Preview tabs
+  and fullscreen preview; its inspector works on the Preview tabs.
 - **Overlay** (`OverlayLayout` in [in-place-sidebar-layout.tsx](src/components/themer-ui/layouts/in-place-sidebar-layout.tsx)):
   the in-place sidebar layout,
   shared with Push: a `fixed inset-y-0 left-0` (or `right-0` when
@@ -295,14 +296,22 @@ The Themer UI is styled by its own Tailwind v4 build, not by the Host's:
    `@font-face` stay at the top level; `view-transition.css` is appended
    outside the scope (it targets `<html>`). The result is written to the gitignored
    `src/generated/themer-css.ts` (`THEMER_CSS`). Separately, `build-css.mjs`
-   compiles [src/styles/css-bridge.css](src/styles/css-bridge.css) into the
-   gitignored `src/generated/bridge-css.ts` (re-exported via
-   [utils/css-bridge.ts](src/utils/css-bridge.ts)), keeping `themer.css` free of
-   `@layer themer-bridge` and `--_ui-*` while supplying both the portable
-   `HOST_BRIDGE_CSS` (zero `data-themer*` selectors per ADR 0004) and the
-   `RUNTIME_BRIDGE_CSS` (which adds an unlayered Workspace Preview mirror scoped
+   compiles [src/styles/css-bridge.css](src/styles/css-bridge.css) into two
+   gitignored modules — `src/generated/bridge-runtime-css.ts` (loaded eagerly
+   via [utils/css-bridge.ts](src/utils/css-bridge.ts)) and
+   `src/generated/bridge-export-css.ts` (loaded lazily inside export generators
+   and kept out of eager `dist/index.js`) — keeping `themer.css` free of
+   `@layer themer-bridge` and `--_ui-*` while supplying three cleanly split
+   fragments: the Tier-A-stripped portable `HOST_BRIDGE_CSS` (7-layer cascade
+   order, zero `!important`, zero `data-themer*`, zero `[class*=]` per
+   [ADR 0004](../../docs/adr/0004-dom-attribute-namespaces.md) and
+   [ADR 0006](../../docs/adr/0006-v2-orthogonal-theme-architecture.md)), the
+   conditional `BRIDGE_RADII_FALLBACK_CSS` (mounted only for unpatched Hosts
+   that do not declare `--themer-tier-a-radii: 1`), and
+   `WORKSPACE_PREVIEW_BRIDGE_CSS` (unlayered Workspace Preview mirror scoped
    strictly to `[data-themer-preview-canvas]` / `[data-themer-preview-portals]`
-   excluding `[data-themer-host]` and `[data-ui-isolate]`).
+   excluding `[data-themer-host]` and `[data-ui-isolate]`, omitted inside Live
+   preview iframes).
 3. `useThemerStyle()` ([themer-scope.tsx](src/components/themer-scope.tsx))
    injects `THEMER_CSS` as `<style data-themer-style>` in `<head>` with
    `useInsertionEffect`, and removes it on unmount. The runtime CSS Bridge
@@ -378,12 +387,13 @@ and below the Themer UI.
 
 The Themer's readers of `<html>` (the `.dark` class, the Host's `dir` for
 Host preview tabs, and computed root styles for font labels, inspector swatches,
-and unset Host extra colours through `class` and `style`) share one
-`MutationObserver` and one cached `getComputedStyle(<html>)` read per document
-and mutation batch ([html-attribute-observer.ts](src/hooks/html-attribute-observer.ts)):
-built on the first subscriber, disconnected after the last, with `useHtmlAttribute`,
-`useHostDirection`, and `useRootComputedStyle` waking only subscribers whose
-attribute or derived value changed.
+and unset Host extra colours through `class`, `style`, and managed token-sheet
+revisions) share one `MutationObserver` on `<html>` (`["class", "style", "dir"]`)
+paired with `subscribeRootTokenUpdates` ([utils/apply-theme.ts](src/utils/apply-theme.ts))
+and one cached `getComputedStyle(<html>)` read per document and mutation batch
+([html-attribute-observer.ts](src/hooks/html-attribute-observer.ts)): built on
+the first subscriber, disconnected after the last, keeping `<html>` observers at
+`1` while waking only subscribers whose attribute or derived value changed.
 
 The key is written only when the mode differs from what is stored, and
 removed (controlled) only when an entry exists. The provider learns what is
@@ -486,20 +496,24 @@ label reads `<html>` once per toggle.
   script string. It sets `.dark` from `<ns>:color-mode` when an uncontrolled
   Themer saved one (otherwise the Host owns the class, and its script may
   run later), and records the value it read on `window[COLOR_MODE_RECORD]`
-  for the colour-mode provider (no DOM write). It writes both modes of the saved Theme into one
-  `<style id="themercn-restore">` (`RESTORE_STYLE_ID`) as
-  `html:root:not(.dark)` and `html:root.dark` rules (including the `WeakMap`-memoized
-  `resolvedRestore` derived properties embedded alongside `themeState`), which outrank the Host's
-  `:root` and `.dark`, so the first paint has the right tokens whichever mode
-  the page ends up in; it also restores validated `/^data-ui-[a-z0-9-]+$/`
-  attributes onto `<html>` and adds the font links. It writes nothing when
-  nothing is saved or `themeOverrideEnabled` is false, ignores an entry
-  saved at another version (as the store drops it), and drops a saved
-  value that could end its declaration. `startThemedDocument` (on the Host
-  page and in the Live frame) removes the sheet and reconciles attributes once it applies the Theme
-  itself; with the Theme override off, `ThemerProvider` removes the restore sheet and clears restored `data-ui-*` attributes at once. It embeds what it needs with `JSON.stringify` and
-  imports constants only. A change to the persisted shape is a change to this
-  script.
+  for the colour-mode provider (no DOM write). It reads the schema-agnostic
+  `resolvedRestore` (`{ common, light, dark, attrs, fonts: { light, dark } }`)
+  persisted alongside `themeState` and emits one `<style id="themercn-restore">`
+  (`RESTORE_STYLE_ID`) with `(0,2,0)` blocks (`:root:root`,
+  `:root:root, [data-ui-mode="light"][data-ui-mode="light"]`, and
+  `.dark.dark, [data-ui-mode="dark"][data-ui-mode="dark"]` plus island-only
+  `color-scheme` rules), which outrank the Host's `(0,1,0)` `:root`/`.dark`
+  and `[data-ui-mode]` rules so first paint matches both document mode and
+  nested light/dark islands; it also restores validated
+  `/^data-ui-[a-z0-9-]+$/` attributes onto `<html>` and links the active
+  mode's Google Fonts. It writes nothing when nothing is saved or
+  `themeOverrideEnabled` is false, ignores an entry saved at another version
+  (as the store drops it), and drops any unsafe value. `startThemedDocument`
+  (on the Host page and in the Live frame) removes the restore sheet before
+  mounting shadow overrides and reconciles attributes once it applies the Theme
+  itself; with the Theme override off, `ThemerProvider` removes the restore
+  sheet and clears restored `data-ui-*` attributes at once. It embeds what it
+  needs with `JSON.stringify` and imports constants only.
 - `getThemerHeadScript` (`themercn/head-script`) returns that string,
   uncached; its callers build it once per `storageNamespace` and reuse it.
   `<ThemerHeadScript>` (`themercn/next`) keeps one string per namespace at
@@ -518,38 +532,39 @@ Zustand stores. Two persist; one is transient.
 ### EditorStore
 
 [stores/editor-store.ts](src/stores/editor-store.ts). Persisted under
-`<ns>:editor`, `version: EDITOR_STATE_VERSION` (1). Only `themeState`,
-`themeCheckpoint`, `presetBaseline`, and a write-only `WeakMap`-memoized
-`resolvedRestore` cache persist; `history`, `future` and
-`restoredFromStorage` do not. `themeCheckpoint` and `presetBaseline` are
-stored only when they are not the Theme's own objects (an absent key reads
-back as the Theme, `null` as none), so an entry on its Preset holds one copy
-of the styles, not three. Persistence decides by identity, never by a deep
-compare: the checkpoint is omitted when it is `themeState` itself, the
-baseline when it names the Theme's Preset on the Theme's own `styles`, `axes`,
-`overrides`, and `familyOverrides` objects, which every Preset action builds it on.
-A `setThemeState` whose updater returns the stored Theme keeps that object
-(and the same `resolvedRestore` reference), so it records its undo entry and
-writes nothing. The head script reads `themeState` and `resolvedRestore` only. The package is
-pre-release: there are no
-migrations, and a stored state of another version is dropped (the store
-starts fresh, see Persistence and the head script).
+`<ns>:editor`, `version: EDITOR_STATE_VERSION` (2; [ADR 0006](../../docs/adr/0006-v2-orthogonal-theme-architecture.md)).
+Only `themeState`, `presetBaseline`, and the write-only
+`WeakMap`-memoized schema-agnostic `resolvedRestore` cache persist;
+`previewThemeState`, `history`, `future` and `restoredFromStorage` do not.
+`presetBaseline` is stored only when it is not the Theme's own domain objects
+(an absent key reads back as the Theme, `null` as none), and the colour
+transform checkpoint lives inside `themeState.color.checkpoint` only when
+transforms are active, so an entry on its Preset holds one copy of the domains. Persistence
+decides by identity, never by a deep compare. A `setThemeState` whose updater
+returns the stored Theme keeps that object (and the same `resolvedRestore`
+reference), so it writes nothing. The head script reads `resolvedRestore`
+directly. The package is pre-release: there are no migrations, and a stored
+state of another version is dropped (the store starts fresh, see Persistence
+and the head script).
 
 ```typescript
 {
   themeState: {
-    styles: { light: ThemeModeStyles, dark: ThemeModeStyles }, // shadcn keys + Host extra colours
+    presetId: string | null,      // base Preset id (or null when custom-imported)
+    appliedMix?: Partial<Record<ThemeDomain, string>>, // per-domain provenance when remixed
     currentMode: 'light' | 'dark',
-    preset: string, // every Theme is on a Preset id; a fresh one on "default"
-    axes: ThemeDesignAxes, // 10 orthogonal Layer 2 Design Axes (types/design-axes.ts)
-    overrides: ThemeExpertOverrides, // sparse Layer 3 discrete + optional continuous physics overrides
-    familyOverrides: ThemeFamilyOverrides, // sparse overrides across 10 Component Families (types/families.ts)
-    hslAdjustments?: { hueShift, saturationScale, lightnessScale }
+    color: ThemeColorDomain,      // light/dark tokens + neutralTint, contrastLevel, accentChroma, regionPolarity, hslAdjustments, optional checkpoint
+    typography: ThemeTypographyDomain, // pairing, fonts (light + optional dark), opticalTracking, letterSpacing, scale/weight/iconStroke
+    framing: ThemeFramingDomain,  // 3-scale Framing: shell, envelope, header, footer, controlShape, density, radius, spacing, precision pins
+    finish: ThemeFinishDomain,    // profile, fieldFill, border*, material/elevation/contour/bevel/rim/light/shadowTint, per-mode shadows
+    interaction: ThemeInteractionDomain, // motion, stateResponse, focusRing
+    familyOverrides: ThemeFamilyOverrides,       // sparse Tier 2 overrides across 10 plural Component Families
+    componentOverrides: ThemeComponentOverrides, // sparse curated Tier 3 overrides across 17 primitives
   },
-  themeCheckpoint: ThemeEditorState | null, // base the HSL & colour-axis controls recompute from
-  presetBaseline: { preset, styles, axes, overrides, familyOverrides } | null, // the Preset as last put on the Theme
-  history: HistoryEntry[],                   // undo (configurable historyLimit, default 30, not persisted)
-  future: HistoryEntry[],                    // redo
+  previewThemeState: ThemeState | null,  // transient live audition seam (Hover Preview & Harmonize Preview; 0 history, 0 storage writes)
+  presetBaseline: PresetBaseline | null, // the Preset as last put on the Theme
+  history: HistoryEntry[],               // undo (configurable historyLimit, default 30, not persisted)
+  future: HistoryEntry[],                // redo
   restoredFromStorage: boolean
 }
 ```
@@ -558,46 +573,43 @@ starts fresh, see Persistence and the head script).
   `0` records every edit separately) into one undo entry, keeps at most
   `historyLimit` (default 30; lowering trims existing history immediately),
   records nothing for a mode-only change, and clears redo.
-- `setDesignAxis` updates one Layer 2 Design Axis, auto-clearing dependent
-  child Layer 3 overrides (`EXPERT_OVERRIDE_DEPS`) in the same store commit,
-  and applies colour transforms ([utils/color-transforms.ts](src/utils/color-transforms.ts))
-  for `neutralTint` and `contrastLevel` or curated stacks for `typographyPairing`.
-  `setExpertOverride` / `resetExpertOverride` / `resetOverridesForAxis` manage
-  Layer 3 overrides; `setFamilyOverride` / `resetFamilyOverride` /
-  `resetFamilyOverrides` / `resetAllFamilyOverrides` manage sparse Component
-  Family overrides; `applyHarmonizePatch` applies multi-layer patches as one
-  atomic, non-debounced undo step.
-- Applying a Preset and importing CSS start a new entry and move the
-  checkpoint; resetting to the Preset clears history.
-- `updateCommonStyle` writes mode-shared keys (fonts, radius, spacing, letter
-  spacing, shadow lengths) to both modes (editing a font slot flips
-  `axes.typographyPairing` to `"custom"`); `updateModeStyle` writes a
-  per-mode key (a colour, the shadow colour, shadow opacity, a Host extra
-  colour) to the mode the editor shows (retinting neutrals when `neutralTint === "auto"`
-  and `primary` changes, and syncing sidebar tokens when `overrides.regionPolarity === "synced-sidebar"`).
-- A fresh store (nothing saved, or an entry at another version or of the
-  wrong shape) starts with
-  its default Theme's own Preset baseline, so the refresh sets nothing.
-  `adoptDefaultPreset` moves a fresh store to `defaultPreset` without
-  history. `refreshUntouchedPreset` (run by `ThemerProvider` after Host
-  Presets are registered) makes a restored Theme that still equals its
-  `presetBaseline` follow the Preset's current source, so a Host token change
-  reaches the page; an edited, imported or undone Theme is kept.
+- Domain & override actions: `applyThemePreset(id, scope?)` commits full or
+  domain-scoped remixes (`ApplyScope`) in 1 undo step and tracks `appliedMix`;
+  `applyColorPalette(paletteId)` updates D1 Colors only; `applyBrandAccent(seed)`
+  derives WCAG AA (`>= 4.5:1`) light & dark `primary`/`primary-foreground`,
+  `ring`, and sidebar accents in 1 undo step without touching `destructive`;
+  `setFrameRecipe` / `setFrameEnvelope` / `setFrameCap` keep the 50 legal
+  `(Envelope × Compatible Caps)` compositions valid with automatic coercion;
+  `updateFraming`, `updateFinish`, `updateTypography`, `updateInteraction`, and
+  `setColorTransform` manage domain updates while preserving independent pins
+  (e.g. `Borders & Strokes`); `setFamilyOverride` / `resetFamilyOverride` /
+  `resetFamilyOverrides` / `resetAllFamilyOverrides` and
+  `setComponentOverride` / `resetComponentOverride` / `resetComponentOverrides`
+  / `resetFamilyChildOverrides` keep Tier 2 and Tier 3 resets strictly
+  separated (1 undo each); `applyHarmonizePatch` applies Guardrails patches in
+  one atomic, non-debounced undo step.
+- `resetToCurrentPreset` restores the full base Preset in 1 undoable step (so
+  `Ctrl+Z` reverts an accidental reset).
+- `setColorToken` writes a per-mode colour token (retinting neutrals when
+  `neutralTint === "auto"` and `primary` changes, and auto-unbinding
+  `synced-sidebar` cleanly when a sidebar token is edited directly).
+- A fresh store starts with its default Theme's own Preset baseline, so refresh
+  sets nothing. `adoptDefaultPreset` moves a fresh store to `defaultPreset`
+  without history. `refreshUntouchedPreset` makes a restored Theme that still
+  equals its `presetBaseline` follow the Preset's current source; an edited,
+  imported or undone Theme is kept.
 - One "on Preset" rule (`isOnPreset` in
-  [editor-selectors.ts](src/selectors/editor-selectors.ts)) drives both the
-  unsaved mark and Reset: `{ styles, axes, overrides, familyOverrides }` equal
-  the resolved Preset in a single `isDeepEqual` call and the HSL
-  adjustment is neutral (missing or the identity). It never looks at the
-  checkpoint.
+  [editor-selectors.ts](src/selectors/editor-selectors.ts)) checks that
+  `appliedMix` is empty and all five domains plus `familyOverrides` and
+  `componentOverrides` equal the resolved Preset with neutral HSL adjustments.
 - Host extra colours (`extraColors`, registered by `configureExtraColors` in
   [config/extra-colors.ts](src/config/extra-colors.ts) during render) live in
-  the same per-mode `styles`, so persistence, undo and "unsaved" need no extra
-  code. An extra a Theme does not set is absent: nothing is written and the
-  Host's value shows. Pure helpers take the keys as an argument.
+  `themeState.color[mode]`, so persistence, undo and "unsaved" need no extra
+  code.
 
-### Preset registry
+### Preset & Palette registries
 
-[config/presets.ts](src/config/presets.ts) encapsulates the 58-preset built-in registry and its one resolution rule (its header is the contract). Built-ins comprise the 15 calibrated Flagship Presets ([flagship-presets.ts](src/config/flagship-presets.ts): 7 curated `clean`..`ink` plus all 8 shadcn/ui styles `nova`..`rhea`), `"default"`, and tweakcn's 42-preset catalogue ([tweakcn-presets.ts](src/config/tweakcn-presets.ts)), plus Host Presets from `ThemerConfig.presets` which win on an id clash (replacing a built-in in its existing group slot and restoring it when removed). `getPresetGroups()` partitions presets into up to three sections—`App Presets` (Host-only, omitted when empty, promoting configured `defaultPreset` to index 0), `Flagship` (15 in curated order), and `Classic Catalog` (`default` followed by 42 tweakcn presets sorted by label)—and `getPresetIds()` returns their exact concatenation; both are cached at module scope and invalidated by `configurePresets` whenever either `presets` or `defaultPreset` changes. `isFlagshipPreset` and `isTweakcnPreset` stay strictly scoped to their respective built-in catalogs. Every reader goes through `resolvePreset`, `resolvePresetStyles`, and `getPresetMeta` (defaults, then light, then dark over light with Law 4 dark `shadow-opacity` derivation; `font-heading` falls back to the mode's `font-serif`; legacy presets omitting `axes` resolve to `DEFAULT_DESIGN_AXES`); never read `preset.styles` directly.
+[config/presets.ts](src/config/presets.ts) encapsulates the 58-preset built-in registry and its single `resolvePreset` rule (15 calibrated Flagship Presets in [flagship-presets.ts](src/config/flagship-presets.ts) led by `Clean` including all 8 shadcn/ui styles, `"default"`, and tweakcn's 42-preset catalogue in [tweakcn-presets.ts](src/config/tweakcn-presets.ts), plus Host Presets from `ThemerConfig.presets`). `getPresetGroups()` partitions presets into `App Presets`, `Flagship`, and `Classic Catalog`, cached at module scope and invalidated by `configurePresets`. Alongside it, [config/palettes.ts](src/config/palettes.ts) exposes the 53-entry standalone **Color Palette** registry (`getPaletteIds`, `getPaletteMeta`, `resolveColorPalette`) backing Panel 1's visual swatch grid and D1-only remixes.
 
 ### PreferencesStore
 
@@ -619,23 +631,26 @@ follows the Host's), `mobileBreakpoint`, `triggerBreakpoints`, `triggerCorner`,
 [stores/themer-ui-store.ts](src/stores/themer-ui-store.ts), transient: `isOpen`
 (restored inside `hydrateThemerStores` when `reopenOnLoad && lastOpen`, with
 `setReopenOnLoad` keeping `lastOpen` aligned with `isOpen`), `activePanel`
-(`colors` | `framing` | `finish` | `type`), Contextual Drawer state
-(`activeFamilyDrawer`, `familyBrowserOpen`, `familyFocusRequest`),
-`guardrailsTab` (`contrast` | `physics` | `simulators`), transient
-`a11ySimulators` (OS simulator flags applied by `<style data-themer-sim>` and
-cleared on close/unmount), `inspectorLayout`, `fullscreenPreview`,
-`dialog` (the open action dialog: `code` | `importCss` | `guardrails` |
-`settings`, or none), and the colour-focus state (`highlightTarget`,
-`colorSearch`, `focusRequest`). `close()` atomically cancels any pending
-`focusColor` animation frame (via `registerPendingFocusStop`), clears focus,
+(`colors` | `framing` | `finish` | `type`), composable `applyScope`
+(`setApplyScope`, `toggleApplyDomain` — never empty), Contextual Scope Drawer
+state (`activeFamilyDrawer`, `activeComponentScope`, `inspectorSampled`,
+`familyBrowserOpen`, `familyFocusRequest`), `guardrailsTab` (`contrast` |
+`physics` | `simulators`), transient `a11ySimulators` (OS simulator flags
+applied by `<style data-themer-sim>` and cleared on close/unmount),
+`inspectorLayout`, `fullscreenPreview`, `dialog` (the open action dialog:
+`code` | `importCss` | `guardrails` | `settings`, or none), and the
+colour-focus state (`highlightTarget`, `colorSearch`, `focusRequest`).
+`close()` atomically cancels any pending `focusColor` animation frame (via
+`registerPendingFocusStop`), clears any active `previewThemeState`, focus,
 search, family drawer, and simulator state, exits native fullscreen through
 `exitFullscreen`, turns off the inspector, and closes any open dialog.
 `setThemerLayout` persists the chosen Themer layout and clears `inspectorLayout`
 in one action. `focusColor` posts the token via `requestColorFocus` (clearing
 any open family drawer and exiting fullscreen) until its picker is highlighted
-or the jump gives up; `requestFamilyFocus` switches `activePanel` via
-`FAMILY_DEFAULT_PANEL` and opens `activeFamilyDrawer` in-place. Each layout
-answers both requests via `useColorFocusRequest` and `useFamilyFocusRequest`
+or the jump gives up; `requestFamilyFocus(family, { scope, sampled })` switches
+`activePanel` via `FAMILY_DEFAULT_PANEL` and opens the 320 px Scope Drawer
+directly on the target family or curated Tier 3 component. Each layout answers
+both requests via `useColorFocusRequest` and `useFamilyFocusRequest`
 ([use-color-focus.ts](src/hooks/use-color-focus.ts)): `ThemerSidebarProvider`
 expands the sidebar (Workspace, Overlay, Push), and the Toolbar opens the target
 panel popup. DOM elements live in a module-level `Map` in
@@ -646,103 +661,110 @@ per token re-renders nobody.
 
 ### Applying a theme
 
-[utils/apply-theme.ts](src/utils/apply-theme.ts) writes the Theme on a
+[utils/apply-theme.ts](src/utils/apply-theme.ts) writes the Theme onto a
 document (the Host's `<html>` and the Live frame's, through the same code).
 `startThemedDocument(doc, store)` themes one whole document for as long as it
-runs: it applies the store's Theme with its fonts, removes the restore sheet,
-follows every Theme state change, and its stop removes everything it wrote.
-`ThemerProvider` runs one on the Host page while the Theme override is on;
-the Live view runs one per Live frame document and restarts it when the
-frame loads a new document.
+runs: it renders `previewThemeState ?? themeState` through one store
+subscription, mounts the runtime CSS Bridge and managed token sheet, loads
+active-mode Google Fonts, removes `#themercn-restore`, and tears everything
+down cleanly on stop. `ThemerProvider` runs one on the Host page while the
+Theme override is on; the Live view runs one per Live frame document (with
+`includePreviewMirror: false`) and restarts it when the frame loads a new
+document.
 
-- **Verbatim values.** Colours and common keys are written as stored; Hosts
-  map `--color-x: var(--x)` in `@theme inline`, so any CSS colour works.
-- **Letter spacing** is written as `letter-spacing` on the root plus
-  `--tracking-*` derived from it, which Tailwind's tracking utilities read.
-- **Shadows and runtime CSS Bridge.** Tailwind compiles `.shadow-*` with literal
-  values, so the Themer writes `--shadow-*` (from `getShadowMap`,
-  [utils/shadows.ts](src/utils/shadows.ts)) and one
-  `<style data-themer-overrides>` per document pointing each utility's
-  `--tw-shadow` at `var(--_ui-shadow, var(--<size>))` (`!important`, with the
-  Host's state variants mirrored; the walk skips the Themer's own sheets,
-  including `data-themer-style`, `data-themer-bridge`, and `data-themer-sim`).
-  Written only when the shadow inputs differ from the defaults, so a Preset
-  without shadows keeps the Host's scale. Separately, `startThemedDocument`
-  mounts one `<style data-themer-bridge>` (`THEMER_BRIDGE_ATTRIBUTE`) per
-  document before `ensureOverrideStyle` caches stylesheet counts, delivering the
-  non-inheritable `@property --_ui-*` declarations, all 8 Container Framings,
-  all 10 Component Family hooks, and class-guarded `@layer themer-bridge` rules
-  with zero `!important`, and removes it on teardown.
-- **Derived surface properties and `data-ui-*` attributes.** [utils/derive-surface.ts](src/utils/derive-surface.ts)
-  computes the derived global surface, concentric-radius, elevation, specular,
-  motion, focus-ring, state-layer, and active Component Family CSS custom
-  properties plus up to 20 `data-ui-*` attributes (`16` always + up to `4`
-  conditional per [ADR 0004](../../docs/adr/0004-dom-attribute-namespaces.md)).
-  It is pure, `WeakMap`-memoized on `ThemeEditorState`, uses CSS `color-mix()`
-  and `calc()` with zero `culori` parses and zero `JSON.stringify` calls, and
-  emits zero scoped variables for untouched Component Families.
-- **Diffed write.** `WeakMap` records per element track the last written CSS
-  property values and `data-ui-*` attribute values, so an apply calls
-  `setProperty`/`setAttribute` only for changed values and
-  `removeProperty`/`removeAttribute` only for dropped keys (reconciling
-  pre-paint `data-ui-*` attributes on first apply), and removal takes away
-  everything set. Because the shared `<html>` observer watches only
-  `["class", "style", "dir"]`, `data-ui-*` attribute writes trigger zero
-  observer wakes. An element without a record (a
-  first apply, a new Live frame document after navigation, a record lost to
-  a hot reload) gets the whole Theme. Accepted trade-off: an outside write to
-  a Theme property on `<html>` persists until that value changes, the Theme
-  is removed, or the document is new, since an unchanged value is never
-  written again.
-- **Shared map and shadow memo.** Both the property map (`computeThemeProperties`)
-  and attribute map (`computeThemeAttributes`) are built once per
-  `ThemeEditorState` (and mode for properties) and shared, read-only, by the Host page and the
-  Live frame. The shadow scale, the only step that parses a colour, is memoised
-  per mode on its shadow inputs (keyed without `JSON.stringify`), so an edit that touches no shadow input parses
-  none.
-- **Fonts.** Each apply of a themed document loads the Theme's Google
-  families with `setThemeFonts` (see
-  [Font link registry](#font-link-registry-utilsfont-linksts)), in the same
-  step on the Host page and in the Live frame.
+- **Managed dual-mode `<style data-themer-tokens>` (zero inline writes on `<html>`).**
+  `buildTokenSheetCss(themeState)` (WeakMap-memoized on `ThemeState` so Host
+  page and Live frame share one string) emits three `(0,2,0)` blocks:
+  `:root:root` (shared tokens),
+  `:root:root, [data-ui-mode="light"][data-ui-mode="light"]` (light + opposing
+  `initial` resets), and
+  `.dark.dark, [data-ui-mode="dark"][data-ui-mode="dark"]` (dark + opposing
+  `initial` resets), plus island-only `[data-ui-mode="light" | "dark"]`
+  `color-scheme` declarations (never on `:root:root` or `.dark.dark`, keeping
+  unpatched Hosts isolated). Neutral zero/`normal` bare `letter-spacing` is
+  omitted. Mode toggles skip the token-sheet DOM write completely (`0` sheet
+  writes, `0` inline writes); `notifyRootTokenUpdate` bumps the per-document
+  revision so `useRootComputedStyle` stays synchronized without adding any
+  `<html>` observer.
+- **7-layer shadows and runtime CSS Bridge.** Tailwind compiles `.shadow-*`
+  with literal values, so the Themer writes `--shadow-*` (from `getShadowMap`,
+  [utils/shadows.ts](src/utils/shadows.ts)) into the token sheet and mounts one
+  7-layer `<style data-themer-overrides>` per document when either mode has own
+  shadows (base `.shadow-*` in `@layer themer-shadow-base`, state variants plus
+  mirrored Host `@media`/`@supports`/`@container` shadow variants in
+  `@layer themer-shadow-variants`, zero `!important`, zero `--_ui-shadow`). The
+  CSSOM walk skips all Themer-owned sheets (`data-themer-style`,
+  `data-themer-bridge`, `data-themer-tokens`, `data-themer-overrides`,
+  `data-themer-sim`). Separately, `startThemedDocument` mounts one
+  `<style data-themer-bridge>` (`THEMER_BRIDGE_ATTRIBUTE`) per document before
+  `ensureOverrideStyle` caches stylesheet counts, checking
+  `--themer-tier-a-radii: 1` once on mount so Tier A Hosts omit
+  `BRIDGE_RADII_FALLBACK_CSS` while unpatched Hosts receive it automatically.
+- **Derived surface properties and `data-ui-*` attributes.**
+  [utils/derive-surface.ts](src/utils/derive-surface.ts) computes derived
+  surface, concentric-radius, elevation, specular, motion, focus-ring,
+  state-layer, plural Component Family (`--cards-*`..`--conversation-*`), and
+  singular curated Tier 3 (`--card-*`, `--section-*`, `--button-*`, …) custom
+  properties plus up to 19 `data-ui-*` attributes (`16` always, including the
+  3-token `data-ui-framing="e-<envelope> h-<header> f-<footer>"`, plus up to
+  `3` conditional: `data-ui-shell`, `data-ui-region-polarity`,
+  `data-ui-families` per [ADR 0004](../../docs/adr/0004-dom-attribute-namespaces.md)).
+  It is pure, `WeakMap`-memoized on `ThemeState`, uses CSS `color-mix()` and
+  `calc()` with zero `culori` parses and zero `JSON.stringify` calls, and emits
+  zero scoped variables for untouched families or components.
+- **Diffed attributes & shared memos.** `WeakMap` records per element diff
+  `data-ui-*` attribute writes (preserving Host-owned `data-ui-isolate` and
+  `data-ui-mode`) while `<html>` observers watch only `["class", "style", "dir"]`.
+  Both `computeThemeProperties` and `computeThemeAttributes` are shared
+  read-only across the Host page and Live frame; shadow scales are memoized per
+  mode on their shadow inputs so non-shadow edits parse zero colours.
+- **Fonts.** Each apply loads the active mode's Google families with
+  `setThemeFonts` (see
+  [Font link registry](#font-link-registry-utilsfont-linksts)).
 
 ### Export and import
 
-- [utils/theme-generator.ts](src/utils/theme-generator.ts) builds the Tailwind
-  v4-only `globals.css` (Full standalone and alpha-preserving `formatHex8`
+- [utils/theme-generator.ts](src/utils/theme-generator.ts) builds 7-layer
+  Tailwind v4 `globals.css` (Full standalone and alpha-preserving `formatHex8`
   Minimal Diff against `STOCK_SHADCN_V4_BASELINE` pinned to
   `packages/ui/src/styles/globals.css`, with `/* themercn-code: ... */`,
-  5-layer `@layer` order, top-level `@property --_ui-*`, per-mode shadows with
-  `0 0 #0000` sentinels, derived Layer 2/3 vars, sparse Component Family
-  overrides, `@layer components` + `@layer themer-bridge`, and 6 top-level
-  unlayered A11y/input `@media` guardrails) and Next.js `layout.tsx`
-  (auto-emitting `weight` for non-variable Google fonts, binding font variables
-  on `<body>`, and stamping `suppressHydrationWarning` plus only non-default
-  `data-ui-*` attributes on `<html>`).
+  7-layer `@layer` order, all 7 Tier A `--radius-sm..4xl` mappings +
+  `--themer-tier-a-radii: 1`, nested-island-safe `[data-ui-mode]` dark variant,
+  top-level `@property --_ui-*`, per-mode shadows with `0 0 #0000` sentinels,
+  derived vars, sparse Tier 2 family & Tier 3 component overrides,
+  `@layer components` + `@layer themer-bridge`, and 6 top-level unlayered
+  A11y/input `@media` guardrails) and Next.js `layout.tsx` (auto-emitting
+  `weight` for non-variable Google fonts, binding font variables on `<body>`,
+  and stamping `suppressHydrationWarning` plus the canonical `data-ui-*`
+  attributes on `<html>` returned by `computeThemeAttributes` when non-default
+  bridge state is present). `CodePanelDialog` is `React.lazy`-loaded inside
+  `ThemerDialogs` so export bundles stay off initial load.
 - [utils/registry-item-generator.ts](src/utils/registry-item-generator.ts)
   builds a universal, PostCSS-idempotent shadcn `registry-item.json`
-  (`"type": "registry:theme"`) for every Theme (including customized Themes and
-  Flagship Presets), splitting standard colors + `radius` into `cssVars`,
-  derived/`color-mix()`/family vars + flat bridge rules + A11y `@media` into
-  `css`, companion `themer-properties.css` (`registry:file`) with selectable
-  `cssTargetDir`, and optional `<CardSurface>`/`<BentoGrid>`/`<Well>`
-  (`registry:component`) TSX files.
-- [utils/dtcg-generator.ts](src/utils/dtcg-generator.ts) builds W3C DTCG
+  (`"type": "registry:theme"`) for every Theme, splitting standard colors +
+  `radius` into `cssVars`, derived/`color-mix()`/family/component vars + flat
+  bridge rules + A11y `@media` into `css`, companion `themer-properties.css`
+  (`registry:file`) with selectable `cssTargetDir`, and optional 7 consumer
+  **Local Primitives** (`frame-props.ts`, `section.tsx`, `card-surface.tsx`,
+  `app-sidebar.tsx`, `item-body.tsx`, `bento-grid.tsx`, `well.tsx` as
+  `registry:component` TSX/TS files carrying zero runtime `themercn` imports).
+- [utils/dtcg-generator.ts](src/utils/dtcg-generator.ts) builds dual W3C DTCG
   2025.10 `tokens.json` (structured OKLCH + gamut-clamped `#hex`, `px`/`rem`
   dimensions, `ms`/`s` durations, composite shadows/borders/transitions, zero
-  raw `color-mix()`) and self-contained `themer.resolver.json` (orthogonal
-  modifiers, zero cross-modifier `$ref`s, `#/modifiers/contrast` strictly last,
-  Figma `<= 4` modes/collection metadata).
-- [utils/share-code.ts](src/utils/share-code.ts) encodes and decodes a
-  versioned 52-bit Base62 share code (`"a"` prefix, `< 53` bits, lossless JSON
+  raw `color-mix()`, plus lossless v2 metadata for round-trip re-import) and
+  self-contained `themer.resolver.json` (orthogonal modifiers, zero
+  cross-modifier `$ref`s, `#/modifiers/contrast` strictly last, Figma `<= 4`
+  modes/collection metadata).
+- [utils/share-code.ts](src/utils/share-code.ts) encodes and decodes version
+  `"b"` Base62 share codes (`b...`, 5-domain + 3-scale framing + lossless JSON
   delta up to 2,000 chars, honest `"axes-only"` fidelity beyond) with zero
-  `JSON.stringify` or `isDeepEqual` calls so `CodePanelDialog` adds zero work
-  to `Store action`.
+  `JSON.stringify` or `isDeepEqual` calls on `Store action`.
 - [utils/parse-css.ts](src/utils/parse-css.ts) (`parseThemeCss` and
-  `parseImportInput`) runs a 3-stage importer accepting `globals.css` (Tailwind
-  v4 or legacy v3 bare HSL), Base62 Share Codes, and `registry-item.json`,
-  recovering Layer 1 per-mode tokens, Layer 2 Design Axes, Layer 3 Expert
-  Overrides, and all 10 Component Families while silently skipping bridge and
-  A11y `@media` blocks (one undo entry, new checkpoint, HSL reset).
+  `parseImportInput`) runs a 4-format importer accepting `globals.css`
+  (Tailwind v4 or legacy v3 bare HSL), Base62 Share Codes (`b...`),
+  `registry-item.json`, and W3C DTCG 2025.10 JSON (`tokens.json` /
+  `themer.resolver.json`), recovering all 5 domains, all 10 plural Component
+  Families, and all 17 curated Tier 3 Component Overrides in one undo step.
 
 ### Font Catalog Flow
 
@@ -786,11 +808,11 @@ diffs against what the Theme holds; `clearThemeFonts` releases all. A failed
 link retries once with the default weight. A stack starting with a system
 family or `var(...)` names no Google family.
 
-The head script links the saved Theme's families for all four font slots
-(sans, heading, serif, mono) before first paint, with the same URLs (the
-weights and CSS API embedded from the Theme fonts module,
-`utils/font-names.ts`; its ES5 extractor is checked against the module by
-one table-driven parity test) and the same once-only retry, and marks each with
+The head script links the active mode's pre-extracted Google font families from
+`resolvedRestore.fonts[mode]` (built once by `buildResolvedRestore` via
+`utils/font-names.ts` so the isolated head script needs no runtime font
+extractor) before first paint, using the shared default weights and CSS API URL
+from `utils/font-names.ts` and the same once-only retry, and marks each with
 `data-tcn-head-font`. A family's first acquire in a document adopts a marked
 link (matched by its full or its default-weight href) instead of adding a
 second one; a Host's own link with the same href is unmarked and stays the
@@ -820,14 +842,14 @@ sorted by `order`, a Host id replaces a built-in, Host tabs without `order`
 go last). Only the active tab mounts; Host tabs render inside
 `previewWrapper` and `[data-themer-host]`.
 
-| Module                              | Purpose                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PreviewTabs`                       | Tab bar, inspector toggle (`Ctrl+I`), fullscreen.                                                                                                                                                                                                                                                                                                                                                                |
-| `LivePreview`                       | Same-origin iframe of the Host page; the Theme is applied to its document after each load. The Host must allow same-origin framing.                                                                                                                                                                                                                                                                              |
-| `InspectorOverlay` + `useInspector` | Hover shows an element's token classes and Component Family (resolved in `findThemeClasses`'s single ancestor walk via static `DATA_SLOT_TO_FAMILY` with zero extra DOM queries); click pins it and offers both colour-token jumps (`focusColor`) and an `"Override <Family>"` CTA (`requestFamilyFocus`). Off for a cross-origin frame. `ignore` leaves a subtree alone (the page inspector's `[data-themer]`). |
-| `InspectorToggle`                   | The toggle, shared by `PreviewTabs` and `PageInspectorToggle`.                                                                                                                                                                                                                                                                                                                                                   |
-| `useInspectorSession`               | Session rules for both entry points (`PreviewTabs`, `PageInspector`), in `inspector/`: mode for the layout in force, toggle, the colour and family picks, `Ctrl+I` while available.                                                                                                                                                                                                                              |
-| `useFullscreenSync`                 | Keeps `fullscreenPreview` in step with the Fullscreen API; CSS fallback; `Esc` exits.                                                                                                                                                                                                                                                                                                                            |
+| Module                              | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PreviewTabs`                       | Tab bar, inspector toggle (`Ctrl+I`), fullscreen.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `LivePreview`                       | Same-origin iframe of the Host page; the Theme is applied to its document after each load. The Host must allow same-origin framing.                                                                                                                                                                                                                                                                                                                                                                             |
+| `InspectorOverlay` + `useInspector` | Hover shows an element's token classes, Component Family, and curated Tier 3 scope (resolved in `findThemeClasses`'s single ancestor walk via static O(1) maps in `types/slot-registry.ts` with zero extra DOM queries), configured source provenance, and pick-only rendered telemetry; click pins it and offers primary `"Edit <Component> scope"`, secondary `"All <Family>"`, and colour-token jumps. Off for a cross-origin frame. `ignore` leaves a subtree alone (the page inspector's `[data-themer]`). |
+| `InspectorToggle`                   | The toggle, shared by `PreviewTabs` and `PageInspectorToggle`.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `useInspectorSession`               | Session rules for both entry points (`PreviewTabs`, `PageInspector`), in `inspector/`: mode for the layout in force, toggle, the colour and family picks, `Ctrl+I` while available.                                                                                                                                                                                                                                                                                                                             |
+| `useFullscreenSync`                 | Keeps `fullscreenPreview` in step with the Fullscreen API; CSS fallback; `Esc` exits.                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ## Color System
 
@@ -840,29 +862,32 @@ converts with `culori` for display and export formats.
 ### HSL Adjustments
 
 `{ hueShift (-180..180), saturationScale (0..2), lightnessScale (0.2..2) }`
-recomputed from `themeCheckpoint` by the editor store's `setHslAdjustments`,
-which moves the checkpoint to the Theme when an adjustment leaves neutral
+recomputed from `themeState.color.checkpoint` by the editor store's
+`setHslAdjustments` and `setColorTransform`, which capture the clean base
+colour map into `color.checkpoint` when transforms leave neutral
 ([hsl-adjust.ts](src/utils/hsl-adjust.ts) holds the maths); 15 presets in
 `hslPresets`.
 
 ### Guardrails, Contrast & Simulators
 
 [contrast-checker.ts](src/utils/contrast-checker.ts) and
-[guardrails.ts](src/utils/guardrails.ts) rate standard text foreground/background
-pairs (WCAG 2.2 AAA ≥ 7, AA ≥ 4.5, AA Large ≥ 3), SC 1.4.11 non-text UI
-boundaries (≥ 3:1), APCA Lc advisory telemetry, and Layer 2/3 physics checks
-(concentric radius, focus ring contrast, shadow/finish coherence), backed by
-Auto-Fix / Harmonize patches applied as one atomic undo step via
-`applyHarmonizePatch`.
+[guardrails.ts](src/utils/guardrails.ts) separate normative WCAG 2.2 (AAA ≥ 7,
+AA ≥ 4.5, AA Large ≥ 3) and SC 1.4.11 non-text boundaries (≥ 3:1) from advisory
+APCA `0.0.98G-4g` telemetry ([ADR 0005](../../docs/adr/0005-apca-advisory-clean-room.md)),
+the 4 Physical Laws, and Visual Weight Budget (`W`). `Auto-Fix` / `Fix All` and
+2-phase `Preview Harmonize` → `Commit Harmonize` commit atomically in 1 undo
+step via `applyHarmonizePatch` (with live preview rendered through
+`previewThemeState`).
 [guardrails-dialog.tsx](src/components/editor/guardrails-dialog.tsx) exposes all
-three tabs (`Contrast`, `Physics & W`, `OS Simulators`) in a dialog owned by
-`ThemerDialogs` and summarized live in `GuardrailsStatusPill`. A row's colour
-button closes the dialog first, then `focusColor` shows the token's control,
-moves keyboard focus to its input and highlights it; the dialog returns focus to
-its opener only when the user dismisses it. Non-destructive OS simulators
-(`Reduced Motion`, `Forced Colors`, `Reduced Transparency`, `Color Vision
-Deficiency`) inject a dedicated `<style data-themer-sim>` sheet and clear
-automatically on dismiss or Themer close.
+three tabs (`Normative · Contrast`, `Advisory · Physics & W`, `OS Simulators`)
+in a dialog owned by `ThemerDialogs` and summarized live in
+`GuardrailsStatusPill`. A row's colour button closes the dialog first, then
+`focusColor` shows the token's control, moves keyboard focus to its input and
+highlights it; the dialog returns focus to its opener only when the user
+dismisses it. Non-destructive OS simulators (`Reduced Motion`,
+`Reduced Transparency`, `More Contrast`, `Forced Colors`) inject a dedicated
+`<style data-themer-sim>` sheet and clear automatically on dismiss or Themer
+close.
 
 ## Keyboard Shortcuts
 
@@ -940,8 +965,8 @@ packages/themer/
 │   ├── stores/                    # editor, preferences, themer-ui; persisted-state.ts, hydrate.ts
 │   ├── selectors/ hooks/ utils/ config/ types/   # imports point down: types ← config ← utils ← selectors ← stores ← hooks ← components
 │   ├── api/font-catalog.ts        # server catalog fetch, transform, cache, and response (no gating)
-│   ├── styles/                    # themer.css, view-transition.css (CSS build input)
-│   └── generated/                 # themer-css.ts (gitignored build output)
+│   ├── styles/                    # themer.css, css-bridge.css, view-transition.css (CSS build inputs)
+│   └── generated/                 # themer-css.ts, bridge-runtime-css.ts, bridge-export-css.ts (gitignored build outputs)
 ├── scripts/                       # build-css, check-pack, check-entries, publish-packed, doc tests
 ├── LICENSES/, LICENSE, NOTICE
 ├── README.md                      # npm-facing docs

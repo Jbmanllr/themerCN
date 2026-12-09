@@ -252,7 +252,7 @@ describe("Themer layout", () => {
         "Code",
         "Import CSS",
         "Guardrails",
-        "Reset to preset",
+        "Reset to Default",
         "Settings",
         "Theme override",
         "Themer layout: Toolbar",
@@ -297,7 +297,7 @@ describe("Themer layout", () => {
           "Code",
           "Import CSS",
           "Guardrails",
-          "Reset to preset",
+          "Reset to Default",
           "Settings",
           "Theme override",
         ])
@@ -503,9 +503,7 @@ describe("Themer layout", () => {
 
       await click(xlPreset ?? null)
 
-      expect(useEditorStore.getState().themeState.styles.light.radius).toBe(
-        "1rem"
-      )
+      expect(useEditorStore.getState().themeState.framing.radius).toBe("1rem")
       expect(group("Framing")?.getAttribute("aria-pressed")).toBe("true")
       expect(openPopups()).toHaveLength(1)
       expect(errors.mock.calls.flat().join(" ")).not.toContain("<ToggleGroup>")
@@ -815,7 +813,7 @@ describe("Themer layout", () => {
         "Code",
         "Import CSS",
         "Guardrails",
-        "Reset to preset",
+        "Reset to Default",
         "Settings",
         "Theme override",
       ])
@@ -1061,18 +1059,34 @@ describe("Themer layout", () => {
         await click(inspectorToggle())
         await pointer("click", pageButton)
 
+        const compCta = card()?.querySelector<HTMLButtonElement>(
+          '[data-testid="themer-inspector-component-button"]'
+        )
+        expect(compCta).not.toBeNull()
+        expect(compCta?.textContent).toContain("Edit Button scope")
+
         const familyCta = card()?.querySelector<HTMLButtonElement>(
           '[data-testid="themer-inspector-family-buttons"]'
         )
         expect(familyCta).not.toBeNull()
-        expect(familyCta?.textContent).toContain("Override Buttons & Toggles")
+        expect(familyCta?.textContent).toContain("All Buttons & Toggles")
         expect(familyCta?.textContent).toContain("1")
 
-        await click(familyCta)
+        // Clicking primary component CTA opens the Drawer directly on Tier 3 `button` scope with sampled telemetry.
+        await click(compCta)
         expect(useThemerUIStore.getState().activeFamilyDrawer).toBe("buttons")
+        expect(useThemerUIStore.getState().activeComponentScope).toBe("button")
+        expect(useThemerUIStore.getState().inspectorSampled?.slot).toBe(
+          "button"
+        )
         expect(
           query('[data-testid="themer-family-drawer-buttons"]')
         ).not.toBeNull()
+
+        // Clicking secondary family CTA switches directly to Tier 2 `all` scope.
+        await click(familyCta)
+        expect(useThemerUIStore.getState().activeFamilyDrawer).toBe("buttons")
+        expect(useThemerUIStore.getState().activeComponentScope).toBe("all")
 
         // Clicking a colour token button clears the family drawer and returns to Colors.
         const colorTokenBtn = [

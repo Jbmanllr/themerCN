@@ -13,10 +13,20 @@ import { useEditorStore } from "../../stores/editor-store"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
 import { COMPONENT_FAMILIES, COMPONENT_FAMILY_IDS } from "../../types/families"
 import {
+  COMPONENT_OVERRIDE_IDS,
+  COMPONENT_OVERRIDE_REGISTRY,
+  FAMILY_OVERRIDE_SCHEMA,
+} from "../../types/slot-registry"
+import {
   FamilyBrowserView,
   FamilyOverrideFooter,
   FamilyOverrideView,
 } from "./family-override-drawer"
+import {
+  buildComponentScopeRows,
+  buildFamilyScopeRows,
+  type ScopeOverrideActions,
+} from "./family-override-rows"
 
 ;(
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -183,5 +193,420 @@ describe("FamilyOverrideDrawer views", () => {
     expect(browse).not.toBeNull()
     await act(async () => browse?.click())
     expect(useThemerUIStore.getState().familyBrowserOpen).toBe(true)
+  })
+
+  it("supports curated Tier 3 component scoping with 3-node Cascade Trace, Family-level pointers, Inspector-sampled separation, Copy CSS, and separated 1-undo resets", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+
+    // Open cards drawer directly on curated Tier 3 `card` scope with Inspector telemetry.
+    useThemerUIStore.getState().openFamilyDrawer("cards", {
+      scope: "card",
+      sampled: {
+        slot: "card",
+        property: "border-radius",
+        renderedValue: "12px",
+      },
+    })
+    useEditorStore.getState().updateFraming({
+      envelope: "nested",
+      header: "nested",
+      footer: "nested",
+    })
+    useEditorStore.getState().setFamilyOverride("cards", "radius", "0.75rem")
+    useEditorStore.getState().setComponentOverride("section", "pad", "10px")
+    useEditorStore.getState().setComponentOverride("button", "height", "44px")
+
+    await mount(
+      <FamilyOverrideView family="cards" backLabel="Global" onBack={() => {}} />
+    )
+
+    // Scope selector renders in header; provenance separates Configured vs Inspector-sampled.
+    expect(
+      container.querySelector('[data-testid="themer-drawer-scope-select"]')
+    ).not.toBeNull()
+    expect(
+      container.querySelector('[data-testid="themer-drawer-inspector-sampled"]')
+        ?.textContent
+    ).toContain("12px")
+    expect(
+      container.querySelector('[data-testid="themer-drawer-configured-radius"]')
+        ?.textContent
+    ).toContain("Configured: Cards & Containers (0.75rem)")
+
+    // 3-node Cascade Trace marks Family active before Card override is set.
+    const trace = container.querySelector(
+      '[data-testid="themer-drawer-cascade-radius"]'
+    )
+    expect(trace?.textContent).toContain("Global")
+    expect(trace?.textContent).toContain("Card")
+    expect(
+      trace?.querySelector('[data-tier="family"]')?.getAttribute("data-active")
+    ).toBe("true")
+
+    // Discrete family-only rule shows compact Family-level pointer when a component is selected.
+    const pointer = container.querySelector(
+      '[data-testid="themer-drawer-family-level-pointer"]'
+    )
+    expect(pointer?.textContent).toContain("Container Framing")
+    expect(pointer?.textContent).toContain("Family-level")
+
+    // Edit Card radius -> updates ONLY card, leaves sibling section & parent cards untouched!
+    const radiusBtn = [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        '[aria-label="Radius presets"] button'
+      ),
+    ].find((btn) => btn.textContent?.trim() === "1rem")
+    expect(radiusBtn).toBeTruthy()
+    await act(async () => radiusBtn?.click())
+    expect(
+      useEditorStore.getState().themeState.componentOverrides.card?.radius
+    ).toBe("1rem")
+    expect(
+      useEditorStore.getState().themeState.componentOverrides.section?.radius
+    ).toBeUndefined()
+    expect(
+      useEditorStore.getState().themeState.familyOverrides.cards?.radius
+    ).toBe("0.75rem")
+    expect(
+      container.querySelector('[data-testid="themer-drawer-configured-radius"]')
+        ?.textContent
+    ).toContain("Configured: Card (1rem)")
+    expect(
+      container
+        .querySelector(
+          '[data-testid="themer-drawer-cascade-radius"] [data-tier="component"]'
+        )
+        ?.getAttribute("data-active")
+    ).toBe("true")
+
+    // 1-click Copy CSS copies strictly --card-* plus frameProps("nested") and shows Copied feedback.
+    const copyBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-drawer-copy-css"]'
+    )
+    expect(copyBtn?.disabled).toBe(false)
+    await act(async () => copyBtn?.click())
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const copied = writeText.mock.calls[0]?.[0] as string
+    expect(copied).toContain("--card-radius: 1rem;")
+    expect(copied).toContain('frameProps("nested")')
+    expect(copied).not.toContain("--cards-radius")
+    expect(copied).not.toContain("--section-pad")
+    expect(copyBtn?.textContent).toContain("Copied")
+
+    // Separated single-undo Reset Card clears ONLY card, preserving cards family and sibling section.
+    const histBeforeComp = useEditorStore.getState().history.length
+    const resetComp = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-drawer-reset-component"]'
+    )
+    expect(resetComp?.disabled).toBe(false)
+    await act(async () => resetComp?.click())
+    expect(useEditorStore.getState().history.length).toBe(histBeforeComp + 1)
+    expect(
+      useEditorStore.getState().themeState.componentOverrides.card
+    ).toBeUndefined()
+    expect(
+      useEditorStore.getState().themeState.componentOverrides.section?.pad
+    ).toBe("10px")
+    expect(
+      useEditorStore.getState().themeState.familyOverrides.cards?.radius
+    ).toBe("0.75rem")
+
+    // Separated single-undo Reset family defaults clears ONLY cards family, keeping section child.
+    const histBeforeFam = useEditorStore.getState().history.length
+    const resetFam = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-family-reset"]'
+    )
+    await act(async () => resetFam?.click())
+    expect(useEditorStore.getState().history.length).toBe(histBeforeFam + 1)
+    expect(
+      useEditorStore.getState().themeState.familyOverrides.cards
+    ).toBeUndefined()
+    expect(
+      useEditorStore.getState().themeState.componentOverrides.section?.pad
+    ).toBe("10px")
+
+    // Separated single-undo Reset child overrides clears cards children (section), keeping button untouched.
+    const histBeforeChildren = useEditorStore.getState().history.length
+    const resetChildren = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-drawer-reset-children"]'
+    )
+    expect(resetChildren?.disabled).toBe(false)
+    await act(async () => resetChildren?.click())
+    expect(useEditorStore.getState().history.length).toBe(
+      histBeforeChildren + 1
+    )
+    expect(
+      useEditorStore.getState().themeState.componentOverrides.section
+    ).toBeUndefined()
+    expect(
+      useEditorStore.getState().themeState.componentOverrides.button?.height
+    ).toBe("44px")
+
+    // Clicking Family-level pointer jumps cleanly to All Cards & Containers and clears Inspector telemetry.
+    const jumpFamilyBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-drawer-jump-family-level"]'
+    )
+    await act(async () => jumpFamilyBtn?.click())
+    expect(useThemerUIStore.getState().activeComponentScope).toBe("all")
+    expect(useThemerUIStore.getState().inspectorSampled).toBeNull()
+  })
+
+  it("omits child reset controls on families with zero curated Tier 3 components and maps code-block.bg to parent data.codeBg", async () => {
+    await mount(
+      <FamilyOverrideView
+        family="conversation"
+        backLabel="Global"
+        onBack={() => {}}
+      />
+    )
+    expect(
+      container.querySelector('[data-testid="themer-drawer-reset-children"]')
+    ).toBeNull()
+    expect(container.textContent).toContain("Family only")
+
+    await act(async () => root?.unmount())
+    root = null
+    container.remove()
+
+    useThemerUIStore
+      .getState()
+      .openFamilyDrawer("data", { scope: "code-block" })
+    useEditorStore.getState().setFamilyOverride("data", "codeBg", "#1e293b")
+    await mount(
+      <FamilyOverrideView family="data" backLabel="Global" onBack={() => {}} />
+    )
+    expect(
+      container.querySelector('[data-testid="themer-drawer-configured-bg"]')
+        ?.textContent
+    ).toContain("Configured: Data & Code (#1e293b)")
+  })
+
+  it("enables FamilyBrowserView Reset all for Tier 3 component overrides and clears both tiers in 1 atomic undo step", async () => {
+    await mount(<FamilyBrowserView backLabel="Global" onBack={() => {}} />)
+
+    await act(async () => {
+      useEditorStore.getState().setComponentOverride("card", "radius", "16px")
+    })
+
+    const resetAll = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-family-reset-all"]'
+    )
+    expect(resetAll?.disabled).toBe(false)
+
+    // Add a Tier 2 override as well and verify Reset all clears both atomically.
+    await act(async () => {
+      useEditorStore.getState().setFamilyOverride("buttons", "bevel", "press")
+    })
+    const historyBefore = useEditorStore.getState().history.length
+    await act(async () => resetAll?.click())
+    expect(useEditorStore.getState().themeState.familyOverrides).toEqual({})
+    expect(useEditorStore.getState().themeState.componentOverrides).toEqual({})
+    expect(useEditorStore.getState().history.length).toBe(historyBefore + 1)
+  })
+
+  it("disables Copy CSS for section scope when global framing is neutral unified even if cards.framing is set", async () => {
+    useThemerUIStore.getState().openFamilyDrawer("cards", { scope: "section" })
+    useEditorStore.getState().setFamilyOverride("cards", "framing", "nested")
+
+    await mount(
+      <FamilyOverrideView family="cards" backLabel="Global" onBack={() => {}} />
+    )
+
+    const copyBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-drawer-copy-css"]'
+    )
+    expect(copyBtn?.disabled).toBe(true)
+  })
+
+  it("displays polarity-resolved fallback colors for overlays and shell in light mode", async () => {
+    useEditorStore.setState({
+      ...useEditorStore.getState(),
+      themeState: {
+        ...useEditorStore.getState().themeState,
+        currentMode: "light",
+        color: {
+          ...useEditorStore.getState().themeState.color,
+          regionPolarity: "inverted-overlays",
+          light: {
+            ...useEditorStore.getState().themeState.color.light,
+            popover: "#ffffff",
+          },
+          dark: {
+            ...useEditorStore.getState().themeState.color.dark,
+            popover: "#112233",
+          },
+        },
+      },
+    })
+
+    await mount(
+      <FamilyOverrideView
+        family="overlays"
+        backLabel="Global"
+        onBack={() => {}}
+      />
+    )
+
+    const bgInput = container.querySelector<HTMLInputElement>(
+      '[data-color-picker="family-overlays-bg"] input:not([type="color"])'
+    )
+    expect(bgInput?.value.toLowerCase()).toBe("#112233")
+  })
+})
+
+describe("Family and component scope row store wiring", () => {
+  function storeActions(): ScopeOverrideActions {
+    const s = useEditorStore.getState()
+    return {
+      setFamilyOverride: s.setFamilyOverride,
+      resetFamilyOverride: s.resetFamilyOverride,
+      setComponentOverride: s.setComponentOverride,
+      resetComponentOverride: s.resetComponentOverride,
+    }
+  }
+
+  function sampleValueForRow(kind: string, fieldKey: string): string {
+    if (kind === "enum") {
+      if (fieldKey === "framing") return "nested"
+      if (fieldKey === "bevel") return "press"
+      if (fieldKey === "material") return "frosted"
+    }
+    if (kind === "color") return "#334155"
+    if (kind === "shadow") return "0 4px 12px rgba(0, 0, 0, 0.25)"
+    if (kind === "weight") return "700"
+    return "12px"
+  }
+
+  it("wires every field of all 10 Component Families to the matching EditorStore override and reset without cross-field bleed", () => {
+    const actions = storeActions()
+
+    for (const familyId of COMPONENT_FAMILY_IDS) {
+      useEditorStore.setState(useEditorStore.getInitialState(), true)
+      const schema = FAMILY_OVERRIDE_SCHEMA[familyId] as Record<
+        string,
+        | { kind: "var"; cssVar: string; modeScoped?: boolean }
+        | { kind: "attr"; attr: string }
+      >
+      const rows = buildFamilyScopeRows(
+        familyId,
+        useEditorStore.getState().themeState.familyOverrides,
+        "light",
+        actions
+      )
+      expect(rows.map((r) => r.fieldKey).sort(), familyId).toEqual(
+        Object.keys(schema).sort()
+      )
+
+      for (const row of rows) {
+        const desc = schema[row.fieldKey]!
+        const expectedLabel = desc.kind === "var" ? desc.cssVar : desc.attr
+        expect(row.cssVarOrAttr, `${familyId}.${row.fieldKey}`).toBe(
+          expectedLabel
+        )
+
+        // Enum guards must ignore invalid candidates cleanly.
+        if (row.editor.kind === "enum") {
+          row.onSet("not-a-valid-enum-value")
+          expect(
+            useEditorStore.getState().themeState.familyOverrides[familyId],
+            `${familyId}.${row.fieldKey} invalid enum`
+          ).toBeUndefined()
+        }
+
+        const sample = sampleValueForRow(row.editor.kind, row.fieldKey)
+        row.onSet(sample)
+
+        const storedFamily = useEditorStore.getState().themeState
+          .familyOverrides[familyId] as Record<string, unknown> | undefined
+        expect(storedFamily, `${familyId}.${row.fieldKey} set`).toBeDefined()
+        if (desc.kind === "var" && desc.modeScoped) {
+          expect(storedFamily?.[row.fieldKey]).toEqual({ light: sample })
+        } else {
+          expect(storedFamily?.[row.fieldKey]).toBe(sample)
+        }
+
+        // Rebuilding rows reflects the stored active value in light mode.
+        const rebuilt = buildFamilyScopeRows(
+          familyId,
+          useEditorStore.getState().themeState.familyOverrides,
+          "light",
+          actions
+        ).find((r) => r.fieldKey === row.fieldKey)
+        expect(rebuilt?.activeValue).toBe(sample)
+
+        // Reset clears strictly this field back to undefined.
+        rebuilt!.onReset()
+        const afterReset = useEditorStore.getState().themeState.familyOverrides[
+          familyId
+        ] as Record<string, unknown> | undefined
+        expect(
+          afterReset?.[row.fieldKey],
+          `${familyId}.${row.fieldKey} reset`
+        ).toBeUndefined()
+      }
+    }
+  })
+
+  it("wires every token of all 17 curated Tier 3 components to the matching EditorStore override and preserves parent family inheritance", () => {
+    const actions = storeActions()
+
+    for (const compId of COMPONENT_OVERRIDE_IDS) {
+      useEditorStore.setState(useEditorStore.getInitialState(), true)
+      const entry = COMPONENT_OVERRIDE_REGISTRY[compId]
+      const tokens = entry.tokens as Record<
+        string,
+        { cssVar: string; modeScoped?: boolean }
+      >
+      const rows = buildComponentScopeRows(
+        compId,
+        useEditorStore.getState().themeState.componentOverrides,
+        useEditorStore.getState().themeState.familyOverrides,
+        "dark",
+        actions
+      )
+      expect(rows.map((r) => r.fieldKey).sort(), compId).toEqual(
+        Object.keys(tokens).sort()
+      )
+
+      for (const row of rows) {
+        const desc = tokens[row.fieldKey]!
+        expect(row.cssVarOrAttr, `${compId}.${row.fieldKey}`).toBe(desc.cssVar)
+
+        const sample = sampleValueForRow(row.editor.kind, row.fieldKey)
+        row.onSet(sample)
+
+        const storedComp = useEditorStore.getState().themeState
+          .componentOverrides[compId] as Record<string, unknown> | undefined
+        expect(storedComp, `${compId}.${row.fieldKey} set`).toBeDefined()
+        if (desc.modeScoped) {
+          expect(storedComp?.[row.fieldKey]).toEqual({ dark: sample })
+        } else {
+          expect(storedComp?.[row.fieldKey]).toBe(sample)
+        }
+
+        // Rebuilding rows reflects the stored component value in dark mode.
+        const rebuilt = buildComponentScopeRows(
+          compId,
+          useEditorStore.getState().themeState.componentOverrides,
+          useEditorStore.getState().themeState.familyOverrides,
+          "dark",
+          actions
+        ).find((r) => r.fieldKey === row.fieldKey)
+        expect(rebuilt?.activeValue).toBe(sample)
+
+        // Reset clears strictly this component token.
+        rebuilt!.onReset()
+        const afterReset = useEditorStore.getState().themeState
+          .componentOverrides[compId] as Record<string, unknown> | undefined
+        expect(
+          afterReset?.[row.fieldKey],
+          `${compId}.${row.fieldKey} reset`
+        ).toBeUndefined()
+      }
+    }
   })
 })

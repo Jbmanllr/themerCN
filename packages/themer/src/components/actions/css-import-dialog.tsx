@@ -3,10 +3,10 @@
 // Adapted from tweakcn (Apache-2.0, github.com/jnsahaj/tweakcn @ a3b47b37); modified for themercn.
 //
 // Universal paste-to-import dialog accepting Tailwind v4/v3 `globals.css`,
-// Base62 Share Codes (`a...` / `a....<delta>`), and custom shadcn
-// `registry-item.json`. Parsing happens on submit via `parseImportInput`, and
-// applies all 3 Theme layers atomically in one undo entry through
-// `EditorStore.importThemeStyles`.
+// Base62 Share Codes (`b...` / `b....<delta>`), W3C DTCG 2025.10 JSON, and
+// custom shadcn `registry-item.json`. Parsing happens on submit via
+// `parseImportInput`, and applies all 5 Theme domains plus overrides atomically
+// in one undo entry through `EditorStore.importThemeStyles`.
 
 import * as React from "react"
 import { AlertCircle, Check } from "lucide-react"
@@ -41,29 +41,54 @@ type ImportOutcome =
   | { kind: "empty"; warnings: string[] }
   | {
       kind: "imported"
-      source: "css" | "share-code" | "registry-json"
+      source: "css" | "share-code" | "registry-json" | "dtcg-json"
       light: number
       dark: number
       axes: number
       families: number
+      components: number
       preset?: string
-      shareCodeFidelity?: "exact" | "extended"
+      shareCodeFidelity?: "exact" | "extended" | "axes-only"
       ignored: string[]
       warnings: string[]
     }
 
+const COLOR_MAP_KEYS = new Set(["light", "dark"])
+
+function countDefinedKeys(
+  record: object | undefined,
+  exclude?: ReadonlySet<string>
+): number {
+  if (!record) return 0
+  let count = 0
+  for (const [key, value] of Object.entries(record)) {
+    if (exclude?.has(key)) continue
+    if (value !== undefined) count += 1
+  }
+  return count
+}
+
 function summarize(parsed: ParsedThemeCss): ImportOutcome {
-  const light = Object.keys(parsed.light).length
-  const dark = Object.keys(parsed.dark).length
-  const axes = Object.keys(parsed.axes).length
-  const overrides = Object.keys(parsed.layer3Overrides).length
-  const families = Object.keys(parsed.familyOverrides).length
+  const light = Object.keys(parsed.color?.light ?? {}).length
+  const dark = Object.keys(parsed.color?.dark ?? {}).length
+  const axes =
+    countDefinedKeys(parsed.color, COLOR_MAP_KEYS) +
+    countDefinedKeys(parsed.typography) +
+    countDefinedKeys(parsed.framing) +
+    countDefinedKeys(parsed.finish) +
+    countDefinedKeys(parsed.interaction)
+  const components = parsed.componentOverrides
+    ? Object.keys(parsed.componentOverrides).length
+    : 0
+  const families = parsed.familyOverrides
+    ? Object.keys(parsed.familyOverrides).length
+    : 0
 
   if (
     light === 0 &&
     dark === 0 &&
     axes === 0 &&
-    overrides === 0 &&
+    components === 0 &&
     families === 0
   ) {
     return { kind: "empty", warnings: parsed.warnings }
@@ -75,7 +100,8 @@ function summarize(parsed: ParsedThemeCss): ImportOutcome {
     dark,
     axes,
     families,
-    preset: parsed.preset,
+    components,
+    preset: parsed.presetId ?? undefined,
     shareCodeFidelity: parsed.shareCodeFidelity,
     ignored: parsed.ignored,
     warnings: parsed.warnings,
@@ -119,21 +145,24 @@ function CssImportDialogBody() {
       if (next.kind === "imported") {
         useEditorStore.getState().importThemeStyles(
           {
-            light: parsed.light,
-            dark: parsed.dark,
-            axes: Object.keys(parsed.axes).length > 0 ? parsed.axes : undefined,
-            overrides:
-              Object.keys(parsed.layer3Overrides).length > 0
-                ? parsed.layer3Overrides
-                : undefined,
-            familyOverrides:
-              Object.keys(parsed.familyOverrides).length > 0
-                ? parsed.familyOverrides
-                : undefined,
-            preset: parsed.preset,
-            hslAdjustments: parsed.hslAdjustments,
+            color: parsed.color,
+            typography: parsed.typography,
+            framing: parsed.framing,
+            finish: parsed.finish,
+            interaction: parsed.interaction,
+            familyOverrides: parsed.familyOverrides,
+            componentOverrides: parsed.componentOverrides,
+            presetId: parsed.presetId,
+            ...(parsed.appliedMix ? { appliedMix: parsed.appliedMix } : {}),
           },
-          { replace: parsed.source === "share-code" ? true : replace }
+          {
+            replace:
+              parsed.source === "share-code" ||
+              (parsed.source === "dtcg-json" &&
+                parsed.shareCodeFidelity !== undefined)
+                ? true
+                : replace,
+          }
         )
       }
       setOutcome(next)
@@ -153,9 +182,10 @@ function CssImportDialogBody() {
       <DialogHeader>
         <DialogTitle>Import CSS / Share Code</DialogTitle>
         <DialogDescription>
-          Paste a Tailwind v4/v3 stylesheet (<code>globals.css</code>), a Base62
-          Share Code (<code>a...</code>), or a custom{" "}
-          <code>registry-item.json</code>. Colours keep the format you paste.
+          Paste a Tailwind v4/v3 stylesheet (<code>globals.css</code>), a Share
+          Code (<code>b...</code>), a custom <code>registry-item.json</code>, or
+          W3C DTCG 2025.10 JSON (<code>tokens.json</code> /{" "}
+          <code>themer.resolver.json</code>). Colours keep the format you paste.
         </DialogDescription>
       </DialogHeader>
 
@@ -163,11 +193,11 @@ function CssImportDialogBody() {
         value={rawInput}
         onChange={handleChange}
         placeholder={
-          ":root {\n  --background: oklch(1 0 0);\n}\n\n.dark {\n  --background: oklch(0.145 0 0);\n}\n\n/* Or paste a Share Code (a...) or registry-item.json */"
+          ":root {\n  --background: oklch(1 0 0);\n}\n\n.dark {\n  --background: oklch(0.145 0 0);\n}\n\n/* Or paste a Share Code (b...), registry-item.json, or W3C DTCG JSON */"
         }
         spellCheck={false}
         autoComplete="off"
-        aria-label="CSS, Share Code, or Registry JSON to import"
+        aria-label="CSS, Share Code, Registry JSON, or W3C DTCG JSON to import"
         data-testid="themer-css-import-input"
         className="field-sizing-fixed h-72 max-h-[50dvh] resize-none overflow-auto font-mono text-xs"
       />
@@ -189,9 +219,9 @@ function CssImportDialogBody() {
           <AlertCircle />
           <AlertTitle>Nothing to import</AlertTitle>
           <AlertDescription>
-            No theme variables, Share Code, or registry tokens found. Paste a
-            CSS stylesheet with :root/.dark blocks, a Share Code, or a
-            registry-item.json.
+            No theme variables, Share Code, registry tokens, or W3C DTCG tokens
+            found. Paste a CSS stylesheet with :root/.dark blocks, a Share Code,
+            a registry-item.json, or W3C DTCG 2025.10 JSON.
           </AlertDescription>
         </Alert>
       ) : null}
@@ -202,7 +232,9 @@ function CssImportDialogBody() {
           <AlertTitle>
             {outcome.source === "share-code"
               ? `Share code applied (${outcome.preset ?? "default"}, ${outcome.shareCodeFidelity ?? "exact"})`
-              : `${outcome.light} light · ${outcome.dark} dark tokens${outcome.axes > 0 ? ` · ${outcome.axes} axes` : ""}${outcome.families > 0 ? ` · ${outcome.families} families` : ""} imported, ${outcome.ignored.length} ignored`}
+              : outcome.source === "dtcg-json" && outcome.shareCodeFidelity
+                ? `W3C DTCG theme applied (${outcome.preset ?? "default"}, ${outcome.shareCodeFidelity})`
+                : `${outcome.light} light · ${outcome.dark} dark tokens${outcome.axes > 0 ? ` · ${outcome.axes} axes` : ""}${outcome.families > 0 ? ` · ${outcome.families} families` : ""}${outcome.components > 0 ? ` · ${outcome.components} components` : ""} imported, ${outcome.ignored.length} ignored`}
           </AlertTitle>
           {outcome.ignored.length > 0 ? (
             <AlertDescription>

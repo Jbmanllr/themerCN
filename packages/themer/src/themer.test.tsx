@@ -14,13 +14,13 @@ import {
 } from "./config/constants"
 import { defaultThemeState } from "./config/defaults"
 import { selectCanUndo } from "./selectors/editor-selectors"
-import type { ThemeStyles } from "./types"
 import { useEditorStore } from "./stores/editor-store"
 import { useThemerUIStore } from "./stores/themer-ui-store"
 import { usePreferencesStore } from "./stores/preferences-store"
 import { THEMER_CSS } from "./generated/themer-css"
 import { getThemerHeadScript } from "./head-script"
 import { Themer, type ThemerProps } from "./index"
+import { buildResolvedRestore } from "./utils/derive-surface"
 
 // happy-dom applies injected sheets to getComputedStyle but resolves custom
 // properties without cycle detection, and overflows on the real sheet's
@@ -51,11 +51,13 @@ function trigger() {
 }
 
 function rootVar(name: string) {
-  return document.documentElement.style.getPropertyValue(name)
+  return getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim()
 }
 
-const LIGHT_PRIMARY = defaultThemeState.styles.light.primary
-const DARK_PRIMARY = defaultThemeState.styles.dark.primary
+const LIGHT_PRIMARY = defaultThemeState.color.light.primary
+const DARK_PRIMARY = defaultThemeState.color.dark.primary
 
 // Opens the desktop Themer UI at a wide viewport.
 async function openThemer() {
@@ -156,15 +158,15 @@ describe("Themer", () => {
   describe("storage", () => {
     function persistedPreset(key: string) {
       const raw = localStorage.getItem(key)
-      return raw ? JSON.parse(raw).state.themeState.preset : null
+      return raw ? JSON.parse(raw).state.themeState.presetId : null
     }
 
     function seedEditor(key: string, primary: string) {
       const themeState = {
         ...defaultThemeState,
-        styles: {
-          ...defaultThemeState.styles,
-          light: { ...defaultThemeState.styles.light, primary },
+        color: {
+          ...defaultThemeState.color,
+          light: { ...defaultThemeState.color.light, primary },
         },
       }
       localStorage.setItem(
@@ -172,7 +174,6 @@ describe("Themer", () => {
         JSON.stringify({
           state: {
             themeState,
-            themeCheckpoint: themeState,
             presetBaseline: null,
           },
           version: EDITOR_STATE_VERSION,
@@ -278,19 +279,32 @@ describe("Themer", () => {
           link.href.includes(`family=${encodeURIComponent(family)}`)
         )
 
-      function editStyles(styles: Partial<ThemeStyles["light"]>) {
-        useEditorStore.getState().setThemeState((prev) => ({
-          ...prev,
-          styles: {
-            light: { ...prev.styles.light, ...styles },
-            dark: { ...prev.styles.dark, ...styles },
-          },
-        }))
+      function editFontOrColor(patch: {
+        primary?: string
+        sans?: string
+        heading?: string
+        shadowOffsetX?: string
+      }) {
+        const store = useEditorStore.getState()
+        if (patch.primary !== undefined) {
+          store.updateColor("primary", patch.primary, "light")
+          store.updateColor("primary", patch.primary, "dark")
+        }
+        if (patch.sans !== undefined) {
+          store.updateFontSlot("sans", patch.sans)
+        }
+        if (patch.heading !== undefined) {
+          store.updateFontSlot("heading", patch.heading)
+        }
+        if (patch.shadowOffsetX !== undefined) {
+          store.updateShadowParam("shadow-offset-x", patch.shadowOffsetX)
+        }
       }
 
       /** Everything the Themer writes on the Host page is gone. */
       function expectHostPageClear() {
         expect(document.documentElement.style.length).toBe(0)
+        expect(document.head.querySelector("[data-themer-tokens]")).toBeNull()
         expect(
           document.documentElement
             .getAttributeNames()
@@ -307,9 +321,9 @@ describe("Themer", () => {
       it("loads with the Theme and are removed with it when the override goes off", async () => {
         await mount()
         await act(async () =>
-          editStyles({
-            "font-sans": "Inter, sans-serif",
-            "shadow-offset-x": "3px",
+          editFontOrColor({
+            sans: "Inter, sans-serif",
+            shadowOffsetX: "3px",
           })
         )
         expect(rootVar("--font-sans")).toBe("Inter, sans-serif")
@@ -324,7 +338,7 @@ describe("Themer", () => {
 
       it("are removed with the Theme when the Themer unmounts", async () => {
         await mount()
-        await act(async () => editStyles({ "font-sans": "Inter, sans-serif" }))
+        await act(async () => editFontOrColor({ sans: "Inter, sans-serif" }))
 
         await act(async () => root?.unmount())
         root = null
@@ -336,14 +350,11 @@ describe("Themer", () => {
         const namespace = "host-fonts"
         const themeState = {
           ...defaultThemeState,
-          styles: {
-            light: {
-              ...defaultThemeState.styles.light,
-              "font-sans": "Inter, sans-serif",
-            },
-            dark: {
-              ...defaultThemeState.styles.dark,
-              "font-sans": "Inter, sans-serif",
+          typography: {
+            ...defaultThemeState.typography,
+            fonts: {
+              ...defaultThemeState.typography.fonts,
+              sans: "Inter, sans-serif",
             },
           },
         }
@@ -352,8 +363,8 @@ describe("Themer", () => {
           JSON.stringify({
             state: {
               themeState,
-              themeCheckpoint: themeState,
               presetBaseline: null,
+              resolvedRestore: buildResolvedRestore(themeState),
             },
             version: EDITOR_STATE_VERSION,
           })
@@ -362,8 +373,8 @@ describe("Themer", () => {
         expect(fontLinks("Inter")).toHaveLength(1)
 
         await mount({ storageNamespace: namespace })
-        await act(async () => editStyles({ primary: "#123456" }))
-        await act(async () => editStyles({ "font-heading": "Lora, serif" }))
+        await act(async () => editFontOrColor({ primary: "#123456" }))
+        await act(async () => editFontOrColor({ heading: "Lora, serif" }))
 
         expect(fontLinks("Inter")).toHaveLength(1)
         expect(fontLinks("Lora")).toHaveLength(1)
@@ -434,7 +445,7 @@ describe("Themer", () => {
           await act(async () => row.click())
           await vi.waitFor(() =>
             expect(
-              useEditorStore.getState().themeState.styles.light["font-sans"]
+              useEditorStore.getState().themeState.typography.fonts.sans
             ).toContain(family)
           )
         }
@@ -595,14 +606,14 @@ describe("Themer", () => {
         await mount({ storageNamespace: "full" })
 
         await act(async () =>
-          useEditorStore.getState().updateCommonStyle("radius", "1.25rem")
+          useEditorStore.getState().updateFraming({ radius: "1.25rem" })
         )
         await act(async () =>
-          useEditorStore.getState().updateCommonStyle("radius", "0.25rem")
+          useEditorStore.getState().updateFraming({ radius: "0.25rem" })
         )
 
         expect(writes).toContain("full:editor")
-        expect(useEditorStore.getState().themeState.styles.light.radius).toBe(
+        expect(useEditorStore.getState().themeState.framing.radius).toBe(
           "0.25rem"
         )
         expect(rootVar("--radius")).toBe("0.25rem")
@@ -616,8 +627,7 @@ describe("Themer", () => {
         )
         const writes = stubLocalStorage()
 
-        // Clears the undo history only: the Theme, its checkpoint and its
-        // baseline are untouched.
+        // Clears the undo history only: the Theme and its baseline are untouched.
         await act(async () => useEditorStore.setState({ history: [] }))
 
         expect(selectCanUndo(useEditorStore.getState())).toBe(false)
@@ -625,12 +635,12 @@ describe("Themer", () => {
 
         // A Theme change still writes.
         await act(async () =>
-          useEditorStore.getState().updateCommonStyle("radius", "1.25rem")
+          useEditorStore.getState().updateFraming({ radius: "1.25rem" })
         )
         expect(writes).toEqual(["history-only:editor"])
       })
 
-      it("store the checkpoint and baseline only when they differ from the Theme", async () => {
+      it("store the baseline only when it differs from the Theme", async () => {
         await mount({ storageNamespace: "slice" })
         await act(async () =>
           useEditorStore.getState().applyThemePreset("violet-bloom")
@@ -640,22 +650,21 @@ describe("Themer", () => {
         expect(Object.keys(onPreset)).toEqual(["themeState", "resolvedRestore"])
 
         await act(async () =>
-          useEditorStore.getState().updateCommonStyle("radius", "1.25rem")
+          useEditorStore.getState().updateFraming({ radius: "1.25rem" })
         )
         const edited = JSON.parse(localStorage.getItem("slice:editor")!).state
 
-        expect(edited.themeState.styles.light.radius).toBe("1.25rem")
-        expect(edited.themeCheckpoint.preset).toBe("violet-bloom")
-        expect(edited.themeCheckpoint.styles.light.radius).not.toBe("1.25rem")
-        expect(edited.presetBaseline.preset).toBe("violet-bloom")
+        expect(edited.themeState.framing.radius).toBe("1.25rem")
+        expect(edited.presetBaseline.presetId).toBe("violet-bloom")
+        expect(edited.presetBaseline.framing.radius).not.toBe("1.25rem")
       })
 
       function seedThemeOnly(key: string, radius: string) {
         const themeState = {
           ...defaultThemeState,
-          styles: {
-            ...defaultThemeState.styles,
-            light: { ...defaultThemeState.styles.light, radius },
+          framing: {
+            ...defaultThemeState.framing,
+            radius,
           },
         }
         localStorage.setItem(
@@ -668,15 +677,33 @@ describe("Themer", () => {
         return themeState
       }
 
-      it("restore a checkpoint left out as the Theme", async () => {
-        const themeState = seedThemeOnly(
-          "checkpoint-restore:editor",
-          defaultThemeState.styles.light.radius
+      it("restores an in-domain color.checkpoint left intact across reload", async () => {
+        const base = defaultThemeState
+        await mount({ storageNamespace: "checkpoint-save" })
+        await act(async () =>
+          useEditorStore.getState().setColorTransform("neutralTint", "warm")
         )
+        const stored = localStorage.getItem("checkpoint-save:editor")!
+        expect(
+          JSON.parse(stored).state.themeState.color.checkpoint
+        ).toBeDefined()
+
+        // Seed a fresh namespace with the exact saved payload to simulate a page reload.
+        localStorage.setItem("checkpoint-restore:editor", stored)
+        await act(async () => root?.unmount())
+        root = null
+        useEditorStore.setState(useEditorStore.getInitialState(), true)
 
         await mount({ storageNamespace: "checkpoint-restore" })
-
-        expect(useEditorStore.getState().themeCheckpoint).toEqual(themeState)
+        expect(
+          useEditorStore.getState().themeState.color.checkpoint
+        ).toBeDefined()
+        await act(async () =>
+          useEditorStore.getState().setColorTransform("neutralTint", "neutral")
+        )
+        expect(useEditorStore.getState().themeState.color.light).toEqual(
+          base.color.light
+        )
       })
 
       // A baseline equal to the Theme marks an untouched Preset, which
@@ -686,7 +713,7 @@ describe("Themer", () => {
 
         await mount({ storageNamespace: "baseline-restore" })
 
-        expect(rootVar("--radius")).toBe(defaultThemeState.styles.light.radius)
+        expect(rootVar("--radius")).toBe(defaultThemeState.framing.radius)
       })
     })
   })
@@ -706,13 +733,7 @@ describe("Themer", () => {
     commits.length = 0
 
     await act(async () =>
-      useEditorStore.getState().setThemeState((prev) => ({
-        ...prev,
-        styles: {
-          ...prev.styles,
-          light: { ...prev.styles.light, primary: "rgb(1, 2, 3)" },
-        },
-      }))
+      useEditorStore.getState().updateColor("primary", "rgb(1, 2, 3)", "light")
     )
 
     expect(rootVar("--primary")).toBe("rgb(1, 2, 3)")
@@ -725,7 +746,7 @@ describe("Themer", () => {
     await act(async () =>
       useEditorStore
         .getState()
-        .updateCommonStyle("font-sans", "var(--font-host), sans-serif")
+        .updateFontSlot("sans", "var(--font-host), sans-serif")
     )
     await openThemer()
     const typography = document.querySelector<HTMLElement>(
@@ -850,12 +871,9 @@ describe("Themer", () => {
       expect(rootVar("--primary")).toBe(DARK_PRIMARY)
     })
 
-    it("shows the new mode on its control before the page is themed for it", async () => {
+    it("shows the new mode on its control and resolves the new mode immediately without inline style mutations", async () => {
       await mount()
       await openThemer()
-      // Records arrive in the order the DOM changed: the control's label
-      // must change no later than the commit that themes the Host page, not
-      // one commit behind it.
       const records: MutationRecord[] = []
       const observer = new MutationObserver((batch) => records.push(...batch))
       observer.observe(document.documentElement, {
@@ -867,21 +885,16 @@ describe("Themer", () => {
       await act(async () => document.documentElement.classList.add("dark"))
 
       records.push(...observer.takeRecords())
-      const changes = records
-        .filter(
-          (record) =>
-            record.target === document.documentElement ||
-            record.attributeName === "aria-label"
-        )
-        .map((record) =>
-          record.attributeName === "aria-label"
-            ? (record.target as Element).getAttribute("aria-label")
-            : "page themed"
-        )
+      const labelChanges = records
+        .filter((record) => record.attributeName === "aria-label")
+        .map((record) => (record.target as Element).getAttribute("aria-label"))
+      const styleChanges = records.filter(
+        (record) => record.target === document.documentElement
+      )
       observer.disconnect()
       expect(rootVar("--primary")).toBe(DARK_PRIMARY)
-      expect(changes[0]).toBe("Switch to light mode")
-      expect(changes).toContain("page themed")
+      expect(labelChanges[0]).toBe("Switch to light mode")
+      expect(styleChanges).toEqual([])
     })
 
     it("shows the new mode's colours on the Preset picker before the page is themed for it", async () => {
@@ -891,7 +904,7 @@ describe("Themer", () => {
           {
             id: "brand",
             label: "Brand",
-            styles: {
+            color: {
               light: { primary: "#111111" },
               dark: { primary: "#eeeeee" },
             },
@@ -972,10 +985,13 @@ describe("Themer", () => {
       expect(changes).toEqual(["remove"])
     })
 
-    it("applies the mode the Host passes, whatever the class says", async () => {
+    it("tracks the mode the Host passes in the store while leaving .dark to the Host", async () => {
       await mount({ colorMode: "dark", onColorModeChange: () => {} })
 
-      expect(rootVar("--primary")).toBe(DARK_PRIMARY)
+      expect(useEditorStore.getState().themeState.currentMode).toBe("dark")
+      expect(
+        document.head.querySelector("style[data-themer-tokens]")?.textContent
+      ).toContain(`--primary: ${DARK_PRIMARY};`)
       expect(document.documentElement.classList.contains("dark")).toBe(false)
     })
 
@@ -1007,16 +1023,7 @@ describe("Themer", () => {
       expect(writes).toHaveLength(0)
       // An edit as the Colors panel makes it: to the store's current mode.
       await act(async () =>
-        useEditorStore.getState().setThemeState((prev) => ({
-          ...prev,
-          styles: {
-            ...prev.styles,
-            [prev.currentMode]: {
-              ...prev.styles[prev.currentMode],
-              primary: "rgb(1, 2, 3)",
-            },
-          },
-        }))
+        useEditorStore.getState().updateColor("primary", "rgb(1, 2, 3)")
       )
 
       expect(
@@ -1029,12 +1036,14 @@ describe("Themer", () => {
       const onColorModeChange = vi.fn()
       await mount({ colorMode: "light", onColorModeChange })
 
-      await act(async () =>
+      await act(async () => {
+        document.documentElement.classList.add("dark")
         root?.render(
           <Themer colorMode="dark" onColorModeChange={onColorModeChange} />
         )
-      )
+      })
 
+      expect(useEditorStore.getState().themeState.currentMode).toBe("dark")
       expect(rootVar("--primary")).toBe(DARK_PRIMARY)
     })
   })
@@ -1046,12 +1055,12 @@ describe("Themer", () => {
           {
             id: "default",
             label: "Brand",
-            styles: {
+            color: {
               light: {
-                ...defaultThemeState.styles.light,
+                ...defaultThemeState.color.light,
                 primary: "rgb(9, 9, 9)",
               },
-              dark: defaultThemeState.styles.dark,
+              dark: defaultThemeState.color.dark,
             },
           },
         ],

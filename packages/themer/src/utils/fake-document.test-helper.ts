@@ -130,9 +130,11 @@ export class FakeDocument {
   styleSheets: FakeStyleSheet[] = []
   /** Set by a test: the frame navigated away or was removed. */
   gone = false
+  /** Optional mock Window surface returned while the document is shown. */
+  view: Record<string, unknown> = {}
   /** A browser drops a document's window once it is gone. */
-  get defaultView(): object | null {
-    return this.gone ? null : {}
+  get defaultView(): Record<string, unknown> | null {
+    return this.gone ? null : this.view
   }
   fonts?: {
     check: (font: string) => boolean

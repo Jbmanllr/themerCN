@@ -10,6 +10,7 @@
 
 import type { CSSProperties } from "react"
 import { LETTER_SPACING_PRESETS } from "../../config/constants"
+import { useEditorStore } from "../../stores/editor-store"
 import type {
   ComponentFamilyId,
   FocusRing,
@@ -21,11 +22,13 @@ import type {
   TypeScale,
   TypographyPairing,
 } from "../../types"
+import { FINISH_PROFILES } from "../../utils/derive-surface"
 import { ControlSection } from "../editor/control-section"
 import { FontControls } from "../editor/font-picker"
 import { PresetSliderControl } from "../editor/preset-slider-control"
 import {
   AxisChipGroup,
+  DomainPinBar,
   InlineFamilyChips,
   OverrideChipGroup,
   type ChipOption,
@@ -106,6 +109,19 @@ function renderLetterSpacingPreview(letterSpacing: string) {
 }
 
 export function TypePanel() {
+  const motion = useEditorStore((state) => state.themeState.interaction.motion)
+  const pinnedStateResponse = useEditorStore(
+    (state) => state.themeState.interaction.stateResponse
+  )
+  const finishProfile = useEditorStore(
+    (state) => state.themeState.finish.profile
+  )
+  const rawStateResponse =
+    pinnedStateResponse ?? FINISH_PROFILES[finishProfile].stateResponse
+  const isStateResponseClamped =
+    motion === "instant" &&
+    (rawStateResponse === "lift" || rawStateResponse === "press-depress")
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3">
@@ -128,6 +144,7 @@ export function TypePanel() {
           cols={2}
         />
         <InlineFamilyChips families={TYPE_FAMILIES} />
+        <DomainPinBar scope="type" showGlobalReset />
       </div>
 
       <div className="flex flex-col">
@@ -145,35 +162,51 @@ export function TypePanel() {
           description="State response, focus ring, scale, weight & icon stroke"
         >
           <div className="flex flex-col gap-4">
-            <OverrideChipGroup
-              overrideKey="stateResponse"
-              label="State Response"
-              options={STATE_RESPONSE_OPTIONS}
-              cols={2}
-            />
+            <div className="flex flex-col gap-1.5">
+              <OverrideChipGroup
+                overrideKey="stateResponse"
+                label="State Response"
+                options={STATE_RESPONSE_OPTIONS}
+                cols={2}
+                source="Finish"
+              />
+              {isStateResponseClamped ? (
+                <p
+                  data-testid="themer-state-response-clamp-hint"
+                  className="text-2xs rounded-md border bg-muted/50 px-2.5 py-1.5 text-muted-foreground"
+                >
+                  Clamped to <code className="font-mono">surface-tint</code>{" "}
+                  while Motion is Instant (your pin is preserved).
+                </p>
+              ) : null}
+            </div>
             <OverrideChipGroup
               overrideKey="focusRing"
               label="Focus Ring"
               options={FOCUS_RING_OPTIONS}
               cols={2}
+              source="Contrast"
             />
             <OverrideChipGroup
               overrideKey="typeScale"
               label="Type Scale"
               options={TYPE_SCALE_OPTIONS}
               cols={3}
+              source="Density"
             />
             <OverrideChipGroup
               overrideKey="headingWeight"
               label="Heading Weight"
               options={HEADING_WEIGHT_OPTIONS}
               cols={4}
+              source="Pairing"
             />
             <OverrideChipGroup
               overrideKey="iconStroke"
               label="Icon Stroke"
               options={ICON_STROKE_OPTIONS}
               cols={4}
+              source="Finish"
             />
           </div>
         </ControlSection>

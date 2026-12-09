@@ -15,9 +15,11 @@
 
 import { THEME_COLOR_KEYS } from "../../../types/theme"
 import {
-  DATA_SLOT_TO_FAMILY,
+  DATA_SLOT_TO_CAPABILITY,
+  FRAME_ATTR_TO_CAPABILITY,
   type ComponentFamilyId,
-} from "../../../types/families"
+  type ComponentOverrideId,
+} from "../../../types/slot-registry"
 import { getExtraColorKeys } from "../../../config/extra-colors"
 
 /**
@@ -130,19 +132,21 @@ export function matchThemeClasses(
   return [...seen]
 }
 
-/** Result of a single-walk element inspection: colour token matches and Component Family. */
+/** Result of a single-walk element inspection: colour token matches, Component Family, and optional Tier 3 component target. */
 export interface FoundThemeElement {
   readonly element: ElementLike
+  readonly familyElement: ElementLike | null
   readonly matches: string[]
   readonly family: ComponentFamilyId | null
+  readonly component: ComponentOverrideId | null
   readonly slot: string | null
 }
 
 /**
  * Walk up from `target` in one `parentElement` pass to resolve both the
  * nearest element with editor colour token classes and the nearest vendored
- * `data-slot` Component Family (via the static `DATA_SLOT_TO_FAMILY` map,
- * never calling `closest("[data-slot]")`), stopping before `boundary`.
+ * `data-slot` or Local Primitive `data-frame` capability (via static O(1)
+ * lookup maps, never calling `closest(...)`), stopping before `boundary`.
  */
 export function findThemeClasses(
   target: unknown,
@@ -154,17 +158,31 @@ export function findThemeClasses(
   let matchedClasses: string[] = []
   let familyElement: ElementLike | null = null
   let family: ComponentFamilyId | null = null
+  let component: ComponentOverrideId | null = null
   let slot: string | null = null
 
   while (current && current !== boundary) {
     if (family === null) {
       const candidateSlot = current.getAttribute?.("data-slot")
       if (candidateSlot) {
-        const candidateFamily = DATA_SLOT_TO_FAMILY.get(candidateSlot)
-        if (candidateFamily) {
-          family = candidateFamily
+        const cap = DATA_SLOT_TO_CAPABILITY.get(candidateSlot)
+        if (cap) {
+          family = cap.family
+          component = cap.component
           slot = candidateSlot
           familyElement = current
+        }
+      }
+      if (family === null) {
+        const candidateFrame = current.getAttribute?.("data-frame")
+        if (candidateFrame) {
+          const cap = FRAME_ATTR_TO_CAPABILITY.get(candidateFrame)
+          if (cap) {
+            family = cap.family
+            component = cap.component
+            slot = candidateFrame
+            familyElement = current
+          }
         }
       }
     }
@@ -180,8 +198,10 @@ export function findThemeClasses(
     if (matchedElement !== null && family !== null) {
       return {
         element: matchedElement,
+        familyElement,
         matches: matchedClasses,
         family,
+        component,
         slot,
       }
     }
@@ -192,8 +212,10 @@ export function findThemeClasses(
   if (matchedElement !== null) {
     return {
       element: matchedElement,
+      familyElement,
       matches: matchedClasses,
       family,
+      component,
       slot,
     }
   }
@@ -201,8 +223,10 @@ export function findThemeClasses(
   if (familyElement !== null && family !== null) {
     return {
       element: familyElement,
+      familyElement,
       matches: [],
       family,
+      component,
       slot,
     }
   }

@@ -148,7 +148,13 @@ function useThemeInjectedIframe(
       // A document gone mid-navigation is skipped by startThemedDocument;
       // the next load starts again.
       const root = doc.documentElement
-      themed = { doc, root, stop: startThemedDocument(doc, useEditorStore) }
+      themed = {
+        doc,
+        root,
+        stop: startThemedDocument(doc, useEditorStore, {
+          includePreviewMirror: false,
+        }),
+      }
     }
 
     themeFrameDocument()

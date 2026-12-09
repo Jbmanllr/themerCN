@@ -1,20 +1,40 @@
 // @vitest-environment happy-dom
 
-// The 4 redesigned panels (Colors, Framing, Finish & Depth, Type & Motion):
-// Layer 2 Design Axes, collapsible Layer 3 precision disclosures with Derived /
-// Override badges and 1-click Reset, bidirectionally synced chips & sliders,
-// inline Component Family override chips, and preserved HSL / Color / Font /
-// Radius / Spacing / Shadow controls.
-import * as React from "react"
-import { act } from "react"
+// Contract tests for the 4 Linear Studio 320px panels (#269):
+// - Panel 1 (Colors): 53-palette mood-tabbed swatch grid + live hover/focus
+//   preview via unified previewThemeState (0 history writes), 1-click Brand
+//   Accent OKLCH row (curated + custom input), non-destructive synced-sidebar
+//   (Synced badge, Unbind, 1-undo auto-unbind, inverted-sidebar notice), and
+//   preserved Vite @smoke accessible names.
+// - Panel 2 (Framing): 8 canonical recipe tiles (Custom badge on asymmetric
+//   tuples), Control Shape, Density, inline scope chips, folded App Shell,
+//   Envelope × Compatible Caps with live coercion notice, zero border controls,
+//   and pin preservation.
+// - Panel 3 (Finish & Depth): relocated Borders & Strokes, Surface Physics
+//   Precision, mode-aware Shadows with Sync modes on diverged geometry, and
+//   pin preservation.
+// - Panel 4 (Type & Motion): active-mode font pickers with Dark override · Sync,
+//   instant-motion State Response clamp hint, and per-domain + Theme-level pin
+//   reset bars.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { defaultThemeState } from "../../config/defaults"
+import { BUILT_IN_PALETTE_IDS } from "../../config/palettes"
+import { configurePresets, resolvePreset } from "../../config/presets"
 import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
-import { COMPONENT_FAMILY_IDS } from "../../types/families"
+import {
+  AxisChipGroup,
+  DomainPinBar,
+  InlineFamilyChips,
+  OverrideChipGroup,
+  OverrideLengthControl,
+  OverrideNumericControl,
+} from "./axis-controls"
 import { ColorsPanel } from "./colors-panel"
 import { FinishPanel } from "./finish-panel"
 import { FramingPanel } from "./framing-panel"
@@ -27,316 +47,857 @@ import { TypePanel } from "./type-panel"
 let root: Root | null = null
 let container: HTMLDivElement
 
-async function mount(element: React.ReactElement) {
-  container = document.createElement("div")
-  document.body.append(container)
-  root = createRoot(container)
+async function renderPanel(node: React.ReactElement) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
   await act(async () =>
     root?.render(
-      <QueryClientProvider client={queryClient}>{element}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>{node}</QueryClientProvider>
     )
   )
 }
 
-async function openSection(title: string) {
-  const button = [
-    ...container.querySelectorAll<HTMLButtonElement>(
-      "h3 button[aria-expanded]"
-    ),
-  ].find((el) => el.textContent?.includes(title))
-  if (!button) throw new Error(`no section titled ${title}`)
-  if (button.getAttribute("aria-expanded") === "false") {
-    await act(async () => button.click())
-  }
-}
-
-async function clickToggle(groupLabel: string, itemText: string) {
-  const button = [
-    ...container.querySelectorAll<HTMLButtonElement>(
-      `[aria-label="${groupLabel}"] button`
-    ),
-  ].find(
-    (el) => el.textContent?.trim().toLowerCase() === itemText.toLowerCase()
-  )
-  if (!button) {
-    throw new Error(`no toggle "${itemText}" inside group "${groupLabel}"`)
-  }
-  await act(async () => button.click())
-}
-
-async function setNumberInput(labelText: string, value: string) {
-  const label = [...container.querySelectorAll<HTMLLabelElement>("label")].find(
-    (el) => el.textContent?.trim() === labelText
-  )
-  const id = label?.getAttribute("for")
-  const input = id ? document.getElementById(id) : null
-  if (!(input instanceof HTMLInputElement)) {
-    throw new Error(`no input labelled ${labelText}`)
-  }
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      "value"
-    )?.set?.call(input, value)
-    input.dispatchEvent(new Event("input", { bubbles: true }))
-  })
-}
-
 beforeEach(() => {
-  useEditorStore.setState(useEditorStore.getInitialState(), true)
+  container = document.createElement("div")
+  document.body.append(container)
+  root = createRoot(container)
+  configurePresets({})
+  useEditorStore.setState({
+    ...useEditorStore.getInitialState(),
+    themeState: defaultThemeState,
+  })
   usePreferencesStore.setState(usePreferencesStore.getInitialState(), true)
   useThemerUIStore.setState(useThemerUIStore.getInitialState(), true)
 })
 
 afterEach(async () => {
-  vi.useRealTimers()
   await act(async () => root?.unmount())
   root = null
   container.remove()
+  document.body.innerHTML = ""
+  configurePresets({})
+  vi.useRealTimers()
 })
 
-describe("4-panel Themer UI controls", () => {
-  it("ColorsPanel edits Neutral Tint, Contrast Level, Layer 3 Color & Region Precision with Reset, inline family chips, and preserves Primary & Secondary color controls", async () => {
-    await mount(<ColorsPanel />)
-
-    await clickToggle("Neutral Tint", "warm")
-    expect(useEditorStore.getState().themeState.axes.neutralTint).toBe("warm")
-
-    await clickToggle("Contrast Level", "high")
-    expect(useEditorStore.getState().themeState.axes.contrastLevel).toBe("high")
-
-    // Primary & Secondary is directly reachable on Colors without extra nesting (apps/vite @smoke).
-    await openSection("Primary & Secondary")
-    const primaryLabel = [
-      ...container.querySelectorAll<HTMLLabelElement>("label"),
-    ].find((el) => el.textContent?.trim() === "Primary")
-    expect(primaryLabel).toBeTruthy()
-
-    // Layer 3 Color & Region Precision: Accent Chroma + Region Polarity override & Reset.
-    await openSection("Color & Region Precision")
-    await clickToggle("Accent Chroma", "vivid")
-    expect(useEditorStore.getState().themeState.overrides.accentChroma).toBe(
-      "vivid"
-    )
-    const resetChroma = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Reset Accent Chroma"]'
-    )
-    expect(resetChroma).not.toBeNull()
-    await act(async () => resetChroma?.click())
-    expect(
-      useEditorStore.getState().themeState.overrides.accentChroma
-    ).toBeUndefined()
-
-    await clickToggle("Region Polarity", "Synced Sidebar")
-    expect(useEditorStore.getState().themeState.overrides.regionPolarity).toBe(
-      "synced-sidebar"
-    )
-
-    // Inline family override chip opens Contextual Drawer for that family.
-    const cardsChip = container.querySelector<HTMLButtonElement>(
-      '[data-testid="themer-family-chip-cards"]'
-    )
-    expect(cardsChip).not.toBeNull()
-    await act(async () => cardsChip?.click())
-    expect(useThemerUIStore.getState().activeFamilyDrawer).toBe("cards")
-  })
-
-  it("FramingPanel edits Container Framing, Control Shape, Density, Radius presets, Geometry Precision chips/sliders with Reset, and Base Spacing", async () => {
-    await mount(<FramingPanel />)
-
-    const framingButtons = container.querySelectorAll(
-      '[aria-label="Container Framing"] button'
-    )
-    expect(framingButtons).toHaveLength(8)
-
-    await clickToggle("Container Framing", "nested")
-    expect(useEditorStore.getState().themeState.axes.framing).toBe("nested")
-
-    await clickToggle("Control Shape", "pill")
-    expect(useEditorStore.getState().themeState.axes.controlShape).toBe("pill")
-
-    await clickToggle("Density", "compact")
-    expect(useEditorStore.getState().themeState.axes.density).toBe("compact")
-
-    // Border Radius presets & live concentric R_inner readout.
-    await openSection("Border Radius")
-    await clickToggle("Radius presets", "xl")
-    expect(useEditorStore.getState().themeState.styles.light.radius).toBe(
-      "1rem"
-    )
-    expect(useEditorStore.getState().themeState.styles.dark.radius).toBe("1rem")
-    expect(container.textContent).toContain("Inner radius")
-
-    // Layer 3 Geometry Precision: bidirectional Border Width chips <-> slider + Reset.
-    await openSection("Geometry Precision")
-    await clickToggle("Corner Shape", "squircle")
-    expect(useEditorStore.getState().themeState.overrides.cornerShape).toBe(
-      "squircle"
-    )
-    await clickToggle("Border Width presets", "2px")
-    expect(useEditorStore.getState().themeState.overrides.borderWidth).toBe(
-      "2px"
-    )
-    await setNumberInput("Border Width", "3")
-    expect(useEditorStore.getState().themeState.overrides.borderWidth).toBe(
-      "3px"
-    )
-    const resetBorder = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Reset Border Width"]'
-    )
-    await act(async () => resetBorder?.click())
-    expect(
-      useEditorStore.getState().themeState.overrides.borderWidth
-    ).toBeUndefined()
-
-    // Base Spacing section.
-    await openSection("Base Spacing")
-    await clickToggle("Spacing presets", "relaxed")
-    expect(useEditorStore.getState().themeState.styles.light.spacing).toBe(
-      "0.35rem"
-    )
-  })
-
-  it("FinishPanel edits Finish, Field Fill, Surface Physics Precision with parent-axis reset, and per-mode Shadow opacity", async () => {
-    await mount(<FinishPanel />)
-
-    await clickToggle("Finish", "glazed")
-    expect(useEditorStore.getState().themeState.axes.finish).toBe("glazed")
-
-    await clickToggle("Field Fill", "filled")
-    expect(useEditorStore.getState().themeState.axes.fieldFill).toBe("filled")
-
-    await openSection("Surface Physics Precision")
-    await clickToggle("Material", "liquid-glass")
-    expect(useEditorStore.getState().themeState.overrides.material).toBe(
-      "liquid-glass"
-    )
-    await setNumberInput("Glass Blur", "24")
-    expect(useEditorStore.getState().themeState.overrides.glassBlurPx).toBe(24)
-
-    // Changing parent Finish clears dependent child overrides in the same commit.
-    await clickToggle("Finish", "soft")
-    expect(useEditorStore.getState().themeState.axes.finish).toBe("soft")
-    expect(
-      useEditorStore.getState().themeState.overrides.material
-    ).toBeUndefined()
-    expect(
-      useEditorStore.getState().themeState.overrides.glassBlurPx
-    ).toBeUndefined()
-
-    // Shadows section keeps shadow-opacity and shadow-color per-mode while blur is shared.
-    await openSection("Shadows")
-    await setNumberInput("Opacity", "0.4")
-    await setNumberInput("Blur", "16")
-
-    const afterLight = useEditorStore.getState().themeState.styles
-    expect(afterLight.light["shadow-opacity"]).toBe("0.4")
-    expect(afterLight.dark["shadow-opacity"]).toBe("0.25")
-    expect(afterLight.light["shadow-blur"]).toBe("16px")
-    expect(afterLight.dark["shadow-blur"]).toBe("16px")
-
-    await act(async () => useEditorStore.getState().setCurrentMode("dark"))
-    await setNumberInput("Opacity", "0.6")
-    const afterDark = useEditorStore.getState().themeState.styles
-    expect(afterDark.dark["shadow-opacity"]).toBe("0.6")
-    expect(afterDark.light["shadow-opacity"]).toBe("0.4")
-
-    await act(async () => useEditorStore.getState().setCurrentMode("light"))
+describe("Panel 1 — ColorsPanel", () => {
+  it("renders all 53 built-in palettes in mood-tabbed 4-col swatch grid, auditions live on hover/focus with 0 history, and commits D1-only in 1 undo", async () => {
     vi.useFakeTimers()
-    const colorInput = container.querySelector<HTMLInputElement>(
-      '[data-color-picker="shadow-color"] input:not([type="color"])'
+    useEditorStore.getState().applyThemePreset("classic")
+    const classicFraming = useEditorStore.getState().themeState.framing
+    const historyBefore = useEditorStore.getState().history.length
+
+    await renderPanel(<ColorsPanel />)
+
+    const grid = container.querySelector('[data-testid="themer-palette-grid"]')
+    expect(grid).not.toBeNull()
+    const swatches = container.querySelectorAll(
+      '[data-testid^="themer-palette-swatch-"]'
     )
-    if (!colorInput) throw new Error("no shadow-color text input")
+    expect(swatches.length).toBe(BUILT_IN_PALETTE_IDS.length)
+
+    // Filter to Warm mood -> strictly fewer swatches, includes sunset-horizon.
+    const warmTab = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-palette-mood-warm"]'
+    )!
+    await act(async () => warmTab.click())
+    const warmSwatches = container.querySelectorAll(
+      '[data-testid^="themer-palette-swatch-"]'
+    )
+    expect(warmSwatches.length).toBeGreaterThan(5)
+    expect(warmSwatches.length).toBeLessThan(BUILT_IN_PALETTE_IDS.length)
+
+    const sunsetTile = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-palette-swatch-sunset-horizon"]'
+    )!
+    expect(sunsetTile).not.toBeNull()
+
+    // Pointer hover is debounced ~60ms with 0 history writes.
+    await act(async () => {
+      sunsetTile.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }))
+    })
+    expect(useEditorStore.getState().previewThemeState).toBeNull()
+    await act(async () => {
+      vi.advanceTimersByTime(65)
+    })
+    expect(useEditorStore.getState().previewThemeState?.color.paletteId).toBe(
+      "sunset-horizon"
+    )
+    expect(useEditorStore.getState().previewThemeState?.framing).toEqual(
+      classicFraming
+    )
+    expect(useEditorStore.getState().history.length).toBe(historyBefore)
+
+    // Mouseleave clears preview cleanly.
+    await act(async () => {
+      grid!.dispatchEvent(
+        new MouseEvent("mouseout", {
+          bubbles: true,
+          relatedTarget: document.body,
+        })
+      )
+    })
+    expect(useEditorStore.getState().previewThemeState).toBeNull()
+
+    // Keyboard focus previews immediately (0ms).
+    await act(async () => {
+      sunsetTile.dispatchEvent(new FocusEvent("focusin", { bubbles: true }))
+    })
+    expect(useEditorStore.getState().previewThemeState?.color.paletteId).toBe(
+      "sunset-horizon"
+    )
+
+    // Click commits D1-only in 1 undo step without changing framing.
+    await act(async () => sunsetTile.click())
+    expect(useEditorStore.getState().previewThemeState).toBeNull()
+    expect(useEditorStore.getState().themeState.color.paletteId).toBe(
+      "sunset-horizon"
+    )
+    expect(useEditorStore.getState().themeState.framing).toEqual(classicFraming)
+    expect(useEditorStore.getState().history.length).toBe(historyBefore + 1)
+  })
+
+  it("renders Brand Accent seed row (curated swatches + custom input) invoking single-undo applyBrandAccent without altering destructive", async () => {
+    const destructiveBefore =
+      useEditorStore.getState().themeState.color.light.destructive
+    const historyBefore = useEditorStore.getState().history.length
+
+    await renderPanel(<ColorsPanel />)
+
+    const row = container.querySelector(
+      '[data-testid="themer-brand-accent-row"]'
+    )
+    expect(row).not.toBeNull()
+    const quickSwatches = row!.querySelectorAll<HTMLButtonElement>(
+      '[data-testid^="themer-brand-accent-swatch-"]'
+    )
+    expect(quickSwatches.length).toBeGreaterThanOrEqual(6)
+
+    await act(async () => quickSwatches[0]!.click())
+    expect(useEditorStore.getState().history.length).toBe(historyBefore + 1)
+    expect(useEditorStore.getState().themeState.color.light.destructive).toBe(
+      destructiveBefore
+    )
+    expect(useEditorStore.getState().themeState.color.light.primary).not.toBe(
+      defaultThemeState.color.light.primary
+    )
+
+    // Custom brand accent input commits via Enter / Apply button in 1 undo step.
+    const customInput = container.querySelector<HTMLInputElement>(
+      '[data-testid="themer-brand-accent-input"]'
+    )!
+    const applyBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-brand-accent-apply"]'
+    )!
     await act(async () => {
       Object.getOwnPropertyDescriptor(
         HTMLInputElement.prototype,
         "value"
-      )?.set?.call(colorInput, "#112233")
-      colorInput.dispatchEvent(new Event("input", { bubbles: true }))
-      vi.runAllTimers()
+      )?.set?.call(customInput, "#0d9488")
+      customInput.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    await act(async () => applyBtn.click())
+    expect(useEditorStore.getState().history.length).toBe(historyBefore + 2)
+    expect(useEditorStore.getState().themeState.color.light.destructive).toBe(
+      destructiveBefore
+    )
+  })
+
+  it("renders non-destructive synced-sidebar UX (Synced badges, Unbind, 1-undo auto-unbind, inverted-sidebar notice) and preserves Vite @smoke accessible names", async () => {
+    useEditorStore.getState().setRegionPolarity("synced-sidebar")
+    usePreferencesStore.getState().setSectionOpen("colors-sidebar", true)
+    await renderPanel(<ColorsPanel />)
+
+    // Preserved Vite @smoke names: Primary & Secondary trigger + Primary label.
+    const primarySectionBtn = [
+      ...container.querySelectorAll<HTMLButtonElement>("button"),
+    ].find((b) => /^Primary & Secondary/.test(b.textContent?.trim() ?? ""))
+    expect(primarySectionBtn).toBeDefined()
+
+    // Synced banner + Unbind button visible inside Sidebar section.
+    expect(
+      container.querySelector('[data-testid="themer-sidebar-synced-banner"]')
+    ).not.toBeNull()
+    const unbindBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-sidebar-unbind"]'
+    )!
+    expect(unbindBtn).not.toBeNull()
+    await act(async () => unbindBtn.click())
+    expect(useEditorStore.getState().themeState.color.regionPolarity).toBe(
+      "matched"
+    )
+
+    // Inverted sidebar in light mode shows "Showing Dark sidebar".
+    await act(async () => {
+      useEditorStore.getState().setRegionPolarity("inverted-sidebar")
     })
     expect(
-      useEditorStore.getState().themeState.styles.light["shadow-color"]
-    ).toBe("#112233")
-    expect(
-      useEditorStore.getState().themeState.styles.dark["shadow-color"]
-    ).not.toBe("#112233")
+      container.querySelector(
+        '[data-testid="themer-sidebar-inverted-indicator"]'
+      )?.textContent
+    ).toContain("Showing Dark sidebar")
   })
+})
 
-  it("TypePanel edits Typography Pairing, Optical Tracking, Motion, Type/State/Focus Precision, Font Families, and Letter Spacing", async () => {
-    await mount(<TypePanel />)
+describe("Panel 2 — FramingPanel", () => {
+  it("renders 8 recipe tiles, folded App Shell, Envelope × Compatible Caps with live coercion & Custom readout, pin bar, and ZERO border controls", async () => {
+    usePreferencesStore.getState().setSectionOpen("framing-shell", true)
+    usePreferencesStore.getState().setSectionOpen("framing-compose", true)
+    usePreferencesStore.getState().setSectionOpen("framing-geometry", true)
+    await renderPanel(<FramingPanel />)
 
-    await clickToggle("Typography Pairing", "editorial")
-    expect(useEditorStore.getState().themeState.axes.typographyPairing).toBe(
-      "editorial"
-    )
+    // Zero border controls in Panel 2 (relocated to Finish & Depth).
+    expect(container.textContent).not.toContain("Border Width")
+    expect(container.textContent).not.toContain("Border Style")
+    expect(container.textContent).not.toContain("Border Opacity")
+
+    // App Shell updates framing.shell.
+    const floatingBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-shell-floating"]'
+    )!
+    await act(async () => floatingBtn.click())
+    expect(useEditorStore.getState().themeState.framing.shell).toBe("floating")
+
+    // Envelope switch to split + asymmetric cap composition -> Custom readout.
+    const splitBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-envelope-split"]'
+    )!
+    await act(async () => splitBtn.click())
+    expect(useEditorStore.getState().themeState.framing.envelope).toBe("split")
     expect(
-      useEditorStore.getState().themeState.styles.light["font-heading"]
-    ).toContain("Newsreader")
+      container.querySelector('[data-testid="themer-framing-coercion-notice"]')
+    ).not.toBeNull()
 
-    await clickToggle("Optical Tracking", "tight")
-    expect(useEditorStore.getState().themeState.axes.opticalTracking).toBe(
-      "tight"
-    )
-
-    await clickToggle("Motion", "fluid")
-    expect(useEditorStore.getState().themeState.axes.motion).toBe("fluid")
-
-    await openSection("Type, State & Focus Precision")
-    await clickToggle("Focus Ring", "high-contrast")
-    expect(useEditorStore.getState().themeState.overrides.focusRing).toBe(
-      "high-contrast"
-    )
-    const resetFocus = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Reset Focus Ring"]'
-    )
-    await act(async () => resetFocus?.click())
+    // Composing an asymmetric tuple switches recipe readout badge to "Custom".
+    await act(async () => {
+      useEditorStore.getState().setFrameCap("header", "outboard")
+      useEditorStore.getState().setFrameCap("footer", "detached")
+    })
     expect(
-      useEditorStore.getState().themeState.overrides.focusRing
+      container.querySelector('[data-testid="themer-framing-recipe-readout"]')
+        ?.textContent
+    ).toContain("Custom")
+
+    // Pinning cornerShape displays framing pin bar and resets in 1 undo.
+    await act(async () => {
+      useEditorStore.getState().updateFraming({ cornerShape: "chamfer" })
+    })
+    const pinBar = container.querySelector(
+      '[data-testid="themer-pin-bar-framing"]'
+    )
+    expect(pinBar?.textContent).toContain("1 pinned")
+    // Theme-level global pin reset is surfaced on FramingPanel when pins exist.
+    expect(
+      container.querySelector('[data-testid="themer-reset-all-pins"]')
+    ).not.toBeNull()
+    const historyBefore = useEditorStore.getState().history.length
+    const resetPinsBtn = pinBar!.querySelector<HTMLButtonElement>("button")!
+    await act(async () => resetPinsBtn.click())
+    expect(
+      useEditorStore.getState().themeState.framing.cornerShape
+    ).toBeUndefined()
+    expect(useEditorStore.getState().history.length).toBe(historyBefore + 1)
+
+    // Setting radiusMode to "uniform" counts as a Framing pin and resets back to "concentric".
+    await act(async () => {
+      useEditorStore.getState().updateFraming({ radiusMode: "uniform" })
+    })
+    const radiusPinBar = container.querySelector(
+      '[data-testid="themer-pin-bar-framing"]'
+    )
+    expect(radiusPinBar?.textContent).toContain("1 pinned")
+    await act(async () =>
+      radiusPinBar!.querySelector<HTMLButtonElement>("button")!.click()
+    )
+    expect(useEditorStore.getState().themeState.framing.radiusMode).toBe(
+      "concentric"
+    )
+  })
+})
+
+describe("Panel 3 — FinishPanel", () => {
+  it("houses relocated Borders & Strokes, preserves pins across Finish switches, and offers Sync modes on diverged shadow geometry (doom-64)", async () => {
+    useEditorStore.setState({
+      ...useEditorStore.getState(),
+      themeState: {
+        currentMode: "dark",
+        presetId: "doom-64",
+        ...resolvePreset("doom-64"),
+      },
+    })
+    usePreferencesStore.getState().setSectionOpen("finish-borders", true)
+    usePreferencesStore.getState().setSectionOpen("finish-shadows", true)
+    await renderPanel(<FinishPanel />)
+
+    // Relocated Borders & Strokes present in Panel 3.
+    const bordersSection = container.querySelector(
+      '[data-testid="themer-finish-borders"]'
+    )
+    expect(bordersSection?.textContent).toContain("Border Width")
+    expect(bordersSection?.textContent).toContain("Border Style")
+    expect(bordersSection?.textContent).toContain("Border Opacity")
+
+    // Pinning borderWidth survives switching Finish profile and surfaces pin bar.
+    await act(async () => {
+      useEditorStore.getState().updateFinish({ borderWidth: "3px" })
+      useEditorStore.getState().updateFinish({ profile: "soft" })
+    })
+    expect(useEditorStore.getState().themeState.finish.borderWidth).toBe("3px")
+    const pinBar = container.querySelector(
+      '[data-testid="themer-pin-bar-finish"]'
+    )
+    expect(pinBar?.textContent).toContain("1 pinned")
+    // Theme-level global pin reset is surfaced on FinishPanel when pins exist.
+    expect(
+      container.querySelector('[data-testid="themer-reset-all-pins"]')
+    ).not.toBeNull()
+
+    // Mode-aware shadows on doom-64 (4px light vs 5px dark) show Sync modes button.
+    const syncBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-shadow-sync-modes"]'
+    )!
+    expect(syncBtn).not.toBeNull()
+    await act(async () => syncBtn.click())
+    const syncedShadows = useEditorStore.getState().themeState.finish.shadows
+    expect(syncedShadows?.blur).toBe("5px")
+    expect(syncedShadows?.light.blur).toBeUndefined()
+    expect(syncedShadows?.dark.blur).toBeUndefined()
+  })
+})
+
+describe("Panel 4 — TypePanel", () => {
+  it("shows Dark override · Sync on divergent darkFonts slots, instant-motion State Response clamp hint, and domain + Theme pin resets", async () => {
+    useEditorStore.setState({
+      ...useEditorStore.getState(),
+      themeState: {
+        ...defaultThemeState,
+        currentMode: "dark",
+        typography: {
+          ...defaultThemeState.typography,
+          darkFonts: { mono: '"Fira Code", monospace' },
+          headingWeight: "700",
+        },
+        interaction: {
+          motion: "instant",
+          stateResponse: "lift",
+        },
+      },
+    })
+    usePreferencesStore.getState().setSectionOpen("typography-fonts", true)
+    usePreferencesStore.getState().setSectionOpen("type-precision", true)
+    await renderPanel(<TypePanel />)
+
+    // Dark override · Sync clears darkFonts.mono.
+    const darkSyncBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-font-dark-sync-mono"]'
+    )!
+    expect(darkSyncBtn).not.toBeNull()
+    await act(async () => darkSyncBtn.click())
+    expect(
+      useEditorStore.getState().themeState.typography.darkFonts
     ).toBeUndefined()
 
-    await openSection("Letter Spacing")
-    await clickToggle("Letter spacing presets", "wide")
+    // Instant motion clamp hint shown on State Response without wiping pin.
     expect(
-      useEditorStore.getState().themeState.styles.light["letter-spacing"]
-    ).toBe("0.025em")
-    expect(
-      useEditorStore.getState().themeState.styles.dark["letter-spacing"]
-    ).toBe("0.025em")
+      container.querySelector(
+        '[data-testid="themer-state-response-clamp-hint"]'
+      )?.textContent
+    ).toContain("surface-tint")
+    expect(useEditorStore.getState().themeState.interaction.stateResponse).toBe(
+      "lift"
+    )
 
-    await setNumberInput("Custom Letter Spacing", "0.08")
+    // Pin bar counts both typography + interaction pins (2 pinned) and resets them in 1 undo.
+    const pinBar = container.querySelector(
+      '[data-testid="themer-pin-bar-type"]'
+    )
+    expect(pinBar?.textContent).toContain("2 pinned")
+    const historyBefore = useEditorStore.getState().history.length
+    const resetBtn = pinBar!.querySelector<HTMLButtonElement>("button")!
+    await act(async () => resetBtn.click())
     expect(
-      useEditorStore.getState().themeState.styles.light["letter-spacing"]
-    ).toBe("0.08em")
+      useEditorStore.getState().themeState.typography.headingWeight
+    ).toBeUndefined()
+    expect(
+      useEditorStore.getState().themeState.interaction.stateResponse
+    ).toBeUndefined()
+    expect(useEditorStore.getState().history.length).toBe(historyBefore + 1)
   })
 
-  it("exposes inline family override chips for all 10 Component Families across the 4 panels", async () => {
-    await mount(
-      <>
-        <ColorsPanel />
-        <FramingPanel />
-        <FinishPanel />
-        <TypePanel />
-      </>
+  it("shows instant-motion State Response clamp hint when stateResponse is unpinned under Glazed/Soft/Molded finishes", async () => {
+    useEditorStore.setState({
+      ...useEditorStore.getState(),
+      themeState: {
+        ...defaultThemeState,
+        finish: { ...defaultThemeState.finish, profile: "glazed" },
+        interaction: { motion: "instant" },
+      },
+    })
+    usePreferencesStore.getState().setSectionOpen("type-precision", true)
+    await renderPanel(<TypePanel />)
+
+    expect(
+      container.querySelector(
+        '[data-testid="themer-state-response-clamp-hint"]'
+      )?.textContent
+    ).toContain("surface-tint")
+  })
+})
+
+describe("Axis & precision pin controls", () => {
+  function clickGroupButton(groupLabel: string, buttonText: string) {
+    const btn = [
+      ...container.querySelectorAll<HTMLButtonElement>(
+        `[aria-label="${groupLabel}"] button`
+      ),
+    ].find((el) => el.textContent?.trim() === buttonText)
+    expect(btn, `${groupLabel} -> ${buttonText}`).toBeDefined()
+    return act(async () => btn!.click())
+  }
+
+  function changeNumericInput(label: string, nextValue: string) {
+    const input = container.querySelector<HTMLInputElement>(
+      `input[aria-label="${label}"], input[type="number"]`
+    )
+    expect(input, `numeric input ${label}`).not.toBeNull()
+    return act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(input, nextValue)
+      input!.dispatchEvent(new Event("input", { bubbles: true }))
+      input!.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+  }
+
+  it("commits all 9 AxisChipGroup domain axes through EditorStore actions", async () => {
+    await renderPanel(
+      <div>
+        <AxisChipGroup
+          axis="neutralTint"
+          label="Neutral Tint"
+          options={[
+            { value: "neutral", label: "Neutral" },
+            { value: "warm", label: "Warm" },
+          ]}
+        />
+        <AxisChipGroup
+          axis="contrastLevel"
+          label="Contrast"
+          options={[
+            { value: "standard", label: "Standard" },
+            { value: "high", label: "High" },
+          ]}
+        />
+        <AxisChipGroup
+          axis="controlShape"
+          label="Control Shape"
+          options={[
+            { value: "matched", label: "Matched" },
+            { value: "pill", label: "Pill" },
+          ]}
+        />
+        <AxisChipGroup
+          axis="density"
+          label="Density"
+          options={[
+            { value: "standard", label: "Standard" },
+            { value: "compact", label: "Compact" },
+          ]}
+        />
+        <AxisChipGroup
+          axis="finish"
+          label="Finish"
+          options={[
+            { value: "flat", label: "Flat" },
+            { value: "glazed", label: "Glazed" },
+          ]}
+        />
+        <AxisChipGroup
+          axis="fieldFill"
+          label="Field Fill"
+          options={[
+            { value: "outlined", label: "Outlined" },
+            { value: "filled", label: "Filled" },
+          ]}
+        />
+        <AxisChipGroup
+          axis="typographyPairing"
+          label="Pairing"
+          options={[
+            { value: "system", label: "System" },
+            { value: "editorial", label: "Editorial" },
+          ]}
+        />
+        <AxisChipGroup
+          axis="opticalTracking"
+          label="Optical Tracking"
+          options={[
+            { value: "normal", label: "Normal" },
+            { value: "tight", label: "Tight" },
+          ]}
+        />
+        <AxisChipGroup
+          axis="motion"
+          label="Motion"
+          options={[
+            { value: "crisp", label: "Crisp" },
+            { value: "bouncy", label: "Bouncy" },
+          ]}
+        />
+      </div>
     )
 
-    for (const familyId of COMPONENT_FAMILY_IDS) {
-      const chip = container.querySelector<HTMLButtonElement>(
-        `[data-testid="themer-family-chip-${familyId}"]`
+    await clickGroupButton("Neutral Tint", "Warm")
+    await clickGroupButton("Contrast", "High")
+    await clickGroupButton("Control Shape", "Pill")
+    await clickGroupButton("Density", "Compact")
+    await clickGroupButton("Finish", "Glazed")
+    await clickGroupButton("Field Fill", "Filled")
+    await clickGroupButton("Pairing", "Editorial")
+    await clickGroupButton("Optical Tracking", "Tight")
+    await clickGroupButton("Motion", "Bouncy")
+
+    const state = useEditorStore.getState().themeState
+    expect(state.color.neutralTint).toBe("warm")
+    expect(state.color.contrastLevel).toBe("high")
+    expect(state.framing.controlShape).toBe("pill")
+    expect(state.framing.density).toBe("compact")
+    expect(state.finish.profile).toBe("glazed")
+    expect(state.finish.fieldFill).toBe("filled")
+    expect(state.typography.pairing).toBe("editorial")
+    expect(state.typography.opticalTracking).toBe("tight")
+    expect(state.interaction.motion).toBe("bouncy")
+  })
+
+  it("pins and resets all 18 discrete OverrideChipGroup controls with Derived/Pinned badges", async () => {
+    await renderPanel(
+      <div>
+        <OverrideChipGroup
+          overrideKey="accentChroma"
+          label="Accent Chroma"
+          options={[
+            { value: "balanced", label: "Balanced" },
+            { value: "vivid", label: "Vivid" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="regionPolarity"
+          label="Region Polarity"
+          options={[
+            { value: "matched", label: "Matched" },
+            { value: "synced-sidebar", label: "Synced" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="typeScale"
+          label="Type Scale"
+          options={[
+            { value: "standard", label: "Standard" },
+            { value: "expressive", label: "Expressive" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="headingWeight"
+          label="Heading Weight"
+          options={[
+            { value: "600", label: "600" },
+            { value: "700", label: "700" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="iconStroke"
+          label="Icon Stroke"
+          options={[
+            { value: "1.5", label: "1.5" },
+            { value: "2", label: "2" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="cornerShape"
+          label="Corner Shape"
+          options={[
+            { value: "round", label: "Round" },
+            { value: "chamfer", label: "Chamfer" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="radiusMode"
+          label="Radius Mode"
+          options={[
+            { value: "concentric", label: "Concentric" },
+            { value: "uniform", label: "Uniform" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="stateResponse"
+          label="State Response"
+          options={[
+            { value: "surface-tint", label: "Tint" },
+            { value: "lift", label: "Lift" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="focusRing"
+          label="Focus Ring"
+          options={[
+            { value: "offset-ring", label: "Offset" },
+            { value: "high-contrast", label: "High Contrast" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="material"
+          label="Material"
+          options={[
+            { value: "opaque", label: "Opaque" },
+            { value: "frosted", label: "Frosted" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="elevation"
+          label="Elevation"
+          options={[
+            { value: "none", label: "None" },
+            { value: "diffused", label: "Diffused" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="darkElevation"
+          label="Dark Elevation"
+          options={[
+            { value: "luminance-step", label: "Step" },
+            { value: "border-rim", label: "Rim" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="surfaceContour"
+          label="Surface Contour"
+          options={[
+            { value: "flat", label: "Flat" },
+            { value: "pillow", label: "Pillow" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="controlBevel"
+          label="Control Bevel"
+          options={[
+            { value: "none", label: "None" },
+            { value: "press", label: "Press" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="specularRim"
+          label="Specular Rim"
+          options={[
+            { value: "off", label: "Off" },
+            { value: "crisp", label: "Crisp" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="lightAngle"
+          label="Light Angle"
+          options={[
+            { value: "overhead", label: "Overhead" },
+            { value: "top-left", label: "Top Left" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="shadowTint"
+          label="Shadow Tint"
+          options={[
+            { value: "neutral", label: "Neutral" },
+            { value: "surface-tinted", label: "Surface" },
+          ]}
+        />
+        <OverrideChipGroup
+          overrideKey="borderStyle"
+          label="Border Style"
+          options={[
+            { value: "solid", label: "Solid" },
+            { value: "hairline-ring", label: "Hairline" },
+          ]}
+        />
+      </div>
+    )
+
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["Accent Chroma", "Vivid"],
+      ["Region Polarity", "Synced"],
+      ["Type Scale", "Expressive"],
+      ["Heading Weight", "700"],
+      ["Icon Stroke", "2"],
+      ["Corner Shape", "Chamfer"],
+      ["Radius Mode", "Uniform"],
+      ["State Response", "Lift"],
+      ["Focus Ring", "High Contrast"],
+      ["Material", "Frosted"],
+      ["Elevation", "Diffused"],
+      ["Dark Elevation", "Rim"],
+      ["Surface Contour", "Pillow"],
+      ["Control Bevel", "Press"],
+      ["Specular Rim", "Crisp"],
+      ["Light Angle", "Top Left"],
+      ["Shadow Tint", "Surface"],
+      ["Border Style", "Hairline"],
+    ]
+
+    for (const [label, option] of cases) {
+      await clickGroupButton(label, option)
+      const resetBtn = container.querySelector<HTMLButtonElement>(
+        `button[aria-label="Reset ${label}"]`
       )
+      expect(resetBtn, `Reset ${label}`).not.toBeNull()
+      await act(async () => resetBtn!.click())
       expect(
-        chip,
-        `missing inline family chip for "${familyId}"`
-      ).not.toBeNull()
+        container.querySelector(`button[aria-label="Reset ${label}"]`),
+        `Reset ${label} cleared`
+      ).toBeNull()
     }
+  })
 
-    const feedbackChip = container.querySelector<HTMLButtonElement>(
-      '[data-testid="themer-family-chip-feedback"]'
+  it("syncs OverrideLengthControl, OverrideNumericControl, InlineFamilyChips, and DomainPinBar global reset", async () => {
+    useEditorStore.getState().setFamilyOverride("cards", "radius", "16px")
+    useEditorStore.getState().setComponentOverride("card", "pad", "12px")
+
+    await renderPanel(
+      <div>
+        <OverrideLengthControl
+          overrideKey="framePad"
+          label="Frame Pad"
+          presets={["4px", "8px", "16px"]}
+          min={0}
+          max={32}
+          step={1}
+        />
+        <OverrideLengthControl
+          overrideKey="borderWidth"
+          label="Border Width"
+          presets={["0px", "1px", "2px"]}
+          min={0}
+          max={4}
+          step={0.5}
+        />
+        <OverrideNumericControl
+          overrideKey="radiusOuterPx"
+          label="Outer Radius"
+          defaultValue={8}
+          step={1}
+          unit="px"
+          presets={[0, 8, 16]}
+        />
+        <OverrideNumericControl
+          overrideKey="glassBlurPx"
+          label="Glass Blur"
+          defaultValue={12}
+          step={1}
+          unit="px"
+          presets={[8, 16, 24]}
+        />
+        <OverrideNumericControl
+          overrideKey="elevationStrengthPct"
+          label="Elevation Strength"
+          defaultValue={100}
+          step={5}
+          unit="%"
+        />
+        <OverrideNumericControl
+          overrideKey="elevationDepthPx"
+          label="Elevation Depth"
+          defaultValue={4}
+          step={1}
+          unit="px"
+        />
+        <OverrideNumericControl
+          overrideKey="contourStrengthPct"
+          label="Contour Strength"
+          defaultValue={50}
+          step={5}
+          unit="%"
+        />
+        <OverrideNumericControl
+          overrideKey="bevelDepthPct"
+          label="Bevel Depth"
+          defaultValue={50}
+          step={5}
+          unit="%"
+        />
+        <OverrideNumericControl
+          overrideKey="specularIntensityPct"
+          label="Specular Intensity"
+          defaultValue={50}
+          step={5}
+          unit="%"
+        />
+        <OverrideNumericControl
+          overrideKey="lightAngleDeg"
+          label="Light Angle Deg"
+          defaultValue={90}
+          step={5}
+          unit="°"
+        />
+        <InlineFamilyChips families={["cards", "buttons"]} />
+        <DomainPinBar scope="framing" showGlobalReset />
+      </div>
     )
-    await act(async () => feedbackChip?.click())
-    expect(useThemerUIStore.getState().activeFamilyDrawer).toBe("feedback")
+
+    // Length controls: preset click, slider input, and reset.
+    await clickGroupButton("Frame Pad presets", "16px")
+    expect(useEditorStore.getState().themeState.framing.framePad).toBe("16px")
+    await changeNumericInput("Frame Pad", "12")
+    expect(useEditorStore.getState().themeState.framing.framePad).toBe("12px")
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>(
+          'button[aria-label="Reset Frame Pad"]'
+        )!
+        .click()
+    )
+    expect(
+      useEditorStore.getState().themeState.framing.framePad
+    ).toBeUndefined()
+
+    await clickGroupButton("Border Width presets", "2px")
+    expect(useEditorStore.getState().themeState.finish.borderWidth).toBe("2px")
+
+    // Numeric controls: preset chips for framing & finish + input + reset.
+    await clickGroupButton("Outer Radius presets", "16px")
+    expect(useEditorStore.getState().themeState.framing.radiusOuterPx).toBe(16)
+    await clickGroupButton("Glass Blur presets", "24px")
+    expect(useEditorStore.getState().themeState.finish.glassBlurPx).toBe(24)
+    await act(async () => {
+      const resetBlur = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Reset Glass Blur"]'
+      )!
+      resetBlur.click()
+    })
+    expect(
+      useEditorStore.getState().themeState.finish.glassBlurPx
+    ).toBeUndefined()
+    await clickGroupButton("Glass Blur presets", "16px")
+    expect(useEditorStore.getState().themeState.finish.glassBlurPx).toBe(16)
+
+    // InlineFamilyChips reflects combined family + component count (2) and opens drawer.
+    const cardsChip = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-family-chip-cards"]'
+    )!
+    expect(cardsChip.textContent).toContain("2")
+    await act(async () => cardsChip.click())
+    expect(useThemerUIStore.getState().activeFamilyDrawer).toBe("cards")
+
+    // DomainPinBar global reset clears framing and finish pins together.
+    const resetAllPins = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-reset-all-pins"]'
+    )!
+    expect(resetAllPins).not.toBeNull()
+    await act(async () => resetAllPins.click())
+    expect(
+      useEditorStore.getState().themeState.framing.radiusOuterPx
+    ).toBeUndefined()
+    expect(
+      useEditorStore.getState().themeState.finish.glassBlurPx
+    ).toBeUndefined()
+    expect(
+      useEditorStore.getState().themeState.finish.borderWidth
+    ).toBeUndefined()
   })
 })

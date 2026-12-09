@@ -52,7 +52,7 @@ import {
 } from "../config/constants"
 import { defaultThemeState } from "../config/defaults"
 import { configureExtraColors } from "../config/extra-colors"
-import { configurePresets, resolvePresetStyles } from "../config/presets"
+import { configurePresets, resolvePreset } from "../config/presets"
 import { getThemerHeadScript } from "../head-script"
 import { Themer } from "../index"
 import { ThemerHeadScript } from "../next"
@@ -276,10 +276,10 @@ const NAMESPACE_SWITCH = "namespace switch"
 
 // Four Google families, one per font slot (the contract's most).
 const GOOGLE_FONTS = {
-  "font-sans": "Inter, sans-serif",
-  "font-heading": "Poppins, sans-serif",
-  "font-serif": "Lora, serif",
-  "font-mono": "Fira Code, monospace",
+  sans: "Inter, sans-serif",
+  heading: "Poppins, sans-serif",
+  serif: "Lora, serif",
+  mono: "Fira Code, monospace",
 }
 
 // Hex colours: happy-dom drops an oklch() inline style.
@@ -287,9 +287,12 @@ const HOST_PRESETS: readonly ThemePreset[] = [
   {
     id: "brand",
     label: "Brand",
-    styles: {
-      light: { primary: "#111111", ...GOOGLE_FONTS },
+    color: {
+      light: { primary: "#111111" },
       dark: { primary: "#eeeeee" },
+    },
+    typography: {
+      fonts: GOOGLE_FONTS,
     },
   },
 ]
@@ -301,9 +304,9 @@ const HOST: ThemerProps = { presets: HOST_PRESETS, defaultPreset: "brand" }
 function editedEntry() {
   const themeState = {
     ...defaultThemeState,
-    styles: {
-      ...defaultThemeState.styles,
-      light: { ...defaultThemeState.styles.light, ...GOOGLE_FONTS },
+    typography: {
+      ...defaultThemeState.typography,
+      fonts: { ...defaultThemeState.typography.fonts, ...GOOGLE_FONTS },
     },
   }
   return {
@@ -318,10 +321,11 @@ function editedEntry() {
  *  stored. */
 function hostPresetEntry() {
   configurePresets({ presets: HOST_PRESETS, defaultPreset: "brand" })
+  const resolved = resolvePreset("brand")
   const themeState = {
     ...defaultThemeState,
-    preset: "brand",
-    styles: resolvePresetStyles("brand"),
+    presetId: "brand",
+    ...resolved,
   }
   return {
     themeState,

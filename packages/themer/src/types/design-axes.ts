@@ -1,16 +1,72 @@
-// Layer 2 orthogonal Design Axes and Layer 3 derived/overrideable surface
-// physics types and canonical value lists.
+// Orthogonal Design Axis value lists, 3-scale Framing composition model,
+// composable ApplyScope domain masks, continuous pin bounds, and resolved
+// surface-physics types.
 //
 // Contract:
 // - Imports nothing (ADR 0003 `types` layer).
 // - Each axis has one `as const` list here; its TypeScript union, runtime
 //   validators (stores/persisted-state.ts), derivation (utils/derive-surface.ts),
 //   and exports derive from it.
-// - `FINISHES[0]` is `"flat"` (neutral legacy baseline).
+// - `FINISHES[0]` is `"flat"` (neutral baseline).
+// - `LEGAL_FRAME_COMPOSITIONS` pins the 8 canonical 1-click recipes at indices
+//   `0..7` followed by the remaining 42 legal asymmetric tuples at `8..49`.
 // - Every exported type, interface, and member carries TSDoc so public API
 //   documentation checks (`public-api-docs.test.ts`) stay green.
 
-/** Allowed values for Layer 2 Neutral Tint. */
+/** Ordered list of the five atomic Theme domains. */
+export const THEME_DOMAINS = [
+  "color",
+  "typography",
+  "framing",
+  "finish",
+  "interaction",
+] as const
+
+/** Identifier of one of the five atomic Theme domains. */
+export type ThemeDomain = (typeof THEME_DOMAINS)[number]
+
+/**
+ * Composable commit-time domain mask controlling which atomic Theme domains a
+ * Preset apply updates. Always a non-empty subset of `ThemeDomain`.
+ */
+export type ApplyScope = readonly ThemeDomain[]
+
+/** One-click ApplyScope shortcut replacing all five domains and overrides. */
+export const APPLY_SCOPE_FULL: ApplyScope = [
+  "color",
+  "typography",
+  "framing",
+  "finish",
+  "interaction",
+]
+
+/** One-click ApplyScope shortcut replacing Visual Identity (Color & Typography). */
+export const APPLY_SCOPE_VISUAL_IDENTITY: ApplyScope = ["color", "typography"]
+
+/** One-click ApplyScope shortcut replacing Surface Architecture (Framing & Finish). */
+export const APPLY_SCOPE_SURFACE_ARCHITECTURE: ApplyScope = [
+  "framing",
+  "finish",
+]
+
+/**
+ * Canonicalize an `ApplyScope` into deduplicated `THEME_DOMAINS` order, falling
+ * back to `APPLY_SCOPE_FULL` when given an empty list.
+ */
+export function normalizeApplyScope(scope: ApplyScope): ApplyScope {
+  const present = new Set<ThemeDomain>(scope)
+  const ordered = THEME_DOMAINS.filter((domain) => present.has(domain))
+  return ordered.length > 0 ? ordered : APPLY_SCOPE_FULL
+}
+
+/** Whether `scope` includes all five atomic Theme domains. */
+export function isFullApplyScope(scope: ApplyScope): boolean {
+  if (scope.length < THEME_DOMAINS.length) return false
+  const present = new Set<ThemeDomain>(scope)
+  return THEME_DOMAINS.every((domain) => present.has(domain))
+}
+
+/** Allowed values for Neutral Tint. */
 export const NEUTRAL_TINTS = [
   "auto",
   "neutral",
@@ -23,13 +79,45 @@ export const NEUTRAL_TINTS = [
 /** Subtle chromatic cast applied across a Theme's neutral ramp. */
 export type NeutralTint = (typeof NEUTRAL_TINTS)[number]
 
-/** Allowed values for Layer 2 Contrast Level. */
+/** Allowed values for Contrast Level. */
 export const CONTRAST_LEVELS = ["soft", "standard", "high"] as const
 
 /** Target foreground-to-surface contrast tier. */
 export type ContrastLevel = (typeof CONTRAST_LEVELS)[number]
 
-/** Allowed values for Layer 2 Container Framing. */
+/** Allowed values for Macro App Shell layout mode. */
+export const APP_SHELL_MODES = ["auto", "docked", "floating", "inset"] as const
+
+/** Macro application-chrome sidebar shell geometry (`"auto"` omits `data-ui-shell`). */
+export type AppShellMode = (typeof APP_SHELL_MODES)[number]
+
+/** Allowed values for Meso Container Framing outer envelopes. */
+export const FRAME_ENVELOPES = [
+  "unified",
+  "nested",
+  "split",
+  "immersive",
+  "open",
+] as const
+
+/** Outer container anatomy envelope for Meso Container Framing. */
+export type FrameEnvelope = (typeof FRAME_ENVELOPES)[number]
+
+/** Allowed values for Meso Container Framing header and footer caps. */
+export const FRAME_CAPS = [
+  "integrated",
+  "nested",
+  "segmented",
+  "outboard",
+  "detached",
+  "sleeve",
+  "immersive",
+] as const
+
+/** Header or footer cap attachment mode within a Meso Container Framing envelope. */
+export type FrameCap = (typeof FRAME_CAPS)[number]
+
+/** Canonical 1-click Container Framing recipe names. */
 export const CONTAINER_FRAMINGS = [
   "unified",
   "nested",
@@ -41,22 +129,219 @@ export const CONTAINER_FRAMINGS = [
   "immersive",
 ] as const
 
-/** Spatial partition of container anatomy into surfaces, borders, and gaps. */
+/** Named 1-click Meso Container Framing recipe. */
 export type ContainerFraming = (typeof CONTAINER_FRAMINGS)[number]
 
-/** Allowed values for Layer 2 Control Shape. */
+/** Valid 3-scale Meso Container Framing tuple (`envelope × header × footer`). */
+export interface FrameComposition {
+  /** Outer container anatomy envelope. */
+  envelope: FrameEnvelope
+  /** Header cap attachment mode compatible with `envelope`. */
+  header: FrameCap
+  /** Footer cap attachment mode compatible with `envelope`. */
+  footer: FrameCap
+}
+
+/** Compatible header and footer caps allowed for each outer FrameEnvelope (50 tuples total). */
+export const ENVELOPE_COMPATIBLE_CAPS: Readonly<
+  Record<FrameEnvelope, readonly FrameCap[]>
+> = {
+  unified: ["integrated"],
+  nested: ["integrated", "nested"],
+  split: ["integrated", "segmented", "outboard", "detached", "sleeve"],
+  immersive: ["integrated", "immersive"],
+  open: ["integrated", "outboard", "segmented", "detached"],
+}
+
+/** Default cap promoted when switching into an envelope from an incompatible cap or `"unified"`. */
+export const ENVELOPE_DEFAULT_CAP: Readonly<Record<FrameEnvelope, FrameCap>> = {
+  unified: "integrated",
+  nested: "nested",
+  split: "segmented",
+  immersive: "immersive",
+  open: "integrated",
+}
+
+/** Eight canonical 1-click Container Framing recipes mapped to their exact 3-token tuples. */
+export const FRAMING_RECIPES: Readonly<
+  Record<ContainerFraming, Readonly<FrameComposition>>
+> = {
+  unified: { envelope: "unified", header: "integrated", footer: "integrated" },
+  nested: { envelope: "nested", header: "nested", footer: "nested" },
+  segmented: { envelope: "split", header: "segmented", footer: "segmented" },
+  outboard: { envelope: "split", header: "outboard", footer: "outboard" },
+  detached: { envelope: "split", header: "integrated", footer: "detached" },
+  open: { envelope: "open", header: "integrated", footer: "integrated" },
+  sleeve: { envelope: "split", header: "integrated", footer: "sleeve" },
+  immersive: {
+    envelope: "immersive",
+    header: "immersive",
+    footer: "immersive",
+  },
+}
+
+function buildLegalFrameCompositions(): readonly Readonly<FrameComposition>[] {
+  const result: Readonly<FrameComposition>[] = []
+  const seen = new Set<string>()
+  const push = (tuple: Readonly<FrameComposition>) => {
+    const key = `${tuple.envelope}|${tuple.header}|${tuple.footer}`
+    if (seen.has(key)) return
+    seen.add(key)
+    result.push(tuple)
+  }
+
+  // Indices 0..7: the 8 canonical 1-click recipes in CONTAINER_FRAMINGS order.
+  for (const recipeId of CONTAINER_FRAMINGS) {
+    push(FRAMING_RECIPES[recipeId])
+  }
+  // Indices 8..49: remaining 42 legal asymmetric tuples in canonical order.
+  for (const envelope of FRAME_ENVELOPES) {
+    const caps = ENVELOPE_COMPATIBLE_CAPS[envelope]
+    for (const header of caps) {
+      for (const footer of caps) {
+        push({ envelope, header, footer })
+      }
+    }
+  }
+  return result
+}
+
+/**
+ * All 50 legal `FrameEnvelope × compatible header × compatible footer` tuples
+ * in canonical append-only order (`0..7` canonical recipes, `8..49` asymmetric).
+ */
+export const LEGAL_FRAME_COMPOSITIONS: readonly Readonly<FrameComposition>[] =
+  /* @__PURE__ */ buildLegalFrameCompositions()
+
+/** Check whether `(envelope, header, footer)` is one of the 50 legal framing tuples. */
+export function isValidFrameComposition(
+  envelope: FrameEnvelope,
+  header: FrameCap,
+  footer: FrameCap
+): boolean {
+  const allowed = ENVELOPE_COMPATIBLE_CAPS[envelope]
+  return allowed.includes(header) && allowed.includes(footer)
+}
+
+/** Coerce any incompatible cap in `(envelope, header, footer)` to `ENVELOPE_DEFAULT_CAP[envelope]`. */
+export function coerceFrameComposition(
+  envelope: FrameEnvelope,
+  header: FrameCap,
+  footer: FrameCap
+): FrameComposition {
+  const allowed = ENVELOPE_COMPATIBLE_CAPS[envelope]
+  const fallback = ENVELOPE_DEFAULT_CAP[envelope]
+  return {
+    envelope,
+    header: allowed.includes(header) ? header : fallback,
+    footer: allowed.includes(footer) ? footer : fallback,
+  }
+}
+
+/**
+ * Coerce header and footer caps when interactively switching envelopes:
+ * - Switching to `"unified"` sets both caps to `"integrated"`.
+ * - Leaving `"unified"` promotes both caps to `ENVELOPE_DEFAULT_CAP[nextEnvelope]`.
+ * - Switching between multi-cap envelopes preserves compatible caps and coerces
+ *   only incompatible caps to `ENVELOPE_DEFAULT_CAP[nextEnvelope]`.
+ */
+export function coerceFrameEnvelopeSwitch(
+  prev: Readonly<FrameComposition>,
+  nextEnvelope: FrameEnvelope
+): FrameComposition {
+  if (nextEnvelope === "unified") {
+    return { envelope: "unified", header: "integrated", footer: "integrated" }
+  }
+  if (prev.envelope === "unified") {
+    const defaultCap = ENVELOPE_DEFAULT_CAP[nextEnvelope]
+    return { envelope: nextEnvelope, header: defaultCap, footer: defaultCap }
+  }
+  return coerceFrameComposition(nextEnvelope, prev.header, prev.footer)
+}
+
+/** Match a `FrameComposition` back to one of the 8 canonical 1-click recipes, or `null`. */
+export function matchFramingRecipe(
+  composition: Readonly<FrameComposition>
+): ContainerFraming | null {
+  for (const recipeId of CONTAINER_FRAMINGS) {
+    const recipe = FRAMING_RECIPES[recipeId]
+    if (
+      recipe.envelope === composition.envelope &&
+      recipe.header === composition.header &&
+      recipe.footer === composition.footer
+    ) {
+      return recipeId
+    }
+  }
+  return null
+}
+
+/** Format a `FrameComposition` into the 3-token `data-ui-framing` wire attribute string. */
+export function formatFramingAttr(
+  composition: Readonly<FrameComposition>
+): string {
+  return `e-${composition.envelope} h-${composition.header} f-${composition.footer}`
+}
+
+const FRAME_ENVELOPE_SET: ReadonlySet<string> = /* @__PURE__ */ new Set(
+  FRAME_ENVELOPES
+)
+const FRAME_CAP_SET: ReadonlySet<string> = /* @__PURE__ */ new Set(FRAME_CAPS)
+
+/**
+ * Parse a 3-token `data-ui-framing` attribute (`e-<env> h-<head> f-<foot>`,
+ * tokens accepted in any order) and validate it against the 50 legal tuples.
+ * Returns `null` for malformed or illegal combinations.
+ */
+export function parseFramingAttr(value: string): FrameComposition | null {
+  const tokens = value.trim().split(/\s+/).filter(Boolean)
+  if (tokens.length !== 3) return null
+  let envelope: FrameEnvelope | undefined
+  let header: FrameCap | undefined
+  let footer: FrameCap | undefined
+
+  for (const token of tokens) {
+    if (token.startsWith("e-")) {
+      const candidate = token.slice(2)
+      if (envelope !== undefined || !FRAME_ENVELOPE_SET.has(candidate)) {
+        return null
+      }
+      envelope = candidate as FrameEnvelope
+    } else if (token.startsWith("h-")) {
+      const candidate = token.slice(2)
+      if (header !== undefined || !FRAME_CAP_SET.has(candidate)) {
+        return null
+      }
+      header = candidate as FrameCap
+    } else if (token.startsWith("f-")) {
+      const candidate = token.slice(2)
+      if (footer !== undefined || !FRAME_CAP_SET.has(candidate)) {
+        return null
+      }
+      footer = candidate as FrameCap
+    } else {
+      return null
+    }
+  }
+
+  if (!envelope || !header || !footer) return null
+  if (!isValidFrameComposition(envelope, header, footer)) return null
+  return { envelope, header, footer }
+}
+
+/** Allowed values for Control Shape. */
 export const CONTROL_SHAPES = ["matched", "pill"] as const
 
 /** Silhouette proportion of interactive controls relative to container radii. */
 export type ControlShape = (typeof CONTROL_SHAPES)[number]
 
-/** Allowed values for Layer 2 Density. */
+/** Allowed values for Density. */
 export const DENSITIES = ["compact", "standard", "comfortable"] as const
 
 /** Spacing and control-height density tier. */
 export type Density = (typeof DENSITIES)[number]
 
-/** Allowed values for Layer 2 Finish (`"flat"` is index `0`). */
+/** Allowed values for Finish profile (`"flat"` is index `0`). */
 export const FINISHES = [
   "flat",
   "hairline",
@@ -67,10 +352,10 @@ export const FINISHES = [
   "graphic",
 ] as const
 
-/** Coupled Layer 2 surface-physics profile setting coordinated Layer 3 defaults. */
+/** Coupled surface-physics profile setting coordinated unpinned defaults. */
 export type Finish = (typeof FINISHES)[number]
 
-/** Allowed values for Layer 2 Field Fill. */
+/** Allowed values for Field Fill. */
 export const FIELD_FILLS = [
   "outlined",
   "filled",
@@ -81,7 +366,7 @@ export const FIELD_FILLS = [
 /** Visual treatment scoped strictly to form data-entry fields. */
 export type FieldFill = (typeof FIELD_FILLS)[number]
 
-/** Allowed values for Layer 2 Typography Pairing. */
+/** Allowed values for Typography Pairing. */
 export const TYPOGRAPHY_PAIRINGS = [
   "system",
   "geometric",
@@ -94,80 +379,21 @@ export const TYPOGRAPHY_PAIRINGS = [
 /** Curated font-family stack pairing across sans, heading, serif, and mono slots. */
 export type TypographyPairing = (typeof TYPOGRAPHY_PAIRINGS)[number]
 
-/** Allowed values for Layer 2 Optical Tracking. */
+/** Allowed values for Optical Tracking. */
 export const OPTICAL_TRACKINGS = ["tight", "normal", "wide"] as const
 
 /** Size-coupled optical letter-spacing tier. */
 export type OpticalTracking = (typeof OPTICAL_TRACKINGS)[number]
 
-/** Allowed values for Layer 2 Motion. */
+/** Allowed values for Motion. */
 export const MOTIONS = ["instant", "crisp", "fluid", "bouncy"] as const
 
 /** Transition duration and easing cadence across interactive elements. */
 export type Motion = (typeof MOTIONS)[number]
 
-/**
- * Layer 2 orthogonal Design Axes stored on every Theme. Lower-level surface
- * physics and derived semantic CSS custom properties compute from these ten
- * axes unless explicitly unlocked in `overrides`.
- */
-export interface ThemeDesignAxes {
-  /** Chromatic tint cast across neutral surfaces and borders. */
-  neutralTint: NeutralTint
-  /** Foreground-to-surface contrast tier and high-contrast focus defaults. */
-  contrastLevel: ContrastLevel
-  /** Container anatomy partition across surfaces, borders, and gaps. */
-  framing: ContainerFraming
-  /** Interactive control silhouette (`"matched"` or `"pill"`). */
-  controlShape: ControlShape
-  /** Spacing, padding, and control-height density tier. */
-  density: Density
-  /** Coupled surface-physics profile (`"flat"` default). */
-  finish: Finish
-  /** Visual fill treatment scoped to form fields. */
-  fieldFill: FieldFill
-  /** Curated typography stack pairing (`"custom"` when fonts are edited manually). */
-  typographyPairing: TypographyPairing
-  /** Size-coupled optical tracking tier. */
-  opticalTracking: OpticalTracking
-  /** Transition cadence and easing profile. */
-  motion: Motion
-}
+// --- Discrete surface physics & precision pin types --------------------------
 
-/** Union of all ten Layer 2 Design Axis property keys. */
-export type DesignAxisKey = keyof ThemeDesignAxes
-
-/** Ordered list of all ten Layer 2 Design Axis keys. */
-export const DESIGN_AXIS_KEYS = [
-  "neutralTint",
-  "contrastLevel",
-  "framing",
-  "controlShape",
-  "density",
-  "finish",
-  "fieldFill",
-  "typographyPairing",
-  "opticalTracking",
-  "motion",
-] as const satisfies readonly DesignAxisKey[]
-
-/** Neutral Layer 2 Design Axes baseline (used by legacy and default Themes). */
-export const DEFAULT_DESIGN_AXES: Readonly<ThemeDesignAxes> = {
-  neutralTint: "neutral",
-  contrastLevel: "standard",
-  framing: "unified",
-  controlShape: "matched",
-  density: "standard",
-  finish: "flat",
-  fieldFill: "outlined",
-  typographyPairing: "system",
-  opticalTracking: "normal",
-  motion: "crisp",
-}
-
-// --- Layer 3 discrete surface physics & expert controls ----------------------
-
-/** Allowed values for Layer 3 Accent Chroma. */
+/** Allowed values for Accent Chroma. */
 export const ACCENT_CHROMAS = [
   "monochrome",
   "muted",
@@ -178,7 +404,7 @@ export const ACCENT_CHROMAS = [
 /** Perceptual colorfulness tier of accent tokens in OKLCH. */
 export type AccentChroma = (typeof ACCENT_CHROMAS)[number]
 
-/** Allowed values for Layer 3 Region Polarity. */
+/** Allowed values for Region Polarity. */
 export const REGION_POLARITIES = [
   "matched",
   "synced-sidebar",
@@ -186,34 +412,34 @@ export const REGION_POLARITIES = [
   "inverted-overlays",
 ] as const
 
-/** Whether secondary regions (sidebar, floating overlays) match or invert canvas polarity. */
+/** Whether secondary regions (sidebar, floating overlays) match, sync with, or invert canvas polarity. */
 export type RegionPolarity = (typeof REGION_POLARITIES)[number]
 
-/** Allowed values for Layer 3 Corner Shape. */
+/** Allowed values for Corner Shape. */
 export const CORNER_SHAPES = ["round", "squircle", "chamfer"] as const
 
 /** Geometric curvature of container and control corners. */
 export type CornerShape = (typeof CORNER_SHAPES)[number]
 
-/** Allowed values for Layer 3 Border Style. */
+/** Allowed values for Border Style. */
 export const BORDER_STYLES = ["solid", "hairline-ring", "dashed"] as const
 
 /** Structural stroke rendering strategy for container borders. */
 export type BorderStyle = (typeof BORDER_STYLES)[number]
 
-/** Allowed values for Layer 3 Radius Mode. */
+/** Allowed values for Radius Mode. */
 export const RADIUS_MODES = ["concentric", "uniform"] as const
 
 /** Whether nested radii compute concentrically from padding and border width or stay uniform. */
 export type RadiusMode = (typeof RADIUS_MODES)[number]
 
-/** Allowed values for Layer 3 Material. */
+/** Allowed values for Material. */
 export const MATERIALS = ["opaque", "frosted", "liquid-glass"] as const
 
 /** Optical transmission medium of raised and floating surfaces. */
 export type Material = (typeof MATERIALS)[number]
 
-/** Allowed values for Layer 3 Elevation. */
+/** Allowed values for Elevation. */
 export const ELEVATIONS = [
   "none",
   "hairline",
@@ -226,7 +452,7 @@ export const ELEVATIONS = [
 /** Unsigned separation mechanism for raised and floating surfaces. */
 export type Elevation = (typeof ELEVATIONS)[number]
 
-/** Allowed values for Layer 3 Dark Elevation. */
+/** Allowed values for Dark Elevation. */
 export const DARK_ELEVATIONS = [
   "luminance-step",
   "border-rim",
@@ -236,31 +462,31 @@ export const DARK_ELEVATIONS = [
 /** Separation strategy applied to raised surfaces in dark Color mode. */
 export type DarkElevation = (typeof DARK_ELEVATIONS)[number]
 
-/** Allowed values for Layer 3 Surface Contour. */
+/** Allowed values for Surface Contour. */
 export const SURFACE_CONTOURS = ["flat", "pillow"] as const
 
 /** Micro-curvature across a raised surface's face. */
 export type SurfaceContour = (typeof SURFACE_CONTOURS)[number]
 
-/** Allowed values for Layer 3 Control Bevel. */
+/** Allowed values for Control Bevel. */
 export const CONTROL_BEVELS = ["none", "subtle", "machined", "press"] as const
 
 /** Directional edge lighting and tactile press travel on interactive controls. */
 export type ControlBevel = (typeof CONTROL_BEVELS)[number]
 
-/** Allowed values for Layer 3 Specular Rim. */
+/** Allowed values for Specular Rim. */
 export const SPECULAR_RIMS = ["off", "subtle", "crisp"] as const
 
 /** Directional light-catching edge highlight on surfaces and controls. */
 export type SpecularRim = (typeof SPECULAR_RIMS)[number]
 
-/** Allowed values for Layer 3 Light Angle. */
+/** Allowed values for Light Angle. */
 export const LIGHT_ANGLES = ["overhead", "top-left"] as const
 
 /** Virtual light source direction driving directional shadows and specular rims. */
 export type LightAngle = (typeof LIGHT_ANGLES)[number]
 
-/** Allowed values for Layer 3 Shadow Tint. */
+/** Allowed values for Shadow Tint. */
 export const SHADOW_TINTS = [
   "neutral",
   "surface-tinted",
@@ -270,25 +496,25 @@ export const SHADOW_TINTS = [
 /** Chromatic tint strategy for derived elevation shadows. */
 export type ShadowTint = (typeof SHADOW_TINTS)[number]
 
-/** Allowed values for Layer 3 Type Scale. */
+/** Allowed values for Type Scale. */
 export const TYPE_SCALES = ["compact", "standard", "expressive"] as const
 
 /** Heading and display typography scale tier. */
 export type TypeScale = (typeof TYPE_SCALES)[number]
 
-/** Allowed values for Layer 3 Heading Weight. */
+/** Allowed values for Heading Weight. */
 export const HEADING_WEIGHTS = ["400", "500", "600", "700"] as const
 
 /** Font weight token for heading typography. */
 export type HeadingWeight = (typeof HEADING_WEIGHTS)[number]
 
-/** Allowed values for Layer 3 Icon Stroke. */
+/** Allowed values for Icon Stroke. */
 export const ICON_STROKES = ["1.25", "1.5", "1.75", "2"] as const
 
 /** Stroke width token for vector icons. */
 export type IconStroke = (typeof ICON_STROKES)[number]
 
-/** Allowed values for Layer 3 State Response. */
+/** Allowed values for State Response. */
 export const STATE_RESPONSES = [
   "surface-tint",
   "border-brighten",
@@ -300,7 +526,7 @@ export const STATE_RESPONSES = [
 /** Visual reaction of interactive elements to hover and active states. */
 export type StateResponse = (typeof STATE_RESPONSES)[number]
 
-/** Allowed values for Layer 3 Focus Ring. */
+/** Allowed values for Focus Ring. */
 export const FOCUS_RINGS = [
   "offset-ring",
   "soft-glow",
@@ -312,8 +538,8 @@ export const FOCUS_RINGS = [
 export type FocusRing = (typeof FOCUS_RINGS)[number]
 
 /**
- * Complete resolved Layer 3 discrete surface physics (all 20 derived fields),
- * computed from Layer 2 `ThemeDesignAxes` and any unlocked `ThemeExpertOverrides`.
+ * Complete resolved discrete surface physics (all 20 fields), computed
+ * read-only from the five orthogonal domains and any Explicit Pins.
  */
 export interface ResolvedSurfacePhysics {
   /** Accent chroma tier in OKLCH. */
@@ -358,63 +584,24 @@ export interface ResolvedSurfacePhysics {
   focusRing: FocusRing
 }
 
-/** Ordered list of all 20 discrete Layer 3 override keys. */
-export const DISCRETE_OVERRIDE_KEYS = [
-  "accentChroma",
-  "regionPolarity",
-  "cornerShape",
-  "borderWidth",
-  "borderStyle",
-  "radiusMode",
-  "framePad",
-  "material",
-  "elevation",
-  "darkElevation",
-  "surfaceContour",
-  "controlBevel",
-  "specularRim",
-  "lightAngle",
-  "shadowTint",
-  "typeScale",
-  "headingWeight",
-  "iconStroke",
-  "stateResponse",
-  "focusRing",
-] as const satisfies readonly (keyof ResolvedSurfacePhysics)[]
-
 /**
- * Optional Layer 3 continuous numeric precision controls (11 fields). Omitted
- * unless explicitly unlocked by the author or a Preset.
+ * Continuous numeric precision pin keys across Framing & Geometry and
+ * Finish & Depth.
  */
-export interface ThemeContinuousOverrides {
-  /** Border opacity override in percent (`0`–`100`). */
-  borderOpacityPct?: number
-  /** Elevation shadow strength multiplier in percent (`0`–`200`). */
-  elevationStrengthPct?: number
-  /** Elevation drop depth override in pixels (`0`–`64`). */
-  elevationDepthPx?: number
-  /** Surface contour highlight intensity in percent (`0`–`100`). */
-  contourStrengthPct?: number
-  /** Control bevel depth intensity in percent (`0`–`100`). */
-  bevelDepthPct?: number
-  /** Specular rim highlight intensity in percent (`0`–`100`). */
-  specularIntensityPct?: number
-  /** Backdrop glass blur radius override in pixels (`0`–`48`). */
-  glassBlurPx?: number
-  /** Virtual light azimuth angle override in degrees (`0`–`360`). */
-  lightAngleDeg?: number
-  /** Explicit outer container radius override in pixels (`0`–`64`). */
-  radiusOuterPx?: number
-  /** Explicit inner container radius override in pixels (`0`–`64`). */
-  radiusInnerPx?: number
-  /** Explicit segmented framing gap override in pixels (`0`–`32`). */
-  segmentedGapPx?: number
-}
+export type ContinuousOverrideKey =
+  | "borderOpacityPct"
+  | "elevationStrengthPct"
+  | "elevationDepthPx"
+  | "contourStrengthPct"
+  | "bevelDepthPct"
+  | "specularIntensityPct"
+  | "glassBlurPx"
+  | "lightAngleDeg"
+  | "radiusOuterPx"
+  | "radiusInnerPx"
+  | "segmentedGapPx"
 
-/** Union of all 11 continuous numeric Layer 3 override keys. */
-export type ContinuousOverrideKey = keyof ThemeContinuousOverrides
-
-/** Ordered list of all 11 continuous numeric Layer 3 override keys. */
+/** Ordered list of all 11 continuous numeric precision pin keys. */
 export const CONTINUOUS_OVERRIDE_KEYS = [
   "borderOpacityPct",
   "elevationStrengthPct",
@@ -429,7 +616,7 @@ export const CONTINUOUS_OVERRIDE_KEYS = [
   "segmentedGapPx",
 ] as const satisfies readonly ContinuousOverrideKey[]
 
-/** Valid numeric `[min, max]` bounds for every continuous Layer 3 override. */
+/** Valid numeric `[min, max]` bounds for every continuous precision pin. */
 export const CONTINUOUS_OVERRIDE_BOUNDS: Readonly<
   Record<ContinuousOverrideKey, readonly [min: number, max: number]>
 > = {
@@ -444,61 +631,6 @@ export const CONTINUOUS_OVERRIDE_BOUNDS: Readonly<
   radiusOuterPx: [0, 64],
   radiusInnerPx: [0, 64],
   segmentedGapPx: [0, 32],
-}
-
-/**
- * Sparse Layer 3 overrides on a Theme: only unlocked discrete physics or
- * continuous numeric keys appear here; omitted keys derive from Layer 2 axes.
- */
-export interface ThemeExpertOverrides
-  extends Partial<ResolvedSurfacePhysics>, ThemeContinuousOverrides {}
-
-/** Union of all 31 Layer 3 override keys (20 discrete + 11 continuous). */
-export type ThemeOverrideKey = keyof ThemeExpertOverrides
-
-/**
- * Parent-to-child dependency map: changing a Layer 2 Design Axis via
- * `setDesignAxis` clears its dependent Layer 3 overrides in the same store
- * commit (except `motion`, which clears `stateResponse` only when set to
- * `"instant"`).
- */
-export const EXPERT_OVERRIDE_DEPS: Readonly<
-  Record<DesignAxisKey, readonly ThemeOverrideKey[]>
-> = {
-  finish: [
-    "material",
-    "elevation",
-    "darkElevation",
-    "surfaceContour",
-    "controlBevel",
-    "specularRim",
-    "borderWidth",
-    "borderStyle",
-    "cornerShape",
-    "lightAngle",
-    "shadowTint",
-    "stateResponse",
-    "iconStroke",
-    "framePad",
-    "borderOpacityPct",
-    "elevationStrengthPct",
-    "elevationDepthPx",
-    "contourStrengthPct",
-    "bevelDepthPct",
-    "specularIntensityPct",
-    "glassBlurPx",
-    "lightAngleDeg",
-    "segmentedGapPx",
-  ],
-  contrastLevel: ["focusRing", "accentChroma", "borderOpacityPct"],
-  density: ["framePad", "typeScale", "iconStroke"],
-  typographyPairing: ["headingWeight"],
-  motion: ["stateResponse"],
-  neutralTint: ["shadowTint"],
-  framing: [],
-  controlShape: [],
-  opticalTracking: [],
-  fieldFill: [],
 }
 
 /** The 16 global `data-ui-*` attributes always emitted on `<html>` (ADR 0004). */
@@ -521,33 +653,43 @@ export const ALWAYS_DATA_UI_ATTRIBUTES = [
   "data-ui-type-scale",
 ] as const
 
-/** The 4 conditional `data-ui-*` attributes emitted on `<html>` only when active (ADR 0004). */
+/** The conditional `data-ui-*` attributes emitted on `<html>` only when active (ADR 0004). */
 const CONDITIONAL_DATA_UI_ATTRIBUTES = [
   "data-ui-region-polarity",
-  "data-ui-card-framing",
-  "data-ui-button-bevel",
-  "data-ui-overlay-material",
+  "data-ui-shell",
+  "data-ui-families",
 ] as const
 
-/** All 20 `data-ui-*` attributes managed by `apply-theme` and the pre-paint head script. */
+/** All managed `data-ui-*` attributes written by `apply-theme` and the pre-paint head script (`<= 19 / 20`). */
 export const KNOWN_DATA_UI_ATTRIBUTES = [
   ...ALWAYS_DATA_UI_ATTRIBUTES,
   ...CONDITIONAL_DATA_UI_ATTRIBUTES,
 ] as const
 
+/** Pre-extracted Google font family names per Color mode for pre-paint `<link>` loading. */
+export interface ResolvedRestoreFonts {
+  /** Deduplicated Google font families needed in light Color mode (`<= 4`). */
+  readonly light: readonly string[]
+  /** Deduplicated Google font families needed in dark Color mode (`<= 4`). */
+  readonly dark: readonly string[]
+}
+
 /**
- * Write-only pre-paint restore payload embedded inside `<ns>:editor` for the
- * isolated head script (`utils/theme-script.ts`): validated `data-ui-*`
- * attributes plus mode-shared and per-mode derived CSS custom properties
- * (keys without leading `--`).
+ * Schema-agnostic pre-paint restore payload embedded inside `<ns>:editor` for
+ * the isolated head script (`utils/theme-script.ts`): validated `data-ui-*`
+ * attributes, mode-shared and per-mode CSS custom properties (keys without
+ * leading `--`, with opposing-mode `initial` resets), and pre-extracted
+ * active-mode Google font family names.
  */
 export interface ResolvedRestoreCache {
   /** Validated `data-ui-*` attribute map applied to `<html>` before paint. */
   readonly attrs: Readonly<Record<string, string>>
-  /** Derived CSS variables shared by both light and dark modes (keys without `--`). */
+  /** CSS variables shared by both light and dark modes (keys without `--`). */
   readonly common: Readonly<Record<string, string>>
-  /** Light-mode-specific derived CSS variables and overrides (keys without `--`). */
+  /** Light-mode-specific CSS variables and opposing-mode `initial` resets (keys without `--`). */
   readonly light: Readonly<Record<string, string>>
-  /** Dark-mode-specific derived CSS variables and overrides (keys without `--`). */
+  /** Dark-mode-specific CSS variables and opposing-mode `initial` resets (keys without `--`). */
   readonly dark: Readonly<Record<string, string>>
+  /** Pre-extracted Google font family names per Color mode (`<= 4` per mode). */
+  readonly fonts: ResolvedRestoreFonts
 }

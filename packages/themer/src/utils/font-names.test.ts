@@ -31,11 +31,13 @@ describe("family names", () => {
     )
     expect(
       getThemeFonts({
-        light: {
-          "font-sans": "Inter, sans-serif",
-          "font-heading": "var(--font-fraunces), serif",
+        fonts: {
+          sans: "Inter, sans-serif",
+          heading: "var(--font-fraunces), serif",
+          serif: "ui-serif, Georgia, serif",
+          mono: "ui-monospace, monospace",
         },
-        dark: { "font-sans": "Inter, sans-serif", "font-mono": "Fira Code" },
+        darkFonts: { mono: "Fira Code" },
       }).families
     ).toEqual(["Inter", "Fira Code"])
   })
@@ -77,10 +79,11 @@ describe("getThemeFonts", () => {
   it("does not request fonts every OS ships from Google", () => {
     expect(
       getThemeFonts({
-        light: {
-          "font-sans": "Montserrat, sans-serif",
-          "font-serif": "Georgia, serif",
-          "font-mono": "Menlo, monospace",
+        fonts: {
+          sans: "Montserrat, sans-serif",
+          heading: "Montserrat, sans-serif",
+          serif: "Georgia, serif",
+          mono: "Menlo, monospace",
         },
       }).families
     ).toEqual(["Montserrat"])
@@ -89,11 +92,11 @@ describe("getThemeFonts", () => {
   it("names each mode's Google family per slot, heading included", () => {
     expect(
       getThemeFonts({
-        light: {
-          "font-sans": "Inter, sans-serif",
-          "font-heading": '"Playfair Display", serif',
-          "font-serif": "Georgia, serif",
-          "font-mono": "var(--font-mono)",
+        fonts: {
+          sans: "Inter, sans-serif",
+          heading: '"Playfair Display", serif',
+          serif: "Georgia, serif",
+          mono: "var(--font-mono)",
         },
       }).light
     ).toEqual({

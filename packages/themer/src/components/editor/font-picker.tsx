@@ -63,7 +63,9 @@ import { useEditorStore } from "../../stores/editor-store"
 import { useOptionalThemerContext } from "../../hooks/use-themer-context"
 import { useScrollBoundary } from "./scroll-boundary"
 import type { FilterFontCategory, FontInfo } from "../../types/fonts"
-import { THEME_FONT_KEYS, type ThemeFontKey } from "../../types/theme"
+import { CSS_KEY_TO_FONT_SLOT, THEME_FONT_KEYS } from "../../types/theme"
+import type { ThemeFontKey } from "../../types/theme"
+import { resolveModeFonts } from "../../utils/font-names"
 import { getPopularFonts } from "../../utils/font-catalog-data"
 import {
   acquireFontPreview,
@@ -686,7 +688,7 @@ const FONT_CONTROLS: Readonly<
 > = {
   "font-sans": { category: "sans", label: "Sans-serif" },
   // Headings usually take a display serif; presets without one resolve it
-  // to their serif (resolvePresetStyles).
+  // to their serif (`resolvePreset`).
   "font-heading": { category: "heading", label: "Heading" },
   "font-serif": { category: "serif", label: "Serif" },
   "font-mono": { category: "mono", label: "Monospace" },
@@ -694,33 +696,60 @@ const FONT_CONTROLS: Readonly<
 
 /**
  * One theme font slot, with its label and category from FONT_CONTROLS.
- * Fonts are shared by both modes, so the change goes through
- * updateCommonStyle; the slot reads only its own value.
+ * Writes through `updateFontSlot` for the active mode (with `clearDarkFontSlot`
+ * syncing a divergent dark override back to light); the slot reads only its own
+ * resolved value.
  */
 function FontSlotPicker({ slot }: Readonly<{ slot: ThemeFontKey }>) {
+  const fontSlot = CSS_KEY_TO_FONT_SLOT[slot]
+  const currentMode = useEditorStore((state) => state.themeState.currentMode)
   const value = useEditorStore(
-    (state) => state.themeState.styles[state.themeState.currentMode][slot]
+    (state) =>
+      resolveModeFonts(
+        state.themeState.typography,
+        state.themeState.currentMode
+      )[fontSlot]
   )
-  const updateCommonStyle = useEditorStore((state) => state.updateCommonStyle)
+  const hasDarkOverride = useEditorStore(
+    (state) => state.themeState.typography.darkFonts?.[fontSlot] !== undefined
+  )
+  const updateFontSlot = useEditorStore((state) => state.updateFontSlot)
+  const clearDarkFontSlot = useEditorStore((state) => state.clearDarkFontSlot)
   const handleChange = React.useCallback(
-    (font: string) => updateCommonStyle(slot, font),
-    [slot, updateCommonStyle]
+    (font: string) => updateFontSlot(fontSlot, font, currentMode),
+    [currentMode, fontSlot, updateFontSlot]
   )
   const { category, label } = FONT_CONTROLS[slot]
 
   return (
-    <FontPicker
-      value={value}
-      onChange={handleChange}
-      category={category}
-      label={label}
-    />
+    <div className="flex flex-col gap-1">
+      <FontPicker
+        value={value}
+        onChange={handleChange}
+        category={category}
+        label={label}
+      />
+      {hasDarkOverride ? (
+        <div className="flex items-center justify-end">
+          <Button
+            type="button"
+            variant="link"
+            size="xs"
+            data-testid={`themer-font-dark-sync-${fontSlot}`}
+            onClick={() => clearDarkFontSlot(fontSlot)}
+          >
+            Dark override · Sync
+          </Button>
+        </div>
+      ) : null}
+    </div>
   )
 }
 
 /**
- * The theme's font slots. Fonts are shared by both modes, so every change
- * goes through updateCommonStyle; each slot reads only its own value.
+ * The theme's four font slots (`sans`, `heading`, `serif`, `mono`). Each slot
+ * reads only its active-mode resolved family and writes through
+ * `updateFontSlot` / `clearDarkFontSlot`.
  */
 export function FontControls() {
   return (

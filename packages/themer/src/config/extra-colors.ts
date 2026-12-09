@@ -20,7 +20,7 @@
 // their first occurrence, and groups left empty are dropped.
 
 import type { ThemerExtraColorGroup } from "../types"
-import { RESERVED_DERIVED_TOKEN_PREFIXES } from "../types/families"
+import { RESERVED_DERIVED_TOKEN_PREFIXES } from "../types/slot-registry"
 import { THEME_STYLE_KEYS } from "../types/theme"
 
 const EXTRA_KEY_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/

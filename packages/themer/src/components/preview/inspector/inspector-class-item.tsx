@@ -15,7 +15,7 @@ import { SquarePen } from "lucide-react"
 import { useRootComputedStyle } from "../../../hooks/html-attribute-observer"
 import { useEditorStore } from "../../../stores/editor-store"
 import { usePreferencesStore } from "../../../stores/preferences-store"
-import { resolveDisplayedColor } from "../../../utils/derive-surface"
+import { resolveEffectiveColor } from "../../../utils/effective-color"
 import { segmentClassName } from "./segment-classname"
 
 /**
@@ -50,11 +50,11 @@ export const InspectorClassItem = memo(function InspectorClassItem({
   )
   const activeThemeColor = useEditorStore((state) =>
     value
-      ? resolveDisplayedColor(
+      ? resolveEffectiveColor(
           state.themeState,
           state.themeState.currentMode,
           value
-        )
+        ).value
       : undefined
   )
   const needsHostRead =

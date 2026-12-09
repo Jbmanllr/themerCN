@@ -41,6 +41,20 @@ export type RegisterCheckInput = {
 const PROJECT = "Project"
 const TEST_FILE = /[\w./@-]+\.(?:test|spec)\.[cm]?[jt]sx?/g
 
+const isCalendarDate = (value: string) => {
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return false
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  )
+}
+
 const unquote = (name: string) => name.replaceAll("`", "")
 /** Whether a test file names the row: as the register writes it, backticks
  *  and all, or without them. */
@@ -100,7 +114,21 @@ export const checkRegister = (input: RegisterCheckInput): string[] => {
     (row) => row.table === "Enforced" || row.path !== PROJECT
   )
   for (const row of commanded) {
-    for (const file of testFilesOf(row.command ?? "", input.workspaces)) {
+    const command = row.command?.trim() ?? ""
+    const needsCommand =
+      row.table === "Enforced" || row.figure.kind !== "unmeasured"
+    if (needsCommand && !command) {
+      failures.push(`${row.path}: ${row.row}: missing Checked by command`)
+      continue
+    }
+    const files = testFilesOf(command, input.workspaces)
+    if (needsCommand && row.path !== PROJECT && files.length === 0) {
+      failures.push(
+        `${row.path}: ${row.row}: its command names no test file (${command})`
+      )
+      continue
+    }
+    for (const file of files) {
       const text = input.readFile(file)
       if (text === undefined)
         failures.push(
@@ -124,7 +152,7 @@ export const checkRegister = (input: RegisterCheckInput): string[] => {
 
   const live = register.exceptions.filter((exception) => {
     const label = `exception ${exception.id} (${exception.path}: ${exception.rule})`
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(exception.expires)) {
+    if (!isCalendarDate(exception.expires)) {
       failures.push(`${label} has no YYYY-MM-DD expiry: ${exception.expires}`)
       return false
     }

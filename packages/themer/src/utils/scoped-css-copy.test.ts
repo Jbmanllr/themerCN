@@ -138,4 +138,42 @@ describe("formatScopedOverrideCss", () => {
     expect(out.hasContent).toBe(false)
     expect(out.css).toBe("")
   })
+
+  it("emits [data-ui-mode] island selectors, dark-only opposing initial resets, equal mode-scoped tokens in both blocks, and drops unsafe CSS values (S2-F18, Neon P1#3)", () => {
+    const state = makeState({
+      componentOverrides: {
+        card: {
+          bg: { dark: "#111214" },
+          borderColor: { light: "#334155", dark: "#334155" },
+          shadow: { light: "url(https://evil.example/a.png)", dark: "none" },
+          radius: "12px; } body { display: none",
+        },
+      },
+    })
+
+    const out = formatScopedOverrideCss(state, "cards", "card")
+    expect(out.hasContent).toBe(true)
+    expect(out.css).toContain(':root, [data-ui-mode="light"] {')
+    expect(out.css).toContain('.dark, [data-ui-mode="dark"] {')
+
+    const lightIdx = out.css.indexOf(':root, [data-ui-mode="light"] {')
+    const darkIdx = out.css.indexOf('.dark, [data-ui-mode="dark"] {')
+    const lightBlock = out.css.slice(lightIdx, darkIdx)
+    const darkBlock = out.css.slice(darkIdx)
+
+    // Dark-only bg emits opposing initial reset in light block.
+    expect(lightBlock).toContain("--card-bg: initial;")
+    expect(darkBlock).toContain("--card-bg: #111214;")
+
+    // Equal light/dark mode-scoped borderColor emits in BOTH blocks for live mode islands.
+    expect(lightBlock).toContain("--card-border-color: #334155;")
+    expect(darkBlock).toContain("--card-border-color: #334155;")
+
+    // Unsafe light shadow dropped -> dark-only safe shadow gets light initial reset; unsafe radius dropped.
+    expect(out.css).not.toContain("url(")
+    expect(out.css).not.toContain("display: none")
+    expect(out.css).not.toContain("--card-radius")
+    expect(lightBlock).toContain("--card-shadow: initial;")
+    expect(darkBlock).toContain("--card-shadow: none;")
+  })
 })

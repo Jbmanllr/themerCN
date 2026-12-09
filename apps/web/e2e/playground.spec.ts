@@ -1016,14 +1016,16 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
           'section#sec-ai [data-slot="message-avatar"] [data-slot="avatar"]'
         )!
         .getBoundingClientRect()
-      const rangeMiddle = document.querySelector(
+      const rangeMiddleNodes = document.querySelectorAll(
         'section#sec-data [data-day][data-range-middle="true"]'
       )
+      const rangeMiddle = rangeMiddleNodes[0]
       return {
         msgAvatarW: Math.round(msgAvatar.width),
         msgAvatarH: Math.round(msgAvatar.height),
         innerAvatarW: Math.round(innerAvatar.width),
         innerAvatarH: Math.round(innerAvatar.height),
+        rangeMiddleCount: rangeMiddleNodes.length,
         rangeMiddleRadius: rangeMiddle
           ? getComputedStyle(rangeMiddle).borderRadius
           : null,
@@ -1033,9 +1035,8 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     expect(avatarAndRangeAudit.msgAvatarH).toBe(32)
     expect(avatarAndRangeAudit.innerAvatarW).toBe(32)
     expect(avatarAndRangeAudit.innerAvatarH).toBe(32)
-    if (avatarAndRangeAudit.rangeMiddleRadius !== null) {
-      expect(avatarAndRangeAudit.rangeMiddleRadius).toBe("0px")
-    }
+    expect(avatarAndRangeAudit.rangeMiddleCount).toBeGreaterThan(0)
+    expect(avatarAndRangeAudit.rangeMiddleRadius).toBe("0px")
 
     // 2. Open Themer toolbar and apply shadcn Flagship Presets live: Luma, Lyra, and Sera.
     await openToolbar(page)
@@ -1103,146 +1104,61 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     })
   })
 
-  for (const pageMode of ["light", "dark"] as const) {
-    test(`Live Theme Island renders simultaneous light/dark tokens, nested light dark:-exclusion, and portalled overlays in ${pageMode} mode`, async ({
-      page,
-    }) => {
-      await page.emulateMedia({ colorScheme: pageMode })
-      await page.goto("/")
-      await hydrated(page)
-      await expectZeroInlineThemeProps(page)
-
-      const darkIsland = page.getByTestId("playground-dark-island")
-      const nestedLight = page.getByTestId("playground-nested-light-island")
-      await expect(darkIsland).toBeVisible()
-      await expect(nestedLight).toBeVisible()
-
-      const darkBg = await darkIsland.evaluate(
-        (el) => getComputedStyle(el).backgroundColor
-      )
-      expect(await resolveColor(page, darkBg)).toBe(
-        await resolveColor(page, cleanPreset.color.dark.background)
-      )
-
-      const nestedLightBg = await nestedLight.evaluate(
-        (el) => getComputedStyle(el).backgroundColor
-      )
-      expect(await resolveColor(page, nestedLightBg)).toBe(
-        await resolveColor(page, cleanPreset.color.light.background)
-      )
-
-      // Nested `[data-ui-mode="light"]` excludes `dark:` variant utilities while outer dark island activates them.
-      const darkProbeBg = await page
-        .getByTestId("dark-island-dark-variant-probe")
-        .evaluate((el) => getComputedStyle(el).backgroundColor)
-      const nestedLightProbeBg = await page
-        .getByTestId("nested-light-dark-variant-probe")
-        .evaluate((el) => getComputedStyle(el).backgroundColor)
-      expect(await resolveColor(page, darkProbeBg)).toBe(
-        await resolveColor(page, cleanPreset.color.dark.accent)
-      )
-      expect(await resolveColor(page, nestedLightProbeBg)).toBe(
-        await resolveColor(page, cleanPreset.color.light.muted)
-      )
-
-      // Portalled Popover and Select render inside `[data-island-portals]` within `playground-dark-island`.
-      await page.getByTestId("dark-island-popover-trigger").click()
-      const popoverContent = darkIsland.locator(
-        '[data-island-portals] [data-testid="dark-island-popover-content"]'
-      )
-      await expect(popoverContent).toBeVisible()
-      await page.keyboard.press("Escape")
-
-      await page.getByTestId("dark-island-select-trigger").click()
-      const selectContent = darkIsland.locator(
-        '[data-island-portals] [data-testid="dark-island-select-content"]'
-      )
-      await expect(selectContent).toBeVisible()
-      await page.keyboard.press("Escape")
-    })
-  }
-
-  test("Section 01 Utility & Token Escape Hatches prove all three developer override lanes with zero !important", async ({
+  test("Live Theme Island boots under prefers-color-scheme: dark with localized light/dark tokens, nested dark:-exclusion, and portalled overlays", async ({
     page,
   }) => {
-    await page.emulateMedia({ colorScheme: "light" })
+    await page.emulateMedia({ colorScheme: "dark" })
     await page.goto("/")
     await hydrated(page)
+    await expectZeroInlineThemeProps(page)
 
-    const escapeCard = page.getByTestId("playground-escape-hatches")
-    await escapeCard.scrollIntoViewIfNeeded()
-    await expect(escapeCard).toBeVisible()
+    const darkIsland = page.getByTestId("playground-dark-island")
+    const nestedLight = page.getByTestId("playground-nested-light-island")
+    await expect(darkIsland).toBeVisible()
+    await expect(nestedLight).toBeVisible()
 
-    // Lane 1: inline --card-radius and --button-bg override locally without leaking to sibling cards.
-    const lane1CardStyle = await page
-      .getByTestId("escape-lane-1-card")
-      .evaluate((el) => {
-        const cs = getComputedStyle(el)
-        return { borderRadius: cs.borderRadius, boxShadow: cs.boxShadow }
-      })
-    expect(lane1CardStyle.borderRadius).toBe("2px")
-
-    const lane1BtnBg = await page
-      .getByTestId("escape-lane-1-button")
-      .evaluate((el) => getComputedStyle(el).backgroundColor)
-    expect(await resolveColor(page, lane1BtnBg)).toBe(
-      await resolveColor(page, "var(--accent)")
+    const darkBg = await darkIsland.evaluate(
+      (el) => getComputedStyle(el).backgroundColor
+    )
+    expect(await resolveColor(page, darkBg)).toBe(
+      await resolveColor(page, cleanPreset.color.dark.background)
     )
 
-    // Lane 2: unlayered author CSS rule in globals.css outranks layered bridge/utilities.
-    const lane2Style = await page
-      .getByTestId("escape-lane-2-card")
-      .evaluate((el) => {
-        const cs = getComputedStyle(el)
-        return {
-          borderStyle: cs.borderTopStyle,
-          borderWidth: cs.borderTopWidth,
-          borderRadius: cs.borderRadius,
-        }
-      })
-    expect(lane2Style).toEqual({
-      borderStyle: "dashed",
-      borderWidth: "2px",
-      borderRadius: "4px",
-    })
+    const nestedLightBg = await nestedLight.evaluate(
+      (el) => getComputedStyle(el).backgroundColor
+    )
+    expect(await resolveColor(page, nestedLightBg)).toBe(
+      await resolveColor(page, cleanPreset.color.light.background)
+    )
 
-    // Lane 3: Tailwind v4 utilities (md:shadow-xl, rounded-t-none, border-b-2, inline-start icon button) win natively.
-    const lane3CardStyle = await page
-      .getByTestId("escape-lane-3-card")
-      .evaluate((el) => {
-        const cs = getComputedStyle(el)
-        return {
-          boxShadow: cs.boxShadow,
-          tl: cs.borderTopLeftRadius,
-          tr: cs.borderTopRightRadius,
-          borderBottomWidth: cs.borderBottomWidth,
-        }
-      })
-    const expectedXlShadow = await page.evaluate(() => {
-      const probe = document.createElement("div")
-      probe.style.boxShadow = "var(--shadow-xl)"
-      document.body.append(probe)
-      const shadow = getComputedStyle(probe).boxShadow
-      probe.remove()
-      return shadow
-    })
-    expect(lane3CardStyle.boxShadow).not.toBe("none")
-    expect(lane3CardStyle.boxShadow).not.toBe(lane1CardStyle.boxShadow)
-    expect(lane3CardStyle.boxShadow).toContain(expectedXlShadow)
-    expect(lane3CardStyle.tl).toBe("0px")
-    expect(lane3CardStyle.tr).toBe("0px")
-    expect(lane3CardStyle.borderBottomWidth).toBe("2px")
+    // Nested `[data-ui-mode="light"]` excludes `dark:` variant utilities while outer dark island activates them.
+    const darkProbeBg = await page
+      .getByTestId("dark-island-dark-variant-probe")
+      .evaluate((el) => getComputedStyle(el).backgroundColor)
+    const nestedLightProbeBg = await page
+      .getByTestId("nested-light-dark-variant-probe")
+      .evaluate((el) => getComputedStyle(el).backgroundColor)
+    expect(await resolveColor(page, darkProbeBg)).toBe(
+      await resolveColor(page, cleanPreset.color.dark.accent)
+    )
+    expect(await resolveColor(page, nestedLightProbeBg)).toBe(
+      await resolveColor(page, cleanPreset.color.light.muted)
+    )
 
-    const iconBtnPadding = await page
-      .getByTestId("escape-lane-3-icon-button")
-      .evaluate((el) => {
-        const cs = getComputedStyle(el)
-        return {
-          left: Number.parseFloat(cs.paddingLeft),
-          right: Number.parseFloat(cs.paddingRight),
-        }
-      })
-    expect(iconBtnPadding.left).toBeLessThan(iconBtnPadding.right)
+    // Portalled Popover and Select render inside `[data-island-portals]` within `playground-dark-island`.
+    await page.getByTestId("dark-island-popover-trigger").click()
+    const popoverContent = darkIsland.locator(
+      '[data-island-portals] [data-testid="dark-island-popover-content"]'
+    )
+    await expect(popoverContent).toBeVisible()
+    await page.keyboard.press("Escape")
+
+    await page.getByTestId("dark-island-select-trigger").click()
+    const selectContent = darkIsland.locator(
+      '[data-island-portals] [data-testid="dark-island-select-content"]'
+    )
+    await expect(selectContent).toBeVisible()
+    await page.keyboard.press("Escape")
   })
 
   test("statically prerenders / and returns HTTP 404 on unknown routes", async ({

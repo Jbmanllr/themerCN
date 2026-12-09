@@ -7,6 +7,9 @@
     },
     "build": {
       "inputs": ["package.json"]
+    },
+    "typecheck": {
+      "inputs": ["package.json"]
     }
   }
 }

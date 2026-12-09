@@ -5,6 +5,7 @@ import * as culori from "culori"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
+  adjustColorByHsl,
   colorFormatter,
   colorToHslChannels,
   isValidColor,
@@ -34,6 +35,32 @@ describe("colorFormatter", () => {
     expect(colorFormatter("#ff0000", "rgb")).toBe("rgb(255, 0, 0)")
     expect(colorFormatter("#ff0000", "hsl")).toBe("hsl(0 100% 50%)")
     expect(colorFormatter("#ff0000", "oklch")).toMatch(/^oklch\(/)
+  })
+
+  it("gamut-maps out-of-sRGB OKLCH into valid [0%, 100%] HSL channels without altering in-gamut colours (Neon P2#7)", () => {
+    const outOfGamut = "oklch(0.7 0.32 145)"
+    const hslFormatted = colorFormatter(outOfGamut, "hsl")
+    const channels = colorToHslChannels(outOfGamut)
+    const match = /^([\d.]+) ([\d.]+)% ([\d.]+)%$/.exec(channels)
+    expect(match).not.toBeNull()
+    const sat = Number(match![2])
+    const light = Number(match![3])
+    expect(sat).toBeGreaterThanOrEqual(0)
+    expect(sat).toBeLessThanOrEqual(100)
+    expect(light).toBeGreaterThanOrEqual(0)
+    expect(light).toBeLessThanOrEqual(100)
+    expect(hslFormatted).toBe(`hsl(${channels})`)
+
+    // In-gamut OKLCH stays identical.
+    expect(colorToHslChannels("oklch(0.6231 0.188 259.81)")).toBe(
+      "217.2144 91.2164% 59.8021%"
+    )
+
+    // adjustColorByHsl on out-of-gamut OKLCH preserves clamped luminance rather than collapsing to dark green.
+    const adjusted = adjustColorByHsl(outOfGamut, 0, 1, 1)
+    expect(adjusted).toMatch(/^#[0-9a-f]{6}$/)
+    const parsedAdjusted = culori.converter("hsl")(culori.parse(adjusted))
+    expect(parsedAdjusted?.l ?? 0).toBeGreaterThan(0.35)
   })
 })
 
@@ -93,6 +120,13 @@ describe("isValidColor, normalizeColorForCompare, toColorInputValue", () => {
     )
     expect(normalizeColorForCompare("oklch(1 0 0 / 10%)")).toBe(
       normalizeColorForCompare("rgb(255 255 255 / 0.1)")
+    )
+    // Preserve sub-percent alpha and wide-gamut P3 differences (S2-F19).
+    expect(normalizeColorForCompare("oklch(1 0 0 / 10%)")).not.toBe(
+      normalizeColorForCompare("oklch(1 0 0 / 10.1%)")
+    )
+    expect(normalizeColorForCompare("oklch(0.7 0.28 145)")).not.toBe(
+      normalizeColorForCompare("oklch(0.7 0.32 145)")
     )
     expect(normalizeColorForCompare("var(--Brand)")).toBe("var(--brand)")
   })

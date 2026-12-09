@@ -25,6 +25,12 @@ import {
   COMPONENT_OVERRIDE_REGISTRY,
   FAMILY_OVERRIDE_SCHEMA,
 } from "../../types/slot-registry"
+import {
+  computeControlRadiusPx,
+  computeInnerRadiusPx,
+  computeOuterRadiusPx,
+  resolveFramingPhysics,
+} from "../../utils/derive-surface"
 
 export type FamilyFieldEditor =
   | {
@@ -614,13 +620,134 @@ export function writeModeScoped(
   return { ...previous, [mode]: nextValue }
 }
 
+/**
+ * Remove only the active Color mode's value from a mode-scoped override,
+ * preserving any opposing-mode value (and returning `undefined` once neither
+ * mode remains so the caller prunes the property key).
+ */
+export function clearModeScoped(
+  previous: ModeScopedValue | undefined,
+  mode: ThemeMode
+): ModeScopedValue | undefined {
+  if (previous === undefined) return undefined
+  const otherMode: ThemeMode = mode === "light" ? "dark" : "light"
+  if (typeof previous === "string") {
+    return { [otherMode]: previous }
+  }
+  const otherValue = previous[otherMode]
+  return otherValue !== undefined ? { [otherMode]: otherValue } : undefined
+}
+
+function formatRadiusPx(px: number): string {
+  return `${Number(Math.max(0, px).toFixed(2))}px`
+}
+
+/**
+ * Canonical global radius readout matching `deriveSurfaceProperties` for
+ * `--radius-outer`, `--radius-inner`, and `--radius-control` (including
+ * `radiusOuterPx` / `radiusInnerPx` pins, `controlShape: "pill"` -> `9999px`,
+ * and concentric/uniform derivation).
+ */
+export type EffectiveRadiusFramingSlice = Pick<
+  ThemeFramingDomain,
+  | "radius"
+  | "radiusMode"
+  | "radiusOuterPx"
+  | "radiusInnerPx"
+  | "cornerShape"
+  | "framePad"
+  | "density"
+  | "controlShape"
+>
+
+export function resolveEffectiveGlobalRadius(
+  inheritsFrom: string,
+  framing: EffectiveRadiusFramingSlice,
+  finish: Pick<ThemeFinishDomain, "profile" | "borderWidth">
+): { readonly token: string; readonly value: string } {
+  const rawRadius = framing.radius.trim()
+  const outerDisplay =
+    framing.radiusOuterPx !== undefined
+      ? formatRadiusPx(framing.radiusOuterPx)
+      : rawRadius === "0"
+        ? "0px"
+        : rawRadius
+
+  if (inheritsFrom === "--radius-outer") {
+    return { token: "--radius-outer", value: outerDisplay }
+  }
+
+  const physics = resolveFramingPhysics(
+    framing,
+    finish.profile,
+    finish.borderWidth
+  )
+
+  if (inheritsFrom === "--radius-inner") {
+    if (framing.radiusInnerPx !== undefined) {
+      return {
+        token: "--radius-inner",
+        value: formatRadiusPx(framing.radiusInnerPx),
+      }
+    }
+    if (physics.radiusMode === "uniform") {
+      return { token: "--radius-inner", value: outerDisplay }
+    }
+    const innerPx = computeInnerRadiusPx({
+      radius: framing.radius,
+      physics,
+      framing,
+    })
+    return { token: "--radius-inner", value: formatRadiusPx(innerPx) }
+  }
+
+  if (inheritsFrom === "--radius-control") {
+    if (framing.controlShape === "pill") {
+      return { token: "--radius-control", value: "9999px" }
+    }
+    if (physics.radiusMode === "uniform") {
+      return { token: "--radius-control", value: outerDisplay }
+    }
+    const outerPx = computeOuterRadiusPx(framing.radius, framing)
+    const innerPx = computeInnerRadiusPx({
+      radius: framing.radius,
+      physics,
+      framing,
+    })
+    const controlPx = computeControlRadiusPx({
+      controlShape: framing.controlShape,
+      radiusMode: physics.radiusMode,
+      outerPx,
+      innerPx,
+    })
+    return { token: "--radius-control", value: formatRadiusPx(controlPx) }
+  }
+
+  return { token: inheritsFrom, value: outerDisplay }
+}
+
+/** Return the global radius CSS token that `family`'s primary radius inherits from. */
+export function getFamilyRadiusInheritsFrom(family: ComponentFamilyId): string {
+  const editors = FAMILY_FIELD_EDITORS[family]
+  if ("radius" in editors) return editors.radius.inheritsFrom
+  if ("bubbleRadius" in editors) return editors.bubbleRadius.inheritsFrom
+  return "--radius-outer"
+}
+
 export function resolveGlobalReadout(
   editor: FamilyFieldEditor,
   fieldKey: string,
   framing: ThemeFramingDomain,
   finish: ThemeFinishDomain
 ): string {
-  if (fieldKey === "radius") return framing.radius
+  if (
+    editor.inheritsFrom === "--radius-outer" ||
+    editor.inheritsFrom === "--radius-inner" ||
+    editor.inheritsFrom === "--radius-control"
+  ) {
+    return resolveEffectiveGlobalRadius(editor.inheritsFrom, framing, finish)
+      .value
+  }
   if (fieldKey === "borderWidth" || fieldKey === "dividerWidth") {
     return finish.borderWidth ?? editor.inheritsFrom
   }

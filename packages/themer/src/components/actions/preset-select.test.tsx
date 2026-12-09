@@ -599,4 +599,105 @@ describe("PresetSelect", () => {
       "clean"
     )
   })
+
+  it("keeps Enter on Apply Scope buttons from selecting the highlighted preset (A-F06)", async () => {
+    const initialPreset = appliedPreset()
+    await act(async () => byTestId("themer-preset-trigger").click())
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('[data-testid="themer-scope-colors-type"]')
+      ).not.toBeNull()
+    )
+
+    const colorsTypeBtn = document.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-scope-colors-type"]'
+    )!
+    await act(async () => {
+      colorsTypeBtn.focus()
+      const enter = new KeyboardEvent("keydown", {
+        key: "Enter",
+        bubbles: true,
+        cancelable: true,
+      })
+      colorsTypeBtn.dispatchEvent(enter)
+      if (!enter.defaultPrevented) {
+        colorsTypeBtn.click()
+      }
+    })
+
+    expect(useThemerUIStore.getState().applyScope).toEqual(
+      APPLY_SCOPE_VISUAL_IDENTITY
+    )
+    expect(appliedPreset()).toBe(initialPreset)
+    // Popover stayed open because no preset was applied.
+    expect(
+      document.querySelector('[data-testid="themer-scope-colors-type"]')
+    ).not.toBeNull()
+  })
+
+  it("clears active transient preview when search query filters presets (A-F07)", async () => {
+    await act(async () => byTestId("themer-preset-trigger").click())
+    const search = await vi.waitFor(() => {
+      const el = document.querySelector<HTMLInputElement>(
+        'input[placeholder="Search themes..."]'
+      )
+      if (!el) throw new Error("no search")
+      return el
+    })
+
+    await act(async () => {
+      search.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })
+      )
+    })
+    expect(useEditorStore.getState().previewThemeState).not.toBeNull()
+
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(search, "zzz-no-match")
+      search.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    expect(useEditorStore.getState().previewThemeState).toBeNull()
+  })
+
+  it("resets searchValue when popover dismisses via Escape so closed Prev/Next cycling works (N-14)", async () => {
+    const ids = getPresetIds()
+    await act(async () => byTestId("themer-preset-trigger").click())
+    const search = await vi.waitFor(() => {
+      const el = document.querySelector<HTMLInputElement>(
+        'input[placeholder="Search themes..."]'
+      )
+      if (!el) throw new Error("no search")
+      return el
+    })
+
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set?.call(search, "zzz-no-preset")
+      search.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    expect(document.body.textContent).toContain("No theme found.")
+
+    await act(async () => {
+      search.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      )
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      )
+    })
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector('input[placeholder="Search themes..."]')
+      ).toBeNull()
+    )
+
+    // Next theme arrow must step cleanly across the full preset list!
+    await act(async () => byTestId("themer-preset-next").click())
+    expect(appliedPreset()).toBe(ids[1])
+  })
 })

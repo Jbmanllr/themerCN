@@ -50,8 +50,8 @@ export function ShadowControl() {
   )
 
   const handleColorChange = React.useCallback(
-    (value: string) => updateShadowParam("shadow-color", value),
-    [updateShadowParam]
+    (value: string) => updateShadowParam("shadow-color", value, currentMode),
+    [currentMode, updateShadowParam]
   )
 
   const params = getShadowParams(shadows, currentMode)
@@ -100,6 +100,7 @@ export function ShadowControl() {
         name="shadow-color"
         label="Shadow Color"
         color={params.color}
+        editContext={currentMode}
         onChange={handleColorChange}
       />
 

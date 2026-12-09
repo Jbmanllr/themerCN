@@ -61,10 +61,22 @@ docker run --rm --ipc=host --init \
     cd apps/web
     status=0
     pnpm exec playwright test --project=visual "$@" || status=$?
-    if [[ "$UPDATE" == true ]]; then
-      rm -rf /out/visual.spec.ts-snapshots
-      cp -R e2e/visual.spec.ts-snapshots /out/
-      chown -R "$HOST_UID:$HOST_GID" /out/visual.spec.ts-snapshots
+    if [[ "$UPDATE" == true && "$status" -eq 0 ]]; then
+      stage="/out/visual.spec.ts-snapshots.tmp.$$"
+      backup="/out/visual.spec.ts-snapshots.old.$$"
+      trap '\''rm -rf "$stage"'\'' EXIT
+      rm -rf "$stage" "$backup"
+      cp -R e2e/visual.spec.ts-snapshots "$stage"
+      chown -R "$HOST_UID:$HOST_GID" "$stage"
+      if [[ -d /out/visual.spec.ts-snapshots ]]; then
+        mv /out/visual.spec.ts-snapshots "$backup"
+      fi
+      if mv "$stage" /out/visual.spec.ts-snapshots; then
+        rm -rf "$backup"
+      else
+        [[ -d "$backup" ]] && mv "$backup" /out/visual.spec.ts-snapshots || true
+        exit 1
+      fi
     fi
     exit $status
   ' playwright-docker "$@"

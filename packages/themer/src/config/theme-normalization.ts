@@ -28,6 +28,7 @@ import {
   DEFAULT_CUSTOM_SHADOW_SCALE,
   deriveDarkShadowOpacity,
 } from "./defaults"
+import { isRecord } from "./settings"
 
 /** Shallowly copy `obj` omitting any own keys whose value is `undefined`. */
 export function omitUndefinedKeys<T extends object>(obj: T): T {
@@ -191,9 +192,23 @@ export function pruneInteractionDomain(
   return omitUndefinedKeys(domain)
 }
 
+function normalizeOverrideValue(value: unknown): unknown {
+  if (value === undefined) return undefined
+  if (typeof value === "string") return value
+  if (isRecord(value)) {
+    const clean: { light?: string; dark?: string } = {}
+    if (typeof value.light === "string") clean.light = value.light
+    if (typeof value.dark === "string") clean.dark = value.dark
+    if (clean.light === undefined && clean.dark === undefined) return undefined
+    return clean
+  }
+  return value
+}
+
 /**
- * Return a canonical sparse copy of Family Overrides with `undefined` values
- * and empty family objects stripped so `{}` compares cleanly with `isDeepEqual`.
+ * Return a canonical sparse copy of Family Overrides with `undefined` values,
+ * empty `ModeScopedValue` records, and empty family objects stripped so `{}`
+ * compares cleanly with `isDeepEqual`.
  */
 export function pruneFamilyOverrides(
   familyOverrides: ThemeFamilyOverrides | undefined
@@ -206,7 +221,8 @@ export function pruneFamilyOverrides(
   ][]) {
     if (!overrides) continue
     const cleanFamily: Record<string, unknown> = {}
-    for (const [key, value] of Object.entries(overrides)) {
+    for (const [key, rawValue] of Object.entries(overrides)) {
+      const value = normalizeOverrideValue(rawValue)
       if (value !== undefined) cleanFamily[key] = value
     }
     if (Object.keys(cleanFamily).length > 0) {
@@ -218,7 +234,7 @@ export function pruneFamilyOverrides(
 
 /**
  * Return a canonical sparse copy of Tier 3 Component Overrides with `undefined`
- * values and empty component objects stripped.
+ * values, empty `ModeScopedValue` records, and empty component objects stripped.
  */
 export function pruneComponentOverrides(
   componentOverrides: ThemeComponentOverrides | undefined
@@ -231,7 +247,8 @@ export function pruneComponentOverrides(
   ][]) {
     if (!overrides) continue
     const cleanComponent: Record<string, unknown> = {}
-    for (const [key, value] of Object.entries(overrides)) {
+    for (const [key, rawValue] of Object.entries(overrides)) {
+      const value = normalizeOverrideValue(rawValue)
       if (value !== undefined) cleanComponent[key] = value
     }
     if (Object.keys(cleanComponent).length > 0) {

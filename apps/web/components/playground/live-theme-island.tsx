@@ -267,40 +267,44 @@ export function LiveThemeIsland() {
                 <Badge variant="outline">Dark mode</Badge>
               </CardFooter>
             </Card>
-
-            {/* Nested light card inside dark island: proves arbitrary-depth nesting & dark:-variant exclusion */}
-            <div
-              data-ui-mode="light"
-              data-testid="playground-nested-light-island"
-              className="flex flex-col gap-3 rounded-2xl border border-border bg-background p-4 text-foreground"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                  <SunIcon aria-hidden="true" className="size-3.5" />
-                  Nested light card inside dark island
-                </span>
-                <Badge variant="outline">data-ui-mode=&quot;light&quot;</Badge>
-              </div>
-
-              <Card size="sm">
-                <CardContent className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button size="sm">Light Primary</Button>
-                    <Badge variant="secondary">Light tokens</Badge>
-                  </div>
-                  <div
-                    data-testid="nested-light-dark-variant-probe"
-                    className="rounded-xl border border-border bg-muted px-3 py-1.5 text-xs text-foreground dark:border-ring dark:bg-accent dark:text-accent-foreground"
-                  >
-                    <code className="font-mono">dark:</code> excluded in nested
-                    light card
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
           </PortalContainerContext>
 
-          <div ref={setIslandPortals} data-island-portals="" />
+          {/* Nested light card inside dark island: sits outside the dark island's PortalContainerContext so light popups do not inherit dark island tokens */}
+          <div
+            data-ui-mode="light"
+            data-testid="playground-nested-light-island"
+            className="flex flex-col gap-3 rounded-2xl border border-border bg-background p-4 text-foreground"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <SunIcon aria-hidden="true" className="size-3.5" />
+                Nested light card inside dark island
+              </span>
+              <Badge variant="outline">data-ui-mode=&quot;light&quot;</Badge>
+            </div>
+
+            <Card size="sm">
+              <CardContent className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm">Light Primary</Button>
+                  <Badge variant="secondary">Light tokens</Badge>
+                </div>
+                <div
+                  data-testid="nested-light-dark-variant-probe"
+                  className="rounded-xl border border-border bg-muted px-3 py-1.5 text-xs text-foreground dark:border-ring dark:bg-accent dark:text-accent-foreground"
+                >
+                  <code className="font-mono">dark:</code> excluded in nested
+                  light card
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div
+            ref={setIslandPortals}
+            data-island-portals=""
+            className="contents"
+          />
         </div>
       </div>
     </section>

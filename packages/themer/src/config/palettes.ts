@@ -138,12 +138,21 @@ const builtInPalettes: Readonly<Record<string, PaletteEntry>> = (() => {
 
 const livePalettes: Record<string, PaletteEntry> = { ...builtInPalettes }
 const resolvedPaletteCache = new Map<string, ResolvedColorPalette>()
+const resolvedBuiltInPaletteCache = new Map<string, ResolvedColorPalette>()
 let hostPaletteIds: readonly string[] = []
 let cachedPaletteIds: readonly string[] | null = null
+
+/** Whether a Color Palette ID is one of the 53 immutable built-in palettes. */
+export function hasBuiltInPalette(paletteId: string): boolean {
+  return Object.hasOwn(builtInPalettes, paletteId)
+}
 
 /**
  * Synchronize runtime Host palettes from `configurePresets`. Built-in indices
  * in `BUILT_IN_PALETTE_IDS` never shift; Host-only palettes append dynamically.
+ * A Host Preset declaring custom tokens alongside a different built-in
+ * `paletteId` registers its palette under `preset.id` (merging over the
+ * referenced built-in tokens) instead of overwriting the built-in entry.
  */
 export function syncHostPalettes(hostPresets: readonly ThemePreset[]): void {
   for (const id of hostPaletteIds) {
@@ -158,18 +167,54 @@ export function syncHostPalettes(hostPresets: readonly ThemePreset[]): void {
   const registered: string[] = []
   const seen = new Set<string>()
   for (const preset of hostPresets) {
-    const targetId = preset.color?.paletteId ?? preset.id
-    if (!targetId) continue
-    const isBuiltIn = Object.hasOwn(builtInPalettes, targetId)
+    const declaredPaletteId = preset.color?.paletteId
     const hasCustomTokens =
       preset.color?.light !== undefined || preset.color?.dark !== undefined
-    if (isBuiltIn && !hasCustomTokens) continue
+    const referencesOtherBuiltIn =
+      declaredPaletteId !== undefined &&
+      declaredPaletteId !== null &&
+      declaredPaletteId !== preset.id &&
+      Object.hasOwn(builtInPalettes, declaredPaletteId)
+
+    // A Host preset referencing a built-in palette without custom tokens uses
+    // the built-in palette directly; when it adds custom tokens, register
+    // under `preset.id` so the built-in palette entry stays untouched.
+    if (referencesOtherBuiltIn && !hasCustomTokens) continue
+
+    const targetId =
+      referencesOtherBuiltIn && hasCustomTokens
+        ? preset.id
+        : (declaredPaletteId ?? preset.id)
+    if (!targetId) continue
+
+    const existingBuiltIn = Object.hasOwn(builtInPalettes, targetId)
+      ? builtInPalettes[targetId]
+      : undefined
+    if (existingBuiltIn && !hasCustomTokens) continue
+
+    let color: PartialThemeColorDomain = preset.color ?? {}
+    if (
+      hasCustomTokens &&
+      declaredPaletteId !== undefined &&
+      declaredPaletteId !== null &&
+      declaredPaletteId !== targetId &&
+      Object.hasOwn(builtInPalettes, declaredPaletteId)
+    ) {
+      const base = resolveBuiltInColorPalette(declaredPaletteId)
+      const merged = resolveColorTokens(preset.color, base)
+      color = {
+        ...preset.color,
+        paletteId: targetId,
+        light: merged.light,
+        dark: merged.dark,
+      }
+    }
 
     livePalettes[targetId] = {
       id: targetId,
       label: preset.label,
-      category: isBuiltIn ? builtInPalettes[targetId]!.category : "host",
-      color: preset.color ?? {},
+      category: existingBuiltIn ? existingBuiltIn.category : "host",
+      color,
     }
     if (!seen.has(targetId)) {
       seen.add(targetId)
@@ -214,23 +259,42 @@ export function getPaletteIds(): readonly string[] {
 /**
  * Resolve complete light and dark 32-role colour tokens (plus any Host extras)
  * for a partial Color domain. Dark inherits light before falling back to dark
- * defaults.
+ * defaults (or an explicit base palette's tokens when provided).
  */
 export function resolveColorTokens(
-  partial: PartialThemeColorDomain | undefined
+  partial: PartialThemeColorDomain | undefined,
+  base?: { readonly light: ThemeColorTokens; readonly dark: ThemeColorTokens }
 ): { light: ThemeColorTokens; dark: ThemeColorTokens } {
+  const baseLight = base?.light ?? DEFAULT_COLOR_LIGHT
+  const baseDark = base?.dark ?? DEFAULT_COLOR_DARK
   const lightPartial = partial?.light
   const darkPartial = partial?.dark
   const light: ThemeColorTokens = {
-    ...DEFAULT_COLOR_LIGHT,
+    ...baseLight,
     ...lightPartial,
   }
   const dark: ThemeColorTokens = {
-    ...DEFAULT_COLOR_DARK,
+    ...baseDark,
     ...lightPartial,
     ...darkPartial,
   }
   return { light, dark }
+}
+
+function buildResolvedPalette(
+  id: string,
+  entry: PaletteEntry | undefined
+): ResolvedColorPalette {
+  const color = entry?.color
+  const { light, dark } = resolveColorTokens(color)
+  return {
+    paletteId: id,
+    light,
+    dark,
+    neutralTint: color?.neutralTint ?? "neutral",
+    contrastLevel: color?.contrastLevel ?? "standard",
+    accentChroma: color?.accentChroma ?? "balanced",
+  }
 }
 
 /**
@@ -242,17 +306,26 @@ export function resolveColorPalette(paletteId: string): ResolvedColorPalette {
   const cached = resolvedPaletteCache.get(id)
   if (cached) return cached
 
-  const entry = livePalettes[id]
-  const color = entry?.color
-  const { light, dark } = resolveColorTokens(color)
-  const resolved: ResolvedColorPalette = {
-    paletteId: id,
-    light,
-    dark,
-    neutralTint: color?.neutralTint ?? "neutral",
-    contrastLevel: color?.contrastLevel ?? "standard",
-    accentChroma: color?.accentChroma ?? "balanced",
-  }
+  const resolved = buildResolvedPalette(id, livePalettes[id])
   resolvedPaletteCache.set(id, resolved)
+  return resolved
+}
+
+/**
+ * Resolve an immutable built-in Color Palette by ID, unaffected by runtime
+ * Host `configurePresets` overrides (unknown IDs resolve to stock `"default"`).
+ * Used as the portable wire baseline by Share Code v`"b"`.
+ */
+export function resolveBuiltInColorPalette(
+  paletteId: string
+): ResolvedColorPalette {
+  const id = hasBuiltInPalette(paletteId)
+    ? paletteId
+    : BUILT_IN_DEFAULT_PRESET_ID
+  const cached = resolvedBuiltInPaletteCache.get(id)
+  if (cached) return cached
+
+  const resolved = buildResolvedPalette(id, builtInPalettes[id])
+  resolvedBuiltInPaletteCache.set(id, resolved)
   return resolved
 }

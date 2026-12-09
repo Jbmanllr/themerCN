@@ -12,6 +12,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { COLOR_INPUT_DEBOUNCE_MS } from "../../config/constants"
+import { hydrateThemerStores } from "../../stores/hydrate"
 
 // The palette popover is its own control; here it only reports a palette pick.
 vi.mock("./color-selector-popover", () => ({
@@ -41,22 +42,32 @@ let root: Root | null = null
 let container: HTMLDivElement
 const onChange = vi.fn<(color: string, name: string) => void>()
 
-async function mount(color = "#112233") {
+async function mount(
+  color = "#112233",
+  options?: { editContext?: string; onChange?: (c: string, n: string) => void }
+) {
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
-  const render = (nextColor: string) =>
+  const render = (
+    nextColor: string,
+    nextOptions?: {
+      editContext?: string
+      onChange?: (c: string, n: string) => void
+    }
+  ) =>
     act(async () =>
       root?.render(
         <ColorPicker
           name="primary"
           label="Primary"
           color={nextColor}
-          onChange={onChange}
+          editContext={nextOptions?.editContext ?? options?.editContext}
+          onChange={nextOptions?.onChange ?? options?.onChange ?? onChange}
         />
       )
     )
-  await render(color)
+  await render(color, options)
   return render
 }
 
@@ -208,5 +219,64 @@ describe("ColorPicker", () => {
     await enter(text(), "#abcdef")
     await render("#112233")
     expect(text().value).toBe("#112233")
+  })
+
+  it("cancels a pending debounced edit instead of flushing when the hydrated namespace switches (F02)", async () => {
+    hydrateThemerStores("picker-ns-a", "light")
+    await mount("#112233")
+    await enter(text(), "#ff00aa")
+    expect(onChange).not.toHaveBeenCalled()
+
+    // Namespace switches before unmount cleanup runs (as in ThemerApp's layout effect).
+    hydrateThemerStores("picker-ns-b", "light")
+    await act(async () => root?.unmount())
+    root = null
+    await act(async () => vi.advanceTimersByTime(COLOR_INPUT_DEBOUNCE_MS * 2))
+
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it("cancels a pending debounced edit when external color prop changes (Undo/Reset/Preset)", async () => {
+    const render = await mount("#112233")
+    await enter(text(), "#ff0000")
+    expect(onChange).not.toHaveBeenCalled()
+
+    await render("#778899")
+    expect(text().value).toBe("#778899")
+
+    await act(async () => vi.advanceTimersByTime(COLOR_INPUT_DEBOUNCE_MS * 2))
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it("cancels a pending debounced edit when editContext changes even if color matches", async () => {
+    const render = await mount("#112233", { editContext: "light" })
+    await enter(text(), "#ff0000")
+    expect(onChange).not.toHaveBeenCalled()
+
+    await render("#112233", { editContext: "dark" })
+    expect(text().value).toBe("#112233")
+
+    await act(async () => vi.advanceTimersByTime(COLOR_INPUT_DEBOUNCE_MS * 2))
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it("does not flush mid-debounce when a parent re-render passes a fresh onChange closure", async () => {
+    const firstOnChange = vi.fn<(c: string, n: string) => void>()
+    const secondOnChange = vi.fn<(c: string, n: string) => void>()
+    const render = await mount("#112233", {
+      editContext: "light",
+      onChange: firstOnChange,
+    })
+
+    await enter(text(), "#ff0000")
+    await render("#112233", {
+      editContext: "light",
+      onChange: secondOnChange,
+    })
+    expect(firstOnChange).not.toHaveBeenCalled()
+    expect(secondOnChange).not.toHaveBeenCalled()
+
+    await act(async () => vi.advanceTimersByTime(COLOR_INPUT_DEBOUNCE_MS))
+    expect(firstOnChange).toHaveBeenCalledExactlyOnceWith("#ff0000", "primary")
   })
 })

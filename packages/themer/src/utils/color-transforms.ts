@@ -26,6 +26,7 @@ import type {
   ThemeColorTokens,
   ThemeMode,
 } from "../types"
+import { isYellowInkOklch } from "./derive-surface"
 import {
   adjustThemeColors,
   isIdentityHslAdjustment,
@@ -107,16 +108,19 @@ export function deriveDarkChroma(
 }
 
 /**
- * Law 4 yellow-ink inversion predicate: bright yellow-band accents (`h` in
- * `[65, 125]`, `l >= 0.68`) require dark foreground ink (`L <= 0.18`).
+ * Law 4 yellow-ink inversion predicate: bright chromatic yellow-band accents
+ * (`h` in `[65, 125]`, `l >= 0.68`, `c >= 0.06`) require dark foreground ink
+ * (`L <= 0.18`). Near-achromatic warm whites/grays (`c < 0.06`) are excluded.
  */
 export function shouldInvertPrimaryInk(oklch: {
-  l: number
-  c?: number
-  h?: number
+  readonly l: number
+  readonly c?: number
+  readonly h?: number
 }): boolean {
   return (
-    oklch.h !== undefined && oklch.h >= 65 && oklch.h <= 125 && oklch.l >= 0.68
+    oklch.h !== undefined &&
+    oklch.c !== undefined &&
+    isYellowInkOklch(oklch.l, oklch.c, oklch.h)
   )
 }
 

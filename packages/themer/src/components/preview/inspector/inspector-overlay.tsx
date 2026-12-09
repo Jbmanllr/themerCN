@@ -28,6 +28,7 @@ import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Separator } from "@workspace/ui/components/separator"
 import { cn } from "@workspace/ui/lib/utils"
+import { useShallow } from "zustand/react/shallow"
 import { useEditorStore } from "../../../stores/editor-store"
 import { useThemerUIStore } from "../../../stores/themer-ui-store"
 import type {
@@ -40,6 +41,10 @@ import {
   COMPONENT_FAMILIES,
   COMPONENT_OVERRIDE_REGISTRY,
 } from "../../../types/slot-registry"
+import {
+  getFamilyRadiusInheritsFrom,
+  resolveEffectiveGlobalRadius,
+} from "../../panels/family-override-schema"
 import { InspectorClassItem } from "./inspector-class-item"
 import { INSPECTOR_CARD_ATTRIBUTE, type InspectorState } from "./use-inspector"
 
@@ -57,12 +62,12 @@ function defaultFocusFamily(
   useThemerUIStore.getState().requestFamilyFocus(family, options)
 }
 
-function readConfiguredRadius(
-  entry: Record<string, unknown> | undefined
-): string | undefined {
+function readConfiguredRadius(entry: object | undefined): string | undefined {
   if (!entry) return undefined
-  if (typeof entry.radius === "string") return entry.radius
-  if (typeof entry.bubbleRadius === "string") return entry.bubbleRadius
+  if ("radius" in entry && typeof entry.radius === "string") return entry.radius
+  if ("bubbleRadius" in entry && typeof entry.bubbleRadius === "string") {
+    return entry.bubbleRadius
+  }
   return undefined
 }
 
@@ -86,8 +91,23 @@ function InspectorScopeJumpSection({
   const componentEntry = useEditorStore((state) =>
     component ? state.themeState.componentOverrides[component] : undefined
   )
-  const globalRadius = useEditorStore(
-    (state) => state.themeState.framing.radius
+  const framing = useEditorStore(
+    useShallow((state) => ({
+      radius: state.themeState.framing.radius,
+      radiusMode: state.themeState.framing.radiusMode,
+      radiusOuterPx: state.themeState.framing.radiusOuterPx,
+      radiusInnerPx: state.themeState.framing.radiusInnerPx,
+      cornerShape: state.themeState.framing.cornerShape,
+      framePad: state.themeState.framing.framePad,
+      density: state.themeState.framing.density,
+      controlShape: state.themeState.framing.controlShape,
+    }))
+  )
+  const finishProfile = useEditorStore(
+    (state) => state.themeState.finish.profile
+  )
+  const finishBorderWidth = useEditorStore(
+    (state) => state.themeState.finish.borderWidth
   )
 
   const familyOverrideCount = familyEntry ? Object.keys(familyEntry).length : 0
@@ -97,11 +117,12 @@ function InspectorScopeJumpSection({
   const familyLabel = COMPONENT_FAMILIES[family].label
   const compSpec = component ? COMPONENT_OVERRIDE_REGISTRY[component] : null
 
-  const compRadius = readConfiguredRadius(
-    componentEntry as Record<string, unknown> | undefined
-  )
-  const famRadius = readConfiguredRadius(
-    familyEntry as Record<string, unknown> | undefined
+  const compRadius = readConfiguredRadius(componentEntry)
+  const famRadius = readConfiguredRadius(familyEntry)
+  const globalRadius = resolveEffectiveGlobalRadius(
+    getFamilyRadiusInheritsFrom(family),
+    framing,
+    { profile: finishProfile, borderWidth: finishBorderWidth }
   )
 
   const configuredSource =
@@ -109,7 +130,7 @@ function InspectorScopeJumpSection({
       ? `${compSpec.label} (--${compSpec.prefix}radius: ${compRadius})`
       : famRadius
         ? `${familyLabel} (${famRadius})`
-        : `Global (--radius-outer: ${globalRadius})`
+        : `Global (${globalRadius.token}: ${globalRadius.value})`
 
   return (
     <div className="flex flex-col gap-1.5 px-2 py-1">
@@ -198,13 +219,24 @@ export const InspectorOverlay = memo(function InspectorOverlay({
   if (!rect || (classes.length === 0 && family === null)) return null
 
   const above = rect.top >= MIN_ROOM_ABOVE
+  const belowTop = rect.top + rect.height + GAP
+  const roomBelow = bounds.height - belowTop
+  const clampBottom = !above && roomBelow < MIN_ROOM_ABOVE
+  const anchorBottom = above || clampBottom
   const left = Math.max(
     GAP,
     Math.min(rect.left, bounds.width - CARD_WIDTH - GAP)
   )
   const top = above
     ? rect.top - GAP
-    : Math.min(rect.top + rect.height + GAP, Math.max(GAP, bounds.height - GAP))
+    : clampBottom
+      ? Math.max(GAP, bounds.height - GAP)
+      : belowTop
+  const maxCardHeight = above
+    ? Math.max(MIN_ROOM_ABOVE, rect.top - GAP * 2)
+    : clampBottom
+      ? Math.max(0, bounds.height - GAP * 2)
+      : Math.max(MIN_ROOM_ABOVE, roomBelow - GAP)
 
   return (
     <div
@@ -227,13 +259,14 @@ export const InspectorOverlay = memo(function InspectorOverlay({
       <div
         {...cardAttributes}
         className={cn(
-          "pointer-events-auto absolute top-(--inspector-card-top) left-(--inspector-card-left) w-72 max-w-[calc(100%-1rem)] rounded-lg border bg-popover/90 text-popover-foreground shadow-xl backdrop-blur-lg",
-          above && "-translate-y-full"
+          "pointer-events-auto absolute top-(--inspector-card-top) left-(--inspector-card-left) flex max-h-(--inspector-card-max-h) w-72 max-w-[calc(100%-1rem)] flex-col overflow-y-auto rounded-lg border bg-popover/90 text-popover-foreground shadow-xl backdrop-blur-lg",
+          anchorBottom && "-translate-y-full"
         )}
         style={
           {
             "--inspector-card-top": `${top}px`,
             "--inspector-card-left": `${left}px`,
+            "--inspector-card-max-h": `${maxCardHeight}px`,
           } as CSSProperties
         }
       >

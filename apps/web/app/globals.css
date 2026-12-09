@@ -73,7 +73,13 @@
 
 /* Localized Theme islands use `data-ui-mode="light|dark"` alongside `.dark`
    (ADR 0004 Namespace 3), excluding nested `[data-ui-mode="light"]` subtrees. */
-@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"], [data-ui-mode="dark"] *):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)));
+@custom-variant dark {
+  @scope (.dark, [data-ui-mode="dark"]) to ([data-ui-mode="light"]) {
+    & {
+      @slot;
+    }
+  }
+}
 
 /* Static Tier A deactivation marker so runtime bridge omits fallback radius shorthands. */
 :root {

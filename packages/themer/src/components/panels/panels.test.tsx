@@ -17,7 +17,7 @@
 //   instant-motion State Response clamp hint, and per-domain + Theme-level pin
 //   reset bars.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act } from "react"
+import { act, Profiler } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -237,6 +237,81 @@ describe("Panel 1 — ColorsPanel", () => {
       )?.textContent
     ).toContain("Showing Dark sidebar")
   })
+
+  it("dismisses pointer-only palette hover auditions on global Escape even when focus is outside the grid (A-F25)", async () => {
+    vi.useFakeTimers()
+    await renderPanel(<ColorsPanel />)
+
+    const sunsetTile = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-palette-swatch-sunset-horizon"]'
+    )!
+    expect(document.activeElement).toBe(document.body)
+
+    // Escape during the 60ms debounce cancels the pending audition.
+    await act(async () => {
+      sunsetTile.dispatchEvent(
+        new MouseEvent("mouseover", { bubbles: true, clientX: 40, clientY: 80 })
+      )
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(30)
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      )
+      vi.advanceTimersByTime(60)
+    })
+    expect(useEditorStore.getState().previewThemeState).toBeNull()
+
+    // Hover at a new coordinate, let audition fire, then press Escape on window.
+    await act(async () => {
+      sunsetTile.dispatchEvent(
+        new MouseEvent("mouseover", {
+          bubbles: true,
+          clientX: 60,
+          clientY: 120,
+        })
+      )
+      vi.advanceTimersByTime(65)
+    })
+    expect(useEditorStore.getState().previewThemeState?.color.paletteId).toBe(
+      "sunset-horizon"
+    )
+
+    await act(async () => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+      )
+    })
+    expect(useEditorStore.getState().previewThemeState).toBeNull()
+  })
+
+  it("labels non-default Accent Chroma and Region Polarity as Custom rather than Pinned so pin badges match Reset all precision pins (A-F11)", async () => {
+    usePreferencesStore.getState().setSectionOpen("colors-precision", true)
+    await renderPanel(
+      <div>
+        <ColorsPanel />
+        <DomainPinBar scope="framing" showGlobalReset />
+      </div>
+    )
+
+    await act(async () => {
+      useEditorStore.getState().setColorTransform("accentChroma", "vivid")
+      useEditorStore.getState().setRegionPolarity("inverted-sidebar")
+      useEditorStore.getState().updateFraming({ cornerShape: "chamfer" })
+    })
+
+    const badges = [
+      ...container.querySelectorAll<HTMLElement>('[data-slot="badge"]'),
+    ].map((el) => el.textContent?.trim())
+    expect(badges).not.toContain("Pinned")
+    expect(badges.filter((b) => b === "Custom").length).toBeGreaterThanOrEqual(
+      2
+    )
+    expect(
+      container.querySelector('[data-testid="themer-reset-all-pins"]')
+        ?.textContent
+    ).toContain("(1)")
+  })
 })
 
 describe("Panel 2 — FramingPanel", () => {
@@ -313,6 +388,25 @@ describe("Panel 2 — FramingPanel", () => {
       "concentric"
     )
   })
+
+  it("does not re-render FramingPanel root when unrelated framing.spacing changes (N-11)", async () => {
+    let framingRenders = 0
+    await renderPanel(
+      <Profiler
+        id="framing-panel"
+        onRender={() => {
+          framingRenders += 1
+        }}
+      >
+        <FramingPanel />
+      </Profiler>
+    )
+    const before = framingRenders
+    await act(async () => {
+      useEditorStore.getState().updateFraming({ spacing: "0.3rem" })
+    })
+    expect(framingRenders).toBe(before)
+  })
 })
 
 describe("Panel 3 — FinishPanel", () => {
@@ -362,6 +456,65 @@ describe("Panel 3 — FinishPanel", () => {
     expect(syncedShadows?.blur).toBe("5px")
     expect(syncedShadows?.light.blur).toBeUndefined()
     expect(syncedShadows?.dark.blur).toBeUndefined()
+  })
+
+  it("derives default Elevation Depth from the active elevation recipe instead of hardcoding 12px (A-F13)", async () => {
+    usePreferencesStore.getState().setSectionOpen("finish-physics", true)
+    await renderPanel(<FinishPanel />)
+
+    const readElevationDepth = () => {
+      const label = [...container.querySelectorAll("label")].find(
+        (el) => el.textContent?.trim() === "Elevation Depth"
+      )
+      expect(label).toBeDefined()
+      const input = container.querySelector<HTMLInputElement>(
+        `#${CSS.escape(label!.htmlFor)}`
+      )
+      expect(input).not.toBeNull()
+      return Number(input!.value)
+    }
+
+    const expected: ReadonlyArray<
+      readonly [
+        "hairline" | "soft" | "diffused" | "stepped" | "hard" | "none",
+        number,
+      ]
+    > = [
+      ["hairline", 2],
+      ["soft", 1],
+      ["diffused", 8],
+      ["stepped", 3],
+      ["hard", 3],
+      ["none", 0],
+    ]
+    for (const [elevation, expectedPx] of expected) {
+      await act(async () => {
+        useEditorStore
+          .getState()
+          .updateFinish({ elevation, elevationDepthPx: undefined })
+      })
+      expect(readElevationDepth(), `elevation=${elevation}`).toBe(expectedPx)
+    }
+  })
+
+  it("does not re-render FinishPanel root when dragging shadow parameters (N-11 / A-F24)", async () => {
+    let finishRenders = 0
+    await renderPanel(
+      <Profiler
+        id="finish-panel"
+        onRender={() => {
+          finishRenders += 1
+        }}
+      >
+        <FinishPanel />
+      </Profiler>
+    )
+    const before = finishRenders
+    await act(async () => {
+      useEditorStore.getState().updateShadowParam("shadow-blur", "10px")
+      useEditorStore.getState().updateShadowParam("shadow-opacity", "0.25")
+    })
+    expect(finishRenders).toBe(before)
   })
 })
 
@@ -899,5 +1052,14 @@ describe("Axis & precision pin controls", () => {
     expect(
       useEditorStore.getState().themeState.finish.borderWidth
     ).toBeUndefined()
+  })
+
+  it("uses canonical Chat short label for conversation in InlineFamilyChips (N-15)", async () => {
+    await renderPanel(<InlineFamilyChips families={["conversation"]} />)
+    const chip = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-family-chip-conversation"]'
+    )
+    expect(chip?.textContent).toContain("Chat")
+    expect(chip?.textContent).not.toContain("AI")
   })
 })

@@ -4,13 +4,14 @@
 // ancestor walk over duck-typed nodes (`findThemeClasses`, SVG `baseVal`),
 // how a class splits for display (`segmentClassName`, e.g. `ring-offset` +
 // `background`), and that registered Host extra colours become inspectable.
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { configureExtraColors } from "../../../config/extra-colors"
 import { segmentClassName } from "./segment-classname"
 import {
   createThemeClassRegex,
   findThemeClasses,
   matchThemeClasses,
+  prepareThemeClassRegex,
 } from "./theme-class-regex"
 
 describe("theme class regex", () => {
@@ -70,6 +71,44 @@ describe("theme class regex", () => {
     expect(
       matchThemeClasses("p-4 text-foreground bg-card text-foreground border")
     ).toEqual(["text-foreground", "bg-card"])
+  })
+
+  it("tests duplicate non-matching classes at most once per call and across ancestor walks (A-F16)", () => {
+    const regex = createThemeClassRegex()
+    const testSpy = vi.spyOn(regex, "test")
+
+    expect(
+      matchThemeClasses("flex flex p-2 p-2 bg-primary bg-primary", regex)
+    ).toEqual(["bg-primary"])
+    const flexCalls = testSpy.mock.calls.filter(([arg]) => arg === "flex")
+    expect(flexCalls).toHaveLength(1)
+    testSpy.mockRestore()
+  })
+
+  it("pre-warms the extra-color regex via prepareThemeClassRegex so matching compiles nothing", () => {
+    configureExtraColors([
+      {
+        title: "Brand",
+        colors: [{ key: "signal", label: "Signal" }],
+      },
+    ])
+    prepareThemeClassRegex()
+    const originalRegExp = globalThis.RegExp
+    let compiles = 0
+    const CountingRegExp = new Proxy(originalRegExp, {
+      construct(target, args, newTarget) {
+        compiles++
+        return Reflect.construct(target, args, newTarget)
+      },
+    })
+    globalThis.RegExp = CountingRegExp
+    try {
+      expect(matchThemeClasses("flex bg-signal")).toEqual(["bg-signal"])
+      expect(compiles).toBe(0)
+    } finally {
+      globalThis.RegExp = originalRegExp
+      configureExtraColors()
+    }
   })
 })
 

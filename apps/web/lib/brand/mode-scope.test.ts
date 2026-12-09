@@ -112,7 +112,15 @@ it("declares 7-layer cascade, all 7 Tier A radii, static active flag, nested-isl
   }
   expect(globals).toContain("--themer-tier-a-radii: 1;")
   expect(globals).toContain(
-    '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"], [data-ui-mode="dark"] *):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)));'
+    [
+      "@custom-variant dark {",
+      '  @scope (.dark, [data-ui-mode="dark"]) to ([data-ui-mode="light"]) {',
+      "    & {",
+      "      @slot;",
+      "    }",
+      "  }",
+      "}",
+    ].join("\n")
   )
   expect(globals).toContain(
     "var(--input-ring-color, var(--fields-ring-color, var(--ring)))"

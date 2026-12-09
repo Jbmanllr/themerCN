@@ -9,6 +9,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { defaultThemeState } from "../../config/defaults"
+import { configurePresets, resolvePreset } from "../../config/presets"
 import { useEditorStore } from "../../stores/editor-store"
 import { FRAMING_RECIPES, matchFramingRecipe } from "../../types/design-axes"
 import { generateRegistryItem } from "../../utils/registry-item-generator"
@@ -296,7 +297,7 @@ describe("CssImportDialog", () => {
 
   it("imports Color-domain-axis-only stylesheets without rejecting them as empty", async () => {
     await paste(
-      '/* <html data-ui-region-polarity="inverted-sidebar" data-ui-contrast="high"> */'
+      '<html data-ui-region-polarity="inverted-sidebar" data-ui-contrast="high">'
     )
     await act(async () => {
       document
@@ -319,6 +320,84 @@ describe("CssImportDialog", () => {
     )
     expect(useEditorStore.getState().themeState.color.contrastLevel).toBe(
       "high"
+    )
+  })
+
+  it("uses applyThemeSnapshot for verified Share Codes (clearing Host defaultPreset shadows), honors Replace OFF on untrusted DTCG metadata, and renders unique warning keys (S3-03, S3-04, N-16)", async () => {
+    // 1. Host defaultPreset = doom-64 (which has shadows); pasting Share Code "b0" must call applyThemeSnapshot & clear shadows cleanly!
+    const snapshotSpy = vi.spyOn(
+      useEditorStore.getState(),
+      "applyThemeSnapshot"
+    )
+    const importSpy = vi.spyOn(useEditorStore.getState(), "importThemeStyles")
+    configurePresets({ defaultPreset: "doom-64" })
+    try {
+      const doom = resolvePreset("doom-64")
+      useEditorStore.setState({
+        themeState: {
+          ...defaultThemeState,
+          ...doom,
+          presetId: "doom-64",
+        },
+        history: [],
+        future: [],
+      })
+      expect(useEditorStore.getState().themeState.finish.shadows).toBeDefined()
+
+      await paste("b0")
+      await act(async () => {
+        document
+          .querySelector("[role=dialog] form")
+          ?.dispatchEvent(
+            new Event("submit", { bubbles: true, cancelable: true })
+          )
+      })
+      expect(snapshotSpy).toHaveBeenCalledTimes(1)
+      expect(importSpy).not.toHaveBeenCalled()
+      expect(useEditorStore.getState().themeState.presetId).toBe("default")
+      expect(
+        useEditorStore.getState().themeState.finish.shadows
+      ).toBeUndefined()
+    } finally {
+      configurePresets({})
+      snapshotSpy.mockRestore()
+      importSpy.mockRestore()
+    }
+
+    // 2. Untrusted DTCG schemaVersion: 99 with fake shareCodeFidelity: "exact" & Replace OFF must NOT wipe existing edits!
+    useEditorStore.setState({
+      themeState: {
+        ...defaultThemeState,
+        color: {
+          ...defaultThemeState.color,
+          light: { ...defaultThemeState.color.light, secondary: "#abcdef" },
+        },
+      },
+      history: [],
+      future: [],
+    })
+    const untrustedDtcg = JSON.stringify({
+      $extensions: {
+        "dev.themercn": {
+          schemaVersion: 99,
+          shareCodeFidelity: "exact",
+        },
+      },
+      color: { primary: { $type: "color", $value: "#112233" } },
+    })
+    await paste(untrustedDtcg)
+    await act(async () => {
+      document
+        .querySelector("[role=dialog] form")
+        ?.dispatchEvent(
+          new Event("submit", { bubbles: true, cancelable: true })
+        )
+    })
+    expect(useEditorStore.getState().themeState.color.light.primary).toBe(
+      "#112233"
+    )
+    expect(useEditorStore.getState().themeState.color.light.secondary).toBe(
+      "#abcdef"
     )
   })
 })

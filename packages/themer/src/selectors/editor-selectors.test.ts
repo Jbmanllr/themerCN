@@ -1,7 +1,7 @@
 // Proves the untouched rule (isUntouchedPreset), the should-adopt rule
 // (shouldAdoptPreset), and the on-Preset rule (isOnPreset / selectIsOnPreset)
 // on plain inputs: no store needed for the pure rules.
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import {
   DEFAULT_CUSTOM_SHADOW_SCALE,
@@ -18,8 +18,10 @@ import { FRAMING_RECIPES } from "../types/design-axes"
 import {
   isOnPreset,
   isUntouchedPreset,
+  selectIsOnPreset,
   shouldAdoptPreset,
 } from "./editor-selectors"
+import * as deepEqualModule from "../utils/deep-equal"
 
 const brandColor: ThemeColorDomain = {
   ...defaultThemeState.color,
@@ -295,5 +297,22 @@ describe("isOnPreset", () => {
         appliedMix: { color: "vega" },
       })
     ).toBe(false)
+  })
+
+  it("selectIsOnPreset returns false immediately for appliedMix states with zero deep compares even when domain values match the preset", () => {
+    const identicalMixState: ThemeState = {
+      ...defaultThemeState,
+      appliedMix: { interaction: "classic" },
+    }
+    const spy = vi.spyOn(deepEqualModule, "isDeepEqual")
+    try {
+      expect(isOnPreset(identicalMixState)).toBe(false)
+      expect(selectIsOnPreset({ themeState: identicalMixState } as never)).toBe(
+        false
+      )
+      expect(spy).not.toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

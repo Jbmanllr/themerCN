@@ -34,8 +34,17 @@ else
     const { data, errors } = JSON.parse(answer)
     if (errors?.length || !Array.isArray(data?.affectedTasks?.items))
       throw new Error("unexpected answer")
-    for (const task of data.affectedTasks.items)
+    for (const task of data.affectedTasks.items) {
+      if (
+        !task ||
+        typeof task !== "object" ||
+        typeof task.name !== "string" ||
+        typeof task.fullName !== "string" ||
+        (task.script !== null && typeof task.script !== "string")
+      )
+        throw new Error("unexpected task item")
       if (tasks.includes(task.name) && task.script) console.log(task.fullName)
+    }
   ' "$answer" "$@"); then
     reason="turbo query's answer is unreadable"
   elif [ -n "$runnable" ]; then

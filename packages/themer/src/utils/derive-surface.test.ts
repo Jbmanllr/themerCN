@@ -25,10 +25,13 @@ import {
   FRAMING_RECIPES,
 } from "../types/design-axes"
 import {
+  KNOWN_DERIVED_GLOBAL_PROPERTIES,
   buildResolvedRestore,
   computeInnerRadiusPx,
   computeThemeAttributes,
   deriveSurfaceProperties,
+  isYellowInkOklch,
+  isYellowInkPrimary,
   resolveEffectivePhysics,
   resolveFinishDefaults,
 } from "./derive-surface"
@@ -294,6 +297,8 @@ describe("deriveSurfaceProperties formulas", () => {
       "max(3px, calc(2 * var(--border-width, 1px) + 1px))"
     )
     expect(light.properties["--border-width"]).toBe("1px")
+    expect(light.properties["--ui-border-width-base"]).toBe("1px")
+    expect(KNOWN_DERIVED_GLOBAL_PROPERTIES).toContain("--ui-border-width-base")
     expect(light.properties["--ui-control-border-width"]).toBe("1px")
     expect(light.properties["--hairline-width"]).toBe("1px")
     expect(light.properties["--material-blur"]).toBe("0px")
@@ -463,6 +468,86 @@ describe("deriveSurfaceProperties formulas", () => {
         "--ui-link-color"
       ]
     ).toBeUndefined()
+
+    // Pure zero-culori yellow-ink detection across hex, rgb(), and hsl() formats (S2-F02).
+    for (const yellow of [
+      "#ffff00",
+      "#ff0",
+      "#facc15",
+      "#ffff00cc",
+      "rgb(255 255 0)",
+      "rgb(255, 255, 0)",
+      "rgb(100% 100% 0%)",
+      "hsl(60 100% 50%)",
+      "hsl(60, 100%, 50%)",
+      "hsl(0.1667turn 100% 50%)",
+    ]) {
+      expect(isYellowInkPrimary(yellow), yellow).toBe(true)
+      const theme = makeTheme({ light: { primary: yellow } })
+      expect(
+        deriveSurfaceProperties(theme, "light").properties["--ui-link-color"],
+        `--ui-link-color for ${yellow}`
+      ).toBe("var(--foreground)")
+    }
+    for (const nonYellow of [
+      "#111111",
+      "#ffffff",
+      "rgb(0 255 0)",
+      "hsl(220 90% 56%)",
+      "var(--brand)",
+      "",
+    ]) {
+      expect(isYellowInkPrimary(nonYellow), nonYellow).toBe(false)
+    }
+
+    // Boundary parity with color-transforms/contrast-checker: c = 0.055 is excluded, c = 0.06 is included.
+    expect(isYellowInkOklch(0.8, 0.055, 95)).toBe(false)
+    expect(isYellowInkPrimary("oklch(0.8 0.055 95)")).toBe(false)
+    expect(
+      deriveSurfaceProperties(
+        makeTheme({ light: { primary: "oklch(0.8 0.055 95)" } }),
+        "light"
+      ).properties["--ui-link-color"]
+    ).toBeUndefined()
+
+    expect(isYellowInkOklch(0.8, 0.06, 95)).toBe(true)
+    expect(isYellowInkPrimary("oklch(0.8 0.06 95)")).toBe(true)
+    expect(
+      deriveSurfaceProperties(
+        makeTheme({ light: { primary: "oklch(0.8 0.06 95)" } }),
+        "light"
+      ).properties["--ui-link-color"]
+    ).toBe("var(--foreground)")
+  })
+
+  it("preserves exact shadow alpha without 2a-a^2 inflation on dark surface-tinted and primary-tinted shadows (Neon P2#8)", () => {
+    const surfaceTinted = makeTheme({
+      finish: {
+        profile: "glazed",
+        shadowTint: "surface-tinted",
+        elevation: "diffused",
+      },
+    })
+    const darkSurfaceShadow = deriveSurfaceProperties(surfaceTinted, "dark")
+      .properties["--shadow-surface"]
+    expect(darkSurfaceShadow).toContain(
+      "color-mix(in oklab, color-mix(in oklab, var(--card) 25%, black) 42%, transparent)"
+    )
+    expect(darkSurfaceShadow).not.toContain("black 42%, oklch(")
+
+    const primaryTinted = makeTheme({
+      finish: {
+        profile: "soft",
+        shadowTint: "accent-tinted",
+        elevation: "soft",
+      },
+    })
+    const lightPrimaryShadow = deriveSurfaceProperties(primaryTinted, "light")
+      .properties["--shadow-surface"]
+    expect(lightPrimaryShadow).toContain(
+      "color-mix(in oklab, color-mix(in oklab, var(--primary) 35%, black) 4%, transparent)"
+    )
+    expect(lightPrimaryShadow).not.toContain("var(--primary) 4%, oklch(")
   })
 
   it("derives Region Polarity inverted-sidebar and inverted-overlays in light mode only", () => {
@@ -596,6 +681,70 @@ describe("buildResolvedRestore", () => {
     expect(restore.dark["cards-bg"]).toBe("#17171a")
     expect(restore.light["surface-tray"]).not.toBe(restore.dark["surface-tray"])
     expect(restore.common["surface-tray"]).toBeUndefined()
+
+    // Equal mode-bound tokens (var()-bearing derived surfaces and equal raw colors)
+    // emit in BOTH light and dark so static Host mode blocks cannot shadow LiveThemeIsland (S2-F03).
+    expect(restore.common["surface-hairline"]).toBeUndefined()
+    expect(restore.light["surface-hairline"]).toBeTruthy()
+    expect(restore.dark["surface-hairline"]).toBeTruthy()
+    expect(restore.common["ui-state-hover"]).toBeUndefined()
+    expect(restore.light["ui-state-hover"]).toBeTruthy()
+    expect(restore.dark["ui-state-hover"]).toBeTruthy()
+  })
+
+  it("emits computed --shadow-2xs..2xl via pure color-mix() in resolvedRestore without raw shadow inputs or culori (S2-F13)", () => {
+    const shadowed = makeTheme({
+      light: { primary: "#ff0000" },
+      dark: { primary: "#ff0000" },
+      finish: {
+        shadows: {
+          blur: "12px",
+          spread: "2px",
+          offsetX: "1px",
+          offsetY: "3px",
+          light: { color: "hsl(240 10% 20%)", opacity: "0.2" },
+          dark: { color: "hsl(240 10% 2%)", opacity: "0.4" },
+        },
+      },
+    })
+    const restore = buildResolvedRestore(shadowed)
+
+    // Equal light === dark color token emits in both light and dark, not common.
+    expect(restore.common.primary).toBeUndefined()
+    expect(restore.light.primary).toBe("#ff0000")
+    expect(restore.dark.primary).toBe("#ff0000")
+
+    // Computed shadow scale emitted via pure color-mix() and raw inputs dropped.
+    expect(restore.light["shadow-color"]).toBeUndefined()
+    expect(restore.light["shadow-blur"]).toBeUndefined()
+    expect(restore.common["shadow-blur"]).toBeUndefined()
+    expect(restore.light["shadow-2xs"]).toBe(
+      "1px 3px 12px 2px color-mix(in oklab, hsl(240 10% 20%) 10%, transparent)"
+    )
+    expect(restore.light["shadow-md"]).toBe(
+      "1px 3px 12px 2px color-mix(in oklab, hsl(240 10% 20%) 20%, transparent), 1px 2px 4px 1px color-mix(in oklab, hsl(240 10% 20%) 20%, transparent)"
+    )
+    expect(restore.dark["shadow-2xl"]).toBe(
+      "1px 3px 12px 2px color-mix(in oklab, hsl(240 10% 2%) 100%, transparent)"
+    )
+  })
+
+  it("drops unsafe CSS values from resolvedRestore before computing mode diffs (Neon P1#3)", () => {
+    const hostile = makeTheme({
+      light: { primary: "url(https://evil.example/x.png)" },
+      dark: { primary: "#abcdef" },
+      familyOverrides: {
+        cards: {
+          radius: "12px; } body { display: none",
+        },
+      },
+    })
+    const restore = buildResolvedRestore(hostile)
+    expect(restore.light.primary).toBe("initial")
+    expect(restore.dark.primary).toBe("#abcdef")
+    expect(restore.common["cards-radius"]).toBeUndefined()
+    expect(restore.light["cards-radius"]).toBeUndefined()
+    expect(restore.dark["cards-radius"]).toBeUndefined()
   })
 
   it("computes canonical inner radius via computeInnerRadiusPx (uniform, outer override, chamfer 0.586, 3x clamp, min(2, outer) floor)", () => {
@@ -666,5 +815,23 @@ describe("buildResolvedRestore", () => {
         },
       })
     ).toBe(2)
+  })
+
+  it("scopes single-mode Host-owned optional tokens into resolvedRestore.lightOnly / darkOnly without writing initial onto .dark or :root", () => {
+    const lightExtraOnly = makeTheme({
+      light: { brand: "#2563eb" } as Partial<ThemeState["color"]["light"]>,
+    })
+    const restoreLight = buildResolvedRestore(lightExtraOnly)
+    expect(restoreLight.lightOnly?.brand).toBe("#2563eb")
+    expect(restoreLight.light.brand).toBeUndefined()
+    expect(restoreLight.dark.brand).toBeUndefined()
+
+    const darkExtraOnly = makeTheme({
+      dark: { accent2: "#f59e0b" } as Partial<ThemeState["color"]["dark"]>,
+    })
+    const restoreDark = buildResolvedRestore(darkExtraOnly)
+    expect(restoreDark.darkOnly?.accent2).toBe("#f59e0b")
+    expect(restoreDark.dark.accent2).toBeUndefined()
+    expect(restoreDark.light.accent2).toBeUndefined()
   })
 })

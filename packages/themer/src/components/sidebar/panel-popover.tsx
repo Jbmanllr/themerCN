@@ -87,16 +87,13 @@ export function PanelPopover({
         className="max-h-[calc(100dvh-5rem)] w-md max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0"
       >
         {/* Native scrolling in a host running Lenis (see useLenisPause). */}
-        <ScrollArea
-          data-lenis-prevent
-          className={
-            showingFamilySubView
-              ? "*:data-[slot=scroll-area-viewport]:max-h-[min(calc(100dvh-5.75rem),calc(var(--available-height,100dvh)-0.75rem))]"
-              : "*:data-[slot=scroll-area-viewport]:max-h-[min(calc(100dvh-7.75rem),calc(var(--available-height,100dvh)-2.75rem))]"
-          }
-        >
-          {showingFamilySubView ? (
-            activeFamily ? (
+        {showingFamilySubView ? (
+          <div
+            data-testid="themer-popover-family-container"
+            data-lenis-prevent
+            className="flex max-h-[min(calc(100dvh-5.75rem),calc(var(--available-height,100dvh)-0.75rem))] flex-col overflow-hidden"
+          >
+            {activeFamily ? (
               <FamilyOverrideView
                 family={activeFamily}
                 backLabel="Back"
@@ -105,14 +102,21 @@ export function PanelPopover({
               />
             ) : (
               <FamilyBrowserView backLabel="Back" onBack={closeFamilyBrowser} />
-            )
-          ) : (
-            <div className="p-4">
-              <PanelComponent />
-            </div>
-          )}
-        </ScrollArea>
-        {!showingFamilySubView ? <FamilyOverrideFooter /> : null}
+            )}
+          </div>
+        ) : (
+          <>
+            <ScrollArea
+              data-lenis-prevent
+              className="*:data-[slot=scroll-area-viewport]:max-h-[min(calc(100dvh-7.75rem),calc(var(--available-height,100dvh)-2.75rem))]"
+            >
+              <div className="p-4">
+                <PanelComponent />
+              </div>
+            </ScrollArea>
+            <FamilyOverrideFooter />
+          </>
+        )}
       </PopoverContent>
     </Popover>
   )

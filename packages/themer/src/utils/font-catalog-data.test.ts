@@ -5,6 +5,7 @@ import {
   FALLBACK_FONTS,
   filterAndPaginateFonts,
   getPopularFonts,
+  prepareFontCatalog,
 } from "./font-catalog-data"
 
 describe("bundled font list", () => {
@@ -83,5 +84,30 @@ describe("filterAndPaginateFonts and getPopularFonts", () => {
     expect(getPopularFonts("sans-serif").length).toBeGreaterThan(0)
     expect(getPopularFonts("serif").length).toBeGreaterThan(0)
     expect(getPopularFonts("monospace").length).toBeGreaterThan(0)
+  })
+
+  it("promotes exact case-insensitive family matches ahead of substring matches on page 0 (F26)", () => {
+    const raw = [
+      ...Array.from({ length: 60 }, (_, index) => ({
+        family: `Noto Sans Variant ${index}`,
+        category: "sans-serif" as const,
+        variants: ["400"],
+        variable: false,
+      })),
+      {
+        family: "Noto Sans",
+        category: "sans-serif" as const,
+        variants: ["400", "700"],
+        variable: true,
+      },
+    ]
+    const prepared = prepareFontCatalog(raw, (font) => font)
+    const page = filterAndPaginateFonts(prepared, {
+      query: "noto sans",
+      limit: 50,
+      offset: 0,
+    })
+    expect(page.total).toBe(61)
+    expect(page.fonts[0]?.family).toBe("Noto Sans")
   })
 })

@@ -242,6 +242,8 @@ describe("Slot-Capability Registry (types/slot-registry.ts)", () => {
           { key: "drawer-accent", label: "Collides Tier 3 drawer" },
           { key: "section-accent", label: "Collides Tier 3 section" },
           { key: "radius-custom", label: "Collides global radius-" },
+          { key: "constructor", label: "Unsafe prototype constructor" },
+          { key: "prototype", label: "Unsafe prototype key" },
         ],
       },
     ])

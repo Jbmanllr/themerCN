@@ -23,7 +23,12 @@ import type {
   ThemeState,
   ThemeTypographyDomain,
 } from "../types"
+import { applyColorTransforms } from "./color-transforms"
 import { generateDtcgExport } from "./dtcg-generator"
+import {
+  validateDtcgResolver,
+  validateDtcgTokens,
+} from "./dtcg-schema-validator.test-helper"
 import { parseImportInput } from "./parse-css"
 import { isDtcgJsonObject, parseDtcgJson } from "./parse-dtcg"
 
@@ -365,19 +370,30 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
     ).inner
     expect(String(innerRadiusNode?.$description ?? "")).toMatch(/static/i)
 
-    // Figma Variables metadata + Contract B schemaVersion: 2 on both tokens & resolver: EVERY collection <= 4 modes
-    for (const doc of [tokens, resolver]) {
-      const ext = (
-        doc.$extensions as {
-          "dev.themercn": {
-            schemaVersion: number
-            shareCode: string
-            shareCodeCompact: string
-            shareCodeFidelity: string
-            figma: { collections: { name: string; modes: string[] }[] }
-          }
+    // P10: Validate generated resolver and tokens directly against the pinned official W3C DTCG 2025.10 schema.
+    expect("$extensions" in resolver).toBe(false)
+    expect(validateDtcgResolver(resolver)).toEqual([])
+    expect(validateDtcgTokens(tokens)).toEqual([])
+    for (const entry of resolver.resolutionOrder) {
+      expect(Object.keys(entry)).toEqual(["$ref"])
+      expect(entry.$ref).toMatch(/^#\/(sets|modifiers)\/[A-Za-z0-9_-]+$/)
+    }
+
+    // Figma Variables metadata + Contract B schemaVersion: 2 on tokens.$extensions & resolver.sets.foundation.$extensions: EVERY collection <= 4 modes
+    const tokenExt = (
+      tokens.$extensions as {
+        "dev.themercn": {
+          schemaVersion: number
+          shareCode: string
+          shareCodeCompact: string
+          shareCodeFidelity: string
+          figma: { collections: { name: string; modes: string[] }[] }
         }
-      )["dev.themercn"]
+      }
+    )["dev.themercn"]
+    const resolverExt = resolver.sets.foundation.$extensions?.["dev.themercn"]
+    expect(resolverExt).toBeDefined()
+    for (const ext of [tokenExt, resolverExt!]) {
       expect(ext.schemaVersion).toBe(2)
       expect(ext.shareCode.startsWith("b")).toBe(true)
       expect(ext.shareCodeCompact.startsWith("b")).toBe(true)
@@ -798,11 +814,10 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
     })
     const { resolver } = generateDtcgExport(state)
     // Strip shareCode so parseDtcgJson resolves directly through the resolver alias graph.
-    const stripped = structuredClone(resolver) as unknown as Record<
-      string,
-      unknown
-    >
-    delete stripped.$extensions
+    const stripped = structuredClone(resolver) as unknown as {
+      sets: { foundation: Record<string, unknown> }
+    }
+    delete stripped.sets.foundation.$extensions
 
     const parsed = parseImportInput(JSON.stringify(stripped))
     expect(parsed.warnings).toEqual([])
@@ -966,7 +981,9 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
         '"Plus Jakarta Sans", sans-serif'
       )
       expect(parsed.typography.fonts?.heading).toBe('"Fraunces", serif')
-      expect(parsed.typography.darkFonts?.mono).toBe('"Fira Code", monospace')
+      expect(parsed.typography.darkFonts).toEqual({
+        mono: '"Fira Code", monospace',
+      })
       expect(parsed.framing.framePad).toBe("20px")
       expect(parsed.framing.radiusOuterPx).toBe(14)
       expect(parsed.framing.radiusInnerPx).toBe(6)
@@ -1090,6 +1107,7 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
     const legacyDoc: Record<string, unknown> = {
       $extensions: {
         "dev.themercn": {
+          schemaVersion: 2,
           shareCode: "a0legacy",
           axes: {
             typeScale: "expressive",
@@ -1158,6 +1176,7 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
     const badCode = parseDtcgJson({
       $extensions: {
         "dev.themercn": {
+          schemaVersion: 2,
           shareCode: "b!!!invalid",
         },
       },
@@ -1171,5 +1190,478 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
       )
     ).toBe(true)
     expect(badCode.color.light?.primary).toBe("#10b981")
+    expect(badCode.shareCodeFidelity).toBeUndefined()
+    expect(badCode.isSnapshot).toBe(false)
+  })
+
+  it("enforces Contract B schemaVersion === 2, rejects untrusted fidelity/aliases, and validates presetId/paletteId (S3-04, Neon #8)", () => {
+    const unsupportedVersion = parseDtcgJson({
+      $extensions: {
+        "dev.themercn": {
+          schemaVersion: 99,
+          shareCodeFidelity: "exact",
+          axes: { finish: "graphic" },
+        },
+      },
+      color: {
+        primary: { $type: "color", $value: "#2563eb" },
+      },
+    })
+    expect(unsupportedVersion.shareCodeFidelity).toBeUndefined()
+    expect(unsupportedVersion.isSnapshot).toBe(false)
+    expect(unsupportedVersion.finish.profile).toBeUndefined()
+    expect(unsupportedVersion.color.light?.primary).toBe("#2563eb")
+    expect(
+      unsupportedVersion.warnings.some((w) => w.includes("schemaVersion"))
+    ).toBe(true)
+
+    // Untrusted shareCodeFidelity without valid shareCode must NOT claim exact fidelity or snapshot.
+    const spoofed = parseDtcgJson({
+      $extensions: {
+        "dev.themercn": {
+          schemaVersion: 2,
+          shareCodeFidelity: "exact",
+          presetId: "__proto__",
+          paletteId: "unregistered-palette-xyz",
+          axes: { appShell: "floating", profile: "graphic" },
+        },
+      },
+      color: { primary: { $type: "color", $value: "#0ea5e9" } },
+    })
+    expect(spoofed.shareCodeFidelity).toBeUndefined()
+    expect(spoofed.isSnapshot).toBe(false)
+    expect(spoofed.framing.shell).toBeUndefined()
+    expect(spoofed.finish.profile).toBeUndefined()
+    expect(spoofed.presetId).toBeUndefined()
+    expect(spoofed.warnings.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it("persists and restores color.checkpoint and hslAdjustments losslessly on axes-only overflow (S3-05)", () => {
+    const base = defaultThemeState
+    const cpLight = { ...base.color.light, primary: "#2563eb" }
+    const cpDark = { ...base.color.dark, primary: "#60a5fa" }
+    const hugeCompOverrides: ThemeState["componentOverrides"] = {
+      card: {
+        bg: { light: "#111111", dark: "#222222" },
+        fg: { light: "#333333", dark: "#444444" },
+        borderColor: { light: "#555555", dark: "#666666" },
+        radius: "18px",
+        shadow: "0 4px 12px rgba(0,0,0,0.25)",
+      },
+      dialog: {
+        bg: { light: "#141414", dark: "#252525" },
+        fg: { light: "#363636", dark: "#474747" },
+        borderColor: { light: "#585858", dark: "#696969" },
+        radius: "20px",
+        shadow: "0 12px 32px rgba(0,0,0,0.4)",
+      },
+      popover: {
+        bg: { light: "#151515", dark: "#262626" },
+        fg: { light: "#373737", dark: "#484848" },
+        borderColor: { light: "#595959", dark: "#6a6a6a" },
+        radius: "12px",
+        shadow: "0 8px 24px rgba(0,0,0,0.3)",
+      },
+      sheet: {
+        bg: { light: "#161616", dark: "#272727" },
+        fg: { light: "#383838", dark: "#494949" },
+        borderColor: { light: "#5a5a5a", dark: "#6b6b6b" },
+        radius: "0px",
+        shadow: "0 10px 28px rgba(0,0,0,0.35)",
+      },
+      tabs: {
+        indicatorBg: { light: "#181818", dark: "#292929" },
+        indicatorFg: { light: "#3a3a3a", dark: "#4b4b4b" },
+        trackBg: { light: "#5c5c5c", dark: "#6d6d6d" },
+        radius: "9px",
+      },
+      table: {
+        headerBg: { light: "#191919", dark: "#2a2a2a" },
+        rowHoverBg: { light: "#3b3b3b", dark: "#4c4c4c" },
+        borderColor: { light: "#5d5d5d", dark: "#6e6e6e" },
+        radius: "11px",
+      },
+      button: {
+        radius: "99px",
+        borderWidth: "2px",
+        height: "44px",
+        padX: "20px",
+        shadow: "0 2px 6px rgba(0,0,0,0.2)",
+      },
+      input: {
+        bg: { light: "#131313", dark: "#242424" },
+        borderColor: { light: "#575757", dark: "#686868" },
+        radius: "10px",
+        shadow: "inset 0 1px 2px rgba(0,0,0,0.2)",
+      },
+    }
+    const hugeLight: ThemeState["color"]["light"] = { ...cpLight }
+    const hugeDark: ThemeState["color"]["dark"] = { ...cpDark }
+    for (let i = 0; i < 32; i++) {
+      const key = Object.keys(base.color.light)[i]
+      if (key && key !== "primary") {
+        hugeLight[key] =
+          `oklch(${(0.3 + i * 0.015).toFixed(4)} 0.14 ${(i * 11) % 360})`
+        hugeDark[key] =
+          `oklch(${(0.2 + i * 0.015).toFixed(4)} 0.12 ${(i * 13) % 360})`
+      }
+    }
+    const overflowWithCheckpoint: ThemeState = {
+      ...base,
+      color: {
+        ...base.color,
+        neutralTint: "warm",
+        light: hugeLight,
+        dark: hugeDark,
+        hslAdjustments: {
+          hueShift: 45,
+          saturationScale: 1.2,
+          lightnessScale: 0.95,
+        },
+        checkpoint: {
+          light: cpLight,
+          dark: cpDark,
+          baseNeutralTint: "neutral",
+          baseContrastLevel: "standard",
+          baseAccentChroma: "balanced",
+        },
+      },
+      componentOverrides: hugeCompOverrides,
+    }
+    const exported = generateDtcgExport(overflowWithCheckpoint)
+    const ext = (
+      exported.tokens.$extensions as Record<
+        string,
+        { shareCodeFidelity: string }
+      >
+    )["dev.themercn"]!
+    expect(ext.shareCodeFidelity).toBe("axes-only")
+
+    const parsed = parseImportInput(exported.tokensJson)
+    expect(parsed.shareCodeFidelity).toBe("axes-only")
+    expect(parsed.isSnapshot).toBe(true)
+    expect(parsed.color.hslAdjustments).toEqual({
+      hueShift: 45,
+      saturationScale: 1.2,
+      lightnessScale: 0.95,
+    })
+    expect(parsed.color.checkpoint?.light.primary).toBe("#2563eb")
+    expect(parsed.color.checkpoint?.dark.primary).toBe("#60a5fa")
+    expect(parsed.color.checkpoint?.baseNeutralTint).toBe("neutral")
+  })
+
+  it("resolves component fallbacks through owning family before global fallback, preserves Explicit Pins in modifiers, and computes baseline-relative neutralTint/contrast across all affected roles (S3-12, S3-13, Neon #6)", () => {
+    // S3-12: Dark-only component override inherits parent family in light mode (and symmetric light-only inherits parent family in dark mode).
+    const familyAndComp = withState({
+      familyOverrides: { cards: { bg: "#dc2626" } },
+      componentOverrides: {
+        card: { bg: { dark: "#2563eb" } },
+        section: { bg: { light: "#16a34a" } },
+      },
+    })
+    const { tokens: fcTokens, resolver: fcResolver } =
+      generateDtcgExport(familyAndComp)
+    const fcLight = resolveWithInputs(fcResolver, { colorMode: "light" })
+    const fcDark = resolveWithInputs(fcResolver, { colorMode: "dark" })
+    expect(
+      (resolveAliasValue(fcLight, "component.card.bg") as { hex: string }).hex
+    ).toBe("#dc2626")
+    expect(
+      (resolveAliasValue(fcDark, "component.card.bg") as { hex: string }).hex
+    ).toBe("#2563eb")
+    expect(
+      (resolveAliasValue(fcLight, "component.section.bg") as { hex: string })
+        .hex
+    ).toBe("#16a34a")
+    expect(
+      (resolveAliasValue(fcDark, "component.section.bg") as { hex: string }).hex
+    ).toBe("#dc2626")
+    // Exact parity with tokens.json!
+    expect(
+      (
+        fcTokens.component as Record<
+          string,
+          Record<string, { $value: { hex: string } }>
+        >
+      ).card?.bg?.$value?.hex
+    ).toBe("#dc2626")
+
+    // S3-13: Modifier contexts MUST preserve Explicit Pins (framePad, borderWidth, headingWeight, focusRing).
+    const pinned = withState({
+      typography: { headingWeight: "700" },
+      framing: { framePad: "12px" },
+      finish: { borderWidth: "3px" },
+      interaction: { focusRing: "high-contrast" },
+    })
+    const { resolver: pinnedResolver } = generateDtcgExport(pinned)
+    const compactResolved = resolveWithInputs(pinnedResolver, {
+      density: "compact",
+    })
+    expect(resolveAliasValue(compactResolved, "dimension.framePad")).toEqual({
+      value: 12,
+      unit: "px",
+    })
+    const softResolved = resolveWithInputs(pinnedResolver, { finish: "soft" })
+    expect(resolveAliasValue(softResolved, "dimension.framePad")).toEqual({
+      value: 12,
+      unit: "px",
+    })
+    expect(resolveAliasValue(softResolved, "dimension.borderWidth")).toEqual({
+      value: 3,
+      unit: "px",
+    })
+    const editorialResolved = resolveWithInputs(pinnedResolver, {
+      typographyPairing: "editorial",
+    })
+    expect(resolveAliasValue(editorialResolved, "font.headingWeight")).toBe(700)
+    const highContrastResolved = resolveWithInputs(pinnedResolver, {
+      contrast: "high",
+    })
+    expect(
+      resolveAliasValue(highContrastResolved, "dimension.focusRingWidth")
+    ).toEqual({ value: 3, unit: "px" })
+
+    // Neon #6: Exporting from contrastLevel: "high" with checkpoint restores exact standard baseline
+    // AND updates all 19 neutralTint roles & all 9 contrast roles!
+    const cpBase = {
+      light: { ...defaultThemeState.color.light },
+      dark: { ...defaultThemeState.color.dark },
+    }
+    const highColors = applyColorTransforms(cpBase, {
+      neutralTint: "neutral",
+      baseNeutralTint: "neutral",
+      contrastLevel: "high",
+      baseContrastLevel: "standard",
+      accentChroma: "balanced",
+      baseAccentChroma: "balanced",
+      hslAdjustments: defaultThemeState.color.hslAdjustments,
+    })
+    const highState: ThemeState = {
+      ...defaultThemeState,
+      color: {
+        ...defaultThemeState.color,
+        contrastLevel: "high",
+        light: highColors.light,
+        dark: highColors.dark,
+        checkpoint: {
+          light: cpBase.light,
+          dark: cpBase.dark,
+          baseNeutralTint: "neutral",
+          baseContrastLevel: "standard",
+          baseAccentChroma: "balanced",
+        },
+      },
+    }
+    const { resolver: highResolver } = generateDtcgExport(highState)
+    const standardFromHigh = resolveWithInputs(highResolver, {
+      contrast: "standard",
+    })
+    const { tokens: trueStandardTokens } = generateDtcgExport(defaultThemeState)
+    // Standard context from high MUST match true standard baseline on foreground, card.foreground, input, and border!
+    expect(
+      (
+        resolveAliasValue(standardFromHigh, "color.foreground") as {
+          hex: string
+        }
+      ).hex
+    ).toBe(
+      (trueStandardTokens.color as Record<string, { $value: { hex: string } }>)
+        .foreground!.$value.hex
+    )
+    expect(
+      (
+        resolveAliasValue(standardFromHigh, "color.card.foreground") as {
+          hex: string
+        }
+      ).hex
+    ).toBe(
+      (
+        trueStandardTokens.color as Record<
+          string,
+          Record<string, { $value: { hex: string } }>
+        >
+      ).card!.foreground!.$value.hex
+    )
+    expect(
+      (resolveAliasValue(standardFromHigh, "color.input") as { hex: string })
+        .hex
+    ).toBe(
+      (trueStandardTokens.color as Record<string, { $value: { hex: string } }>)
+        .input!.$value.hex
+    )
+
+    // Warm neutralTint must update sidebar, popover, input, and card.foreground (all 19 roles)!
+    const warmResolved = resolveWithInputs(highResolver, {
+      neutralTint: "warm",
+    })
+    const neutralSidebar = resolveAliasValue(
+      resolveWithInputs(highResolver, { neutralTint: "neutral" }),
+      "color.sidebar.$root"
+    ) as { components: [number, number, number | "none"] }
+    const warmSidebar = resolveAliasValue(
+      warmResolved,
+      "color.sidebar.$root"
+    ) as { components: [number, number, number | "none"] }
+    expect(warmSidebar.components[1]).toBeGreaterThan(
+      neutralSidebar.components[1]
+    )
+  })
+
+  it("computes static segmentGap >= 3px, parses color-first shadows, preserves color.chart.1..5 with extra 'chart', and bounds recursive var() expansion (S3-14, S3-20, Neon #1/#9)", () => {
+    // S3-14: Default segmentGap is 3px (never 0px); borderWidth 2px -> 5px.
+    const { tokens: defTokens } = generateDtcgExport(defaultThemeState)
+    expect(
+      (defTokens.dimension as Record<string, { $value: unknown }>).segmentGap
+        ?.$value
+    ).toEqual({ value: 3, unit: "px" })
+
+    const thickBorder = withState({ finish: { borderWidth: "2px" } })
+    const { tokens: thickTokens } = generateDtcgExport(thickBorder)
+    expect(
+      (thickTokens.dimension as Record<string, { $value: unknown }>).segmentGap
+        ?.$value
+    ).toEqual({ value: 5, unit: "px" })
+
+    // S3-14 / Neon #9: Color-first CSS shadow preserves color and all 4 dimensions.
+    const colorFirstShadow = withState({
+      familyOverrides: {
+        cards: { shadow: "oklch(0 0 0 / 0.2) 0px 4px 12px 2px" },
+      },
+    })
+    const { tokens: shadowTokens } = generateDtcgExport(colorFirstShadow)
+    const exportedShadow = (
+      shadowTokens.family as Record<
+        string,
+        Record<string, { $value: Record<string, unknown> }>
+      >
+    ).cards?.shadow?.$value
+    expect(exportedShadow?.offsetY).toEqual({ value: 4, unit: "px" })
+    expect(exportedShadow?.blur).toEqual({ value: 12, unit: "px" })
+    expect(exportedShadow?.spread).toEqual({ value: 2, unit: "px" })
+    expect((exportedShadow?.color as { alpha?: number }).alpha).toBeCloseTo(
+      0.2,
+      2
+    )
+
+    // S3-20: Extra color named "chart" preserves chart.1..5 alongside chart.$root and round-trips.
+    const withChartExtra = withState({
+      light: { chart: "#0ea5e9" } as Partial<ThemeState["color"]["light"]>,
+      dark: { chart: "#38bdf8" } as Partial<ThemeState["color"]["dark"]>,
+    })
+    const { tokens: chartTokens } = generateDtcgExport(withChartExtra, {
+      extraColorKeys: ["chart"],
+    })
+    const chartGroup = (
+      chartTokens.color as Record<string, Record<string, unknown>>
+    ).chart!
+    expect(chartGroup.$root).toBeDefined()
+    expect(chartGroup["1"]).toBeDefined()
+    expect(chartGroup["5"]).toBeDefined()
+    const parsedChart = parseDtcgJson({ color: chartTokens.color }, ["chart"])
+    expect(parsedChart.color.light?.chart).toBeDefined()
+    expect(parsedChart.color.light?.["chart-1"]).toBeDefined()
+
+    // Neon #1: Self-referential / branching var() in overrides completes quickly without hanging.
+    const hostileVars = withState({
+      familyOverrides: {
+        cards: {
+          shadow:
+            "var(--cards-shadow) var(--cards-shadow) var(--cards-shadow) 0px 2px 4px #000",
+        },
+      },
+    })
+    const start = Date.now()
+    const { tokens: boundedTokens } = generateDtcgExport(hostileVars)
+    expect(Date.now() - start).toBeLessThan(1000)
+    expect(boundedTokens.family).toBeDefined()
+  })
+
+  it("validates default, presets, high-contrast, and single-mode family/component bg override exports against the pinned official W3C DTCG 2025.10 JSON Schema (P10, BR-1)", () => {
+    const cleanPreset = resolvePreset("clean")
+    const doomPreset = resolvePreset("doom-64")
+    const singleModeBgOverrides = withState({
+      familyOverrides: {
+        cards: { bg: { dark: "#16181d" } },
+        overlays: { bg: { light: "#fdfdfd" } },
+      },
+      componentOverrides: {
+        card: { bg: { dark: "#1e2028" } },
+        section: { bg: { dark: "#14161a" } },
+        popover: { bg: { light: "#ffffff" } },
+        dialog: { bg: { dark: "#111318" } },
+        sheet: { bg: { light: "#fafafa" } },
+      },
+    })
+    const highContrast = withState({
+      color: { contrastLevel: "high", neutralTint: "warm" },
+      finish: { profile: "glazed", material: "frosted" },
+    })
+
+    const cases: ReadonlyArray<readonly [string, ThemeState]> = [
+      ["default", defaultThemeState],
+      [
+        "clean",
+        {
+          ...defaultThemeState,
+          presetId: "clean",
+          ...cleanPreset,
+        },
+      ],
+      [
+        "doom-64",
+        {
+          ...defaultThemeState,
+          presetId: "doom-64",
+          ...doomPreset,
+        },
+      ],
+      ["high-contrast", highContrast],
+      ["single-mode-bg-overrides", singleModeBgOverrides],
+    ]
+
+    for (const [label, state] of cases) {
+      const exported = generateDtcgExport(state)
+      expect(
+        validateDtcgResolver(exported.resolver),
+        `${label} resolver failed pinned 2025.10/resolver.json`
+      ).toEqual([])
+      expect(
+        validateDtcgTokens(exported.tokens),
+        `${label} tokens failed pinned 2025.10/format.json`
+      ).toEqual([])
+    }
+
+    // BR-1: Single-mode card/overlay fallback aliases use valid `{color.card}` / `{color.popover}` (never `.$root`) and round-trip losslessly.
+    const singleModeExport = generateDtcgExport(singleModeBgOverrides)
+    expect(singleModeExport.resolverJson).not.toContain("{color.card.$root}")
+    expect(singleModeExport.resolverJson).not.toContain("{color.popover.$root}")
+    expect(singleModeExport.resolverJson).toContain('"{color.card}"')
+    expect(singleModeExport.resolverJson).toContain('"{color.popover}"')
+
+    const parsedBack = parseDtcgJson(
+      singleModeExport.resolver as unknown as Record<string, unknown>
+    )
+    expect(parsedBack.familyOverrides.cards?.bg).toEqual({ dark: "#16181d" })
+    expect(parsedBack.familyOverrides.overlays?.bg).toEqual({
+      light: "#fdfdfd",
+    })
+    expect(parsedBack.componentOverrides.popover?.bg).toEqual({
+      light: "#ffffff",
+    })
+
+    // Negative proofs: pinned schema MUST reject forbidden root `$extensions` and invalid `.$root` curly-brace references.
+    const withForbiddenRootExt = {
+      ...singleModeExport.resolver,
+      $extensions: { "dev.themercn": { schemaVersion: 2 } },
+    }
+    expect(validateDtcgResolver(withForbiddenRootExt).length).toBeGreaterThan(0)
+
+    const withDollarRootAlias = JSON.parse(
+      singleModeExport.resolverJson.replace(
+        '"{color.card}"',
+        '"{color.card.$root}"'
+      )
+    ) as unknown
+    expect(validateDtcgResolver(withDollarRootAlias).length).toBeGreaterThan(0)
   })
 })

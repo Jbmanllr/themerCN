@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process"
+import { execFileSync, spawn, spawnSync } from "node:child_process"
 import {
   appendFileSync,
   cpSync,
@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -30,6 +31,7 @@ type CiStep = {
   if?: string
   uses?: string
   run?: string
+  env?: Record<string, string>
   with?: Record<string, unknown>
   "continue-on-error"?: boolean
 }
@@ -185,6 +187,22 @@ describe("linting", () => {
     )
   }
 
+  const restrictedDynamic = async (
+    workspace: string,
+    file: string,
+    source: string
+  ) => {
+    const cwd = fileURLToPath(new URL(`../${workspace}/`, import.meta.url))
+    const [result] = await eslintFor(cwd).lintText(
+      `export const load = () => import(${source})\n`,
+      { filePath: join(cwd, file) }
+    )
+    return (result?.messages ?? []).some(
+      (message) =>
+        message.ruleId === "import-layers/no-restricted-dynamic-import"
+    )
+  }
+
   it.each([
     ["packages/themer", "src/types/probe.ts", "../config/constants"],
     ["packages/themer", "src/config/probe.ts", "../utils/length"],
@@ -207,6 +225,8 @@ describe("linting", () => {
     "%s: %s may not import %s",
     async (workspace, file, from) => {
       expect(await restricted(workspace, file, from)).toBe(true)
+      expect(await restrictedDynamic(workspace, file, `"${from}"`)).toBe(true)
+      expect(await restrictedDynamic(workspace, file, `\`${from}\``)).toBe(true)
     },
     30_000
   )
@@ -227,6 +247,10 @@ describe("linting", () => {
     "%s: %s may import %s",
     async (workspace, file, from) => {
       expect(await restricted(workspace, file, from)).toBe(false)
+      expect(await restrictedDynamic(workspace, file, `"${from}"`)).toBe(false)
+      expect(await restrictedDynamic(workspace, file, `\`${from}\``)).toBe(
+        false
+      )
     },
     30_000
   )
@@ -564,6 +588,7 @@ describe("task hashes", () => {
     const HASHED_TASKS = [
       "lint",
       "lint:repo",
+      "typecheck",
       "build",
       "build:css",
       "test",
@@ -676,12 +701,17 @@ describe("task hashes", () => {
         keeps: ["themercn#test", "web#test", "web#build", "web#e2e"],
       },
       {
+        file: "eslint.config.mjs",
+        changes: ["//#test:repo", "//#lint:repo"],
+        keeps: ["web#build", "web#test", "web#e2e"],
+      },
+      {
         file: "apps/vite/eslint.config.js",
         changes: ["//#test:repo"],
         keeps: ["web#test"],
       },
       // The shared ESLint config re-runs every lint that uses it, and no
-      // test or build: nothing builds it.
+      // test, typecheck or build: nothing builds or type-checks it.
       {
         file: "packages/eslint-config/base.js",
         changes: [
@@ -696,6 +726,10 @@ describe("task hashes", () => {
           "web#test",
           "vite-app#test",
           "themercn#test",
+          "web#typecheck",
+          "vite-app#typecheck",
+          "themercn#typecheck",
+          "@workspace/ui#typecheck",
           "web#build",
           "themercn#build",
           "@workspace/ui#build",
@@ -988,13 +1022,22 @@ describe("the CI gate", () => {
     )
   })
 
-  it("the README's owner bootstrap requires only ci-gate", () => {
-    const protect = read("../README.md").match(
+  it("the README's owner bootstrap requires only ci-gate and omits unused GITHUB_TOKEN PR permission", () => {
+    const readme = read("../README.md")
+    const protect = readme.match(
       /\*\*Protect `main`\.\*\*([\s\S]*?)\n\d+\. \*\*/
     )?.[1]
     expect(protect).toBeDefined()
     expect(protect).toContain("`ci-gate`")
     for (const [, job] of others) expect(protect).not.toContain(job.name)
+    expect(readme).not.toContain(
+      "Allow GitHub Actions to create and approve pull requests"
+    )
+    expect(readme).toContain("7 Local Primitives")
+    expect(readme).not.toContain("Split L/D specimens")
+    expect(read("../docs/adr/0001-in-place-themer-layouts.md")).not.toContain(
+      "`/app` AppShell"
+    )
   })
 })
 
@@ -1427,6 +1470,47 @@ describe("CI task selection", () => {
     ).toBe(false)
   })
 
+  it("writes each sequential Playwright run to its own report subdirectory", () => {
+    const { tasks } = JSON.parse(read("../turbo.json")) as {
+      tasks: Record<string, { passThroughEnv?: string[] }>
+    }
+    for (const name of ["e2e", "visual", "e2e:smoke"]) {
+      expect(tasks[name]?.passThroughEnv).toContain("PLAYWRIGHT_HTML_REPORT")
+    }
+    const reportDirsFor = (event: string) => {
+      const dirs: string[] = []
+      const seen = new Set<CiStep>([
+        ...stepsFor(event, e2eId, "success"),
+        ...stepsFor(event, e2eId, "failure"),
+      ])
+      for (const step of seen) {
+        let current = step.env?.PLAYWRIGHT_HTML_REPORT
+        for (const raw of (step.run ?? "").split("\n")) {
+          const line = raw.trim()
+          const setEnv = line.match(
+            /^(?:export\s+)?PLAYWRIGHT_HTML_REPORT=(\S+)$/
+          )
+          if (setEnv) current = setEnv[1]
+          if (/(^|[^\w$-])turbo\b/.test(line)) {
+            expect(current, `${event}: ${line}`).toMatch(/^playwright-report\//)
+            dirs.push(current!)
+          }
+        }
+      }
+      return dirs
+    }
+    for (const event of [
+      "pull_request",
+      "push",
+      "schedule",
+      "workflow_dispatch",
+    ]) {
+      const dirs = reportDirsFor(event)
+      expect(dirs.length, event).toBeGreaterThanOrEqual(2)
+      expect(new Set(dirs).size, event).toBe(dirs.length)
+    }
+  })
+
   it.each(["pull_request", "push", "merge_group"])(
     "%s runs no non-gating command",
     (event) => {
@@ -1697,6 +1781,29 @@ describe("the e2e detector", () => {
       turboExit: 0,
       turboStdout: JSON.stringify({ data: null, errors: [{ message: "x" }] }),
     },
+    {
+      reason: "an item is an empty object",
+      turboExit: 0,
+      turboStdout: JSON.stringify({ data: { affectedTasks: { items: [{}] } } }),
+    },
+    {
+      reason: "an item has unexpected field names",
+      turboExit: 0,
+      turboStdout: JSON.stringify({
+        data: { affectedTasks: { items: [{ taskName: "e2e" }] } },
+      }),
+    },
+    {
+      reason: "an item has a non-string script",
+      turboExit: 0,
+      turboStdout: JSON.stringify({
+        data: {
+          affectedTasks: {
+            items: [{ fullName: "web#e2e", name: "e2e", script: 123 }],
+          },
+        },
+      }),
+    },
   ])("runs e2e on a pull request when $reason", (query) => {
     expect(detect({ event: "pull_request", ...query }).outputs).toEqual([
       "e2e=true",
@@ -1829,6 +1936,38 @@ describe("Playwright tiers", () => {
           : webServer?.reuseExistingServer
         expect(reuseExistingServer).toBe(expected)
       }
+    )
+  })
+
+  it("caps apps/web Playwright workers at 2, handles empty WEB_E2E_PORT, and serializes root pnpm e2e", async () => {
+    const loadWeb = async (env: Record<string, string | undefined>) => {
+      for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v)
+      vi.resetModules()
+      try {
+        return (await import("../apps/web/playwright.config")).default
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    }
+    expect((await loadWeb({ CI: undefined })).workers).toBe(2)
+    expect((await loadWeb({ CI: "1" })).workers).toBe(2)
+    expect((await loadWeb({ WEB_E2E_PORT: "" })).use?.baseURL).toBe(
+      "http://localhost:3100"
+    )
+    const scripts = JSON.parse(read("../package.json")).scripts
+    expect(scripts.e2e).toMatch(/--concurrency=1\b/)
+    expect(scripts.e2e).toMatch(/--workers=2\b/)
+  })
+
+  it("playwright-docker.sh stages snapshot updates atomically only on exit 0", () => {
+    const scriptPath = join(ROOT, "scripts/playwright-docker.sh")
+    expect(() =>
+      execFileSync("bash", ["-n", scriptPath], { stdio: "pipe" })
+    ).not.toThrow()
+    const source = read("../scripts/playwright-docker.sh")
+    expect(source).toMatch(/\$UPDATE.*==\s*true.*&&.*\$status.*-eq\s*0/)
+    expect(source).not.toMatch(
+      /rm -rf \/out\/visual\.spec\.ts-snapshots\s*\n\s*cp -R/
     )
   })
 
@@ -2112,6 +2251,32 @@ describe("the T1 Stop hook", () => {
     git("switch", "--quiet", "ticket")
     git("merge", "--quiet", "--no-edit", "main")
     expect(stop(dir).ran).toHaveLength(4)
+  })
+
+  it("runs T1 again on a passed tree when HEAD changes (e.g. amended commit trailers)", () => {
+    const { dir, git } = repo()
+    writeFileSync(join(dir, "a.ts"), "export const a = 2\n")
+    git("commit", "--quiet", "--all", "--message=ticket")
+    expect(stop(dir).ran).toHaveLength(4)
+    expect(stop(dir)).toMatchObject({ status: 0, ran: [] })
+    git("commit", "--quiet", "--amend", "--message=ticket reworded")
+    expect(stop(dir).ran).toHaveLength(4)
+  })
+
+  it("runs T1 again on a passed tree when the UTC date rolls over", () => {
+    const { dir, git } = repo()
+    writeFileSync(join(dir, "a.ts"), "export const a = 2\n")
+    expect(stop(dir).ran).toHaveLength(4)
+    const passedPath = join(
+      dir,
+      git("rev-parse", "--git-path", "claude-stop-t1-passed")
+    )
+    const today = new Date().toISOString().slice(0, 10)
+    const recorded = readFileSync(passedPath, "utf8")
+    expect(recorded).toContain(today)
+    writeFileSync(passedPath, recorded.replace(today, "2000-01-01"))
+    expect(stop(dir).ran).toHaveLength(4)
+    expect(stop(dir)).toMatchObject({ status: 0, ran: [] })
   })
 
   it("does not count a failing tree as passed", () => {
@@ -2427,6 +2592,50 @@ describe("the heavy slot", () => {
     git("worktree", "add", "--quiet", worktree)
     hold(slotOf(dir, git), process.pid)
     expect(run(worktree)).toMatchObject({ status: 75, ran: [] })
+  })
+
+  it("keeps a fresh empty slot and reclaims an abandoned empty slot past the grace period", () => {
+    const { dir, git } = sandbox.repo()
+    const slot = slotOf(dir, git)
+    mkdirSync(slot)
+    expect(run(dir)).toMatchObject({ status: 75, ran: [] })
+
+    const past = new Date(Date.now() - 10_000)
+    utimesSync(slot, past, past)
+    expect(run(dir)).toMatchObject({ status: 0, ran: ["e2e:smoke"] })
+    expect(existsSync(slot)).toBe(false)
+  })
+
+  it("frees the slot immediately on SIGTERM", async () => {
+    const { dir, git } = sandbox.repo()
+    const slot = slotOf(dir, git)
+    const child = spawn(SLOT_SCRIPT, ["sleep", "30"], {
+      cwd: dir,
+      env: { ...process.env, HEAVY_SLOT_WAIT: "5" },
+      stdio: "ignore",
+    })
+    const exited = new Promise<number | null>((resolve) =>
+      child.once("exit", (code) => resolve(code))
+    )
+    try {
+      const deadline = Date.now() + 10_000
+      while (
+        !existsSync(join(slot, "pid")) &&
+        child.exitCode === null &&
+        Date.now() < deadline
+      ) {
+        await new Promise((r) => setTimeout(r, 25))
+      }
+      expect(existsSync(join(slot, "pid"))).toBe(true)
+      child.kill("SIGTERM")
+      const code = await exited
+      expect(code).not.toBe(0)
+      expect(existsSync(slot)).toBe(false)
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill("SIGKILL")
+      }
+    }
   })
 })
 

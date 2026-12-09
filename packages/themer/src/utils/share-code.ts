@@ -32,9 +32,13 @@ import {
 import {
   BUILT_IN_PALETTE_IDS,
   hasPalette,
-  resolveColorPalette,
+  resolveBuiltInColorPalette,
 } from "../config/palettes"
-import { collapseAppliedMix, hasPreset, resolvePreset } from "../config/presets"
+import {
+  collapseAppliedMix,
+  hasPreset,
+  resolveBuiltInPreset,
+} from "../config/presets"
 import {
   pruneComponentOverrides,
   pruneDarkFonts,
@@ -114,8 +118,10 @@ import {
   FAMILY_OVERRIDE_SCHEMA,
   type FamilyOverrideDescriptor,
 } from "../types/slot-registry"
-import { FONT_SLOT_KEYS } from "../types/theme"
+import { FONT_SLOT_KEYS, THEME_COLOR_KEYS } from "../types/theme"
+import { isValidColor } from "./color-converter"
 import { applyColorTransforms } from "./color-transforms"
+import { isSafeCssValue } from "./css-value-safety"
 import { isIdentityHslAdjustment } from "./hsl-adjust"
 import { convertLength } from "./length"
 
@@ -321,6 +327,12 @@ export interface EncodedShareCode {
   readonly warning?: string
 }
 
+/** Options controlling `decodeShareCode` Host token admission. */
+export interface DecodeShareCodeOptions {
+  /** Registered Host extra colour keys (without `--`) allowed alongside the 32 built-in colour keys. */
+  readonly extraColorKeys?: readonly string[]
+}
+
 /** Discriminated result of decoding a Share Code v`"b"` into v2 5-domain state. */
 export type DecodeShareCodeResult =
   | {
@@ -391,6 +403,7 @@ interface ShareCodeDelta {
 }
 
 const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"])
+const BUILT_IN_COLOR_KEY_SET = new Set<string>(THEME_COLOR_KEYS)
 const THEME_DOMAIN_SET = new Set<string>(THEME_DOMAINS)
 const FONT_SLOT_SET = new Set<string>(FONT_SLOT_KEYS)
 const FAMILY_ID_SET = new Set<string>(COMPONENT_FAMILY_IDS)
@@ -468,7 +481,7 @@ function packCompactValue(themeState: ThemeState): bigint {
       ? (PRESET_INDEX_MAP.get(themeState.presetId) ?? 0)
       : 0
   const presetId = SHARE_CODE_PRESET_TABLE[presetIndex]!
-  const presetResolved = resolvePreset(presetId)
+  const presetResolved = resolveBuiltInPreset(presetId)
 
   const paletteIndex =
     themeState.color.paletteId !== null
@@ -597,7 +610,7 @@ function unpackCompactValue(
   const stateResponseStep = STATE_RESPONSE_TABLE[indices[18]!]!
   const focusRingStep = FOCUS_RING_TABLE[indices[19]!]!
 
-  const base = resolvePreset(presetId)
+  const base = resolveBuiltInPreset(presetId)
   const paletteSource =
     paletteId === base.color.paletteId
       ? {
@@ -608,7 +621,7 @@ function unpackCompactValue(
           contrastLevel: base.color.contrastLevel,
           accentChroma: base.color.accentChroma,
         }
-      : resolveColorPalette(paletteId)
+      : resolveBuiltInColorPalette(paletteId)
 
   const authoredLight: ThemeColorTokens = { ...paletteSource.light }
   const authoredDark: ThemeColorTokens = { ...paletteSource.dark }
@@ -1354,12 +1367,31 @@ const isValidNeutralTint = isOneOfSet(NEUTRAL_TINTS)
 const isValidContrastLevel = isOneOfSet(CONTRAST_LEVELS)
 const isValidAccentChroma = isOneOfSet(ACCENT_CHROMAS)
 
+function clampNumber(value: number, min: number, max: number): number {
+  return value < min ? min : value > max ? max : value
+}
+
+function formatDiagnosticValue(value: unknown): string {
+  if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    value === null ||
+    value === undefined
+  ) {
+    return String(value)
+  }
+  return Array.isArray(value) ? "<array>" : "<object>"
+}
+
 function isValidModeScopedValue(value: unknown): value is ModeScopedValue {
-  if (typeof value === "string") return true
+  if (typeof value === "string") return isSafeCssValue(value)
   if (!isRecord(value)) return false
   for (const [k, v] of Object.entries(value)) {
     if (k !== "light" && k !== "dark") return false
-    if (v !== undefined && typeof v !== "string") return false
+    if (v !== undefined && (typeof v !== "string" || !isSafeCssValue(v))) {
+      return false
+    }
   }
   return true
 }
@@ -1438,7 +1470,7 @@ export function encodeShareCode(themeState: ThemeState): EncodedShareCode {
     excludedCount: count,
     excludedBreakdown: breakdown,
     byteLength: extended.length,
-    warning: `Share code delta exceeds ${MAX_EXTENDED_SHARE_CODE_CHARS} characters (${extended.length} chars; ${count} custom overrides omitted). Export globals.css, registry-item.json, or W3C DTCG JSON for a lossless backup.`,
+    warning: `Share code delta exceeds ${MAX_EXTENDED_SHARE_CODE_CHARS} characters (${extended.length} chars; ${count} custom overrides omitted). Export W3C DTCG JSON for a lossless authored-state backup (or globals.css / registry-item.json for rendered token exports).`,
   }
 }
 
@@ -1447,7 +1479,10 @@ export function encodeShareCode(themeState: ThemeState): EncodedShareCode {
  * v`"b"`. Never throws; invalid, legacy v`"a"`, overflow, or reserved-bit
  * payloads return `{ ok: false, reason }`.
  */
-export function decodeShareCode(input: string): DecodeShareCodeResult {
+export function decodeShareCode(
+  input: string,
+  options?: DecodeShareCodeOptions
+): DecodeShareCodeResult {
   const trimmed = input.trim()
   if (!trimmed) {
     return { ok: false, reason: "Share code is empty." }
@@ -1456,6 +1491,12 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
     return {
       ok: false,
       reason: `Unsupported share code version "${trimmed[0]}". Expected v"${SHARE_CODE_VERSION}".`,
+    }
+  }
+  if (trimmed.length > MAX_EXTENDED_SHARE_CODE_CHARS) {
+    return {
+      ok: false,
+      reason: `Share code exceeds maximum length of ${MAX_EXTENDED_SHARE_CODE_CHARS} characters.`,
     }
   }
   if (!isShareCode(trimmed)) {
@@ -1642,9 +1683,9 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
       }
     }
     hslAdjustments = {
-      hueShift: parsed.h.hueShift,
-      saturationScale: parsed.h.saturationScale,
-      lightnessScale: parsed.h.lightnessScale,
+      hueShift: clampNumber(parsed.h.hueShift, -180, 180),
+      saturationScale: clampNumber(parsed.h.saturationScale, 0, 2),
+      lightnessScale: clampNumber(parsed.h.lightnessScale, 0.2, 2),
     }
   }
 
@@ -1690,6 +1731,12 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
     ? { ...decoded.color.dark }
     : { ...decoded.paletteBase.dark }
 
+  const extraColorKeys = options?.extraColorKeys ?? []
+  const allowedColorKeys =
+    extraColorKeys.length > 0
+      ? new Set<string>([...BUILT_IN_COLOR_KEY_SET, ...extraColorKeys])
+      : BUILT_IN_COLOR_KEY_SET
+
   for (const [deltaKey, mode, target] of [
     ["l", "light", targetLight],
     ["d", "dark", targetDark],
@@ -1707,6 +1754,18 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
         return {
           ok: false,
           reason: `Invalid ${mode} color entry "${k}" in share code delta.`,
+        }
+      }
+      if (!allowedColorKeys.has(k)) {
+        warnings.push(
+          `Ignored unregistered color key "${k}" in share code delta.`
+        )
+        continue
+      }
+      if (!isSafeCssValue(v) || !isValidColor(v)) {
+        return {
+          ok: false,
+          reason: `Invalid ${mode} color value for "${k}" in share code delta.`,
         }
       }
       target[k] = v
@@ -1734,6 +1793,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
           accentChroma: decoded.color.accentChroma,
           baseAccentChroma,
           hslAdjustments,
+          extraColorKeys,
         }
       )
       finalLight = transformed.light
@@ -1760,7 +1820,8 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
       if (
         UNSAFE_KEYS.has(slot) ||
         !FONT_SLOT_SET.has(slot) ||
-        typeof val !== "string"
+        typeof val !== "string" ||
+        !isSafeCssValue(val)
       ) {
         return {
           ok: false,
@@ -1799,7 +1860,8 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
       if (
         UNSAFE_KEYS.has(slot) ||
         !FONT_SLOT_SET.has(slot) ||
-        typeof val !== "string"
+        typeof val !== "string" ||
+        !isSafeCssValue(val)
       ) {
         return {
           ok: false,
@@ -1811,7 +1873,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
   }
 
   if (parsed.tl !== undefined) {
-    if (typeof parsed.tl !== "string") {
+    if (typeof parsed.tl !== "string" || !isSafeCssValue(parsed.tl)) {
       return { ok: false, reason: "Invalid letterSpacing in share code delta." }
     }
     typography.letterSpacing = parsed.tl
@@ -1819,13 +1881,13 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
 
   // 4. Framing non-step radius & spacing: gr, gs
   if (parsed.gr !== undefined) {
-    if (typeof parsed.gr !== "string") {
+    if (typeof parsed.gr !== "string" || !isSafeCssValue(parsed.gr)) {
       return { ok: false, reason: "Invalid radius in share code delta." }
     }
     framing.radius = parsed.gr
   }
   if (parsed.gs !== undefined) {
-    if (typeof parsed.gs !== "string") {
+    if (typeof parsed.gs !== "string" || !isSafeCssValue(parsed.gs)) {
       return { ok: false, reason: "Invalid spacing in share code delta." }
     }
     framing.spacing = parsed.gs
@@ -1859,7 +1921,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
       for (const topKey of ["blur", "spread", "offsetX", "offsetY"] as const) {
         const val = parsed.sh[topKey]
         if (val !== undefined) {
-          if (typeof val !== "string") {
+          if (typeof val !== "string" || !isSafeCssValue(val)) {
             return {
               ok: false,
               reason: `Invalid shadow "${topKey}" in share code delta.`,
@@ -1886,7 +1948,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
             }
           }
           if (k === "color" || k === "opacity") {
-            if (typeof v !== "string") {
+            if (typeof v !== "string" || !isSafeCssValue(v)) {
               return {
                 ok: false,
                 reason: `Invalid ${modeKey} shadow "${k}" in share code delta.`,
@@ -1897,7 +1959,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
             const geomKey = k as "blur" | "spread" | "offsetX" | "offsetY"
             if (v === null) {
               delete baseShadows[modeKey][geomKey]
-            } else if (typeof v === "string") {
+            } else if (typeof v === "string" && isSafeCssValue(v)) {
               baseShadows[modeKey][geomKey] = v
             } else {
               return {
@@ -2142,7 +2204,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
       if (typeof rawKey !== "string" || !isClearablePinKey(rawKey)) {
         return {
           ok: false,
-          reason: `Invalid cleared pin "${String(rawKey)}" in share code delta.`,
+          reason: `Invalid cleared pin "${formatDiagnosticValue(rawKey)}" in share code delta.`,
         }
       }
       clearPinInDomains(rawKey)
@@ -2278,7 +2340,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
             if (!tuple) {
               return {
                 ok: false,
-                reason: `Invalid cards.framing index "${String(val)}" in share code delta (expected integer 0..49).`,
+                reason: `Invalid cards.framing index "${formatDiagnosticValue(val)}" in share code delta (expected integer 0..49).`,
               }
             }
             const recipe = matchFramingRecipe(tuple)
@@ -2318,7 +2380,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
           }
           famBag[propKey] = typeof val === "object" ? { ...val } : val
         } else {
-          if (typeof val !== "string") {
+          if (typeof val !== "string" || !isSafeCssValue(val)) {
             return {
               ok: false,
               reason: `Invalid value for "${family}.${propKey}".`,
@@ -2413,7 +2475,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
           }
           compBag[propKey] = typeof val === "object" ? { ...val } : val
         } else {
-          if (typeof val !== "string") {
+          if (typeof val !== "string" || !isSafeCssValue(val)) {
             return {
               ok: false,
               reason: `Invalid value for "${comp}.${propKey}".`,

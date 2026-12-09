@@ -107,9 +107,7 @@ export interface FramePropsFromBase {
 }
 
 export type FramePropsInput =
-  | ContainerFramingRecipe
-  | FramePropsComposition
-  | FramePropsFromBase
+  ContainerFramingRecipe | FramePropsComposition | FramePropsFromBase
 
 export type FrameTupleAttributes = Readonly<{
   "data-ui-framing": string
@@ -202,8 +200,9 @@ export function frameProps(input: FramePropsInput): FrameTupleAttributes {
 
 const SECTION_TSX = `import type { ComponentProps, HTMLAttributes } from "react"
 
-import { frameProps, type FramePropsInput } from "@/lib/frame-props"
 import { cn } from "@/lib/utils"
+
+import { frameProps, type FramePropsInput } from "@/lib/frame-props"
 
 export type SectionElement = "section" | "div" | "article" | "aside"
 
@@ -443,15 +442,17 @@ function handleShellMutation() {
  */
 export function subscribeAppShell(listener: () => void): () => void {
   listeners.add(listener)
-  if (typeof document !== "undefined") {
+  if (
+    typeof document !== "undefined" &&
+    observer === null &&
+    typeof MutationObserver !== "undefined"
+  ) {
     cachedShell = readHtmlShellAttribute()
-    if (observer === null && typeof MutationObserver !== "undefined") {
-      observer = new MutationObserver(handleShellMutation)
-      observer.observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: ["data-ui-shell"],
-      })
-    }
+    observer = new MutationObserver(handleShellMutation)
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-ui-shell"],
+    })
   }
   return () => {
     listeners.delete(listener)
@@ -551,66 +552,39 @@ export function AppSidebar({
     const inlineMode =
       effectiveVariant === "sidebar" ? "docked" : effectiveVariant
 
-    if (effectiveVariant === "floating") {
-      return (
-        <div
-          data-app-sidebar-inline={inlineMode}
-          className={cn("flex flex-col p-2", className)}
-        >
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl shadow-sm ring-1 ring-sidebar-border">
-            <Sidebar
-              collapsible="none"
-              side={side}
-              data-variant={effectiveVariant}
-              className="h-full w-full"
-              {...props}
-            >
-              {children}
-            </Sidebar>
-          </div>
-        </div>
-      )
-    }
-
-    if (effectiveVariant === "inset") {
-      return (
-        <div
-          data-app-sidebar-inline={inlineMode}
-          className={cn("flex flex-col bg-sidebar p-2", className)}
-        >
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-sidebar-border">
-            <Sidebar
-              collapsible="none"
-              side={side}
-              data-variant={effectiveVariant}
-              className="h-full w-full"
-              {...props}
-            >
-              {children}
-            </Sidebar>
-          </div>
-        </div>
-      )
-    }
-
     return (
       <div
         data-app-sidebar-inline={inlineMode}
         className={cn(
-          "flex flex-col border-sidebar-border",
-          side === "right" ? "border-s" : "border-e",
+          "flex flex-col",
+          effectiveVariant === "floating" && "p-2",
+          effectiveVariant === "inset" && "bg-sidebar p-2",
+          effectiveVariant === "sidebar" && [
+            "border-sidebar-border",
+            side === "right" ? "border-l" : "border-r",
+          ],
           className
         )}
       >
-        <Sidebar
-          collapsible="none"
-          side={side}
-          data-variant={effectiveVariant}
-          className="h-full w-full"
-          {...props}
+        <div
+          className={cn(
+            "flex min-h-0 flex-1 flex-col",
+            effectiveVariant === "floating" &&
+              "overflow-hidden rounded-2xl shadow-sm ring-1 ring-sidebar-border",
+            effectiveVariant === "inset" &&
+              "overflow-hidden rounded-2xl border border-sidebar-border"
+          )}
         >
-          {children}
-        </Sidebar>
+          <Sidebar
+            collapsible="none"
+            side={side}
+            data-variant={effectiveVariant}
+            className="h-full w-full"
+            {...props}
+          >
+            {children}
+          </Sidebar>
+        </div>
       </div>
     )
   }

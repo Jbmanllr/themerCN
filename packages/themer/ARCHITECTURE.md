@@ -296,9 +296,11 @@ The Themer UI is styled by its own Tailwind v4 build, not by the Host's:
    `@font-face` stay at the top level; `view-transition.css` is appended
    outside the scope (it targets `<html>`). The result is written to the gitignored
    `src/generated/themer-css.ts` (`THEMER_CSS`). Separately, `build-css.mjs`
-   compiles [src/styles/css-bridge.css](src/styles/css-bridge.css) into two
+   compiles [src/styles/css-bridge.css](src/styles/css-bridge.css) into three
    gitignored modules — `src/generated/bridge-runtime-css.ts` (loaded eagerly
-   via [utils/css-bridge.ts](src/utils/css-bridge.ts)) and
+   via [utils/css-bridge.ts](src/utils/css-bridge.ts)),
+   `src/generated/bridge-preview-css.ts` (loaded lazily by `WorkspaceLayout`
+   via [utils/css-bridge-preview.ts](src/utils/css-bridge-preview.ts)), and
    `src/generated/bridge-export-css.ts` (loaded lazily inside export generators
    and kept out of eager `dist/index.js`) — keeping `themer.css` free of
    `@layer themer-bridge` and `--_ui-*` while supplying three cleanly split
@@ -668,9 +670,8 @@ runs: it renders `previewThemeState ?? themeState` through one store
 subscription, mounts the runtime CSS Bridge and managed token sheet, loads
 active-mode Google Fonts, removes `#themercn-restore`, and tears everything
 down cleanly on stop. `ThemerProvider` runs one on the Host page while the
-Theme override is on; the Live view runs one per Live frame document (with
-`includePreviewMirror: false`) and restarts it when the frame loads a new
-document.
+Theme override is on; the Live view runs one per Live frame document and
+restarts it when the frame loads a new document.
 
 - **Managed dual-mode `<style data-themer-tokens>` (zero inline writes on `<html>`).**
   `buildTokenSheetCss(themeState)` (WeakMap-memoized on `ThemeState` so Host
@@ -694,8 +695,8 @@ document.
   mirrored Host `@media`/`@supports`/`@container` shadow variants in
   `@layer themer-shadow-variants`, zero `!important`, zero `--_ui-shadow`). The
   CSSOM walk skips all Themer-owned sheets (`data-themer-style`,
-  `data-themer-bridge`, `data-themer-tokens`, `data-themer-overrides`,
-  `data-themer-sim`). Separately, `startThemedDocument` mounts one
+  `data-themer-bridge`, `data-themer-preview-bridge`, `data-themer-tokens`,
+  `data-themer-overrides`, `data-themer-sim`). Separately, `startThemedDocument` mounts one
   `<style data-themer-bridge>` (`THEMER_BRIDGE_ATTRIBUTE`) per document before
   `ensureOverrideStyle` caches stylesheet counts, checking
   `--themer-tier-a-radii: 1` once on mount so Tier A Hosts omit
@@ -734,11 +735,12 @@ document.
   derived vars, sparse Tier 2 family & Tier 3 component overrides,
   `@layer components` + `@layer themer-bridge`, and 6 top-level unlayered
   A11y/input `@media` guardrails) and Next.js `layout.tsx` (auto-emitting
-  `weight` for non-variable Google fonts, binding font variables on `<body>`,
+  `weight` for non-variable Google fonts, binding font variables on `<html>`,
   and stamping `suppressHydrationWarning` plus the canonical `data-ui-*`
   attributes on `<html>` returned by `computeThemeAttributes` when non-default
-  bridge state is present). `CodePanelDialog` is `React.lazy`-loaded inside
-  `ThemerDialogs` so export bundles stay off initial load.
+  bridge state is present). `CodePanelDialog`, `CssImportDialog`, and
+  `GuardrailsDialog` are `React.lazy`-loaded inside `ThemerDialogs` so export,
+  import, and Guardrails bundles stay off initial load.
 - [utils/registry-item-generator.ts](src/utils/registry-item-generator.ts)
   builds a universal, PostCSS-idempotent shadcn `registry-item.json`
   (`"type": "registry:theme"`) for every Theme, splitting standard colors +
@@ -752,9 +754,10 @@ document.
   2025.10 `tokens.json` (structured OKLCH + gamut-clamped `#hex`, `px`/`rem`
   dimensions, `ms`/`s` durations, composite shadows/borders/transitions, zero
   raw `color-mix()`, plus lossless v2 metadata for round-trip re-import) and
-  self-contained `themer.resolver.json` (orthogonal modifiers, zero
-  cross-modifier `$ref`s, `#/modifiers/contrast` strictly last, Figma `<= 4`
-  modes/collection metadata).
+  self-contained `themer.resolver.json` (strictly 2025.10 schema-valid root
+  with Contract B and Figma `<= 4` modes/collection metadata under
+  `sets.foundation.$extensions["dev.themercn"]`, orthogonal modifiers, zero
+  cross-modifier `$ref`s, `#/modifiers/contrast` strictly last).
 - [utils/share-code.ts](src/utils/share-code.ts) encodes and decodes version
   `"b"` Base62 share codes (`b...`, 5-domain + 3-scale framing + lossless JSON
   delta up to 2,000 chars, honest `"axes-only"` fidelity beyond) with zero
@@ -926,7 +929,8 @@ that cannot be written) is development-only, behind `isProduction()`
 The warning for a colour `culori` cannot parse (`var(--brand)`,
 `color-mix(…)`) is development-only too, but logged each time the colour is
 formatted or rated: any CSS colour is a valid token value, kept as written
-on export and rated as black by the contrast checker.
+on export and marked conservatively as `unresolved: true` (`ratio: 0`,
+`passes: false`, routed to Advisory without Auto-Fix) by the contrast checker.
 
 ## Testing
 
@@ -966,7 +970,7 @@ packages/themer/
 │   ├── selectors/ hooks/ utils/ config/ types/   # imports point down: types ← config ← utils ← selectors ← stores ← hooks ← components
 │   ├── api/font-catalog.ts        # server catalog fetch, transform, cache, and response (no gating)
 │   ├── styles/                    # themer.css, css-bridge.css, view-transition.css (CSS build inputs)
-│   └── generated/                 # themer-css.ts, bridge-runtime-css.ts, bridge-export-css.ts (gitignored build outputs)
+│   └── generated/                 # themer-css.ts, bridge-runtime-css.ts, bridge-preview-css.ts, bridge-export-css.ts (gitignored build outputs)
 ├── scripts/                       # build-css, check-pack, check-entries, publish-packed, doc tests
 ├── LICENSES/, LICENSE, NOTICE
 ├── README.md                      # npm-facing docs

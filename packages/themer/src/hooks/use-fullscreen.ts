@@ -10,7 +10,11 @@
 
 import { useEffect } from "react"
 import { useThemerUIStore } from "../stores/themer-ui-store"
-import { subscribeFullscreen } from "../utils/fullscreen"
+import {
+  exitFullscreen,
+  isThemerOwnedNativeFullscreen,
+  subscribeFullscreen,
+} from "../utils/fullscreen"
 
 const getFullscreen = () => useThemerUIStore.getState().fullscreenPreview
 const setFullscreen = (fullscreenPreview: boolean) =>
@@ -41,6 +45,9 @@ export function useFullscreenSync(enabled: boolean): void {
       unsubscribeBrowser()
       unsubscribeStore()
       if (frame !== null) window.cancelAnimationFrame(frame)
+      if (isThemerOwnedNativeFullscreen()) {
+        void exitFullscreen(setFullscreen)
+      }
     }
   }, [enabled])
 }

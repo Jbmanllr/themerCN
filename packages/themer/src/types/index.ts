@@ -3,9 +3,9 @@
 // ./fonts, and a type only its own file uses is not re-exported), plus
 // ThemerProps (the public `<Themer>` props) and the preview-tab and
 // extra-colour types it uses. ThemerProps and the types its props reference
-// (ThemePreset, PartialThemeStyles, ThemerExtraColorGroup, ThemerExtraColor,
-// ThemerLayout, ThemerColorMode, ThemerPreviewTab) leave the package
-// (src/index.ts); the rest is internal.
+// (ThemePreset, ThemerExtraColorGroup, ThemerExtraColor, ThemerLayout,
+// ThemerColorMode, ThemerPreviewTab) leave the package (src/index.ts); the
+// rest is internal.
 
 export type {
   AccentChroma,

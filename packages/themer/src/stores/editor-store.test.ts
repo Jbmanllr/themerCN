@@ -27,7 +27,7 @@ import {
   APPLY_SCOPE_SURFACE_ARCHITECTURE,
   APPLY_SCOPE_VISUAL_IDENTITY,
 } from "../types/design-axes"
-import { resolveDisplayedColor } from "../utils/derive-surface"
+import { resolveEffectiveColor } from "../utils/effective-color"
 import { useEditorStore } from "./editor-store"
 import { hydrateThemerStores } from "./hydrate"
 import { usePreferencesStore } from "./preferences-store"
@@ -1000,16 +1000,17 @@ describe("v2 orthogonal 5-domain contracts (#263)", () => {
       authoredSidebar
     )
     expect(
-      resolveDisplayedColor(store.getState().themeState, "light", "sidebar")
+      resolveEffectiveColor(store.getState().themeState, "light", "sidebar")
+        .value
     ).toBe("#f5f5f4")
 
     store.getState().updateColor("primary", "#224488")
     expect(
-      resolveDisplayedColor(
+      resolveEffectiveColor(
         store.getState().themeState,
         "light",
         "sidebar-primary"
-      )
+      ).value
     ).toBe("#224488")
 
     // Directly editing a synced sidebar swatch auto-unbinds atomically in ONE undo step.
@@ -1298,5 +1299,345 @@ describe("v2 orthogonal 5-domain contracts (#263)", () => {
 
     store.getState().resetRecipeDefaults("framing")
     expect(store.getState().themeState.framing.radiusMode).toBe("concentric")
+  })
+})
+
+describe("audit remediation store contracts (F03, F04, F07, F08, F10, F11, N03, N10)", () => {
+  it("F03: replace: true and applyThemeSnapshot start from neutral default baseline instead of Host defaultPreset", () => {
+    configurePresets({ defaultPreset: "clean" })
+    store.getState().applyThemePreset("clean")
+    expect(store.getState().themeState.typography.headingWeight).toBe("500")
+    expect(store.getState().themeState.framing.framePad).toBe("4px")
+    expect(store.getState().themeState.finish.shadows).toBeDefined()
+
+    // Importing a stock "default" payload with replace: true must NOT inherit Clean's pins/shadows.
+    store.getState().importThemeStyles(
+      {
+        presetId: "default",
+        color: {
+          light: { ...defaultThemeState.color.light },
+          dark: { ...defaultThemeState.color.dark },
+        },
+      },
+      { replace: true }
+    )
+    const afterReplace = store.getState().themeState
+    expect(afterReplace.presetId).toBe("default")
+    expect(afterReplace.typography.headingWeight).toBeUndefined()
+    expect(afterReplace.framing.framePad).toBeUndefined()
+    expect(afterReplace.finish.shadows).toBeUndefined()
+    expect(afterReplace.typography.darkFonts).toBeUndefined()
+    expect(afterReplace.familyOverrides).toEqual({})
+    expect(afterReplace.componentOverrides).toEqual({})
+    expect(afterReplace.appliedMix).toBeUndefined()
+    expect(isOnPreset(afterReplace)).toBe(true)
+
+    // applyThemeSnapshot replaces atomically while preserving currentMode and omitting absent optional fields.
+    store.getState().applyThemePreset("clean")
+    store.getState().setCurrentMode("dark")
+    store.getState().applyThemeSnapshot(defaultThemeState)
+    const afterSnap = store.getState().themeState
+    expect(afterSnap.currentMode).toBe("dark")
+    expect(afterSnap.presetId).toBe("default")
+    expect(afterSnap.typography.headingWeight).toBeUndefined()
+    expect(afterSnap.finish.shadows).toBeUndefined()
+    expect(isOnPreset(afterSnap)).toBe(true)
+  })
+
+  it("F04 & N03: routes inverted-sidebar/inverted-overlays edits to dark ownerMode and unbinds synced-sidebar on harmonize patch", () => {
+    // inverted-overlays in light mode: updateColor("popover-foreground") edits color.dark.
+    store.getState().setRegionPolarity("inverted-overlays")
+    store.getState().setCurrentMode("light")
+    const lightPopoverBefore =
+      store.getState().themeState.color.light["popover-foreground"]
+
+    store.getState().updateColor("popover-foreground", "#abcdef")
+    expect(store.getState().themeState.color.dark["popover-foreground"]).toBe(
+      "#abcdef"
+    )
+    expect(store.getState().themeState.color.light["popover-foreground"]).toBe(
+      lightPopoverBefore
+    )
+    expect(
+      resolveEffectiveColor(
+        store.getState().themeState,
+        "light",
+        "popover-foreground"
+      ).value
+    ).toBe("#abcdef")
+
+    // applyHarmonizePatch targeting light-mode inverted popover also routes to color.dark.
+    store.getState().applyHarmonizePatch({
+      color: { light: { popover: "#101010" } },
+    })
+    expect(store.getState().themeState.color.dark.popover).toBe("#101010")
+
+    // inverted-sidebar in light mode: updateColor("sidebar") edits color.dark.sidebar.
+    store.getState().setRegionPolarity("inverted-sidebar")
+    const lightSidebarBefore = store.getState().themeState.color.light.sidebar
+    store.getState().updateColor("sidebar", "#112233")
+    expect(store.getState().themeState.color.dark.sidebar).toBe("#112233")
+    expect(store.getState().themeState.color.light.sidebar).toBe(
+      lightSidebarBefore
+    )
+
+    // synced-sidebar: applyHarmonizePatch editing sidebar-foreground unbinds atomically in 1 undo step.
+    store.getState().applyThemePreset("editorial")
+    store.getState().setRegionPolarity("synced-sidebar")
+    const canvasBg = store.getState().themeState.color.light.background
+    const historyBefore = store.getState().history.length
+
+    store.getState().applyHarmonizePatch({
+      color: { light: { "sidebar-foreground": "#001122" } },
+    })
+    const afterUnbind = store.getState()
+    expect(afterUnbind.history).toHaveLength(historyBefore + 1)
+    expect(afterUnbind.themeState.color.regionPolarity).toBe("matched")
+    expect(afterUnbind.themeState.color.light["sidebar-foreground"]).toBe(
+      "#001122"
+    )
+    expect(afterUnbind.themeState.color.light.sidebar).toBe(canvasBg)
+
+    store.getState().undo()
+    expect(store.getState().themeState.color.regionPolarity).toBe(
+      "synced-sidebar"
+    )
+  })
+
+  it("F07: preserves color.checkpoint and hslAdjustments on non-color Harmonize patches and empty-color CSS imports", () => {
+    store.getState().applyThemePreset("clean")
+    const originalPrimary = store.getState().themeState.color.light.primary
+    store.getState().setHslAdjustments({
+      hueShift: 45,
+      saturationScale: 1.2,
+      lightnessScale: 1,
+    })
+    const checkpointBefore = store.getState().themeState.color.checkpoint
+    expect(checkpointBefore).toBeDefined()
+
+    // Non-color Harmonize patch.
+    store.getState().applyHarmonizePatch({ finish: { profile: "soft" } })
+    expect(store.getState().themeState.finish.profile).toBe("soft")
+    expect(store.getState().themeState.color.checkpoint).toBe(checkpointBefore)
+    expect(store.getState().themeState.color.hslAdjustments.hueShift).toBe(45)
+
+    // Empty-color sparse CSS import.
+    store.getState().importThemeStyles({
+      color: {},
+      framing: { radius: "1rem" },
+    })
+    expect(store.getState().themeState.framing.radius).toBe("1rem")
+    expect(store.getState().themeState.color.checkpoint).toBe(checkpointBefore)
+    expect(store.getState().themeState.color.hslAdjustments.hueShift).toBe(45)
+
+    // Returning HSL to neutral still restores authored colors cleanly.
+    store.getState().setHslAdjustments(defaultHSLAdjustments)
+    expect(store.getState().themeState.color.light.primary).toBe(
+      originalPrimary
+    )
+    expect(store.getState().themeState.color.checkpoint).toBeUndefined()
+  })
+
+  it("F08 & N03: deep-merges familyOverrides, componentOverrides, finish.shadows, and darkFonts on sparse imports and supports componentOverrides deletion", () => {
+    store.getState().setFamilyOverride("cards", "shadow", "0 2px 4px #000")
+    store
+      .getState()
+      .setFamilyOverride("cards", "bg", { light: "#ffffff", dark: "#111111" })
+    store.getState().setComponentOverride("card", "radius", "16px")
+    store.getState().setComponentOverride("card", "shadow", "0 1px 2px #000")
+    store.getState().updateShadowParam("shadow-blur", "12px")
+    store.getState().updateShadowParam("shadow-color", "#123456", "light")
+    store.getState().updateShadowParam("shadow-opacity", "0.2", "light")
+    store.getState().updateFontSlot("sans", "Inter, sans-serif", "dark")
+    store.getState().updateFontSlot("mono", "Fira Code, monospace", "dark")
+
+    // Sparse replace: false import updates sibling keys and dark-only ModeScopedValue + partial shadow + darkFonts.
+    store.getState().importThemeStyles({
+      familyOverrides: {
+        cards: { radius: "20px", bg: { dark: "#222222" } },
+      },
+      componentOverrides: {
+        card: { pad: "14px" },
+      },
+      finish: {
+        shadows: { offsetY: "6px" },
+      },
+      typography: {
+        darkFonts: { serif: "Lora, serif" },
+      },
+    })
+
+    const next = store.getState().themeState
+    expect(next.familyOverrides.cards).toEqual({
+      shadow: "0 2px 4px #000",
+      radius: "20px",
+      bg: { light: "#ffffff", dark: "#222222" },
+    })
+    expect(next.componentOverrides.card).toEqual({
+      radius: "16px",
+      shadow: "0 1px 2px #000",
+      pad: "14px",
+    })
+    expect(next.finish.shadows?.blur).toBe("12px")
+    expect(next.finish.shadows?.offsetY).toBe("6px")
+    expect(next.finish.shadows?.light.color).toBe("#123456")
+    expect(next.finish.shadows?.light.opacity).toBe("0.2")
+    expect(next.typography.darkFonts).toEqual({
+      sans: "Inter, sans-serif",
+      mono: "Fira Code, monospace",
+      serif: "Lora, serif",
+    })
+
+    // applyHarmonizePatch deletes individual componentOverride keys without clobbering siblings.
+    store.getState().applyHarmonizePatch({
+      componentOverrides: {
+        card: { shadow: undefined },
+      },
+    })
+    expect(store.getState().themeState.componentOverrides.card).toEqual({
+      radius: "16px",
+      pad: "14px",
+    })
+  })
+
+  it("F10: does not coalesce a rapid debounced edit into a preceding atomic history entry", () => {
+    store.getState().applyThemePreset("clean")
+    const cleanRadius = store.getState().themeState.framing.radius
+    expect(store.getState().history).toHaveLength(1)
+
+    vi.advanceTimersByTime(50)
+    store.getState().updateFraming({ radius: "1rem" })
+    expect(store.getState().history).toHaveLength(2)
+
+    // Subsequent rapid debounced edit still coalesces with the first radius edit.
+    vi.advanceTimersByTime(50)
+    store.getState().updateFraming({ radius: "1.5rem" })
+    expect(store.getState().history).toHaveLength(2)
+
+    // Single undo restores Clean's radius while staying on Clean.
+    store.getState().undo()
+    expect(store.getState().themeState.presetId).toBe("clean")
+    expect(store.getState().themeState.framing.radius).toBe(cleanRadius)
+  })
+
+  it("F11: restores presetBaseline across undo and redo so refreshUntouchedPreset tracks untouched presets accurately", () => {
+    const brandV1: ThemePreset = {
+      id: "brand-a",
+      label: "Brand A",
+      color: { light: { primary: "#111111" } },
+    }
+    const brandV2: ThemePreset = {
+      id: "brand-a",
+      label: "Brand A",
+      color: { light: { primary: "#222222" } },
+    }
+    configurePresets({ presets: [brandV1] })
+    store.getState().applyThemePreset("brand-a")
+    expect(store.getState().presetBaseline?.presetId).toBe("brand-a")
+
+    // Full-apply another preset, then undo back to untouched Brand A.
+    store.getState().applyThemePreset("clean")
+    expect(store.getState().presetBaseline?.presetId).toBe("clean")
+    store.getState().undo()
+    expect(store.getState().themeState.presetId).toBe("brand-a")
+    expect(store.getState().presetBaseline?.presetId).toBe("brand-a")
+
+    // Updating Brand A to v2 refreshes the untouched undone Theme!
+    configurePresets({ presets: [brandV2] })
+    store.getState().refreshUntouchedPreset()
+    expect(store.getState().themeState.color.light.primary).toBe("#222222")
+
+    // Edited Brand A -> apply Clean -> undo -> reload keeps edited Brand A.
+    configurePresets({ presets: [brandV1] })
+    store.getState().applyThemePreset("brand-a")
+    store.getState().updateColor("primary", "#999999", "light")
+    store.getState().applyThemePreset("clean")
+    store.getState().undo()
+    configurePresets({ presets: [brandV2] })
+    store.getState().refreshUntouchedPreset()
+    expect(store.getState().themeState.color.light.primary).toBe("#999999")
+  })
+
+  it("N10: editing shadow geometry in dark mode on a mode-divergent preset updates dark without clobbering light", () => {
+    store.getState().applyThemePreset("doom-64")
+    expect(store.getState().themeState.finish.shadows?.blur).toBe("4px")
+    expect(store.getState().themeState.finish.shadows?.dark.blur).toBe("5px")
+
+    store.getState().setCurrentMode("dark")
+    store.getState().updateShadowParam("shadow-blur", "8px")
+    expect(store.getState().themeState.finish.shadows?.blur).toBe("4px")
+    expect(
+      store.getState().themeState.finish.shadows?.light.blur
+    ).toBeUndefined()
+    expect(store.getState().themeState.finish.shadows?.dark.blur).toBe("8px")
+
+    // Converging dark blur back to light's shared value prunes dark.blur cleanly.
+    store.getState().updateShadowParam("shadow-blur", "4px")
+    expect(store.getState().themeState.finish.shadows?.blur).toBe("4px")
+    expect(
+      store.getState().themeState.finish.shadows?.dark.blur
+    ).toBeUndefined()
+  })
+
+  it("P5: surgical applyHarmonizePatch updates checkpoint in lockstep for unaffected roles, bakes affected roles, and materializes checkpoint when unbinding synced-sidebar", () => {
+    store.getState().setColorTransform("neutralTint", "warm")
+    expect(store.getState().themeState.color.checkpoint).toBeDefined()
+    const baseBg =
+      store.getState().themeState.color.checkpoint!.light.background
+
+    // primary-foreground is NOT affected by neutralTint -> checkpoint updates in lockstep and stays reversible.
+    store.getState().applyHarmonizePatch({
+      color: { light: { "primary-foreground": "#001122" } },
+    })
+    expect(store.getState().themeState.color.checkpoint).toBeDefined()
+    expect(
+      store.getState().themeState.color.checkpoint?.light["primary-foreground"]
+    ).toBe("#001122")
+    expect(store.getState().themeState.color.light["primary-foreground"]).toBe(
+      "#001122"
+    )
+
+    // Reverting neutralTint back to neutral restores base background while preserving the Auto-Fix primary-foreground!
+    store.getState().setColorTransform("neutralTint", "neutral")
+    expect(store.getState().themeState.color.checkpoint).toBeUndefined()
+    expect(store.getState().themeState.color.light.background).toBe(baseBg)
+    expect(store.getState().themeState.color.light["primary-foreground"]).toBe(
+      "#001122"
+    )
+
+    // Patching an affected role (`background`) under neutralTint: "warm" bakes and deletes checkpoint.
+    store.getState().setColorTransform("neutralTint", "warm")
+    expect(store.getState().themeState.color.checkpoint).toBeDefined()
+    store.getState().applyHarmonizePatch({
+      color: { light: { background: "#fcfcfc" } },
+    })
+    expect(store.getState().themeState.color.checkpoint).toBeUndefined()
+    expect(store.getState().themeState.color.light.background).toBe("#fcfcfc")
+
+    // Explicit `regionPolarity: "matched"` from routeContrastFixesToPatch while `synced-sidebar` + checkpoint active
+    // must materialize checkpoint sidebar tokens too (and keep checkpoint when only unaffected sidebar-foreground changed).
+    store.setState(store.getInitialState(), true)
+    store.getState().updateColor("background", "#f0f9ff", "light")
+    store.getState().updateColor("sidebar", "#111111", "light")
+    store.getState().setRegionPolarity("synced-sidebar")
+    store.getState().setColorTransform("accentChroma", "vivid")
+    const cpBefore = store.getState().themeState.color.checkpoint!
+    expect(cpBefore.light.background).toBe("#f0f9ff")
+    expect(cpBefore.light.sidebar).toBe("#111111")
+
+    store.getState().applyHarmonizePatch({
+      color: {
+        regionPolarity: "matched",
+        light: {
+          sidebar: store.getState().themeState.color.light.background,
+          "sidebar-foreground": "#09090b",
+        },
+      },
+    })
+    const afterUnbind = store.getState().themeState.color
+    expect(afterUnbind.regionPolarity).toBe("matched")
+    expect(afterUnbind.checkpoint).toBeDefined()
+    expect(afterUnbind.checkpoint?.light.sidebar).toBe("#f0f9ff")
+    expect(afterUnbind.checkpoint?.light["sidebar-foreground"]).toBe("#09090b")
   })
 })

@@ -14,7 +14,10 @@ import {
 import { useEffect, useState } from "react"
 
 import { ComponentSlot } from "@/components/playground/component-slot"
-import type { PlaygroundFilterResult } from "@/lib/design-system"
+import type {
+  PlaygroundFilterResult,
+  PlaygroundSectionId,
+} from "@/lib/design-system"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -118,11 +121,20 @@ import {
 
 export function SectionOverlays({
   filter,
+  onNavigate,
 }: {
   filter: PlaygroundFilterResult
+  onNavigate?: (targetId: PlaygroundSectionId | "live-theme-island") => void
 }) {
   const [commandOpen, setCommandOpen] = useState(false)
   const [alertOpen, setAlertOpen] = useState(false)
+
+  const handleCommandNavigate = (
+    targetId: PlaygroundSectionId | "live-theme-island"
+  ) => {
+    setCommandOpen(false)
+    onNavigate?.(targetId)
+  }
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -424,7 +436,9 @@ export function SectionOverlays({
                     </CommandGroup>
                     <CommandSeparator />
                     <CommandGroup heading="Quick Jumps">
-                      <CommandItem>
+                      <CommandItem
+                        onSelect={() => handleCommandNavigate("sec-ai")}
+                      >
                         <CommandIcon />
                         AI &amp; Agent Workspace
                         <CommandShortcut>#sec-ai</CommandShortcut>
@@ -444,13 +458,19 @@ export function SectionOverlays({
                   <CommandList>
                     <CommandEmpty>No results found.</CommandEmpty>
                     <CommandGroup heading="Playground Sections">
-                      <CommandItem onSelect={() => setCommandOpen(false)}>
+                      <CommandItem
+                        onSelect={() => handleCommandNavigate("sec-framing")}
+                      >
                         01 · Framing &amp; Surface Primitives
                       </CommandItem>
-                      <CommandItem onSelect={() => setCommandOpen(false)}>
+                      <CommandItem
+                        onSelect={() => handleCommandNavigate("sec-ai")}
+                      >
                         02 · AI &amp; Agent Workspace
                       </CommandItem>
-                      <CommandItem onSelect={() => setCommandOpen(false)}>
+                      <CommandItem
+                        onSelect={() => handleCommandNavigate("sec-overlays")}
+                      >
                         07 · Overlays &amp; Portals
                       </CommandItem>
                     </CommandGroup>

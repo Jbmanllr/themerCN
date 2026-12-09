@@ -1,7 +1,7 @@
 // The shadow scale must match tweakcn's getShadowMap (utils/shadows.ts @
 // a3b47b37) so its presets look the same here. Expected strings are what
 // tweakcn exports for neo-brutalism (hard 4px offset, no blur, opacity 1).
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { resolvePreset } from "../config/presets"
 import {
@@ -90,6 +90,44 @@ describe("getShadowMap", () => {
     expect(getShadowMap(stateFor("default"), "dark").shadow).toBe(
       "0 1px 3px 0px hsl(0 0% 0% / 0.25), 0 1px 2px -1px hsl(0 0% 0% / 0.25)"
     )
+  })
+
+  it("guards invalid opacity with mode defaults and uses color-mix() for var()/color-mix() shadow colors (Neon P2#7)", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const customVar = getModeShadowMap(
+        {
+          ...DEFAULT_CUSTOM_SHADOW_SCALE,
+          light: { color: "var(--brand)", opacity: "not-a-number" },
+          dark: {
+            color: "color-mix(in oklab, var(--primary) 50%, black)",
+            opacity: "0.4",
+          },
+        },
+        "light"
+      )
+      expect(customVar["shadow-2xs"]).toBe(
+        "0 1px 3px 0px color-mix(in oklab, var(--brand) 5%, transparent)"
+      )
+      expect(customVar["shadow-md"]).not.toContain("NaN")
+      expect(customVar["shadow-md"]).not.toContain("hsl(var(")
+
+      const customMixDark = getModeShadowMap(
+        {
+          ...DEFAULT_CUSTOM_SHADOW_SCALE,
+          dark: {
+            color: "color-mix(in oklab, var(--primary) 50%, black)",
+            opacity: "0.4",
+          },
+        },
+        "dark"
+      )
+      expect(customMixDark["shadow-2xl"]).toBe(
+        "0 1px 3px 0px color-mix(in oklab, color-mix(in oklab, var(--primary) 50%, black) 100%, transparent)"
+      )
+    } finally {
+      warn.mockRestore()
+    }
   })
 })
 

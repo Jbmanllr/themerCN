@@ -32,12 +32,22 @@ import { useThemerSetting } from "../../../hooks/use-themer-settings"
 import { resetAllThemerData } from "../../../stores/hydrate"
 import { usePreferencesStore } from "../../../stores/preferences-store"
 import {
+  type BuiltInActionShortcutRole,
   eventToShortcutString,
   formatShortcut,
+  getShortcutConflictRole,
   isModifierOnlyKey,
   resolveToggleShortcut,
 } from "../../../utils/shortcuts"
 import { SettingsRow } from "./settings-controls"
+
+const BUILT_IN_SHORTCUT_ROLE_LABELS: Readonly<
+  Record<BuiltInActionShortcutRole, string>
+> = {
+  undo: "Undo",
+  redo: "Redo",
+  inspector: "Toggle inspector",
+}
 
 const focusOnMount = (node: HTMLInputElement | null) => {
   node?.focus()
@@ -93,6 +103,14 @@ export function ShortcutsResetTab() {
     if (!recorded) {
       setRecordError(
         "Include at least one modifier key (Ctrl, Alt, Shift, or Cmd)."
+      )
+      return
+    }
+
+    const conflictRole = getShortcutConflictRole(recorded)
+    if (conflictRole) {
+      setRecordError(
+        `${formatShortcut(recorded)} conflicts with built-in ${BUILT_IN_SHORTCUT_ROLE_LABELS[conflictRole]}. Choose another shortcut.`
       )
       return
     }

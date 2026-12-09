@@ -9,7 +9,7 @@
 //   inline `sets`, orthogonal `modifiers` (`colorMode`, `neutralTint`, `finish`,
 //   `density`, `contrast`), zero cross-modifier `$ref`s, `#/modifiers/contrast`
 //   strictly last in `resolutionOrder`, and Figma Variables (`<= 4` modes per
-//   collection) metadata in `$extensions["dev.themercn"].figma`.
+//   collection) metadata in `sets.foundation.$extensions["dev.themercn"].figma`.
 //
 // Contract: pure (no DOM, no storage, no network); zero raw `color-mix()`
 // strings in `$value`; all `$type: "dimension"` units strictly `"px" | "rem"`.
@@ -18,6 +18,7 @@
 
 import * as culori from "culori"
 import { defaultHSLAdjustments } from "../config/defaults"
+import { isRecord } from "../config/settings"
 import { TYPOGRAPHY_PAIRING_FONTS } from "../config/typography-pairings"
 import type {
   ComponentFamilyId,
@@ -48,12 +49,14 @@ import {
 import { FONT_SLOT_KEYS } from "../types/theme"
 import { applyColorTransforms } from "./color-transforms"
 import {
+  computeControlRadiusPx,
   computeInnerRadiusPx,
   computeOuterRadiusPx,
   deriveSurfaceProperties,
   resolveEffectivePhysics,
 } from "./derive-surface"
 import { resolveModeFonts } from "./font-names"
+import { isIdentityHslAdjustment } from "./hsl-adjust"
 import { parseLength } from "./length"
 import { toThemeSlug } from "./registry-item-generator"
 import { SHADOW_SCALE_KEYS } from "./shadows"
@@ -112,6 +115,9 @@ export interface DtcgTokenTree {
 export interface DtcgResolverSet {
   readonly description: string
   readonly sources: readonly DtcgTokenTree[]
+  readonly $extensions?: {
+    readonly "dev.themercn"?: DtcgThemercnExtension
+  }
 }
 
 /** W3C DTCG 2025.10 Resolver modifier definition (orthogonal contexts). */
@@ -145,9 +151,6 @@ export interface DtcgResolverDocument {
   readonly version: "2025.10"
   readonly name: string
   readonly description: string
-  readonly $extensions: {
-    readonly "dev.themercn": DtcgThemercnExtension
-  }
   readonly sets: {
     readonly foundation: DtcgResolverSet
     readonly semantic: DtcgResolverSet
@@ -224,21 +227,43 @@ function buildVarMap(
   return map
 }
 
+const MAX_VAR_DEPTH = 6
+const MAX_VAR_STEPS = 256
+const MAX_VAR_OUTPUT_CHARS = 2048
+
 function resolveCssVars(
   expr: string,
   varMap: ReadonlyMap<string, string>,
-  depth = 0
+  depth = 0,
+  visiting: ReadonlySet<string> = new Set(),
+  budget: { steps: number } = { steps: 0 }
 ): string {
-  if (depth > 6 || !expr.includes("var(")) return expr.trim()
+  if (expr.length > MAX_VAR_OUTPUT_CHARS) {
+    return expr.slice(0, MAX_VAR_OUTPUT_CHARS).trim()
+  }
+  if (
+    depth > MAX_VAR_DEPTH ||
+    budget.steps >= MAX_VAR_STEPS ||
+    !expr.includes("var(")
+  ) {
+    return expr.trim()
+  }
   let result = ""
   let i = 0
   while (i < expr.length) {
+    if (result.length >= MAX_VAR_OUTPUT_CHARS) {
+      return result.slice(0, MAX_VAR_OUTPUT_CHARS).trim()
+    }
     const start = expr.indexOf("var(", i)
     if (start === -1) {
       result += expr.slice(i)
       break
     }
     result += expr.slice(i, start)
+    if (budget.steps >= MAX_VAR_STEPS) {
+      result += expr.slice(start)
+      break
+    }
     let paren = 1
     let j = start + 4
     let comma = -1
@@ -249,21 +274,36 @@ function resolveCssVars(
       else if (ch === "," && paren === 1 && comma === -1) comma = j
       j += 1
     }
+    if (paren > 0) {
+      result += expr.slice(start)
+      break
+    }
+    budget.steps += 1
     const varName = (
       comma === -1 ? expr.slice(start + 4, j - 1) : expr.slice(start + 4, comma)
     ).trim()
     const fallback = comma === -1 ? "" : expr.slice(comma + 1, j - 1).trim()
     const resolved = varMap.get(varName)
-    if (resolved !== undefined) {
-      result += resolveCssVars(resolved, varMap, depth + 1)
+    if (resolved !== undefined && !visiting.has(varName)) {
+      const nextVisiting = new Set(visiting)
+      nextVisiting.add(varName)
+      result += resolveCssVars(
+        resolved,
+        varMap,
+        depth + 1,
+        nextVisiting,
+        budget
+      )
     } else if (fallback) {
-      result += resolveCssVars(fallback, varMap, depth + 1)
+      result += resolveCssVars(fallback, varMap, depth + 1, visiting, budget)
     } else {
       result += expr.slice(start, j)
     }
     i = j
   }
-  return result.trim()
+  return result.length > MAX_VAR_OUTPUT_CHARS
+    ? result.slice(0, MAX_VAR_OUTPUT_CHARS).trim()
+    : result.trim()
 }
 
 function splitTopLevelCommas(input: string): string[] {
@@ -521,7 +561,7 @@ function parseSingleShadowLayer(
   for (const tok of tokens) {
     if (tok.toLowerCase() === "inset") {
       inset = true
-    } else if (LENGTH_TOKEN_RE.test(tok) && colorParts.length === 0) {
+    } else if (lengths.length < 4 && LENGTH_TOKEN_RE.test(tok)) {
       lengths.push(tok)
     } else {
       colorParts.push(tok)
@@ -626,13 +666,26 @@ function buildSemanticColorGroup(
   }
 
   for (const extra of extraColorKeys) {
-    const val = modeStyles[extra]?.trim()
-    if (val) {
-      group[extra] = {
-        $type: "color",
-        $value: toDtcgColor(val, varMap),
-      }
+    if (!Object.hasOwn(modeStyles, extra)) continue
+    const raw = modeStyles[extra]
+    if (typeof raw !== "string") continue
+    const val = raw.trim()
+    if (!val) continue
+    const token = {
+      $type: "color",
+      $value: toDtcgColor(val, varMap),
     }
+    if (Object.hasOwn(group, extra)) {
+      const existing = group[extra]
+      if (isRecord(existing) && !("$value" in existing)) {
+        group[extra] = {
+          $root: token,
+          ...existing,
+        }
+      }
+      continue
+    }
+    group[extra] = token
   }
 
   return group
@@ -701,12 +754,12 @@ function computeConcentricRadiusPx(
     physics,
     framing,
   })
-  const controlPx =
-    framing.controlShape === "pill"
-      ? 9999
-      : physics.radiusMode === "uniform"
-        ? basePx
-        : Math.min(12, Math.max(Math.min(2, basePx), innerPx))
+  const controlPx = computeControlRadiusPx({
+    controlShape: framing.controlShape,
+    radiusMode: physics.radiusMode,
+    outerPx: basePx,
+    innerPx,
+  })
   const textareaPx = Math.min(16, innerPx)
   const segmentPx = Math.max(Math.min(2, basePx), innerPx * 0.35)
 
@@ -788,6 +841,14 @@ function buildFoundationTokens(
   const modeFonts = resolveModeFonts(themeState.typography, mode)
   const derived = deriveSurfaceProperties(themeState, mode)
   const props = derived.properties
+  const borderWidthPx = Math.max(
+    0,
+    parseLength(props["--border-width"] ?? "1px", "px", 1)
+  )
+  const segmentGapPx =
+    themeState.framing.segmentedGapPx !== undefined
+      ? themeState.framing.segmentedGapPx
+      : Math.max(3, roundTo(borderWidthPx * 2 + 1, 4))
 
   return {
     font: {
@@ -824,7 +885,10 @@ function buildFoundationTokens(
       spacing: toDtcgDimensionToken(themeState.framing.spacing),
       letterSpacing: toDtcgDimensionToken(themeState.typography.letterSpacing),
       framePad: toDtcgDimensionToken(props["--frame-pad"] ?? "6px"),
-      segmentGap: toDtcgDimensionToken(props["--segment-gap"] ?? "3px"),
+      segmentGap: {
+        $type: "dimension",
+        $value: { value: roundTo(segmentGapPx, 4), unit: "px" },
+      },
       borderWidth: toDtcgDimensionToken(props["--border-width"] ?? "1px"),
       hairlineWidth: toDtcgDimensionToken(props["--hairline-width"] ?? "1px"),
       focusRingWidth: toDtcgDimensionToken(
@@ -949,7 +1013,7 @@ function fallbackAliasForOverride(
           scopeId === "card" ||
           scopeId === "section"
         ) {
-          return { $type: "color", $value: "{color.card.$root}" }
+          return { $type: "color", $value: "{color.card}" }
         }
         if (
           scopeId === "overlays" ||
@@ -957,7 +1021,7 @@ function fallbackAliasForOverride(
           scopeId === "dialog" ||
           scopeId === "sheet"
         ) {
-          return { $type: "color", $value: "{color.popover.$root}" }
+          return { $type: "color", $value: "{color.popover}" }
         }
         return { $type: "color", $value: "{color.background}" }
       }
@@ -1165,12 +1229,23 @@ function buildResolverOverrideLayers(
       const darkVal = darkDerived.properties[descriptor.cssVar]
       if (lightVal === undefined && darkVal === undefined) continue
 
+      const familyGroup = Object.hasOwn(lightFamilies, spec.family)
+        ? lightFamilies[spec.family]
+        : undefined
+      const hasFamilyFallback =
+        familyGroup !== undefined && Object.hasOwn(familyGroup, propKey)
+
       if (lightVal !== undefined) {
         lightGroup[propKey] = formatOverrideToken(
           descriptor.valueType,
           lightVal,
           lightVarMap
         )
+      } else if (hasFamilyFallback) {
+        lightGroup[propKey] = {
+          $type: descriptor.valueType,
+          $value: `{family.${spec.family}.${propKey}}`,
+        }
       } else {
         lightGroup[propKey] = fallbackAliasForOverride(
           compId,
@@ -1186,11 +1261,12 @@ function buildResolverOverrideLayers(
           darkVarMap
         )
       } else if (darkVal === undefined && lightVal !== undefined) {
-        darkGroup[propKey] = fallbackAliasForOverride(
-          compId,
-          propKey,
-          descriptor.valueType
-        )
+        darkGroup[propKey] = hasFamilyFallback
+          ? {
+              $type: descriptor.valueType,
+              $value: `{family.${spec.family}.${propKey}}`,
+            }
+          : fallbackAliasForOverride(compId, propKey, descriptor.valueType)
       }
     }
     if (Object.keys(lightGroup).length > 0) {
@@ -1407,6 +1483,18 @@ function buildContractBExtension(
       light: themeState.color.light,
       dark: themeState.color.dark,
     }
+    if (!isIdentityHslAdjustment(themeState.color.hslAdjustments)) {
+      modeOverrides.hslAdjustments = { ...themeState.color.hslAdjustments }
+    }
+    if (themeState.color.checkpoint) {
+      modeOverrides.checkpoint = {
+        light: { ...themeState.color.checkpoint.light },
+        dark: { ...themeState.color.checkpoint.dark },
+        baseNeutralTint: themeState.color.checkpoint.baseNeutralTint,
+        baseContrastLevel: themeState.color.checkpoint.baseContrastLevel,
+        baseAccentChroma: themeState.color.checkpoint.baseAccentChroma,
+      }
+    }
   }
 
   return {
@@ -1471,23 +1559,30 @@ function buildNeutralTintColorBucket(
   styles: ThemeColorTokens,
   varMap: ReadonlyMap<string, string>
 ): DtcgTokenTree {
+  const token = (key: string) => ({
+    $type: "color",
+    $value: toDtcgColor(styles[key] ?? "oklch(0 0 0)", varMap),
+  })
   return {
-    background: {
-      $type: "color",
-      $value: toDtcgColor(styles.background, varMap),
-    },
-    card: {
-      $type: "color",
-      $value: toDtcgColor(styles.card, varMap),
-    },
-    muted: {
-      $type: "color",
-      $value: toDtcgColor(styles.muted, varMap),
-    },
-    border: {
-      $type: "color",
-      $value: toDtcgColor(styles.border, varMap),
-    },
+    background: token("background"),
+    foreground: token("foreground"),
+    card: token("card"),
+    cardForeground: token("card-foreground"),
+    popover: token("popover"),
+    popoverForeground: token("popover-foreground"),
+    secondary: token("secondary"),
+    secondaryForeground: token("secondary-foreground"),
+    muted: token("muted"),
+    mutedForeground: token("muted-foreground"),
+    accent: token("accent"),
+    accentForeground: token("accent-foreground"),
+    border: token("border"),
+    input: token("input"),
+    sidebar: token("sidebar"),
+    sidebarForeground: token("sidebar-foreground"),
+    sidebarAccent: token("sidebar-accent"),
+    sidebarAccentForeground: token("sidebar-accent-foreground"),
+    sidebarBorder: token("sidebar-border"),
   }
 }
 
@@ -1495,19 +1590,20 @@ function buildContrastColorBucket(
   styles: ThemeColorTokens,
   varMap: ReadonlyMap<string, string>
 ): DtcgTokenTree {
+  const token = (key: string) => ({
+    $type: "color",
+    $value: toDtcgColor(styles[key] ?? "oklch(0 0 0)", varMap),
+  })
   return {
-    foreground: {
-      $type: "color",
-      $value: toDtcgColor(styles.foreground, varMap),
-    },
-    mutedForeground: {
-      $type: "color",
-      $value: toDtcgColor(styles["muted-foreground"], varMap),
-    },
-    border: {
-      $type: "color",
-      $value: toDtcgColor(styles.border, varMap),
-    },
+    background: token("background"),
+    foreground: token("foreground"),
+    cardForeground: token("card-foreground"),
+    popoverForeground: token("popover-foreground"),
+    sidebarForeground: token("sidebar-foreground"),
+    mutedForeground: token("muted-foreground"),
+    border: token("border"),
+    input: token("input"),
+    sidebarBorder: token("sidebar-border"),
   }
 }
 
@@ -1544,45 +1640,63 @@ function buildResolverModeBucket(
   }
 }
 
+function mergeRecord(
+  value: unknown,
+  additions: Record<string, unknown>
+): Record<string, unknown> {
+  return isRecord(value) ? { ...value, ...additions } : additions
+}
+
 function withModeBucketAliases(
   semantic: Record<string, unknown>,
   mode: ThemeMode
 ): Record<string, unknown> {
-  const color = semantic.color as Record<string, Record<string, unknown>>
-  const shadow = semantic.shadow as Record<string, unknown>
+  const color = isRecord(semantic.color) ? semantic.color : {}
+  const shadow = isRecord(semantic.shadow) ? semantic.shadow : {}
+  const sidebar = isRecord(color.sidebar) ? color.sidebar : {}
+  const sidebarAccent = isRecord(sidebar.accent) ? sidebar.accent : {}
+  const alias = (bucketKey: string) => ({
+    $type: "color",
+    $value: `{mode.${mode}.color.${bucketKey}}`,
+  })
   return {
     ...semantic,
     color: {
       ...color,
-      background: {
-        $type: "color",
-        $value: `{mode.${mode}.color.background}`,
-      },
-      foreground: {
-        $type: "color",
-        $value: `{mode.${mode}.color.foreground}`,
-      },
-      card: {
-        ...color.card,
-        $root: {
-          $type: "color",
-          $value: `{mode.${mode}.color.card}`,
+      background: alias("background"),
+      foreground: alias("foreground"),
+      card: mergeRecord(color.card, {
+        $root: alias("card"),
+        foreground: alias("cardForeground"),
+      }),
+      popover: mergeRecord(color.popover, {
+        $root: alias("popover"),
+        foreground: alias("popoverForeground"),
+      }),
+      secondary: mergeRecord(color.secondary, {
+        $root: alias("secondary"),
+        foreground: alias("secondaryForeground"),
+      }),
+      muted: mergeRecord(color.muted, {
+        $root: alias("muted"),
+        foreground: alias("mutedForeground"),
+      }),
+      accent: mergeRecord(color.accent, {
+        $root: alias("accent"),
+        foreground: alias("accentForeground"),
+      }),
+      border: alias("border"),
+      input: alias("input"),
+      sidebar: {
+        ...sidebar,
+        $root: alias("sidebar"),
+        foreground: alias("sidebarForeground"),
+        accent: {
+          ...sidebarAccent,
+          $root: alias("sidebarAccent"),
+          foreground: alias("sidebarAccentForeground"),
         },
-      },
-      muted: {
-        ...color.muted,
-        $root: {
-          $type: "color",
-          $value: `{mode.${mode}.color.muted}`,
-        },
-        foreground: {
-          $type: "color",
-          $value: `{mode.${mode}.color.mutedForeground}`,
-        },
-      },
-      border: {
-        $type: "color",
-        $value: `{mode.${mode}.color.border}`,
+        border: alias("sidebarBorder"),
       },
     },
     shadow: {
@@ -1646,6 +1760,25 @@ function buildModifiers(
   }
 
   // 2. neutralTint: orthogonal contexts updating both light & dark mode buckets
+  //    from the authored color baseline (`checkpoint` when active, avoiding drift).
+  const cp = themeState.color.checkpoint
+  const colorBaseline = cp
+    ? {
+        light: cp.light,
+        dark: cp.dark,
+        baseNeutralTint: cp.baseNeutralTint,
+        baseAccentChroma: cp.baseAccentChroma,
+        baseContrastLevel: cp.baseContrastLevel,
+      }
+    : {
+        light: themeState.color.light,
+        dark: themeState.color.dark,
+        baseNeutralTint: themeState.color.neutralTint,
+        baseAccentChroma: themeState.color.accentChroma,
+        baseContrastLevel: themeState.color.contrastLevel,
+      }
+  const activeHsl = cp ? themeState.color.hslAdjustments : defaultHSLAdjustments
+
   const neutralTintContexts: Record<string, readonly DtcgTokenTree[]> = {}
   for (const tint of NEUTRAL_TINTS) {
     if (tint === themeState.color.neutralTint) {
@@ -1653,15 +1786,15 @@ function buildModifiers(
       continue
     }
     const transformed = applyColorTransforms(
-      { light: themeState.color.light, dark: themeState.color.dark },
+      { light: colorBaseline.light, dark: colorBaseline.dark },
       {
         neutralTint: tint,
-        baseNeutralTint: themeState.color.neutralTint,
+        baseNeutralTint: colorBaseline.baseNeutralTint,
         accentChroma: themeState.color.accentChroma,
-        baseAccentChroma: themeState.color.accentChroma,
+        baseAccentChroma: colorBaseline.baseAccentChroma,
         contrastLevel: themeState.color.contrastLevel,
-        baseContrastLevel: themeState.color.contrastLevel,
-        hslAdjustments: defaultHSLAdjustments,
+        baseContrastLevel: colorBaseline.baseContrastLevel,
+        hslAdjustments: activeHsl,
         extraColorKeys,
       }
     )
@@ -1690,7 +1823,7 @@ function buildModifiers(
     ]
   }
 
-  // 3. typographyPairing: strictly single-axis font pairing contexts
+  // 3. typographyPairing: strictly single-axis font pairing contexts (preserving Explicit Pins)
   const typographyPairingContexts: Record<string, readonly DtcgTokenTree[]> = {}
   for (const pairing of TYPOGRAPHY_PAIRINGS) {
     if (pairing === themeState.typography.pairing) {
@@ -1708,7 +1841,6 @@ function buildModifiers(
         pairing,
         fonts: { ...stacks },
         darkFonts: undefined,
-        headingWeight: undefined,
       },
     }
     const derived = deriveSurfaceProperties(altState, "light")
@@ -1780,6 +1912,7 @@ function buildModifiers(
   }
 
   // 6. finish: orthogonal contexts updating mode-independent dimensions + light & dark shadow buckets
+  //    (preserving Explicit Pins on framing and finish, matching non-destructive editor transitions)
   const finishContexts: Record<string, readonly DtcgTokenTree[]> = {}
   for (const finish of FINISHES) {
     if (finish === themeState.finish.profile) {
@@ -1788,16 +1921,9 @@ function buildModifiers(
     }
     const altState: ThemeState = {
       ...themeState,
-      framing: {
-        ...themeState.framing,
-        framePad: undefined,
-      },
       finish: {
+        ...themeState.finish,
         profile: finish,
-        fieldFill: themeState.finish.fieldFill,
-        ...(themeState.finish.shadows
-          ? { shadows: themeState.finish.shadows }
-          : {}),
       },
     }
     const derived = deriveSurfaceProperties(altState, "light")
@@ -1829,7 +1955,7 @@ function buildModifiers(
     ]
   }
 
-  // 7. density: orthogonal contexts for compact | standard | comfortable
+  // 7. density: orthogonal contexts for compact | standard | comfortable (preserving framePad pin)
   const densityContexts: Record<string, readonly DtcgTokenTree[]> = {}
   for (const density of DENSITIES) {
     if (density === themeState.framing.density) {
@@ -1838,7 +1964,7 @@ function buildModifiers(
     }
     const altState: ThemeState = {
       ...themeState,
-      framing: { ...themeState.framing, density, framePad: undefined },
+      framing: { ...themeState.framing, density },
     }
     const derived = deriveSurfaceProperties(altState, "light")
     densityContexts[density] = [
@@ -1903,15 +2029,15 @@ function buildModifiers(
       continue
     }
     const transformed = applyColorTransforms(
-      { light: themeState.color.light, dark: themeState.color.dark },
+      { light: colorBaseline.light, dark: colorBaseline.dark },
       {
         neutralTint: themeState.color.neutralTint,
-        baseNeutralTint: themeState.color.neutralTint,
+        baseNeutralTint: colorBaseline.baseNeutralTint,
         accentChroma: themeState.color.accentChroma,
-        baseAccentChroma: themeState.color.accentChroma,
+        baseAccentChroma: colorBaseline.baseAccentChroma,
         contrastLevel,
-        baseContrastLevel: themeState.color.contrastLevel,
-        hslAdjustments: defaultHSLAdjustments,
+        baseContrastLevel: colorBaseline.baseContrastLevel,
+        hslAdjustments: activeHsl,
         extraColorKeys,
       }
     )
@@ -1922,10 +2048,6 @@ function buildModifiers(
         light: transformed.light,
         dark: transformed.dark,
         contrastLevel,
-      },
-      interaction: {
-        ...themeState.interaction,
-        focusRing: undefined,
       },
     }
     const derived = deriveSurfaceProperties(altState, "light")
@@ -2068,6 +2190,9 @@ export function generateDtcgExport(
       description:
         "Base primitives: font families, heading weight and scale, dimensions, and motion timings",
       sources: [foundationBase],
+      $extensions: {
+        "dev.themercn": buildContractBExtension(themeState, shareCode, figma),
+      },
     },
     semantic: {
       description:
@@ -2116,9 +2241,6 @@ export function generateDtcgExport(
     version: "2025.10",
     name: slug,
     description: `W3C DTCG 2025.10 Resolver exported from themerCN (share code: ${shareCode.compact}; normative WCAG 2.2 grading applies to evaluated semantic pairs, APCA is advisory telemetry only)`,
-    $extensions: {
-      "dev.themercn": buildContractBExtension(themeState, shareCode, figma),
-    },
     sets,
     modifiers: buildModifiers(themeState, activeExtras, overrideLayers),
     resolutionOrder,

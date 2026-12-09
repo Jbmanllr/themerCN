@@ -12,6 +12,7 @@
 //   live in Panel 3 Finish & Depth), and Base Spacing.
 
 import * as React from "react"
+import { useShallow } from "zustand/react/shallow"
 import { Badge } from "@workspace/ui/components/badge"
 import {
   Select,
@@ -203,8 +204,14 @@ function ContainerFramingPicker({
 }: {
   onSelectRecipe: (recipe: ContainerFraming) => void
 }) {
-  const framingDomain = useEditorStore((state) => state.themeState.framing)
-  const framing = matchFramingRecipe(framingDomain)
+  const framingTuple = useEditorStore(
+    useShallow((state) => ({
+      envelope: state.themeState.framing.envelope,
+      header: state.themeState.framing.header,
+      footer: state.themeState.framing.footer,
+    }))
+  )
+  const framing = matchFramingRecipe(framingTuple)
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -304,7 +311,13 @@ function EnvelopeCapsComposer({
   onEnvelopeChange: (nextEnvelope: FrameEnvelope) => void
   onCapChange: (position: "header" | "footer", cap: FrameCap) => void
 }) {
-  const framing = useEditorStore((state) => state.themeState.framing)
+  const framing = useEditorStore(
+    useShallow((state) => ({
+      envelope: state.themeState.framing.envelope,
+      header: state.themeState.framing.header,
+      footer: state.themeState.framing.footer,
+    }))
+  )
   const compatibleCaps = ENVELOPE_COMPATIBLE_CAPS[framing.envelope]
 
   return (
@@ -425,25 +438,45 @@ function EnvelopeCapsComposer({
 }
 
 function RadiusPreviewWithConcentricReadout({ radius }: { radius: string }) {
-  const framing = useEditorStore((state) => state.themeState.framing)
-  const finishProfile = useEditorStore(
-    (state) => state.themeState.finish.profile
-  )
-  const finishBorderWidth = useEditorStore(
-    (state) => state.themeState.finish.borderWidth
+  const {
+    radiusMode,
+    cornerShape,
+    framePad,
+    density,
+    radiusOuterPx,
+    radiusInnerPx,
+    finishProfile,
+    finishBorderWidth,
+  } = useEditorStore(
+    useShallow((state) => ({
+      radiusMode: state.themeState.framing.radiusMode,
+      cornerShape: state.themeState.framing.cornerShape,
+      framePad: state.themeState.framing.framePad,
+      density: state.themeState.framing.density,
+      radiusOuterPx: state.themeState.framing.radiusOuterPx,
+      radiusInnerPx: state.themeState.framing.radiusInnerPx,
+      finishProfile: state.themeState.finish.profile,
+      finishBorderWidth: state.themeState.finish.borderWidth,
+    }))
   )
   const physics = resolveFramingPhysics(
-    framing,
+    {
+      ...DEFAULT_FRAMING_DOMAIN,
+      radiusMode,
+      cornerShape,
+      framePad,
+      density,
+    },
     finishProfile,
     finishBorderWidth
   )
 
   const radiusValue = radius || DEFAULT_FRAMING_DOMAIN.radius
-  const outerPx = computeOuterRadiusPx(radiusValue, framing)
+  const outerPx = computeOuterRadiusPx(radiusValue, { radiusOuterPx })
   const innerPx = computeInnerRadiusPx({
     radius: radiusValue,
     physics,
-    framing,
+    framing: { radiusOuterPx, radiusInnerPx },
   })
 
   return (
@@ -488,24 +521,37 @@ function renderRadiusPreview(radius: string) {
   return <RadiusPreviewWithConcentricReadout radius={radius} />
 }
 
-export function FramingPanel() {
-  const framing = useEditorStore((state) => state.themeState.framing)
-  const finishProfile = useEditorStore(
-    (state) => state.themeState.finish.profile
-  )
-  const finishBorderWidth = useEditorStore(
-    (state) => state.themeState.finish.borderWidth
-  )
-  const setFrameRecipe = useEditorStore((state) => state.setFrameRecipe)
-  const setFrameEnvelope = useEditorStore((state) => state.setFrameEnvelope)
-  const setFrameCap = useEditorStore((state) => state.setFrameCap)
-  const [coercionNotice, setCoercionNotice] = React.useState<string | null>(
-    null
+function GeometryPrecisionControls() {
+  const {
+    radius: radiusRaw,
+    radiusMode,
+    cornerShape,
+    framePad,
+    density,
+    radiusOuterPx,
+    finishProfile,
+    finishBorderWidth,
+  } = useEditorStore(
+    useShallow((state) => ({
+      radius: state.themeState.framing.radius,
+      radiusMode: state.themeState.framing.radiusMode,
+      cornerShape: state.themeState.framing.cornerShape,
+      framePad: state.themeState.framing.framePad,
+      density: state.themeState.framing.density,
+      radiusOuterPx: state.themeState.framing.radiusOuterPx,
+      finishProfile: state.themeState.finish.profile,
+      finishBorderWidth: state.themeState.finish.borderWidth,
+    }))
   )
 
-  const radiusRaw = framing.radius
   const physics = resolveFramingPhysics(
-    framing,
+    {
+      ...DEFAULT_FRAMING_DOMAIN,
+      radiusMode,
+      cornerShape,
+      framePad,
+      density,
+    },
     finishProfile,
     finishBorderWidth
   )
@@ -520,11 +566,80 @@ export function FramingPanel() {
     computeInnerRadiusPx({
       radius: radiusValue,
       physics,
-      framing,
+      framing: { radiusOuterPx },
       ignoreInnerOverride: true,
     })
   )
   const defaultSegGapPx = Math.max(3, Math.round(defaultBorderPx * 2 + 1))
+
+  return (
+    <div className="flex flex-col gap-4">
+      <OverrideChipGroup
+        overrideKey="cornerShape"
+        label="Corner Shape"
+        options={CORNER_SHAPE_OPTIONS}
+        cols={3}
+        source="Finish"
+      />
+      <OverrideChipGroup
+        overrideKey="radiusMode"
+        label="Radius Mode"
+        options={RADIUS_MODE_OPTIONS}
+        cols={2}
+        source="Default"
+      />
+      <OverrideLengthControl
+        overrideKey="framePad"
+        label="Frame Pad"
+        presets={FRAME_PAD_PRESETS}
+        min={0}
+        max={24}
+        step={1}
+        source="Finish"
+      />
+      <OverrideNumericControl
+        overrideKey="radiusOuterPx"
+        label="Outer Radius"
+        defaultValue={defaultOuterPx}
+        step={1}
+        unit="px"
+        source="Radius"
+      />
+      <OverrideNumericControl
+        overrideKey="radiusInnerPx"
+        label="Inner Radius"
+        defaultValue={defaultInnerPx}
+        step={1}
+        unit="px"
+        source="Concentric"
+      />
+      <OverrideNumericControl
+        overrideKey="segmentedGapPx"
+        label="Segmented Gap"
+        defaultValue={defaultSegGapPx}
+        step={1}
+        unit="px"
+        source="Border"
+      />
+    </div>
+  )
+}
+
+export function FramingPanel() {
+  const { shell, envelope, header, footer } = useEditorStore(
+    useShallow((state) => ({
+      shell: state.themeState.framing.shell,
+      envelope: state.themeState.framing.envelope,
+      header: state.themeState.framing.header,
+      footer: state.themeState.framing.footer,
+    }))
+  )
+  const setFrameRecipe = useEditorStore((state) => state.setFrameRecipe)
+  const setFrameEnvelope = useEditorStore((state) => state.setFrameEnvelope)
+  const setFrameCap = useEditorStore((state) => state.setFrameCap)
+  const [coercionNotice, setCoercionNotice] = React.useState<string | null>(
+    null
+  )
 
   const handleSelectRecipe = React.useCallback(
     (recipe: ContainerFraming) => {
@@ -592,7 +707,7 @@ export function FramingPanel() {
           description="Macro Host sidebar chrome (isolated from Themer UI)"
           headerAction={
             <Badge variant="secondary">
-              <span className="capitalize">{framing.shell}</span>
+              <span className="capitalize">{shell}</span>
             </Badge>
           }
         >
@@ -602,7 +717,7 @@ export function FramingPanel() {
         <ControlSection
           id="framing-compose"
           title="Envelope × Compatible Caps"
-          description={formatFramingAttr(framing)}
+          description={formatFramingAttr({ envelope, header, footer })}
         >
           <EnvelopeCapsComposer
             coercionNotice={coercionNotice}
@@ -630,55 +745,7 @@ export function FramingPanel() {
           title="Geometry Precision"
           description="Corners, frame padding & nested radii"
         >
-          <div className="flex flex-col gap-4">
-            <OverrideChipGroup
-              overrideKey="cornerShape"
-              label="Corner Shape"
-              options={CORNER_SHAPE_OPTIONS}
-              cols={3}
-              source="Finish"
-            />
-            <OverrideChipGroup
-              overrideKey="radiusMode"
-              label="Radius Mode"
-              options={RADIUS_MODE_OPTIONS}
-              cols={2}
-              source="Default"
-            />
-            <OverrideLengthControl
-              overrideKey="framePad"
-              label="Frame Pad"
-              presets={FRAME_PAD_PRESETS}
-              min={0}
-              max={24}
-              step={1}
-              source="Finish"
-            />
-            <OverrideNumericControl
-              overrideKey="radiusOuterPx"
-              label="Outer Radius"
-              defaultValue={defaultOuterPx}
-              step={1}
-              unit="px"
-              source="Radius"
-            />
-            <OverrideNumericControl
-              overrideKey="radiusInnerPx"
-              label="Inner Radius"
-              defaultValue={defaultInnerPx}
-              step={1}
-              unit="px"
-              source="Concentric"
-            />
-            <OverrideNumericControl
-              overrideKey="segmentedGapPx"
-              label="Segmented Gap"
-              defaultValue={defaultSegGapPx}
-              step={1}
-              unit="px"
-              source="Border"
-            />
-          </div>
+          <GeometryPrecisionControls />
         </ControlSection>
 
         <ControlSection

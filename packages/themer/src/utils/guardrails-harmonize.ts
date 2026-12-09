@@ -1,7 +1,9 @@
 // Deterministic 2-phase idempotent 1-click Harmonize and single/bulk contrast
 // auto-fix patch builders for Live Guardrails.
 
+import * as culori from "culori"
 import { VISUAL_WEIGHT_BUDGET } from "../config/constants"
+import { isRecord } from "../config/settings"
 import {
   pruneFamilyOverrides,
   pruneFinishDomain,
@@ -15,7 +17,6 @@ import type {
   GuardrailsHarmonizePreview,
   HarmonizeDiffItem,
   HarmonizePatch,
-  ModeScopedValue,
   ThemeColorTokens,
   ThemeFamilyOverrides,
   ThemeFinishDomain,
@@ -37,6 +38,13 @@ import {
   resolveEffectivePhysics,
   resolveFinishDefaults,
 } from "./derive-surface"
+import {
+  SIDEBAR_SYNC_ENTRIES,
+  isSidebarColorKey,
+  materializeSyncedSidebarTokens,
+  resolveEffectiveColor,
+  unbindSyncedSidebar,
+} from "./effective-color"
 import { evaluateGuardrails } from "./guardrails-eval"
 import {
   PASSIVE_CONTAINER_FAMILIES,
@@ -54,7 +62,6 @@ import {
   isObliqueLight,
   isTranslucentColorValue,
   resolveLightAngleDeg,
-  resolveModeString,
   shadowVectorAngleDeg,
   violatesYellowInkRule,
   type SeparationContext,
@@ -83,6 +90,80 @@ function formatPxValue(px: number): string {
   const rounded = Math.round(px * 2) / 2
   const normalized = Object.is(rounded, -0) ? 0 : rounded
   return `${formatCssNumber(normalized, 1)}px`
+}
+
+function clearInvalidModeScoped(
+  bag: Record<string, unknown>,
+  key: string,
+  mode: ThemeMode,
+  isInvalid: (value: string | undefined) => boolean
+): boolean {
+  const raw = bag[key]
+  if (raw === undefined) return false
+  if (typeof raw === "string") {
+    if (!isInvalid(raw)) return false
+    delete bag[key]
+    return true
+  }
+  if (!isRecord(raw)) return false
+  const otherMode: ThemeMode = mode === "dark" ? "light" : "dark"
+  let mutated = false
+  const next: { light?: string; dark?: string } = {}
+  if (typeof raw.light === "string") next.light = raw.light
+  if (typeof raw.dark === "string") next.dark = raw.dark
+  if (next[mode] !== undefined && isInvalid(next[mode])) {
+    delete next[mode]
+    mutated = true
+  }
+  if (next[otherMode] !== undefined && isInvalid(next[otherMode])) {
+    delete next[otherMode]
+    mutated = true
+  }
+  if (!mutated) return false
+  if (next.light === undefined && next.dark === undefined) {
+    delete bag[key]
+  } else {
+    bag[key] = next
+  }
+  return true
+}
+
+function customShadowsEqual(
+  a: CustomShadowScale | undefined,
+  b: CustomShadowScale | undefined
+): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return (
+    a.blur === b.blur &&
+    a.spread === b.spread &&
+    a.offsetX === b.offsetX &&
+    a.offsetY === b.offsetY &&
+    a.light.color === b.light.color &&
+    a.light.opacity === b.light.opacity &&
+    a.light.blur === b.light.blur &&
+    a.light.spread === b.light.spread &&
+    a.light.offsetX === b.light.offsetX &&
+    a.light.offsetY === b.light.offsetY &&
+    a.dark.color === b.dark.color &&
+    a.dark.opacity === b.dark.opacity &&
+    a.dark.blur === b.dark.blur &&
+    a.dark.spread === b.dark.spread &&
+    a.dark.offsetX === b.dark.offsetX &&
+    a.dark.offsetY === b.dark.offsetY
+  )
+}
+
+function modeScopedValuesEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (isRecord(a) && isRecord(b)) {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)])
+    for (const k of keys) {
+      if (a[k] !== b[k]) return false
+    }
+    return true
+  }
+  return false
 }
 
 const BORDER_PAIR_SPEC: ContrastPairSpec = {
@@ -123,38 +204,75 @@ export function harmonizeTheme(
   }
   const framing: ThemeFramingDomain = { ...themeState.framing }
   const families = cloneFamilyOverrides(themeState.familyOverrides)
+  let regionPolarity = themeState.color.regionPolarity
   let lightColors: ThemeColorTokens = { ...themeState.color.light }
   let darkColors: ThemeColorTokens = { ...themeState.color.dark }
   let changed = false
 
-  const activeColors = () => (mode === "dark" ? darkColors : lightColors)
   const workingState = (): ThemeState => ({
     ...themeState,
-    color: { ...themeState.color, light: lightColors, dark: darkColors },
+    color: {
+      ...themeState.color,
+      regionPolarity,
+      light: lightColors,
+      dark: darkColors,
+    },
     framing,
     finish,
   })
+  const displayedColors = () => displayedModeColors(workingState(), mode)
   const currentPhysics = () => resolveEffectivePhysics(workingState())
   const currentWeight = () => computeVisualWeight(workingState())
 
   const setModeColor = (token: string, value: string) => {
-    if (mode === "dark") {
-      if (darkColors[token] !== value) {
-        darkColors = { ...darkColors, [token]: value }
+    if (regionPolarity === "synced-sidebar" && isSidebarColorKey(token)) {
+      lightColors = materializeSyncedSidebarTokens(lightColors)
+      darkColors = materializeSyncedSidebarTokens(darkColors)
+      regionPolarity = "matched"
+      changed = true
+    }
+    const resolved = resolveEffectiveColor(workingState(), mode, token)
+    if (resolved.ownerMode === "dark") {
+      if (darkColors[resolved.ownerToken] !== value) {
+        darkColors = { ...darkColors, [resolved.ownerToken]: value }
         changed = true
       }
-    } else if (lightColors[token] !== value) {
-      lightColors = { ...lightColors, [token]: value }
+    } else if (lightColors[resolved.ownerToken] !== value) {
+      lightColors = { ...lightColors, [resolved.ownerToken]: value }
       changed = true
     }
   }
 
-  const setShadowOffset = (axis: "offsetX" | "offsetY", value: string) => {
+  const otherMode: ThemeMode = mode === "dark" ? "light" : "dark"
+
+  const setShadowOffset = (
+    axis: "offsetX" | "offsetY",
+    value: string,
+    otherModeAlsoInvalid = false
+  ) => {
     if (!finish.shadows) return
     const nextShadows: CustomShadowScale = finish.shadows
-    if (nextShadows[axis] !== value || nextShadows[mode][axis] !== undefined) {
-      nextShadows[axis] = value
-      delete nextShadows[mode][axis]
+    const currentEffective = nextShadows[mode][axis] ?? nextShadows[axis]
+    if (currentEffective === value) return
+    if (otherModeAlsoInvalid) {
+      if (
+        nextShadows[axis] !== value ||
+        nextShadows[mode][axis] !== undefined
+      ) {
+        nextShadows[axis] = value
+        delete nextShadows[mode][axis]
+        if (nextShadows[otherMode][axis] === value) {
+          delete nextShadows[otherMode][axis]
+        }
+        changed = true
+      }
+    } else if (nextShadows[axis] === value) {
+      if (nextShadows[mode][axis] !== undefined) {
+        delete nextShadows[mode][axis]
+        changed = true
+      }
+    } else {
+      nextShadows[mode][axis] = value
       changed = true
     }
   }
@@ -195,12 +313,9 @@ export function harmonizeTheme(
       delete families.overlays.depth
       changed = true
     }
-    const overlayShadow = resolveModeString(
-      families.overlays.shadow as ModeScopedValue | undefined,
-      mode
-    )
-    if (hasInsetShadow(overlayShadow)) {
-      delete families.overlays.shadow
+    if (
+      clearInvalidModeScoped(families.overlays, "shadow", mode, hasInsetShadow)
+    ) {
       changed = true
     }
   }
@@ -220,12 +335,11 @@ export function harmonizeTheme(
       delete families.cards.material
       changed = true
     }
-    const cardBg = resolveModeString(
-      families.cards.bg as ModeScopedValue | undefined,
-      mode
-    )
-    if (isTranslucentColorValue(cardBg, cache)) {
-      delete families.cards.bg
+    if (
+      clearInvalidModeScoped(families.cards, "bg", mode, (val) =>
+        isTranslucentColorValue(val, cache)
+      )
+    ) {
       changed = true
     }
   }
@@ -258,7 +372,12 @@ export function harmonizeTheme(
         if (finish.shadows) {
           const shadowInputs = resolveModeShadowInputs(finish.shadows, mode)
           if (parseLength(shadowInputs.offsetX, "px", 0) !== 0) {
-            setShadowOffset("offsetX", "0px")
+            const otherInputs = resolveModeShadowInputs(
+              finish.shadows,
+              otherMode
+            )
+            const otherOblique = parseLength(otherInputs.offsetX, "px", 0) !== 0
+            setShadowOffset("offsetX", "0px", otherOblique)
           }
         }
       }
@@ -294,14 +413,8 @@ export function harmonizeTheme(
       }
       if (
         families.cards &&
-        hasInsetShadow(
-          resolveModeString(
-            families.cards.shadow as ModeScopedValue | undefined,
-            mode
-          )
-        )
+        clearInvalidModeScoped(families.cards, "shadow", mode, hasInsetShadow)
       ) {
-        delete families.cards.shadow
         changed = true
       }
     }
@@ -328,10 +441,30 @@ export function harmonizeTheme(
         (p.controlBevel !== "none" || p.specularRim !== "off") &&
         angularDistanceDeg(shadowVectorAngleDeg(dx, dy), angle) > 25
       if (bottomLit || mismatch) {
+        const otherInputs = resolveModeShadowInputs(finish.shadows, otherMode)
+        const otherDx = parseLength(otherInputs.offsetX, "px", 0)
+        const otherDy = parseLength(otherInputs.offsetY, "px", 0)
+        const otherR = Math.hypot(otherDx, otherDy)
+        const otherAlsoInvalid =
+          otherR >= 1 &&
+          (otherDy < -0.5 ||
+            ((p.controlBevel !== "none" || p.specularRim !== "off") &&
+              angularDistanceDeg(
+                shadowVectorAngleDeg(otherDx, otherDy),
+                angle
+              ) > 25))
         const rad = ((180 - angle) * Math.PI) / 180
         const mag = Math.max(1, r)
-        setShadowOffset("offsetX", formatPxValue(mag * Math.sin(rad)))
-        setShadowOffset("offsetY", formatPxValue(mag * Math.cos(rad)))
+        setShadowOffset(
+          "offsetX",
+          formatPxValue(mag * Math.sin(rad)),
+          otherAlsoInvalid
+        )
+        setShadowOffset(
+          "offsetY",
+          formatPxValue(mag * Math.cos(rad)),
+          otherAlsoInvalid
+        )
       }
     }
   }
@@ -358,7 +491,7 @@ export function harmonizeTheme(
 
   // 9. law-4-yellow-ink, law-4-dark-elevation, & law-1-separation
   {
-    const curColors = activeColors()
+    const curColors = displayedColors()
     const { canvasRgb, cardRgb, trayRgb } = resolveDerivedSurfaces(
       curColors,
       mode,
@@ -369,15 +502,16 @@ export function harmonizeTheme(
     const lCard = cardRgb ? srgbToOklch(cardRgb).l : lBg
 
     for (const [bgKey, fgKey] of YELLOW_INK_PAIRS) {
-      const rawBg = curColors[bgKey]
-      const rawFg = curColors[fgKey]
+      const liveColors = displayedColors()
+      const rawBg = liveColors[bgKey]
+      const rawFg = liveColors[fgKey]
       if (!rawBg || !rawFg) continue
       const bgRgb = resolveToCompositedSrgb(rawBg, canvasRgb, cache).rgb
       const fgRgb = resolveToCompositedSrgb(rawFg, bgRgb, cache).rgb
       if (violatesYellowInkRule(bgRgb, fgRgb, themeState.color.contrastLevel)) {
         const spec = YELLOW_PAIR_SPECS.get(fgKey)
         if (spec) {
-          const fix = computeContrastAutoFix(spec, curColors, {
+          const fix = computeContrastAutoFix(spec, liveColors, {
             mode,
             contrastLevel: themeState.color.contrastLevel,
           })
@@ -392,7 +526,7 @@ export function harmonizeTheme(
       contrastLevel: themeState.color.contrastLevel,
       physics: p,
       finish,
-      borderRaw: activeColors().border,
+      borderRaw: displayedColors().border,
       cache,
     }
 
@@ -433,13 +567,44 @@ export function harmonizeTheme(
         contrastLevel: themeState.color.contrastLevel,
         physics: currentPhysics(),
         finish,
-        borderRaw: activeColors().border,
+        borderRaw: displayedColors().border,
         cache,
       }
-      if (cardRgb && !isBorderVisible(cardRgb, canvasRgb, updatedSepCtx)) {
+      const nestedCardTrayNeedsBorder =
+        framing.envelope === "nested" &&
+        trayRgb !== null &&
+        cardRgb !== null &&
+        !hasFigureGroundSeparation(cardRgb, trayRgb, updatedSepCtx)
+      const nestedTrayCanvasNeedsBorder =
+        framing.envelope === "nested" &&
+        trayRgb !== null &&
+        !hasFigureGroundSeparation(trayRgb, canvasRgb, updatedSepCtx)
+      const flatNeedsBorder =
+        framing.envelope !== "nested" &&
+        cardRgb !== null &&
+        !isBorderVisible(cardRgb, canvasRgb, updatedSepCtx)
+
+      if (nestedCardTrayNeedsBorder && trayRgb) {
+        const trayHex = culori.formatHex({
+          mode: "rgb",
+          r: trayRgb.r,
+          g: trayRgb.g,
+          b: trayRgb.b,
+        })
         const borderFix = computeContrastAutoFix(
           BORDER_PAIR_SPEC,
-          activeColors(),
+          { ...displayedColors(), background: trayHex },
+          {
+            mode,
+            contrastLevel: themeState.color.contrastLevel,
+            targetRatioOverride: 1.25,
+          }
+        )
+        if (borderFix) setModeColor("border", borderFix.nextValue)
+      } else if (nestedTrayCanvasNeedsBorder || flatNeedsBorder) {
+        const borderFix = computeContrastAutoFix(
+          BORDER_PAIR_SPEC,
+          displayedColors(),
           {
             mode,
             contrastLevel: themeState.color.contrastLevel,
@@ -512,7 +677,7 @@ export function harmonizeTheme(
         finish: trialFinish,
       })
       const { canvasRgb, cardRgb } = resolveDerivedSurfaces(
-        activeColors(),
+        displayedColors(),
         mode,
         trialPhysics.material,
         cache
@@ -522,7 +687,7 @@ export function harmonizeTheme(
         contrastLevel: themeState.color.contrastLevel,
         physics: trialPhysics,
         finish: trialFinish,
-        borderRaw: activeColors().border,
+        borderRaw: displayedColors().border,
         cache,
       }
       const safeToDropSpecular =
@@ -556,6 +721,7 @@ export function harmonizeTheme(
     ...themeState,
     color: {
       ...themeState.color,
+      regionPolarity,
       light: lightColors,
       dark: darkColors,
     },
@@ -643,6 +809,15 @@ function buildHarmonizePatchAndDiffs(
       })
     }
   }
+  const regionPolarityChanged =
+    next.color.regionPolarity !== themeState.color.regionPolarity
+  if (regionPolarityChanged) {
+    diffs.push({
+      label: "Region polarity",
+      before: themeState.color.regionPolarity,
+      after: next.color.regionPolarity,
+    })
+  }
 
   const framingDiff: Record<string, unknown> = {}
   let hasFramingDiff = false
@@ -675,7 +850,11 @@ function buildHarmonizePatchAndDiffs(
       key
     ]
     const nextVal = (next.finish as unknown as Record<string, unknown>)[key]
-    if (prevVal !== nextVal) {
+    const equal =
+      key === "shadows"
+        ? customShadowsEqual(themeState.finish.shadows, next.finish.shadows)
+        : prevVal === nextVal
+    if (!equal) {
       finishDiff[key] = nextVal
       hasFinishDiff = true
       const beforeStr = formatDiffValue(prevVal)
@@ -726,7 +905,7 @@ function buildHarmonizePatchAndDiffs(
         }
       }
       for (const [key, value] of Object.entries(nextFam)) {
-        if (prevFam?.[key] !== value) {
+        if (!modeScopedValuesEqual(prevFam?.[key], value)) {
           diff[key] = value
           famChanged = true
           diffs.push({
@@ -747,9 +926,12 @@ function buildHarmonizePatchAndDiffs(
   const hasDark = Object.keys(darkDiff).length > 0
 
   const patch: HarmonizePatch = {
-    ...(hasLight || hasDark
+    ...(hasLight || hasDark || regionPolarityChanged
       ? {
           color: {
+            ...(regionPolarityChanged
+              ? { regionPolarity: next.color.regionPolarity }
+              : {}),
             ...(hasLight ? { light: lightDiff } : {}),
             ...(hasDark ? { dark: darkDiff } : {}),
           },
@@ -802,6 +984,60 @@ export function computeHarmonizePreview(
   })
 }
 
+function routeContrastFixesToPatch(
+  themeState: ThemeState,
+  mode: ThemeMode,
+  tokenUpdates: Readonly<Record<string, string>>
+): HarmonizePatch | null {
+  const entries = Object.entries(tokenUpdates)
+  if (entries.length === 0) return null
+
+  const lightPatch: Record<string, string> = {}
+  const darkPatch: Record<string, string> = {}
+  let nextRegionPolarity: ThemeState["color"]["regionPolarity"] | undefined
+
+  if (
+    themeState.color.regionPolarity === "synced-sidebar" &&
+    entries.some(([token]) => isSidebarColorKey(token))
+  ) {
+    const unbound = unbindSyncedSidebar(themeState.color)
+    nextRegionPolarity = unbound.regionPolarity
+    for (const [sidebarKey] of SIDEBAR_SYNC_ENTRIES) {
+      const lightCanvas = unbound.light[sidebarKey]
+      if (lightCanvas !== undefined) lightPatch[sidebarKey] = lightCanvas
+      const darkCanvas = unbound.dark[sidebarKey]
+      if (darkCanvas !== undefined) darkPatch[sidebarKey] = darkCanvas
+    }
+    for (const [token, value] of entries) {
+      if (mode === "dark") darkPatch[token] = value
+      else lightPatch[token] = value
+    }
+  } else {
+    for (const [token, value] of entries) {
+      const resolved = resolveEffectiveColor(themeState, mode, token)
+      if (resolved.ownerMode === "dark") {
+        darkPatch[resolved.ownerToken] = value
+      } else {
+        lightPatch[resolved.ownerToken] = value
+      }
+    }
+  }
+
+  const hasLight = Object.keys(lightPatch).length > 0
+  const hasDark = Object.keys(darkPatch).length > 0
+  if (!hasLight && !hasDark && nextRegionPolarity === undefined) return null
+
+  return {
+    color: {
+      ...(nextRegionPolarity !== undefined
+        ? { regionPolarity: nextRegionPolarity }
+        : {}),
+      ...(hasLight ? { light: lightPatch } : {}),
+      ...(hasDark ? { dark: darkPatch } : {}),
+    },
+  }
+}
+
 export function computeSingleContrastFixPatch(
   pair: ContrastPairSpec,
   themeState: ThemeState,
@@ -819,11 +1055,9 @@ export function computeSingleContrastFixPatch(
     }
   )
   if (!fix || fix.nextValue === fix.previousValue) return null
-  return {
-    color: {
-      [mode]: { [fix.token]: fix.nextValue },
-    },
-  }
+  return routeContrastFixesToPatch(themeState, mode, {
+    [fix.token]: fix.nextValue,
+  })
 }
 
 export function computeContrastFixAllPatch(
@@ -844,10 +1078,5 @@ export function computeContrastFixAllPatch(
       includeAdvisory: options?.includeAdvisory,
     }
   )
-  if (Object.keys(modeStyles).length === 0) return null
-  return {
-    color: {
-      [mode]: modeStyles,
-    },
-  }
+  return routeContrastFixesToPatch(themeState, mode, modeStyles)
 }

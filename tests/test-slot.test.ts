@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -49,6 +50,52 @@ describe("the test slots", () => {
     expect(existsSync(join(dir, "0"))).toBe(true)
     release()
     expect(existsSync(join(dir, "0"))).toBe(false)
+  })
+
+  it("keeps a fresh empty slot during the startup grace window and reclaims an abandoned empty slot", async () => {
+    const dir = slotsDir()
+    const slot = join(dir, "0")
+    mkdirSync(slot)
+    await expect(
+      takeTestSlot({ dir, slots: 1, wait: 0.1, poll: 20 })
+    ).rejects.toThrow(/test slots busy/)
+
+    const past = new Date(Date.now() - 10_000)
+    utimesSync(slot, past, past)
+    const release = await takeTestSlot({ dir, slots: 1, wait: 0.2, poll: 20 })
+    expect(readFileSync(join(slot, "pid"), "utf8").trim()).toBe(
+      String(process.pid)
+    )
+    release()
+  })
+
+  it("reclaims a dead slot atomically under concurrent waiters so only one acquires it", async () => {
+    const dir = slotsDir()
+    const slot = join(dir, "0")
+    mkdirSync(slot)
+    writeFileSync(join(slot, "pid"), `${spawnSync("true").pid}\n`)
+
+    const results = await Promise.allSettled(
+      Array.from({ length: 6 }, () =>
+        takeTestSlot({ dir, slots: 1, wait: 0.15, poll: 20 })
+      )
+    )
+    const acquired = results.filter((r) => r.status === "fulfilled")
+    expect(acquired).toHaveLength(1)
+    expect(readFileSync(join(slot, "pid"), "utf8").trim()).toBe(
+      String(process.pid)
+    )
+    acquired[0]?.value()
+  })
+
+  it("does not delete a slot if another process owns it at release time", async () => {
+    const dir = slotsDir()
+    const slot = join(dir, "0")
+    const release = await takeTestSlot({ dir, slots: 1, wait: 0.2, poll: 20 })
+    writeFileSync(join(slot, "pid"), "99999999\n")
+    release()
+    expect(existsSync(slot)).toBe(true)
+    rmSync(slot, { recursive: true, force: true })
   })
 })
 

@@ -25,14 +25,24 @@ type ButtonClickEvent = Parameters<
   NonNullable<React.ComponentProps<typeof Button>["onClick"]>
 >[0]
 
-interface CopyButtonProps extends React.ComponentProps<typeof Button> {
+interface CopyButtonProps extends Omit<
+  React.ComponentProps<typeof Button>,
+  "children"
+> {
   textToCopy: string
-  /** Custom children to render. If not provided, shows "Copy" / "Copied" */
-  children?: React.ReactNode
+  /** Accessible label while copied feedback is active (defaults to `"Copied to clipboard"`). */
+  copiedAriaLabel?: string
+  /** Whether to wrap the button in a `"Copied!"` feedback tooltip (defaults to `true`). */
+  showTooltip?: boolean
+  /** Custom children or render function receiving `{ copied }`. Defaults to `"Copy"` / `"Copied"`. */
+  children?:
+    React.ReactNode | ((state: { readonly copied: boolean }) => React.ReactNode)
 }
 
 export function CopyButton({
   textToCopy,
+  copiedAriaLabel = "Copied to clipboard",
+  showTooltip = true,
   className,
   children,
   onClick,
@@ -49,6 +59,11 @@ export function CopyButton({
     [copy, textToCopy, onClick]
   )
 
+  const content =
+    typeof children === "function"
+      ? children({ copied })
+      : (children ?? (copied ? "Copied" : "Copy"))
+
   // The label goes after the spread: a caller's aria-label names the idle
   // button, and the copied state still reaches assistive tech.
   const button = (
@@ -59,13 +74,13 @@ export function CopyButton({
       size="sm"
       className={className}
       {...buttonProps}
-      aria-label={
-        copied ? "Copied to clipboard" : (ariaLabel ?? "Copy to clipboard")
-      }
+      aria-label={copied ? copiedAriaLabel : (ariaLabel ?? "Copy to clipboard")}
     >
-      {children ?? (copied ? "Copied" : "Copy")}
+      {content}
     </Button>
   )
+
+  if (!showTooltip) return button
 
   // The tooltip is controlled by `copied` alone (the no-op onOpenChange
   // drops hover and focus), so it appears only as copy feedback.

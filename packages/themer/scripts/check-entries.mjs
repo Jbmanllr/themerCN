@@ -28,13 +28,16 @@ const ISOLATED = {
 const IMPORT_RE = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])([^"']+)\1/g
 const STATIC_IMPORT_RE = /(?:\bfrom\s*|\bimport\s+)(["'])(\.[^"']+)\1/g
 
-// Export-only bridge strings must stay strictly inside lazy export chunks
-// (never in the eager `dist/index.js` entry or its static chunk graph).
+// Export-only and lazy Workspace Preview bridge strings must stay strictly
+// inside lazy chunks (never in the eager `dist/index.js` entry or its static
+// chunk graph).
 const FORBIDDEN_EAGER_MARKERS = [
   "BRIDGE_LAYERS_PRETTY_CSS",
   "BRIDGE_REGISTRY_CSS",
   "BRIDGE_PROPERTIES_PRETTY_CSS",
   "themer-properties.css",
+  "WORKSPACE_PREVIEW_BRIDGE_CSS",
+  "@scope ([data-themer-preview-canvas], [data-themer-preview-portals]) to ([data-themer-host], [data-ui-isolate])",
 ]
 
 const errors = []

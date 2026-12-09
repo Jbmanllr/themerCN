@@ -237,6 +237,7 @@ export function PresetSelect({
   const handleOpenChange = React.useCallback((nextOpen: boolean) => {
     if (!nextOpen) {
       useEditorStore.getState().setPreviewThemeState(null)
+      setSearchValue("")
     }
     setOpen(nextOpen)
   }, [])
@@ -460,18 +461,23 @@ function PresetPickerContent({
     [buildScopedPreview, commandValueToPresetId, showFocusPreview]
   )
 
+  const handleSearchValueChange = React.useCallback(
+    (next: string) => {
+      keyboardNavRef.current = false
+      clearPreview()
+      onSearchValueChange(next)
+    },
+    [clearPreview, onSearchValueChange]
+  )
+
   return (
-    <Command
-      shouldFilter={false}
-      value={effectiveCmdValue}
-      onKeyDown={handleCommandKeyDown}
+    <div
       onMouseMove={recordHoverPoint}
-      onValueChange={handleActiveValueChange}
-      className="max-h-(--available-height) w-full overflow-hidden"
+      className="flex max-h-(--available-height) w-full flex-col overflow-hidden"
     >
       <div
         data-testid="themer-preset-scope-controls"
-        className="flex flex-col gap-1.5 border-b bg-muted/30 p-2"
+        className="flex shrink-0 flex-col gap-1.5 border-b bg-muted/30 p-2"
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">
@@ -564,117 +570,131 @@ function PresetPickerContent({
         ) : null}
       </div>
 
-      <CommandInput
-        placeholder="Search themes..."
-        value={searchValue}
-        onValueChange={onSearchValueChange}
-        onBlur={clearPreview}
-      />
-      <div className="flex items-center justify-between px-3 py-1.5">
-        <span
-          className="text-sm text-muted-foreground"
-          data-testid="themer-preset-count"
-        >
-          {themeCount}
-        </span>
-        <ActionButton
-          label={
-            isFull
-              ? "Random theme"
-              : `Random theme (${formatScopeSummary(applyScope)})`
-          }
-          size="icon-xs"
-          data-testid="themer-preset-random"
-          disabled={filteredPresetCount === 0}
-          onClick={() => {
-            clearPreview()
-            onShuffle()
-          }}
-        >
-          <Shuffle />
-        </ActionButton>
-      </div>
-      <Separator />
-      <CommandList
-        data-lenis-prevent
-        onMouseLeave={clearPreview}
-        className="max-h-[min(360px,calc(var(--available-height)-11rem))]"
+      <Command
+        shouldFilter={false}
+        value={effectiveCmdValue}
+        onKeyDown={handleCommandKeyDown}
+        onValueChange={handleActiveValueChange}
+        className="min-h-0 w-full flex-1 overflow-hidden"
       >
-        {filteredPresetCount === 0 ? (
-          <CommandEmpty>No theme found.</CommandEmpty>
-        ) : (
-          filteredGroups.map((group, groupIndex) => (
-            <React.Fragment key={group.id}>
-              {groupIndex > 0 ? <CommandSeparator /> : null}
-              {group.id === "catalog" ? (
-                <div className="flex items-center justify-end px-2 pt-1.5">
-                  <Button
-                    type="button"
-                    variant={isVisualIdentity ? "secondary" : "ghost"}
-                    size="xs"
-                    aria-pressed={isVisualIdentity}
-                    data-testid="themer-keep-framing-toggle"
-                    title="Toggle commit scope between Colors & Type and Full theme"
-                    onClick={() =>
-                      onSetApplyScope(
-                        isVisualIdentity
-                          ? APPLY_SCOPE_FULL
-                          : APPLY_SCOPE_VISUAL_IDENTITY
-                      )
-                    }
-                  >
-                    Keep Framing &amp; Finish
-                  </Button>
-                </div>
-              ) : null}
-              <CommandGroup heading={group.label}>
-                {group.presetIds.map((presetId) => {
-                  const preset = getPresetMeta(presetId)
-                  if (!preset) return null
-                  return (
-                    <CommandItem
-                      key={presetId}
-                      value={`${presetId} ${preset.label}`}
-                      data-checked={!isMix && value === presetId}
-                      onMouseEnter={(event) => {
-                        keyboardNavRef.current = false
-                        scheduleHoverPreview(
-                          () => buildScopedPreview(presetId),
-                          event
+        <CommandInput
+          placeholder="Search themes..."
+          value={searchValue}
+          onValueChange={handleSearchValueChange}
+          onBlur={clearPreview}
+        />
+        <div className="flex items-center justify-between px-3 py-1.5">
+          <span
+            className="text-sm text-muted-foreground"
+            data-testid="themer-preset-count"
+          >
+            {themeCount}
+          </span>
+          <ActionButton
+            label={
+              isFull
+                ? "Random theme"
+                : `Random theme (${formatScopeSummary(applyScope)})`
+            }
+            size="icon-xs"
+            data-testid="themer-preset-random"
+            disabled={filteredPresetCount === 0}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.stopPropagation()
+            }}
+            onClick={() => {
+              clearPreview()
+              onShuffle()
+            }}
+          >
+            <Shuffle />
+          </ActionButton>
+        </div>
+        <Separator />
+        <CommandList
+          data-lenis-prevent
+          onMouseLeave={clearPreview}
+          className="max-h-[min(360px,calc(var(--available-height)-11rem))]"
+        >
+          {filteredPresetCount === 0 ? (
+            <CommandEmpty>No theme found.</CommandEmpty>
+          ) : (
+            filteredGroups.map((group, groupIndex) => (
+              <React.Fragment key={group.id}>
+                {groupIndex > 0 ? <CommandSeparator /> : null}
+                {group.id === "catalog" ? (
+                  <div className="flex items-center justify-end px-2 pt-1.5">
+                    <Button
+                      type="button"
+                      variant={isVisualIdentity ? "secondary" : "ghost"}
+                      size="xs"
+                      aria-pressed={isVisualIdentity}
+                      data-testid="themer-keep-framing-toggle"
+                      title="Toggle commit scope between Colors & Type and Full theme"
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") event.stopPropagation()
+                      }}
+                      onClick={() =>
+                        onSetApplyScope(
+                          isVisualIdentity
+                            ? APPLY_SCOPE_FULL
+                            : APPLY_SCOPE_VISUAL_IDENTITY
                         )
-                      }}
-                      onFocus={() =>
-                        showFocusPreview(() => buildScopedPreview(presetId))
                       }
-                      onBlur={clearPreview}
-                      onSelect={() => {
-                        keyboardNavRef.current = false
-                        dismissPreview()
-                        onSelect(presetId)
-                      }}
-                      className="flex items-center gap-3 py-2.5"
                     >
-                      <ThemeColors
-                        colors={getPresetSwatchColors(presetId, currentMode)}
-                      />
-                      <div className="flex min-w-0 flex-1 items-center gap-2">
-                        <span className="truncate text-sm font-medium capitalize">
-                          {preset.label}
-                        </span>
-                        {isPresetNew(preset.createdAt) ? (
-                          <Badge variant="secondary" className="h-4">
-                            New
-                          </Badge>
-                        ) : null}
-                      </div>
-                    </CommandItem>
-                  )
-                })}
-              </CommandGroup>
-            </React.Fragment>
-          ))
-        )}
-      </CommandList>
-    </Command>
+                      Keep Framing &amp; Finish
+                    </Button>
+                  </div>
+                ) : null}
+                <CommandGroup heading={group.label}>
+                  {group.presetIds.map((presetId) => {
+                    const preset = getPresetMeta(presetId)
+                    if (!preset) return null
+                    return (
+                      <CommandItem
+                        key={presetId}
+                        value={`${presetId} ${preset.label}`}
+                        data-checked={!isMix && value === presetId}
+                        onMouseEnter={(event) => {
+                          keyboardNavRef.current = false
+                          scheduleHoverPreview(
+                            () => buildScopedPreview(presetId),
+                            event
+                          )
+                        }}
+                        onFocus={() =>
+                          showFocusPreview(() => buildScopedPreview(presetId))
+                        }
+                        onBlur={clearPreview}
+                        onSelect={() => {
+                          keyboardNavRef.current = false
+                          dismissPreview()
+                          onSelect(presetId)
+                        }}
+                        className="flex items-center gap-3 py-2.5"
+                      >
+                        <ThemeColors
+                          colors={getPresetSwatchColors(presetId, currentMode)}
+                        />
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                          <span className="truncate text-sm font-medium capitalize">
+                            {preset.label}
+                          </span>
+                          {isPresetNew(preset.createdAt) ? (
+                            <Badge variant="secondary" className="h-4">
+                              New
+                            </Badge>
+                          ) : null}
+                        </div>
+                      </CommandItem>
+                    )
+                  })}
+                </CommandGroup>
+              </React.Fragment>
+            ))
+          )}
+        </CommandList>
+      </Command>
+    </div>
   )
 }

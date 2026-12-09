@@ -60,11 +60,13 @@ import {
   BRIDGE_LAYER_ORDER_CSS,
   BRIDGE_PROPERTIES_PRETTY_CSS,
 } from "./css-bridge-export"
+import { isSafeCssValue } from "./css-value-safety"
 import {
   KNOWN_DERIVED_GLOBAL_PROPERTIES,
   computeThemeAttributes,
   deriveSurfaceProperties,
   hasOwnShadowsForMode,
+  isModeBoundProperty,
 } from "./derive-surface"
 import { FALLBACK_FONTS } from "./font-catalog-data"
 import {
@@ -213,7 +215,7 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
     params: "(prefers-reduced-motion: reduce)",
     rules: [
       {
-        selector: ":where(*, *::before, *::after)",
+        selector: "*, *::before, *::after",
         declarations: {
           "animation-duration": "0.01ms",
           "animation-iteration-count": "1",
@@ -266,7 +268,7 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
       {
         selector: ':root, .dark, [data-ui-mode="light"], [data-ui-mode="dark"]',
         declarations: {
-          "--border-width": "max(1.5px, var(--border-width, 1px))",
+          "--border-width": "max(1.5px, var(--ui-border-width-base, 1px))",
         },
       },
       {
@@ -395,12 +397,31 @@ function radiusValue(factor: string | null): string {
   return factor ? `calc(var(--radius) * ${factor})` : "var(--radius)"
 }
 
-function setExtraKeys(
-  color: Pick<ThemeColorDomain, "light" | "dark">,
-  mode: ThemeMode,
-  extraColorKeys: readonly string[]
-): string[] {
-  return extraColorKeys.filter((key) => Boolean(color[mode][key]?.trim()))
+function readExtraColorValue(
+  tokens: Readonly<Record<string, string | undefined>>,
+  key: string
+): string | null {
+  if (!Object.hasOwn(tokens, key)) return null
+  const raw = tokens[key]
+  if (typeof raw !== "string") return null
+  const trimmed = raw.trim()
+  return trimmed ? trimmed : null
+}
+
+function safeCssDecl(prop: string, value: string): string | null {
+  if (!isSafeCssValue(value)) return null
+  return `  ${prop}: ${value};`
+}
+
+function pushSafeCssDecl(
+  target: string[],
+  prop: string,
+  value: string
+): boolean {
+  const line = safeCssDecl(prop, value)
+  if (!line) return false
+  target.push(line)
+  return true
 }
 
 /** Host extra colour keys set in either light or dark mode. */
@@ -410,7 +431,8 @@ export function exportedExtraKeys(
 ): string[] {
   return extraColorKeys.filter(
     (key) =>
-      Boolean(color.light[key]?.trim()) || Boolean(color.dark[key]?.trim())
+      readExtraColorValue(color.light, key) !== null ||
+      readExtraColorValue(color.dark, key) !== null
   )
 }
 
@@ -592,8 +614,13 @@ function selectMinimalA11yBlocks(
   return selected
 }
 
-const CUSTOM_VARIANT_DARK_CSS =
-  '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"], [data-ui-mode="dark"] *):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)));'
+const CUSTOM_VARIANT_DARK_CSS = `@custom-variant dark {
+  @scope (.dark, [data-ui-mode="dark"]) to ([data-ui-mode="light"]) {
+    & {
+      @slot;
+    }
+  }
+}`
 const LIGHT_MODE_SELECTOR = ':root, [data-ui-mode="light"]'
 const DARK_MODE_SELECTOR = '.dark, [data-ui-mode="dark"]'
 const ISLAND_COLOR_SCHEME_CSS = `[data-ui-mode="light"] {\n  color-scheme: light;\n}\n\n[data-ui-mode="dark"] {\n  color-scheme: dark;\n}`
@@ -610,16 +637,25 @@ function collectFamilyEntries(
   derivedProps: Readonly<Record<string, string>>,
   otherDerivedProps: Readonly<Record<string, string>>,
   mode: ThemeMode,
-  formatColor: (color: string) => string
+  formatColor: (color: string) => string,
+  themeState: Pick<ThemeState, "color">
 ): string[] {
   const lines: string[] = []
   for (const cssVar of FAMILY_VAR_METADATA.all) {
     const value = derivedProps[cssVar]
     const otherValue = otherDerivedProps[cssVar]
     if (value !== undefined) {
-      if (mode === "dark" && otherValue === value) continue
-      lines.push(
-        `  ${cssVar}: ${formatFamilyVarValue(cssVar, value, formatColor)};`
+      if (
+        mode === "dark" &&
+        otherValue === value &&
+        !isModeBoundProperty(cssVar, value, themeState)
+      ) {
+        continue
+      }
+      pushSafeCssDecl(
+        lines,
+        cssVar,
+        formatFamilyVarValue(cssVar, value, formatColor)
       )
     } else if (otherValue !== undefined) {
       lines.push(`  ${cssVar}: initial;`)
@@ -653,12 +689,17 @@ function buildFullModeBlock(
       derived.properties[`--${key}`] !== undefined
         ? derived.properties[`--${key}`]!
         : modeColors[key]
-    decls.push(`  --${key}: ${formatColor(raw)};`)
+    pushSafeCssDecl(decls, `--${key}`, formatColor(raw))
   }
 
-  // 2. Host extra colours set in this mode
-  for (const key of setExtraKeys(themeState.color, mode, extraColorKeys)) {
-    decls.push(`  --${key}: ${formatColor(modeColors[key]!.trim())};`)
+  // 2. Host extra colours set in either mode (with opposing-mode `initial` reset)
+  for (const key of exportedExtraKeys(themeState.color, extraColorKeys)) {
+    const val = readExtraColorValue(modeColors, key)
+    if (val !== null) {
+      pushSafeCssDecl(decls, `--${key}`, formatColor(val))
+    } else {
+      decls.push(`  --${key}: initial;`)
+    }
   }
 
   // 3. 4 font stacks (all 4 in light; sparse darkFonts overrides in dark)
@@ -667,12 +708,12 @@ function buildFullModeBlock(
     if (mode === "dark" && modeFonts[slot].trim() === lightFonts[slot].trim()) {
       continue
     }
-    decls.push(`  --${key}: ${modeFonts[slot]};`)
+    pushSafeCssDecl(decls, `--${key}`, modeFonts[slot])
   }
 
   // 4. Radius, optional custom shadow params/scale, tracking, spacing
   if (mode === "light") {
-    decls.push(`  --radius: ${themeState.framing.radius};`)
+    pushSafeCssDecl(decls, "--radius", themeState.framing.radius)
   }
   if (themeState.finish.shadows !== undefined) {
     const shadowInputs = resolveModeShadowInputs(
@@ -682,25 +723,35 @@ function buildFullModeBlock(
     for (const [alias, key] of SHADOW_CSS_ALIASES) {
       const raw = shadowInputValue(shadowInputs, key)
       const value = key === "shadow-color" ? formatColor(raw) : raw
-      decls.push(`  --shadow-${alias}: ${value};`)
+      pushSafeCssDecl(decls, `--shadow-${alias}`, value)
     }
     const shadowMap = getExportShadowMap(themeState, mode)
     for (const key of SHADOW_SCALE_KEYS) {
-      decls.push(`  --${key}: ${shadowMap[key]};`)
+      pushSafeCssDecl(decls, `--${key}`, shadowMap[key])
     }
   }
   if (mode === "light") {
-    decls.push(`  --tracking-normal: ${themeState.typography.letterSpacing};`)
-    decls.push(`  --spacing: ${themeState.framing.spacing};`)
+    pushSafeCssDecl(
+      decls,
+      "--tracking-normal",
+      themeState.typography.letterSpacing
+    )
+    pushSafeCssDecl(decls, "--spacing", themeState.framing.spacing)
   }
 
-  // 5. Derived semantic tokens (all in light; dark-divergent + opposing-mode `initial` resets)
+  // 5. Derived semantic tokens (all in light; dark-divergent, mode-bound, + opposing-mode `initial` resets)
   for (const prop of KNOWN_DERIVED_GLOBAL_PROPERTIES) {
     const value = derived.properties[prop]
     const otherValue = otherDerived.properties[prop]
     if (value !== undefined) {
-      if (mode === "dark" && otherValue === value) continue
-      decls.push(`  ${prop}: ${value};`)
+      if (
+        mode === "dark" &&
+        otherValue === value &&
+        !isModeBoundProperty(prop, value, themeState)
+      ) {
+        continue
+      }
+      pushSafeCssDecl(decls, prop, value)
     } else if (otherValue !== undefined) {
       decls.push(`  ${prop}: initial;`)
     }
@@ -711,7 +762,8 @@ function buildFullModeBlock(
     derived.properties,
     otherDerived.properties,
     mode,
-    formatColor
+    formatColor,
+    themeState
   )
   if (familyLines.length > 0) {
     decls.push("")
@@ -804,33 +856,36 @@ function buildMinimalDiffCss(
         ? lightDerived.properties[`--${key}`]!
         : themeState.color.light[key]
     if (!colorsMatchStock(lightRaw, STOCK_SHADCN_V4_BASELINE.light[key])) {
-      lightDecls.push(`  --${key}: ${formatColor(lightRaw)};`)
+      pushSafeCssDecl(lightDecls, `--${key}`, formatColor(lightRaw))
     }
     const darkRaw =
       darkDerived.properties[`--${key}`] !== undefined
         ? darkDerived.properties[`--${key}`]!
         : themeState.color.dark[key]
     if (!colorsMatchStock(darkRaw, STOCK_SHADCN_V4_BASELINE.dark[key])) {
-      darkDecls.push(`  --${key}: ${formatColor(darkRaw)};`)
+      pushSafeCssDecl(darkDecls, `--${key}`, formatColor(darkRaw))
     }
   }
 
-  // 2. Host extra colours
-  for (const key of setExtraKeys(themeState.color, "light", extraColorKeys)) {
-    lightDecls.push(
-      `  --${key}: ${formatColor(themeState.color.light[key]!.trim())};`
-    )
-  }
-  for (const key of setExtraKeys(themeState.color, "dark", extraColorKeys)) {
-    darkDecls.push(
-      `  --${key}: ${formatColor(themeState.color.dark[key]!.trim())};`
-    )
-  }
-  for (const key of exportedExtraKeys(themeState.color, extraColorKeys)) {
+  // 2. Host extra colours (with opposing-mode `initial` reset for one-mode extras)
+  const activeExtras = exportedExtraKeys(themeState.color, extraColorKeys)
+  for (const key of activeExtras) {
+    const lightExtra = readExtraColorValue(themeState.color.light, key)
+    const darkExtra = readExtraColorValue(themeState.color.dark, key)
+    if (lightExtra !== null) {
+      pushSafeCssDecl(lightDecls, `--${key}`, formatColor(lightExtra))
+    } else {
+      lightDecls.push(`  --${key}: initial;`)
+    }
+    if (darkExtra !== null) {
+      pushSafeCssDecl(darkDecls, `--${key}`, formatColor(darkExtra))
+    } else {
+      darkDecls.push(`  --${key}: initial;`)
+    }
     addedThemeInline.push(`  --color-${key}: var(--${key});`)
   }
 
-  // 3. Fonts (omit untouched system stacks; omit dark when equal to light)
+  // 3. Fonts (omit untouched system stacks; always emit light anchor when dark diverges)
   const lightFonts = resolveModeFonts(themeState.typography, "light")
   const darkFonts = resolveModeFonts(themeState.typography, "dark")
   for (const key of THEME_FONT_KEYS) {
@@ -838,13 +893,17 @@ function buildMinimalDiffCss(
     const lightVal = lightFonts[slot]
     const darkVal = darkFonts[slot]
     const defaultVal = DEFAULT_FONT_SLOTS[slot]
-    if (lightVal.trim() !== defaultVal.trim()) {
-      lightDecls.push(`  --${key}: ${lightVal};`)
-      emittedFonts.add(key)
+    const lightChanged = lightVal.trim() !== defaultVal.trim()
+    const darkDiverges = darkVal.trim() !== lightVal.trim()
+    if (lightChanged || darkDiverges) {
+      if (pushSafeCssDecl(lightDecls, `--${key}`, lightVal)) {
+        emittedFonts.add(key)
+      }
     }
-    if (darkVal.trim() !== lightVal.trim()) {
-      darkDecls.push(`  --${key}: ${darkVal};`)
-      emittedFonts.add(key)
+    if (darkDiverges) {
+      if (pushSafeCssDecl(darkDecls, `--${key}`, darkVal)) {
+        emittedFonts.add(key)
+      }
     }
   }
   for (const key of THEME_FONT_KEYS) {
@@ -861,7 +920,7 @@ function buildMinimalDiffCss(
   )
   const radiusPx = parseLength(themeState.framing.radius, "px", stockRadiusPx)
   if (Math.abs(radiusPx - stockRadiusPx) > 1e-4) {
-    lightDecls.push(`  --radius: ${themeState.framing.radius};`)
+    pushSafeCssDecl(lightDecls, "--radius", themeState.framing.radius)
   }
 
   const stockSpacingPx = parseLength(DEFAULT_FRAMING_DOMAIN.spacing, "px", 4)
@@ -871,12 +930,14 @@ function buildMinimalDiffCss(
     stockSpacingPx
   )
   if (Math.abs(spacingPx - stockSpacingPx) > 1e-4) {
-    lightDecls.push(`  --spacing: ${themeState.framing.spacing};`)
+    pushSafeCssDecl(lightDecls, "--spacing", themeState.framing.spacing)
   }
 
   if (!isZeroTracking(themeState.typography.letterSpacing)) {
-    lightDecls.push(
-      `  --tracking-normal: ${themeState.typography.letterSpacing};`
+    pushSafeCssDecl(
+      lightDecls,
+      "--tracking-normal",
+      themeState.typography.letterSpacing
     )
   }
 
@@ -891,11 +952,11 @@ function buildMinimalDiffCss(
     for (const [alias, key] of SHADOW_CSS_ALIASES) {
       const raw = shadowInputValue(shadowInputs, key)
       const value = key === "shadow-color" ? formatColor(raw) : raw
-      target.push(`  --shadow-${alias}: ${value};`)
+      pushSafeCssDecl(target, `--shadow-${alias}`, value)
     }
     const shadowMap = getExportShadowMap(themeState, mode)
     for (const key of SHADOW_SCALE_KEYS) {
-      target.push(`  --${key}: ${shadowMap[key]};`)
+      pushSafeCssDecl(target, `--${key}`, shadowMap[key])
     }
     emittedShadowScale = true
   }
@@ -907,8 +968,9 @@ function buildMinimalDiffCss(
     const lightChanged = lightVal !== defaultLightDerived.properties[prop]
     const darkChanged = darkVal !== defaultDarkDerived.properties[prop]
     if (lightVal !== undefined && (includeBridge || lightChanged)) {
-      lightDecls.push(`  ${prop}: ${lightVal};`)
-      emittedDerived.add(prop)
+      if (pushSafeCssDecl(lightDecls, prop, lightVal)) {
+        emittedDerived.add(prop)
+      }
     } else if (
       lightVal === undefined &&
       darkVal !== undefined &&
@@ -918,11 +980,13 @@ function buildMinimalDiffCss(
     }
     if (
       darkVal !== undefined &&
-      darkVal !== lightVal &&
-      (includeBridge || darkChanged)
+      ((darkVal !== lightVal && (includeBridge || darkChanged)) ||
+        (isModeBoundProperty(prop, darkVal, themeState) &&
+          (includeBridge || lightChanged || darkChanged)))
     ) {
-      darkDecls.push(`  ${prop}: ${darkVal};`)
-      emittedDerived.add(prop)
+      if (pushSafeCssDecl(darkDecls, prop, darkVal)) {
+        emittedDerived.add(prop)
+      }
     } else if (
       darkVal === undefined &&
       lightVal !== undefined &&
@@ -937,13 +1001,15 @@ function buildMinimalDiffCss(
     lightDerived.properties,
     darkDerived.properties,
     "light",
-    formatColor
+    formatColor,
+    themeState
   )
   const darkFamilyLines = collectFamilyEntries(
     darkDerived.properties,
     lightDerived.properties,
     "dark",
-    formatColor
+    formatColor,
+    themeState
   )
   if (lightFamilyLines.length > 0) {
     lightDecls.push("")
@@ -1109,23 +1175,107 @@ export function generateThemeCss(
   return sections.join("\n\n")
 }
 
+// Strict Google Font identifier validation: all valid `next/font/google`
+// exports are ASCII alphanumeric + spaces converting cleanly to a JS identifier.
+const SAFE_GOOGLE_FONT_FAMILY_RE = /^[A-Za-z][A-Za-z0-9 ]*$/
+const SAFE_JS_IDENTIFIER_RE = /^[A-Za-z][A-Za-z0-9_]*$/
+const JS_RESERVED_IDENTIFIERS = new Set([
+  "await",
+  "break",
+  "case",
+  "catch",
+  "class",
+  "const",
+  "continue",
+  "debugger",
+  "default",
+  "delete",
+  "do",
+  "else",
+  "enum",
+  "export",
+  "extends",
+  "false",
+  "finally",
+  "for",
+  "function",
+  "if",
+  "implements",
+  "import",
+  "in",
+  "instanceof",
+  "interface",
+  "let",
+  "new",
+  "null",
+  "package",
+  "private",
+  "protected",
+  "public",
+  "return",
+  "static",
+  "super",
+  "switch",
+  "this",
+  "throw",
+  "true",
+  "try",
+  "typeof",
+  "var",
+  "void",
+  "while",
+  "with",
+  "yield",
+])
+
+function toSafeGoogleFontImportName(family: string): string | null {
+  const trimmed = family.trim()
+  if (!SAFE_GOOGLE_FONT_FAMILY_RE.test(trimmed)) return null
+  const importName = trimmed.replace(/ +/g, "_")
+  if (
+    !SAFE_JS_IDENTIFIER_RE.test(importName) ||
+    JS_RESERVED_IDENTIFIERS.has(importName.toLowerCase())
+  ) {
+    return null
+  }
+  return importName
+}
+
 // Lazy-built case-insensitive index of bundled Google Font metadata for
 // non-variable `weight` emission in `generateLayoutCode`.
 let fallbackFontIndex: Map<string, FontInfo> | null = null
 
-function lookupFontMetadata(family: string): FontInfo | undefined {
+function lookupFontMetadata(
+  family: string,
+  catalog?: readonly FontInfo[]
+): FontInfo | undefined {
+  const lower = family.toLowerCase()
+  if (catalog) {
+    const fromCatalog = catalog.find(
+      (font) => font.family.toLowerCase() === lower
+    )
+    if (fromCatalog) return fromCatalog
+  }
   if (!fallbackFontIndex) {
     fallbackFontIndex = new Map()
     for (const font of FALLBACK_FONTS) {
       fallbackFontIndex.set(font.family.toLowerCase(), font)
     }
   }
-  return fallbackFontIndex.get(family.toLowerCase())
+  return fallbackFontIndex.get(lower)
 }
 
-function buildFontWeightLine(family: string): string {
-  const info = lookupFontMetadata(family)
-  if (!info || info.variable) return ""
+function buildFontWeightLine(
+  family: string,
+  catalog?: readonly FontInfo[]
+): string {
+  const info = lookupFontMetadata(family, catalog)
+  if (!info) {
+    // Non-bundled Google Font: emit safe `"400"` fallback so static fonts
+    // always compile under `next/font/google`'s required `weight` option.
+    return '\n  weight: "400",'
+  }
+  if (info.variable) return ""
   const preferred = DEFAULT_FONT_WEIGHTS.filter((weight) =>
     info.variants.includes(weight)
   )
@@ -1148,7 +1298,15 @@ export function buildCanonicalV2HtmlAttributes(
   return computeThemeAttributes(themeState)
 }
 
-export function generateLayoutCode(themeState: ThemeState): string {
+export interface GenerateLayoutCodeOptions {
+  /** Optional live Google Fonts catalog metadata for accurate static/variable weight emission. */
+  fontCatalog?: readonly FontInfo[]
+}
+
+export function generateLayoutCode(
+  themeState: ThemeState,
+  options: GenerateLayoutCodeOptions = {}
+): string {
   const googleFonts: {
     family: string
     importName: string
@@ -1160,6 +1318,7 @@ export function generateLayoutCode(themeState: ThemeState): string {
     lightVar: string | null
     darkVar: string | null
   }[] = []
+  let hasSkippedCustomFonts = false
 
   const themeFonts = getThemeFonts(themeState.typography)
   const lightStacks = resolveModeFonts(themeState.typography, "light")
@@ -1172,13 +1331,22 @@ export function generateLayoutCode(themeState: ThemeState): string {
     )
     const lightFamily = themeFonts.light[key]
     const darkFamily = themeFonts.dark[key]
+    const lightImport = lightFamily
+      ? toSafeGoogleFontImportName(lightFamily)
+      : null
+    const darkImport = darkFamily
+      ? toSafeGoogleFontImportName(darkFamily)
+      : null
+    if ((lightFamily && !lightImport) || (darkFamily && !darkImport)) {
+      hasSkippedCustomFonts = true
+    }
     const slotDiverges = lightStacks[slot].trim() !== darkStacks[slot].trim()
 
     if (!slotDiverges) {
-      if (!lightFamily) continue
+      if (!lightFamily || !lightImport) continue
       googleFonts.push({
         family: lightFamily,
-        importName: lightFamily.replace(/ /g, "_"),
+        importName: lightImport,
         varName: baseVarName,
         cssVar: `--${key}`,
       })
@@ -1186,23 +1354,23 @@ export function generateLayoutCode(themeState: ThemeState): string {
     }
 
     // Mode-divergent slot: bind split `--font-*-light` / `--font-*-dark` variables
-    // on `<body>` so `next/font` classes never shadow `.dark` in `globals.css`.
+    // on `<html>` so `:root` and `.dark` in `globals.css` can reference them cleanly.
     let lightVar: string | null = null
     let darkVar: string | null = null
-    if (lightFamily) {
+    if (lightFamily && lightImport) {
       lightVar = `--${key}-light`
       googleFonts.push({
         family: lightFamily,
-        importName: lightFamily.replace(/ /g, "_"),
+        importName: lightImport,
         varName: `${baseVarName}Light`,
         cssVar: lightVar,
       })
     }
-    if (darkFamily) {
+    if (darkFamily && darkImport) {
       darkVar = `--${key}-dark`
       googleFonts.push({
         family: darkFamily,
-        importName: darkFamily.replace(/ /g, "_"),
+        importName: darkImport,
         varName: `${baseVarName}Dark`,
         cssVar: darkVar,
       })
@@ -1231,10 +1399,16 @@ export function generateLayoutCode(themeState: ThemeState): string {
           "// when editing live). For custom fonts with other frameworks, see:",
           "// https://tailwindcss.com/docs/font-family",
         ]
+  if (hasSkippedCustomFonts) {
+    commentLines.push(
+      "// Non-Google or custom font families remain in `globals.css` — load them via",
+      "// `next/font/local` or `@font-face` if self-hosted."
+    )
+  }
   if (divergentCssMappings.length > 0) {
     commentLines.push(
       "// Mode-divergent font slots use split `--font-*-light` / `--font-*-dark`",
-      "// variables on `<body>` so dark-mode overrides in `globals.css` are never shadowed:"
+      "// variables on `<html>` so `:root` and `.dark` overrides in `globals.css` resolve cleanly:"
     )
     for (const mapping of divergentCssMappings) {
       if (mapping.lightVar) {
@@ -1260,22 +1434,25 @@ export function generateLayoutCode(themeState: ThemeState): string {
         .map(
           (font) => `
 const ${font.varName} = ${font.importName}({
-  subsets: ["latin"],${buildFontWeightLine(font.family)}
+  subsets: ["latin"],${buildFontWeightLine(font.family, options.fontCatalog)}
   variable: "${font.cssVar}",
 });`
         )
         .join("\n")}\n`
     : "\n"
-  const bodyClassName = hasFonts
-    ? `{\`${googleFonts.map((font) => `\${${font.varName}.variable}`).join(" ")} font-sans antialiased\`}`
-    : `"font-sans antialiased"`
+  const htmlFontClassAttr = hasFonts
+    ? `className={\`${googleFonts.map((font) => `\${${font.varName}.variable}`).join(" ")}\`}`
+    : null
 
   const htmlOpeningTag =
     htmlDataAttrs.length === 0
-      ? `    <html lang="en" suppressHydrationWarning>`
+      ? htmlFontClassAttr
+        ? `    <html lang="en" ${htmlFontClassAttr} suppressHydrationWarning>`
+        : `    <html lang="en" suppressHydrationWarning>`
       : [
           `    <html`,
           `      lang="en"`,
+          ...(htmlFontClassAttr ? [`      ${htmlFontClassAttr}`] : []),
           `      suppressHydrationWarning`,
           ...htmlDataAttrs.map(([attr, val]) => `      ${attr}="${val}"`),
           `    >`,
@@ -1296,7 +1473,7 @@ export default function RootLayout({
 }>) {
   return (
 ${htmlOpeningTag}
-      <body className=${bodyClassName}>
+      <body className="font-sans antialiased">
         {children}
       </body>
     </html>

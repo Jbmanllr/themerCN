@@ -46,9 +46,11 @@ import {
   BRIDGE_REGISTRY_CSS,
   type BridgeRegistryCssTree,
 } from "./css-bridge-export"
+import { isSafeCssValue } from "./css-value-safety"
 import {
   KNOWN_DERIVED_GLOBAL_PROPERTIES,
   deriveSurfaceProperties,
+  isModeBoundProperty,
 } from "./derive-surface"
 import { resolveModeFonts } from "./font-names"
 import { LOCAL_PRIMITIVE_FILES } from "./local-primitives-export"
@@ -103,6 +105,7 @@ export interface ShadcnRegistryThemeItem {
     readonly dark: Record<string, string>
   }
   readonly css: Record<string, string | BridgeRegistryCssTree>
+  readonly registryDependencies?: readonly string[]
   readonly files?: readonly RegistryItemFile[]
 }
 
@@ -218,10 +221,32 @@ function toDisplayTitle(
   return isCustomized ? `${base} (Custom)` : base
 }
 
+function readOwnString(
+  tokens: Readonly<Record<string, string | undefined>>,
+  key: string
+): string | null {
+  if (!Object.hasOwn(tokens, key)) return null
+  const raw = tokens[key]
+  if (typeof raw !== "string") return null
+  const trimmed = raw.trim()
+  return trimmed ? trimmed : null
+}
+
+function setSafeProp(
+  out: Record<string, string>,
+  prop: string,
+  val: string
+): void {
+  if (isSafeCssValue(val)) {
+    out[prop] = val
+  }
+}
+
 function buildCssModeDeclarations(
   themeState: ThemeState,
   mode: ThemeMode,
-  formatColor: (color: string) => string
+  formatColor: (color: string) => string,
+  extraColorKeys: readonly string[]
 ): Record<string, string> {
   const modeFonts = resolveModeFonts(themeState.typography, mode)
   const lightFonts = resolveModeFonts(themeState.typography, "light")
@@ -232,18 +257,25 @@ function buildCssModeDeclarations(
   )
   const out: Record<string, string> = {}
 
+  // 0. Opposing-mode `initial` resets for one-mode Host extra colors
+  for (const key of exportedExtraKeys(themeState.color, extraColorKeys)) {
+    if (readOwnString(themeState.color[mode], key) === null) {
+      out[`--${key}`] = "initial"
+    }
+  }
+
   // 1. Fonts (always in `:root`; in `.dark` only when divergent from light)
   for (const key of THEME_FONT_KEYS) {
     const slot = CSS_KEY_TO_FONT_SLOT[key]
     const val = modeFonts[slot]
     if (mode === "dark" && val.trim() === lightFonts[slot].trim()) continue
-    out[`--${key}`] = val
+    setSafeProp(out, `--${key}`, val)
   }
 
   // 2. Spacing & tracking
   if (mode === "light") {
-    out["--spacing"] = themeState.framing.spacing
-    out["--tracking-normal"] = themeState.typography.letterSpacing
+    setSafeProp(out, "--spacing", themeState.framing.spacing)
+    setSafeProp(out, "--tracking-normal", themeState.typography.letterSpacing)
   }
 
   // 3. Optional per-mode raw shadow params + Tailwind v4 shadow scale (with `0 0 #0000` sentinel)
@@ -254,36 +286,55 @@ function buildCssModeDeclarations(
     )
     for (const [alias, key] of SHADOW_CSS_ALIASES) {
       const raw = shadowInputValue(shadowInputs, key)
-      out[`--shadow-${alias}`] = key === "shadow-color" ? formatColor(raw) : raw
+      setSafeProp(
+        out,
+        `--shadow-${alias}`,
+        key === "shadow-color" ? formatColor(raw) : raw
+      )
     }
     const shadowMap = getExportShadowMap(themeState, mode)
     for (const key of SHADOW_SCALE_KEYS) {
-      out[`--${key}`] = shadowMap[key]
+      setSafeProp(out, `--${key}`, shadowMap[key])
     }
   }
 
-  // 4. Derived Layer 2/3 tokens (all in `:root`; dark-divergent + opposing-mode `initial`)
+  // 4. Derived Layer 2/3 tokens (all in `:root`; dark-divergent, mode-bound, + opposing-mode `initial`)
   for (const prop of KNOWN_DERIVED_GLOBAL_PROPERTIES) {
     const val = derived.properties[prop]
     const otherVal = otherDerived.properties[prop]
     if (val !== undefined) {
-      if (mode === "dark" && otherVal === val) continue
-      out[prop] = val
+      if (
+        mode === "dark" &&
+        otherVal === val &&
+        !isModeBoundProperty(prop, val, themeState)
+      ) {
+        continue
+      }
+      setSafeProp(out, prop, val)
     } else if (otherVal !== undefined) {
       out[prop] = "initial"
     }
   }
 
-  // 5. Active Component Family & Tier 3 Component override vars (with opposing-mode `initial`)
+  // 5. Active Component Family & Tier 3 Component override vars (with mode-bound + opposing-mode `initial`)
   for (const cssVar of FAMILY_VAR_METADATA.all) {
     const val = derived.properties[cssVar]
     const otherVal = otherDerived.properties[cssVar]
     if (val !== undefined) {
-      if (mode === "dark" && otherVal === val) continue
-      out[cssVar] =
+      if (
+        mode === "dark" &&
+        otherVal === val &&
+        !isModeBoundProperty(cssVar, val, themeState)
+      ) {
+        continue
+      }
+      setSafeProp(
+        out,
+        cssVar,
         FAMILY_VAR_METADATA.colorVars.has(cssVar) && isValidColor(val)
           ? formatColor(val)
           : val
+      )
     } else if (otherVal !== undefined) {
       out[cssVar] = "initial"
     }
@@ -341,16 +392,16 @@ export function generateRegistryItem(
       darkDerived.properties[`--${key}`] !== undefined
         ? darkDerived.properties[`--${key}`]!
         : themeState.color.dark[key]
-    lightVars[key] = formatColor(lightRaw)
-    darkVars[key] = formatColor(darkRaw)
+    setSafeProp(lightVars, key, formatColor(lightRaw))
+    setSafeProp(darkVars, key, formatColor(darkRaw))
   }
   for (const key of extraColorKeys) {
-    const lightExtra = themeState.color.light[key]?.trim()
-    const darkExtra = themeState.color.dark[key]?.trim()
-    if (lightExtra) lightVars[key] = formatColor(lightExtra)
-    if (darkExtra) darkVars[key] = formatColor(darkExtra)
+    const lightExtra = readOwnString(themeState.color.light, key)
+    const darkExtra = readOwnString(themeState.color.dark, key)
+    if (lightExtra) setSafeProp(lightVars, key, formatColor(lightExtra))
+    if (darkExtra) setSafeProp(darkVars, key, formatColor(darkExtra))
   }
-  lightVars.radius = themeState.framing.radius
+  setSafeProp(lightVars, "radius", themeState.framing.radius)
 
   // 2. cssVars.theme: `@theme inline` mappings (never spacing or tracking-normal)
   const themeVars: Record<string, string> = {}
@@ -391,9 +442,19 @@ export function generateRegistryItem(
   //    normalized `BRIDGE_REGISTRY_CSS`, and top-level A11y `@media` blocks.
   const rootCss = {
     "--themer-tier-a-radii": "1",
-    ...buildCssModeDeclarations(themeState, "light", formatColor),
+    ...buildCssModeDeclarations(
+      themeState,
+      "light",
+      formatColor,
+      extraColorKeys
+    ),
   }
-  const darkCss = buildCssModeDeclarations(themeState, "dark", formatColor)
+  const darkCss = buildCssModeDeclarations(
+    themeState,
+    "dark",
+    formatColor,
+    extraColorKeys
+  )
 
   const lightIslandCss: Record<string, string> = { "color-scheme": "light" }
   for (const [key, val] of Object.entries(lightVars)) {
@@ -415,8 +476,13 @@ export function generateRegistryItem(
 
   const css: Record<string, string | BridgeRegistryCssTree> = {
     '@import "./themer-properties.css"': {},
-    '@custom-variant dark (&:is(.dark, .dark *, [data-ui-mode="dark"], [data-ui-mode="dark"] *):not(:where([data-ui-mode="light"], [data-ui-mode="light"] *)))':
-      {},
+    "@custom-variant dark": {
+      '@scope (.dark, [data-ui-mode="dark"]) to ([data-ui-mode="light"])': {
+        "&": {
+          "@slot": {},
+        },
+      },
+    },
     ":root": rootCss,
     ".dark": darkCss,
     '[data-ui-mode="light"]': lightIslandCss,
@@ -457,6 +523,7 @@ export function generateRegistryItem(
       dark: darkVars,
     },
     css,
+    ...(includePrimitives ? { registryDependencies: ["sidebar"] } : {}),
     files,
   }
 

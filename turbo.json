@@ -80,6 +80,7 @@
         "tests/**",
         "vitest.config.ts",
         "tsconfig.json",
+        "eslint.config.mjs",
         ".claude/settings.json",
         ".claude/hooks/*",
         ".gitignore",
@@ -94,6 +95,7 @@
         "apps/*/*.md",
         "scripts/e2e-affected.sh",
         "scripts/heavy-slot.sh",
+        "scripts/playwright-docker.sh",
         "turbo.json",
         "apps/*/package.json",
         "apps/*/turbo.json",
@@ -120,7 +122,8 @@
         "WEB_E2E_PORT",
         "VITE_E2E_PORT",
         "PLAYWRIGHT_BROWSERS_PATH",
-        "PLAYWRIGHT_REUSE_SERVER"
+        "PLAYWRIGHT_REUSE_SERVER",
+        "PLAYWRIGHT_HTML_REPORT"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -139,7 +142,8 @@
         "WEB_E2E_PORT",
         "VITE_E2E_PORT",
         "PLAYWRIGHT_BROWSERS_PATH",
-        "PLAYWRIGHT_REUSE_SERVER"
+        "PLAYWRIGHT_REUSE_SERVER",
+        "PLAYWRIGHT_HTML_REPORT"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -158,7 +162,8 @@
         "WEB_E2E_PORT",
         "VITE_E2E_PORT",
         "PLAYWRIGHT_BROWSERS_PATH",
-        "PLAYWRIGHT_REUSE_SERVER"
+        "PLAYWRIGHT_REUSE_SERVER",
+        "PLAYWRIGHT_HTML_REPORT"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",

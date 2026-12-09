@@ -108,6 +108,8 @@ export interface ContrastResult {
   readonly level: WCAGLevel
   /** Whether the pair meets its active normative `threshold`. */
   readonly passes: boolean
+  /** True when foreground or background could not be parsed as a concrete CSS colour (e.g. unresolved `var(...)`). */
+  readonly unresolved?: boolean
   /** Signed advisory beta APCA `0.0.98G-4g` lightness contrast (`+` dark-on-light, `-` light-on-dark). */
   readonly apcaLc: number
   /** Signed formatted APCA label (e.g. `"Lc +72"`, `"Lc -64"`, `"Lc 0"`). */

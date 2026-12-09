@@ -23,11 +23,12 @@ import {
   hasPreset,
   isFlagshipPreset,
   isTweakcnPreset,
+  resolveBuiltInPreset,
   resolvePreset,
 } from "./presets"
 import { FLAGSHIP_PRESET_IDS } from "./flagship-presets"
 import { tweakcnThemePresets } from "./tweakcn-presets"
-import { resolveDisplayedColor } from "../utils/derive-surface"
+import { resolveEffectiveColor } from "../utils/effective-color"
 
 afterEach(() => {
   configurePresets({})
@@ -300,6 +301,36 @@ describe("host presets", () => {
     configurePresets({ presets: [] })
     expect(hasPreset("host-brand")).toBe(false)
   })
+
+  it("exposes immutable resolveBuiltInPreset unaffected by Host overrides", () => {
+    const stockDefault = resolveBuiltInPreset("default")
+    const stockClean = resolveBuiltInPreset("clean")
+
+    configurePresets({
+      presets: [
+        {
+          id: "default",
+          label: "Host Default",
+          color: { light: { primary: "#ff0000" } },
+          familyOverrides: { cards: { radius: "24px" } },
+        },
+        {
+          id: "clean",
+          label: "Host Clean",
+          color: { light: { primary: "#00ff00" } },
+        },
+      ],
+    })
+
+    expect(resolvePreset("default").color.light.primary).toBe("#ff0000")
+    expect(resolvePreset("default").familyOverrides).toEqual({
+      cards: { radius: "24px" },
+    })
+    expect(resolveBuiltInPreset("default")).toBe(stockDefault)
+    expect(resolveBuiltInPreset("default").familyOverrides).toEqual({})
+    expect(resolveBuiltInPreset("clean")).toBe(stockClean)
+    expect(resolveBuiltInPreset("unknown-id")).toBe(stockDefault)
+  })
 })
 
 describe("resolvePreset (5-domain resolution)", () => {
@@ -389,13 +420,17 @@ describe("resolvePreset (5-domain resolution)", () => {
     expect(resolved.color.light.sidebar).toBe("#000000")
     expect(resolved.color.dark.sidebar).toBe("#ffffff")
     // ...while deriving displayed sidebar tokens read-only from base tokens.
-    expect(resolveDisplayedColor(resolved, "light", "sidebar")).toBe("#fafaf9")
-    expect(resolveDisplayedColor(resolved, "light", "sidebar-primary")).toBe(
-      "#222222"
+    expect(resolveEffectiveColor(resolved, "light", "sidebar").value).toBe(
+      "#fafaf9"
     )
-    expect(resolveDisplayedColor(resolved, "dark", "sidebar")).toBe("#111111")
-    expect(resolveDisplayedColor(resolved, "dark", "sidebar-primary")).toBe(
-      "#eeeeee"
+    expect(
+      resolveEffectiveColor(resolved, "light", "sidebar-primary").value
+    ).toBe("#222222")
+    expect(resolveEffectiveColor(resolved, "dark", "sidebar").value).toBe(
+      "#111111"
     )
+    expect(
+      resolveEffectiveColor(resolved, "dark", "sidebar-primary").value
+    ).toBe("#eeeeee")
   })
 })

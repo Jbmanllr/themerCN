@@ -11,6 +11,7 @@
 //   `layout.tsx (Next.js)`, `DTCG 2025.10`), zero Tailwind v3 / `tailwind.config.ts`
 //   controls, Full/Minimal Diff toggle, Local Primitives checkbox + cssTargetDir
 //   selector, DTCG `tokens.json`/`themer.resolver.json` toggle, and Download/Copy.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -271,5 +272,137 @@ describe("CodePanelDialog", () => {
       document.querySelector('[data-testid="themer-code-share-bar"]')
         ?.textContent
     ).toContain("b0")
+
+    // Closing keeps the lazy dialog mounted with open=false instead of unmounting synchronously (N-13).
+    await act(async () => {
+      useThemerUIStore.getState().closeDialog()
+    })
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="themer-theme-code-dialog"]')
+      ).toBeNull()
+    })
+
+    // Import and Guardrails dialogs also load lazily on first open (S3-18 / Neon #7).
+    await act(async () => {
+      useThemerUIStore.getState().openDialog("guardrails")
+    })
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="themer-guardrails-dialog"]')
+      ).not.toBeNull()
+    })
+
+    await act(async () => {
+      useThemerUIStore.getState().openDialog("importCss")
+    })
+    await vi.waitFor(() => {
+      expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+        "Import"
+      )
+    })
+  })
+
+  it("names Color format and CSS target directory selects, stacks/scrolls header at phone widths, and memoizes syntax highlighting across package manager switches (N-11, N-12, A-F19)", async () => {
+    await mount()
+
+    expect(
+      document
+        .querySelector('[data-testid="themer-code-format-select"]')
+        ?.getAttribute("aria-label")
+    ).toBe("Color format")
+
+    const tabsHeader = document.querySelector(
+      '[data-testid="themer-code-tabs-header"]'
+    )
+    expect(tabsHeader?.className).toContain("flex-col")
+    expect(tabsHeader?.className).toContain("sm:flex-row")
+    expect(tabsHeader?.querySelector(".overflow-x-auto")).not.toBeNull()
+
+    // Switching package manager tabs keeps activeCode identical and does not re-run matchAll tokenization.
+    const matchAllSpy = vi.spyOn(String.prototype, "matchAll")
+    await act(async () => {
+      document
+        .querySelector<HTMLElement>('[data-testid="themer-code-package-npm"]')
+        ?.click()
+    })
+    expect(matchAllSpy).not.toHaveBeenCalled()
+    matchAllSpy.mockRestore()
+
+    // Switch to registry-item.json tab -> CSS target directory select is named.
+    await act(async () => tabNamed("registry-item.json")?.click())
+    expect(
+      document
+        .querySelector('[data-testid="themer-code-css-target-dir"]')
+        ?.getAttribute("aria-label")
+    ).toBe("CSS target directory")
+  })
+
+  it("wires cached QueryClient font catalog metadata into layout.tsx without issuing network fetches (S8, P7)", async () => {
+    const fetchSpy = vi.fn()
+    vi.stubGlobal("fetch", fetchSpy)
+    try {
+      const client = new QueryClient()
+      client.setQueryData(["themer-fonts", "/api/fonts", "", "all", 20], {
+        pages: [
+          {
+            fonts: [
+              {
+                family: "Schibsted Grotesk",
+                category: "sans-serif",
+                variants: ["400", "500", "600", "700"],
+                variable: true,
+              },
+              {
+                family: "Buda",
+                category: "display",
+                variants: ["300"],
+                variable: false,
+              },
+            ],
+            total: 2,
+            offset: 0,
+            limit: 20,
+            hasMore: false,
+          },
+        ],
+        pageParams: [0],
+      })
+
+      useEditorStore.getState().updateTypography({
+        fonts: {
+          ...defaultThemeState.typography.fonts,
+          sans: '"Schibsted Grotesk", sans-serif',
+          serif: '"Buda", serif',
+        },
+      })
+
+      container = document.createElement("div")
+      document.body.append(container)
+      root = createRoot(container)
+      await act(async () =>
+        root?.render(
+          <QueryClientProvider client={client}>
+            <CodePanelDialog open={true} onOpenChange={() => {}} />
+          </QueryClientProvider>
+        )
+      )
+      await vi.waitFor(() =>
+        expect(
+          document.querySelector('[data-testid="themer-theme-code-dialog"]')
+        ).not.toBeNull()
+      )
+
+      await act(async () => tabNamed("layout.tsx (Next.js)")?.click())
+      const layoutText =
+        document.querySelector('[data-testid="themer-code-tab-layout.tsx"]')
+          ?.textContent ?? ""
+      expect(layoutText).toContain("Schibsted_Grotesk")
+      expect(layoutText).toMatch(/Buda\(\{[^}]*weight:\s*"300"/)
+      expect(layoutText).not.toMatch(/Schibsted_Grotesk\(\{[^}]*weight:/)
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

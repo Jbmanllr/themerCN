@@ -20,11 +20,15 @@ import {
   BRIDGE_RADII_FALLBACK_CSS,
   BRIDGE_RULES_CSS,
   HOST_BRIDGE_CSS,
-  RUNTIME_BRIDGE_CSS,
-  WORKSPACE_PREVIEW_BRIDGE_CSS,
   getRuntimeBridgeCss,
 } from "./css-bridge"
-import { TIER_A_THEME_INLINE_CSS, getHostBridgeCss } from "./css-bridge-export"
+import { WORKSPACE_PREVIEW_BRIDGE_CSS } from "./css-bridge-preview"
+import {
+  BRIDGE_LAYERS_PRETTY_CSS,
+  BRIDGE_REGISTRY_CSS,
+  TIER_A_THEME_INLINE_CSS,
+  getHostBridgeCss,
+} from "./css-bridge-export"
 import { COMPONENT_FAMILY_IDS, FAMILY_OVERRIDE_SCHEMA } from "../types/families"
 import { SHADOW_OVERRIDE_CSS } from "./apply-theme"
 import { KNOWN_DERIVED_GLOBAL_PROPERTIES } from "./derive-surface"
@@ -77,13 +81,13 @@ const PORTAL_SLOTS_BLOCKED_FROM_SUNKEN = [
 
 describe("CSS Bridge stylesheet invariants", () => {
   const hostRoot = postcss.parse(HOST_BRIDGE_CSS)
-  const runtimeRoot = postcss.parse(RUNTIME_BRIDGE_CSS)
+  const previewRootTop = postcss.parse(WORKSPACE_PREVIEW_BRIDGE_CSS)
 
-  it("contains zero !important declarations anywhere in Host or runtime bridge CSS", () => {
+  it("contains zero !important declarations anywhere in Host or preview bridge CSS", () => {
     const importantDecls: string[] = []
     for (const [label, tree] of [
       ["host", hostRoot],
-      ["runtime", runtimeRoot],
+      ["preview", previewRootTop],
     ] as const) {
       tree.walkDecls((decl: Declaration) => {
         if (decl.important) {
@@ -94,12 +98,11 @@ describe("CSS Bridge stylesheet invariants", () => {
 
     expect(importantDecls).toEqual([])
     expect(HOST_BRIDGE_CSS).not.toContain("!important")
-    expect(RUNTIME_BRIDGE_CSS).not.toContain("!important")
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).not.toContain("!important")
     expect(BRIDGE_RADII_FALLBACK_CSS).not.toContain("!important")
     expect(TIER_A_THEME_INLINE_CSS).not.toContain("!important")
     // Hard ban on `[class*=]` attribute-substring guards across Host, fallback, and preview CSS.
     expect(HOST_BRIDGE_CSS).not.toMatch(/\[class\s*\*=/)
-    expect(RUNTIME_BRIDGE_CSS).not.toMatch(/\[class\s*\*=/)
     expect(BRIDGE_RADII_FALLBACK_CSS).not.toMatch(/\[class\s*\*=/)
     expect(WORKSPACE_PREVIEW_BRIDGE_CSS).not.toMatch(/\[class\s*\*=/)
   })
@@ -351,19 +354,26 @@ describe("CSS Bridge stylesheet invariants", () => {
       BRIDGE_RADII_FALLBACK_CSS
     )
 
+    // Static-only `--themer-static-bridge: 1` lives in BRIDGE_LAYERS_PRETTY_CSS
+    // (synced into apps/web/app/themer-bridge.css), never in runtime HOST_BRIDGE_CSS.
+    expect(BRIDGE_LAYERS_PRETTY_CSS).toContain("--themer-static-bridge: 1;")
+    expect(HOST_BRIDGE_CSS).not.toContain("--themer-static-bridge")
+
     const runtime = getRuntimeBridgeCss()
-    expect(runtime).toBe(RUNTIME_BRIDGE_CSS)
-    expect(runtime).toContain("[data-themer-preview-canvas]")
-    expect(runtime).toContain("[data-themer-preview-portals]")
-    expect(runtime).toContain("to ([data-themer-host], [data-ui-isolate])")
+    expect(runtime).toBe(HOST_BRIDGE_CSS)
+    expect(runtime).not.toContain("[data-themer-preview-canvas]")
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      "[data-themer-preview-canvas]"
+    )
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      "[data-themer-preview-portals]"
+    )
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      "to ([data-themer-host], [data-ui-isolate])"
+    )
     const runtimeUnpatched = getRuntimeBridgeCss({ tierARadii: false })
     expect(runtimeUnpatched).toContain(BRIDGE_RADII_FALLBACK_CSS)
-    const runtimeFrameOnly = getRuntimeBridgeCss({
-      tierARadii: true,
-      includePreviewMirror: false,
-    })
-    expect(runtimeFrameOnly).toBe(HOST_BRIDGE_CSS)
-    expect(runtimeFrameOnly).not.toContain("[data-themer-preview-canvas]")
+    expect(runtimeUnpatched).not.toContain("[data-themer-preview-canvas]")
   })
 
   it("fixes button .px-3 icon padding and card .ring-1 focus-visible clobbers and propagates --_ui-r-4xl to card images", () => {
@@ -401,7 +411,7 @@ describe("CSS Bridge stylesheet invariants", () => {
       "pointer: coarse",
     ]) {
       expect(HOST_BRIDGE_CSS).not.toContain(forbidden)
-      expect(RUNTIME_BRIDGE_CSS).not.toContain(forbidden)
+      expect(WORKSPACE_PREVIEW_BRIDGE_CSS).not.toContain(forbidden)
     }
   })
 
@@ -990,13 +1000,29 @@ describe("CSS Bridge stylesheet invariants", () => {
           expect(rule.selector).not.toMatch(
             /^:where\(:is\(\[data-themer-preview-canvas\]/
           )
-          if (
-            rule.selector.includes("dark\\:hover\\:bg-input\\/30") &&
-            rule.selector.includes('[data-ui-mode="dark"]') &&
-            rule.selector.includes(':not(:where([data-ui-mode="light"]') &&
-            rule.selector.includes(":hover")
-          ) {
-            previewHasDarkInvertHover = true
+          if (rule.selector.includes("dark\\:hover\\:bg-input\\/30")) {
+            let parent = rule.parent as
+              | {
+                  type: string
+                  name?: string
+                  params?: string
+                  parent?: unknown
+                }
+              | undefined
+            while (parent) {
+              if (
+                parent.type === "atrule" &&
+                parent.name === "scope" &&
+                parent.params?.includes('[data-ui-mode="dark"]') &&
+                parent.params.includes(
+                  'to ([data-ui-mode="light"], [data-ui-isolate])'
+                )
+              ) {
+                previewHasDarkInvertHover = true
+                break
+              }
+              parent = parent.parent as typeof parent
+            }
           }
         })
       }
@@ -1202,7 +1228,267 @@ describe("CSS Bridge stylesheet invariants", () => {
       "var(--button-fg, var(--primary-foreground))"
     )
     expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
-      '[data-ui-framing~="e-split"]:not([data-ui-families~="cards-framing"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"])'
+      '[data-ui-framing~="e-split"]:not([data-ui-families~="cards-framing"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])'
     )
+  })
+
+  it("maintains subject-exact non-inheritable @property --_ui-* pipe integrity across every bridge slot (Neon S2-P1#4)", () => {
+    const nonInheritable = new Set<string>()
+    hostRoot.walkAtRules("property", (rule: AtRule) => {
+      let inherits = true
+      rule.walkDecls("inherits", (decl: Declaration) => {
+        if (decl.value.trim() === "false") inherits = false
+      })
+      if (!inherits) nonInheritable.add(rule.params.trim())
+    })
+
+    const stripBalancedFn = (input: string, names: readonly string[]) => {
+      let out = ""
+      const pattern = new RegExp(`^:(?:${names.join("|")})\\(`)
+      for (let i = 0; i < input.length;) {
+        const match = input.slice(i).match(pattern)
+        if (match) {
+          let depth = 1
+          let j = i + match[0].length
+          while (j < input.length && depth > 0) {
+            if (input[j] === "(") depth += 1
+            else if (input[j] === ")") depth -= 1
+            j += 1
+          }
+          i = j
+        } else {
+          out += input[i]
+          i += 1
+        }
+      }
+      return out
+    }
+
+    const unwrapLeadingWhere = (input: string) => {
+      let cur = input.trim()
+      while (cur.startsWith(":where(")) {
+        let depth = 0
+        let end = -1
+        for (let i = 6; i < cur.length; i += 1) {
+          if (cur[i] === "(") depth += 1
+          else if (cur[i] === ")") {
+            depth -= 1
+            if (depth === 0) {
+              end = i
+              break
+            }
+          }
+        }
+        if (end === -1) break
+        cur = cur.slice(7, end) + cur.slice(end + 1)
+      }
+      return cur
+    }
+
+    const rightmostCompound = (selector: string) => {
+      let depth = 0
+      let lastComb = -1
+      for (let i = 0; i < selector.length; i += 1) {
+        const ch = selector[i]
+        if (ch === "(" || ch === "[") depth += 1
+        else if (ch === ")" || ch === "]") depth -= 1
+        else if (
+          depth === 0 &&
+          (ch === " " || ch === ">" || ch === "+" || ch === "~")
+        ) {
+          lastComb = i
+        }
+      }
+      return lastComb >= 0 ? selector.slice(lastComb + 1) : selector
+    }
+
+    const extractSubject = (selector: string): string => {
+      const normalized = selector.replace(/\s+/g, " ").trim()
+      let tail = rightmostCompound(normalized)
+      if (tail.startsWith(":where(")) {
+        tail = rightmostCompound(unwrapLeadingWhere(tail))
+      }
+      if (
+        tail.includes("navigation-menu-content") &&
+        tail.includes(":not([data-slot])")
+      ) {
+        return "nav-menu-viewport"
+      }
+      const cleaned = stripBalancedFn(tail, ["has", "not"])
+      const slotMatches = [
+        ...cleaned.matchAll(/\[data-(?:slot|frame|frame-part)="([^"]+)"\]/g),
+      ]
+      if (slotMatches.length > 0) {
+        return slotMatches[slotMatches.length - 1]![0]
+      }
+      if (cleaned.includes("group\\/button")) return ".group\\/button"
+      if (cleaned.includes("group\\/calendar")) return ".group\\/calendar"
+      if (/^img(?::|$)/.test(cleaned)) return "img"
+      if (cleaned.includes(":scope")) return ":scope"
+      return cleaned
+    }
+
+    const writers = new Map<string, Set<string>>()
+    const singleSubjectReads: Array<{
+      prop: string
+      subject: string
+      selector: string
+    }> = []
+
+    const combined = postcss.parse(
+      `${HOST_BRIDGE_CSS}\n${BRIDGE_RADII_FALLBACK_CSS}`
+    )
+    combined.walkRules((rule: Rule) => {
+      const subjects = [...new Set(rule.selectors.map(extractSubject))]
+      rule.walkDecls((decl: Declaration) => {
+        if (nonInheritable.has(decl.prop)) {
+          let set = writers.get(decl.prop)
+          if (!set) {
+            set = new Set<string>()
+            writers.set(decl.prop, set)
+          }
+          for (const subj of subjects) set.add(subj)
+        }
+        for (const match of decl.value.matchAll(
+          /var\(\s*(--_ui-[a-z0-9-]+)/g
+        )) {
+          const prop = match[1]!
+          if (!nonInheritable.has(prop)) continue
+          // Only enforce exact subject match on concrete subjects (excluding wildcard `:scope` and generic `[data-slot]`).
+          if (subjects.length === 1) {
+            const subject = subjects[0]!
+            if (subject !== ":scope" && !subject.startsWith("[data-slot]")) {
+              singleSubjectReads.push({
+                prop,
+                subject,
+                selector: rule.selector,
+              })
+            }
+          }
+        }
+      })
+    })
+
+    const unbound = singleSubjectReads.filter(({ prop, subject }) => {
+      // `input-group-button` is rendered via `<Button>` (`.group/button`) which writes `--_ui-radius`.
+      if (
+        prop === "--_ui-radius" &&
+        subject === '[data-slot="input-group-button"]'
+      )
+        return false
+      const propWriters = writers.get(prop)
+      if (!propWriters) return true
+      return !propWriters.has(subject) && !propWriters.has(":scope")
+    })
+    expect(unbound).toEqual([])
+
+    // Explicitly verify all 6 Neon S2-P1#4 groups have active writers on the exact slots.
+    expect(writers.get("--_ui-contour-bg")?.has('[data-frame="section"]')).toBe(
+      true
+    )
+    expect(
+      writers.get("--_ui-contour-bg")?.has('[data-frame-part="surface"]')
+    ).toBe(true)
+    expect(
+      writers.get("--_ui-override-bg")?.has('[data-slot="sidebar-wrapper"]')
+    ).toBe(true)
+    expect(
+      writers
+        .get("--_ui-override-border-color")
+        ?.has('[data-slot="sidebar-container"]')
+    ).toBe(true)
+    expect(
+      writers
+        .get("--_ui-override-border-color")
+        ?.has('[data-slot="accordion-item"]')
+    ).toBe(true)
+    for (const slot of [
+      "sidebar-group-label",
+      "sidebar-group-action",
+      "sidebar-menu-button",
+      "sidebar-menu-sub-button",
+      "sidebar-menu-action",
+      "sidebar-menu-badge",
+      "sidebar-menu-skeleton",
+    ]) {
+      expect(
+        writers.get("--_ui-override-radius")?.has(`[data-slot="${slot}"]`),
+        `missing --_ui-override-radius writer for ${slot}`
+      ).toBe(true)
+    }
+    expect(HOST_BRIDGE_CSS).toContain(
+      '[data-slot="sidebar-menu-skeleton"] > [data-slot="skeleton"]'
+    )
+    for (const slot of [
+      '[data-slot="sidebar-inner"]',
+      '[data-slot="sidebar-inset"]',
+      '[data-slot="sidebar-content"]',
+      '[data-slot="item"]',
+      '[data-frame-part="item-body"]',
+    ]) {
+      expect(
+        writers.get("--_ui-border-style")?.has(slot),
+        `missing --_ui-border-style writer for ${slot}`
+      ).toBe(true)
+    }
+    expect(writers.get("--_ui-override-pad")?.has('[data-slot="item"]')).toBe(
+      true
+    )
+    // Section corner-shape & title typography coverage.
+    expect(HOST_BRIDGE_CSS).toContain(
+      '[data-frame="section"]:not([data-ui-corner-shape])'
+    )
+    expect(HOST_BRIDGE_CSS).toContain(
+      '[data-frame-part="surface"]:not([data-ui-corner-shape])'
+    )
+    expect(HOST_BRIDGE_CSS).toContain('[data-frame-part="title"]')
+  })
+
+  it("enforces self-only Class B exclusions (Astra S2-F08), local bevel button pipes (Astra S2-F09), nearest-ancestor dark donut scopes (Neon S2-P2#6), and zero non-adjacent duplicate keys in BRIDGE_REGISTRY_CSS (Neon S2-P2#10)", () => {
+    // Astra S2-F08: global Class B @scope blocks exclude self via :not(...) instead of stopping entire descendant subtrees.
+    hostRoot.walkAtRules("scope", (rule: AtRule) => {
+      if (
+        rule.params.startsWith("(html[data-ui-contour=") ||
+        rule.params.startsWith("(html[data-ui-corner-shape=") ||
+        rule.params.startsWith("(html[data-ui-material=") ||
+        rule.params.startsWith("(html[data-ui-bevel=")
+      ) {
+        expect(rule.params).not.toContain(":scope [data-ui-contour]")
+        expect(rule.params).not.toContain(":scope [data-ui-corner-shape]")
+        expect(rule.params).not.toContain(":scope [data-ui-material]")
+        expect(rule.params).not.toContain(":scope [data-ui-bevel]")
+      }
+    })
+
+    // Astra S2-F09: local bevel writes --_ui-bevel-shadow and --_ui-bevel-bg-image consumed by stock buttons/toggles.
+    expect(HOST_BRIDGE_CSS).toContain("--_ui-bevel-shadow:")
+    expect(HOST_BRIDGE_CSS).toContain("--_ui-bevel-bg-image:")
+    expect(HOST_BRIDGE_CSS).toContain(
+      "box-shadow: var(--_ui-bevel-shadow, var(--_ui-override-shadow, none))"
+    )
+
+    // Neon S2-P2#6: zero `:not(:where([data-ui-mode="light"]` anti-patterns; uses donut @scope for dark mode.
+    expect(HOST_BRIDGE_CSS).not.toContain(':not(:where([data-ui-mode="light"]')
+    expect(HOST_BRIDGE_CSS).toContain(
+      '@scope (.dark, [data-ui-mode="dark"]) to ([data-ui-mode="light"], [data-ui-isolate])'
+    )
+
+    // Neon S2-P2#10: BRIDGE_REGISTRY_CSS preserves distinct late @layer components scopes without hoisting.
+    const componentsTree = BRIDGE_REGISTRY_CSS["@layer components"] as Record<
+      string,
+      unknown
+    >
+    expect(componentsTree).toBeDefined()
+    const keys = Object.keys(componentsTree)
+    expect(
+      keys.indexOf("@scope (html) to ([data-ui-isolate])")
+    ).toBeGreaterThan(
+      keys.findIndex((k) => k.includes('data-ui-framing~="e-open"'))
+    )
+    expect(
+      keys.indexOf(
+        "@scope (html:not([data-ui-isolate])) to ([data-ui-isolate])"
+      )
+    ).toBeGreaterThan(keys.indexOf("@scope (html) to ([data-ui-isolate])"))
   })
 })

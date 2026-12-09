@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test"
 
 // Override with WEB_E2E_PORT so parallel runs (other worktrees, other
 // agents) don't share, or silently reuse, one server.
-const port = Number(process.env.WEB_E2E_PORT ?? 3100)
+const port = Number(process.env.WEB_E2E_PORT || 3100)
 
 // 1440px wide: below the mobileBreakpoint (default md / 768px) the Themer opens as a mobile drawer.
 const desktop = {
@@ -15,6 +15,8 @@ const desktop = {
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
+  // Cap workers at 2 per TESTING.md ("run Playwright with two workers at most").
+  workers: 2,
   forbidOnly: !!process.env.CI,
   // Multi-step Playground/Themer journeys take ~20–28s under shared CI CPU load;
   // give CI 60s headroom while keeping failOnFlakyTests strictly enforced.

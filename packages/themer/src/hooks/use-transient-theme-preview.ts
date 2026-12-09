@@ -64,6 +64,18 @@ export function useTransientThemePreview(
   const suppressOnUnmount = options?.suppressOnUnmount ?? false
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastPointRef = React.useRef<StoredPoint | null>(null)
+  const escapeListenerRef = React.useRef<
+    ((event: KeyboardEvent) => void) | null
+  >(null)
+
+  const detachEscapeListener = React.useCallback(() => {
+    const listener = escapeListenerRef.current
+    if (!listener) return
+    escapeListenerRef.current = null
+    if (typeof window !== "undefined") {
+      window.removeEventListener("keydown", listener)
+    }
+  }, [])
 
   const clearTimer = React.useCallback(() => {
     if (timerRef.current !== null) {
@@ -80,16 +92,31 @@ export function useTransientThemePreview(
 
   const clearPreview = React.useCallback(() => {
     clearTimer()
+    detachEscapeListener()
     useEditorStore.getState().setPreviewThemeState(null)
-  }, [clearTimer])
+  }, [clearTimer, detachEscapeListener])
 
   const dismissPreview = React.useCallback(() => {
     clearTimer()
+    detachEscapeListener()
     if (lastPointRef.current) {
       suppressedHoverPoint = lastPointRef.current
     }
     useEditorStore.getState().setPreviewThemeState(null)
-  }, [clearTimer])
+  }, [clearTimer, detachEscapeListener])
+
+  const attachEscapeListener = React.useCallback(() => {
+    if (escapeListenerRef.current !== null || typeof window === "undefined") {
+      return
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        dismissPreview()
+      }
+    }
+    escapeListenerRef.current = handleKeyDown
+    window.addEventListener("keydown", handleKeyDown)
+  }, [dismissPreview])
 
   const scheduleHoverPreview = React.useCallback(
     (buildPreview: () => ThemeState | null, point?: HoverPointerPoint) => {
@@ -104,21 +131,32 @@ export function useTransientThemePreview(
         lastPointRef.current = { x: point.clientX, y: point.clientY }
       }
       clearTimer()
+      attachEscapeListener()
       timerRef.current = setTimeout(() => {
         timerRef.current = null
-        useEditorStore.getState().setPreviewThemeState(buildPreview())
+        const nextPreview = buildPreview()
+        if (nextPreview === null) {
+          detachEscapeListener()
+        }
+        useEditorStore.getState().setPreviewThemeState(nextPreview)
       }, HOVER_PREVIEW_DEBOUNCE_MS)
     },
-    [clearTimer]
+    [attachEscapeListener, clearTimer, detachEscapeListener]
   )
 
   const showFocusPreview = React.useCallback(
     (buildPreview: () => ThemeState | null) => {
       suppressedHoverPoint = null
       clearTimer()
-      useEditorStore.getState().setPreviewThemeState(buildPreview())
+      const nextPreview = buildPreview()
+      if (nextPreview !== null) {
+        attachEscapeListener()
+      } else {
+        detachEscapeListener()
+      }
+      useEditorStore.getState().setPreviewThemeState(nextPreview)
     },
-    [clearTimer]
+    [attachEscapeListener, clearTimer, detachEscapeListener]
   )
 
   React.useEffect(

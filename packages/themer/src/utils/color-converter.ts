@@ -17,6 +17,49 @@ import type { ColorFormat } from "../types"
 import { isProduction } from "./is-production"
 import { formatCssNumber } from "./length"
 
+const toHsl = culori.converter("hsl")
+const toOklch = culori.converter("oklch")
+const toRgb = culori.converter("rgb")
+const isInRgbGamut = culori.inGamut("rgb")
+
+// ~0.5 / 255: absorbs 4-decimal OKLCH/HSL rounding jitter on sRGB edges
+// (e.g. `#e7000b` -> `oklch(0.583 0.2387 28.4765)`) without collapsing real
+// out-of-sRGB wide-gamut P3 colours.
+const SRGB_ROUNDING_EPSILON = 0.002
+
+function isNearlyInRgbGamut(parsed: culori.Color): boolean {
+  if (isInRgbGamut(parsed)) return true
+  const rgb = toRgb(parsed)
+  if (!rgb) return false
+  return (
+    rgb.r >= -SRGB_ROUNDING_EPSILON &&
+    rgb.r <= 1 + SRGB_ROUNDING_EPSILON &&
+    rgb.g >= -SRGB_ROUNDING_EPSILON &&
+    rgb.g <= 1 + SRGB_ROUNDING_EPSILON &&
+    rgb.b >= -SRGB_ROUNDING_EPSILON &&
+    rgb.b <= 1 + SRGB_ROUNDING_EPSILON
+  )
+}
+
+function clampUnit(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return 0
+  return Math.min(1, Math.max(0, value))
+}
+
+function toClampedHsl(
+  parsed: culori.Color
+): { h?: number; s: number; l: number; alpha?: number } | undefined {
+  const mapped = culori.clampChroma(parsed, "oklch") ?? parsed
+  const hsl = toHsl(mapped)
+  if (!hsl) return undefined
+  return {
+    h: hsl.h,
+    s: clampUnit(hsl.s),
+    l: clampUnit(hsl.l),
+    alpha: hsl.alpha,
+  }
+}
+
 function alphaSuffix(alpha: number | undefined): string {
   return alpha === undefined || alpha >= 1
     ? ""
@@ -82,7 +125,7 @@ export function colorToHslChannels(color: string): string {
   try {
     const parsed = parseColorOrWarn(color)
     if (!parsed) return color
-    const hsl = culori.converter("hsl")(parsed)
+    const hsl = toClampedHsl(parsed)
     return hsl ? formatHslChannels(hsl) : color
   } catch (error) {
     console.error(`[themercn] Error converting color: ${color}`, error)
@@ -105,7 +148,7 @@ export function colorFormatter(
 
     switch (format) {
       case "hsl": {
-        const hsl = culori.converter("hsl")(parsed)
+        const hsl = toClampedHsl(parsed)
         return hsl ? formatHsl(hsl) : color
       }
 
@@ -140,17 +183,29 @@ export function isValidColor(color: string): boolean {
 }
 
 /**
- * Normalised form for comparing two colour strings: lower-case `#rrggbb` for
- * opaque colours and `#rrggbbaa` (via `formatHex8`) for translucent colours
- * (so `oklch(1 0 0 / 10%)` never falsely equals `oklch(1 0 0)`), `transparent`
- * kept apart from black, and the trimmed text otherwise.
+ * Normalised form for comparing two colour strings while preserving sub-percent
+ * alpha precision and wide-gamut P3/OKLCH distinctions:
+ * - In-sRGB colours normalize to lower-case `#rrggbb` (plus ` / <alpha>` at
+ *   4-decimal precision when `alpha < 1`), so `oklch(1 0 0 / 10%)` equals
+ *   `rgb(255 255 255 / 0.1)` while staying distinct from `oklch(1 0 0 / 10.1%)`.
+ * - Out-of-sRGB-gamut colours normalize via OKLCH so distinct wide-gamut P3
+ *   colours never collapse to the same clamped hex.
+ * - `transparent` stays apart from black, and unparseable CSS strings normalize
+ *   to trimmed lower-case text.
  */
 export function normalizeColorForCompare(color: string): string {
   const trimmed = color.trim().toLowerCase()
   if (trimmed === "transparent") return trimmed
   try {
     const parsed = culori.parse(trimmed)
-    return (parsed && formatHexWithAlpha(parsed)) || trimmed
+    if (!parsed) return trimmed
+    if (isNearlyInRgbGamut(parsed)) {
+      const hex = culori.formatHex(parsed)
+      if (!hex) return trimmed
+      return `${hex}${alphaSuffix(parsed.alpha)}`
+    }
+    const oklch = toOklch(parsed)
+    return oklch ? formatOklch(oklch) : trimmed
   } catch {
     return trimmed
   }
@@ -183,10 +238,10 @@ export function adjustColorByHsl(
   lightnessScale: number
 ): string {
   try {
-    const hsl = culori.converter("hsl")(color)
-    if (!hsl || hsl.s === undefined || hsl.l === undefined) {
-      return color
-    }
+    const parsed = culori.parse(color)
+    if (!parsed) return color
+    const hsl = toClampedHsl(parsed)
+    if (!hsl) return color
 
     const h = hsl.h ?? 0
 

@@ -22,10 +22,8 @@ import postcss, { type AtRule, type Declaration, type Rule } from "postcss"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { defaultThemeState } from "../config/defaults"
-import {
-  HOST_BRIDGE_CSS,
-  WORKSPACE_PREVIEW_BRIDGE_CSS,
-} from "../generated/bridge-runtime-css"
+import { WORKSPACE_PREVIEW_BRIDGE_CSS } from "../generated/bridge-preview-css"
+import { HOST_BRIDGE_CSS } from "../generated/bridge-runtime-css"
 import { Themer } from "../index"
 import { useEditorStore } from "../stores/editor-store"
 import { usePreferencesStore } from "../stores/preferences-store"
@@ -247,7 +245,8 @@ describe("Macro App Shell & Full Themer UI Isolation (#266)", () => {
       await act(async () => trigger?.click())
     }
 
-    // WorkspaceLayout: uses plain <main data-themer-workspace-main>, NEVER [data-slot="sidebar-inset"].
+    // WorkspaceLayout: uses plain <main data-themer-workspace-main>, NEVER [data-slot="sidebar-inset"],
+    // and lazily mounts `<style data-themer-preview-bridge>` only while Workspace is open (Neon S2-P2#9).
     await mountLayout("workspace")
     expect(
       document.querySelector("[data-themer-ui] [data-themer-workspace-main]")
@@ -257,14 +256,33 @@ describe("Macro App Shell & Full Themer UI Isolation (#266)", () => {
         '[data-themer-ui] > [data-slot="sidebar-wrapper"] > [data-slot="sidebar-inset"]'
       )
     ).toBeNull()
+    // Wait for dynamic `import("../../../utils/css-bridge-preview")` to resolve and mount.
+    await vi.waitFor(
+      () => {
+        expect(
+          document.head.querySelector("style[data-themer-preview-bridge]")
+        ).not.toBeNull()
+      },
+      { timeout: 5000 }
+    )
 
-    // Reset DOM for overlay check.
+    // Reset DOM for overlay check — preview bridge stylesheet must unmount cleanly.
     for (const root of roots.splice(0)) await act(async () => root.unmount())
+    expect(
+      document.head.querySelector("style[data-themer-preview-bridge]")
+    ).toBeNull()
     document.body.innerHTML = ""
     useThemerUIStore.setState(useThemerUIStore.getInitialState(), true)
 
-    // OverlayLayout (InPlaceSidebarLayout): stamps data-ui-isolate on its sidebar-wrapper.
+    // OverlayLayout (InPlaceSidebarLayout): stamps data-ui-isolate on its sidebar-wrapper
+    // and never mounts `<style data-themer-preview-bridge>`.
     await mountLayout("overlay")
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(
+      document.head.querySelector("style[data-themer-preview-bridge]")
+    ).toBeNull()
     const overlayWrapper = document.querySelector(
       '[data-themer-ui][data-themer-layout="overlay"] [data-slot="sidebar-wrapper"]'
     )
@@ -506,6 +524,64 @@ describe("Two-Column RTL Logical Properties & :dir(rtl) Joined Controls (#266)",
     )
     expect(containerSection18).toContain(
       '[data-frame="section"]:not([data-ui-framing])'
+    )
+  })
+
+  it("handles desktop collapsible AppSidebar framing (Astra S2-F07), RTL underlined InputOTP specificity (Astra S2-F10), and Section/Item/Sidebar @layer themer-bridge neutralizations (Neon S2-P1#1)", () => {
+    // Astra S2-F07: sidebar-container excluded from Card/Section framing scopes and targeted for e-nested.
+    const nestedCardScope = (() => {
+      let found = ""
+      hostRoot.walkAtRules("scope", (rule: AtRule) => {
+        if (
+          rule.params.includes('data-ui-framing~="e-nested"') &&
+          rule.params.includes("cards-e-nested")
+        ) {
+          found = rule.params
+        }
+      })
+      return found
+    })()
+    expect(nestedCardScope).toContain(':not([data-slot="sidebar-container"])')
+    expect(HOST_BRIDGE_CSS).toContain(
+      ':where([data-slot="sidebar"]:not([data-collapsible="icon"]) > :scope[data-slot="sidebar-container"]) [data-slot="sidebar-inner"]'
+    )
+
+    // Astra S2-F10: RTL InputOTP rules keep `:dir(rtl)` inside `:where(...)` at (0,1,0) so underlined beats them.
+    expect(HOST_BRIDGE_CSS).toContain(
+      ':where([data-slot="input-otp-slot"]:dir(rtl)).border-r'
+    )
+    expect(HOST_BRIDGE_CSS).toContain(
+      ':where([data-slot="input-otp-slot"]:first-child:dir(rtl)).first\\:rounded-l-3xl'
+    )
+    expect(HOST_BRIDGE_CSS).toContain(
+      ':where([data-slot="input-otp-slot"]:last-child:dir(rtl)).last\\:rounded-r-3xl'
+    )
+    expect(HOST_BRIDGE_CSS).not.toContain(
+      ':where([data-slot="input-otp-slot"]).border-r:dir(rtl)'
+    )
+
+    // Neon S2-P1#1: <Section>, <Item>, and <Sidebar> neutralizations in `@layer themer-bridge`.
+    let bridgeLayer = ""
+    hostRoot.walkAtRules("layer", (rule: AtRule) => {
+      if (rule.params.trim() === "themer-bridge") bridgeLayer = rule.toString()
+    })
+    expect(bridgeLayer).toContain(':where([data-frame="section"]).bg-card')
+    expect(bridgeLayer).toContain(':where([data-frame="section"]).shadow-md')
+    expect(bridgeLayer).toContain(
+      ':where([data-frame="section"]:not(:focus-visible)).ring-1'
+    )
+    expect(bridgeLayer).toContain(
+      ':where([data-frame="section"]).\\[--section-spacing\\:--spacing\\(6\\)\\]'
+    )
+    expect(bridgeLayer).toContain(
+      ':where([data-frame="section"]).py-\\(--section-spacing\\)'
+    )
+    expect(bridgeLayer).toContain(':where([data-slot="item"]).items-center')
+    expect(bridgeLayer).toContain(':where([data-slot="item"]).bg-muted\\/50')
+    expect(bridgeLayer).toContain(':where([data-slot="item"]).px-4')
+    expect(bridgeLayer).toContain(':where([data-slot="item"]).border{')
+    expect(bridgeLayer).toContain(
+      ':where([data-slot="sidebar-inner"]).bg-sidebar{background-color: var(--_ui-bg, var(--_ui-override-bg, var(--sidebar)))'
     )
   })
 })

@@ -87,6 +87,19 @@ async function click(element: Element | null | undefined) {
   await act(async () => element.click())
 }
 
+/** Wait for a React.lazy dialog chunk to resolve and render its dialog content. */
+async function waitForDialog(selector = '[role="dialog"]') {
+  await vi.waitFor(
+    async () => {
+      await act(async () => {
+        await Promise.resolve()
+      })
+      expect(document.querySelector(selector)).not.toBeNull()
+    },
+    { timeout: 5000 }
+  )
+}
+
 /** Dispatches a full pointer/focus/click sequence on a Host button outside the Themer. */
 async function pressOutside() {
   const page = document.createElement("button")
@@ -271,6 +284,7 @@ describe("Themer layout", () => {
           (item) => item.textContent?.trim() === "Import CSS"
         )
       )
+      await waitForDialog()
       expect(query('[role="dialog"]')?.textContent).toContain("Import")
     })
   })
@@ -311,6 +325,7 @@ describe("Themer layout", () => {
         await click(
           menuItems().find((item) => item.textContent?.trim() === "Import CSS")
         )
+        await waitForDialog()
         expect(query('[role="dialog"]')?.textContent).toContain("Import")
       })
 
@@ -374,6 +389,7 @@ describe("Themer layout", () => {
         await open()
 
         await runAction("Guardrails")
+        await waitForDialog('[data-slot="dialog-content"]')
         expect(dialog()?.textContent).toContain("Guardrails")
 
         const row = [...(dialog()?.querySelectorAll("button") ?? [])].find(
@@ -400,6 +416,7 @@ describe("Themer layout", () => {
         await open()
 
         await runAction("Import CSS")
+        await waitForDialog('[data-slot="dialog-content"]')
         const input = () =>
           query<HTMLTextAreaElement>('[data-testid="themer-css-import-input"]')
         await act(async () => {
@@ -872,6 +889,7 @@ describe("Themer layout", () => {
     await mount({ layout: "overlay" })
     await open()
     await act(async () => useThemerUIStore.getState().openDialog("importCss"))
+    await waitForDialog()
     expect(query('[role="dialog"]')?.textContent).toContain("Import")
 
     await act(async () => setViewport(767))
@@ -919,6 +937,18 @@ describe("Themer layout", () => {
       await switchLayout("Overlay")
 
       expect(lenis.start).toHaveBeenCalledTimes(1)
+    })
+
+    it("does not stop or restart Lenis when the Host already paused it (A-F22)", async () => {
+      const lenis = { isStopped: true, stop: vi.fn(), start: vi.fn() }
+      ;(window as unknown as { lenis?: typeof lenis }).lenis = lenis
+
+      await mount({ layout: "workspace" })
+      await open()
+      expect(lenis.stop).not.toHaveBeenCalled()
+
+      await switchLayout("Overlay")
+      expect(lenis.start).not.toHaveBeenCalled()
     })
   })
 

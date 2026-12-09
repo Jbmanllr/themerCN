@@ -253,6 +253,92 @@ describe("floor guard", { timeout: 30_000 }, () => {
       commit()
       expect(guard(dir).status).toBe(0)
     })
+
+    it("a deleted test case whose assertions live in a helper", () => {
+      const { dir, git, write, commit } = repo()
+      git("checkout", "--quiet", "main")
+      write(
+        "src/helper.test.ts",
+        [
+          'import { expect, it } from "vitest"',
+          "const check = (n: number) => expect(n).toBeGreaterThan(0)",
+          'it("one", () => check(1))',
+          'it("two", () => check(2))',
+          "",
+        ].join("\n")
+      )
+      commit("Add helper-backed tests")
+      git("checkout", "--quiet", "work")
+      git("merge", "--quiet", "main")
+      write(
+        "src/helper.test.ts",
+        [
+          'import { expect, it } from "vitest"',
+          "const check = (n: number) => expect(n).toBeGreaterThan(0)",
+          'it("one", () => check(1))',
+          "",
+        ].join("\n")
+      )
+      commit()
+      const { status, output } = guard(dir)
+      expect(status).toBe(1)
+      expect(output).toContain("[test-removed] src/helper.test.ts:4")
+    })
+
+    it("but not a helper-backed test case renamed in place or a removed RegExp.test call", () => {
+      const { dir, git, write, commit } = repo()
+      git("checkout", "--quiet", "main")
+      write(
+        "src/helper.test.ts",
+        [
+          'import { expect, it } from "vitest"',
+          "const check = (s: string) => expect(/ok/.test(s)).toBe(true)",
+          'it("one", () => {',
+          '  if (/^ok$/.test("ok")) check("ok")',
+          "})",
+          "",
+        ].join("\n")
+      )
+      commit("Add helper-backed test")
+      git("checkout", "--quiet", "work")
+      git("merge", "--quiet", "main")
+      write(
+        "src/helper.test.ts",
+        [
+          'import { expect, it } from "vitest"',
+          "const check = (s: string) => expect(/ok/.test(s)).toBe(true)",
+          'it("renamed one", () => {',
+          '  check("ok")',
+          "})",
+          "",
+        ].join("\n")
+      )
+      commit()
+      expect(guard(dir)).toEqual({ status: 0, output: "floor-guard: clean\n" })
+    })
+
+    it("a test file renamed to a non-test extension via git mv", () => {
+      const { dir, git, commit } = repo()
+      git("mv", "src/math.test.ts", "src/math.txt")
+      commit()
+      const { status, output } = guard(dir)
+      expect(status).toBe(1)
+      expect(output).toContain("[test-deleted] src/math.test.ts")
+    })
+
+    it("a markdown file containing a suppression renamed into code via git mv", () => {
+      const { dir, git, write, commit } = repo()
+      git("checkout", "--quiet", "main")
+      write("notes.md", `// ${"@ts"}-ignore\nexport const x = 1\n`)
+      commit("Add markdown note")
+      git("checkout", "--quiet", "work")
+      git("merge", "--quiet", "main")
+      git("mv", "notes.md", "src/sneaky.ts")
+      commit()
+      const { status, output } = guard(dir)
+      expect(status).toBe(1)
+      expect(output).toContain("[silenced-checker] src/sneaky.ts:1")
+    })
   })
 
   describe("flags a secret by location, never by value", () => {
@@ -269,6 +355,34 @@ describe("floor guard", { timeout: 30_000 }, () => {
       expect(status).toBe(1)
       expect(output).toContain(`[secret (${kind})] config/keys.txt:2`)
       expect(output).not.toContain(secret)
+    })
+
+    it("never leaks a secret value through a co-occurring finding on the same line", () => {
+      const { dir, write, commit } = repo()
+      const token = `AIza${"Sy0_-k".repeat(6)}abcde`
+      write(
+        "src/leak.ts",
+        `export const k = "${token}" // ${"TO"}DO ${"@ts"}-ignore\n`
+      )
+      commit()
+      const { status, output } = guard(dir)
+      expect(status).toBe(1)
+      expect(output).toContain("[secret (Google API key)] src/leak.ts:1")
+      expect(output).toContain("[silenced-checker] src/leak.ts:1")
+      expect(output).toContain("[unfinished-work] src/leak.ts:1")
+      expect(output).not.toContain(token)
+    })
+
+    it("never allows a Quality-change trailer to waive a secret", () => {
+      const { dir, write, commit } = repo()
+      const token = `ghp_${"a1B2".repeat(9)}`
+      write("config/keys.txt", `key = ${token}\n`)
+      commit("Attempt waive", "Quality-change: config/keys.txt: intentional")
+      const { status, output } = guard(dir)
+      expect(status).toBe(1)
+      expect(output).toContain("[secret (GitHub token)] config/keys.txt:1")
+      expect(output).not.toContain("accepted [secret")
+      expect(output).not.toContain(token)
     })
   })
 
@@ -401,6 +515,56 @@ describe("floor guard", { timeout: 30_000 }, () => {
       const { status, output } = guard(dir)
       expect(status).toBe(1)
       expect(output).toContain("[register-unreadable] TESTING.md")
+    })
+
+    it("flags a blanked Direction cell on a must-not-fall row", () => {
+      const { dir, edit, commit } = repo()
+      edit(
+        "TESTING.md",
+        "| project coverage | 80 %  | must not fall | merge gate |",
+        "| project coverage | 80 %  |               | merge gate |"
+      )
+      commit()
+      const { status, output } = guard(dir)
+      expect(status).toBe(1)
+      expect(output).toContain(
+        "[row-direction-changed] TESTING.md: Project: project coverage\n"
+      )
+    })
+
+    it("flags a blanked Direction cell on a must-not-grow row", () => {
+      const { dir, edit, commit } = repo()
+      edit(
+        "TESTING.md",
+        "| storage reads | 2          | must not grow | implementer done |",
+        "| storage reads | 2          |               | implementer done |"
+      )
+      commit()
+      const { status, output } = guard(dir)
+      expect(status).toBe(1)
+      expect(output).toContain(
+        "[row-direction-changed] TESTING.md: Store action: storage reads\n"
+      )
+    })
+
+    it("flags promoting a must-not-fall row into a table without its direction", () => {
+      const { dir, edit, commit } = repo()
+      edit(
+        "TESTING.md",
+        "| project coverage | 80 %  | must not fall | merge gate |\n",
+        ""
+      )
+      edit(
+        "TESTING.md",
+        "| Type errors | 0    | `pnpm turbo run typecheck` | implementer done |\n",
+        "| Type errors | 0    | `pnpm turbo run typecheck` | implementer done |\n| project coverage | 80 % | `pnpm coverage` | merge gate |\n"
+      )
+      commit()
+      const { status, output } = guard(dir)
+      expect(status).toBe(1)
+      expect(output).toContain(
+        "[row-direction-changed] TESTING.md: Project: project coverage\n"
+      )
     })
   })
 
@@ -536,14 +700,51 @@ describe("floor guard", { timeout: 30_000 }, () => {
   })
 
   it("ignores a trailer on a commit before the merge base", () => {
-    const { dir, git, write, commit } = repo()
+    const { dir, git, commit } = repo()
     git("checkout", "--quiet", "main")
-    commit("Old", "Quality-change: src/math.ts: long ago")
+    commit("Old", "Quality-change: src/math.test.ts: long ago")
     git("checkout", "--quiet", "work")
     git("merge", "--quiet", "main")
-    write("src/math.ts", "// @ts-ignore\nexport const add = 1\n")
+    git("rm", "--quiet", "src/math.test.ts")
     commit()
     expect(guard(dir).status).toBe(1)
+  })
+
+  describe("trailer validation and non-waivable rules", () => {
+    it("rejects a Quality-change trailer with a blank reason", () => {
+      const { dir, git, commit } = repo()
+      git("rm", "--quiet", "src/math.test.ts")
+      commit("Delete test", "Quality-change: src/math.test.ts:   ")
+      const { status, output } = guard(dir)
+      expect(status).toBe(1)
+      expect(output).toContain("[test-deleted] src/math.test.ts")
+    })
+
+    it("does not allow a gate-file trailer to waive suppressions or stubs in that file", () => {
+      const { dir, write, commit } = repo()
+      write(
+        "tests/floor-guard.ts",
+        `// ${"@ts"}-ignore\n// ${"TO"}DO: unfinished\nexport {}\n`
+      )
+      commit("Edit gate", "Quality-change: tests/floor-guard.ts: harden guard")
+      const { status, output } = guard(dir)
+      expect(status).toBe(1)
+      expect(output).toContain(
+        "accepted [gate-file-changed] tests/floor-guard.ts"
+      )
+      expect(output).toContain("[silenced-checker] tests/floor-guard.ts:1")
+      expect(output).toContain("[unfinished-work] tests/floor-guard.ts:2")
+    })
+
+    it("does not allow a trailer to waive an unreadable register or paths ADR", () => {
+      const { dir, edit, commit } = repo()
+      edit("TESTING.md", "| storage reads | 2 ", "| storage reads | two ")
+      commit("Break register", "Quality-change: TESTING.md: temporary edit")
+      const { status, output } = guard(dir)
+      expect(status).toBe(1)
+      expect(output).toContain("[register-unreadable] TESTING.md")
+      expect(output).not.toContain("accepted [register-unreadable]")
+    })
   })
 
   describe("exits 2 when it cannot run", () => {

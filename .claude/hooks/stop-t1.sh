@@ -92,12 +92,14 @@ GIT_INDEX_FILE=$index git add --all &&
   tree=$(GIT_INDEX_FILE=$index git write-tree) || tree=unknown
 blocked=$(git rev-parse --git-path claude-stop-t1)
 passed=$(git rev-parse --git-path claude-stop-t1-passed)
+head=$(git rev-parse --verify --quiet HEAD)
+today=$(date -u +%Y-%m-%d)
 
-if [ "$tree" != unknown ] && [ "$base $tree" = "$(cat "$passed" 2>/dev/null)" ]; then
+if [ "$tree" != unknown ] && [ "$base $head $today $tree" = "$(cat "$passed" 2>/dev/null)" ]; then
   exit 0
 fi
 
-state="$(git rev-parse --verify --quiet HEAD) $tree"
+state="$head $tree"
 if [ "$continuing" = true ] && [ "$state" = "$(cat "$blocked" 2>/dev/null)" ]; then
   give_up "T1 still fails, with nothing changed since the last block. The work is not done: don't report it done until T1 passes."
 fi
@@ -133,7 +135,7 @@ NO_COLOR=1 pnpm exec vitest run tests/register-check.test.ts \
 if [ "$format" -eq 0 ] && [ "$turbo" -eq 0 ] && [ "$floor" -eq 0 ] &&
   [ "$register" -eq 0 ]; then
   rm -f "$blocked"
-  [ "$tree" != unknown ] && echo "$base $tree" >"$passed"
+  [ "$tree" != unknown ] && echo "$base $head $today $tree" >"$passed"
   exit 0
 fi
 

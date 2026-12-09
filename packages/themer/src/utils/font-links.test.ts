@@ -186,6 +186,37 @@ describe("head-script links", () => {
 
     expect(links(doc)).toHaveLength(1)
   })
+
+  it("removes unadopted head-script font links when setThemeFonts supersedes them while preserving unmarked Host links", () => {
+    const doc = new FakeDocument()
+    headScriptLink(doc, INTER_FULL)
+    const own = hostLink(doc, INTER_FULL)
+
+    setThemeFonts(doc.asDocument, ["Lora"])
+
+    const remaining = links(doc)
+    expect(remaining).toContain(own)
+    expect(
+      remaining.filter(
+        (link) => link.getAttribute(HEAD_FONT_LINK_ATTRIBUTE) !== null
+      )
+    ).toEqual([])
+    expect(
+      remaining
+        .map((link) => link.getAttribute(FONT_LINK_ATTRIBUTE))
+        .filter(Boolean)
+    ).toEqual(["Lora"])
+  })
+
+  it("removes unadopted head-script font links on clearThemeFonts even before setThemeFonts ran", () => {
+    const doc = new FakeDocument()
+    headScriptLink(doc, INTER_FULL)
+    const own = hostLink(doc, INTER_FULL)
+
+    clearThemeFonts(doc.asDocument)
+
+    expect(links(doc)).toEqual([own])
+  })
 })
 
 describe("theme font slot", () => {

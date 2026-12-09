@@ -31,7 +31,11 @@ import {
 import { DEFAULT_A11Y_SIMULATORS } from "../types/guardrails"
 import { COMPONENT_OVERRIDE_REGISTRY } from "../types/slot-registry"
 import { colorMatchesSearch } from "../utils/color-groups"
-import { enterFullscreen, exitFullscreen } from "../utils/fullscreen"
+import {
+  enterFullscreen,
+  exitFullscreen,
+  isThemerOwnedNativeFullscreen,
+} from "../utils/fullscreen"
 import { useEditorStore } from "./editor-store"
 import { usePreferencesStore } from "./preferences-store"
 
@@ -116,7 +120,7 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
         focusRequest: null,
         a11ySimulators: DEFAULT_A11Y_SIMULATORS,
       })
-      if (wasFullscreen) {
+      if (wasFullscreen || isThemerOwnedNativeFullscreen()) {
         void exitFullscreen(setFullscreen)
       }
       const prefs = usePreferencesStore.getState()
@@ -209,7 +213,7 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
         fullscreenPreview: false,
         familyFocusRequest: { family, scope, seq: familyFocusSeq },
       })
-      if (fullscreenPreview) {
+      if (fullscreenPreview || isThemerOwnedNativeFullscreen()) {
         void exitFullscreen(setFullscreen)
       }
     },
@@ -261,7 +265,7 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
         focusRequest: token,
         colorSearch: nextSearch,
       })
-      if (fullscreenPreview) {
+      if (fullscreenPreview || isThemerOwnedNativeFullscreen()) {
         void exitFullscreen(setFullscreen)
       }
     },

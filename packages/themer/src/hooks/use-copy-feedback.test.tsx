@@ -117,4 +117,23 @@ describe("useCopyFeedback", () => {
     expect(await copy(hook, "a")).toBe(false)
     expect(hook.current?.[0]).toBe(false)
   })
+
+  it("schedules no dangling timeout when clipboard resolves after unmount (F27)", async () => {
+    let resolveWrite!: () => void
+    stubClipboard(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveWrite = resolve
+        })
+    )
+    const hook = await mount(2000)
+
+    const pending = hook.current![1]("deferred")
+    await act(async () => root?.unmount())
+    root = null
+
+    resolveWrite()
+    await expect(pending).resolves.toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })

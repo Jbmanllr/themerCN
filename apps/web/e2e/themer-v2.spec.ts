@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 
+import { cleanHtmlAttributes, cleanPreset } from "../lib/brand/clean"
 import {
   expectZeroInlineThemeProps,
   hydrated,
@@ -42,6 +43,13 @@ function wcagContrast(colorA: string, colorB: string): number {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
+/** True when a computed `box-shadow` renders no visible shadow (either `"none"` or all zero `0 0 #0000` Tailwind v4 layers). */
+function isZeroBoxShadow(value: string): boolean {
+  return /^(?:none|rgba\(0, 0, 0, 0\) 0px 0px 0px 0px(?:, rgba\(0, 0, 0, 0\) 0px 0px 0px 0px)*)$/.test(
+    value
+  )
+}
+
 /** Configures Editor history debounce to 0ms so each edit gets its own undo step. */
 async function disableUndoDebounce(page: Page) {
   const settings = await openSettings(page)
@@ -53,11 +61,10 @@ async function disableUndoDebounce(page: Page) {
 }
 
 test.describe("themerCN v2 orthogonal integration flows", () => {
-  test.slow()
-
   test("Flow 1: Live Theme Island (light, dark island, nested light card, portalled overlays) & Section 01 Escape Hatches", async ({
     page,
   }) => {
+    test.slow()
     await page.goto("/")
     await hydrated(page)
     await expect(page.locator("style[data-themer-tokens]")).toHaveCount(1)
@@ -332,13 +339,35 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
       flexDirection: "column",
     })
 
-    // <Section {...frameProps("open")}> scopes strictly to itself while child <Card>s inherit global framing.
+    // <Section {...frameProps("open")}> scopes strictly to itself and beats Tailwind v4 @layer utilities.
     const openSection = page.getByTestId("playground-section-open-isolation")
     await expect(openSection).toHaveAttribute("data-frame", "section")
     await expect(openSection).toHaveAttribute(
       "data-ui-framing",
       "e-open h-integrated f-integrated"
     )
+    const openSectionStyles = await openSection.evaluate((el) => {
+      const s = getComputedStyle(el)
+      return {
+        backgroundColor: s.backgroundColor,
+        borderTopLeftRadius: s.borderTopLeftRadius,
+        paddingTop: s.paddingTop,
+        paddingBottom: s.paddingBottom,
+        paddingLeft: s.paddingLeft,
+        boxShadow: s.boxShadow,
+        borderLeftWidth: Number.parseFloat(s.borderLeftWidth),
+      }
+    })
+    expect(openSectionStyles.backgroundColor).toBe("rgba(0, 0, 0, 0)")
+    expect(openSectionStyles.borderTopLeftRadius).toBe("0px")
+    // e-open overrides Section size="sm"'s default py-(--section-spacing) (16px) down to 0.25rem (4px), matching open Card.
+    expect(openSectionStyles.paddingTop).toBe("4px")
+    expect(openSectionStyles.paddingBottom).toBe("4px")
+    expect(openSectionStyles.paddingLeft).toBe("16px")
+    expect(isZeroBoxShadow(openSectionStyles.boxShadow)).toBe(true)
+    expect(openSectionStyles.borderLeftWidth).toBeGreaterThanOrEqual(2)
+
+    const globalSection = page.getByTestId("playground-section-global")
     const childCard1 = page.getByTestId("open-isolation-child-card-1")
     const childCard2 = page.getByTestId("open-isolation-child-card-2")
     await expect(childCard1).not.toHaveAttribute("data-ui-framing")
@@ -347,8 +376,11 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     const beforeNestedBg = await childCard1.evaluate(
       (el) => getComputedStyle(el).backgroundColor
     )
+    const beforeNestedSectionShadow = await globalSection.evaluate(
+      (el) => getComputedStyle(el).boxShadow
+    )
 
-    // Switch global Container Framing to Nested: open Section stays open, child Cards adopt global nested tray!
+    // Switch global Container Framing to Nested: open Section stays open, global Section + child Cards adopt nested tray!
     const framing = await openToolbarPanel(page, "Framing")
     await framing.getByTestId("themer-framing-recipe-nested").click()
     await expect(page.locator("html")).toHaveAttribute(
@@ -364,11 +396,58 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     )
     expect(afterNestedBg).not.toBe(beforeNestedBg)
 
+    // Global <Section> under e-nested beats Tailwind utilities (bg-card, py-(--section-spacing), shadow-md).
+    const nestedSectionStyles = await globalSection.evaluate((el) => {
+      const s = getComputedStyle(el)
+      const surface = el.querySelector<HTMLElement>(
+        ':scope > [data-frame-part="surface"]'
+      )
+      const ss = surface ? getComputedStyle(surface) : null
+      return {
+        outerBg: s.backgroundColor,
+        outerPaddingTop: s.paddingTop,
+        outerPaddingLeft: s.paddingLeft,
+        outerRadius: s.borderTopLeftRadius,
+        outerShadow: s.boxShadow,
+        surfaceBg: ss?.backgroundColor ?? null,
+        surfaceRadius: ss?.borderTopLeftRadius ?? null,
+        surfacePaddingTop: ss?.paddingTop ?? null,
+        surfaceShadow: ss?.boxShadow ?? null,
+      }
+    })
+    const surfaceTrayColor = await pageColor(page, "--surface-tray")
+    const cardColor = await pageColor(page, "--card")
+    expect(await resolveColor(page, nestedSectionStyles.outerBg)).toBe(
+      surfaceTrayColor
+    )
+    expect(surfaceTrayColor).not.toBe(cardColor)
+    expect(nestedSectionStyles.outerPaddingTop).toBe("4px")
+    expect(nestedSectionStyles.outerPaddingLeft).toBe("4px")
+    const globalNestedCardShadow = await childCard1.evaluate(
+      (el) => getComputedStyle(el).boxShadow
+    )
+    expect(nestedSectionStyles.outerRadius).toBe("12px")
+    // e-nested strips Section's drop shadow (leaving only Clean's 0.5px hairline tray ring, matching global nested <Card>).
+    expect(nestedSectionStyles.outerShadow).not.toBe(beforeNestedSectionShadow)
+    expect(nestedSectionStyles.outerShadow).toBe(globalNestedCardShadow)
+    if (!nestedSectionStyles.surfaceBg) {
+      throw new Error("missing nested Section surface background")
+    }
+    expect(await resolveColor(page, nestedSectionStyles.surfaceBg)).toBe(
+      cardColor
+    )
+    expect(nestedSectionStyles.surfaceRadius).toBe("8px")
+    expect(nestedSectionStyles.surfacePaddingTop).toBe("20px")
+    if (!nestedSectionStyles.surfaceShadow) {
+      throw new Error("missing nested Section surface shadow")
+    }
+    expect(isZeroBoxShadow(nestedSectionStyles.surfaceShadow)).toBe(false)
+
     await themerToolbar(page)
       .getByRole("button", { name: "Close Themer" })
       .click()
 
-    // Section 08 opted-in segmented <Item> with <ItemBody> preserves horizontal flex-wrap row alignment.
+    // Section 08 opted-in segmented <Item> with <ItemBody> beats Tailwind utilities (p-2.5, border) & preserves flex-wrap.
     const itemDemo = page.getByTestId("playground-item-body-demo")
     await itemDemo.scrollIntoViewIfNeeded()
     await expect(itemDemo).toBeVisible()
@@ -377,21 +456,40 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
       "data-ui-framing",
       "e-split h-segmented f-segmented"
     )
-    const itemBodyStyles = await itemDemo
-      .locator('[data-frame-part="item-body"]')
-      .evaluate((el) => {
-        const s = getComputedStyle(el)
-        return {
-          display: s.display,
-          flexDirection: s.flexDirection,
-          flexWrap: s.flexWrap,
-        }
-      })
-    expect(itemBodyStyles).toEqual({
-      display: "flex",
-      flexDirection: "row",
-      flexWrap: "wrap",
+    const itemFramingStyles = await itemDemo.evaluate((el) => {
+      const s = getComputedStyle(el)
+      const body = el.querySelector<HTMLElement>(
+        ':scope > [data-frame-part="item-body"]'
+      )
+      const bs = body ? getComputedStyle(body) : null
+      return {
+        outerBg: s.backgroundColor,
+        outerPaddingTop: s.paddingTop,
+        outerPaddingLeft: s.paddingLeft,
+        outerBorderTopWidth: s.borderTopWidth,
+        bodyDisplay: bs?.display ?? null,
+        bodyFlexDirection: bs?.flexDirection ?? null,
+        bodyFlexWrap: bs?.flexWrap ?? null,
+        bodyBg: bs?.backgroundColor ?? null,
+        bodyRadius: bs?.borderTopLeftRadius ?? null,
+        bodyPaddingTop: bs?.paddingTop ?? null,
+        bodyPaddingLeft: bs?.paddingLeft ?? null,
+      }
     })
+    expect(itemFramingStyles.outerBg).toBe("rgba(0, 0, 0, 0)")
+    expect(itemFramingStyles.outerPaddingTop).toBe("0px")
+    expect(itemFramingStyles.outerPaddingLeft).toBe("0px")
+    expect(itemFramingStyles.outerBorderTopWidth).toBe("0px")
+    expect(itemFramingStyles.bodyDisplay).toBe("flex")
+    expect(itemFramingStyles.bodyFlexDirection).toBe("row")
+    expect(itemFramingStyles.bodyFlexWrap).toBe("wrap")
+    if (!itemFramingStyles.bodyBg) {
+      throw new Error("missing ItemBody background")
+    }
+    expect(await resolveColor(page, itemFramingStyles.bodyBg)).toBe(cardColor)
+    expect(itemFramingStyles.bodyRadius).toBe("12px")
+    expect(itemFramingStyles.bodyPaddingTop).toBe("12px")
+    expect(itemFramingStyles.bodyPaddingLeft).toBe("16px")
   })
 
   test("Flow 3: live macro App Shell switching across Overlay, Push, and Workspace (normal & fullscreen) with Themer UI isolation", async ({
@@ -437,6 +535,56 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     await expect(inlineSidebar).toHaveAttribute("data-variant", "floating")
     await expect(shellBadge).toHaveText("data-ui-shell: floating")
     await expect(themerSidebar).toHaveAttribute("data-variant", "sidebar")
+
+    // <Sidebar> floating shell + opt-in e-nested framing beat Tailwind @layer utilities (bg-sidebar, rounded-2xl, shadow-sm).
+    const floatingSidebarStyles = await hostSidebar.evaluate((el) => {
+      const container = el.querySelector<HTMLElement>(
+        ':scope > [data-slot="sidebar-container"]'
+      )
+      const inner = container?.querySelector<HTMLElement>(
+        ':scope > [data-slot="sidebar-inner"]'
+      )
+      const cs = container ? getComputedStyle(container) : null
+      const is = inner ? getComputedStyle(inner) : null
+      return {
+        containerPadding: cs?.paddingTop ?? null,
+        innerRadius: is?.borderTopLeftRadius ?? null,
+        innerShadow: is?.boxShadow ?? null,
+      }
+    })
+    expect(floatingSidebarStyles.containerPadding).toBe("8px")
+    expect(floatingSidebarStyles.innerRadius).toBe("12px")
+    expect(floatingSidebarStyles.innerShadow).not.toBeNull()
+    expect(floatingSidebarStyles.innerShadow).not.toBe("none")
+
+    const nestedSidebarStyles = await hostSidebar.evaluate((el) => {
+      el.setAttribute("data-ui-framing", "e-nested h-nested f-nested")
+      const inner = el.querySelector<HTMLElement>('[data-slot="sidebar-inner"]')
+      const content = el.querySelector<HTMLElement>(
+        '[data-slot="sidebar-content"]'
+      )
+      const is = inner ? getComputedStyle(inner) : null
+      const cs = content ? getComputedStyle(content) : null
+      const result = {
+        innerBg: is?.backgroundColor ?? null,
+        innerPadding: is?.paddingTop ?? null,
+        contentBg: cs?.backgroundColor ?? null,
+        contentRadius: cs?.borderTopLeftRadius ?? null,
+      }
+      el.removeAttribute("data-ui-framing")
+      return result
+    })
+    if (!nestedSidebarStyles.innerBg || !nestedSidebarStyles.contentBg) {
+      throw new Error("missing nested Sidebar inner/content background")
+    }
+    expect(await resolveColor(page, nestedSidebarStyles.innerBg)).toBe(
+      await pageColor(page, "--surface-tray")
+    )
+    expect(nestedSidebarStyles.innerPadding).toBe("4px")
+    expect(await resolveColor(page, nestedSidebarStyles.contentBg)).toBe(
+      await pageColor(page, "--sidebar")
+    )
+    expect(nestedSidebarStyles.contentRadius).toBe("8px")
 
     // Switch App Shell to Inset: both Host AppSidebars switch live; Themer UI stays isolated.
     await page.getByTestId("themer-shell-inset").click()
@@ -491,6 +639,7 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     page,
     context,
   }) => {
+    test.slow()
     await context.grantPermissions(["clipboard-read", "clipboard-write"])
     await page.goto("/")
     await hydrated(page)
@@ -677,6 +826,7 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
   test("Flow 5: Composable domain-locked ApplyScope Shuffle, Hover Preview (0 undo pollution), 53-palette D1 apply, Custom Mix, and 1-undo Reset", async ({
     page,
   }) => {
+    test.slow()
     await page.goto("/")
     await hydrated(page)
     await openLayout(page, "Overlay")
@@ -1030,6 +1180,7 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     page,
     context,
   }) => {
+    test.slow()
     await context.grantPermissions(["clipboard-read", "clipboard-write"])
     await page.goto("/")
     await hydrated(page)
@@ -1137,5 +1288,234 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     )
     await expect.poll(() => rootTokenProp(page, "--card-radius")).toBe("1rem")
     await expectZeroInlineThemeProps(page)
+  })
+
+  test("Flow 8: More Contrast simulator preserves non-cyclic border-width and concentric radius, and updates Host body foreground", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await hydrated(page)
+
+    const hostMain = page.locator("main").first()
+    const nestedCardSurface = page.locator(
+      '[data-testid="playground-card-asymmetric"] > [data-slot="card-surface"]'
+    )
+    const initialHostColor = await hostMain.evaluate(
+      (el) => getComputedStyle(el).color
+    )
+    const initialHostRgb = await resolveColor(page, initialHostColor)
+    const cleanLightFgRgb = await resolveColor(
+      page,
+      cleanPreset.color.light.foreground
+    )
+    expect(initialHostRgb).toBe(cleanLightFgRgb)
+    expect(
+      await nestedCardSurface.evaluate(
+        (el) => getComputedStyle(el).borderTopLeftRadius
+      )
+    ).toBe("8px")
+
+    await openLayout(page, "Overlay")
+    await page.getByTestId("themer-guardrails-pill").click()
+    const guardrails = page.getByTestId("themer-guardrails-dialog")
+    await expect(guardrails).toBeVisible()
+    await guardrails.getByTestId("themer-guardrails-tab-simulators").click()
+
+    const moreContrastSwitch = guardrails.getByTestId(
+      "themer-sim-switch-moreContrast"
+    )
+    await moreContrastSwitch.click()
+    await expect(moreContrastSwitch).toHaveAttribute("aria-checked", "true")
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-themer-sim-contrast-more",
+      ""
+    )
+    await expect(page.locator("style[data-themer-sim]")).toHaveCount(1)
+
+    // Non-cyclic --border-width evaluates to 1px (never IACVT / 3px medium fallback), keeping concentric inner radius valid (12px - (4px + 1px) = 7px).
+    const simAudit = await page.evaluate(() => {
+      const main = document.querySelector<HTMLElement>("main")
+      if (!main) throw new Error("missing host main")
+      const probe = document.createElement("div")
+      probe.style.borderStyle = "solid"
+      probe.style.borderWidth = "var(--border-width)"
+      main.append(probe)
+      const probeBorderWidth = getComputedStyle(probe).borderTopWidth
+      probe.remove()
+
+      const card = document.querySelector<HTMLElement>(
+        '[data-testid="tier3-probe-card"]'
+      )
+      const cardBorderWidth = card
+        ? getComputedStyle(card).borderTopWidth
+        : null
+      const surface = document.querySelector<HTMLElement>(
+        '[data-testid="playground-card-asymmetric"] > [data-slot="card-surface"]'
+      )
+      const surfaceInnerRadius = surface
+        ? getComputedStyle(surface).borderTopLeftRadius
+        : null
+      const hostColor = getComputedStyle(main).color
+      return {
+        probeBorderWidth,
+        cardBorderWidth,
+        surfaceInnerRadius,
+        hostColor,
+      }
+    })
+    expect(simAudit.probeBorderWidth).toBe("1px")
+    expect(simAudit.probeBorderWidth).not.toBe("3px")
+    expect(simAudit.cardBorderWidth).toBe("1px")
+    expect(simAudit.surfaceInnerRadius).toBe("7px")
+
+    // High-contrast foreground color updates Host body text live.
+    const simHostRgb = await resolveColor(page, simAudit.hostColor)
+    const highContrastLightFgRgb = await resolveColor(page, "oklch(0.08 0 0)")
+    expect(simHostRgb).toBe(highContrastLightFgRgb)
+    expect(simHostRgb).not.toBe(initialHostRgb)
+
+    // Resetting simulators removes simulation styles and restores Clean foreground & concentric radius cleanly.
+    await guardrails.getByTestId("themer-sim-reset-all").click()
+    await expect(page.locator("html")).not.toHaveAttribute(
+      "data-themer-sim-contrast-more"
+    )
+    await expect
+      .poll(async () =>
+        resolveColor(
+          page,
+          await hostMain.evaluate((el) => getComputedStyle(el).color)
+        )
+      )
+      .toBe(initialHostRgb)
+    await expect
+      .poll(() =>
+        nestedCardSurface.evaluate(
+          (el) => getComputedStyle(el).borderTopLeftRadius
+        )
+      )
+      .toBe("8px")
+  })
+
+  test("Flow 9: equal light/dark primary updates Live Theme Island live, 3-level dark->light->dark holds, and Theme override off restores server-rendered Clean attributes", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await hydrated(page)
+
+    const ambientSel = '[data-testid="playground-ambient-canvas"]'
+    const darkIslandSel = '[data-testid="playground-dark-island"]'
+    const nestedLightSel = '[data-testid="playground-nested-light-island"]'
+
+    // 1. Equal light & dark primary must update [data-ui-mode="dark"] live (never stay frozen on Clean).
+    const colors = await openToolbarPanel(page, "Colors")
+    await colors.getByRole("button", { name: /^Primary & Secondary/ }).click()
+    await colors.getByLabel("Primary", { exact: true }).fill("#10b981")
+    await expect
+      .poll(() => resolveColor(page, "var(--primary)", ambientSel))
+      .toBe("rgb(16, 185, 129)")
+
+    await themerToolbar(page)
+      .getByRole("button", { name: "Switch to dark mode" })
+      .click()
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/)
+    const darkColors = await selectToolbarPanel(page, "Colors")
+    await darkColors.getByLabel("Primary", { exact: true }).fill("#10b981")
+
+    await expect
+      .poll(() => resolveColor(page, "var(--primary)", darkIslandSel))
+      .toBe("rgb(16, 185, 129)")
+    expect(await resolveColor(page, "var(--primary)", nestedLightSel)).toBe(
+      "rgb(16, 185, 129)"
+    )
+
+    // Return to light mode and verify dark island STILL holds the equal edited primary (not Clean's static dark primary).
+    await themerToolbar(page)
+      .getByRole("button", { name: "Switch to light mode" })
+      .click()
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/)
+    expect(await resolveColor(page, "var(--primary)", darkIslandSel)).toBe(
+      "rgb(16, 185, 129)"
+    )
+
+    // 2. 3-level nesting: dark -> light -> dark re-enables Tailwind `dark:` variant via @scope.
+    const thirdLevelDarkBgRaw = await page.evaluate(() => {
+      const nestedLight = document.querySelector<HTMLElement>(
+        '[data-testid="playground-nested-light-island"]'
+      )
+      if (!nestedLight) throw new Error("missing nested light island")
+      const innerDark = document.createElement("div")
+      innerDark.setAttribute("data-ui-mode", "dark")
+      const probe = document.createElement("div")
+      probe.className = "bg-muted dark:bg-accent"
+      innerDark.append(probe)
+      nestedLight.append(innerDark)
+      const bg = getComputedStyle(probe).backgroundColor
+      innerDark.remove()
+      return bg
+    })
+    const thirdLevelDarkBg = await resolveColor(page, thirdLevelDarkBgRaw)
+    expect(thirdLevelDarkBg).toBe(
+      await resolveColor(page, "var(--accent)", darkIslandSel)
+    )
+    expect(thirdLevelDarkBg).not.toBe(
+      await resolveColor(page, "var(--muted)", nestedLightSel)
+    )
+
+    // 3. Mutate away from Clean (including an editor-introduced data-ui-shell), then toggle Theme override OFF:
+    //    restores all 16 server-rendered Clean data-ui-* attributes and removes editor-only attributes.
+    await selectPreset(page, "luma", "Luma")
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-ui-control-shape",
+      "pill"
+    )
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-ui-field-fill",
+      "filled"
+    )
+    const framingPanel = await selectToolbarPanel(page, "Framing")
+    await framingPanel.getByRole("button", { name: /^App Shell/ }).click()
+    await framingPanel.getByTestId("themer-shell-floating").click()
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-ui-shell",
+      "floating"
+    )
+
+    const settings = await openSettings(page)
+    const overrideSwitch = settings.getByTestId(
+      "themer-settings-override-switch"
+    )
+    await expect(overrideSwitch).toHaveAttribute("aria-checked", "true")
+    await overrideSwitch.click()
+    await expect(overrideSwitch).toHaveAttribute("aria-checked", "false")
+    await settings.getByRole("button", { name: "Close" }).click()
+    await expect(settings).toHaveCount(0)
+
+    await expect(page.locator("style[data-themer-tokens]")).toHaveCount(0)
+    await expect(page.locator("html")).not.toHaveAttribute("data-ui-shell")
+    const restoredAttrs = await page.evaluate(() => {
+      const result: Record<string, string | null> = {}
+      for (const attr of Array.from(document.documentElement.attributes)) {
+        if (attr.name.startsWith("data-ui-")) {
+          result[attr.name] = attr.value
+        }
+      }
+      return result
+    })
+    expect(restoredAttrs).toEqual(cleanHtmlAttributes)
+
+    // Reloading while Theme override stays OFF still preserves all 16 Clean SSR attributes after hydration.
+    await page.reload()
+    await hydrated(page)
+    await expect(page.locator("style[data-themer-tokens]")).toHaveCount(0)
+    const reloadedAttrs = await page.evaluate(() => {
+      const result: Record<string, string | null> = {}
+      for (const attr of Array.from(document.documentElement.attributes)) {
+        if (attr.name.startsWith("data-ui-")) {
+          result[attr.name] = attr.value
+        }
+      }
+      return result
+    })
+    expect(reloadedAttrs).toEqual(cleanHtmlAttributes)
   })
 })

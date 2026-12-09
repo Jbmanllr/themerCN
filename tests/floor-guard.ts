@@ -11,11 +11,13 @@
 // untracked files. Exit 0 when clean (or every finding is accepted), 1 on a
 // violation, 2 when it cannot run (not a git work tree, no merge base).
 //
-// A finding is accepted when a `Quality-change: <name>: <reason>` trailer, on
-// a commit between the merge base and HEAD, names it: its file for a finding
-// in a file, `<path>: <row>` for a register row, `Exceptions: <ID>` for an
-// exception, `<paths ADR file>: <path>: <row>` for a cap. Secrets are
-// reported by rule and location, never by value.
+// A waivable finding is accepted when a `Quality-change: <name>: <reason>`
+// trailer (with a non-empty reason), on a commit between the merge base and
+// HEAD, names it: its file for a finding in a file, `<path>: <row>` for a
+// register row, `Exceptions: <ID>` for an exception,
+// `<paths ADR file>: <path>: <row>` for a cap. Secrets, suppressions,
+// unfinished work, and unreadable register/ADR findings are never accepted by
+// trailers. Secrets are reported by rule and location, never by value.
 
 import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
@@ -52,6 +54,8 @@ const STUBS = /throw new (Error|NotImplemented\w*)\(.*not implemented|\bTODO\b/i
 const EMPTY_CATCH = /catch\s*(\([^)]*\))?\s*\{\s*\}/
 const SKIPS = /\.(skip|todo)\b|\bx(it|describe|test)\(/
 const ASSERTIONS = /\b(expect|assert|should)\b/
+const TEST_CASE =
+  /^\s*(?:it|test)(?:\.(?:each|for|concurrent|sequential|fails|only))?\s*(?:\(|`)/
 
 const SECRETS: [string, RegExp][] = [
   ["private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
@@ -59,6 +63,21 @@ const SECRETS: [string, RegExp][] = [
   ["Vercel token", /\bvc[piark]_[A-Za-z0-9]{24,}/],
   ["Google API key", /\bAIza[0-9A-Za-z_-]{35}/],
 ]
+
+const UNWAIVABLE_RULES = new Set([
+  "silenced-checker",
+  "unfinished-work",
+  "register-baseline-unreadable",
+  "register-unreadable",
+  "paths-adr-unreadable",
+])
+const isWaivable = (rule: string) =>
+  !rule.startsWith("secret (") && !UNWAIVABLE_RULES.has(rule)
+
+const hasSecret = (text: string) =>
+  SECRETS.some(([, pattern]) => pattern.test(text))
+const redact = (text: string) =>
+  hasSecret(text) ? "[redacted: contains secret]" : text
 
 // The register's prescribed forms (TESTING.md, Floor).
 const SHADCN_EXAMPLES =
@@ -182,6 +201,13 @@ const directionOf = (...rows: (RegisterRow | undefined)[]): Direction =>
 const compareRegister = (was: Register, now: Register, report: Flag) => {
   const flag: Flag = (f) => report({ ...f, where: `${f.where}: ${f.name}` })
   const where = REGISTER_FILE
+  const enforcedHasDirection = now
+    .paths()
+    .some((p) =>
+      now
+        .rows(p)
+        .some((row) => row.table === "Enforced" && row.direction !== undefined)
+    )
   for (const path of was.paths()) {
     for (const before of was.rows(path)) {
       const name = `${path}: ${before.row}`
@@ -199,10 +225,17 @@ const compareRegister = (was: Register, now: Register, report: Flag) => {
         flag({ rule: "row-command-changed", name, where })
       if (before.runsAt && after.runsAt !== before.runsAt)
         flag({ rule: "row-runs-at-changed", name, where })
+      const directionCleared =
+        before.direction !== undefined &&
+        after.direction === undefined &&
+        (before.table === after.table ||
+          directionOf(before) !== "max" ||
+          enforcedHasDirection)
       if (
-        before.direction &&
-        after.direction &&
-        after.direction !== before.direction
+        directionCleared ||
+        (before.direction &&
+          after.direction &&
+          after.direction !== before.direction)
       )
         flag({ rule: "row-direction-changed", name, where })
     }
@@ -251,6 +284,7 @@ const scan = (base: string) => {
       "--unified=0",
       "--no-color",
       "--no-ext-diff",
+      "--no-renames",
       mergeBase,
       "--",
     ]),
@@ -295,7 +329,8 @@ const scan = (base: string) => {
   const flag: Flag = (finding) => findings.push(finding)
   const { added, removed, deleted } = walk([tracked, ...untracked].join("\n"))
   const at = (l: Line) => `${l.file}:${l.line}`
-  const short = (text: string) => text.trim().slice(0, 120)
+  const short = (text: string) =>
+    hasSecret(text) ? "[redacted: contains secret]" : text.trim().slice(0, 120)
 
   for (const l of added) {
     for (const [kind, pattern] of SECRETS)
@@ -355,6 +390,20 @@ const scan = (base: string) => {
       for (const l of gone)
         flag({
           rule: "assertion-removed",
+          name: f,
+          where: `${f}:${l.line} (old)`,
+          text: short(l.text),
+        })
+    const goneTests = removed.filter(
+      (l) => l.file === f && TEST_CASE.test(l.text)
+    )
+    const cameTests = added.filter(
+      (l) => l.file === f && TEST_CASE.test(l.text)
+    )
+    if (goneTests.length > cameTests.length)
+      for (const l of goneTests)
+        flag({
+          rule: "test-removed",
           name: f,
           where: `${f}:${l.line} (old)`,
           text: short(l.text),
@@ -419,10 +468,15 @@ const main = () => {
   const base = i > -1 ? process.argv[i + 1] : "origin/main"
   if (!base) throw new CannotRun("--base needs a ref")
   const { findings, trailers } = scan(base)
-  const acceptedBy = (f: Finding) =>
-    trailers.find((t) => t.startsWith(`${f.name}:`))
+  const acceptedBy = (f: Finding) => {
+    if (!isWaivable(f.rule)) return undefined
+    const prefix = `${f.name}:`
+    return trailers.find(
+      (t) => t.startsWith(prefix) && t.slice(prefix.length).trim().length > 0
+    )
+  }
   const describe = (f: Finding) =>
-    `[${f.rule}] ${f.where}${f.text ? `: ${f.text}` : ""}`
+    `[${f.rule}] ${f.where}${f.text ? `: ${redact(f.text)}` : ""}`
 
   const accepted = findings.filter(acceptedBy)
   const violations = findings.filter((f) => !acceptedBy(f))

@@ -124,6 +124,7 @@ export function isOnPreset(themeState: ThemeState): boolean {
 
 function onPreset(themeState: ThemeState, preset: ThemeComparable): boolean {
   return (
+    themeState.appliedMix === undefined &&
     hasNeutralHsl(themeState) &&
     (sameComparableRef(themeState, preset) ||
       isDeepEqual(comparableOf(themeState), preset))
@@ -174,6 +175,7 @@ const onPresetAnswers = new WeakMap<ThemeState, OnPresetAnswer>()
 
 function sharedIsOnPreset(themeState: ThemeState): boolean {
   if (themeState.presetId === null) return false
+  if (themeState.appliedMix !== undefined) return false
   const preset = resolvePreset(themeState.presetId)
   const answer = onPresetAnswers.get(themeState)
   if (answer?.preset === preset) return answer.onPreset

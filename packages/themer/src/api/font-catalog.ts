@@ -92,14 +92,27 @@ const METADATA_CATEGORIES: Record<string, FontCategory> = {
   handwriting: "handwriting",
 }
 
+function normalizeKeyedVariants(variants: readonly string[]): string[] {
+  const seen = new Set<string>()
+  const normalized: string[] = []
+  for (const variant of variants) {
+    const mapped =
+      variant === "regular" || variant === "italic" ? "400" : variant
+    if (!/^\d+$/u.test(mapped) || seen.has(mapped)) continue
+    seen.add(mapped)
+    normalized.push(mapped)
+  }
+  return normalized
+}
+
 function transformGoogleFontsResponse(
   response: GoogleFontsAPIResponse
 ): PreparedFontCatalog {
   return prepareFontCatalog(response.items, (font: GoogleFont) => ({
     family: font.family,
     category: font.category,
-    variants: font.variants,
-    variable: font.variants.some((variant) => variant.includes("wght")),
+    variants: normalizeKeyedVariants(font.variants),
+    variable: (font.axes?.length ?? 0) > 0,
   }))
 }
 
@@ -122,7 +135,7 @@ async function fetchGoogleFontsCatalog(
   options?: FontFetchOptions
 ): Promise<PreparedFontCatalog> {
   const response = await fetchImpl(
-    `${GOOGLE_FONTS_API_URL}?key=${encodeURIComponent(googleFontsApiKey)}`,
+    `${GOOGLE_FONTS_API_URL}?key=${encodeURIComponent(googleFontsApiKey)}&capability=VF`,
     options
   )
 

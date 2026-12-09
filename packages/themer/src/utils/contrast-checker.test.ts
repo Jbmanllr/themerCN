@@ -380,14 +380,78 @@ describe("a colour culori cannot parse", () => {
     vi.restoreAllMocks()
   })
 
-  it("counts as black, with a warning in development only", () => {
+  it("marks unresolved var(...) colors as indeterminate/failing instead of awarding a 21:1 pass, with a dev-only warning", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
 
-    expect(rate("var(--brand)", "#fff").ratio).toBeCloseTo(21)
+    const fgUnresolved = rate("var(--brand)", "#fff")
+    expect(fgUnresolved.unresolved).toBe(true)
+    expect(fgUnresolved.passes).toBe(false)
+    expect(fgUnresolved.level).toBe("Fail")
+    expect(fgUnresolved.ratio).toBe(0)
     expect(warn).toHaveBeenCalledTimes(1)
 
+    const bgUnresolved = rate("#000000", "var(--surface)")
+    expect(bgUnresolved.unresolved).toBe(true)
+    expect(bgUnresolved.passes).toBe(false)
+    expect(bgUnresolved.level).toBe("Fail")
+    expect(bgUnresolved.ratio).toBe(0)
+    expect(
+      computeContrastAutoFix(
+        CONTRAST_PAIR_CATALOG.find((p) => p.id === "fg/bg")!,
+        { foreground: "#000000", background: "var(--surface)" },
+        { mode: "light" }
+      )
+    ).toBeNull()
+
     vi.stubEnv("NODE_ENV", "production")
-    expect(rate("var(--brand)", "#fff").ratio).toBeCloseTo(21)
-    expect(warn).toHaveBeenCalledTimes(1)
+    const prodResult = rate("var(--brand)", "#fff")
+    expect(prodResult.unresolved).toBe(true)
+    expect(prodResult.passes).toBe(false)
+    expect(warn).toHaveBeenCalledTimes(3)
+  })
+
+  it("targets foreground (not primary) when Auto-Fixing a yellowLinkRemapped primary/bg pair and matches yellow-ink chroma band", () => {
+    const yellowStyles = {
+      background: "#ffffff",
+      foreground: "#cccccc",
+      card: "#ffffff",
+      primary: "#fde047",
+      "primary-foreground": "#111111",
+    }
+    const evaluated = checkThemeContrast(yellowStyles, { mode: "light" })
+    const primaryBg = evaluated.find((r) => r.id === "primary/bg")!
+    expect(primaryBg.yellowLinkRemapped).toBe(true)
+    expect(primaryBg.autoFixTarget).toBe("foreground")
+    expect(primaryBg.passes).toBe(false)
+
+    const spec = CONTRAST_PAIR_CATALOG.find((p) => p.id === "primary/bg")!
+    const fix = computeContrastAutoFix(spec, yellowStyles, { mode: "light" })
+    expect(fix).not.toBeNull()
+    expect(fix!.token).toBe("foreground")
+
+    // Low-chroma warm grey (c = 0.055 < 0.06) must NOT trigger yellowLinkRemapped; c = 0.06 MUST.
+    const lowChroma = checkThemeContrast(
+      {
+        background: "#ffffff",
+        foreground: "#111111",
+        primary: "oklch(0.8 0.055 95)",
+      },
+      { mode: "light" }
+    )
+    expect(
+      lowChroma.find((r) => r.id === "primary/bg")?.yellowLinkRemapped
+    ).toBeUndefined()
+
+    const boundaryYellow = checkThemeContrast(
+      {
+        background: "#ffffff",
+        foreground: "#111111",
+        primary: "oklch(0.8 0.06 95)",
+      },
+      { mode: "light" }
+    )
+    expect(
+      boundaryYellow.find((r) => r.id === "primary/bg")?.yellowLinkRemapped
+    ).toBe(true)
   })
 })

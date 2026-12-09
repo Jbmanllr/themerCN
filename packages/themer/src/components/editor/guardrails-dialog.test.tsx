@@ -428,4 +428,168 @@ describe("GuardrailsDialog", () => {
     const badge = physicsTab?.querySelector('[data-slot="badge"]')
     expect(badge?.getAttribute("data-variant")).toBe("secondary")
   })
+
+  it("renders law: 'weight' findings on Tab 2 so visible finding rows match physicsNoticeCount (N-05)", async () => {
+    // Configure an overloaded visual weight theme (W > 4.5) so `visual-weight-overload` emits.
+    useEditorStore.getState().updateFinish({
+      material: "frosted",
+      elevation: "diffused",
+      surfaceContour: "pillow",
+      controlBevel: "press",
+      specularRim: "crisp",
+      borderWidth: "3px",
+    })
+    await mount(<GuardrailsDialog open={true} onOpenChange={onOpenChange} />)
+    await vi.waitFor(() => expect(dialog()).not.toBeNull())
+
+    // Grab physics notice count from Tab 1's advisory jump link.
+    const noticeLink = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ].find((btn) => btn.textContent?.includes("physical-style"))
+    expect(noticeLink).toBeTruthy()
+    const match = noticeLink?.textContent?.match(/(\d+)\s+physical-style/)
+    const noticeCount = Number(match?.[1] ?? 0)
+    expect(noticeCount).toBeGreaterThan(0)
+
+    await act(async () => tabNamed("Physics")?.click())
+    expect(
+      document.querySelector(
+        '[data-testid="themer-guardrails-weight-findings"]'
+      )
+    ).not.toBeNull()
+    const renderedFindings = document.querySelectorAll(
+      '[data-testid="themer-guardrails-physics-finding"]'
+    )
+    expect(renderedFindings.length).toBe(noticeCount)
+  })
+
+  it("reconciles harmonizePreview when Undo or Contrast Fix All mutates EditorStore (N-06 / A-F05)", async () => {
+    // Seed both a contrast failure and a physics conflict.
+    useEditorStore.getState().updateColor("primary", "#ffffff")
+    useEditorStore.getState().updateColor("primary-foreground", "#ffffff")
+    useEditorStore.getState().updateFinish({
+      material: "frosted",
+      elevation: "hard",
+    })
+
+    await mount(<GuardrailsDialog open={true} onOpenChange={onOpenChange} />)
+    await vi.waitFor(() => expect(dialog()).not.toBeNull())
+
+    await act(async () => tabNamed("Physics")?.click())
+    const previewBtn = () =>
+      document.querySelector<HTMLButtonElement>(
+        '[data-testid="themer-guardrails-preview-harmonize"]'
+      )
+    await act(async () => previewBtn()?.click())
+    expect(
+      document.querySelector(
+        '[data-testid="themer-guardrails-harmonize-preview"]'
+      )
+    ).not.toBeNull()
+
+    // Trigger Undo while harmonize preview is active -> preview UI must vanish immediately!
+    await act(async () => {
+      useEditorStore.getState().undo()
+      flushGuardrails("light")
+    })
+    expect(
+      document.querySelector(
+        '[data-testid="themer-guardrails-harmonize-preview"]'
+      )
+    ).toBeNull()
+
+    // Re-seed physics conflict, activate Preview Harmonize, then switch to Contrast and click Fix All.
+    await act(async () => {
+      useEditorStore.getState().updateFinish({
+        material: "frosted",
+        elevation: "hard",
+      })
+      flushGuardrails("light")
+    })
+    await act(async () => previewBtn()?.click())
+    expect(
+      document.querySelector(
+        '[data-testid="themer-guardrails-harmonize-preview"]'
+      )
+    ).not.toBeNull()
+
+    await act(async () => tabNamed("Contrast")?.click())
+    const fixAllBtn = document.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-guardrails-fix-all"]'
+    )!
+    await act(async () => fixAllBtn.click())
+
+    await act(async () => tabNamed("Physics")?.click())
+    expect(
+      document.querySelector(
+        '[data-testid="themer-guardrails-harmonize-preview"]'
+      )
+    ).toBeNull()
+  })
+
+  it("treats unresolved CSS var() tokens on required pairs as advisory (not failing), hides Auto-Fix, and renders Unresolved badge", async () => {
+    useEditorStore.setState({
+      ...useEditorStore.getInitialState(),
+      themeState: {
+        ...defaultThemeState,
+        currentMode: "light",
+        color: {
+          ...defaultThemeState.color,
+          light: {
+            ...defaultThemeState.color.light,
+            "primary-foreground": "var(--brand-ink)",
+          },
+        },
+      },
+    })
+
+    await mount(
+      <>
+        <GuardrailsStatusPill />
+        <GuardrailsDialog open={true} onOpenChange={onOpenChange} />
+      </>
+    )
+    await vi.waitFor(() => expect(dialog()).not.toBeNull())
+
+    // Resolve all unrelated baseline contrast failures first so only the unresolved pair remains.
+    const fixAllBtn = document.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-guardrails-fix-all"]'
+    )
+    await act(async () => fixAllBtn?.click())
+
+    const pill = document.querySelector(
+      '[data-testid="themer-guardrails-pill"]'
+    )
+    expect(pill?.getAttribute("data-status")).not.toBe("error")
+    expect(dialog()?.textContent).toContain("0 failing")
+    expect(dialog()?.textContent).toContain("advisory")
+    expect(fixAllBtn?.disabled).toBe(true)
+
+    // Unresolved row must NOT show an Auto-Fix button, 0.00:1, or Fail badge.
+    expect(
+      document.querySelector(
+        '[data-testid="themer-guardrails-autofix-primary-fg/primary"]'
+      )
+    ).toBeNull()
+    const allItems = [...document.querySelectorAll('[role="listitem"]')]
+    const primaryRow = allItems.find((item) =>
+      item.textContent?.includes("Primary Button Text")
+    )
+    expect(primaryRow?.textContent).toContain("Unresolved")
+    expect(primaryRow?.textContent).toContain("—")
+    expect(primaryRow?.textContent).not.toContain("0.00:1")
+    expect(primaryRow?.textContent).not.toContain("Fail")
+
+    // Failing filter excludes unresolved rows; Advisory filter includes them.
+    await act(async () => buttonNamed("Failing")?.click())
+    expect(document.querySelectorAll('[role="listitem"]')).toHaveLength(0)
+
+    await act(async () => buttonNamed("Advisory")?.click())
+    const advisoryItems = [...document.querySelectorAll('[role="listitem"]')]
+    expect(
+      advisoryItems.some((item) =>
+        item.textContent?.includes("Primary Button Text")
+      )
+    ).toBe(true)
+  })
 })

@@ -34,10 +34,19 @@ export function WorkspaceLayout({ onClose, zIndex }: ThemerLayoutProps) {
   useEffect(() => {
     let disposed = false
     let unmountPreviewBridge: (() => void) | undefined
-    void import("../../../utils/css-bridge-preview").then((mod) => {
-      if (disposed) return
-      unmountPreviewBridge = mod.mountWorkspacePreviewBridge(document)
-    })
+    void import("../../../utils/css-bridge-preview")
+      .then((mod) => {
+        if (disposed) return
+        unmountPreviewBridge = mod.mountWorkspacePreviewBridge(document)
+      })
+      .catch((error: unknown) => {
+        if (!disposed) {
+          console.error(
+            "[themercn] Failed to load workspace preview styles:",
+            error
+          )
+        }
+      })
     return () => {
       disposed = true
       unmountPreviewBridge?.()

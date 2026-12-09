@@ -28,12 +28,10 @@ import {
 import { Field, FieldLabel } from "@workspace/ui/components/field"
 import { Switch } from "@workspace/ui/components/switch"
 import { Textarea } from "@workspace/ui/components/textarea"
-import { defaultThemeState } from "../../config/defaults"
 import { getExtraColorKeys } from "../../config/extra-colors"
-import { resolveCustomShadowScale } from "../../config/theme-normalization"
 import { useEditorStore } from "../../stores/editor-store"
-import type { ThemeMode, ThemeState } from "../../types"
 import { parseImportInput, type ParsedThemeCss } from "../../utils/parse-css"
+import { buildSnapshotFromParsed } from "../../utils/parse-import"
 
 interface CssImportDialogProps {
   open: boolean
@@ -108,57 +106,6 @@ function summarize(parsed: ParsedThemeCss): ImportOutcome {
     shareCodeFidelity: parsed.shareCodeFidelity,
     ignored: parsed.ignored,
     warnings: parsed.warnings,
-  }
-}
-
-function buildSnapshotFromParsed(
-  parsed: ParsedThemeCss,
-  currentMode: ThemeMode
-): ThemeState {
-  const shadows = parsed.finish.shadows
-    ? resolveCustomShadowScale(parsed.finish.shadows)
-    : undefined
-  return {
-    presetId: parsed.presetId !== undefined ? parsed.presetId : null,
-    currentMode,
-    ...(parsed.appliedMix ? { appliedMix: parsed.appliedMix } : {}),
-    color: {
-      ...defaultThemeState.color,
-      ...parsed.color,
-      light: {
-        ...defaultThemeState.color.light,
-        ...(parsed.color.light ?? {}),
-      },
-      dark: {
-        ...defaultThemeState.color.dark,
-        ...(parsed.color.dark ?? {}),
-      },
-      hslAdjustments:
-        parsed.color.hslAdjustments ?? defaultThemeState.color.hslAdjustments,
-    },
-    typography: {
-      ...defaultThemeState.typography,
-      ...parsed.typography,
-      fonts: {
-        ...defaultThemeState.typography.fonts,
-        ...(parsed.typography.fonts ?? {}),
-      },
-    },
-    framing: {
-      ...defaultThemeState.framing,
-      ...parsed.framing,
-    },
-    finish: {
-      ...defaultThemeState.finish,
-      ...parsed.finish,
-      shadows,
-    },
-    interaction: {
-      ...defaultThemeState.interaction,
-      ...parsed.interaction,
-    },
-    familyOverrides: parsed.familyOverrides,
-    componentOverrides: parsed.componentOverrides,
   }
 }
 

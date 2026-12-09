@@ -13,7 +13,6 @@
 import { isOneOf, isRecord, isString } from "../config/settings"
 import type {
   ColorTransformCheckpoint,
-  ComponentFamilyId,
   ContinuousOverrideKey,
   CustomShadowModeSpec,
   CustomShadowScale,
@@ -72,7 +71,6 @@ import {
   COMPONENT_OVERRIDE_IDS,
   COMPONENT_OVERRIDE_REGISTRY,
   FAMILY_OVERRIDE_SCHEMA,
-  type ComponentOverrideId,
   type ComponentOverrideTokenDescriptor,
   type FamilyOverrideDescriptor,
 } from "../types/slot-registry"
@@ -229,10 +227,12 @@ function isThemeColorDomain(
   )
 }
 
+const isFontSlotKey = isOneOf(FONT_SLOT_KEYS)
+
 function isFontSlots(value: unknown): value is ThemeFontSlots {
   if (!isRecord(value)) return false
   for (const key of Object.keys(value)) {
-    if (!(FONT_SLOT_KEYS as readonly string[]).includes(key)) return false
+    if (!isFontSlotKey(key)) return false
   }
   return FONT_SLOT_KEYS.every((slot) => isString(value[slot]))
 }
@@ -240,7 +240,7 @@ function isFontSlots(value: unknown): value is ThemeFontSlots {
 function isPartialFontSlots(value: unknown): value is Partial<ThemeFontSlots> {
   if (!isRecord(value)) return false
   for (const [key, entry] of Object.entries(value)) {
-    if (!(FONT_SLOT_KEYS as readonly string[]).includes(key)) return false
+    if (!isFontSlotKey(key)) return false
     if (entry !== undefined && !isString(entry)) return false
   }
   return true
@@ -484,9 +484,10 @@ function isThemeFamilyOverrides(value: unknown): value is ThemeFamilyOverrides {
   for (const [family, overrides] of Object.entries(value)) {
     if (overrides === undefined) continue
     if (!isComponentFamilyId(family) || !isRecord(overrides)) return false
-    const schema = FAMILY_OVERRIDE_SCHEMA[
-      family as ComponentFamilyId
-    ] as Record<string, FamilyOverrideDescriptor | undefined>
+    const schema = FAMILY_OVERRIDE_SCHEMA[family] as Record<
+      string,
+      FamilyOverrideDescriptor | undefined
+    >
     for (const [key, raw] of Object.entries(overrides)) {
       if (raw === undefined) continue
       if (!Object.hasOwn(schema, key)) return false
@@ -521,9 +522,10 @@ function isThemeComponentOverrides(
     if (!isComponentOverrideId(componentId) || !isRecord(overrides)) {
       return false
     }
-    const tokens = COMPONENT_OVERRIDE_REGISTRY[
-      componentId as ComponentOverrideId
-    ].tokens as Record<string, ComponentOverrideTokenDescriptor | undefined>
+    const tokens = COMPONENT_OVERRIDE_REGISTRY[componentId].tokens as Record<
+      string,
+      ComponentOverrideTokenDescriptor | undefined
+    >
     for (const [key, raw] of Object.entries(overrides)) {
       if (raw === undefined) continue
       if (!Object.hasOwn(tokens, key)) return false

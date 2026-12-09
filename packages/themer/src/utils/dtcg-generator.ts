@@ -18,6 +18,7 @@
 
 import * as culori from "culori"
 import { defaultHSLAdjustments } from "../config/defaults"
+import { isRecord } from "../config/settings"
 import { TYPOGRAPHY_PAIRING_FONTS } from "../config/typography-pairings"
 import type {
   ComponentFamilyId,
@@ -48,6 +49,7 @@ import {
 import { FONT_SLOT_KEYS } from "../types/theme"
 import { applyColorTransforms } from "./color-transforms"
 import {
+  computeControlRadiusPx,
   computeInnerRadiusPx,
   computeOuterRadiusPx,
   deriveSurfaceProperties,
@@ -675,14 +677,10 @@ function buildSemanticColorGroup(
     }
     if (Object.hasOwn(group, extra)) {
       const existing = group[extra]
-      if (
-        typeof existing === "object" &&
-        existing !== null &&
-        !("$value" in existing)
-      ) {
+      if (isRecord(existing) && !("$value" in existing)) {
         group[extra] = {
           $root: token,
-          ...(existing as Record<string, unknown>),
+          ...existing,
         }
       }
       continue
@@ -756,12 +754,12 @@ function computeConcentricRadiusPx(
     physics,
     framing,
   })
-  const controlPx =
-    framing.controlShape === "pill"
-      ? 9999
-      : physics.radiusMode === "uniform"
-        ? basePx
-        : Math.min(12, Math.max(Math.min(2, basePx), innerPx))
+  const controlPx = computeControlRadiusPx({
+    controlShape: framing.controlShape,
+    radiusMode: physics.radiusMode,
+    outerPx: basePx,
+    innerPx,
+  })
   const textareaPx = Math.min(16, innerPx)
   const segmentPx = Math.max(Math.min(2, basePx), innerPx * 0.35)
 
@@ -1015,7 +1013,7 @@ function fallbackAliasForOverride(
           scopeId === "card" ||
           scopeId === "section"
         ) {
-          return { $type: "color", $value: "{color.card.$root}" }
+          return { $type: "color", $value: "{color.card}" }
         }
         if (
           scopeId === "overlays" ||
@@ -1023,7 +1021,7 @@ function fallbackAliasForOverride(
           scopeId === "dialog" ||
           scopeId === "sheet"
         ) {
-          return { $type: "color", $value: "{color.popover.$root}" }
+          return { $type: "color", $value: "{color.popover}" }
         }
         return { $type: "color", $value: "{color.background}" }
       }
@@ -1231,9 +1229,11 @@ function buildResolverOverrideLayers(
       const darkVal = darkDerived.properties[descriptor.cssVar]
       if (lightVal === undefined && darkVal === undefined) continue
 
+      const familyGroup = Object.hasOwn(lightFamilies, spec.family)
+        ? lightFamilies[spec.family]
+        : undefined
       const hasFamilyFallback =
-        Object.hasOwn(lightFamilies, spec.family) &&
-        Object.hasOwn(lightFamilies[spec.family]!, propKey)
+        familyGroup !== undefined && Object.hasOwn(familyGroup, propKey)
 
       if (lightVal !== undefined) {
         lightGroup[propKey] = formatOverrideToken(
@@ -1640,14 +1640,21 @@ function buildResolverModeBucket(
   }
 }
 
+function mergeRecord(
+  value: unknown,
+  additions: Record<string, unknown>
+): Record<string, unknown> {
+  return isRecord(value) ? { ...value, ...additions } : additions
+}
+
 function withModeBucketAliases(
   semantic: Record<string, unknown>,
   mode: ThemeMode
 ): Record<string, unknown> {
-  const color = semantic.color as Record<string, Record<string, unknown>>
-  const shadow = semantic.shadow as Record<string, unknown>
-  const sidebar = color.sidebar as Record<string, unknown>
-  const sidebarAccent = sidebar.accent as Record<string, unknown>
+  const color = isRecord(semantic.color) ? semantic.color : {}
+  const shadow = isRecord(semantic.shadow) ? semantic.shadow : {}
+  const sidebar = isRecord(color.sidebar) ? color.sidebar : {}
+  const sidebarAccent = isRecord(sidebar.accent) ? sidebar.accent : {}
   const alias = (bucketKey: string) => ({
     $type: "color",
     $value: `{mode.${mode}.color.${bucketKey}}`,
@@ -1658,31 +1665,26 @@ function withModeBucketAliases(
       ...color,
       background: alias("background"),
       foreground: alias("foreground"),
-      card: {
-        ...color.card,
+      card: mergeRecord(color.card, {
         $root: alias("card"),
         foreground: alias("cardForeground"),
-      },
-      popover: {
-        ...color.popover,
+      }),
+      popover: mergeRecord(color.popover, {
         $root: alias("popover"),
         foreground: alias("popoverForeground"),
-      },
-      secondary: {
-        ...color.secondary,
+      }),
+      secondary: mergeRecord(color.secondary, {
         $root: alias("secondary"),
         foreground: alias("secondaryForeground"),
-      },
-      muted: {
-        ...color.muted,
+      }),
+      muted: mergeRecord(color.muted, {
         $root: alias("muted"),
         foreground: alias("mutedForeground"),
-      },
-      accent: {
-        ...color.accent,
+      }),
+      accent: mergeRecord(color.accent, {
         $root: alias("accent"),
         foreground: alias("accentForeground"),
-      },
+      }),
       border: alias("border"),
       input: alias("input"),
       sidebar: {

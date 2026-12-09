@@ -284,6 +284,21 @@ describe("useFontSearch", () => {
           limit: 20,
           hasMore: false,
         }),
+      () =>
+        Response.json({
+          fonts: [
+            {
+              family: "Bad Category Font",
+              category: "not-a-category",
+              variants: ["400"],
+              variable: false,
+            },
+          ],
+          total: 1,
+          offset: 0,
+          limit: 20,
+          hasMore: false,
+        }),
       () => new Response("<html>not json</html>", { status: 200 }),
       () =>
         Response.json({

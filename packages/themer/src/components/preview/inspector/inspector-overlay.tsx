@@ -28,6 +28,7 @@ import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Separator } from "@workspace/ui/components/separator"
 import { cn } from "@workspace/ui/lib/utils"
+import { useShallow } from "zustand/react/shallow"
 import { useEditorStore } from "../../../stores/editor-store"
 import { useThemerUIStore } from "../../../stores/themer-ui-store"
 import type {
@@ -90,7 +91,18 @@ function InspectorScopeJumpSection({
   const componentEntry = useEditorStore((state) =>
     component ? state.themeState.componentOverrides[component] : undefined
   )
-  const framing = useEditorStore((state) => state.themeState.framing)
+  const framing = useEditorStore(
+    useShallow((state) => ({
+      radius: state.themeState.framing.radius,
+      radiusMode: state.themeState.framing.radiusMode,
+      radiusOuterPx: state.themeState.framing.radiusOuterPx,
+      radiusInnerPx: state.themeState.framing.radiusInnerPx,
+      cornerShape: state.themeState.framing.cornerShape,
+      framePad: state.themeState.framing.framePad,
+      density: state.themeState.framing.density,
+      controlShape: state.themeState.framing.controlShape,
+    }))
+  )
   const finishProfile = useEditorStore(
     (state) => state.themeState.finish.profile
   )

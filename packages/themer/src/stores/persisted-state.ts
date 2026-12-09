@@ -213,11 +213,10 @@ function guardedLocalStorage<
   }
 }
 
-interface ThemerPersistConfig<StoreState, PersistedState = StoreState> {
+interface ThemerPersistConfigBase<StoreState> {
   name: string
   version: number
   merge: (persistedState: unknown) => StoreState
-  partialize?: (state: StoreState) => PersistedState
   /** Return `true` when the rehydrated state was validly restored from storage and safe to seed `lastWrites`. */
   shouldSeedCache?: (
     rehydratedState: StoreState,
@@ -225,8 +224,10 @@ interface ThemerPersistConfig<StoreState, PersistedState = StoreState> {
   ) => boolean
 }
 
-export function createPersistOptions<StoreState, PersistedState = StoreState>(
-  config: ThemerPersistConfig<StoreState, PersistedState>
+function buildPersistOptions<StoreState, PersistedState>(
+  config: ThemerPersistConfigBase<StoreState>,
+  toPersisted: (state: StoreState) => PersistedState,
+  includePartialize: boolean
 ): PersistOptions<StoreState, PersistedState> {
   const storage = guardedLocalStorage<PersistedState>()
   registeredStorages.add(storage)
@@ -236,7 +237,7 @@ export function createPersistOptions<StoreState, PersistedState = StoreState>(
     version: config.version,
     migrate: dropOtherVersion,
     merge: (persistedState) => config.merge(persistedState),
-    ...(config.partialize ? { partialize: config.partialize } : {}),
+    ...(includePartialize ? { partialize: toPersisted } : {}),
     storage,
     onRehydrateStorage: () => (rehydratedState, error) => {
       const read = storage.consumeLastRead()
@@ -255,12 +256,33 @@ export function createPersistOptions<StoreState, PersistedState = StoreState>(
       ) {
         return
       }
-      const state = config.partialize
-        ? config.partialize(rehydratedState)
-        : (rehydratedState as unknown as PersistedState)
-      storage.seedCache(read.name, { state, version: config.version })
+      storage.seedCache(read.name, {
+        state: toPersisted(rehydratedState),
+        version: config.version,
+      })
     },
   }
+}
+
+export function createPersistOptions<StoreState>(
+  config: ThemerPersistConfigBase<StoreState> & { partialize?: undefined }
+): PersistOptions<StoreState, StoreState>
+export function createPersistOptions<StoreState, PersistedState>(
+  config: ThemerPersistConfigBase<StoreState> & {
+    partialize: (state: StoreState) => PersistedState
+  }
+): PersistOptions<StoreState, PersistedState>
+export function createPersistOptions<StoreState, PersistedState = StoreState>(
+  config: ThemerPersistConfigBase<StoreState> & {
+    partialize?: (state: StoreState) => PersistedState
+  }
+):
+  | PersistOptions<StoreState, StoreState>
+  | PersistOptions<StoreState, PersistedState> {
+  if (config.partialize) {
+    return buildPersistOptions(config, config.partialize, true)
+  }
+  return buildPersistOptions(config, (state) => state, false)
 }
 
 /**

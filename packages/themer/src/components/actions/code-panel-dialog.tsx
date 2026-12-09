@@ -55,6 +55,7 @@ import {
   isPackageManager,
 } from "../../config/settings"
 import { useIsOnPreset } from "../../hooks/use-editor-selectors"
+import { useCachedFontCatalog } from "../../hooks/use-font-search"
 import { CopyButton as SharedCopyButton } from "../ui/copy-button"
 import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
@@ -202,6 +203,8 @@ function CodePanelDialogBody() {
     })
   }, [activeTab, themeState, isCustomized])
 
+  const cachedFontCatalog = useCachedFontCatalog(activeTab === "layout.tsx")
+
   const activeCode = React.useMemo(() => {
     switch (activeTab) {
       case "globals.css":
@@ -213,7 +216,10 @@ function CodePanelDialogBody() {
       case "registry-item.json":
         return registryExport?.json ?? ""
       case "layout.tsx":
-        return generateLayoutCode(themeState)
+        return generateLayoutCode(
+          themeState,
+          cachedFontCatalog ? { fontCatalog: cachedFontCatalog } : undefined
+        )
       case "dtcg":
         return dtcgFile === "tokens"
           ? (dtcgExport?.tokensJson ?? "")
@@ -225,6 +231,7 @@ function CodePanelDialogBody() {
     colorFormat,
     cssExportMode,
     registryExport,
+    cachedFontCatalog,
     dtcgExport,
     dtcgFile,
   ])
@@ -557,8 +564,8 @@ function ShareCodeBar({ shareCode }: { shareCode: EncodedShareCode }) {
 
       {shareCode.fidelity === "axes-only" ? (
         <span className="text-muted-foreground">
-          Use globals.css, registry-item.json, or DTCG 2025.10 to share the full
-          theme.
+          Export W3C DTCG 2025.10 for a lossless authored backup, or globals.css
+          / registry-item.json for rendered tokens.
         </span>
       ) : null}
 

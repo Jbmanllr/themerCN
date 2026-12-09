@@ -11,6 +11,7 @@
 //   `layout.tsx (Next.js)`, `DTCG 2025.10`), zero Tailwind v3 / `tailwind.config.ts`
 //   controls, Full/Minimal Diff toggle, Local Primitives checkbox + cssTargetDir
 //   selector, DTCG `tokens.json`/`themer.resolver.json` toggle, and Download/Copy.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -335,5 +336,73 @@ describe("CodePanelDialog", () => {
         .querySelector('[data-testid="themer-code-css-target-dir"]')
         ?.getAttribute("aria-label")
     ).toBe("CSS target directory")
+  })
+
+  it("wires cached QueryClient font catalog metadata into layout.tsx without issuing network fetches (S8, P7)", async () => {
+    const fetchSpy = vi.fn()
+    vi.stubGlobal("fetch", fetchSpy)
+    try {
+      const client = new QueryClient()
+      client.setQueryData(["themer-fonts", "/api/fonts", "", "all", 20], {
+        pages: [
+          {
+            fonts: [
+              {
+                family: "Schibsted Grotesk",
+                category: "sans-serif",
+                variants: ["400", "500", "600", "700"],
+                variable: true,
+              },
+              {
+                family: "Buda",
+                category: "display",
+                variants: ["300"],
+                variable: false,
+              },
+            ],
+            total: 2,
+            offset: 0,
+            limit: 20,
+            hasMore: false,
+          },
+        ],
+        pageParams: [0],
+      })
+
+      useEditorStore.getState().updateTypography({
+        fonts: {
+          ...defaultThemeState.typography.fonts,
+          sans: '"Schibsted Grotesk", sans-serif',
+          serif: '"Buda", serif',
+        },
+      })
+
+      container = document.createElement("div")
+      document.body.append(container)
+      root = createRoot(container)
+      await act(async () =>
+        root?.render(
+          <QueryClientProvider client={client}>
+            <CodePanelDialog open={true} onOpenChange={() => {}} />
+          </QueryClientProvider>
+        )
+      )
+      await vi.waitFor(() =>
+        expect(
+          document.querySelector('[data-testid="themer-theme-code-dialog"]')
+        ).not.toBeNull()
+      )
+
+      await act(async () => tabNamed("layout.tsx (Next.js)")?.click())
+      const layoutText =
+        document.querySelector('[data-testid="themer-code-tab-layout.tsx"]')
+          ?.textContent ?? ""
+      expect(layoutText).toContain("Schibsted_Grotesk")
+      expect(layoutText).toMatch(/Buda\(\{[^}]*weight:\s*"300"/)
+      expect(layoutText).not.toMatch(/Schibsted_Grotesk\(\{[^}]*weight:/)
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

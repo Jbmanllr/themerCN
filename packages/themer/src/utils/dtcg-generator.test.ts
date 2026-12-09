@@ -25,6 +25,10 @@ import type {
 } from "../types"
 import { applyColorTransforms } from "./color-transforms"
 import { generateDtcgExport } from "./dtcg-generator"
+import {
+  validateDtcgResolver,
+  validateDtcgTokens,
+} from "./dtcg-schema-validator.test-helper"
 import { parseImportInput } from "./parse-css"
 import { isDtcgJsonObject, parseDtcgJson } from "./parse-dtcg"
 
@@ -366,50 +370,10 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
     ).inner
     expect(String(innerRadiusNode?.$description ?? "")).toMatch(/static/i)
 
-    // S3-01: W3C DTCG 2025.10 Resolver root has additionalProperties: false — root $extensions is FORBIDDEN!
+    // P10: Validate generated resolver and tokens directly against the pinned official W3C DTCG 2025.10 schema.
     expect("$extensions" in resolver).toBe(false)
-    const ALLOWED_RESOLVER_ROOT_KEYS = new Set([
-      "$schema",
-      "name",
-      "version",
-      "description",
-      "sets",
-      "modifiers",
-      "resolutionOrder",
-      "$defs",
-    ])
-    for (const key of Object.keys(resolver)) {
-      expect(
-        ALLOWED_RESOLVER_ROOT_KEYS.has(key),
-        `Unexpected resolver root key "${key}" violates 2025.10 resolver.json`
-      ).toBe(true)
-    }
-    const ALLOWED_SET_KEYS = new Set(["description", "sources", "$extensions"])
-    for (const [setName, setDef] of Object.entries(resolver.sets)) {
-      if (!setDef) continue
-      for (const key of Object.keys(setDef)) {
-        expect(
-          ALLOWED_SET_KEYS.has(key),
-          `Unexpected set.${setName} key "${key}"`
-        ).toBe(true)
-      }
-      expect(Array.isArray(setDef.sources)).toBe(true)
-    }
-    const ALLOWED_MODIFIER_KEYS = new Set([
-      "description",
-      "default",
-      "contexts",
-      "$extensions",
-    ])
-    for (const [modName, modDef] of Object.entries(resolver.modifiers)) {
-      for (const key of Object.keys(modDef)) {
-        expect(
-          ALLOWED_MODIFIER_KEYS.has(key),
-          `Unexpected modifier.${modName} key "${key}"`
-        ).toBe(true)
-      }
-      expect(Object.hasOwn(modDef.contexts, modDef.default)).toBe(true)
-    }
+    expect(validateDtcgResolver(resolver)).toEqual([])
+    expect(validateDtcgTokens(tokens)).toEqual([])
     for (const entry of resolver.resolutionOrder) {
       expect(Object.keys(entry)).toEqual(["$ref"])
       expect(entry.$ref).toMatch(/^#\/(sets|modifiers)\/[A-Za-z0-9_-]+$/)
@@ -1610,5 +1574,94 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
     const { tokens: boundedTokens } = generateDtcgExport(hostileVars)
     expect(Date.now() - start).toBeLessThan(1000)
     expect(boundedTokens.family).toBeDefined()
+  })
+
+  it("validates default, presets, high-contrast, and single-mode family/component bg override exports against the pinned official W3C DTCG 2025.10 JSON Schema (P10, BR-1)", () => {
+    const cleanPreset = resolvePreset("clean")
+    const doomPreset = resolvePreset("doom-64")
+    const singleModeBgOverrides = withState({
+      familyOverrides: {
+        cards: { bg: { dark: "#16181d" } },
+        overlays: { bg: { light: "#fdfdfd" } },
+      },
+      componentOverrides: {
+        card: { bg: { dark: "#1e2028" } },
+        section: { bg: { dark: "#14161a" } },
+        popover: { bg: { light: "#ffffff" } },
+        dialog: { bg: { dark: "#111318" } },
+        sheet: { bg: { light: "#fafafa" } },
+      },
+    })
+    const highContrast = withState({
+      color: { contrastLevel: "high", neutralTint: "warm" },
+      finish: { profile: "glazed", material: "frosted" },
+    })
+
+    const cases: ReadonlyArray<readonly [string, ThemeState]> = [
+      ["default", defaultThemeState],
+      [
+        "clean",
+        {
+          ...defaultThemeState,
+          presetId: "clean",
+          ...cleanPreset,
+        },
+      ],
+      [
+        "doom-64",
+        {
+          ...defaultThemeState,
+          presetId: "doom-64",
+          ...doomPreset,
+        },
+      ],
+      ["high-contrast", highContrast],
+      ["single-mode-bg-overrides", singleModeBgOverrides],
+    ]
+
+    for (const [label, state] of cases) {
+      const exported = generateDtcgExport(state)
+      expect(
+        validateDtcgResolver(exported.resolver),
+        `${label} resolver failed pinned 2025.10/resolver.json`
+      ).toEqual([])
+      expect(
+        validateDtcgTokens(exported.tokens),
+        `${label} tokens failed pinned 2025.10/format.json`
+      ).toEqual([])
+    }
+
+    // BR-1: Single-mode card/overlay fallback aliases use valid `{color.card}` / `{color.popover}` (never `.$root`) and round-trip losslessly.
+    const singleModeExport = generateDtcgExport(singleModeBgOverrides)
+    expect(singleModeExport.resolverJson).not.toContain("{color.card.$root}")
+    expect(singleModeExport.resolverJson).not.toContain("{color.popover.$root}")
+    expect(singleModeExport.resolverJson).toContain('"{color.card}"')
+    expect(singleModeExport.resolverJson).toContain('"{color.popover}"')
+
+    const parsedBack = parseDtcgJson(
+      singleModeExport.resolver as unknown as Record<string, unknown>
+    )
+    expect(parsedBack.familyOverrides.cards?.bg).toEqual({ dark: "#16181d" })
+    expect(parsedBack.familyOverrides.overlays?.bg).toEqual({
+      light: "#fdfdfd",
+    })
+    expect(parsedBack.componentOverrides.popover?.bg).toEqual({
+      light: "#ffffff",
+    })
+
+    // Negative proofs: pinned schema MUST reject forbidden root `$extensions` and invalid `.$root` curly-brace references.
+    const withForbiddenRootExt = {
+      ...singleModeExport.resolver,
+      $extensions: { "dev.themercn": { schemaVersion: 2 } },
+    }
+    expect(validateDtcgResolver(withForbiddenRootExt).length).toBeGreaterThan(0)
+
+    const withDollarRootAlias = JSON.parse(
+      singleModeExport.resolverJson.replace(
+        '"{color.card}"',
+        '"{color.card.$root}"'
+      )
+    ) as unknown
+    expect(validateDtcgResolver(withDollarRootAlias).length).toBeGreaterThan(0)
   })
 })

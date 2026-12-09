@@ -28,6 +28,7 @@ import {
   DEFAULT_CUSTOM_SHADOW_SCALE,
   deriveDarkShadowOpacity,
 } from "./defaults"
+import { isRecord } from "./settings"
 
 /** Shallowly copy `obj` omitting any own keys whose value is `undefined`. */
 export function omitUndefinedKeys<T extends object>(obj: T): T {
@@ -194,11 +195,10 @@ export function pruneInteractionDomain(
 function normalizeOverrideValue(value: unknown): unknown {
   if (value === undefined) return undefined
   if (typeof value === "string") return value
-  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-    const record = value as Record<string, unknown>
+  if (isRecord(value)) {
     const clean: { light?: string; dark?: string } = {}
-    if (typeof record.light === "string") clean.light = record.light
-    if (typeof record.dark === "string") clean.dark = record.dark
+    if (typeof value.light === "string") clean.light = value.light
+    if (typeof value.dark === "string") clean.dark = value.dark
     if (clean.light === undefined && clean.dark === undefined) return undefined
     return clean
   }

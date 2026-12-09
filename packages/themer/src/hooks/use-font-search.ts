@@ -1,10 +1,11 @@
-import { useCallback } from "react"
+import { useCallback, useContext, useMemo } from "react"
 import {
+  QueryClientContext,
   useInfiniteQuery,
   type InfiniteData,
   type UseInfiniteQueryResult,
 } from "@tanstack/react-query"
-import { isRecord } from "../config/settings"
+import { isOneOf, isRecord } from "../config/settings"
 import type {
   FilterFontCategory,
   FontCategory,
@@ -104,10 +105,20 @@ function buildFontSearchUrl(
   return isAbsolute ? url.toString() : `${url.pathname}${url.search}`
 }
 
+const FONT_CATEGORIES = [
+  "sans-serif",
+  "serif",
+  "display",
+  "handwriting",
+  "monospace",
+] as const satisfies readonly FontCategory[]
+
+const isFontCategory = isOneOf(FONT_CATEGORIES)
+
 function isValidFontInfo(raw: unknown): raw is FontInfo {
   if (!isRecord(raw)) return false
   if (typeof raw.family !== "string" || raw.family.length === 0) return false
-  if (typeof raw.category !== "string") return false
+  if (!isFontCategory(raw.category)) return false
   if (
     !Array.isArray(raw.variants) ||
     !raw.variants.every((v) => typeof v === "string")
@@ -149,7 +160,7 @@ function parsePaginatedFontsResponse(
   return {
     fonts: raw.fonts.map((font) => ({
       family: font.family,
-      category: font.category as FontCategory,
+      category: font.category,
       variants: font.variants,
       variable: font.variable,
     })),
@@ -297,4 +308,35 @@ export function useCatalogLacksFamily(
     select: namesFamily,
   })
   return lookup.isSuccess && !lookup.data
+}
+
+/**
+ * Reads already-cached `["themer-fonts"]` pages from the surrounding
+ * `QueryClientProvider` (when present) without issuing any network fetch or
+ * creating a second client cache (ADR 0002). Returns `undefined` when disabled,
+ * when no provider is mounted, or when no pages have been cached yet.
+ */
+export function useCachedFontCatalog(
+  enabled: boolean
+): readonly FontInfo[] | undefined {
+  const queryClient = useContext(QueryClientContext)
+  return useMemo(() => {
+    if (!enabled || !queryClient) return undefined
+    const cached = queryClient.getQueriesData<FontSearchPages>({
+      queryKey: ["themer-fonts"],
+    })
+    if (cached.length === 0) return undefined
+    const byFamily = new Map<string, FontInfo>()
+    for (const [, data] of cached) {
+      if (!data?.pages) continue
+      for (const page of data.pages) {
+        for (const font of page.fonts) {
+          if (!byFamily.has(font.family)) {
+            byFamily.set(font.family, font)
+          }
+        }
+      }
+    }
+    return byFamily.size > 0 ? [...byFamily.values()] : undefined
+  }, [enabled, queryClient])
 }

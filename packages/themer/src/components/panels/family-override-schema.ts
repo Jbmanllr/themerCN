@@ -26,6 +26,7 @@ import {
   FAMILY_OVERRIDE_SCHEMA,
 } from "../../types/slot-registry"
 import {
+  computeControlRadiusPx,
   computeInnerRadiusPx,
   computeOuterRadiusPx,
   resolveFramingPhysics,
@@ -647,9 +648,21 @@ function formatRadiusPx(px: number): string {
  * `radiusOuterPx` / `radiusInnerPx` pins, `controlShape: "pill"` -> `9999px`,
  * and concentric/uniform derivation).
  */
+export type EffectiveRadiusFramingSlice = Pick<
+  ThemeFramingDomain,
+  | "radius"
+  | "radiusMode"
+  | "radiusOuterPx"
+  | "radiusInnerPx"
+  | "cornerShape"
+  | "framePad"
+  | "density"
+  | "controlShape"
+>
+
 export function resolveEffectiveGlobalRadius(
   inheritsFrom: string,
-  framing: ThemeFramingDomain,
+  framing: EffectiveRadiusFramingSlice,
   finish: Pick<ThemeFinishDomain, "profile" | "borderWidth">
 ): { readonly token: string; readonly value: string } {
   const rawRadius = framing.radius.trim()
@@ -701,7 +714,12 @@ export function resolveEffectiveGlobalRadius(
       physics,
       framing,
     })
-    const controlPx = Math.min(12, Math.max(Math.min(2, outerPx), innerPx))
+    const controlPx = computeControlRadiusPx({
+      controlShape: framing.controlShape,
+      radiusMode: physics.radiusMode,
+      outerPx,
+      innerPx,
+    })
     return { token: "--radius-control", value: formatRadiusPx(controlPx) }
   }
 

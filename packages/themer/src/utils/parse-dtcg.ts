@@ -33,6 +33,7 @@ import type {
   PartialThemeFramingDomain,
   PartialThemeInteractionDomain,
   PartialThemeTypographyDomain,
+  ThemeColorTokens,
   ThemeComponentOverrides,
   ThemeDomain,
   ThemeFamilyOverrides,
@@ -115,7 +116,6 @@ export interface ParsedDtcgResult {
 const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"])
 const COLOR_KEY_SET = new Set<string>(THEME_COLOR_KEYS)
 const FONT_SLOT_SET = new Set<string>(FONT_SLOT_KEYS)
-const THEME_DOMAIN_SET = new Set<string>(THEME_DOMAINS)
 const FAMILY_ID_SET = new Set<string>(COMPONENT_FAMILY_IDS)
 const COMPONENT_ID_SET = new Set<string>(COMPONENT_OVERRIDE_IDS)
 
@@ -272,9 +272,9 @@ function formatDtcgFontFamily(value: unknown): string | null {
   if (
     Array.isArray(value) &&
     value.length > 0 &&
-    value.every((entry) => typeof entry === "string")
+    value.every((entry): entry is string => typeof entry === "string")
   ) {
-    const joined = (value as string[])
+    const joined = value
       .map((name) => {
         const trimmed = name.trim()
         if (!trimmed) return ""
@@ -1077,6 +1077,16 @@ function parseSafeHslAdjustments(value: unknown): HSLAdjustments | undefined {
   }
 }
 
+function isCompleteColorTokens(
+  tokens: Record<string, string | undefined>
+): tokens is ThemeColorTokens {
+  return THEME_COLOR_KEYS.every(
+    (requiredKey) =>
+      Object.hasOwn(tokens, requiredKey) &&
+      typeof tokens[requiredKey] === "string"
+  )
+}
+
 function parseSafeColorCheckpoint(
   value: unknown,
   allowedColors: ReadonlySet<string>
@@ -1104,17 +1114,12 @@ function parseSafeColorCheckpoint(
       if (formatted) dark[k] = formatted
     }
   }
-  for (const requiredKey of THEME_COLOR_KEYS) {
-    if (
-      !Object.hasOwn(light, requiredKey) ||
-      !Object.hasOwn(dark, requiredKey)
-    ) {
-      return undefined
-    }
+  if (!isCompleteColorTokens(light) || !isCompleteColorTokens(dark)) {
+    return undefined
   }
   return {
-    light: light as ColorTransformCheckpoint["light"],
-    dark: dark as ColorTransformCheckpoint["dark"],
+    light,
+    dark,
     baseNeutralTint: value.baseNeutralTint,
     baseContrastLevel: value.baseContrastLevel,
     baseAccentChroma: value.baseAccentChroma,
@@ -1244,12 +1249,12 @@ export function parseDtcgJson(
       for (const [domain, source] of Object.entries(ext.appliedMix)) {
         if (
           !UNSAFE_KEYS.has(domain) &&
-          THEME_DOMAIN_SET.has(domain) &&
+          isOneOf(THEME_DOMAINS, domain) &&
           typeof source === "string" &&
           source.trim() &&
           !UNSAFE_KEYS.has(source.trim())
         ) {
-          nextMix[domain as ThemeDomain] = source.trim()
+          nextMix[domain] = source.trim()
         }
       }
       if (Object.keys(nextMix).length > 0) appliedMix = nextMix
@@ -1527,11 +1532,12 @@ export function parseDtcgJson(
     FontSlotKey,
     string | undefined,
   ][]) {
+    const lightFont = fonts[slot]
     if (
       val !== undefined &&
-      (fonts[slot] === undefined ||
+      (lightFont === undefined ||
         normalizeFontStackForCompare(val) !==
-          normalizeFontStackForCompare(fonts[slot]!))
+          normalizeFontStackForCompare(lightFont))
     ) {
       filteredDarkFonts[slot] = val
     }

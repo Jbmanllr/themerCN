@@ -1174,10 +1174,13 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await expect(escapeCard).toBeVisible()
 
     // Lane 1: inline --card-radius and --button-bg override locally without leaking to sibling cards.
-    const lane1CardRadius = await page
+    const lane1CardStyle = await page
       .getByTestId("escape-lane-1-card")
-      .evaluate((el) => getComputedStyle(el).borderRadius)
-    expect(lane1CardRadius).toBe("2px")
+      .evaluate((el) => {
+        const cs = getComputedStyle(el)
+        return { borderRadius: cs.borderRadius, boxShadow: cs.boxShadow }
+      })
+    expect(lane1CardStyle.borderRadius).toBe("2px")
 
     const lane1BtnBg = await page
       .getByTestId("escape-lane-1-button")
@@ -1215,7 +1218,17 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
           borderBottomWidth: cs.borderBottomWidth,
         }
       })
+    const expectedXlShadow = await page.evaluate(() => {
+      const probe = document.createElement("div")
+      probe.style.boxShadow = "var(--shadow-xl)"
+      document.body.append(probe)
+      const shadow = getComputedStyle(probe).boxShadow
+      probe.remove()
+      return shadow
+    })
     expect(lane3CardStyle.boxShadow).not.toBe("none")
+    expect(lane3CardStyle.boxShadow).not.toBe(lane1CardStyle.boxShadow)
+    expect(lane3CardStyle.boxShadow).toContain(expectedXlShadow)
     expect(lane3CardStyle.tl).toBe("0px")
     expect(lane3CardStyle.tr).toBe("0px")
     expect(lane3CardStyle.borderBottomWidth).toBe("2px")

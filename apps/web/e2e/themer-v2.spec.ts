@@ -181,21 +181,68 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
       .click()
     await expectZeroInlineThemeProps(page)
 
+    // Re-verify portalled Popover and Select inside [data-island-portals] AFTER dark-token mutation.
+    await page.getByTestId("dark-island-popover-trigger").click()
+    const postMutPopover = page.locator(
+      `${darkIslandSel} [data-island-portals] [data-testid="dark-island-popover-content"]`
+    )
+    await expect(postMutPopover).toBeVisible()
+    expect(
+      await resolveColor(
+        page,
+        "var(--primary)",
+        `${darkIslandSel} [data-island-portals] [data-testid="dark-island-popover-content"]`
+      )
+    ).toBe("rgb(14, 165, 233)")
+    expect(
+      await resolveColor(
+        page,
+        "var(--popover)",
+        `${darkIslandSel} [data-island-portals] [data-testid="dark-island-popover-content"]`
+      )
+    ).toBe(darkPopoverToken)
+    await page.keyboard.press("Escape")
+    await expect(postMutPopover).toHaveCount(0)
+
+    await page.getByTestId("dark-island-select-trigger").click()
+    const postMutSelect = page.locator(
+      `${darkIslandSel} [data-island-portals] [data-testid="dark-island-select-content"]`
+    )
+    await expect(postMutSelect).toBeVisible()
+    expect(
+      await resolveColor(
+        page,
+        "var(--primary)",
+        `${darkIslandSel} [data-island-portals] [data-testid="dark-island-select-content"]`
+      )
+    ).toBe("rgb(14, 165, 233)")
+    expect(
+      await resolveColor(
+        page,
+        "var(--popover)",
+        `${darkIslandSel} [data-island-portals] [data-testid="dark-island-select-content"]`
+      )
+    ).toBe(darkPopoverToken)
+    await page.keyboard.press("Escape")
+    await expect(postMutSelect).toBeHidden()
+
     // Section 01 "Utility & Token Escape Hatches" proof card: all three lanes win natively with zero !important.
     const escapeHatches = page.getByTestId("playground-escape-hatches")
     await escapeHatches.scrollIntoViewIfNeeded()
     await expect(escapeHatches).toBeVisible()
 
     // Lane 1: inline --card-radius: 2px and --button-bg: var(--accent) without leaking to sibling cards.
-    const lane1CardRadius = await page
+    const lane1CardStyles = await page
       .getByTestId("escape-lane-1-card")
-      .evaluate((el) => getComputedStyle(el).borderTopLeftRadius)
-    expect(lane1CardRadius).toBe("2px")
-    const lane1ButtonBg = await resolveColor(
-      page,
-      "var(--button-bg)",
-      '[data-testid="escape-hatch-lane-1"]'
-    )
+      .evaluate((el) => {
+        const s = getComputedStyle(el)
+        return { radius: s.borderTopLeftRadius, boxShadow: s.boxShadow }
+      })
+    expect(lane1CardStyles.radius).toBe("2px")
+    const lane1ButtonBgRaw = await page
+      .getByTestId("escape-lane-1-button")
+      .evaluate((el) => getComputedStyle(el).backgroundColor)
+    const lane1ButtonBg = await resolveColor(page, lane1ButtonBgRaw)
     const accentColor = await pageColor(page, "--accent")
     expect(lane1ButtonBg).toBe(accentColor)
 
@@ -234,7 +281,18 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     expect(lane3CardStyles.bottomLeftRadius).not.toBe("0px")
     expect(lane3CardStyles.bottomLeftRadius).not.toBe("2px")
     expect(lane3CardStyles.borderBottomWidth).toBe("2px")
+    // Verify md:shadow-xl genuinely wins over default card --shadow-surface.
+    const expectedXlShadow = await page.evaluate(() => {
+      const probe = document.createElement("div")
+      probe.style.boxShadow = "var(--shadow-xl)"
+      document.body.append(probe)
+      const shadow = getComputedStyle(probe).boxShadow
+      probe.remove()
+      return shadow
+    })
     expect(lane3CardStyles.boxShadow).not.toBe("none")
+    expect(lane3CardStyles.boxShadow).not.toBe(lane1CardStyles.boxShadow)
+    expect(lane3CardStyles.boxShadow).toContain(expectedXlShadow)
 
     const iconBtnPadding = await page
       .getByTestId("escape-lane-3-icon-button")
@@ -360,6 +418,14 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     // Default Auto: html omits data-ui-shell, Host keeps native variant.
     await expect(html).not.toHaveAttribute("data-ui-shell")
     await expect(shellBadge).toHaveText("Auto (Host: sidebar)")
+    await expect(themerSidebar).toHaveAttribute("data-variant", "sidebar")
+
+    // Switch App Shell to Docked: stamps html[data-ui-shell="docked"] and keeps docked sidebar variant.
+    await page.getByTestId("themer-shell-docked").click()
+    await expect(html).toHaveAttribute("data-ui-shell", "docked")
+    await expect(hostSidebar).toHaveAttribute("data-variant", "sidebar")
+    await expect(inlineSidebar).toHaveAttribute("data-variant", "sidebar")
+    await expect(shellBadge).toHaveText("data-ui-shell: docked")
     await expect(themerSidebar).toHaveAttribute("data-variant", "sidebar")
 
     // Switch App Shell to Floating: Host viewport sidebar + Section 05 inline specimen transform; Themer UI stays isolated.
@@ -566,10 +632,33 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
       .not.toBe("3px")
     expect(await rootTokenProp(page, "--card-radius")).toBe("0px")
 
-    // Dialog scope is reachable directly in Overlays family drawer.
+    // 1 undo restores family defaults (--cards-border-width) cleanly while keeping Card intact.
+    await page.keyboard.press("Control+z")
+    await expect
+      .poll(() => rootTokenProp(page, "--cards-border-width"))
+      .toBe("3px")
+    expect(await rootTokenProp(page, "--card-radius")).toBe("0px")
+
+    // Inspector <Dialog> click-to-jump via tier3-probe-dialog-trigger opens Overlays drawer on Dialog scope.
     await drawer.getByTestId("themer-family-drawer-back").click()
-    await page.getByRole("tab", { name: "Finish & Depth" }).click()
-    const overlaysDrawer = await openScopeDrawer(page, "overlays", "Dialog")
+    await page.getByTestId("tier3-probe-dialog-trigger").click()
+    const dialogContent = page.locator('[data-slot="dialog-content"]').first()
+    await expect(dialogContent).toBeVisible()
+    await page.keyboard.press("Control+i")
+    await dialogContent.hover({ position: { x: 10, y: 10 } })
+    await expect(overlay).toBeVisible()
+    await expect(
+      overlay.getByTestId("themer-inspector-component-dialog")
+    ).toBeVisible()
+    await dialogContent.click({ position: { x: 10, y: 10 } })
+    await expect(overlay).toContainText("Pinned")
+    await overlay.getByTestId("themer-inspector-component-dialog").click()
+    await page.keyboard.press("Control+i")
+    await page.keyboard.press("Escape")
+    await expect(dialogContent).toHaveCount(0)
+
+    const overlaysDrawer = page.getByTestId("themer-family-drawer-overlays")
+    await expect(overlaysDrawer).toBeVisible()
     await expect(
       overlaysDrawer.getByTestId("themer-drawer-provenance")
     ).toContainText("Tier 3 · --dialog-*")
@@ -582,6 +671,29 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     await hydrated(page)
     await openLayout(page, "Overlay")
     await disableUndoDebounce(page)
+
+    // Clean-state Hover Preview on Color Palette swatch: previews live after ~60ms debounce,
+    // reverts on leave with ZERO undo history entry (Undo remains disabled).
+    await page.getByRole("tab", { name: "Colors" }).click()
+    const undoButton = page.getByRole("button", { name: "Undo" })
+    await expect(undoButton).toBeDisabled()
+    const initialPrimary = await pageColor(page, "--primary")
+    const editorBeforeCleanHover = await page.evaluate(() =>
+      localStorage.getItem("themercn:editor")
+    )
+
+    const cleanHoverSwatch = page.getByTestId("themer-palette-swatch-cyberpunk")
+    await cleanHoverSwatch.scrollIntoViewIfNeeded()
+    await cleanHoverSwatch.hover()
+    await expect
+      .poll(() => pageColor(page, "--primary"))
+      .not.toBe(initialPrimary)
+    await page.mouse.move(900, 500)
+    await expect.poll(() => pageColor(page, "--primary")).toBe(initialPrimary)
+    await expect(undoButton).toBeDisabled()
+    expect(
+      await page.evaluate(() => localStorage.getItem("themercn:editor"))
+    ).toBe(editorBeforeCleanHover)
 
     // Pin Framing = Nested and Finish = Soft so we can prove locked domains stay preserved.
     await page.getByRole("tab", { name: "Framing" }).click()
@@ -597,7 +709,7 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
       .click()
     await expect(page.locator("html")).toHaveAttribute("data-ui-finish", "soft")
 
-    // Hover Preview on Color Palette swatch: previews live after ~60ms debounce, reverts on leave with ZERO undo history entry.
+    // Hover Preview after real commits still leaves undo stack untouched.
     await page.getByRole("tab", { name: "Colors" }).click()
     const primaryBeforeHover = await pageColor(page, "--primary")
     const editorBeforeHover = await page.evaluate(() =>
@@ -652,6 +764,16 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
       .not.toBe(primaryAfterClaude)
     await page.keyboard.press("Escape")
     await expect(popover).toHaveCount(0)
+    await expect
+      .poll(() => pageColor(page, "--primary"))
+      .toBe(primaryAfterClaude)
+
+    // Prove hover-dismiss pushed ZERO undo entries: 1 Ctrl+Z reverts Claude back to primaryBeforeHover (not Cyberpunk).
+    await page.keyboard.press("Control+z")
+    await expect
+      .poll(() => pageColor(page, "--primary"))
+      .toBe(primaryBeforeHover)
+    await page.keyboard.press("Control+Shift+z")
     await expect
       .poll(() => pageColor(page, "--primary"))
       .toBe(primaryAfterClaude)
@@ -725,10 +847,31 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
 
     const darkIslandSel = '[data-testid="playground-dark-island"]'
     const initialLightPrimary = await pageColor(page, "--primary")
+    const initialLightRing = await pageColor(page, "--ring")
+    const initialLightSidebarPrimary = await pageColor(
+      page,
+      "--sidebar-primary"
+    )
+    const initialLightSidebarRing = await pageColor(page, "--sidebar-ring")
     const initialLightDestructive = await pageColor(page, "--destructive")
     const initialDarkPrimary = await resolveColor(
       page,
       "var(--primary)",
+      darkIslandSel
+    )
+    const initialDarkRing = await resolveColor(
+      page,
+      "var(--ring)",
+      darkIslandSel
+    )
+    const initialDarkSidebarPrimary = await resolveColor(
+      page,
+      "var(--sidebar-primary)",
+      darkIslandSel
+    )
+    const initialDarkSidebarRing = await resolveColor(
+      page,
+      "var(--sidebar-ring)",
       darkIslandSel
     )
     const initialDarkDestructive = await resolveColor(
@@ -747,9 +890,14 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     expect(wcagContrast(lightPrimary, lightPrimaryFg)).toBeGreaterThanOrEqual(
       4.5
     )
+    expect(await pageColor(page, "--ring")).not.toBe(initialLightRing)
+    expect(await pageColor(page, "--sidebar-primary")).toBe(lightPrimary)
+    expect(await pageColor(page, "--sidebar-ring")).not.toBe(
+      initialLightSidebarRing
+    )
     expect(await pageColor(page, "--destructive")).toBe(initialLightDestructive)
 
-    // Dark island updates simultaneously with WCAG AA >= 4.5:1 foreground and untouched destructive.
+    // Dark island updates simultaneously with WCAG AA >= 4.5:1 foreground, ring/sidebar accents, and untouched destructive.
     const darkPrimary = await resolveColor(
       page,
       "var(--primary)",
@@ -762,18 +910,110 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     )
     expect(darkPrimary).not.toBe(initialDarkPrimary)
     expect(wcagContrast(darkPrimary, darkPrimaryFg)).toBeGreaterThanOrEqual(4.5)
+    expect(await resolveColor(page, "var(--ring)", darkIslandSel)).not.toBe(
+      initialDarkRing
+    )
+    expect(
+      await resolveColor(page, "var(--sidebar-primary)", darkIslandSel)
+    ).toBe(darkPrimary)
+    expect(
+      await resolveColor(page, "var(--sidebar-ring)", darkIslandSel)
+    ).not.toBe(initialDarkSidebarRing)
     expect(await resolveColor(page, "var(--destructive)", darkIslandSel)).toBe(
       initialDarkDestructive
     )
 
-    // Single undo reverts the Brand Accent commit cleanly.
+    // Single undo reverts all Brand Accent tokens cleanly.
     await page.keyboard.press("Control+z")
     await expect
       .poll(() => pageColor(page, "--primary"))
       .toBe(initialLightPrimary)
+    expect(await pageColor(page, "--ring")).toBe(initialLightRing)
+    expect(await pageColor(page, "--sidebar-primary")).toBe(
+      initialLightSidebarPrimary
+    )
+    expect(await pageColor(page, "--sidebar-ring")).toBe(
+      initialLightSidebarRing
+    )
     expect(await resolveColor(page, "var(--primary)", darkIslandSel)).toBe(
       initialDarkPrimary
     )
+    expect(await resolveColor(page, "var(--ring)", darkIslandSel)).toBe(
+      initialDarkRing
+    )
+    expect(
+      await resolveColor(page, "var(--sidebar-primary)", darkIslandSel)
+    ).toBe(initialDarkSidebarPrimary)
+    expect(await resolveColor(page, "var(--sidebar-ring)", darkIslandSel)).toBe(
+      initialDarkSidebarRing
+    )
+  })
+
+  test("Flow 6b: non-destructive synced-sidebar renders Synced badge and auto-unbinds in 1 atomic undo step on direct edit", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await hydrated(page)
+    await openLayout(page, "Overlay")
+    await disableUndoDebounce(page)
+
+    await page.getByRole("tab", { name: "Colors" }).click()
+    await page
+      .getByRole("button", { name: /^Color & Region Precision/ })
+      .click()
+    const regionPolarityGroup = page.getByRole("group", {
+      name: "Region Polarity",
+    })
+    const syncedBtn = regionPolarityGroup.getByRole("button", {
+      name: "Synced Sidebar",
+      exact: true,
+    })
+    const matchedBtn = regionPolarityGroup.getByRole("button", {
+      name: "Matched",
+      exact: true,
+    })
+    await syncedBtn.click()
+    await expect(syncedBtn).toHaveAttribute("aria-pressed", "true")
+
+    const syncedBackground = await pageColor(page, "--background")
+    await expect.poll(() => pageColor(page, "--sidebar")).toBe(syncedBackground)
+
+    // Open Sidebar color group and verify Synced banner & badges.
+    const themerUi = page.locator("[data-themer-ui]")
+    const sidebarSectionBtn = themerUi.getByRole("button", {
+      name: /^Sidebar Sidebar-specific/,
+    })
+    await expect(
+      sidebarSectionBtn
+        .locator("xpath=ancestor::div[1]")
+        .getByText("Synced", { exact: true })
+    ).toBeVisible()
+    await sidebarSectionBtn.click()
+    const syncedBanner = themerUi.getByTestId("themer-sidebar-synced-banner")
+    await expect(syncedBanner).toBeVisible()
+    await expect(
+      themerUi
+        .locator('[data-color-picker="sidebar"]')
+        .getByText("Synced", { exact: true })
+    ).toBeVisible()
+
+    // Editing Sidebar Background auto-unbinds synced-sidebar to matched in 1 atomic undo step.
+    const sidebarBgInput = themerUi
+      .locator('[data-color-picker="sidebar"] input:not([type="color"])')
+      .first()
+    await sidebarBgInput.fill("#334155")
+    await expect(syncedBanner).toHaveCount(0)
+    await expect(matchedBtn).toHaveAttribute("aria-pressed", "true")
+    await expect
+      .poll(() => pageColor(page, "--sidebar"))
+      .toBe("rgb(51, 65, 85)")
+
+    // Single Ctrl+Z (after blurring text input so global Theme Undo fires) reverts BOTH the auto-unbind and the sidebar edit together!
+    await sidebarBgInput.blur()
+    await page.keyboard.press("Control+z")
+    await expect(syncedBtn).toHaveAttribute("aria-pressed", "true")
+    await expect(syncedBanner).toBeVisible()
+    await expect.poll(() => pageColor(page, "--sidebar")).toBe(syncedBackground)
   })
 
   test("Flow 7: W3C DTCG 2025.10 JSON export -> re-import lossless round-trip across all domains & Tier 3 overrides", async ({

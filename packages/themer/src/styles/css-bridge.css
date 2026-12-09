@@ -5801,8 +5801,7 @@
       color: var(--_ui-override-fg, var(--foreground));
     }
 
-    /* Primary button colour token escape lane (--button-bg / --button-fg; detaches on consumer bg-*/
-    text-* overrides) */
+    /* Primary button colour token escape lane (--button-bg and --button-fg; detaches on consumer bg-* or text-* overrides) */
     :where([data-slot="button"], .group\/button).bg-primary {
       background-color: var(--button-bg, var(--primary));
     }

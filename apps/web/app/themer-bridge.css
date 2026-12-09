@@ -5920,7 +5920,6 @@
     ).data-active\:text-foreground {
       color: var(--_ui-override-fg, var(--foreground));
     }
-    text-* overrides) */
     :where([data-slot="button"], .group\/button).bg-primary {
       background-color: var(--button-bg, var(--primary));
     }

@@ -1012,7 +1012,7 @@
    * with no Family Overrides, `--_ui-*` stays unset so stock `base-luma` Card
    * stays pixel-identical. Active for non-flat finishes, non-solid border
    * styles, or explicit local `data-ui-framing~="e-unified"` overrides. */
-  @scope ([data-ui-framing~="e-unified"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-unified"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="e-unified"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-unified"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-surface"] {
       display: flex;
       flex-direction: column;
@@ -1023,7 +1023,7 @@
     }
   }
 
-  @scope ([data-ui-finish]:not([data-ui-finish="flat"])[data-ui-framing~="e-unified"]:not([data-ui-families~="cards-framing"]), [data-ui-finish]:not([data-ui-finish="flat"])[data-ui-families~="cards-e-unified"], [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-framing~="e-unified"]:not([data-ui-families~="cards-framing"]), [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-families~="cards-e-unified"], :not(html)[data-ui-framing~="e-unified"], :not(html)[data-ui-families~="cards-e-unified"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-finish]:not([data-ui-finish="flat"])[data-ui-framing~="e-unified"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-finish]:not([data-ui-finish="flat"])[data-ui-families~="cards-e-unified"], [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-framing~="e-unified"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-families~="cards-e-unified"], :not(html)[data-ui-framing~="e-unified"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :not(html)[data-ui-families~="cards-e-unified"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] {
       --_ui-bg: var(--_ui-override-bg, var(--card));
       --_ui-overflow: clip;
@@ -1081,7 +1081,7 @@
   }
 
   /* === 3-Scale Framing Envelope 2: e-nested (Passe-partout; closed outer tray) === */
-  @scope ([data-ui-framing~="e-nested"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-nested"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="e-nested"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-nested"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] {
       --_ui-bg: var(--surface-tray);
       --_ui-overflow: visible;
@@ -1223,7 +1223,7 @@
   }
 
   /* === 3-Scale Framing Envelope 3: e-immersive (closed full-bleed canvas; precedes hairline-ring) === */
-  @scope ([data-ui-framing~="e-immersive"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="e-immersive"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] {
       position: relative;
       --_ui-bg: var(--_ui-override-bg, var(--card));
@@ -1334,7 +1334,7 @@
   }
 
   /* === 3-Scale Framing Envelope 4: e-split (transparent outer wrapper; follows hairline-ring) === */
-  @scope ([data-ui-framing~="e-split"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-split"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="e-split"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-split"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] {
       position: relative;
       --_ui-bg: transparent;
@@ -1543,7 +1543,7 @@
   }
 
   /* === 3-Scale Framing Envelope 5: e-open (transparent editorial margin-rule; follows hairline-ring) === */
-  @scope ([data-ui-framing~="e-open"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-open"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="e-open"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-open"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] {
       --_ui-bg: transparent;
       --_ui-overflow: visible;
@@ -1655,7 +1655,7 @@
   /* === 3-Scale Composable Caps (follow all 5 envelopes so all 50 legal tuples compose cleanly) === */
 
   /* Cap 1: h-nested / f-nested (tray-embedded caps on e-nested) */
-  @scope ([data-ui-framing~="h-nested"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-nested"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-nested"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-nested"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > form > [data-slot="card-header"] {
       --card-spacing: 0.75rem;
@@ -1677,7 +1677,7 @@
     }
   }
 
-  @scope ([data-ui-framing~="f-nested"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-nested"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-nested"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-nested"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > form > [data-slot="card-footer"] {
       --card-spacing: 0.75rem;
@@ -1700,7 +1700,7 @@
   }
 
   /* Cap 2: h-segmented / f-segmented (independent painted tile caps on e-split / e-open) */
-  @scope ([data-ui-framing~="h-segmented"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-segmented"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-segmented"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-segmented"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > form > [data-slot="card-header"] {
       --card-spacing: 1.25rem;
@@ -1811,7 +1811,7 @@
     }
   }
 
-  @scope ([data-ui-framing~="f-segmented"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-segmented"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-segmented"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-segmented"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > form > [data-slot="card-footer"] {
       --card-spacing: 1.25rem;
@@ -1923,7 +1923,7 @@
   }
 
   /* Cap 3: h-outboard / f-outboard (bare transparent exterior caps on e-split / e-open) */
-  @scope ([data-ui-framing~="h-outboard"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-outboard"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-outboard"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-outboard"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > form > [data-slot="card-header"] {
       --card-spacing: 0.25rem;
@@ -1954,7 +1954,7 @@
     }
   }
 
-  @scope ([data-ui-framing~="f-outboard"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-outboard"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-outboard"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-outboard"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > form > [data-slot="card-footer"] {
       --card-spacing: 0.25rem;
@@ -1986,7 +1986,7 @@
   }
 
   /* Cap 4: h-detached / f-detached (floating independent bar caps on e-split / e-open) */
-  @scope ([data-ui-framing~="h-detached"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-detached"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-detached"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-detached"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > form > [data-slot="card-header"] {
       --card-spacing: 0.875rem;
@@ -2058,7 +2058,7 @@
     }
   }
 
-  @scope ([data-ui-framing~="f-detached"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-detached"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-detached"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-detached"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > form > [data-slot="card-footer"] {
       --card-spacing: 0.875rem;
@@ -2131,7 +2131,7 @@
   }
 
   /* Cap 5: h-sleeve / f-sleeve (symmetric tucked tray caps on e-split; ZERO clip-path) */
-  @scope ([data-ui-framing~="h-sleeve"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-sleeve"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-sleeve"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-sleeve"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > form > [data-slot="card-header"] {
       position: relative;
@@ -2239,7 +2239,7 @@
     }
   }
 
-  @scope ([data-ui-framing~="f-sleeve"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-sleeve"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-sleeve"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-sleeve"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > form > [data-slot="card-footer"] {
       position: relative;
@@ -2348,7 +2348,7 @@
   }
 
   /* Cap 6: h-immersive / f-immersive (floating overlay bars + footer scrim on e-immersive) */
-  @scope ([data-ui-framing~="h-immersive"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-immersive"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-surface"] > [data-slot="card-header"],
     [data-slot="card"] > form > [data-slot="card-header"] {
@@ -2423,7 +2423,7 @@
     }
   }
 
-  @scope ([data-ui-framing~="f-immersive"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-immersive"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"]:has(> [data-slot="card-footer"])::after,
     [data-slot="card"]:has(> form > [data-slot="card-footer"])::after {
       content: "";
@@ -5545,7 +5545,7 @@
         --card-spacing: 0.75rem;
       }
     }
-    @scope ([data-ui-framing~="f-immersive"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+    @scope ([data-ui-framing~="f-immersive"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
       [data-slot="card"]:has(> [data-slot="card-footer"])::after,
       [data-slot="card"]:has(> form > [data-slot="card-footer"])::after {
         display: none;

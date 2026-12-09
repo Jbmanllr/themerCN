@@ -969,7 +969,7 @@
       );
     }
   }
-  @scope ([data-ui-framing~="e-unified"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-unified"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="e-unified"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-unified"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"] > [data-slot="card-surface"],
     [data-slot="card"] > [data-slot="card-surface"] {
       display: flex;
@@ -981,7 +981,7 @@
     }
   }
 
-  @scope ([data-ui-finish]:not([data-ui-finish="flat"])[data-ui-framing~="e-unified"]:not([data-ui-families~="cards-framing"]), [data-ui-finish]:not([data-ui-finish="flat"])[data-ui-families~="cards-e-unified"], [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-framing~="e-unified"]:not([data-ui-families~="cards-framing"]), [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-families~="cards-e-unified"], :not(html)[data-ui-framing~="e-unified"], :not(html)[data-ui-families~="cards-e-unified"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-finish]:not([data-ui-finish="flat"])[data-ui-framing~="e-unified"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-finish]:not([data-ui-finish="flat"])[data-ui-families~="cards-e-unified"], [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-framing~="e-unified"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-families~="cards-e-unified"], :not(html)[data-ui-framing~="e-unified"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :not(html)[data-ui-families~="cards-e-unified"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"],
     [data-slot="card"] {
       --_ui-bg: var(--_ui-override-bg, var(--card));
@@ -1041,7 +1041,7 @@
       box-shadow: none;
     }
   }
-  @scope ([data-ui-framing~="e-nested"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-nested"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="e-nested"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-nested"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"],
     [data-slot="card"] {
       --_ui-bg: var(--surface-tray);
@@ -1192,7 +1192,7 @@
       overflow: clip;
     }
   }
-  @scope ([data-ui-framing~="e-immersive"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="e-immersive"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"],
     [data-slot="card"] {
       position: relative;
@@ -1314,7 +1314,7 @@
         var(--_ui-override-border-color, var(--surface-hairline, var(--border)));
     }
   }
-  @scope ([data-ui-framing~="e-split"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-split"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="e-split"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-split"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"],
     [data-slot="card"] {
       position: relative;
@@ -1552,7 +1552,7 @@
       overflow: clip;
     }
   }
-  @scope ([data-ui-framing~="e-open"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-open"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="e-open"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-open"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"],
     [data-slot="card"] {
       --_ui-bg: transparent;
@@ -1675,7 +1675,7 @@
       box-shadow: none;
     }
   }
-  @scope ([data-ui-framing~="h-nested"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-nested"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-nested"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-nested"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-header"],
     :where(:scope)[data-slot="card"] > form > [data-slot="card-header"],
@@ -1699,7 +1699,7 @@
     }
   }
 
-  @scope ([data-ui-framing~="f-nested"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-nested"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-nested"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-nested"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > [data-slot="card-footer"],
     :where(:scope)[data-slot="card"] > form > [data-slot="card-footer"],
@@ -1722,7 +1722,7 @@
       box-shadow: none;
     }
   }
-  @scope ([data-ui-framing~="h-segmented"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-segmented"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-segmented"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-segmented"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-header"],
     :where(:scope)[data-slot="card"] > form > [data-slot="card-header"],
@@ -1847,7 +1847,7 @@
     }
   }
 
-  @scope ([data-ui-framing~="f-segmented"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-segmented"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-segmented"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-segmented"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > [data-slot="card-footer"],
     :where(:scope)[data-slot="card"] > form > [data-slot="card-footer"],
@@ -1971,7 +1971,7 @@
       border-end-end-radius: var(--radius-segment);
     }
   }
-  @scope ([data-ui-framing~="h-outboard"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-outboard"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-outboard"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-outboard"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-header"],
     :where(:scope)[data-slot="card"] > form > [data-slot="card-header"],
@@ -2007,7 +2007,7 @@
     }
   }
 
-  @scope ([data-ui-framing~="f-outboard"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-outboard"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-outboard"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-outboard"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > [data-slot="card-footer"],
     :where(:scope)[data-slot="card"] > form > [data-slot="card-footer"],
@@ -2042,7 +2042,7 @@
       box-shadow: none;
     }
   }
-  @scope ([data-ui-framing~="h-detached"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-detached"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-detached"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-detached"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-header"],
     :where(:scope)[data-slot="card"] > form > [data-slot="card-header"],
@@ -2119,7 +2119,7 @@
     }
   }
 
-  @scope ([data-ui-framing~="f-detached"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-detached"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-detached"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-detached"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > [data-slot="card-footer"],
     :where(:scope)[data-slot="card"] > form > [data-slot="card-footer"],
@@ -2195,7 +2195,7 @@
       box-shadow: var(--shadow-floating);
     }
   }
-  @scope ([data-ui-framing~="h-sleeve"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-sleeve"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-sleeve"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-sleeve"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-header"],
     :where(:scope)[data-slot="card"] > form > [data-slot="card-header"],
@@ -2308,7 +2308,7 @@
     }
   }
 
-  @scope ([data-ui-framing~="f-sleeve"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-sleeve"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-sleeve"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-sleeve"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > [data-slot="card-footer"],
     :where(:scope)[data-slot="card"] > form > [data-slot="card-footer"],
@@ -2420,7 +2420,7 @@
       );
     }
   }
-  @scope ([data-ui-framing~="h-immersive"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-immersive"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-header"],
     :where(:scope)[data-slot="card"]
@@ -2511,7 +2511,7 @@
     }
   }
 
-  @scope ([data-ui-framing~="f-immersive"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-immersive"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     :where(:scope)[data-slot="card"]:has(> [data-slot="card-footer"])::after,
     [data-slot="card"]:has(> [data-slot="card-footer"])::after,
     :where(:scope)[data-slot="card"]:has(
@@ -5804,7 +5804,7 @@
         --card-spacing: 0.75rem;
       }
     }
-    @scope ([data-ui-framing~="f-immersive"]:not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+    @scope ([data-ui-framing~="f-immersive"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
       :where(:scope)[data-slot="card"]:has(> [data-slot="card-footer"])::after,
       [data-slot="card"]:has(> [data-slot="card-footer"])::after,
       :where(:scope)[data-slot="card"]:has(

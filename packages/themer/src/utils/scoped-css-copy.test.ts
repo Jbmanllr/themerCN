@@ -32,7 +32,7 @@ describe("formatScopedOverrideCss", () => {
           radius: "0.75rem",
           bg: { light: "#fef3c7" },
         },
-        section: {
+        panel: {
           radius: "1.5rem",
         },
         button: {
@@ -47,7 +47,7 @@ describe("formatScopedOverrideCss", () => {
     expect(cardOut.css).toContain("--card-bg: #fef3c7;")
     expect(cardOut.css).toContain("--card-bg: initial;")
     expect(cardOut.css).not.toContain("--cards-radius")
-    expect(cardOut.css).not.toContain("--section-radius")
+    expect(cardOut.css).not.toContain("--panel-radius")
     expect(cardOut.css).not.toContain("--button-height")
     expect(cardOut.css).not.toContain("frameProps(")
 
@@ -78,7 +78,7 @@ describe("formatScopedOverrideCss", () => {
     expect(out.css).not.toContain("--button-height")
   })
 
-  it("includes a matching frameProps(...) snippet when Section or Card Container Framing is active", () => {
+  it("includes a matching frameProps(...) snippet when Panel or Card Container Framing is active", () => {
     const splitCustom = makeState({
       framing: {
         ...defaultThemeState.framing,
@@ -87,17 +87,17 @@ describe("formatScopedOverrideCss", () => {
         footer: "integrated",
       },
       componentOverrides: {
-        section: { pad: "12px" },
+        panel: { pad: "12px" },
       },
     })
 
-    const sectionOut = formatScopedOverrideCss(splitCustom, "cards", "section")
-    expect(sectionOut.hasContent).toBe(true)
-    expect(sectionOut.css).toContain("--section-pad: 12px;")
-    expect(sectionOut.css).toContain(
+    const panelOut = formatScopedOverrideCss(splitCustom, "cards", "panel")
+    expect(panelOut.hasContent).toBe(true)
+    expect(panelOut.css).toContain("--panel-pad: 12px;")
+    expect(panelOut.css).toContain(
       'frameProps({ envelope: "split", header: "outboard", footer: "integrated" })'
     )
-    expect(sectionOut.css).toContain("<Section")
+    expect(panelOut.css).toContain("<Panel")
 
     // Family-level Card framing override drives Card scope frameProps with recipe shorthand.
     const cardNested = makeState({
@@ -117,17 +117,17 @@ describe("formatScopedOverrideCss", () => {
     expect(cardOut.css).toContain("<Card {...frameProps")
     expect(cardOut.css).not.toContain("<CardSurface")
 
-    // Section scope under global unified MUST ignore cards.framing and emit nothing when it has 0 overrides (S10/P16).
+    // Panel scope under global unified MUST ignore cards.framing and emit nothing when it has 0 overrides (S10/P16).
     const cardsOnlyFraming = makeState({
       framing: { ...defaultThemeState.framing, ...FRAMING_RECIPES.unified },
       familyOverrides: { cards: { framing: "nested" } },
     })
-    const neutralSection = formatScopedOverrideCss(
+    const neutralPanel = formatScopedOverrideCss(
       cardsOnlyFraming,
       "cards",
-      "section"
+      "panel"
     )
-    expect(neutralSection).toEqual({ css: "", hasContent: false })
+    expect(neutralPanel).toEqual({ css: "", hasContent: false })
   })
 
   it("reports hasContent: false when the target scope has no overrides and framing is neutral unified", () => {

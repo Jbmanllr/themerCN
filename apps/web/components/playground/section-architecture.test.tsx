@@ -5,8 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import {
-  AdaptiveSectionSlots,
-  resolveEffectiveSectionFraming,
+  AdaptivePanelSlots,
+  resolveEffectivePanelFraming,
 } from "@/components/playground/playground-section"
 import { SectionActions } from "@/components/playground/section-actions"
 import { SectionAi } from "@/components/playground/section-ai"
@@ -23,10 +23,10 @@ import { SectionOverlays } from "@/components/playground/section-overlays"
 import { SectionScopes } from "@/components/playground/section-scopes"
 import { FRAMING_PRESET_RECIPES } from "@/components/primitives/frame-props"
 import {
-  SectionBody,
-  SectionFooter,
-  SectionHeader,
-} from "@/components/primitives/section"
+  PanelBody,
+  PanelFooter,
+  PanelHeader,
+} from "@/components/primitives/panel"
 import { filterPlaygroundCatalog } from "@/lib/design-system"
 import { SidebarProvider } from "@workspace/ui/components/sidebar"
 
@@ -91,21 +91,20 @@ describe("Playground architecture labs SSR render & contracts", () => {
     expect(html).not.toMatch(/data-mode="(light|dark)"/)
   })
 
-  it("renders SectionScopes with all Flow 1/2/4/6/8/9 testids, global & isolated framing contracts, Mode Islands, and Escape Hatches", () => {
+  it("renders SectionScopes with all Flow 1/2/4/6/8/9 testids, global & isolated Panel framing contracts, Mode Islands, and Escape Hatches without duplicating section#sec-scopes", () => {
     const html = renderToStaticMarkup(<SectionScopes />)
 
-    expect(html).toContain('id="sec-scopes"')
-    expect(html).toContain('id="sec-scopes-heading"')
-    expect(html).toContain("Scopes, Isolation &amp; Mode Islands")
+    expect(html).not.toContain('id="sec-scopes"')
+    expect(html).not.toMatch(/<h2\b/)
     expect(html).toContain('data-testid="scope-cascade-ladder"')
 
-    // Global <Section> inherits global framing (no local data-ui-framing) and houses all Tier 3 probes.
-    const globalSectionOpenTag = html.match(
-      /<section[^>]*data-testid="playground-section-global"[^>]*>/
+    // Global <Panel> inherits global framing (no local data-ui-framing) and houses all Tier 3 probes.
+    const globalPanelOpenTag = html.match(
+      /<div[^>]*data-testid="playground-panel-global"[^>]*>/
     )
-    expect(globalSectionOpenTag).not.toBeNull()
-    expect(globalSectionOpenTag?.[0]).toContain('data-frame="section"')
-    expect(globalSectionOpenTag?.[0]).not.toContain("data-ui-framing=")
+    expect(globalPanelOpenTag).not.toBeNull()
+    expect(globalPanelOpenTag?.[0]).toContain('data-frame="panel"')
+    expect(globalPanelOpenTag?.[0]).not.toContain("data-ui-framing=")
     expect(html).toContain('data-frame-part="surface"')
     expect(html).toContain('data-frame-part="footer"')
 
@@ -120,12 +119,13 @@ describe("Playground architecture labs SSR render & contracts", () => {
       expect(html, probeTestId).toContain(`data-testid="${probeTestId}"`)
     }
 
-    // Self-only open Section isolation keeps child Cards free of data-ui-framing.
-    const openSectionOpenTag = html.match(
-      /<section[^>]*data-testid="playground-section-open-isolation"[^>]*>/
+    // Self-only open Panel isolation keeps child Cards free of data-ui-framing.
+    const openPanelOpenTag = html.match(
+      /<div[^>]*data-testid="playground-panel-open-isolation"[^>]*>/
     )
-    expect(openSectionOpenTag).not.toBeNull()
-    expect(openSectionOpenTag?.[0]).toContain(
+    expect(openPanelOpenTag).not.toBeNull()
+    expect(openPanelOpenTag?.[0]).toContain('data-frame="panel"')
+    expect(openPanelOpenTag?.[0]).toContain(
       'data-ui-framing="e-open h-integrated f-integrated"'
     )
     for (const childId of [
@@ -219,12 +219,13 @@ describe("Playground architecture labs SSR render & contracts", () => {
     expect(navHtml).toContain("Toggle Page App Shell (⌘B)")
 
     const dataHtml = renderToStaticMarkup(<SectionData filter={emptyFilter} />)
-    const tableSectionTag = dataHtml.match(
-      /<section[^>]*data-testid="playground-section-table"[^>]*>/
+    const tablePanelTag = dataHtml.match(
+      /<div[^>]*data-testid="playground-panel-table"[^>]*>/
     )
-    expect(tableSectionTag).not.toBeNull()
-    expect(tableSectionTag?.[0]).toContain('data-size="default"')
-    expect(tableSectionTag?.[0]).not.toContain("data-ui-framing=")
+    expect(tablePanelTag).not.toBeNull()
+    expect(tablePanelTag?.[0]).toContain('data-frame="panel"')
+    expect(tablePanelTag?.[0]).toContain('data-size="default"')
+    expect(tablePanelTag?.[0]).not.toContain("data-ui-framing=")
     expect(dataHtml).toContain('data-frame-part="header"')
     expect(dataHtml).toContain('data-frame-part="body"')
     expect(dataHtml).not.toContain('data-frame-part="surface"')
@@ -238,12 +239,13 @@ describe("Playground architecture labs SSR render & contracts", () => {
     const mediaHtml = renderToStaticMarkup(
       <SectionMedia filter={emptyFilter} direction="ltr" />
     )
-    const itemsSectionTag = mediaHtml.match(
-      /<section[^>]*data-testid="playground-section-items"[^>]*>/
+    const itemsPanelTag = mediaHtml.match(
+      /<div[^>]*data-testid="playground-panel-items"[^>]*>/
     )
-    expect(itemsSectionTag).not.toBeNull()
-    expect(itemsSectionTag?.[0]).toContain('data-size="default"')
-    expect(itemsSectionTag?.[0]).not.toContain("data-ui-framing=")
+    expect(itemsPanelTag).not.toBeNull()
+    expect(itemsPanelTag?.[0]).toContain('data-frame="panel"')
+    expect(itemsPanelTag?.[0]).toContain('data-size="default"')
+    expect(itemsPanelTag?.[0]).not.toContain("data-ui-framing=")
     expect(mediaHtml).toContain('data-frame-part="header"')
     expect(mediaHtml).toContain('data-frame-part="body"')
     expect(mediaHtml).not.toContain('data-frame-part="surface"')
@@ -252,21 +254,21 @@ describe("Playground architecture labs SSR render & contracts", () => {
     expect(mediaHtml).toContain("grid-cols-[minmax(0,1fr)]")
 
     const nestedSlotsHtml = renderToStaticMarkup(
-      <AdaptiveSectionSlots
+      <AdaptivePanelSlots
         composition={FRAMING_PRESET_RECIPES.nested}
-        header={<SectionHeader>H</SectionHeader>}
-        body={<SectionBody>B</SectionBody>}
-        footer={<SectionFooter>F</SectionFooter>}
+        header={<PanelHeader>H</PanelHeader>}
+        body={<PanelBody>B</PanelBody>}
+        footer={<PanelFooter>F</PanelFooter>}
       />
     )
     expect(nestedSlotsHtml).toContain('data-frame-part="surface"')
 
     const segmentedSlotsHtml = renderToStaticMarkup(
-      <AdaptiveSectionSlots
+      <AdaptivePanelSlots
         composition={FRAMING_PRESET_RECIPES.segmented}
-        header={<SectionHeader>H</SectionHeader>}
-        body={<SectionBody>B</SectionBody>}
-        footer={<SectionFooter>F</SectionFooter>}
+        header={<PanelHeader>H</PanelHeader>}
+        body={<PanelBody>B</PanelBody>}
+        footer={<PanelFooter>F</PanelFooter>}
       />
     )
     expect(segmentedSlotsHtml).not.toContain('data-frame-part="surface"')
@@ -274,12 +276,12 @@ describe("Playground architecture labs SSR render & contracts", () => {
     expect(segmentedSlotsHtml).toContain('data-frame-part="body"')
 
     expect(
-      resolveEffectiveSectionFraming(FRAMING_PRESET_RECIPES.nested, "global")
+      resolveEffectivePanelFraming(FRAMING_PRESET_RECIPES.nested, "global")
     ).toBeUndefined()
     expect(
-      resolveEffectiveSectionFraming(FRAMING_PRESET_RECIPES.nested, undefined)
+      resolveEffectivePanelFraming(FRAMING_PRESET_RECIPES.nested, undefined)
     ).toEqual(FRAMING_PRESET_RECIPES.nested)
-    expect(resolveEffectiveSectionFraming("global", "segmented")).toEqual(
+    expect(resolveEffectivePanelFraming("global", "segmented")).toEqual(
       FRAMING_PRESET_RECIPES.segmented
     )
 

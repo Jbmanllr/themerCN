@@ -166,21 +166,21 @@ describe("useInspector", () => {
     })
   })
 
-  it("resolves Local Primitive data-frame='section' on hover and pick without colour classes", async () => {
-    const section = document.createElement("section")
-    section.setAttribute("data-frame", "section")
-    section.style.borderRadius = "16px"
+  it("resolves Local Primitive data-frame='panel' on hover and pick without colour classes", async () => {
+    const panel = document.createElement("section")
+    panel.setAttribute("data-frame", "panel")
+    panel.style.borderRadius = "16px"
     const child = document.createElement("p")
     child.textContent = "Usage"
-    section.append(child)
-    host.append(section)
+    panel.append(child)
+    host.append(panel)
 
     const { exposed } = await mount()
     await showCardFor(child)
     expect(exposed.state).toMatchObject({
       family: "cards",
-      component: "section",
-      slot: "section",
+      component: "panel",
+      slot: "panel",
       sampled: null,
     })
 
@@ -192,10 +192,10 @@ describe("useInspector", () => {
     expect(exposed.state).toMatchObject({
       pinned: true,
       family: "cards",
-      component: "section",
-      slot: "section",
+      component: "panel",
+      slot: "panel",
       sampled: {
-        slot: "section",
+        slot: "panel",
         property: "border-radius",
         renderedValue: "16px",
       },

@@ -4,13 +4,13 @@ import { SparklesIcon } from "lucide-react"
 import type { CSSProperties } from "react"
 
 import {
-  Section,
-  SectionAction,
-  SectionBody,
-  SectionDescription,
-  SectionHeader,
-  SectionTitle,
-} from "@/components/primitives/section"
+  Panel,
+  PanelAction,
+  PanelBody,
+  PanelDescription,
+  PanelHeader,
+  PanelTitle,
+} from "@/components/primitives/panel"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -37,19 +37,19 @@ const LANE_1_TOKEN_OVERRIDES = {
  */
 export function EscapeHatchesCard() {
   return (
-    <Section data-testid="playground-escape-hatches" size="sm">
-      <SectionHeader>
-        <SectionTitle>Override Escape Hatches</SectionTitle>
-        <SectionDescription>
+    <Panel data-testid="playground-escape-hatches" size="sm">
+      <PanelHeader>
+        <PanelTitle>Override Escape Hatches</PanelTitle>
+        <PanelDescription>
           Three native override lanes that win over the active Theme cleanly
           with zero <code className="font-mono">!important</code>.
-        </SectionDescription>
-        <SectionAction>
+        </PanelDescription>
+        <PanelAction>
           <Badge variant="outline">Zero !important</Badge>
-        </SectionAction>
-      </SectionHeader>
+        </PanelAction>
+      </PanelHeader>
 
-      <SectionBody>
+      <PanelBody>
         <div className="grid gap-4 lg:grid-cols-3">
           {/* Lane 1: Inline CSS custom property overrides */}
           <div
@@ -153,7 +153,7 @@ export function EscapeHatchesCard() {
             </Card>
           </div>
         </div>
-      </SectionBody>
-    </Section>
+      </PanelBody>
+    </Panel>
   )
 }

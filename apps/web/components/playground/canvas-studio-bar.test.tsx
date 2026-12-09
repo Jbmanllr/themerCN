@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest"
 import { CanvasLayoutProvider } from "@/components/playground/canvas-layout-context"
 import {
   CanvasStudioBar,
-  CustomSectionFramingPanel,
+  CustomPanelFramingPanel,
 } from "@/components/playground/canvas-studio-bar"
 import { CuratedPlayground } from "@/components/playground/playground-shell"
 import { SectionHero } from "@/components/playground/section-hero"
@@ -17,6 +17,7 @@ const FORBIDDEN_THEMER_GROUP_LABELS = [
   "Surface Contour",
   "Finish",
   "Container Framing",
+  "Page Sections",
   "Region Polarity",
   "Preview width",
   "Radius presets",
@@ -32,7 +33,7 @@ function extractAriaLabels(html: string): string[] {
 }
 
 describe("CanvasStudioBar SSR render & accessibility contracts", () => {
-  it("renders all Section Framing, Section Size, Grid Mode/Marks, Grid Spacing, Columns, and Canvas Width controls with unique non-colliding labels", () => {
+  it("renders Macro Page Section, Meso Panel Framing, and BentoGrid controls with unique non-colliding labels", () => {
     const html = renderToStaticMarkup(
       <CanvasLayoutProvider>
         <CanvasStudioBar />
@@ -40,42 +41,60 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     )
 
     expect(html).toContain('data-testid="canvas-studio-bar"')
+    expect(html).toContain('data-testid="canvas-studio-page-style"')
+    expect(html).toContain("page: open")
     expect(html).toContain('data-testid="canvas-studio-framing-tuple"')
     expect(html).toContain("e-unified h-integrated f-integrated")
     expect(html).toContain('data-testid="canvas-studio-custom-toggle"')
     expect(html).toContain("Custom 5×7")
     expect(html).toContain('data-testid="canvas-studio-reset"')
 
-    // All 6 primary studio control groups.
+    // All 8 primary studio control groups.
     for (const groupLabel of [
-      "Page section framing",
-      "Section spacing density",
+      "Playground page section style",
+      "Page rail width",
+      "Page section rhythm",
+      "Playground panel framing",
+      "Panel spacing density",
       "Page grid layout mode",
       "Page grid spacing",
       "Page grid columns",
-      "Page canvas width",
     ]) {
       expect(html, `group ${groupLabel}`).toContain(
         `aria-label="${groupLabel}"`
       )
     }
 
-    // Section Framing quick options (Global + 8 named recipes).
+    // Macro Page Sections + Rail Width + Rhythm options.
     for (const label of [
       "Global",
+      "Open",
+      "Rails",
+      "Marks",
+      "Ruled",
+      "Boxed",
+      "1200px",
+      "1440px",
+      "Full",
+      "Airy",
+    ]) {
+      expect(html, `macro option ${label}`).toContain(label)
+    }
+
+    // Meso Panel Framing quick options (Global + 8 named recipes).
+    for (const label of [
       "Unified",
       "Nested",
       "Segmented",
       "Outboard",
       "Detached",
-      "Open",
       "Sleeve",
       "Immersive",
     ]) {
       expect(html, `framing option ${label}`).toContain(label)
     }
 
-    // Section Size, Grid Mode & Corner Marks, Grid Spacing, Columns, Width options.
+    // Panel Size, Grid Mode & Corner Marks, Grid Spacing, Columns options.
     for (const label of [
       "Default",
       "Compact",
@@ -91,9 +110,6 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
       "2 Cols",
       "3 Cols",
       "4 Cols",
-      "Full Screen",
-      "1440px",
-      "1120px",
     ]) {
       expect(html, `control option ${label}`).toContain(label)
     }
@@ -105,9 +121,9 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     }
   })
 
-  it("renders Custom 5x7 Envelope, Header Cap, and Footer Cap controls with compatibility enforcement and live tuple", () => {
+  it("renders Custom 5x7 Panel Envelope, Header Cap, and Footer Cap controls with compatibility enforcement and live tuple", () => {
     const html = renderToStaticMarkup(
-      <CustomSectionFramingPanel
+      <CustomPanelFramingPanel
         composition={{
           envelope: "split",
           header: "outboard",
@@ -118,9 +134,9 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     )
 
     expect(html).toContain('id="canvas-studio-custom-framing"')
-    expect(html).toContain('aria-label="Custom section envelope"')
-    expect(html).toContain('aria-label="Custom section header cap"')
-    expect(html).toContain('aria-label="Custom section footer cap"')
+    expect(html).toContain('aria-label="Custom panel envelope"')
+    expect(html).toContain('aria-label="Custom panel header cap"')
+    expect(html).toContain('aria-label="Custom panel footer cap"')
     expect(html).toContain("e-split h-outboard f-detached")
 
     // Under `split` envelope, `nested` and `immersive` caps are incompatible (disabled)
@@ -148,7 +164,7 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     expect(source).not.toContain("style={{")
   })
 
-  it("renders full-screen SectionHero with Swiss telemetry matrix, 6 live semantic surface chips, and 4 quick links", () => {
+  it("renders open editorial SectionHero with Swiss telemetry matrix, Page Sections readout, 6 live surface chips, and 4 quick links", () => {
     const html = renderToStaticMarkup(
       <SectionHero
         direction="ltr"
@@ -158,12 +174,15 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     )
 
     expect(html).toContain('id="overview"')
+    expect(html).toContain('data-frame="section"')
+    expect(html).toContain('data-frame-part="section-container"')
     expect(html).toContain('id="playground-hero-title"')
     expect(html).toContain('data-testid="hero-open-themer"')
     expect(html).toContain('data-testid="hero-live-telemetry"')
+    expect(html).toContain('data-page-style="open"')
 
     for (const label of [
-      "Framing &amp; Sections",
+      "Framing &amp; Surfaces",
       "Layers &amp; Cascade",
       "Scopes &amp; Islands",
       "62 Components",
@@ -183,11 +202,13 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     }
   })
 
-  it("boots CuratedPlayground full-screen with collapsed offcanvas sidebar, topbar filter, Studio Bar, and real Section bands", () => {
+  it("boots CuratedPlayground full-screen with collapsed offcanvas sidebar, Studio Bar, editorial SectionRail bands, and Meso Panel showcases", () => {
     const html = renderToStaticMarkup(<CuratedPlayground />)
 
     expect(html).toContain('data-testid="canvas-studio-bar"')
     expect(html).toContain('data-testid="playground-canvas"')
+    expect(html).toContain('data-testid="playground-section-rail"')
+    expect(html).toContain('data-frame="rail"')
     expect(html).toMatch(
       /data-state="collapsed"[^>]*data-collapsible="offcanvas"/
     )
@@ -198,19 +219,27 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
       html.match(/aria-label="Filter components in sidebar"/g)
     ).toHaveLength(1)
 
-    // Real <Section> bands mounted for framing, layers, and showcase sections without inner <Section>s.
+    // Editorial <Section> bands live inside <SectionRail> with zero Meso data-ui-framing on outer bands.
     for (const id of [
       "sec-framing",
       "sec-layers",
+      "sec-scopes",
       "sec-ai",
       "sec-actions",
       "sec-forms",
       "sec-nav",
+      "sec-data",
       "sec-overlays",
+      "sec-media",
       "sec-feedback",
     ]) {
-      expect(html, `PlaygroundSection ${id}`).toContain(
-        `data-testid="section-framing-select-${id}"`
+      expect(html, `Editorial section ${id}`).toContain(`id="${id}"`)
+    }
+
+    // Meso <Panel> framing selects mount cleanly on the inner Panel showcases.
+    for (const panelId of ["sec-data", "sec-media"]) {
+      expect(html, `PanelFramingSelect ${panelId}`).toContain(
+        `data-testid="panel-framing-select-${panelId}"`
       )
     }
 

@@ -55,6 +55,7 @@ import {
   MOTIONS,
   NEUTRAL_TINTS,
   OPTICAL_TRACKINGS,
+  PAGE_SECTION_STYLES,
   RADIUS_MODES,
   REGION_POLARITIES,
   SHADOW_TINTS,
@@ -85,6 +86,7 @@ const isContrastLevel = isOneOf(CONTRAST_LEVELS)
 const isAccentChroma = isOneOf(ACCENT_CHROMAS)
 const isRegionPolarity = isOneOf(REGION_POLARITIES)
 const isAppShellMode = isOneOf(APP_SHELL_MODES)
+const isPageSectionStyle = isOneOf(PAGE_SECTION_STYLES)
 const isFrameEnvelope = isOneOf(FRAME_ENVELOPES)
 const isFrameCap = isOneOf(FRAME_CAPS)
 const isContainerFraming = isOneOf(CONTAINER_FRAMINGS)
@@ -278,6 +280,7 @@ function isThemeTypographyDomain(
 
 const FRAMING_DOMAIN_KEYS: ReadonlySet<string> = new Set([
   "shell",
+  "page",
   "envelope",
   "header",
   "footer",
@@ -299,6 +302,7 @@ function isThemeFramingDomain(value: unknown): value is ThemeFramingDomain {
   }
   if (
     !isAppShellMode(value.shell) ||
+    !isPageSectionStyle(value.page) ||
     !isFrameEnvelope(value.envelope) ||
     !isFrameCap(value.header) ||
     !isFrameCap(value.footer) ||

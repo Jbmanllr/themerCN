@@ -204,7 +204,7 @@ export function FamilyOverrideView({
   const canCopyCss =
     (activeCompSpec ? compCount > 0 : familyCount > 0) ||
     (family === "cards" &&
-      ((effectiveScope !== "section" &&
+      ((effectiveScope !== "panel" &&
         Boolean(familyOverrides.cards?.framing)) ||
         framing.envelope !== "unified" ||
         framing.header !== "integrated" ||

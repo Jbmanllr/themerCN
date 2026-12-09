@@ -69,10 +69,10 @@ export const THEME_DOMAINS: readonly ThemeDomainSpec[] = [
     shortLabel: "Framing",
     applyScopeLabel: "Framing & Finish",
     summary:
-      "Governs three-scale spatial structure: Macro App Shell chrome, Meso Container Framing tuples, and Micro concentric radii, corner geometry, control silhouette, and density.",
+      "Governs three-scale spatial structure: Macro App Shell chrome and editorial Page Sections, Meso Container Framing tuples for Cards and Panels, and Micro concentric radii, corner geometry, control silhouette, and density.",
     coordinates: [
-      "Macro App Shell (auto, docked, floating, inset)",
-      "Meso Container Framing across 5 envelopes and 7 caps",
+      "Macro App Shell (auto, docked, floating, inset) and Page Sections (open, rails, crosshairs, ruled, boxed)",
+      "Meso Container Framing across 5 envelopes and 7 caps for Cards, Panels, and Items",
       "Micro concentric radii, Control Shape, Corner Shape, and Density",
     ],
     keyTokens: [
@@ -86,6 +86,7 @@ export const THEME_DOMAINS: readonly ThemeDomainSpec[] = [
     keyAttributes: [
       "data-ui-framing",
       "data-ui-shell",
+      "data-ui-page",
       "data-ui-control-shape",
       "data-ui-corner-shape",
       "data-ui-density",
@@ -210,7 +211,7 @@ export const DESIGN_AXIS_CATALOG: readonly DesignAxisSpec[] = [
     label: "Container Framing",
     domain: "framing",
     coordinates:
-      "Complete 3-token Envelope, Header Cap, and Footer Cap tuple for cards and sections.",
+      "Complete 3-token Envelope, Header Cap, and Footer Cap tuple for cards, panels, and items.",
   },
   {
     attribute: "data-ui-shell",
@@ -219,6 +220,15 @@ export const DESIGN_AXIS_CATALOG: readonly DesignAxisSpec[] = [
     domain: "framing",
     coordinates:
       "Macro viewport sidebar chrome layout (auto, docked, floating, or inset).",
+    conditional: true,
+  },
+  {
+    attribute: "data-ui-page",
+    field: "pageStyle",
+    label: "Page Sections",
+    domain: "framing",
+    coordinates:
+      "Macro editorial page band rhythm and guide rails across SectionRail and Section (open, rails, crosshairs, ruled, or boxed).",
     conditional: true,
   },
   {
@@ -518,10 +528,10 @@ export interface Tier3ComponentPrefixSpec {
 /** All 17 curated Tier 3 singular Component Override prefixes. */
 export const TIER3_COMPONENT_PREFIXES: readonly Tier3ComponentPrefixSpec[] = [
   {
-    id: "section",
-    label: "Section",
+    id: "panel",
+    label: "Panel",
     family: "cards",
-    prefix: "--section-*",
+    prefix: "--panel-*",
     source: "local-primitive",
   },
   {
@@ -639,7 +649,7 @@ export const TIER3_COMPONENT_PREFIXES: readonly Tier3ComponentPrefixSpec[] = [
 ] as const
 
 export type ScopeCascadeComponentId =
-  "card" | "section" | "button" | "badge" | "input" | "alert" | "dialog"
+  "card" | "panel" | "button" | "badge" | "input" | "alert" | "dialog"
 
 export interface ScopeCascadeComponentSpec {
   readonly id: ScopeCascadeComponentId
@@ -684,16 +694,16 @@ export const SCOPE_CASCADE_COMPONENTS: readonly ScopeCascadeComponentSpec[] = [
     ],
     instanceExample: 'className="rounded-t-none border-b-2 md:shadow-xl"',
     summary:
-      "Scoped strictly to Card slots without leaking onto surrounding Section containers or nested child cards.",
+      "Scoped strictly to Card slots without leaking onto surrounding Panel containers or nested child cards.",
   },
   {
-    id: "section",
-    label: "Section",
+    id: "panel",
+    label: "Panel",
     familyLabel: "Cards & Containers",
     familyPrefix: "--cards-*",
-    componentPrefix: "--section-*",
-    slotHook: 'data-frame="section"',
-    probeTestId: "playground-section-global",
+    componentPrefix: "--panel-*",
+    slotHook: 'data-frame="panel"',
+    probeTestId: "playground-panel-global",
     globalTokens: ["--card", "--radius", "--border-width", "--shadow-surface"],
     familyTokens: [
       "--cards-bg",
@@ -703,16 +713,16 @@ export const SCOPE_CASCADE_COMPONENTS: readonly ScopeCascadeComponentSpec[] = [
       "--cards-pad",
     ],
     componentTokens: [
-      "--section-bg",
-      "--section-radius",
-      "--section-inner-radius",
-      "--section-border-width",
-      "--section-shadow",
-      "--section-pad",
+      "--panel-bg",
+      "--panel-radius",
+      "--panel-inner-radius",
+      "--panel-border-width",
+      "--panel-shadow",
+      "--panel-pad",
     ],
     instanceExample: '{...frameProps("open")}',
     summary:
-      "Opt-in semantic Section Local Primitive inheriting from Cards defaults while isolating its own framing from nested cards.",
+      "Opt-in Meso Panel Local Primitive inheriting from Cards defaults while isolating its own framing from nested cards and editorial page Sections.",
   },
   {
     id: "button",

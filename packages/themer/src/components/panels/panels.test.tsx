@@ -333,6 +333,17 @@ describe("Panel 2 — FramingPanel", () => {
     await act(async () => floatingBtn.click())
     expect(useEditorStore.getState().themeState.framing.shell).toBe("floating")
 
+    // Page Sections updates framing.page independently of Container Framing.
+    const crosshairsBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="themer-page-crosshairs"]'
+    )!
+    await act(async () => crosshairsBtn.click())
+    expect(useEditorStore.getState().themeState.framing.page).toBe("crosshairs")
+    expect(
+      container.querySelector('[data-testid="themer-page-readout"]')
+        ?.textContent
+    ).toBe("crosshairs")
+
     // Envelope switch to split + asymmetric cap composition -> Custom readout.
     const splitBtn = container.querySelector<HTMLButtonElement>(
       '[data-testid="themer-envelope-split"]'

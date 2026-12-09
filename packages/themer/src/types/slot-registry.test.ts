@@ -82,7 +82,7 @@ describe("Slot-Capability Registry (types/slot-registry.ts)", () => {
 
   it("locks the curated 17-primitive Class A Tier 3 roster with zero dead controls and zero stock collisions", () => {
     expect(COMPONENT_OVERRIDE_IDS).toEqual([
-      "section",
+      "panel",
       "card",
       "button",
       "toggle",
@@ -209,14 +209,14 @@ describe("Slot-Capability Registry (types/slot-registry.ts)", () => {
       component: null,
     })
 
-    // Local Primitives: card-surface + data-frame="section".
+    // Local Primitives: card-surface + data-frame="panel".
     expect(DATA_SLOT_TO_CAPABILITY.get("card-surface")).toMatchObject({
       family: "cards",
       component: "card",
     })
-    expect(FRAME_ATTR_TO_CAPABILITY.get("section")).toMatchObject({
+    expect(FRAME_ATTR_TO_CAPABILITY.get("panel")).toMatchObject({
       family: "cards",
-      component: "section",
+      component: "panel",
     })
 
     // All 10 families present and consistent with DATA_SLOT_TO_FAMILY.
@@ -240,7 +240,7 @@ describe("Slot-Capability Registry (types/slot-registry.ts)", () => {
           { key: "cards-accent", label: "Collides Tier 2" },
           { key: "card-accent", label: "Collides Tier 3" },
           { key: "drawer-accent", label: "Collides Tier 3 drawer" },
-          { key: "section-accent", label: "Collides Tier 3 section" },
+          { key: "panel-accent", label: "Collides Tier 3 panel" },
           { key: "radius-custom", label: "Collides global radius-" },
           { key: "constructor", label: "Unsafe prototype constructor" },
           { key: "prototype", label: "Unsafe prototype key" },
@@ -311,10 +311,10 @@ describe("Tier 3 derivation, store actions, local geometry tokens, and Inspector
       light: "#ffffff",
       dark: "#09090b",
     })
-    store.getState().setComponentOverride("section", "pad", "12px")
+    store.getState().setComponentOverride("panel", "pad", "12px")
     expect(store.getState().themeState.componentOverrides).toEqual({
       drawer: { bg: { light: "#ffffff", dark: "#09090b" } },
-      section: { pad: "12px" },
+      panel: { pad: "12px" },
     })
 
     store.getState().resetComponentOverride("drawer", "bg")
@@ -327,23 +327,22 @@ describe("Tier 3 derivation, store actions, local geometry tokens, and Inspector
 
     store.getState().undo()
     expect(store.getState().themeState.componentOverrides).toEqual({
-      section: { pad: "12px" },
+      panel: { pad: "12px" },
     })
   })
 
   it("resolves family and Tier 3 component from data-slot and data-frame in one Inspector walk", () => {
-    const section = {
+    const panel = {
       nodeType: 1,
       parentElement: null,
       className: "bg-card",
-      getAttribute: (name: string) =>
-        name === "data-frame" ? "section" : null,
+      getAttribute: (name: string) => (name === "data-frame" ? "panel" : null),
       getBoundingClientRect: () => new DOMRect(),
     }
-    const foundSection = findThemeClasses(section, null)
-    expect(foundSection).toMatchObject({
+    const foundPanel = findThemeClasses(panel, null)
+    expect(foundPanel).toMatchObject({
       family: "cards",
-      component: "section",
+      component: "panel",
     })
 
     const selectPopup = {
@@ -398,16 +397,14 @@ describe("CSS Bridge Tier 3 pipes, anti-nesting resets, local Class B opt-ins, a
     const cardResetIdx = bridgeCss.indexOf(
       '[data-slot="card"] [data-slot="card"]'
     )
-    const sectionPipeIdx = bridgeCss.indexOf(
-      "--_ui-override-bg: var(--section-bg"
-    )
-    const sectionResetIdx = bridgeCss.indexOf(
-      '[data-frame="section"] [data-frame="section"]'
+    const panelPipeIdx = bridgeCss.indexOf("--_ui-override-bg: var(--panel-bg")
+    const panelResetIdx = bridgeCss.indexOf(
+      '[data-frame="panel"] [data-frame="panel"]'
     )
     expect(cardPipeIdx).toBeGreaterThan(-1)
     expect(cardResetIdx).toBeGreaterThan(cardPipeIdx)
-    expect(sectionPipeIdx).toBeGreaterThan(-1)
-    expect(sectionResetIdx).toBeGreaterThan(sectionPipeIdx)
+    expect(panelPipeIdx).toBeGreaterThan(-1)
+    expect(panelResetIdx).toBeGreaterThan(panelPipeIdx)
   })
 
   it("removes all legacy data-mode selectors and wires all 5 local Class B :where(:scope) opt-ins", () => {

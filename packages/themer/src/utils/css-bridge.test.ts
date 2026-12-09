@@ -1228,7 +1228,7 @@ describe("CSS Bridge stylesheet invariants", () => {
       "var(--button-fg, var(--primary-foreground))"
     )
     expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
-      '[data-ui-framing~="e-split"]:not([data-ui-families~="cards-framing"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])'
+      '[data-ui-framing~="e-split"]:not([data-ui-families~="cards-framing"]):not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])'
     )
   })
 
@@ -1383,7 +1383,7 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(unbound).toEqual([])
 
     // Explicitly verify all 6 Neon S2-P1#4 groups have active writers on the exact slots.
-    expect(writers.get("--_ui-contour-bg")?.has('[data-frame="section"]')).toBe(
+    expect(writers.get("--_ui-contour-bg")?.has('[data-frame="panel"]')).toBe(
       true
     )
     expect(
@@ -1434,9 +1434,9 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(writers.get("--_ui-override-pad")?.has('[data-slot="item"]')).toBe(
       true
     )
-    // Section corner-shape & title typography coverage.
+    // Panel corner-shape & title typography coverage.
     expect(HOST_BRIDGE_CSS).toContain(
-      '[data-frame="section"]:not([data-ui-corner-shape])'
+      '[data-frame="panel"]:not([data-ui-corner-shape])'
     )
     expect(HOST_BRIDGE_CSS).toContain(
       '[data-frame-part="surface"]:not([data-ui-corner-shape])'

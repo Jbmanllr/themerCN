@@ -514,6 +514,7 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
         header: "outboard",
         footer: "detached",
         shell: "floating",
+        page: "crosshairs",
       },
       typography: {
         darkFonts: { sans: '"Space Grotesk", sans-serif' },
@@ -528,7 +529,7 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
         overlays: { material: "liquid-glass" },
       },
       componentOverrides: {
-        section: { pad: "24px" },
+        panel: { pad: "24px" },
         card: { bg: { dark: "#121216" } },
       },
     })
@@ -547,6 +548,7 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
         framing: "luminous",
       })
       expect(imported.framing.shell).toBe("floating")
+      expect(imported.framing.page).toBe("crosshairs")
       expect(imported.framing.envelope).toBe("split")
       expect(imported.framing.header).toBe("outboard")
       expect(imported.framing.footer).toBe("detached")
@@ -558,7 +560,7 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
       expect(imported.familyOverrides.cards?.bg).toEqual({ dark: "#17171a" })
       expect(imported.familyOverrides.buttons?.bevel).toBe("machined")
       expect(imported.familyOverrides.overlays?.material).toBe("liquid-glass")
-      expect(imported.componentOverrides.section?.pad).toBe("24px")
+      expect(imported.componentOverrides.panel?.pad).toBe("24px")
       expect(imported.componentOverrides.card?.bg).toEqual({ dark: "#121216" })
     }
   })
@@ -1356,7 +1358,7 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
       familyOverrides: { cards: { bg: "#dc2626" } },
       componentOverrides: {
         card: { bg: { dark: "#2563eb" } },
-        section: { bg: { light: "#16a34a" } },
+        panel: { bg: { light: "#16a34a" } },
       },
     })
     const { tokens: fcTokens, resolver: fcResolver } =
@@ -1370,11 +1372,10 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
       (resolveAliasValue(fcDark, "component.card.bg") as { hex: string }).hex
     ).toBe("#2563eb")
     expect(
-      (resolveAliasValue(fcLight, "component.section.bg") as { hex: string })
-        .hex
+      (resolveAliasValue(fcLight, "component.panel.bg") as { hex: string }).hex
     ).toBe("#16a34a")
     expect(
-      (resolveAliasValue(fcDark, "component.section.bg") as { hex: string }).hex
+      (resolveAliasValue(fcDark, "component.panel.bg") as { hex: string }).hex
     ).toBe("#dc2626")
     // Exact parity with tokens.json!
     expect(
@@ -1586,7 +1587,7 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
       },
       componentOverrides: {
         card: { bg: { dark: "#1e2028" } },
-        section: { bg: { dark: "#14161a" } },
+        panel: { bg: { dark: "#14161a" } },
         popover: { bg: { light: "#ffffff" } },
         dialog: { bg: { dark: "#111318" } },
         sheet: { bg: { light: "#fafafa" } },

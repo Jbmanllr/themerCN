@@ -66,6 +66,7 @@ import {
   MOTIONS,
   NEUTRAL_TINTS,
   OPTICAL_TRACKINGS,
+  PAGE_SECTION_STYLES,
   RADIUS_MODES,
   REGION_POLARITIES,
   SHADOW_TINTS,
@@ -785,6 +786,9 @@ function applyContractBAxes(
   }
   if (isOneOf(APP_SHELL_MODES, axes.shell)) {
     target.framing.shell = axes.shell
+  }
+  if (isOneOf(PAGE_SECTION_STYLES, axes.page)) {
+    target.framing.page = axes.page
   }
   if (typeof axes.framing === "string") {
     const parsedTuple = parseFramingAttr(axes.framing)

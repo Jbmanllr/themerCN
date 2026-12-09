@@ -114,7 +114,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await expect(page.locator('[data-playground-dir="ltr"]')).toBeVisible()
   })
 
-  test("showcases all 8 Container Framings and all 7 Local Primitives", async ({
+  test("showcases all 8 Container Framings and all 8 Local Primitives", async ({
     page,
   }) => {
     await page.goto("/")
@@ -140,19 +140,30 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     expect(cardSurfaceMetrics.display).toBe("flex")
     expect(cardSurfaceMetrics.height).toBeGreaterThan(20)
 
-    // <Section> + <SectionSurface> (global), asymmetric <CardSurface>, and open <Section> isolation.
-    const globalSection = page.getByTestId("playground-section-global")
-    await expect(globalSection).toHaveAttribute("data-frame", "section")
-    const sectionSurfaceDisplay = await globalSection
+    // Macro editorial <SectionRail> + <Section> live cleanly alongside Meso <Panel> + <PanelSurface>.
+    const sectionRail = page.getByTestId("playground-section-rail")
+    await expect(sectionRail).toHaveAttribute("data-frame", "rail")
+    await expect(page.locator("section#sec-framing")).toHaveAttribute(
+      "data-frame",
+      "section"
+    )
+    await expect(page.locator("section#sec-framing")).not.toHaveAttribute(
+      "data-ui-framing"
+    )
+
+    // <Panel> + <PanelSurface> (global), asymmetric <CardSurface>, and open <Panel> isolation.
+    const globalPanel = page.getByTestId("playground-panel-global")
+    await expect(globalPanel).toHaveAttribute("data-frame", "panel")
+    const panelSurfaceDisplay = await globalPanel
       .locator('[data-frame-part="surface"]')
       .evaluate((el) => getComputedStyle(el).display)
-    expect(sectionSurfaceDisplay).toBe("flex")
+    expect(panelSurfaceDisplay).toBe("flex")
 
     await expect(
       page.getByTestId("playground-card-asymmetric")
     ).toHaveAttribute("data-ui-framing", "e-nested h-integrated f-nested")
     await expect(
-      page.getByTestId("playground-section-open-isolation")
+      page.getByTestId("playground-panel-open-isolation")
     ).toHaveAttribute("data-ui-framing", "e-open h-integrated f-integrated")
 
     // <AppSidebar> inline specimen + readout badge in Section 05.
@@ -223,31 +234,45 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     ).toBeVisible()
     await page.getByRole("button", { name: "Close Themer" }).click()
 
-    // Live Section & Grid Studio Bar controls Section Framing (including Custom 5x7), Grid Mode, Spacing, Columns, and Width.
+    // Live Page & Container Studio Bar controls Macro Page Sections independently of Meso Panel Framing & BentoGrid.
     const studioBar = page.getByTestId("canvas-studio-bar")
     await studioBar.scrollIntoViewIfNeeded()
     await studioBar
-      .getByRole("group", { name: "Page section framing" })
+      .getByRole("group", { name: "Playground page section style" })
+      .getByRole("button", { name: "Rails", exact: true })
+      .click()
+    await expect(page.getByTestId("playground-section-rail")).toHaveAttribute(
+      "data-ui-page",
+      "rails"
+    )
+    await studioBar
+      .getByRole("group", { name: "Playground panel framing" })
       .getByRole("button", { name: "Segmented", exact: true })
       .click()
-    await expect(page.locator("section#sec-framing")).toHaveAttribute(
+    await expect(page.getByTestId("playground-panel-table")).toHaveAttribute(
       "data-ui-framing",
       "e-split h-segmented f-segmented"
+    )
+    await expect(page.locator("section#sec-framing")).not.toHaveAttribute(
+      "data-ui-framing"
     )
     await studioBar
       .getByRole("group", { name: "Page grid spacing" })
       .getByRole("button", { name: /Wide/i })
       .click()
     await studioBar.getByRole("button", { name: "Reset", exact: true }).click()
-    await expect(page.locator("section#sec-framing")).not.toHaveAttribute(
-      "data-ui-framing"
-    )
+    await expect(
+      page.getByTestId("playground-section-rail")
+    ).not.toHaveAttribute("data-ui-page")
+    await expect(
+      page.getByTestId("playground-panel-table")
+    ).not.toHaveAttribute("data-ui-framing")
 
     // Layers & Cascade interactive tabs switch between Domains, Design Axes, and 7-Layer CSS Cascade.
     const layers = page.locator("section#sec-layers")
     await layers.scrollIntoViewIfNeeded()
     await layers.getByRole("tab", { name: /Layer 2/i }).click()
-    await expect(layers).toContainText("data-ui-finish")
+    await expect(layers).toContainText("data-ui-page")
     await layers.getByRole("tab", { name: /Layer 3/i }).click()
     await expect(layers).toContainText("themer-shadow-variants")
 
@@ -256,9 +281,9 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await scopes.scrollIntoViewIfNeeded()
     await scopes
       .getByRole("group", { name: "Inspect component scope cascade" })
-      .getByRole("button", { name: "Section", exact: true })
+      .getByRole("button", { name: "Panel", exact: true })
       .click()
-    await expect(scopes).toContainText("--section-radius")
+    await expect(scopes).toContainText("--panel-radius")
 
     // Interactive 5x7 Container Framing Composer composes asymmetric legal tuples across Card, Section, and Item.
     const composer = page.getByTestId("framing-composer")
@@ -750,9 +775,10 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
         expect(metrics.surfaceHeaderPos).toBe("relative")
         expect(metrics.surfacePadBottom).toBeGreaterThanOrEqual(60)
       } else if (framing === "sleeve") {
-        // Without <CardSurface>, sleeve degrades to a nested-like 4px tray;
-        // with <CardSurface>, outer card is a 0px transparent wrapper.
-        expect(metrics.padTop).toBe("4px")
+        // Under v2 e-split h-integrated f-sleeve, outer card is a 0px transparent
+        // wrapper both with <CardSurface> and on unwrapped adjacent-tile fallback.
+        expect(metrics.padTop).toBe("0px")
+        expect(metrics.boxShadow).not.toContain("0.5px")
         expect(metrics.bgImg).toBe("none")
         expect(metrics.surfaceCardPadTop).toBe("0px")
         expect(metrics.surfaceCardBoxShadow).not.toContain("0.5px")

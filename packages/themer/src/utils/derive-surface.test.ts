@@ -834,4 +834,14 @@ describe("buildResolvedRestore", () => {
     expect(restoreDark.dark.accent2).toBeUndefined()
     expect(restoreDark.light.accent2).toBeUndefined()
   })
+
+  it("omits data-ui-page on default open and emits it conditionally for non-open page section styles", () => {
+    expect(
+      computeThemeAttributes(defaultThemeState)["data-ui-page"]
+    ).toBeUndefined()
+    for (const page of ["rails", "crosshairs", "ruled", "boxed"] as const) {
+      const attrs = computeThemeAttributes(makeTheme({ framing: { page } }))
+      expect(attrs["data-ui-page"]).toBe(page)
+    }
+  })
 })

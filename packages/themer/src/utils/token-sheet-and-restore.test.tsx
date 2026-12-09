@@ -345,10 +345,11 @@ describe("Cross-mode shadow-color memoization (#265)", () => {
   })
 })
 
-describe("Root data-ui-shell & data-ui-families inventory + schema-agnostic resolvedRestore (#265)", () => {
-  it("caps KNOWN_DATA_UI_ATTRIBUTES at 19 (16 always + 3 conditional) and emits sorted data-ui-families + conditional data-ui-shell", () => {
-    expect(KNOWN_DATA_UI_ATTRIBUTES).toHaveLength(19)
+describe("Root data-ui-shell, data-ui-page & data-ui-families inventory + schema-agnostic resolvedRestore (#265)", () => {
+  it("caps KNOWN_DATA_UI_ATTRIBUTES at 20 (16 always + 4 conditional) and emits sorted data-ui-families + conditional data-ui-shell + data-ui-page", () => {
+    expect(KNOWN_DATA_UI_ATTRIBUTES).toHaveLength(20)
     expect(KNOWN_DATA_UI_ATTRIBUTES).toContain("data-ui-shell")
+    expect(KNOWN_DATA_UI_ATTRIBUTES).toContain("data-ui-page")
     expect(KNOWN_DATA_UI_ATTRIBUTES).toContain("data-ui-families")
     expect(KNOWN_DATA_UI_ATTRIBUTES).not.toContain("data-ui-mode")
     expect(KNOWN_DATA_UI_ATTRIBUTES).not.toContain("data-ui-isolate")
@@ -363,6 +364,7 @@ describe("Root data-ui-shell & data-ui-families inventory + schema-agnostic reso
       framing: {
         ...defaultThemeState.framing,
         shell: "floating",
+        page: "rails",
       },
       familyOverrides: {
         overlays: { material: "frosted" },
@@ -372,8 +374,9 @@ describe("Root data-ui-shell & data-ui-families inventory + schema-agnostic reso
     }
 
     const attrs = computeThemeAttributes(themed)
-    expect(Object.keys(attrs)).toHaveLength(19)
+    expect(Object.keys(attrs)).toHaveLength(20)
     expect(attrs["data-ui-shell"]).toBe("floating")
+    expect(attrs["data-ui-page"]).toBe("rails")
     expect(attrs["data-ui-families"]).toBe(
       "buttons-bevel buttons-bevel-machined cards-e-nested cards-f-nested cards-framing cards-h-nested overlays-material overlays-material-frosted"
     )

@@ -241,8 +241,8 @@ import { CanvasStudioBar } from "@/components/playground/canvas-studio-bar"
 import { FramingComposer } from "@/components/playground/framing-composer"
 import { FramingTupleControls } from "@/components/playground/framing-tuple-controls"
 import {
+  PanelFramingSelect,
   PlaygroundSection,
-  SectionFramingSelect,
 } from "@/components/playground/playground-section"
 import { CuratedPlayground } from "@/components/playground/playground-shell"
 import { SectionActions } from "@/components/playground/section-actions"
@@ -255,10 +255,7 @@ import { SectionOverlays } from "@/components/playground/section-overlays"
 import { SectionScopes } from "@/components/playground/section-scopes"
 import { SurfaceOpticsLab } from "@/components/playground/surface-optics-lab"
 import { FRAMING_PRESET_RECIPES } from "@/components/primitives/frame-props"
-import {
-  applySectionOverride,
-  DEFAULT_CANVAS_LAYOUT,
-} from "@/lib/canvas-layout"
+import { DEFAULT_CANVAS_LAYOUT, applyPanelOverride } from "@/lib/canvas-layout"
 import { filterPlaygroundCatalog } from "@/lib/design-system"
 
 function clearCaptures() {
@@ -279,17 +276,17 @@ afterEach(() => {
 })
 
 describe("Playground interactive controls & state transitions", () => {
-  it("applies and clears per-section overrides cleanly via applySectionOverride and CanvasLayoutProvider", () => {
-    const empty = DEFAULT_CANVAS_LAYOUT.sectionOverrides
-    expect(applySectionOverride(empty, "sec-forms", "follow")).toBe(empty)
+  it("applies and clears per-panel overrides cleanly via applyPanelOverride and CanvasLayoutProvider", () => {
+    const empty = DEFAULT_CANVAS_LAYOUT.panelOverrides
+    expect(applyPanelOverride(empty, "sec-data", "follow")).toBe(empty)
 
-    const withNested = applySectionOverride(empty, "sec-forms", "nested")
-    expect(withNested).toEqual({ "sec-forms": "nested" })
+    const withNested = applyPanelOverride(empty, "sec-data", "nested")
+    expect(withNested).toEqual({ "sec-data": "nested" })
 
-    const withGlobal = applySectionOverride(withNested, "sec-forms", "global")
-    expect(withGlobal).toEqual({ "sec-forms": "global" })
+    const withGlobal = applyPanelOverride(withNested, "sec-data", "global")
+    expect(withGlobal).toEqual({ "sec-data": "global" })
 
-    const cleared = applySectionOverride(withGlobal, "sec-forms", "follow")
+    const cleared = applyPanelOverride(withGlobal, "sec-data", "follow")
     expect(cleared).toEqual({})
 
     let ctx: CanvasLayoutContextValue | null = null
@@ -304,14 +301,16 @@ describe("Playground interactive controls & state transitions", () => {
     )
     expect(ctx).not.toBeNull()
     const captured = ctx as unknown as CanvasLayoutContextValue
-    captured.setSectionFraming(FRAMING_PRESET_RECIPES.segmented)
-    captured.setSectionOverride("sec-forms", "nested")
-    captured.setSectionSize("sm")
+    captured.setPageStyle("rails")
+    captured.setRailWidth("wide")
+    captured.setSectionRhythm("lg")
+    captured.setPanelFraming(FRAMING_PRESET_RECIPES.segmented)
+    captured.setPanelOverride("sec-data", "nested")
+    captured.setPanelSize("sm")
     captured.setGridVariant("gapped")
     captured.setGridMarks(false)
     captured.setGridGap("wide")
     captured.setGridCols("3")
-    captured.setCanvasWidth("wide")
     captured.resetCanvasLayout()
   })
 
@@ -352,7 +351,7 @@ describe("Playground interactive controls & state transitions", () => {
     ])
   })
 
-  it("handles recipe picks, width previews, Apply to Page Sections, and Copy JSX in FramingComposer", async () => {
+  it("handles recipe picks, width previews, Apply to Panels, and Copy JSX in FramingComposer", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal("navigator", { clipboard: { writeText } })
 
@@ -380,7 +379,7 @@ describe("Playground interactive controls & state transitions", () => {
       ?.onValueChange?.(["narrow"])
 
     capturedButtons
-      .find((b) => b.testId === "composer-apply-to-sections")
+      .find((b) => b.testId === "composer-apply-to-panels")
       ?.onClick?.()
     capturedButtons.find((b) => b.label.includes("Copy JSX"))?.onClick?.()
     await Promise.resolve()
@@ -395,12 +394,14 @@ describe("Playground interactive controls & state transitions", () => {
     )
 
     const groupSamples: Record<string, string[]> = {
-      "Page section framing": ["nested"],
-      "Section spacing density": ["sm"],
+      "Playground page section style": ["rails"],
+      "Page rail width": ["wide"],
+      "Page section rhythm": ["lg"],
+      "Playground panel framing": ["nested"],
+      "Panel spacing density": ["sm"],
       "Page grid layout mode": ["gapped"],
       "Page grid spacing": ["wide"],
       "Page grid columns": ["3"],
-      "Page canvas width": ["focused"],
     }
     for (const [label, next] of Object.entries(groupSamples)) {
       const group = capturedToggleGroups.find((g) => g.ariaLabel === label)
@@ -408,11 +409,14 @@ describe("Playground interactive controls & state transitions", () => {
       group?.onValueChange?.(next)
     }
     capturedToggleGroups
-      .find((g) => g.ariaLabel === "Page section framing")
+      .find((g) => g.ariaLabel === "Playground panel framing")
+      ?.onValueChange?.(["global"])
+    capturedToggleGroups
+      .find((g) => g.ariaLabel === "Playground page section style")
       ?.onValueChange?.(["global"])
 
     capturedSwitches
-      .find((s) => s.id === "canvas-studio-grid-marks")
+      .find((s) => s.id === "studio-grid-marks")
       ?.onCheckedChange?.(false)
     capturedButtons
       .find((b) => b.testId === "canvas-studio-custom-toggle")
@@ -521,15 +525,17 @@ describe("Playground interactive controls & state transitions", () => {
 
     clearCaptures()
 
-    // PlaygroundSection + SectionFramingSelect: Studio follow label + per-section override callback
+    // PlaygroundSection + PanelFramingSelect: Studio follow label + per-panel override callback
     renderToStaticMarkup(
       <CanvasLayoutProvider>
         <PlaygroundSection
           id="sec-demo"
           title="Demo Band"
-          description="Exercises SectionFramingSelect"
+          description="Exercises PanelFramingSelect"
+          showFooter
+          footerNote="Demo footer"
         >
-          <SectionFramingSelect sectionId="sec-demo" label="Demo Band" />
+          <PanelFramingSelect panelId="sec-demo" label="Demo Panel" />
         </PlaygroundSection>
       </CanvasLayoutProvider>
     )

@@ -46,7 +46,7 @@ export const FRAME_ENVELOPE_BY_ID = {
     id: "nested",
     label: "Nested",
     description:
-      "Recessed outer tray framing an elevated inner CardSurface or SectionSurface.",
+      "Recessed outer tray framing an elevated inner CardSurface or PanelSurface.",
     compatibleCaps: ["integrated", "nested"],
     legalCount: 4,
   },
@@ -263,7 +263,7 @@ export function getLegalCompositionIndex(
 }
 
 /**
- * Returns `true` when the composition uses `<CardSurface>` / `<SectionSurface>`
+ * Returns `true` when the composition uses `<CardSurface>` / `<PanelSurface>`
  * to form a seamless elevated inner plane: `nested` envelopes, or `split`
  * envelopes with `integrated`, `detached`, or `sleeve` caps. `open` envelopes
  * always use direct slots (unboxed border-inline-start wrapper).

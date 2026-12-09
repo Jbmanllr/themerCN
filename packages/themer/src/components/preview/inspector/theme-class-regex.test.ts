@@ -187,17 +187,22 @@ describe("findThemeClasses", () => {
       slot: "card",
     })
 
-    // Local Primitive <Section data-frame="section"> resolves cards -> section even alongside unmapped data-slot.
-    const section = node("p-6", root, "custom-wrapper", "section")
-    const sectionChild = node("text-sm", section)
-    expect(findThemeClasses(sectionChild, root)).toEqual({
-      element: section,
-      familyElement: section,
+    // Local Primitive <Panel data-frame="panel"> resolves cards -> panel even alongside unmapped data-slot.
+    const panel = node("p-6", root, "custom-wrapper", "panel")
+    const panelChild = node("text-sm", panel)
+    expect(findThemeClasses(panelChild, root)).toEqual({
+      element: panel,
+      familyElement: panel,
       matches: [],
       family: "cards",
-      component: "section",
-      slot: "section",
+      component: "panel",
+      slot: "panel",
     })
+
+    // Macro editorial <Section data-frame="section"> is page layout, not a Meso Card/Panel container.
+    const section = node("py-12", root, undefined, "section")
+    const sectionChild = node("text-sm", section)
+    expect(findThemeClasses(sectionChild, root)).toBeNull()
   })
 
   it("stops at the boundary and ignores non-elements", () => {

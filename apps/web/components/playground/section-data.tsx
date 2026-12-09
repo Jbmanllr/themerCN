@@ -7,19 +7,19 @@ import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
 import {
-  AdaptiveSectionSlots,
-  SectionFramingSelect,
-  resolveEffectiveSectionFraming,
+  AdaptivePanelSlots,
+  PanelFramingSelect,
+  resolveEffectivePanelFraming,
 } from "@/components/playground/playground-section"
 import {
-  Section,
-  SectionAction,
-  SectionBody,
-  SectionDescription,
-  SectionFooter,
-  SectionHeader,
-  SectionTitle,
-} from "@/components/primitives/section"
+  Panel,
+  PanelAction,
+  PanelBody,
+  PanelDescription,
+  PanelFooter,
+  PanelHeader,
+  PanelTitle,
+} from "@/components/primitives/panel"
 import type { PlaygroundFilterResult } from "@/lib/design-system"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
@@ -124,17 +124,12 @@ const TELEMETRY_CONFIG = {
 const AUDIT_MONTH = new Date(2026, 9, 1)
 
 export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
-  const {
-    gridGapClass,
-    resolveCols,
-    sectionFraming,
-    sectionOverrides,
-    sectionSize,
-  } = useCanvasLayout()
-  const effectiveTableFraming = resolveEffectiveSectionFraming(
-    sectionFraming,
-    Object.hasOwn(sectionOverrides, "sec-data")
-      ? sectionOverrides["sec-data"]
+  const { gridGapClass, resolveCols, panelFraming, panelOverrides, panelSize } =
+    useCanvasLayout()
+  const effectiveTableFraming = resolveEffectivePanelFraming(
+    panelFraming,
+    Object.hasOwn(panelOverrides, "sec-data")
+      ? panelOverrides["sec-data"]
       : undefined
   )
   const [sortDesc, setSortDesc] = useState(true)
@@ -152,9 +147,9 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
   return (
     <div className={cn("flex min-w-0 flex-col", gridGapClass)}>
       <ComponentSlot slug="table" filter={filter}>
-        <Section
-          data-testid="playground-section-table"
-          size={sectionSize}
+        <Panel
+          data-testid="playground-panel-table"
+          size={panelSize}
           framing={
             effectiveTableFraming !== undefined
               ? { base: effectiveTableFraming }
@@ -162,25 +157,25 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
           }
           className="min-w-0"
         >
-          <AdaptiveSectionSlots
+          <AdaptivePanelSlots
             composition={effectiveTableFraming}
             header={
-              <SectionHeader>
-                <SectionTitle>Contrast Audit Table</SectionTitle>
-                <SectionDescription>
+              <PanelHeader>
+                <PanelTitle>Contrast Audit Table</PanelTitle>
+                <PanelDescription>
                   Sortable WCAG 2.2 contrast ratios and advisory APCA lightness
                   values with tabular numerals.
-                </SectionDescription>
-                <SectionAction>
-                  <SectionFramingSelect
-                    sectionId="sec-data"
-                    label="Data & Schedules"
+                </PanelDescription>
+                <PanelAction>
+                  <PanelFramingSelect
+                    panelId="sec-data"
+                    label="Contrast Audit"
                   />
-                </SectionAction>
-              </SectionHeader>
+                </PanelAction>
+              </PanelHeader>
             }
             body={
-              <SectionBody>
+              <PanelBody>
                 <Table>
                   <TableCaption>
                     Clean Flagship Preset baseline contrast audit (light mode).
@@ -243,16 +238,16 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
                     </TableRow>
                   </TableFooter>
                 </Table>
-              </SectionBody>
+              </PanelBody>
             }
             footer={
-              <SectionFooter className="justify-between text-xs text-muted-foreground">
-                <span>Rendered inside a semantic Section container</span>
+              <PanelFooter className="justify-between text-xs text-muted-foreground">
+                <span>Rendered inside a Meso Panel container</span>
                 <Badge variant="outline">5 / 5 AA &amp; AAA</Badge>
-              </SectionFooter>
+              </PanelFooter>
             }
           />
-        </Section>
+        </Panel>
       </ComponentSlot>
 
       <div

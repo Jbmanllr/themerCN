@@ -240,35 +240,35 @@
    * Rules that override baked-in stock utility classes live in class-guarded
    * `@layer themer-bridge` below. */
   @scope (:root) to ([data-ui-isolate]) {
-    /* CardSurface & SectionSurface local primitive invariant: always flex column, never contents. */
+    /* CardSurface & PanelSurface local primitive invariant: always flex column, never contents. */
     :where([data-slot="card-surface"], [data-frame-part="surface"]) {
       display: flex;
       flex-direction: column;
       gap: var(--card-spacing, 1.5rem);
     }
     :where([data-frame-part="surface"]) {
-      gap: var(--section-spacing, 1.5rem);
+      gap: var(--panel-spacing, 1.5rem);
     }
 
     /* === Curated 17-Primitive Tier 3 -> Tier 2 Pipe Bindings (4-Level Cascade) === */
-    [data-frame="section"] {
-      --_ui-override-bg: var(--section-bg, var(--cards-bg));
-      --_ui-override-fg: var(--section-fg, var(--cards-fg));
-      --_ui-override-radius: var(--section-radius, var(--cards-radius));
+    [data-frame="panel"] {
+      --_ui-override-bg: var(--panel-bg, var(--cards-bg));
+      --_ui-override-fg: var(--panel-fg, var(--cards-fg));
+      --_ui-override-radius: var(--panel-radius, var(--cards-radius));
       --_ui-override-inner-radius: var(
-        --section-inner-radius,
+        --panel-inner-radius,
         var(--cards-inner-radius)
       );
       --_ui-override-border-color: var(
-        --section-border-color,
+        --panel-border-color,
         var(--cards-border-color)
       );
       --_ui-override-border-width: var(
-        --section-border-width,
+        --panel-border-width,
         var(--cards-border-width)
       );
-      --_ui-override-shadow: var(--section-shadow, var(--cards-shadow));
-      --_ui-override-pad: var(--section-pad, var(--cards-pad));
+      --_ui-override-shadow: var(--panel-shadow, var(--cards-shadow));
+      --_ui-override-pad: var(--panel-pad, var(--cards-pad));
     }
     [data-slot="card"] {
       --_ui-override-bg: var(--card-bg, var(--cards-bg));
@@ -298,7 +298,7 @@
         var(--_ui-override-border-color, var(--surface-hairline, var(--border)))
       );
     }
-    /* Anti-nesting reset guards: nested <Card> or <Section> drops outer component overrides so quiet inner flattening wins. */
+    /* Anti-nesting reset guards: nested <Card> or <Panel> drops outer component overrides so quiet inner flattening wins. */
     [data-slot="card"] [data-slot="card"] {
       --_ui-override-bg: initial;
       --_ui-override-radius: initial;
@@ -307,7 +307,7 @@
       --_ui-override-pad: initial;
       --_ui-override-border-width: initial;
     }
-    [data-frame="section"] [data-frame="section"] {
+    [data-frame="panel"] [data-frame="panel"] {
       --_ui-override-bg: initial;
       --_ui-override-radius: initial;
       --_ui-override-inner-radius: initial;
@@ -630,7 +630,7 @@
 
     /* Local CSS calc() concentric geometry on framed containers */
     [data-slot="card"],
-    [data-frame="section"] {
+    [data-frame="panel"] {
       --_ui-local-r-outer: var(
         --_ui-override-radius,
         var(--radius-outer, var(--radius))
@@ -662,20 +662,17 @@
       );
     }
 
-    /* Section Local Primitive base layout & Tier 3 consumption.
-     * Container query containment (`@container/section`) is owned conditionally by
-     * `<Section container={true}>` so `<Section container={false}>` genuinely opts out.
+    /* Panel Local Primitive base layout & Tier 3 consumption.
+     * Container query containment (`@container/panel`) is owned conditionally by
+     * `<Panel container={true}>` so `<Panel container={false}>` genuinely opts out.
      * Defensively guarded `:not(html)` per ADR 0004 (never active on `<html>`). */
-    :not(html)[data-frame="section"] {
+    :not(html)[data-frame="panel"] {
       display: flex;
       flex-direction: column;
       --_ui-r-4xl: var(--_ui-radius, var(--_ui-override-radius));
       --_ui-shadow: var(--_ui-override-shadow);
-      --section-spacing: var(
-        --_ui-card-spacing,
-        var(--_ui-override-pad, 1.5rem)
-      );
-      gap: var(--_ui-card-gap, var(--section-spacing, 1.5rem));
+      --panel-spacing: var(--_ui-card-spacing, var(--_ui-override-pad, 1.5rem));
+      gap: var(--_ui-card-gap, var(--panel-spacing, 1.5rem));
       background-color: var(--_ui-bg, var(--_ui-override-bg, transparent));
       background-image: var(--_ui-contour-bg, none);
       color: var(--_ui-override-fg, inherit);
@@ -689,18 +686,217 @@
       box-shadow: var(--_ui-shadow, var(--_ui-override-shadow, none));
       padding: var(--_ui-override-pad, 0px);
     }
-    [data-frame="section"][data-depth="sunken"] {
+    [data-frame="panel"][data-depth="sunken"] {
       background-image: none;
     }
     [data-frame-part="header"],
     [data-frame-part="footer"] {
-      --_ui-r-4xl: var(
-        --_ui-radius,
-        var(--section-radius, var(--cards-radius))
+      --_ui-r-4xl: var(--_ui-radius, var(--panel-radius, var(--cards-radius)));
+    }
+    :where(:not(html)[data-frame="panel"] > [data-frame-part="header"]) {
+      container: panel-header / inline-size;
+    }
+
+    /* Editorial Page Section Local Primitives (`SectionRail` + `Section*`, Namespace 4).
+     * Strictly separated from Meso Container Framing (`data-ui-framing`) so `<Section>`
+     * stays an open architectural page band driven only by `data-ui-page` & Density. */
+    :not(html)[data-frame="rail"] {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      overflow-x: clip;
+      --frame-rail-width: 75rem;
+    }
+    :not(html)[data-frame="rail"][data-rail-width="wide"] {
+      --frame-rail-width: 90rem;
+    }
+    :not(html)[data-frame="rail"][data-rail-width="full"] {
+      --frame-rail-width: 100%;
+    }
+    :not(html)[data-frame="section"] {
+      position: relative;
+      display: block;
+      width: 100%;
+      background-color: var(--frame-section-band-bg, transparent);
+      color: var(--frame-section-band-fg, inherit);
+      --frame-section-py: 3.5rem;
+      --frame-section-px: 1.25rem;
+      --frame-section-gap: 1.75rem;
+      --frame-section-mark-color: color-mix(
+        in oklab,
+        var(--foreground) 34%,
+        transparent
+      );
+      --frame-section-mark-bg:
+        linear-gradient(
+          to right,
+          transparent 4px,
+          var(--frame-section-mark-color) 4px,
+          var(--frame-section-mark-color) 5px,
+          transparent 5px
+        ),
+        linear-gradient(
+          to bottom,
+          transparent 4px,
+          var(--frame-section-mark-color) 4px,
+          var(--frame-section-mark-color) 5px,
+          transparent 5px
+        );
+    }
+    :not(html)[data-frame="section"][data-section-rhythm="sm"] {
+      --frame-section-py: 2.25rem;
+      --frame-section-gap: 1.25rem;
+    }
+    :not(html)[data-frame="section"][data-section-rhythm="lg"] {
+      --frame-section-py: 5rem;
+      --frame-section-gap: 2.5rem;
+    }
+    :not(html)[data-frame="section"][data-section-tone="muted"] {
+      --frame-section-band-bg: color-mix(
+        in oklab,
+        var(--muted) 42%,
+        var(--background)
       );
     }
-    :where(:not(html)[data-frame="section"] > [data-frame-part="header"]) {
+    :not(html)[data-frame="section"][data-section-tone="accent"] {
+      --frame-section-band-bg: color-mix(
+        in oklab,
+        var(--primary) 6%,
+        var(--background)
+      );
+    }
+    :not(html)[data-frame="section"][data-section-tone="inverted"] {
+      --frame-section-band-bg: var(--foreground);
+      --frame-section-band-fg: var(--background);
+      --frame-section-muted-fg: color-mix(
+        in oklab,
+        var(--background) 74%,
+        transparent
+      );
+      --frame-section-hairline: color-mix(
+        in oklab,
+        var(--background) 20%,
+        transparent
+      );
+      --frame-section-mark-color: color-mix(
+        in oklab,
+        var(--background) 44%,
+        transparent
+      );
+    }
+    :not(html)[data-frame-part="section-eyebrow"],
+    :not(html)[data-frame-part="section-description"],
+    :not(html)[data-frame-part="section-footer"] {
+      color: var(--frame-section-muted-fg, var(--muted-foreground));
+    }
+    :not(html)[data-frame="section"] > [data-frame-part="section-container"] {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: var(--frame-section-gap, 1.75rem);
+      width: 100%;
+      max-width: var(--frame-rail-width, 75rem);
+      margin-inline: auto;
+      padding-block: var(--frame-section-py, 3.5rem);
+      padding-inline: var(--frame-section-px, 1.25rem);
+    }
+    @media (width >= 48rem) {
+      :not(html)[data-frame="section"] {
+        --frame-section-px: 2.5rem;
+      }
+    }
+    :not(html)[data-frame="section"]
+      > [data-frame-part="section-container"][data-container-size="narrow"] {
+      max-width: min(var(--frame-rail-width, 75rem), 52rem);
+    }
+    :not(html)[data-frame="section"]
+      > [data-frame-part="section-container"][data-container-size="wide"] {
+      max-width: min(var(--frame-rail-width, 90rem), 90rem);
+    }
+    :not(html)[data-frame="section"]
+      > [data-frame-part="section-container"][data-container-size="full"] {
+      max-width: 100%;
+    }
+    :not(html)[data-frame="section"][data-section-marks="true"]
+      > [data-frame-part="section-container"]::before,
+    :not(html)[data-frame="section"][data-section-marks="true"]
+      > [data-frame-part="section-container"]::after {
+      content: "";
+      position: absolute;
+      inset-block-start: -4.5px;
+      width: 9px;
+      height: 9px;
+      pointer-events: none;
+      z-index: 2;
+      background-image: var(--frame-section-mark-bg);
+    }
+    :not(html)[data-frame="section"][data-section-marks="true"]
+      > [data-frame-part="section-container"]::before {
+      inset-inline-start: -4.5px;
+    }
+    :not(html)[data-frame="section"][data-section-marks="true"]
+      > [data-frame-part="section-container"]::after {
+      inset-inline-end: -4.5px;
+    }
+    :not(html)[data-frame-part="section-header"] {
       container: section-header / inline-size;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.625rem 1.5rem;
+      align-items: end;
+    }
+    :not(html)[data-frame-part="section-header"][data-section-align="center"] {
+      text-align: center;
+      justify-items: center;
+    }
+    @container section-header (inline-size >= 44rem) {
+      :not(html)[data-frame-part="section-header"]:not(
+          [data-section-align="center"]
+        ):has(> [data-frame-part="section-action"]) {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+      :not(html)[data-frame-part="section-header"]:not(
+          [data-section-align="center"]
+        )
+        > [data-frame-part="section-action"] {
+        grid-column: 2;
+        grid-row: 1 / span 3;
+        align-self: end;
+        justify-self: end;
+      }
+    }
+    :not(html)[data-frame-part="section-content"] {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+    :not(html)[data-frame-part="section-content"][data-content-frame="ruled"] {
+      border-block-start: var(--hairline-width, 1px) solid
+        var(--frame-section-hairline, var(--surface-hairline, var(--border)));
+      padding-block-start: var(--frame-section-gap, 1.75rem);
+    }
+    :not(
+        html
+      )[data-frame-part="section-content"][data-content-frame="surface"] {
+      border: var(--border-width, 1px) solid
+        var(--surface-hairline, var(--border));
+      border-radius: var(--radius-outer, var(--radius));
+      background-color: var(--card);
+      color: var(--card-foreground);
+      padding: 1.5rem;
+    }
+    :not(html)[data-frame-part="section-footer"] {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem 1.25rem;
+    }
+    :not(html)[data-frame-part="section-footer"][data-footer-frame="ruled"] {
+      border-block-start: var(--hairline-width, 1px) solid
+        var(--frame-section-hairline, var(--surface-hairline, var(--border)));
+      padding-block-start: 1.25rem;
     }
     /* Sidebar scroll ownership & icon-rail framing flattening. */
     [data-slot="sidebar"] [data-slot="sidebar-content"] {
@@ -1024,6 +1220,10 @@
     [data-slot="card"] {
       --_ui-card-spacing: var(--_ui-override-pad, 1rem);
     }
+    :not(html)[data-frame="section"] {
+      --frame-section-py: 2.5rem;
+      --frame-section-gap: 1.25rem;
+    }
   }
 
   @scope ([data-ui-density="comfortable"]) to (:scope [data-ui-density], [data-ui-isolate]) {
@@ -1048,6 +1248,10 @@
     [data-slot="card"] {
       --_ui-card-spacing: var(--_ui-override-pad, 1.75rem);
     }
+    :not(html)[data-frame="section"] {
+      --frame-section-py: 4.75rem;
+      --frame-section-gap: 2.25rem;
+    }
   }
 
   /* === Surface Contour (convex pillow piped via --_ui-contour-bg) ===
@@ -1061,7 +1265,7 @@
     [data-slot="card-header"]:not([data-ui-contour]),
     [data-slot="card-content"]:not([data-ui-contour]),
     [data-slot="card-footer"]:not([data-ui-contour]),
-    [data-frame="section"]:not([data-depth="sunken"]):not([data-ui-contour]),
+    [data-frame="panel"]:not([data-depth="sunken"]):not([data-ui-contour]),
     [data-frame-part="surface"]:not([data-ui-contour]),
     [data-frame-part="header"]:not([data-ui-contour]),
     [data-frame-part="body"]:not([data-ui-contour]),
@@ -1125,7 +1329,7 @@
    * with no Family Overrides, `--_ui-*` stays unset so stock `base-luma` Card
    * stays pixel-identical. Active for non-flat finishes, non-solid border
    * styles, or explicit local `data-ui-framing~="e-unified"` overrides. */
-  @scope ([data-ui-framing~="e-unified"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-unified"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="e-unified"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-unified"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-surface"] {
       display: flex;
       flex-direction: column;
@@ -1136,7 +1340,7 @@
     }
   }
 
-  @scope ([data-ui-finish]:not([data-ui-finish="flat"])[data-ui-framing~="e-unified"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-finish]:not([data-ui-finish="flat"])[data-ui-families~="cards-e-unified"], [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-framing~="e-unified"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-families~="cards-e-unified"], :not(html)[data-ui-framing~="e-unified"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :not(html)[data-ui-families~="cards-e-unified"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-finish]:not([data-ui-finish="flat"])[data-ui-framing~="e-unified"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-finish]:not([data-ui-finish="flat"])[data-ui-families~="cards-e-unified"], [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-framing~="e-unified"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-border-style]:not([data-ui-border-style="solid"])[data-ui-families~="cards-e-unified"], :not(html)[data-ui-framing~="e-unified"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :not(html)[data-ui-families~="cards-e-unified"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] {
       --_ui-bg: var(--_ui-override-bg, var(--card));
       --_ui-overflow: clip;
@@ -1166,9 +1370,9 @@
     }
   }
 
-  /* Self-only <Section> e-unified: never affects descendant <Card>s or <html>. */
-  @scope ([data-ui-framing~="e-unified"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
-    :where(:scope) :not(html)[data-frame="section"]:not([data-ui-framing]) {
+  /* Self-only <Panel> e-unified: never affects descendant <Card>s or <html>. */
+  @scope ([data-ui-framing~="e-unified"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+    :where(:scope) :not(html)[data-frame="panel"]:not([data-ui-framing]) {
       --_ui-bg: var(--_ui-override-bg, var(--card));
       --_ui-overflow: clip;
       --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
@@ -1188,7 +1392,7 @@
       overflow: clip;
     }
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="surface"] {
       background-color: transparent;
       background-image: none;
@@ -1197,7 +1401,7 @@
     }
   }
   @scope ([data-ui-framing~="e-unified"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"] {
+    :where(:scope):not(html)[data-frame="panel"] {
       --_ui-bg: var(--_ui-override-bg, var(--card));
       --_ui-overflow: clip;
       --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
@@ -1216,8 +1420,7 @@
       padding: var(--_ui-override-pad, 1.5rem);
       overflow: clip;
     }
-    :where(:scope):not(html)[data-frame="section"]
-      > [data-frame-part="surface"] {
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="surface"] {
       background-color: transparent;
       background-image: none;
       border-width: 0px;
@@ -1226,7 +1429,7 @@
   }
 
   /* === 3-Scale Framing Envelope 2: e-nested (Passe-partout; closed outer tray) === */
-  @scope ([data-ui-framing~="e-nested"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-nested"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="e-nested"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-nested"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] {
       --_ui-bg: var(--surface-tray);
       --_ui-overflow: visible;
@@ -1319,9 +1522,9 @@
     }
   }
 
-  /* Self-only <Section> e-nested. */
-  @scope ([data-ui-framing~="e-nested"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
-    :where(:scope) :not(html)[data-frame="section"]:not([data-ui-framing]) {
+  /* Self-only <Panel> e-nested. */
+  @scope ([data-ui-framing~="e-nested"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+    :where(:scope) :not(html)[data-frame="panel"]:not([data-ui-framing]) {
       --_ui-bg: var(--surface-tray);
       --_ui-overflow: visible;
       --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
@@ -1338,45 +1541,45 @@
       padding: var(--_ui-override-pad, var(--frame-pad, 6px));
     }
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing]):not(
+      :not(html)[data-frame="panel"]:not([data-ui-framing]):not(
         :has(> [data-frame-part="surface"])
       )
       > [data-frame-part="body"],
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="surface"] {
-      --section-spacing: 1.25rem;
-      --ui-surface-current: var(--section-bg, var(--cards-bg, var(--card)));
+      --panel-spacing: 1.25rem;
+      --ui-surface-current: var(--panel-bg, var(--cards-bg, var(--card)));
       padding: 1.25rem;
-      background-color: var(--section-bg, var(--cards-bg, var(--card)));
+      background-color: var(--panel-bg, var(--cards-bg, var(--card)));
       background-image: var(--_ui-contour-bg, none);
       border-radius: var(
         --_ui-local-r-inner,
         var(
-          --section-inner-radius,
+          --panel-inner-radius,
           var(--cards-inner-radius, var(--radius-inner))
         )
       );
       border: var(
-          --section-border-width,
+          --panel-border-width,
           var(--cards-border-width, var(--border-width))
         )
         var(--_ui-border-style, solid)
         var(
-          --section-border-color,
+          --panel-border-color,
           var(--cards-border-color, var(--surface-hairline, var(--border)))
         );
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         var(
-          --section-shadow,
+          --panel-shadow,
           var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
         );
       overflow: clip;
     }
   }
   @scope ([data-ui-framing~="e-nested"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"] {
+    :where(:scope):not(html)[data-frame="panel"] {
       --_ui-bg: var(--surface-tray);
       --_ui-overflow: visible;
       --_ui-radius: var(--_ui-override-radius, var(--radius-outer));
@@ -1392,37 +1595,36 @@
       background-image: none;
       padding: var(--_ui-override-pad, var(--frame-pad, 6px));
     }
-    :where(:scope):not(html)[data-frame="section"]:not(
+    :where(:scope):not(html)[data-frame="panel"]:not(
         :has(> [data-frame-part="surface"])
       )
       > [data-frame-part="body"],
-    :where(:scope):not(html)[data-frame="section"]
-      > [data-frame-part="surface"] {
-      --section-spacing: 1.25rem;
-      --ui-surface-current: var(--section-bg, var(--cards-bg, var(--card)));
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="surface"] {
+      --panel-spacing: 1.25rem;
+      --ui-surface-current: var(--panel-bg, var(--cards-bg, var(--card)));
       padding: 1.25rem;
-      background-color: var(--section-bg, var(--cards-bg, var(--card)));
+      background-color: var(--panel-bg, var(--cards-bg, var(--card)));
       background-image: var(--_ui-contour-bg, none);
       border-radius: var(
         --_ui-local-r-inner,
         var(
-          --section-inner-radius,
+          --panel-inner-radius,
           var(--cards-inner-radius, var(--radius-inner))
         )
       );
       border: var(
-          --section-border-width,
+          --panel-border-width,
           var(--cards-border-width, var(--border-width))
         )
         var(--_ui-border-style, solid)
         var(
-          --section-border-color,
+          --panel-border-color,
           var(--cards-border-color, var(--surface-hairline, var(--border)))
         );
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         var(
-          --section-shadow,
+          --panel-shadow,
           var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
         );
       overflow: clip;
@@ -1430,7 +1632,7 @@
   }
 
   /* === 3-Scale Framing Envelope 3: e-immersive (closed full-bleed canvas; precedes hairline-ring) === */
-  @scope ([data-ui-framing~="e-immersive"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="e-immersive"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-immersive"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] {
       position: relative;
       --_ui-bg: var(--_ui-override-bg, var(--card));
@@ -1486,9 +1688,9 @@
     }
   }
 
-  /* Self-only <Section> e-immersive. */
-  @scope ([data-ui-framing~="e-immersive"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
-    :where(:scope) :not(html)[data-frame="section"]:not([data-ui-framing]) {
+  /* Self-only <Panel> e-immersive. */
+  @scope ([data-ui-framing~="e-immersive"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+    :where(:scope) :not(html)[data-frame="panel"]:not([data-ui-framing]) {
       position: relative;
       --_ui-bg: var(--_ui-override-bg, var(--card));
       --_ui-overflow: clip;
@@ -1509,7 +1711,7 @@
       overflow: clip;
     }
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="surface"] {
       background-color: transparent;
       background-image: none;
@@ -1517,37 +1719,37 @@
       box-shadow: none;
     }
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="body"],
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="surface"]
       > [data-frame-part="body"] {
       position: relative;
       z-index: 1;
-      --section-spacing: 1rem;
+      --panel-spacing: 1rem;
       padding: 1rem;
     }
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="header"],
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="surface"]
       > [data-frame-part="header"],
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="footer"],
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="surface"]
       > [data-frame-part="footer"] {
-      --section-spacing: 1rem;
+      --panel-spacing: 1rem;
       padding: 0.75rem 1rem;
     }
   }
   @scope ([data-ui-framing~="e-immersive"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"] {
+    :where(:scope):not(html)[data-frame="panel"] {
       position: relative;
       --_ui-bg: var(--_ui-override-bg, var(--card));
       --_ui-overflow: clip;
@@ -1567,31 +1769,30 @@
       padding: 0px;
       overflow: clip;
     }
-    :where(:scope):not(html)[data-frame="section"]
-      > [data-frame-part="surface"] {
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="surface"] {
       background-color: transparent;
       background-image: none;
       border-width: 0px;
       box-shadow: none;
     }
-    :where(:scope):not(html)[data-frame="section"] > [data-frame-part="body"],
-    :where(:scope):not(html)[data-frame="section"]
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="body"],
+    :where(:scope):not(html)[data-frame="panel"]
       > [data-frame-part="surface"]
       > [data-frame-part="body"] {
       position: relative;
       z-index: 1;
-      --section-spacing: 1rem;
+      --panel-spacing: 1rem;
       padding: 1rem;
     }
-    :where(:scope):not(html)[data-frame="section"] > [data-frame-part="header"],
-    :where(:scope):not(html)[data-frame="section"]
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="header"],
+    :where(:scope):not(html)[data-frame="panel"]
       > [data-frame-part="surface"]
       > [data-frame-part="header"],
-    :where(:scope):not(html)[data-frame="section"] > [data-frame-part="footer"],
-    :where(:scope):not(html)[data-frame="section"]
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="footer"],
+    :where(:scope):not(html)[data-frame="panel"]
       > [data-frame-part="surface"]
       > [data-frame-part="footer"] {
-      --section-spacing: 1rem;
+      --panel-spacing: 1rem;
       padding: 0.75rem 1rem;
     }
   }
@@ -1602,15 +1803,15 @@
    * outer wrappers never receive a phantom outer ring. */
   @scope ([data-ui-border-style="hairline-ring"]) to (:scope [data-ui-border-style], [data-ui-isolate]) {
     [data-slot="card"],
-    :not(html)[data-frame="section"],
-    :not(html)[data-frame="section"]:not([data-ui-framing]) {
+    :not(html)[data-frame="panel"],
+    :not(html)[data-frame="panel"]:not([data-ui-framing]) {
       --_ui-ring-shadow: 0 0 0 var(--hairline-width, 0.5px)
         var(--_ui-override-border-color, var(--surface-hairline, var(--border)));
     }
   }
 
   /* === 3-Scale Framing Envelope 4: e-split (transparent outer wrapper; follows hairline-ring) === */
-  @scope ([data-ui-framing~="e-split"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-split"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="e-split"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-split"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] {
       position: relative;
       --_ui-bg: transparent;
@@ -1628,9 +1829,9 @@
       --_ui-r-4xl: var(--card-radius, var(--cards-radius, var(--radius-outer)));
     }
     [data-slot="card"] > [data-slot="card-surface"],
-    [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
+    [data-slot="card"]:where(:not(:has(> [data-slot="card-surface"])))
       > [data-slot="card-content"],
-    [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
+    [data-slot="card"]:where(:not(:has(> [data-slot="card-surface"])))
       > form
       > [data-slot="card-content"] {
       position: relative;
@@ -1662,15 +1863,17 @@
         );
       overflow: clip;
     }
-    /* Graceful adjacent-tile fallback on unwrapped stock <Card> under e-split + h-integrated/f-integrated. */
-    [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
+    /* Graceful adjacent-tile fallback on unwrapped stock <Card> under e-split + h-integrated/f-integrated.
+     * `:where(...)` holds specificity at (0,2,0) so later Cap rules (`h-outboard`, `f-detached`,
+     * `f-sleeve`, `h-segmented`, ...) win cleanly by source order. */
+    [data-slot="card"]:where(:not(:has(> [data-slot="card-surface"])))
       > [data-slot="card-header"],
-    [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
+    [data-slot="card"]:where(:not(:has(> [data-slot="card-surface"])))
       > [data-slot="card-footer"],
-    [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
+    [data-slot="card"]:where(:not(:has(> [data-slot="card-surface"])))
       > form
       > [data-slot="card-header"],
-    [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
+    [data-slot="card"]:where(:not(:has(> [data-slot="card-surface"])))
       > form
       > [data-slot="card-footer"] {
       --card-spacing: 1.25rem;
@@ -1698,8 +1901,8 @@
         );
       overflow: clip;
     }
-    [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
-      > [data-slot="card-header"]:first-child {
+    [data-slot="card"]:where(:not(:has(> [data-slot="card-surface"])))
+      > [data-slot="card-header"]:where(:first-child) {
       --_ui-radius: var(
         --card-radius,
         var(--cards-radius, var(--radius-outer))
@@ -1713,8 +1916,8 @@
         var(--cards-radius, var(--radius-outer))
       );
     }
-    [data-slot="card"]:not(:has(> [data-slot="card-surface"]))
-      > [data-slot="card-footer"]:last-child {
+    [data-slot="card"]:where(:not(:has(> [data-slot="card-surface"])))
+      > [data-slot="card-footer"]:where(:last-child) {
       --_ui-radius: var(
         --card-radius,
         var(--cards-radius, var(--radius-outer))
@@ -1774,9 +1977,9 @@
     }
   }
 
-  /* Self-only <Section> e-split. */
-  @scope ([data-ui-framing~="e-split"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
-    :where(:scope) :not(html)[data-frame="section"]:not([data-ui-framing]) {
+  /* Self-only <Panel> e-split. */
+  @scope ([data-ui-framing~="e-split"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+    :where(:scope) :not(html)[data-frame="panel"]:not([data-ui-framing]) {
       position: relative;
       --_ui-bg: transparent;
       --_ui-overflow: visible;
@@ -1789,44 +1992,44 @@
       padding: 0px;
     }
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="surface"],
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing]):not(
+      :not(html)[data-frame="panel"]:not([data-ui-framing]):not(
         :has(> [data-frame-part="surface"])
       )
       > [data-frame-part="body"] {
       position: relative;
       z-index: 2;
-      --section-spacing: 1.25rem;
-      --ui-surface-current: var(--section-bg, var(--cards-bg, var(--card)));
+      --panel-spacing: 1.25rem;
+      --ui-surface-current: var(--panel-bg, var(--cards-bg, var(--card)));
       padding: 1.25rem;
-      background-color: var(--section-bg, var(--cards-bg, var(--card)));
+      background-color: var(--panel-bg, var(--cards-bg, var(--card)));
       background-image: var(--_ui-contour-bg, none);
       border-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       border: var(
-          --section-border-width,
+          --panel-border-width,
           var(--cards-border-width, var(--border-width))
         )
         var(--_ui-border-style, solid)
         var(
-          --section-border-color,
+          --panel-border-color,
           var(--cards-border-color, var(--surface-hairline, var(--border)))
         );
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         var(
-          --section-shadow,
+          --panel-shadow,
           var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
         );
       overflow: clip;
     }
   }
   @scope ([data-ui-framing~="e-split"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"] {
+    :where(:scope):not(html)[data-frame="panel"] {
       position: relative;
       --_ui-bg: transparent;
       --_ui-overflow: visible;
@@ -1838,36 +2041,35 @@
       background-image: none;
       padding: 0px;
     }
-    :where(:scope):not(html)[data-frame="section"]
-      > [data-frame-part="surface"],
-    :where(:scope):not(html)[data-frame="section"]:not(
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="surface"],
+    :where(:scope):not(html)[data-frame="panel"]:not(
         :has(> [data-frame-part="surface"])
       )
       > [data-frame-part="body"] {
       position: relative;
       z-index: 2;
-      --section-spacing: 1.25rem;
-      --ui-surface-current: var(--section-bg, var(--cards-bg, var(--card)));
+      --panel-spacing: 1.25rem;
+      --ui-surface-current: var(--panel-bg, var(--cards-bg, var(--card)));
       padding: 1.25rem;
-      background-color: var(--section-bg, var(--cards-bg, var(--card)));
+      background-color: var(--panel-bg, var(--cards-bg, var(--card)));
       background-image: var(--_ui-contour-bg, none);
       border-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       border: var(
-          --section-border-width,
+          --panel-border-width,
           var(--cards-border-width, var(--border-width))
         )
         var(--_ui-border-style, solid)
         var(
-          --section-border-color,
+          --panel-border-color,
           var(--cards-border-color, var(--surface-hairline, var(--border)))
         );
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         var(
-          --section-shadow,
+          --panel-shadow,
           var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
         );
       overflow: clip;
@@ -1875,7 +2077,7 @@
   }
 
   /* === 3-Scale Framing Envelope 5: e-open (transparent editorial margin-rule; follows hairline-ring) === */
-  @scope ([data-ui-framing~="e-open"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-open"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="e-open"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-e-open"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] {
       --_ui-bg: transparent;
       --_ui-overflow: visible;
@@ -1937,9 +2139,9 @@
     }
   }
 
-  /* Self-only <Section> e-open (leaves child <Card> global framing intact!). */
-  @scope ([data-ui-framing~="e-open"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
-    :where(:scope) :not(html)[data-frame="section"]:not([data-ui-framing]) {
+  /* Self-only <Panel> e-open (leaves child <Card> global framing intact!). */
+  @scope ([data-ui-framing~="e-open"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+    :where(:scope) :not(html)[data-frame="panel"]:not([data-ui-framing]) {
       --_ui-bg: transparent;
       --_ui-overflow: visible;
       --_ui-ring-shadow: 0 0 #0000;
@@ -1961,13 +2163,13 @@
         var(--_ui-override-border-color, var(--surface-hairline, var(--border)));
     }
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="header"],
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="surface"]
       > [data-frame-part="header"] {
-      --section-spacing: 0px;
+      --panel-spacing: 0px;
       --_ui-radius: 0px;
       --_ui-r-4xl: 0px;
       padding-block-end: 0.625rem;
@@ -1975,22 +2177,22 @@
         var(--_ui-border-style, solid) var(--surface-hairline, var(--border));
     }
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="body"],
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="surface"]
       > [data-frame-part="body"] {
-      --section-spacing: 0px;
+      --panel-spacing: 0px;
     }
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="footer"],
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="surface"]
       > [data-frame-part="footer"] {
-      --section-spacing: 0px;
+      --panel-spacing: 0px;
       --_ui-radius: 0px;
       --_ui-r-4xl: 0px;
       padding-block-start: 0.625rem;
@@ -1998,7 +2200,7 @@
         var(--_ui-border-style, solid) var(--surface-hairline, var(--border));
     }
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="surface"] {
       background-color: transparent;
       background-image: none;
@@ -2007,7 +2209,7 @@
     }
   }
   @scope ([data-ui-framing~="e-open"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"] {
+    :where(:scope):not(html)[data-frame="panel"] {
       --_ui-bg: transparent;
       --_ui-overflow: visible;
       --_ui-ring-shadow: 0 0 #0000;
@@ -2028,36 +2230,35 @@
         var(--_ui-border-style, solid)
         var(--_ui-override-border-color, var(--surface-hairline, var(--border)));
     }
-    :where(:scope):not(html)[data-frame="section"] > [data-frame-part="header"],
-    :where(:scope):not(html)[data-frame="section"]
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="header"],
+    :where(:scope):not(html)[data-frame="panel"]
       > [data-frame-part="surface"]
       > [data-frame-part="header"] {
-      --section-spacing: 0px;
+      --panel-spacing: 0px;
       --_ui-radius: 0px;
       --_ui-r-4xl: 0px;
       padding-block-end: 0.625rem;
       border-block-end: var(--hairline-width, 1px)
         var(--_ui-border-style, solid) var(--surface-hairline, var(--border));
     }
-    :where(:scope):not(html)[data-frame="section"] > [data-frame-part="body"],
-    :where(:scope):not(html)[data-frame="section"]
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="body"],
+    :where(:scope):not(html)[data-frame="panel"]
       > [data-frame-part="surface"]
       > [data-frame-part="body"] {
-      --section-spacing: 0px;
+      --panel-spacing: 0px;
     }
-    :where(:scope):not(html)[data-frame="section"] > [data-frame-part="footer"],
-    :where(:scope):not(html)[data-frame="section"]
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="footer"],
+    :where(:scope):not(html)[data-frame="panel"]
       > [data-frame-part="surface"]
       > [data-frame-part="footer"] {
-      --section-spacing: 0px;
+      --panel-spacing: 0px;
       --_ui-radius: 0px;
       --_ui-r-4xl: 0px;
       padding-block-start: 0.625rem;
       border-block-start: var(--hairline-width, 1px)
         var(--_ui-border-style, solid) var(--surface-hairline, var(--border));
     }
-    :where(:scope):not(html)[data-frame="section"]
-      > [data-frame-part="surface"] {
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="surface"] {
       background-color: transparent;
       background-image: none;
       border-width: 0px;
@@ -2068,7 +2269,7 @@
   /* === 3-Scale Composable Caps (follow all 5 envelopes so all 50 legal tuples compose cleanly) === */
 
   /* Cap 1: h-nested / f-nested (tray-embedded caps on e-nested) */
-  @scope ([data-ui-framing~="h-nested"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-nested"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-nested"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-nested"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > form > [data-slot="card-header"] {
       --card-spacing: 0.75rem;
@@ -2079,11 +2280,11 @@
       box-shadow: none;
     }
   }
-  @scope ([data-ui-framing~="h-nested"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-nested"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="header"] {
-      --section-spacing: 0.75rem;
+      --panel-spacing: 0.75rem;
       padding: 0.375rem 0.75rem;
       background-color: transparent;
       border-width: 0px;
@@ -2091,9 +2292,8 @@
     }
   }
   @scope ([data-ui-framing~="h-nested"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"]
-      > [data-frame-part="header"] {
-      --section-spacing: 0.75rem;
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="header"] {
+      --panel-spacing: 0.75rem;
       padding: 0.375rem 0.75rem;
       background-color: transparent;
       border-width: 0px;
@@ -2101,7 +2301,7 @@
     }
   }
 
-  @scope ([data-ui-framing~="f-nested"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-nested"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-nested"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-nested"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > form > [data-slot="card-footer"] {
       --card-spacing: 0.75rem;
@@ -2112,11 +2312,11 @@
       box-shadow: none;
     }
   }
-  @scope ([data-ui-framing~="f-nested"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-nested"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="footer"] {
-      --section-spacing: 0.75rem;
+      --panel-spacing: 0.75rem;
       padding: 0.375rem 0.75rem;
       background-color: transparent;
       border-width: 0px;
@@ -2124,9 +2324,8 @@
     }
   }
   @scope ([data-ui-framing~="f-nested"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"]
-      > [data-frame-part="footer"] {
-      --section-spacing: 0.75rem;
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="footer"] {
+      --panel-spacing: 0.75rem;
       padding: 0.375rem 0.75rem;
       background-color: transparent;
       border-width: 0px;
@@ -2135,7 +2334,7 @@
   }
 
   /* Cap 2: h-segmented / f-segmented (independent painted tile caps on e-split / e-open) */
-  @scope ([data-ui-framing~="h-segmented"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-segmented"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-segmented"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-segmented"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > form > [data-slot="card-header"] {
       --card-spacing: 1.25rem;
@@ -2198,35 +2397,35 @@
       padding-block: 0px;
     }
   }
-  @scope ([data-ui-framing~="h-segmented"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-segmented"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="header"] {
-      --section-spacing: 1.25rem;
-      --ui-surface-current: var(--section-bg, var(--cards-bg, var(--card)));
-      background-color: var(--section-bg, var(--cards-bg, var(--card)));
+      --panel-spacing: 1.25rem;
+      --ui-surface-current: var(--panel-bg, var(--cards-bg, var(--card)));
+      background-color: var(--panel-bg, var(--cards-bg, var(--card)));
       background-image: var(--_ui-contour-bg, none);
       border: var(
-          --section-border-width,
+          --panel-border-width,
           var(--cards-border-width, var(--border-width))
         )
         var(--_ui-border-style, solid)
         var(
-          --section-border-color,
+          --panel-border-color,
           var(--cards-border-color, var(--surface-hairline, var(--border)))
         );
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         var(
-          --section-shadow,
+          --panel-shadow,
           var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
         );
       border-start-start-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       border-start-end-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       border-end-start-radius: var(--radius-segment);
@@ -2235,12 +2434,12 @@
       padding: 0.875rem 1.25rem;
     }
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing]):has(
+      :not(html)[data-frame="panel"]:not([data-ui-framing]):has(
         > [data-frame-part="header"]
       )
       > [data-frame-part="surface"],
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing]):has(
+      :not(html)[data-frame="panel"]:not([data-ui-framing]):has(
         > [data-frame-part="header"]
       ):not(:has(> [data-frame-part="surface"]))
       > [data-frame-part="body"] {
@@ -2249,33 +2448,32 @@
     }
   }
   @scope ([data-ui-framing~="h-segmented"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"]
-      > [data-frame-part="header"] {
-      --section-spacing: 1.25rem;
-      --ui-surface-current: var(--section-bg, var(--cards-bg, var(--card)));
-      background-color: var(--section-bg, var(--cards-bg, var(--card)));
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="header"] {
+      --panel-spacing: 1.25rem;
+      --ui-surface-current: var(--panel-bg, var(--cards-bg, var(--card)));
+      background-color: var(--panel-bg, var(--cards-bg, var(--card)));
       background-image: var(--_ui-contour-bg, none);
       border: var(
-          --section-border-width,
+          --panel-border-width,
           var(--cards-border-width, var(--border-width))
         )
         var(--_ui-border-style, solid)
         var(
-          --section-border-color,
+          --panel-border-color,
           var(--cards-border-color, var(--surface-hairline, var(--border)))
         );
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         var(
-          --section-shadow,
+          --panel-shadow,
           var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
         );
       border-start-start-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       border-start-end-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       border-end-start-radius: var(--radius-segment);
@@ -2283,11 +2481,11 @@
       overflow: clip;
       padding: 0.875rem 1.25rem;
     }
-    :where(:scope):not(html)[data-frame="section"]:has(
+    :where(:scope):not(html)[data-frame="panel"]:has(
         > [data-frame-part="header"]
       )
       > [data-frame-part="surface"],
-    :where(:scope):not(html)[data-frame="section"]:has(
+    :where(:scope):not(html)[data-frame="panel"]:has(
         > [data-frame-part="header"]
       ):not(:has(> [data-frame-part="surface"]))
       > [data-frame-part="body"] {
@@ -2296,7 +2494,7 @@
     }
   }
 
-  @scope ([data-ui-framing~="f-segmented"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-segmented"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-segmented"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-segmented"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > form > [data-slot="card-footer"] {
       --card-spacing: 1.25rem;
@@ -2359,49 +2557,49 @@
       padding-block: 0px;
     }
   }
-  @scope ([data-ui-framing~="f-segmented"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-segmented"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="footer"] {
-      --section-spacing: 1.25rem;
-      --ui-surface-current: var(--section-bg, var(--cards-bg, var(--card)));
-      background-color: var(--section-bg, var(--cards-bg, var(--card)));
+      --panel-spacing: 1.25rem;
+      --ui-surface-current: var(--panel-bg, var(--cards-bg, var(--card)));
+      background-color: var(--panel-bg, var(--cards-bg, var(--card)));
       background-image: var(--_ui-contour-bg, none);
       border: var(
-          --section-border-width,
+          --panel-border-width,
           var(--cards-border-width, var(--border-width))
         )
         var(--_ui-border-style, solid)
         var(
-          --section-border-color,
+          --panel-border-color,
           var(--cards-border-color, var(--surface-hairline, var(--border)))
         );
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         var(
-          --section-shadow,
+          --panel-shadow,
           var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
         );
       border-start-start-radius: var(--radius-segment);
       border-start-end-radius: var(--radius-segment);
       border-end-start-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       border-end-end-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       overflow: clip;
       padding: 0.875rem 1.25rem;
     }
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing]):has(
+      :not(html)[data-frame="panel"]:not([data-ui-framing]):has(
         > [data-frame-part="footer"]
       )
       > [data-frame-part="surface"],
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing]):has(
+      :not(html)[data-frame="panel"]:not([data-ui-framing]):has(
         > [data-frame-part="footer"]
       ):not(:has(> [data-frame-part="surface"]))
       > [data-frame-part="body"] {
@@ -2410,45 +2608,44 @@
     }
   }
   @scope ([data-ui-framing~="f-segmented"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"]
-      > [data-frame-part="footer"] {
-      --section-spacing: 1.25rem;
-      --ui-surface-current: var(--section-bg, var(--cards-bg, var(--card)));
-      background-color: var(--section-bg, var(--cards-bg, var(--card)));
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="footer"] {
+      --panel-spacing: 1.25rem;
+      --ui-surface-current: var(--panel-bg, var(--cards-bg, var(--card)));
+      background-color: var(--panel-bg, var(--cards-bg, var(--card)));
       background-image: var(--_ui-contour-bg, none);
       border: var(
-          --section-border-width,
+          --panel-border-width,
           var(--cards-border-width, var(--border-width))
         )
         var(--_ui-border-style, solid)
         var(
-          --section-border-color,
+          --panel-border-color,
           var(--cards-border-color, var(--surface-hairline, var(--border)))
         );
       box-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         var(
-          --section-shadow,
+          --panel-shadow,
           var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
         );
       border-start-start-radius: var(--radius-segment);
       border-start-end-radius: var(--radius-segment);
       border-end-start-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       border-end-end-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       overflow: clip;
       padding: 0.875rem 1.25rem;
     }
-    :where(:scope):not(html)[data-frame="section"]:has(
+    :where(:scope):not(html)[data-frame="panel"]:has(
         > [data-frame-part="footer"]
       )
       > [data-frame-part="surface"],
-    :where(:scope):not(html)[data-frame="section"]:has(
+    :where(:scope):not(html)[data-frame="panel"]:has(
         > [data-frame-part="footer"]
       ):not(:has(> [data-frame-part="surface"]))
       > [data-frame-part="body"] {
@@ -2458,7 +2655,7 @@
   }
 
   /* Cap 3: h-outboard / f-outboard (bare transparent exterior caps on e-split / e-open) */
-  @scope ([data-ui-framing~="h-outboard"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-outboard"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-outboard"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-outboard"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > form > [data-slot="card-header"] {
       --card-spacing: 0.25rem;
@@ -2476,9 +2673,9 @@
       margin-block-end: 0px;
     }
   }
-  @scope ([data-ui-framing~="h-outboard"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-outboard"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="header"] {
       padding-block: 0.25rem;
       padding-inline: 0.25rem;
@@ -2490,8 +2687,7 @@
     }
   }
   @scope ([data-ui-framing~="h-outboard"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"]
-      > [data-frame-part="header"] {
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="header"] {
       padding-block: 0.25rem;
       padding-inline: 0.25rem;
       margin-block-end: 0.375rem;
@@ -2502,7 +2698,7 @@
     }
   }
 
-  @scope ([data-ui-framing~="f-outboard"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-outboard"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-outboard"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-outboard"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > form > [data-slot="card-footer"] {
       --card-spacing: 0.25rem;
@@ -2520,9 +2716,9 @@
       margin-block-start: 0px;
     }
   }
-  @scope ([data-ui-framing~="f-outboard"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-outboard"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="footer"] {
       padding-block: 0.25rem;
       padding-inline: 0.25rem;
@@ -2534,8 +2730,7 @@
     }
   }
   @scope ([data-ui-framing~="f-outboard"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"]
-      > [data-frame-part="footer"] {
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="footer"] {
       padding-block: 0.25rem;
       padding-inline: 0.25rem;
       margin-block-start: 0.375rem;
@@ -2547,7 +2742,7 @@
   }
 
   /* Cap 4: h-detached / f-detached (floating independent bar caps on e-split / e-open) */
-  @scope ([data-ui-framing~="h-detached"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-detached"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-detached"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-detached"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > form > [data-slot="card-header"] {
       --card-spacing: 0.875rem;
@@ -2591,9 +2786,9 @@
       padding-block: 0px;
     }
   }
-  @scope ([data-ui-framing~="h-detached"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-detached"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="header"] {
       padding: 0.625rem 0.875rem;
       margin-block-end: 0.375rem;
@@ -2603,25 +2798,24 @@
       border-radius: var(
         --_ui-local-r-inner,
         var(
-          --section-inner-radius,
+          --panel-inner-radius,
           var(--cards-inner-radius, var(--radius-inner))
         )
       );
       border: var(
-          --section-border-width,
+          --panel-border-width,
           var(--cards-border-width, var(--border-width))
         )
         var(--_ui-border-style, solid)
         var(
-          --section-border-color,
+          --panel-border-color,
           var(--cards-border-color, var(--surface-hairline, var(--border)))
         );
       box-shadow: var(--shadow-floating);
     }
   }
   @scope ([data-ui-framing~="h-detached"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"]
-      > [data-frame-part="header"] {
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="header"] {
       padding: 0.625rem 0.875rem;
       margin-block-end: 0.375rem;
       background-color: var(--_ui-card-bar-bg, var(--surface-floating));
@@ -2630,24 +2824,24 @@
       border-radius: var(
         --_ui-local-r-inner,
         var(
-          --section-inner-radius,
+          --panel-inner-radius,
           var(--cards-inner-radius, var(--radius-inner))
         )
       );
       border: var(
-          --section-border-width,
+          --panel-border-width,
           var(--cards-border-width, var(--border-width))
         )
         var(--_ui-border-style, solid)
         var(
-          --section-border-color,
+          --panel-border-color,
           var(--cards-border-color, var(--surface-hairline, var(--border)))
         );
       box-shadow: var(--shadow-floating);
     }
   }
 
-  @scope ([data-ui-framing~="f-detached"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-detached"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-detached"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-detached"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > form > [data-slot="card-footer"] {
       --card-spacing: 0.875rem;
@@ -2691,9 +2885,9 @@
       padding-block: 0px;
     }
   }
-  @scope ([data-ui-framing~="f-detached"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-detached"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="footer"] {
       padding: 0.625rem 0.875rem;
       margin-block-start: 0.375rem;
@@ -2703,25 +2897,24 @@
       border-radius: var(
         --_ui-local-r-inner,
         var(
-          --section-inner-radius,
+          --panel-inner-radius,
           var(--cards-inner-radius, var(--radius-inner))
         )
       );
       border: var(
-          --section-border-width,
+          --panel-border-width,
           var(--cards-border-width, var(--border-width))
         )
         var(--_ui-border-style, solid)
         var(
-          --section-border-color,
+          --panel-border-color,
           var(--cards-border-color, var(--surface-hairline, var(--border)))
         );
       box-shadow: var(--shadow-floating);
     }
   }
   @scope ([data-ui-framing~="f-detached"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"]
-      > [data-frame-part="footer"] {
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="footer"] {
       padding: 0.625rem 0.875rem;
       margin-block-start: 0.375rem;
       background-color: var(--_ui-card-bar-bg, var(--surface-floating));
@@ -2730,17 +2923,17 @@
       border-radius: var(
         --_ui-local-r-inner,
         var(
-          --section-inner-radius,
+          --panel-inner-radius,
           var(--cards-inner-radius, var(--radius-inner))
         )
       );
       border: var(
-          --section-border-width,
+          --panel-border-width,
           var(--cards-border-width, var(--border-width))
         )
         var(--_ui-border-style, solid)
         var(
-          --section-border-color,
+          --panel-border-color,
           var(--cards-border-color, var(--surface-hairline, var(--border)))
         );
       box-shadow: var(--shadow-floating);
@@ -2748,7 +2941,7 @@
   }
 
   /* Cap 5: h-sleeve / f-sleeve (symmetric tucked tray caps on e-split; ZERO clip-path) */
-  @scope ([data-ui-framing~="h-sleeve"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-sleeve"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-sleeve"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-sleeve"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > form > [data-slot="card-header"] {
       position: relative;
@@ -2809,9 +3002,9 @@
       box-shadow: none;
     }
   }
-  @scope ([data-ui-framing~="h-sleeve"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-sleeve"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="header"] {
       position: relative;
       z-index: 1;
@@ -2819,7 +3012,7 @@
       background-image: none;
       margin-block-end: calc(
         (
-            var(--section-radius, var(--cards-radius, var(--radius-outer))) +
+            var(--panel-radius, var(--cards-radius, var(--radius-outer))) +
               var(--_ui-local-segment-gap, var(--segment-gap, 3px))
           ) *
           -1
@@ -2827,45 +3020,43 @@
       padding-inline: 1rem;
       padding-block-start: 0.625rem;
       padding-block-end: calc(
-        var(--section-radius, var(--cards-radius, var(--radius-outer))) +
-          0.625rem
+        var(--panel-radius, var(--cards-radius, var(--radius-outer))) + 0.625rem
       );
       border: var(
-          --section-border-width,
+          --panel-border-width,
           var(--cards-border-width, var(--border-width))
         )
         var(--_ui-border-style, solid)
         var(
-          --section-border-color,
+          --panel-border-color,
           var(--cards-border-color, var(--surface-hairline, var(--border)))
         );
       border-block-end-width: 0px;
       border-start-start-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       border-start-end-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       border-end-start-radius: 0px;
       border-end-end-radius: 0px;
       box-shadow: var(
-        --section-shadow,
+        --panel-shadow,
         var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
       );
     }
   }
   @scope ([data-ui-framing~="h-sleeve"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"]
-      > [data-frame-part="header"] {
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="header"] {
       position: relative;
       z-index: 1;
       background-color: var(--surface-tray);
       background-image: none;
       margin-block-end: calc(
         (
-            var(--section-radius, var(--cards-radius, var(--radius-outer))) +
+            var(--panel-radius, var(--cards-radius, var(--radius-outer))) +
               var(--_ui-local-segment-gap, var(--segment-gap, 3px))
           ) *
           -1
@@ -2873,37 +3064,36 @@
       padding-inline: 1rem;
       padding-block-start: 0.625rem;
       padding-block-end: calc(
-        var(--section-radius, var(--cards-radius, var(--radius-outer))) +
-          0.625rem
+        var(--panel-radius, var(--cards-radius, var(--radius-outer))) + 0.625rem
       );
       border: var(
-          --section-border-width,
+          --panel-border-width,
           var(--cards-border-width, var(--border-width))
         )
         var(--_ui-border-style, solid)
         var(
-          --section-border-color,
+          --panel-border-color,
           var(--cards-border-color, var(--surface-hairline, var(--border)))
         );
       border-block-end-width: 0px;
       border-start-start-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       border-start-end-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       border-end-start-radius: 0px;
       border-end-end-radius: 0px;
       box-shadow: var(
-        --section-shadow,
+        --panel-shadow,
         var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
       );
     }
   }
 
-  @scope ([data-ui-framing~="f-sleeve"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-sleeve"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-sleeve"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-sleeve"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-footer"],
     [data-slot="card"] > form > [data-slot="card-footer"] {
       position: relative;
@@ -2964,9 +3154,9 @@
       box-shadow: none;
     }
   }
-  @scope ([data-ui-framing~="f-sleeve"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-sleeve"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="footer"] {
       position: relative;
       z-index: 1;
@@ -2974,92 +3164,89 @@
       background-image: none;
       margin-block-start: calc(
         (
-            var(--section-radius, var(--cards-radius, var(--radius-outer))) +
+            var(--panel-radius, var(--cards-radius, var(--radius-outer))) +
               var(--_ui-local-segment-gap, var(--segment-gap, 3px))
           ) *
           -1
       );
       padding-inline: 1rem;
       padding-block-start: calc(
-        var(--section-radius, var(--cards-radius, var(--radius-outer))) +
-          0.625rem
+        var(--panel-radius, var(--cards-radius, var(--radius-outer))) + 0.625rem
       );
       padding-block-end: 0.625rem;
       border: var(
-          --section-border-width,
+          --panel-border-width,
           var(--cards-border-width, var(--border-width))
         )
         var(--_ui-border-style, solid)
         var(
-          --section-border-color,
+          --panel-border-color,
           var(--cards-border-color, var(--surface-hairline, var(--border)))
         );
       border-block-start-width: 0px;
       border-start-start-radius: 0px;
       border-start-end-radius: 0px;
       border-end-start-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       border-end-end-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       box-shadow: var(
-        --section-shadow,
+        --panel-shadow,
         var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
       );
     }
   }
   @scope ([data-ui-framing~="f-sleeve"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"]
-      > [data-frame-part="footer"] {
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="footer"] {
       position: relative;
       z-index: 1;
       background-color: var(--surface-tray);
       background-image: none;
       margin-block-start: calc(
         (
-            var(--section-radius, var(--cards-radius, var(--radius-outer))) +
+            var(--panel-radius, var(--cards-radius, var(--radius-outer))) +
               var(--_ui-local-segment-gap, var(--segment-gap, 3px))
           ) *
           -1
       );
       padding-inline: 1rem;
       padding-block-start: calc(
-        var(--section-radius, var(--cards-radius, var(--radius-outer))) +
-          0.625rem
+        var(--panel-radius, var(--cards-radius, var(--radius-outer))) + 0.625rem
       );
       padding-block-end: 0.625rem;
       border: var(
-          --section-border-width,
+          --panel-border-width,
           var(--cards-border-width, var(--border-width))
         )
         var(--_ui-border-style, solid)
         var(
-          --section-border-color,
+          --panel-border-color,
           var(--cards-border-color, var(--surface-hairline, var(--border)))
         );
       border-block-start-width: 0px;
       border-start-start-radius: 0px;
       border-start-end-radius: 0px;
       border-end-start-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       border-end-end-radius: var(
-        --section-radius,
+        --panel-radius,
         var(--cards-radius, var(--radius-outer))
       );
       box-shadow: var(
-        --section-shadow,
+        --panel-shadow,
         var(--cards-shadow, var(--shadow-surface, 0 0 #0000))
       );
     }
   }
 
   /* Cap 6: h-immersive / f-immersive (floating overlay bars + footer scrim on e-immersive) */
-  @scope ([data-ui-framing~="h-immersive"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-immersive"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-h-immersive"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-surface"] > [data-slot="card-header"],
     [data-slot="card"] > form > [data-slot="card-header"] {
@@ -3109,12 +3296,12 @@
       box-shadow: none;
     }
   }
-  @scope ([data-ui-framing~="h-immersive"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+  @scope ([data-ui-framing~="h-immersive"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="header"],
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="surface"]
       > [data-frame-part="header"] {
       position: relative;
@@ -3126,7 +3313,7 @@
       border-radius: var(
         --_ui-local-r-inner,
         var(
-          --section-inner-radius,
+          --panel-inner-radius,
           var(--cards-inner-radius, var(--radius-inner))
         )
       );
@@ -3137,8 +3324,8 @@
     }
   }
   @scope ([data-ui-framing~="h-immersive"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"] > [data-frame-part="header"],
-    :where(:scope):not(html)[data-frame="section"]
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="header"],
+    :where(:scope):not(html)[data-frame="panel"]
       > [data-frame-part="surface"]
       > [data-frame-part="header"] {
       position: relative;
@@ -3150,7 +3337,7 @@
       border-radius: var(
         --_ui-local-r-inner,
         var(
-          --section-inner-radius,
+          --panel-inner-radius,
           var(--cards-inner-radius, var(--radius-inner))
         )
       );
@@ -3161,7 +3348,7 @@
     }
   }
 
-  @scope ([data-ui-framing~="f-immersive"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-immersive"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-immersive"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
     [data-slot="card"]:has(> [data-slot="card-footer"])::after,
     [data-slot="card"]:has(> form > [data-slot="card-footer"])::after {
       content: "";
@@ -3250,9 +3437,9 @@
       padding-block-end: 1rem;
     }
   }
-  @scope ([data-ui-framing~="f-immersive"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+  @scope ([data-ui-framing~="f-immersive"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing]):has(
+      :not(html)[data-frame="panel"]:not([data-ui-framing]):has(
         > [data-frame-part="footer"]
       )::after {
       content: "";
@@ -3266,26 +3453,26 @@
         to top,
         color-mix(
           in oklab,
-          var(--section-bg, var(--cards-bg, var(--card))) 88%,
+          var(--panel-bg, var(--cards-bg, var(--card))) 88%,
           transparent
         ),
         transparent
       );
     }
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing]):has(
+      :not(html)[data-frame="panel"]:not([data-ui-framing]):has(
         > [data-frame-part="footer"]
       )
       > [data-frame-part="body"],
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing]):has(
+      :not(html)[data-frame="panel"]:not([data-ui-framing]):has(
         > [data-frame-part="footer"]
       )
       > [data-frame-part="surface"] {
       padding-block-end: 4.25rem;
     }
     :where(:scope)
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="footer"] {
       position: absolute;
       inset-inline: 0.5rem;
@@ -3295,7 +3482,7 @@
       border-radius: var(
         --_ui-local-r-inner,
         var(
-          --section-inner-radius,
+          --panel-inner-radius,
           var(--cards-inner-radius, var(--radius-inner))
         )
       );
@@ -3306,7 +3493,7 @@
     }
   }
   @scope ([data-ui-framing~="f-immersive"]) to ([data-ui-isolate]) {
-    :where(:scope):not(html)[data-frame="section"]:has(
+    :where(:scope):not(html)[data-frame="panel"]:has(
         > [data-frame-part="footer"]
       )::after {
       content: "";
@@ -3320,24 +3507,23 @@
         to top,
         color-mix(
           in oklab,
-          var(--section-bg, var(--cards-bg, var(--card))) 88%,
+          var(--panel-bg, var(--cards-bg, var(--card))) 88%,
           transparent
         ),
         transparent
       );
     }
-    :where(:scope):not(html)[data-frame="section"]:has(
+    :where(:scope):not(html)[data-frame="panel"]:has(
         > [data-frame-part="footer"]
       )
       > [data-frame-part="body"],
-    :where(:scope):not(html)[data-frame="section"]:has(
+    :where(:scope):not(html)[data-frame="panel"]:has(
         > [data-frame-part="footer"]
       )
       > [data-frame-part="surface"] {
       padding-block-end: 4.25rem;
     }
-    :where(:scope):not(html)[data-frame="section"]
-      > [data-frame-part="footer"] {
+    :where(:scope):not(html)[data-frame="panel"] > [data-frame-part="footer"] {
       position: absolute;
       inset-inline: 0.5rem;
       inset-block-end: 0.5rem;
@@ -3346,7 +3532,7 @@
       border-radius: var(
         --_ui-local-r-inner,
         var(
-          --section-inner-radius,
+          --panel-inner-radius,
           var(--cards-inner-radius, var(--radius-inner))
         )
       );
@@ -3357,10 +3543,10 @@
     }
   }
 
-  /* Anti-double-nesting guard: unframed nested <Section> inside <Section> flattens to quiet unified. */
+  /* Anti-double-nesting guard: unframed nested <Panel> inside <Panel> flattens to quiet unified. */
   @scope (html) to ([data-ui-isolate]) {
-    :not(html)[data-frame="section"]
-      :not(html)[data-frame="section"]:not([data-ui-framing]) {
+    :not(html)[data-frame="panel"]
+      :not(html)[data-frame="panel"]:not([data-ui-framing]) {
       --_ui-bg: var(--_ui-override-bg, var(--card));
       --_ui-overflow: clip;
       --_ui-radius: var(
@@ -3386,34 +3572,34 @@
       border-inline-start-width: var(--hairline-width, 1px);
       overflow: clip;
     }
-    :not(html)[data-frame="section"]
-      :not(html)[data-frame="section"]:not([data-ui-framing]):has(
+    :not(html)[data-frame="panel"]
+      :not(html)[data-frame="panel"]:not([data-ui-framing]):has(
         > [data-frame-part="footer"]
       )::after {
       display: none;
     }
-    :not(html)[data-frame="section"]
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+    :not(html)[data-frame="panel"]
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="header"],
-    :not(html)[data-frame="section"]
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+    :not(html)[data-frame="panel"]
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="body"],
-    :not(html)[data-frame="section"]
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+    :not(html)[data-frame="panel"]
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="footer"],
-    :not(html)[data-frame="section"]
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+    :not(html)[data-frame="panel"]
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="surface"],
-    :not(html)[data-frame="section"]
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+    :not(html)[data-frame="panel"]
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="surface"]
       > [data-frame-part="header"],
-    :not(html)[data-frame="section"]
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+    :not(html)[data-frame="panel"]
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="surface"]
       > [data-frame-part="body"],
-    :not(html)[data-frame="section"]
-      :not(html)[data-frame="section"]:not([data-ui-framing])
+    :not(html)[data-frame="panel"]
+      :not(html)[data-frame="panel"]:not([data-ui-framing])
       > [data-frame-part="surface"]
       > [data-frame-part="footer"] {
       position: static;
@@ -3707,11 +3893,11 @@
     [data-slot="card"] > form > [data-slot="card-header"],
     [data-slot="card"] > form > [data-slot="card-content"],
     [data-slot="card"] > form > [data-slot="card-footer"],
-    :not(html)[data-frame="section"],
-    [data-frame="section"] > [data-frame-part="surface"],
-    [data-frame="section"] > [data-frame-part="header"],
-    [data-frame="section"] > [data-frame-part="body"],
-    [data-frame="section"] > [data-frame-part="footer"],
+    :not(html)[data-frame="panel"],
+    [data-frame="panel"] > [data-frame-part="surface"],
+    [data-frame="panel"] > [data-frame-part="header"],
+    [data-frame="panel"] > [data-frame-part="body"],
+    [data-frame="panel"] > [data-frame-part="footer"],
     [data-slot="sidebar-inner"],
     [data-slot="sidebar-inset"],
     [data-slot="sidebar-content"],
@@ -3723,7 +3909,7 @@
   }
 
   /* === Concentric Radii under Flat Finish + Non-Unified Framing (e.g., Editorial) === */
-  @scope ([data-ui-framing]:not([data-ui-framing="e-unified h-integrated f-integrated"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+  @scope ([data-ui-framing]:not([data-ui-framing="e-unified h-integrated f-integrated"]):not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
     [data-slot="dialog-content"],
     [data-slot="alert-dialog-content"],
     [data-slot="drawer-popup"],
@@ -4090,7 +4276,7 @@
     @scope (html[data-ui-corner-shape="squircle"]) to ([data-ui-isolate]) {
       [data-slot="card"]:not([data-ui-corner-shape]),
       [data-slot="card-surface"]:not([data-ui-corner-shape]),
-      [data-frame="section"]:not([data-ui-corner-shape]),
+      [data-frame="panel"]:not([data-ui-corner-shape]),
       [data-frame-part="surface"]:not([data-ui-corner-shape]),
       [data-slot="accordion"]:not([data-ui-corner-shape]),
       [data-slot="item"]:not([data-ui-corner-shape]),
@@ -4144,7 +4330,7 @@
     @scope (html[data-ui-corner-shape="chamfer"]) to ([data-ui-isolate]) {
       [data-slot="card"]:not([data-ui-corner-shape]),
       [data-slot="card-surface"]:not([data-ui-corner-shape]),
-      [data-frame="section"]:not([data-ui-corner-shape]),
+      [data-frame="panel"]:not([data-ui-corner-shape]),
       [data-frame-part="surface"]:not([data-ui-corner-shape]),
       [data-slot="accordion"]:not([data-ui-corner-shape]),
       [data-slot="item"]:not([data-ui-corner-shape]),
@@ -4754,16 +4940,143 @@
     [data-slot="card"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-surface"] > [data-slot="card-header"],
     [data-slot="card"] > [data-slot="card-footer"],
-    [data-frame="section"] > [data-frame-part="header"],
-    [data-frame="section"]
+    [data-frame="panel"] > [data-frame-part="header"],
+    [data-frame="panel"]
       > [data-frame-part="surface"]
       > [data-frame-part="header"],
-    [data-frame="section"] > [data-frame-part="footer"] {
+    [data-frame="panel"] > [data-frame-part="footer"] {
       backdrop-filter: none;
     }
     [data-depth="sunken"]:not(html) {
       box-shadow: none;
       border-style: dashed;
+    }
+  }
+
+  /* === Macro Page Sections (`data-ui-page`: open, rails, crosshairs, ruled, boxed) ===
+   * Controls `<SectionRail>` + `<Section>` editorial page cadence independently of
+   * Meso Container Framing (`data-ui-framing`). Default `"open"` omits `data-ui-page`
+   * on `<html>`; explicit local `[data-ui-page="open"]` resets any global ancestor. */
+  @scope ([data-ui-page="rails"], [data-ui-page="crosshairs"]) to (:scope [data-ui-page], [data-ui-isolate]) {
+    [data-frame="rail"]
+      > [data-frame="section"]:not([data-section-layout="bleed"]) {
+      background-color: transparent;
+      color: inherit;
+    }
+    [data-frame="rail"]
+      > [data-frame="section"]:not([data-section-layout="bleed"])
+      > [data-frame-part="section-container"] {
+      background-color: var(--frame-section-band-bg, transparent);
+      color: var(--frame-section-band-fg, inherit);
+      border-inline: var(--hairline-width, 1px) solid
+        var(--surface-hairline, var(--border));
+      border-block-start: var(--hairline-width, 1px) solid
+        var(--surface-hairline, var(--border));
+    }
+    [data-frame="rail"]
+      > [data-frame="section"]:not([data-section-layout="bleed"]):last-child
+      > [data-frame-part="section-container"] {
+      border-block-end: var(--hairline-width, 1px) solid
+        var(--surface-hairline, var(--border));
+    }
+    [data-frame="rail"] > [data-frame="section"][data-section-layout="bleed"] {
+      border-block: var(--hairline-width, 1px) solid
+        var(--surface-hairline, var(--border));
+    }
+    @media (width < 40rem) {
+      [data-frame="rail"]
+        > [data-frame="section"]:not([data-section-layout="bleed"])
+        > [data-frame-part="section-container"] {
+        border-inline: 0px;
+      }
+    }
+  }
+
+  @scope ([data-ui-page="crosshairs"]) to (:scope [data-ui-page], [data-ui-isolate]) {
+    [data-frame="rail"]
+      > [data-frame="section"]:not([data-section-layout="bleed"])
+      > [data-frame-part="section-container"]::before,
+    [data-frame="rail"]
+      > [data-frame="section"]:not([data-section-layout="bleed"])
+      > [data-frame-part="section-container"]::after {
+      content: "";
+      position: absolute;
+      inset-block-start: -4.5px;
+      width: 9px;
+      height: 9px;
+      pointer-events: none;
+      z-index: 2;
+      background-image: var(--frame-section-mark-bg);
+    }
+    [data-frame="rail"]
+      > [data-frame="section"]:not([data-section-layout="bleed"])
+      > [data-frame-part="section-container"]::before {
+      inset-inline-start: -4.5px;
+    }
+    [data-frame="rail"]
+      > [data-frame="section"]:not([data-section-layout="bleed"])
+      > [data-frame-part="section-container"]::after {
+      inset-inline-end: -4.5px;
+    }
+    @media (width < 40rem) {
+      [data-frame="rail"]
+        > [data-frame="section"]:not([data-section-layout="bleed"])
+        > [data-frame-part="section-container"]::before,
+      [data-frame="rail"]
+        > [data-frame="section"]:not([data-section-layout="bleed"])
+        > [data-frame-part="section-container"]::after {
+        display: none;
+      }
+    }
+  }
+
+  @scope ([data-ui-page="ruled"]) to (:scope [data-ui-page], [data-ui-isolate]) {
+    [data-frame="rail"] > [data-frame="section"] {
+      border-block-start: var(--hairline-width, 1px) solid
+        var(--surface-hairline, var(--border));
+    }
+    [data-frame="rail"] > [data-frame="section"]:last-child {
+      border-block-end: var(--hairline-width, 1px) solid
+        var(--surface-hairline, var(--border));
+    }
+  }
+
+  @scope ([data-ui-page="boxed"]) to (:scope [data-ui-page], [data-ui-isolate]) {
+    [data-frame="rail"] {
+      gap: 1.5rem;
+      padding-block: 1.5rem;
+      padding-inline: 1rem;
+    }
+    [data-frame="rail"]
+      > [data-frame="section"]:not([data-section-layout="bleed"]) {
+      background-color: transparent;
+      color: inherit;
+    }
+    [data-frame="rail"]
+      > [data-frame="section"]:not([data-section-layout="bleed"])
+      > [data-frame-part="section-container"] {
+      border: var(--border-width, 1px) solid
+        var(--surface-hairline, var(--border));
+      border-radius: var(--radius-outer, var(--radius));
+      background-color: var(--frame-section-band-bg, var(--card));
+      color: var(--frame-section-band-fg, inherit);
+      box-shadow: var(--shadow-surface, none);
+    }
+    [data-frame="rail"] > [data-frame="section"][data-section-layout="bleed"] {
+      margin-inline: -1rem;
+      width: calc(100% + 2rem);
+      border-block: var(--hairline-width, 1px) solid
+        var(--surface-hairline, var(--border));
+    }
+    @media (width >= 48rem) {
+      [data-frame="rail"] {
+        padding-inline: 1.5rem;
+      }
+      [data-frame="rail"]
+        > [data-frame="section"][data-section-layout="bleed"] {
+        margin-inline: -1.5rem;
+        width: calc(100% + 3rem);
+      }
     }
   }
 }
@@ -4828,16 +5141,16 @@
     :where([data-slot="card"]).gap-\(--card-spacing\) {
       gap: var(--_ui-card-gap, var(--card-spacing));
     }
-    :where([data-frame="section"]).overflow-hidden {
+    :where([data-frame="panel"]).overflow-hidden {
       overflow: var(--_ui-overflow, hidden);
     }
-    :where([data-frame="section"]).bg-card {
+    :where([data-frame="panel"]).bg-card {
       background-color: var(--_ui-bg, var(--_ui-override-bg, var(--card)));
     }
-    :where([data-frame="section"]).text-card-foreground {
+    :where([data-frame="panel"]).text-card-foreground {
       color: var(--_ui-override-fg, var(--card-foreground));
     }
-    :where([data-frame="section"]:not(:focus-visible)).ring-1 {
+    :where([data-frame="panel"]:not(:focus-visible)).ring-1 {
       --tw-ring-shadow: var(
         --_ui-ring-shadow,
         var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width))
@@ -4851,7 +5164,7 @@
           )
       );
     }
-    :where([data-frame="section"]).shadow-md {
+    :where([data-frame="panel"]).shadow-md {
       --tw-shadow: var(
         --_ui-shadow,
         var(
@@ -4864,25 +5177,25 @@
         )
       );
     }
-    :where([data-frame="section"]).\[--section-spacing\:--spacing\(6\)\] {
-      --section-spacing: var(
+    :where([data-frame="panel"]).\[--panel-spacing\:--spacing\(6\)\] {
+      --panel-spacing: var(
         --_ui-card-spacing,
         var(--_ui-override-pad, calc(var(--spacing) * 6))
       );
     }
     :where(
-        [data-frame="section"]
-      )[data-size="sm"].data-\[size\=sm\]\:\[--section-spacing\:--spacing\(4\)\] {
-      --section-spacing: var(
+        [data-frame="panel"]
+      )[data-size="sm"].data-\[size\=sm\]\:\[--panel-spacing\:--spacing\(4\)\] {
+      --panel-spacing: var(
         --_ui-card-spacing,
         var(--_ui-override-pad, calc(var(--spacing) * 4))
       );
     }
-    :where([data-frame="section"]).gap-\(--section-spacing\) {
-      gap: var(--_ui-card-gap, var(--section-spacing));
+    :where([data-frame="panel"]).gap-\(--panel-spacing\) {
+      gap: var(--_ui-card-gap, var(--panel-spacing));
     }
-    :where([data-frame="section"]).py-\(--section-spacing\) {
-      padding-block: var(--_ui-card-spacing, var(--section-spacing));
+    :where([data-frame="panel"]).py-\(--panel-spacing\) {
+      padding-block: var(--_ui-card-spacing, var(--panel-spacing));
     }
     /* @themer-radii-fallback-start */
     :where([data-slot="card"]).rounded-4xl {
@@ -4911,7 +5224,7 @@
         var(--_ui-r-4xl, calc(var(--radius) * 2.6))
       );
     }
-    :where([data-frame="section"]).rounded-4xl {
+    :where([data-frame="panel"]).rounded-4xl {
       border-radius: var(
         --_ui-radius,
         var(--_ui-override-radius, var(--_ui-r-4xl, calc(var(--radius) * 2.6)))
@@ -6421,30 +6734,30 @@
   }
 
   /* === Four-Container Narrow `@container` Collapse Contract (`<= 22rem` & `<= 18rem`) ===
-   * Named containers strictly locked to `section`, `section-header`, vendored `card-header`,
+   * Named containers strictly locked to `panel`, `panel-header`, vendored `card-header`,
    * and explicit consumer opt-in `card`. Never sets unconditional inline-size containment on
-   * stock `[data-slot="card"]`, `<Item>`, `<CardSurface>`, `<SectionSurface>`, `<BentoGrid>`,
+   * stock `[data-slot="card"]`, `<Item>`, `<CardSurface>`, `<PanelSurface>`, `<BentoGrid>`,
    * `<html>`, or any of the 14 floating overlay portals. */
-  @container section (inline-size <= 22rem) {
+  @container panel (inline-size <= 22rem) {
     @scope (:root) to ([data-ui-isolate]) {
-      :not(html)[data-frame="section"] > [data-frame-part="header"],
-      :not(html)[data-frame="section"] > [data-frame-part="body"],
-      :not(html)[data-frame="section"] > [data-frame-part="surface"],
-      :not(html)[data-frame="section"] > [data-frame-part="footer"],
-      :not(html)[data-frame="section"]
+      :not(html)[data-frame="panel"] > [data-frame-part="header"],
+      :not(html)[data-frame="panel"] > [data-frame-part="body"],
+      :not(html)[data-frame="panel"] > [data-frame-part="surface"],
+      :not(html)[data-frame="panel"] > [data-frame-part="footer"],
+      :not(html)[data-frame="panel"]
         > [data-frame-part="surface"]
         > [data-frame-part="header"],
-      :not(html)[data-frame="section"]
+      :not(html)[data-frame="panel"]
         > [data-frame-part="surface"]
         > [data-frame-part="body"],
-      :not(html)[data-frame="section"]
+      :not(html)[data-frame="panel"]
         > [data-frame-part="surface"]
         > [data-frame-part="footer"] {
-        --section-spacing: 1rem;
+        --panel-spacing: 1rem;
         padding-block: 0.75rem;
       }
-      :not(html)[data-frame="section"] > [data-frame-part="footer"],
-      :not(html)[data-frame="section"]
+      :not(html)[data-frame="panel"] > [data-frame-part="footer"],
+      :not(html)[data-frame="panel"]
         > [data-frame-part="surface"]
         > [data-frame-part="footer"] {
         flex-wrap: wrap;
@@ -6496,9 +6809,9 @@
     }
   }
 
-  @container section-header (inline-size <= 18rem) {
+  @container panel-header (inline-size <= 18rem) {
     @scope (:root) to ([data-ui-isolate]) {
-      :where(:not(html)[data-frame="section"] > [data-frame-part="header"])
+      :where(:not(html)[data-frame="panel"] > [data-frame-part="header"])
         > [data-frame-part="action"] {
         grid-column: 1 / -1;
         grid-row: auto;
@@ -6508,46 +6821,46 @@
     }
   }
 
-  @container section (inline-size <= 18rem) {
+  @container panel (inline-size <= 18rem) {
     @scope (:root) to ([data-ui-isolate]) {
-      :not(html)[data-frame="section"] > [data-frame-part="header"],
-      :not(html)[data-frame="section"] > [data-frame-part="body"],
-      :not(html)[data-frame="section"] > [data-frame-part="surface"],
-      :not(html)[data-frame="section"] > [data-frame-part="footer"],
-      :not(html)[data-frame="section"]
+      :not(html)[data-frame="panel"] > [data-frame-part="header"],
+      :not(html)[data-frame="panel"] > [data-frame-part="body"],
+      :not(html)[data-frame="panel"] > [data-frame-part="surface"],
+      :not(html)[data-frame="panel"] > [data-frame-part="footer"],
+      :not(html)[data-frame="panel"]
         > [data-frame-part="surface"]
         > [data-frame-part="header"],
-      :not(html)[data-frame="section"]
+      :not(html)[data-frame="panel"]
         > [data-frame-part="surface"]
         > [data-frame-part="body"],
-      :not(html)[data-frame="section"]
+      :not(html)[data-frame="panel"]
         > [data-frame-part="surface"]
         > [data-frame-part="footer"] {
-        --section-spacing: 0.75rem;
+        --panel-spacing: 0.75rem;
         padding-block: 0.5rem;
       }
     }
-    @scope ([data-ui-framing~="f-immersive"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
+    @scope ([data-ui-framing~="f-immersive"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), [data-ui-isolate]) {
       :where(:scope)
-        :not(html)[data-frame="section"]:not([data-ui-framing]):has(
+        :not(html)[data-frame="panel"]:not([data-ui-framing]):has(
           > [data-frame-part="footer"]
         )::after {
         display: none;
       }
       :where(:scope)
-        :not(html)[data-frame="section"]:not([data-ui-framing]):has(
+        :not(html)[data-frame="panel"]:not([data-ui-framing]):has(
           > [data-frame-part="footer"]
         )
         > [data-frame-part="body"],
       :where(:scope)
-        :not(html)[data-frame="section"]:not([data-ui-framing]):has(
+        :not(html)[data-frame="panel"]:not([data-ui-framing]):has(
           > [data-frame-part="footer"]
         )
         > [data-frame-part="surface"] {
         padding-block-end: 1rem;
       }
       :where(:scope)
-        :not(html)[data-frame="section"]:not([data-ui-framing])
+        :not(html)[data-frame="panel"]:not([data-ui-framing])
         > [data-frame-part="footer"] {
         position: static;
         inset-inline: auto;
@@ -6556,22 +6869,22 @@
       }
     }
     @scope ([data-ui-framing~="f-immersive"]) to ([data-ui-isolate]) {
-      :where(:scope):not(html)[data-frame="section"]:has(
+      :where(:scope):not(html)[data-frame="panel"]:has(
           > [data-frame-part="footer"]
         )::after {
         display: none;
       }
-      :where(:scope):not(html)[data-frame="section"]:has(
+      :where(:scope):not(html)[data-frame="panel"]:has(
           > [data-frame-part="footer"]
         )
         > [data-frame-part="body"],
-      :where(:scope):not(html)[data-frame="section"]:has(
+      :where(:scope):not(html)[data-frame="panel"]:has(
           > [data-frame-part="footer"]
         )
         > [data-frame-part="surface"] {
         padding-block-end: 1rem;
       }
-      :where(:scope):not(html)[data-frame="section"]
+      :where(:scope):not(html)[data-frame="panel"]
         > [data-frame-part="footer"] {
         position: static;
         inset-inline: auto;
@@ -6602,7 +6915,7 @@
         --card-spacing: 0.75rem;
       }
     }
-    @scope ([data-ui-framing~="f-immersive"]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-immersive"]) to (:scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
+    @scope ([data-ui-framing~="f-immersive"]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]):not([data-ui-families~="cards-framing"]), [data-ui-families~="cards-f-immersive"]) to (:scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]) {
       [data-slot="card"]:has(> [data-slot="card-footer"])::after,
       [data-slot="card"]:has(> form > [data-slot="card-footer"])::after {
         display: none;

@@ -13,20 +13,20 @@ import { useState } from "react"
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
 import {
-  AdaptiveSectionSlots,
-  SectionFramingSelect,
-  resolveEffectiveSectionFraming,
+  AdaptivePanelSlots,
+  PanelFramingSelect,
+  resolveEffectivePanelFraming,
 } from "@/components/playground/playground-section"
 import { frameProps } from "@/components/primitives/frame-props"
 import { ItemBody } from "@/components/primitives/item-body"
 import {
-  Section,
-  SectionAction,
-  SectionBody,
-  SectionDescription,
-  SectionHeader,
-  SectionTitle,
-} from "@/components/primitives/section"
+  Panel,
+  PanelAction,
+  PanelBody,
+  PanelDescription,
+  PanelHeader,
+  PanelTitle,
+} from "@/components/primitives/panel"
 import type { PlaygroundFilterResult } from "@/lib/design-system"
 import {
   Alert,
@@ -131,17 +131,12 @@ export function SectionMedia({
   filter: PlaygroundFilterResult
   direction?: "ltr" | "rtl"
 }) {
-  const {
-    gridGapClass,
-    resolveCols,
-    sectionFraming,
-    sectionOverrides,
-    sectionSize,
-  } = useCanvasLayout()
-  const effectiveMediaFraming = resolveEffectiveSectionFraming(
-    sectionFraming,
-    Object.hasOwn(sectionOverrides, "sec-media")
-      ? sectionOverrides["sec-media"]
+  const { gridGapClass, resolveCols, panelFraming, panelOverrides, panelSize } =
+    useCanvasLayout()
+  const effectiveMediaFraming = resolveEffectivePanelFraming(
+    panelFraming,
+    Object.hasOwn(panelOverrides, "sec-media")
+      ? panelOverrides["sec-media"]
       : undefined
   )
 
@@ -192,9 +187,9 @@ export function SectionMedia({
       </ComponentSlot>
 
       <ComponentSlot slug="item" filter={filter}>
-        <Section
-          data-testid="playground-section-items"
-          size={sectionSize}
+        <Panel
+          data-testid="playground-panel-items"
+          size={panelSize}
           framing={
             effectiveMediaFraming !== undefined
               ? { base: effectiveMediaFraming }
@@ -202,25 +197,25 @@ export function SectionMedia({
           }
           className="min-w-0"
         >
-          <AdaptiveSectionSlots
+          <AdaptivePanelSlots
             composition={effectiveMediaFraming}
             header={
-              <SectionHeader>
-                <SectionTitle>Release Activity</SectionTitle>
-                <SectionDescription>
+              <PanelHeader>
+                <PanelTitle>Release Activity</PanelTitle>
+                <PanelDescription>
                   Structured list rows alongside an opted-in segmented item
                   using ItemBody to preserve horizontal alignment.
-                </SectionDescription>
-                <SectionAction>
-                  <SectionFramingSelect
-                    sectionId="sec-media"
-                    label="Media & Lists"
+                </PanelDescription>
+                <PanelAction>
+                  <PanelFramingSelect
+                    panelId="sec-media"
+                    label="Release Activity"
                   />
-                </SectionAction>
-              </SectionHeader>
+                </PanelAction>
+              </PanelHeader>
             }
             body={
-              <SectionBody>
+              <PanelBody>
                 <ItemGroup>
                   {RELEASE_ITEMS.map((entry, index) => (
                     <div key={entry.id} role="listitem">
@@ -282,10 +277,10 @@ export function SectionMedia({
                     </Item>
                   </div>
                 </ItemGroup>
-              </SectionBody>
+              </PanelBody>
             }
           />
-        </Section>
+        </Panel>
       </ComponentSlot>
     </div>
   )

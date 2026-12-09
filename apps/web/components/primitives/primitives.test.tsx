@@ -34,13 +34,25 @@ import {
 } from "./frame-props"
 import { ItemBody } from "./item-body"
 import {
+  Panel,
+  PanelAction,
+  PanelBody,
+  PanelDescription,
+  PanelFooter,
+  PanelHeader,
+  PanelSurface,
+  PanelTitle,
+} from "./panel"
+import {
   Section,
   SectionAction,
-  SectionBody,
+  SectionContainer,
+  SectionContent,
   SectionDescription,
+  SectionEyebrow,
   SectionFooter,
   SectionHeader,
-  SectionSurface,
+  SectionRail,
   SectionTitle,
 } from "./section"
 import { Well } from "./well"
@@ -220,55 +232,126 @@ describe("Local Primitives", () => {
     expect(small).toContain('data-size="sm"')
   })
 
-  it("renders Section family with ADR 0004 Namespace 4 attributes, @container/section default, and container={false} opt-out", () => {
+  it("renders Meso Panel family with ADR 0004 Namespace 4 attributes, @container/panel default, and container={false} opt-out", () => {
     const html = renderToStaticMarkup(
-      <Section framing="open" size="sm" as="article" className="custom-section">
-        <SectionSurface>
-          <SectionHeader>
-            <SectionTitle>Audit Section</SectionTitle>
-            <SectionDescription>Semantic framing container</SectionDescription>
-            <SectionAction>
+      <Panel framing="open" size="sm" as="article" className="custom-panel">
+        <PanelSurface>
+          <PanelHeader>
+            <PanelTitle>Audit Panel</PanelTitle>
+            <PanelDescription>Semantic framing container</PanelDescription>
+            <PanelAction>
               <span>Action</span>
-            </SectionAction>
-          </SectionHeader>
-          <SectionBody>Body content</SectionBody>
-        </SectionSurface>
-        <SectionFooter>Footer content</SectionFooter>
-      </Section>
+            </PanelAction>
+          </PanelHeader>
+          <PanelBody>Body content</PanelBody>
+        </PanelSurface>
+        <PanelFooter>Footer content</PanelFooter>
+      </Panel>
     )
 
     expect(html).toMatch(/^<article\b/)
-    expect(html).toContain('data-frame="section"')
+    expect(html).toContain('data-frame="panel"')
     expect(html).toContain('data-size="sm"')
     expect(html).toContain('data-ui-framing="e-open h-integrated f-integrated"')
-    expect(html).toContain("@container/section")
+    expect(html).toContain("@container/panel")
     expect(html).toContain("w-full")
-    expect(html).toContain("custom-section")
+    expect(html).toContain("custom-panel")
     expect(html).toContain('data-frame-part="surface"')
     expect(html).toContain('data-frame-part="header"')
-    expect(html).toContain("@container/section-header")
+    expect(html).toContain("@container/panel-header")
     expect(html).toContain('data-frame-part="title"')
     expect(html).toContain('data-frame-part="description"')
     expect(html).toContain('data-frame-part="action"')
     expect(html).toContain('data-frame-part="body"')
     expect(html).toContain('data-frame-part="footer"')
 
-    // SectionSurface must always be a flex column (never display:contents or @container).
+    // PanelSurface must always be a flex column (never display:contents or @container).
     const surfaceMatch = html.match(/<div[^>]*data-frame-part="surface"[^>]*>/)
     expect(surfaceMatch?.[0]).toContain("flex flex-col")
     expect(surfaceMatch?.[0]).not.toContain("contents")
     expect(surfaceMatch?.[0]).not.toContain("@container")
 
     const noContainer = renderToStaticMarkup(
-      <Section container={false} as="aside">
-        <SectionBody>Intrinsic width</SectionBody>
-      </Section>
+      <Panel container={false} as="aside">
+        <PanelBody>Intrinsic width</PanelBody>
+      </Panel>
     )
     expect(noContainer).toMatch(/^<aside\b/)
-    expect(noContainer).toContain('data-frame="section"')
+    expect(noContainer).toContain('data-frame="panel"')
     expect(noContainer).toContain('data-size="default"')
-    expect(noContainer).not.toContain("@container/section")
+    expect(noContainer).not.toContain("@container/panel")
     expect(noContainer).not.toContain("data-ui-framing")
+  })
+
+  it("renders Macro editorial SectionRail and Section compound family with distinct Namespace 4 hooks and zero Meso data-ui-framing", () => {
+    const html = renderToStaticMarkup(
+      <SectionRail pageStyle="crosshairs" width="wide">
+        <Section
+          id="sec-editorial"
+          tone="muted"
+          layout="contained"
+          rhythm="lg"
+          marks
+          className="custom-band"
+        >
+          <SectionContainer size="narrow">
+            <SectionHeader align="center">
+              <SectionEyebrow>01 · Editorial</SectionEyebrow>
+              <SectionTitle as="h2">Open by Default</SectionTitle>
+              <SectionDescription>
+                Macro page band without Meso Card or Panel box chrome.
+              </SectionDescription>
+              <SectionAction>
+                <span>Explore</span>
+              </SectionAction>
+            </SectionHeader>
+            <SectionContent frame="ruled">
+              <p>Band content</p>
+            </SectionContent>
+            <SectionFooter frame="ruled">
+              <span>Footer note</span>
+            </SectionFooter>
+          </SectionContainer>
+        </Section>
+      </SectionRail>
+    )
+
+    expect(html).toContain('data-frame="rail"')
+    expect(html).toContain('data-rail-width="wide"')
+    expect(html).toContain('data-ui-page="crosshairs"')
+    expect(html).toContain('data-frame="section"')
+    expect(html).toContain('data-section-tone="muted"')
+    expect(html).toContain('data-section-layout="contained"')
+    expect(html).toContain('data-section-rhythm="lg"')
+    expect(html).toContain('data-section-marks="true"')
+    expect(html).toContain("custom-band")
+    expect(html).toContain('data-frame-part="section-container"')
+    expect(html).toContain('data-container-size="narrow"')
+    expect(html).toContain("@container/section")
+    expect(html).toContain('data-frame-part="section-header"')
+    expect(html).toContain('data-section-align="center"')
+    expect(html).toContain('data-frame-part="section-eyebrow"')
+    expect(html).toContain('data-frame-part="section-title"')
+    expect(html).toContain('data-frame-part="section-description"')
+    expect(html).toContain('data-frame-part="section-action"')
+    expect(html).toContain('data-frame-part="section-content"')
+    expect(html).toContain('data-content-frame="ruled"')
+    expect(html).toContain('data-frame-part="section-footer"')
+    expect(html).toContain('data-footer-frame="ruled"')
+    expect(html).not.toContain("data-ui-framing")
+
+    const noContainer = renderToStaticMarkup(
+      <SectionRail>
+        <Section as="div">
+          <SectionContainer container={false}>
+            <SectionContent>Plain</SectionContent>
+          </SectionContainer>
+        </Section>
+      </SectionRail>
+    )
+    expect(noContainer).not.toContain("data-ui-page=")
+    expect(noContainer).not.toContain("data-section-marks=")
+    expect(noContainer).not.toContain("@container/section")
   })
 
   it("renders ItemBody with data-frame-part='item-body' preserving horizontal flex-wrap inside an opted-in framed Item", () => {
@@ -500,11 +583,12 @@ describe("Local Primitives", () => {
     }
   })
 
-  it("keeps all 7 Local Primitives completely free of runtime themercn imports", () => {
+  it("keeps all 8 Local Primitives completely free of runtime themercn imports", () => {
     const primitivesDir = dirname(fileURLToPath(import.meta.url))
     const files = [
       "frame-props.ts",
       "section.tsx",
+      "panel.tsx",
       "card-surface.tsx",
       "app-sidebar.tsx",
       "item-body.tsx",

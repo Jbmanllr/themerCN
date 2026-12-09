@@ -35,6 +35,7 @@ import type {
   Motion,
   NeutralTint,
   OpticalTracking,
+  PageSectionStyle,
   RadiusMode,
   RegionPolarity,
   ShadowTint,
@@ -323,13 +324,16 @@ export interface PartialThemeTypographyDomain {
 }
 
 /**
- * Domain 3 (**Framing & Geometry**): Macro App Shell, Meso 3-scale Container
- * Framing tuple (`envelope × header × footer`), silhouette, corner curvature,
- * radius/spacing/density, and optional Micro geometry Explicit Pins.
+ * Domain 3 (**Framing & Geometry**): Macro App Shell, Macro Page Sections,
+ * Meso 3-scale Container Framing tuple (`envelope × header × footer`),
+ * silhouette, corner curvature, radius/spacing/density, and optional Micro
+ * geometry Explicit Pins.
  */
 export interface ThemeFramingDomain {
   /** Macro App Shell sidebar chrome mode (`"auto"` omits `data-ui-shell`). */
   shell: AppShellMode
+  /** Macro Page Sections layout cadence (`"open"` omits `data-ui-page`). */
+  page: PageSectionStyle
   /** Meso outer Container Framing envelope. */
   envelope: FrameEnvelope
   /** Meso header cap attachment mode compatible with `envelope`. */
@@ -362,6 +366,8 @@ export interface ThemeFramingDomain {
 export interface PartialThemeFramingDomain {
   /** Macro App Shell sidebar chrome mode. */
   shell?: AppShellMode
+  /** Macro Page Sections layout cadence. */
+  page?: PageSectionStyle
   /** Meso outer Container Framing envelope. */
   envelope?: FrameEnvelope
   /** Meso header cap attachment mode. */

@@ -47,6 +47,17 @@ import { SectionOverlays } from "@/components/playground/section-overlays"
 import { SectionScopes } from "@/components/playground/section-scopes"
 import { AppSidebar } from "@/components/primitives/app-sidebar"
 import {
+  Section,
+  SectionAction,
+  SectionContainer,
+  SectionDescription,
+  SectionEyebrow,
+  SectionHeader,
+  SectionRail,
+  SectionTitle,
+  type SectionTone,
+} from "@/components/primitives/section"
+import {
   ARCHITECTURE_SECTIONS,
   filterPlaygroundCatalog,
   isShellSidebarVariant,
@@ -59,7 +70,6 @@ import {
   type ShellSidebarVariant,
 } from "@/lib/design-system"
 import { toggleMountedThemer } from "@/lib/live-theme-attrs"
-import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { DirectionProvider } from "@workspace/ui/components/direction"
 import {
@@ -101,7 +111,6 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
-import { cn } from "@workspace/ui/lib/utils"
 
 const ARCHITECTURE_ICONS: Record<ArchitectureSectionId, ComponentType> = {
   overview: CompassIcon,
@@ -121,27 +130,16 @@ const SECTION_ICONS: Record<PlaygroundSectionId, ComponentType> = {
   "sec-feedback": BellIcon,
 }
 
-/** Sections that already mount a top-level `<Section>` Local Primitive inside. */
-function hasInnerSectionPrimitive(id: PlaygroundSectionId): boolean {
-  return id === "sec-data" || id === "sec-media"
-}
-
-function SectionHeading({ section }: { section: PlaygroundSectionMeta }) {
-  return (
-    <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
-      <div className="flex flex-col gap-1">
-        <h2 className="font-heading text-xl font-medium tracking-tight sm:text-2xl">
-          {section.title}
-        </h2>
-        <p className="max-w-3xl text-sm text-muted-foreground">
-          {section.description}
-        </p>
-      </div>
-      <Badge variant="outline">
-        <span className="tabular-nums">{section.count}</span> components
-      </Badge>
-    </div>
-  )
+const SHOWCASE_SECTION_TONES: Record<PlaygroundSectionId, SectionTone> = {
+  "sec-framing": "default",
+  "sec-ai": "default",
+  "sec-actions": "muted",
+  "sec-forms": "default",
+  "sec-nav": "muted",
+  "sec-data": "default",
+  "sec-overlays": "muted",
+  "sec-media": "default",
+  "sec-feedback": "muted",
 }
 
 export type PlaygroundActiveSectionId =
@@ -259,7 +257,7 @@ function PlaygroundWorkspace({
   filter: PlaygroundFilterResult
 }) {
   const { setOpenMobile } = useSidebar()
-  const { canvasWidthClass } = useCanvasLayout()
+  const { pageStyle, railWidth } = useCanvasLayout()
 
   const handleNavigate = useCallback(
     (
@@ -322,33 +320,23 @@ function PlaygroundWorkspace({
     }
   }
 
-  const renderShowcaseSection = (section: PlaygroundSectionMeta) => {
-    if (hasInnerSectionPrimitive(section.id)) {
-      return (
-        <section
-          key={section.id}
-          id={section.id}
-          aria-label={section.title}
-          className="flex scroll-mt-20 flex-col gap-5"
-        >
-          <SectionHeading section={section} />
-          {renderSectionBody(section.id)}
-        </section>
-      )
-    }
-
-    return (
-      <PlaygroundSection
-        key={section.id}
-        id={section.id}
-        title={section.title}
-        description={section.description}
-        badge={`${section.count} components`}
-      >
-        {renderSectionBody(section.id)}
-      </PlaygroundSection>
-    )
-  }
+  const renderShowcaseSection = (
+    section: PlaygroundSectionMeta,
+    eyebrowPrefix: string
+  ) => (
+    <PlaygroundSection
+      key={section.id}
+      id={section.id}
+      eyebrow={`${eyebrowPrefix} · ${section.eyebrow}`}
+      title={section.title}
+      description={section.description}
+      badge={`${section.count} components`}
+      tone={SHOWCASE_SECTION_TONES[section.id]}
+      contentFrame={section.id === "sec-feedback" ? "ruled" : "open"}
+    >
+      {renderSectionBody(section.id)}
+    </PlaygroundSection>
+  )
 
   return (
     <>
@@ -668,10 +656,7 @@ function PlaygroundWorkspace({
 
         <div
           data-testid="playground-canvas"
-          className={cn(
-            "flex min-w-0 flex-1 flex-col gap-10 px-4 py-8 sm:px-6 lg:px-10 xl:px-12",
-            canvasWidthClass
-          )}
+          className="flex min-w-0 flex-1 flex-col"
         >
           {!filter.isFiltering && (
             <>
@@ -683,96 +668,150 @@ function PlaygroundWorkspace({
 
               <CanvasStudioBar />
 
-              {framingSection && renderShowcaseSection(framingSection)}
-
-              <PlaygroundSection
-                id="sec-layers"
-                title="Layers, Domains & CSS Cascade"
-                description="Explore how five independent Theme domains, live document Design Axes, and seven CSS layers coordinate untouched components."
-                badge="3 Layers · 5 Domains"
+              <SectionRail
+                data-testid="playground-section-rail"
+                pageStyle={pageStyle === "global" ? undefined : pageStyle}
+                width={railWidth}
               >
-                <SectionLayers />
-              </PlaygroundSection>
+                {framingSection &&
+                  renderShowcaseSection(framingSection, "Architecture 01")}
 
-              <SectionScopes />
+                <PlaygroundSection
+                  id="sec-layers"
+                  eyebrow="Architecture 02 · Layers & Cascade"
+                  title="Layers, Domains & CSS Cascade"
+                  description="Explore how five independent Theme domains, live document Design Axes, and seven CSS layers coordinate untouched components."
+                  badge="3 Layers · 5 Domains"
+                  tone="muted"
+                >
+                  <SectionLayers />
+                </PlaygroundSection>
 
-              <div
-                data-testid="component-showcase-divider"
-                className="flex flex-wrap items-end justify-between gap-3 border-t border-border pt-10"
-              >
-                <div className="flex flex-col gap-1">
-                  <h2 className="font-heading text-2xl font-medium tracking-tight">
-                    Component Showcase
-                  </h2>
-                  <p className="max-w-3xl text-sm text-muted-foreground">
-                    Every untouched shadcn/ui component grouped by role and
-                    styled live by the active Theme.
-                  </p>
-                </div>
-                <Badge variant="secondary">
-                  <span className="tabular-nums">62</span> components · 7 Local
-                  Primitives
-                </Badge>
-              </div>
+                <PlaygroundSection
+                  id="sec-scopes"
+                  eyebrow="Architecture 03 · Scopes & Isolation"
+                  title="Scopes, Isolation & Mode Islands"
+                  description="Trace how Global, Family, Component, and Instance tokens cascade without leaking, how local framing stays isolated, and how live Mode Islands coexist on one page."
+                  badge="10 Families · 17 Components"
+                  tone="default"
+                  marks
+                >
+                  <SectionScopes />
+                </PlaygroundSection>
 
-              {componentSections.map((section) =>
-                renderShowcaseSection(section)
-              )}
+                <Section
+                  as="section"
+                  tone="inverted"
+                  rhythm="sm"
+                  marks
+                  aria-label="Component Showcase"
+                  data-testid="component-showcase-divider"
+                >
+                  <SectionContainer>
+                    <SectionHeader>
+                      <SectionEyebrow>Component Catalog</SectionEyebrow>
+                      <SectionTitle as="h2">Component Showcase</SectionTitle>
+                      <SectionDescription>
+                        Every untouched shadcn/ui component grouped by role and
+                        styled live by the active Theme, with Meso Panels and
+                        Cards living inside editorial page bands.
+                      </SectionDescription>
+                      <SectionAction>
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-current/25 px-3 py-1 font-mono text-xs">
+                          <span className="tabular-nums">62</span> components ·
+                          8 Local Primitives
+                        </span>
+                      </SectionAction>
+                    </SectionHeader>
+                  </SectionContainer>
+                </Section>
+
+                {componentSections.map((section, index) =>
+                  renderShowcaseSection(
+                    section,
+                    `Catalog ${String(index + 1).padStart(2, "0")}`
+                  )
+                )}
+              </SectionRail>
             </>
           )}
 
           {filter.isFiltering && (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-muted px-4 py-2.5 text-xs">
-                <span>
-                  Showing{" "}
-                  <strong className="tabular-nums">{filter.matchCount}</strong>{" "}
-                  matching components for{" "}
-                  <code className="font-mono">{filter.query}</code>
-                </span>
-                <Button size="xs" variant="ghost" onClick={() => setQuery("")}>
-                  Clear filter
-                </Button>
-              </div>
-
-              {filter.matchCount === 0 ? (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <SearchIcon />
-                    </EmptyMedia>
-                    <EmptyTitle>
-                      No components match &quot;{query}&quot;
-                    </EmptyTitle>
-                    <EmptyDescription>
-                      Try searching by component slug (e.g. code-block, drawer,
-                      slider) or family (e.g. fields, overlays, conversation).
-                    </EmptyDescription>
-                  </EmptyHeader>
-                  <EmptyContent>
+            <SectionRail
+              data-testid="playground-section-rail"
+              pageStyle={pageStyle === "global" ? undefined : pageStyle}
+              width={railWidth}
+            >
+              <Section as="section" rhythm="sm" tone="muted">
+                <SectionContainer>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span>
+                      Showing{" "}
+                      <strong className="tabular-nums">
+                        {filter.matchCount}
+                      </strong>{" "}
+                      matching components for{" "}
+                      <code className="font-mono">{filter.query}</code>
+                    </span>
                     <Button
-                      size="sm"
-                      variant="outline"
+                      size="xs"
+                      variant="ghost"
                       onClick={() => setQuery("")}
                     >
-                      Reset filter
+                      Clear filter
                     </Button>
-                  </EmptyContent>
-                </Empty>
+                  </div>
+                </SectionContainer>
+              </Section>
+
+              {filter.matchCount === 0 ? (
+                <Section as="section" rhythm="default">
+                  <SectionContainer>
+                    <Empty>
+                      <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                          <SearchIcon />
+                        </EmptyMedia>
+                        <EmptyTitle>
+                          No components match &quot;{query}&quot;
+                        </EmptyTitle>
+                        <EmptyDescription>
+                          Try searching by component slug (e.g. code-block,
+                          drawer, slider) or family (e.g. fields, overlays,
+                          conversation).
+                        </EmptyDescription>
+                      </EmptyHeader>
+                      <EmptyContent>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setQuery("")}
+                        >
+                          Reset filter
+                        </Button>
+                      </EmptyContent>
+                    </Empty>
+                  </SectionContainer>
+                </Section>
               ) : (
                 <>
                   {framingSection &&
                     filter.matchedSectionIds.has(framingSection.id) &&
-                    renderShowcaseSection(framingSection)}
+                    renderShowcaseSection(framingSection, "Architecture 01")}
 
                   {componentSections
                     .filter((section) =>
                       filter.matchedSectionIds.has(section.id)
                     )
-                    .map((section) => renderShowcaseSection(section))}
+                    .map((section, index) =>
+                      renderShowcaseSection(
+                        section,
+                        `Catalog ${String(index + 1).padStart(2, "0")}`
+                      )
+                    )}
                 </>
               )}
-            </>
+            </SectionRail>
           )}
         </div>
       </SidebarInset>

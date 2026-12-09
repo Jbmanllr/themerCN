@@ -15,15 +15,15 @@ import { CardSurface } from "@/components/primitives/card-surface"
 import { frameProps } from "@/components/primitives/frame-props"
 import { ItemBody } from "@/components/primitives/item-body"
 import {
-  Section,
-  SectionAction,
-  SectionBody,
-  SectionDescription,
-  SectionFooter,
-  SectionHeader,
-  SectionSurface,
-  SectionTitle,
-} from "@/components/primitives/section"
+  Panel,
+  PanelAction,
+  PanelBody,
+  PanelDescription,
+  PanelFooter,
+  PanelHeader,
+  PanelSurface,
+  PanelTitle,
+} from "@/components/primitives/panel"
 import {
   SCOPE_CASCADE_COMPONENTS,
   TIER2_FAMILY_PREFIXES,
@@ -95,7 +95,7 @@ function isScopeCascadeComponentId(
 ): value is ScopeCascadeComponentId {
   return (
     value === "card" ||
-    value === "section" ||
+    value === "panel" ||
     value === "button" ||
     value === "badge" ||
     value === "input" ||
@@ -118,31 +118,7 @@ export function SectionScopes() {
     SCOPE_CASCADE_COMPONENTS[0]
 
   return (
-    <section
-      id="sec-scopes"
-      aria-labelledby="sec-scopes-heading"
-      className={cn("flex min-w-0 scroll-mt-20 flex-col", gridGapClass)}
-    >
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
-        <div className="flex flex-col gap-1">
-          <h2
-            id="sec-scopes-heading"
-            className="font-heading text-xl font-medium tracking-tight"
-          >
-            Scopes, Isolation &amp; Mode Islands
-          </h2>
-          <p className="max-w-3xl text-sm text-muted-foreground">
-            Trace how Global, Family, Component, and Instance tokens cascade
-            without leaking, how local framing stays isolated, and how live Mode
-            Islands coexist on one page.
-          </p>
-        </div>
-        <Badge variant="outline">
-          {TIER2_FAMILY_PREFIXES.length} Families ·{" "}
-          {TIER3_COMPONENT_PREFIXES.length} Components
-        </Badge>
-      </div>
-
+    <div className={cn("flex min-w-0 flex-col", gridGapClass)}>
       {/* Sub-section A: Interactive Scope Cascade & Tier 3 Inspector Stage */}
       <div
         className={cn(
@@ -336,25 +312,25 @@ export function SectionScopes() {
           )}
         </div>
 
-        {/* Live Inspector Stage: global-inheriting <Section> + <SectionSurface> + all 7 Tier 3 probes */}
-        <Section
-          data-testid="playground-section-global"
+        {/* Live Inspector Stage: global-inheriting <Panel> + <PanelSurface> + all 7 Tier 3 probes */}
+        <Panel
+          data-testid="playground-panel-global"
           size="sm"
           className="min-w-0 lg:col-span-5"
         >
-          <SectionSurface>
-            <SectionHeader>
-              <SectionTitle>Live Scope &amp; Inspector Stage</SectionTitle>
-              <SectionDescription>
+          <PanelSurface>
+            <PanelHeader>
+              <PanelTitle>Live Scope &amp; Inspector Stage</PanelTitle>
+              <PanelDescription>
                 Follows global Container Framing live. Activate Inspector (
                 <code className="font-mono">Ctrl+I</code>) and click any probe
                 below to open its Scope Drawer.
-              </SectionDescription>
-              <SectionAction>
+              </PanelDescription>
+              <PanelAction>
                 <Badge variant="secondary">Tier 3</Badge>
-              </SectionAction>
-            </SectionHeader>
-            <SectionBody className="flex flex-col gap-3">
+              </PanelAction>
+            </PanelHeader>
+            <PanelBody className="flex flex-col gap-3">
               <Card size="sm" data-testid="tier3-probe-card">
                 <CardContent className="flex flex-wrap items-center gap-2">
                   <Button
@@ -413,15 +389,15 @@ export function SectionScopes() {
                   Component Override cascade.
                 </AlertDescription>
               </Alert>
-            </SectionBody>
-          </SectionSurface>
-          <SectionFooter className="justify-between text-xs text-muted-foreground">
+            </PanelBody>
+          </PanelSurface>
+          <PanelFooter className="justify-between text-xs text-muted-foreground">
             <span>
-              <code className="font-mono">--section-*</code> · 7 live scopes
+              <code className="font-mono">--panel-*</code> · 7 live scopes
             </span>
             <Badge variant="outline">Global framing</Badge>
-          </SectionFooter>
-        </Section>
+          </PanelFooter>
+        </Panel>
       </div>
 
       {/* Sub-section B: Self-Only Isolation & Asymmetric Framing */}
@@ -432,26 +408,25 @@ export function SectionScopes() {
           gridGapClass
         )}
       >
-        <Section
-          data-testid="playground-section-open-isolation"
+        <Panel
+          data-testid="playground-panel-open-isolation"
           size="sm"
           className="min-w-0"
           {...frameProps("open")}
         >
-          <SectionHeader>
-            <SectionTitle>Self-Only Section Isolation</SectionTitle>
-            <SectionDescription>
+          <PanelHeader>
+            <PanelTitle>Self-Only Panel Isolation</PanelTitle>
+            <PanelDescription>
               Local{" "}
               <code className="font-mono">frameProps(&quot;open&quot;)</code>{" "}
-              applies strictly to this outer Section; child Cards keep
-              inheriting global{" "}
-              <code className="font-mono">{theme.framing}</code> live.
-            </SectionDescription>
-            <SectionAction>
+              applies strictly to this outer Panel; child Cards keep inheriting
+              global <code className="font-mono">{theme.framing}</code> live.
+            </PanelDescription>
+            <PanelAction>
               <Badge variant="outline">open</Badge>
-            </SectionAction>
-          </SectionHeader>
-          <SectionBody className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
+            </PanelAction>
+          </PanelHeader>
+          <PanelBody className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
             <Card
               size="sm"
               className="min-w-0"
@@ -461,7 +436,7 @@ export function SectionScopes() {
                 <CardTitle>Inheriting Card A</CardTitle>
                 <CardDescription>
                   Follows global Container Framing live with no leakage from the
-                  parent open Section.
+                  parent open Panel.
                 </CardDescription>
               </CardHeader>
             </Card>
@@ -474,12 +449,12 @@ export function SectionScopes() {
                 <CardTitle>Inheriting Card B</CardTitle>
                 <CardDescription>
                   Switch global framing in the Themer to see both cards adapt
-                  while this Section stays open.
+                  while this Panel stays open.
                 </CardDescription>
               </CardHeader>
             </Card>
-          </SectionBody>
-        </Section>
+          </PanelBody>
+        </Panel>
 
         <Card
           data-testid="playground-card-asymmetric"
@@ -639,6 +614,6 @@ export function SectionScopes() {
 
       {/* Sub-section D: Escape Hatches */}
       <EscapeHatchesCard />
-    </section>
+    </div>
   )
 }

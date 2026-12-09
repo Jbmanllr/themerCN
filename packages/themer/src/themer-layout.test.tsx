@@ -920,6 +920,18 @@ describe("Themer layout", () => {
 
       expect(lenis.start).toHaveBeenCalledTimes(1)
     })
+
+    it("does not stop or restart Lenis when the Host already paused it (A-F22)", async () => {
+      const lenis = { isStopped: true, stop: vi.fn(), start: vi.fn() }
+      ;(window as unknown as { lenis?: typeof lenis }).lenis = lenis
+
+      await mount({ layout: "workspace" })
+      await open()
+      expect(lenis.stop).not.toHaveBeenCalled()
+
+      await switchLayout("Overlay")
+      expect(lenis.start).not.toHaveBeenCalled()
+    })
   })
 
   describe("inspector on the Host page", () => {

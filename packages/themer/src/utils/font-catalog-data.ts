@@ -933,15 +933,31 @@ export function filterAndPaginateFonts(
   const safeOffset = normalizeCatalogOffset(offset)
   const anyCategory = normalizedCategory === "all"
 
-  const filteredFonts =
-    !normalizedQuery && anyCategory
-      ? catalog.fonts
-      : catalog.fonts.filter(
-          (font, index) =>
-            (!normalizedQuery ||
-              catalog.families[index]?.includes(normalizedQuery)) &&
-            (anyCategory || font.category === normalizedCategory)
-        )
+  let filteredFonts: readonly FontInfo[]
+  if (!normalizedQuery && anyCategory) {
+    filteredFonts = catalog.fonts
+  } else {
+    const exactMatches: FontInfo[] = []
+    const partialMatches: FontInfo[] = []
+    catalog.fonts.forEach((font, index) => {
+      if (!anyCategory && font.category !== normalizedCategory) return
+      if (!normalizedQuery) {
+        partialMatches.push(font)
+        return
+      }
+      const familyLower = catalog.families[index]
+      if (!familyLower) return
+      if (familyLower === normalizedQuery) {
+        exactMatches.push(font)
+      } else if (familyLower.includes(normalizedQuery)) {
+        partialMatches.push(font)
+      }
+    })
+    filteredFonts =
+      exactMatches.length > 0
+        ? [...exactMatches, ...partialMatches]
+        : partialMatches
+  }
 
   return {
     fonts: filteredFonts.slice(safeOffset, safeOffset + safeLimit),

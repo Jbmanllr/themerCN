@@ -247,6 +247,73 @@ describe("createFontCatalog", () => {
     expect(JSON.stringify(body)).not.toContain("secret")
   })
 
+  it("requests capability=VF, normalizes regular/italic variants to 400, and detects variable axes in keyed catalog (F21/N06)", async () => {
+    const keyedCatalog = {
+      kind: "webfonts#webfontList",
+      items: [
+        {
+          kind: "webfonts#webfont",
+          family: "Static Serif",
+          category: "serif",
+          variants: ["300", "regular", "italic", "700", "700italic"],
+          subsets: ["latin"],
+          version: "v1",
+          lastModified: "2026-01-01",
+          files: {},
+        },
+        {
+          kind: "webfonts#webfont",
+          family: "Italic Only",
+          category: "display",
+          variants: ["italic"],
+          subsets: ["latin"],
+          version: "v1",
+          lastModified: "2026-01-01",
+          files: {},
+        },
+        {
+          kind: "webfonts#webfont",
+          family: "Flex Sans",
+          category: "sans-serif",
+          variants: ["100", "regular", "700"],
+          subsets: ["latin"],
+          version: "v1",
+          lastModified: "2026-01-01",
+          files: {},
+          axes: [{ tag: "wght", start: 100, end: 900 }],
+        },
+      ],
+    }
+    const fetch = vi
+      .fn<FontCatalogFetch>()
+      .mockResolvedValue(Response.json(keyedCatalog))
+    const catalog = createFontCatalog({ fetch })
+
+    const body = await (await catalog.response(url(""), "secret key")).json()
+
+    expect(fetch.mock.calls[0]?.[0]).toContain("capability=VF")
+    expect(body.fonts).toEqual([
+      {
+        family: "Static Serif",
+        category: "serif",
+        variants: ["300", "400", "700"],
+        variable: false,
+      },
+      {
+        family: "Italic Only",
+        category: "display",
+        variants: ["400"],
+        variable: false,
+      },
+      {
+        family: "Flex Sans",
+        category: "sans-serif",
+        variants: ["100", "400", "700"],
+        variable: true,
+      },
+    ])
+  })
+
   it("falls back to the bundled catalog when Google fails", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined)
     const catalog = createFontCatalog({

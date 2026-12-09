@@ -44,7 +44,9 @@ import {
   type FlagshipPresetId,
 } from "./flagship-presets"
 import {
+  hasBuiltInPalette,
   hasPalette,
+  resolveBuiltInColorPalette,
   resolveColorPalette,
   resolveColorTokens,
   syncHostPalettes,
@@ -126,6 +128,7 @@ const NO_HOST_PRESETS: readonly ThemePreset[] = []
 let registeredHostPresets: readonly ThemePreset[] = NO_HOST_PRESETS
 let configuredDefaultPresetId: string = BUILT_IN_DEFAULT_PRESET_ID
 const resolvedPresetCache = new Map<string, ThemeComparable>()
+const resolvedBuiltInPresetCache = new Map<string, ThemeComparable>()
 let cachedPresetIds: readonly string[] | null = null
 let cachedPresetGroups: readonly PresetGroup[] | null = null
 
@@ -229,24 +232,54 @@ export function isTweakcnPreset(presetId: string): boolean {
 
 function resolveColorDomain(
   presetId: string,
-  preset: ThemePreset | undefined
+  preset: ThemePreset | undefined,
+  useBuiltInPalettes = false
 ): Omit<ThemeColorDomain, "checkpoint"> {
   const partial = preset?.color
-  const paletteId =
+  const rawPaletteId =
     partial?.paletteId !== undefined ? partial.paletteId : presetId
+  const hasCustomTokens =
+    partial?.light !== undefined || partial?.dark !== undefined
 
-  const { light, dark } =
-    partial?.light === undefined &&
-    partial?.dark === undefined &&
-    paletteId !== null &&
-    hasPalette(paletteId)
-      ? resolveColorPalette(paletteId)
-      : resolveColorTokens(partial)
+  let paletteId: string | null = rawPaletteId
+  let tokens: {
+    light: ThemeColorDomain["light"]
+    dark: ThemeColorDomain["dark"]
+  }
+
+  const isHostPreset =
+    preset !== undefined && preset !== builtInThemePresets[presetId]
+
+  if (!hasCustomTokens && rawPaletteId !== null) {
+    const resolvedBase = useBuiltInPalettes
+      ? hasBuiltInPalette(rawPaletteId)
+        ? resolveBuiltInColorPalette(rawPaletteId)
+        : undefined
+      : hasPalette(rawPaletteId)
+        ? resolveColorPalette(rawPaletteId)
+        : undefined
+    tokens = resolvedBase ?? resolveColorTokens(partial)
+  } else if (
+    isHostPreset &&
+    hasCustomTokens &&
+    rawPaletteId !== null &&
+    rawPaletteId !== presetId
+  ) {
+    const base = hasBuiltInPalette(rawPaletteId)
+      ? resolveBuiltInColorPalette(rawPaletteId)
+      : !useBuiltInPalettes && hasPalette(rawPaletteId)
+        ? resolveColorPalette(rawPaletteId)
+        : undefined
+    tokens = resolveColorTokens(partial, base)
+    paletteId = presetId
+  } else {
+    tokens = resolveColorTokens(partial)
+  }
 
   return {
     paletteId,
-    light,
-    dark,
+    light: tokens.light,
+    dark: tokens.dark,
     neutralTint: partial?.neutralTint ?? DEFAULT_COLOR_DOMAIN.neutralTint,
     contrastLevel: partial?.contrastLevel ?? DEFAULT_COLOR_DOMAIN.contrastLevel,
     accentChroma: partial?.accentChroma ?? DEFAULT_COLOR_DOMAIN.accentChroma,
@@ -331,6 +364,22 @@ function resolveInteractionDomain(
   })
 }
 
+function buildResolvedPreset(
+  id: string,
+  preset: ThemePreset | undefined,
+  useBuiltInPalettes: boolean
+): ThemeComparable {
+  return {
+    color: resolveColorDomain(id, preset, useBuiltInPalettes),
+    typography: resolveTypographyDomain(preset),
+    framing: resolveFramingDomain(preset),
+    finish: resolveFinishDomain(preset),
+    interaction: resolveInteractionDomain(preset),
+    familyOverrides: pruneFamilyOverrides(preset?.familyOverrides),
+    componentOverrides: pruneComponentOverrides(preset?.componentOverrides),
+  }
+}
+
 /**
  * Full 5-domain resolved Preset snapshot (`color`, `typography`, `framing`,
  * `finish`, `interaction`, `familyOverrides`, `componentOverrides`), cached
@@ -343,17 +392,25 @@ export function resolvePreset(presetId: string): ThemeComparable {
   const cached = resolvedPresetCache.get(id)
   if (cached) return cached
 
-  const preset = themePresets[id]
-  const resolved: ThemeComparable = {
-    color: resolveColorDomain(id, preset),
-    typography: resolveTypographyDomain(preset),
-    framing: resolveFramingDomain(preset),
-    finish: resolveFinishDomain(preset),
-    interaction: resolveInteractionDomain(preset),
-    familyOverrides: pruneFamilyOverrides(preset?.familyOverrides),
-    componentOverrides: pruneComponentOverrides(preset?.componentOverrides),
-  }
+  const resolved = buildResolvedPreset(id, themePresets[id], false)
   resolvedPresetCache.set(id, resolved)
+  return resolved
+}
+
+/**
+ * Immutable stock 5-domain resolved built-in Preset snapshot, unaffected by
+ * runtime Host `configurePresets` overrides (unknown ids resolve to stock
+ * `"default"`). Used as the portable wire baseline by Share Code v`"b"`.
+ */
+export function resolveBuiltInPreset(presetId: string): ThemeComparable {
+  const id = Object.hasOwn(builtInThemePresets, presetId)
+    ? presetId
+    : BUILT_IN_DEFAULT_PRESET_ID
+  const cached = resolvedBuiltInPresetCache.get(id)
+  if (cached) return cached
+
+  const resolved = buildResolvedPreset(id, builtInThemePresets[id], true)
+  resolvedBuiltInPresetCache.set(id, resolved)
   return resolved
 }
 

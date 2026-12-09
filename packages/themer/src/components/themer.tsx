@@ -95,7 +95,10 @@ function ThemerApp({
   )
   // Hydration takes the colour mode the tree will render with (the
   // controlled `colorMode`, else the `.dark` class the head script
-  // restored), so the hydrated Theme already holds it.
+  // restored), so the hydrated Theme already holds it. Running in a layout
+  // effect advances `hydrationGeneration` before passive cleanups of any
+  // unmounted outgoing-namespace controls run, so pending debounced edits are
+  // cancelled rather than flushed into the incoming namespace.
   useLayoutEffect(() => {
     hydrateThemerStores(storageNamespace, colorMode ?? getRootClassMode())
   }, [storageNamespace, colorMode])

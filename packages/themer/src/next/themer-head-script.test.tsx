@@ -102,3 +102,38 @@ it("gives each namespace its own string", () => {
   expect(second).toContain(JSON.stringify("second:editor"))
   expect(second).not.toContain("first:")
 })
+
+it("escapes hostile namespaces inside the inline script tag", () => {
+  const html = renderToString(
+    <ThemerHeadScript storageNamespace="tenant</script><img src=x>" />
+  )
+  expect(html.match(/<\/script>/g)).toHaveLength(1)
+  expect(html).not.toContain("<img")
+})
+
+it("bounds the head-script cache with LRU eviction across many namespaces", async () => {
+  vi.resetModules()
+  const fresh = await import("./index")
+  const { getThemerHeadScript: build } = await import("../head-script")
+
+  // Populate hot entry + 128 distinct entries (129 total -> evicts least recently used).
+  renderToString(<fresh.ThemerHeadScript storageNamespace="hot-ns" />)
+  renderToString(<fresh.ThemerHeadScript storageNamespace="cold-ns" />)
+  for (let i = 0; i < 126; i += 1) {
+    renderToString(<fresh.ThemerHeadScript storageNamespace={`tenant-${i}`} />)
+  }
+  // Touch hot-ns to refresh recency so cold-ns is the LRU entry.
+  renderToString(<fresh.ThemerHeadScript storageNamespace="hot-ns" />)
+  expect(vi.mocked(build)).toHaveBeenCalledTimes(128)
+
+  // Adding one more namespace evicts cold-ns, keeping hot-ns cached.
+  renderToString(<fresh.ThemerHeadScript storageNamespace="tenant-overflow" />)
+  expect(vi.mocked(build)).toHaveBeenCalledTimes(129)
+
+  // hot-ns hits cache (no new build); cold-ns was evicted (rebuilds).
+  renderToString(<fresh.ThemerHeadScript storageNamespace="hot-ns" />)
+  expect(vi.mocked(build)).toHaveBeenCalledTimes(129)
+
+  renderToString(<fresh.ThemerHeadScript storageNamespace="cold-ns" />)
+  expect(vi.mocked(build)).toHaveBeenCalledTimes(130)
+})

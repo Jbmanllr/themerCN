@@ -92,6 +92,7 @@ export function useKeyboardShortcut(options: KeyboardShortcutOptions): void {
 
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
     event.preventDefault()
+    event.stopImmediatePropagation()
     callback()
   })
 
@@ -100,6 +101,7 @@ export function useKeyboardShortcut(options: KeyboardShortcutOptions): void {
 
     const isMac = detectMac()
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
       if (matchesShortcut(event, shortcut, isMac)) onShortcut(event)
     }
 

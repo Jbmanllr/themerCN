@@ -23,6 +23,7 @@ import {
   hasPreset,
   isFlagshipPreset,
   isTweakcnPreset,
+  resolveBuiltInPreset,
   resolvePreset,
 } from "./presets"
 import { FLAGSHIP_PRESET_IDS } from "./flagship-presets"
@@ -299,6 +300,36 @@ describe("host presets", () => {
     configurePresets({ presets: [host] })
     configurePresets({ presets: [] })
     expect(hasPreset("host-brand")).toBe(false)
+  })
+
+  it("exposes immutable resolveBuiltInPreset unaffected by Host overrides", () => {
+    const stockDefault = resolveBuiltInPreset("default")
+    const stockClean = resolveBuiltInPreset("clean")
+
+    configurePresets({
+      presets: [
+        {
+          id: "default",
+          label: "Host Default",
+          color: { light: { primary: "#ff0000" } },
+          familyOverrides: { cards: { radius: "24px" } },
+        },
+        {
+          id: "clean",
+          label: "Host Clean",
+          color: { light: { primary: "#00ff00" } },
+        },
+      ],
+    })
+
+    expect(resolvePreset("default").color.light.primary).toBe("#ff0000")
+    expect(resolvePreset("default").familyOverrides).toEqual({
+      cards: { radius: "24px" },
+    })
+    expect(resolveBuiltInPreset("default")).toBe(stockDefault)
+    expect(resolveBuiltInPreset("default").familyOverrides).toEqual({})
+    expect(resolveBuiltInPreset("clean")).toBe(stockClean)
+    expect(resolveBuiltInPreset("unknown-id")).toBe(stockDefault)
   })
 })
 

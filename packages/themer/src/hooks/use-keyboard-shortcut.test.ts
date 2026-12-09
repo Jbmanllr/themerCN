@@ -13,6 +13,7 @@ import { usePreferencesStore } from "../stores/preferences-store"
 import {
   eventToShortcutString,
   formatShortcut,
+  getShortcutConflictRole,
   isValidToggleShortcut,
   matchesShortcut,
   parseShortcut,
@@ -256,6 +257,47 @@ describe("useKeyboardShortcut listener", () => {
       textarea.remove()
       editable.remove()
     }
+  })
+
+  it("prevents a colliding toggle shortcut from also firing undo/redo on the same keydown event (F22)", async () => {
+    const toggleCb = vi.fn()
+    const undoCb = vi.fn()
+
+    function DualHarness() {
+      useKeyboardShortcut({
+        role: "toggle",
+        hostShortcut: "ctrl+z",
+        callback: toggleCb,
+      })
+      useKeyboardShortcut({
+        role: "undo",
+        callback: undoCb,
+        enabled: true,
+      })
+      return null
+    }
+
+    container = document.createElement("div")
+    document.body.append(container)
+    root = createRoot(container)
+    await act(async () => {
+      root?.render(createElement(DualHarness))
+    })
+
+    const event = press({ key: "z", ctrlKey: true })
+    expect(event.defaultPrevented).toBe(true)
+    expect(toggleCb).toHaveBeenCalledTimes(1)
+    expect(undoCb).not.toHaveBeenCalled()
+  })
+
+  it("detects built-in shortcut role collisions including macOS Cmd/Ctrl equivalence (F22)", () => {
+    expect(getShortcutConflictRole("ctrl+z", false)).toBe("undo")
+    expect(getShortcutConflictRole("ctrl+shift+z", false)).toBe("redo")
+    expect(getShortcutConflictRole("ctrl+i", false)).toBe("inspector")
+    expect(getShortcutConflictRole("cmd+z", true)).toBe("undo")
+    expect(getShortcutConflictRole("cmd+z", false)).toBeNull()
+    expect(getShortcutConflictRole("ctrl+shift+e", false)).toBeNull()
+    expect(getShortcutConflictRole("invalid+", false)).toBeNull()
   })
 })
 

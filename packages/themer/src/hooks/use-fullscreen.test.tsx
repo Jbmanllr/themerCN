@@ -9,6 +9,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { useThemerUIStore } from "../stores/themer-ui-store"
+import { enterFullscreen } from "../utils/fullscreen"
 import {
   createFrameQueue,
   type FrameQueue,
@@ -128,5 +129,55 @@ describe("useFullscreenSync", () => {
     )
     expect(useThemerUIStore.getState().fullscreenPreview).toBe(false)
     expect(frames.pending).toBe(1)
+  })
+
+  it("exits Themer-owned native fullscreen on unmount without touching Host-owned fullscreen (F23)", async () => {
+    let fsElement: Element | null = null
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      get: () => fsElement,
+    })
+    Object.defineProperty(document, "fullscreenEnabled", {
+      configurable: true,
+      value: true,
+    })
+    Object.defineProperty(document.documentElement, "requestFullscreen", {
+      configurable: true,
+      value: async () => {
+        fsElement = document.documentElement
+        document.dispatchEvent(new Event("fullscreenchange"))
+      },
+    })
+    const exitSpy = vi.fn(async () => {
+      fsElement = null
+      document.dispatchEvent(new Event("fullscreenchange"))
+    })
+    Object.defineProperty(document, "exitFullscreen", {
+      configurable: true,
+      value: exitSpy,
+    })
+
+    function Host() {
+      useFullscreenSync(true)
+      return null
+    }
+
+    container = document.createElement("div")
+    document.body.append(container)
+    root = createRoot(container)
+    await act(async () => {
+      root?.render(createElement(Host))
+    })
+
+    await enterFullscreen((active) =>
+      useThemerUIStore.setState({ fullscreenPreview: active })
+    )
+    expect(fsElement).toBe(document.documentElement)
+
+    // Unmounting while Themer owns native fullscreen must release it.
+    await act(async () => root?.unmount())
+    root = null
+    expect(exitSpy).toHaveBeenCalledTimes(1)
+    expect(fsElement).toBeNull()
   })
 })

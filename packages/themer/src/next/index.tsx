@@ -27,15 +27,26 @@ import { DEFAULT_STORAGE_NAMESPACE } from "../config/constants"
 import { getThemerHeadScript } from "../head-script"
 import { useHydrated } from "../hooks/use-hydrated"
 
-// One head-script string per resolved storage namespace.
+// Bounded LRU cache: one head-script string per resolved storage namespace
+// (prevents unbounded SSR memory growth under per-tenant/per-user namespaces).
+const MAX_CACHED_HEAD_SCRIPTS = 128
 const headScripts = new Map<string, string>()
 
 function headScriptFor(storageNamespace = DEFAULT_STORAGE_NAMESPACE): string {
-  let script = headScripts.get(storageNamespace)
-  if (script === undefined) {
-    script = getThemerHeadScript({ storageNamespace })
-    headScripts.set(storageNamespace, script)
+  const existing = headScripts.get(storageNamespace)
+  if (existing !== undefined) {
+    headScripts.delete(storageNamespace)
+    headScripts.set(storageNamespace, existing)
+    return existing
   }
+  const script = getThemerHeadScript({ storageNamespace })
+  if (headScripts.size >= MAX_CACHED_HEAD_SCRIPTS) {
+    const oldestKey = headScripts.keys().next().value
+    if (oldestKey !== undefined) {
+      headScripts.delete(oldestKey)
+    }
+  }
+  headScripts.set(storageNamespace, script)
   return script
 }
 

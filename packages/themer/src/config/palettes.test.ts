@@ -13,6 +13,7 @@ import {
   getPaletteIds,
   getPaletteMeta,
   hasPalette,
+  resolveBuiltInColorPalette,
   resolveColorPalette,
 } from "./palettes"
 import { configurePresets, getPresetIds, resolvePreset } from "./presets"
@@ -97,6 +98,72 @@ describe("53-entry immutable Color Palette catalog", () => {
     expect(getPaletteIds()).toContain("acme-brand")
     expect(BUILT_IN_PALETTE_IDS).toHaveLength(53)
     expect(BUILT_IN_PALETTE_IDS[52]).toBe("sera")
+  })
+
+  it("isolates Host presets declaring custom tokens alongside a built-in paletteId without overwriting the built-in palette", () => {
+    const cleanBefore = resolveColorPalette("clean")
+    const cleanMetaBefore = getPaletteMeta("clean")
+
+    const hostPreset: ThemePreset = {
+      id: "acme",
+      label: "Acme",
+      color: {
+        paletteId: "clean",
+        light: { primary: "#e11d48" },
+      },
+    }
+    configurePresets({ presets: [hostPreset] })
+
+    // Built-in "clean" palette metadata and tokens stay completely untouched.
+    expect(getPaletteMeta("clean")).toEqual(cleanMetaBefore)
+    expect(resolveColorPalette("clean")).toEqual(cleanBefore)
+
+    // Custom Host palette registers under preset.id ("acme") inheriting Clean's other 31 tokens.
+    expect(hasPalette("acme")).toBe(true)
+    expect(getPaletteMeta("acme")).toEqual({
+      id: "acme",
+      label: "Acme",
+      category: "host",
+    })
+    const acmePalette = resolveColorPalette("acme")
+    expect(acmePalette.paletteId).toBe("acme")
+    expect(acmePalette.light.primary).toBe("#e11d48")
+    expect(acmePalette.dark.primary).toBe("#e11d48")
+    expect(acmePalette.light.background).toBe(cleanBefore.light.background)
+    expect(acmePalette.dark.background).toBe(cleanBefore.dark.background)
+
+    const acmePreset = resolvePreset("acme")
+    expect(acmePreset.color.paletteId).toBe("acme")
+    expect(acmePreset.color.light.primary).toBe("#e11d48")
+    expect(acmePreset.color.light.background).toBe(cleanBefore.light.background)
+    expect(acmePreset.color.dark.background).toBe(cleanBefore.dark.background)
+  })
+
+  it("exposes immutable resolveBuiltInColorPalette unaffected by Host overrides", () => {
+    const stockDefault = resolveBuiltInColorPalette("default")
+    const stockClean = resolveBuiltInColorPalette("clean")
+
+    configurePresets({
+      presets: [
+        {
+          id: "default",
+          label: "Host Default",
+          color: { light: { primary: "#ff0000" } },
+        },
+        {
+          id: "clean",
+          label: "Host Clean",
+          color: { light: { primary: "#00ff00" } },
+        },
+      ],
+    })
+
+    // Live palette reflects Host overrides; built-in resolver stays stock.
+    expect(resolveColorPalette("default").light.primary).toBe("#ff0000")
+    expect(resolveColorPalette("clean").light.primary).toBe("#00ff00")
+    expect(resolveBuiltInColorPalette("default")).toBe(stockDefault)
+    expect(resolveBuiltInColorPalette("clean")).toBe(stockClean)
+    expect(resolveBuiltInColorPalette("unknown-id")).toBe(stockDefault)
   })
 })
 

@@ -127,6 +127,49 @@ function shortcutSignature(
   return [...ordered, key.toLowerCase()].join("+")
 }
 
+/** Built-in non-toggle shortcut roles that a custom toggle shortcut must not collide with. */
+export type BuiltInActionShortcutRole = Exclude<
+  keyof typeof SHORTCUTS,
+  "toggle"
+>
+
+const BUILT_IN_ACTION_ROLES: readonly BuiltInActionShortcutRole[] = [
+  "undo",
+  "redo",
+  "inspector",
+]
+
+function canonicalMatchSignature(
+  parsed: ParsedShortcut,
+  isMac: boolean
+): string {
+  const normalizedMods = parsed.modifiers.map((mod) =>
+    isMac && mod === "meta" ? "ctrl" : mod
+  )
+  return shortcutSignature(parsed.key, normalizedMods)
+}
+
+/**
+ * Returns the built-in action role (`"undo"`, `"redo"`, or `"inspector"`)
+ * that `shortcut` collides with on the current platform (accounting for macOS
+ * Cmd/Ctrl equivalence), or `null` when valid and conflict-free.
+ */
+export function getShortcutConflictRole(
+  shortcut: string,
+  isMac: boolean = detectMac()
+): BuiltInActionShortcutRole | null {
+  const parsed = parseShortcut(shortcut)
+  if (!parsed) return null
+  const candidate = canonicalMatchSignature(parsed, isMac)
+  for (const role of BUILT_IN_ACTION_ROLES) {
+    const builtIn = parseShortcut(SHORTCUTS[role])
+    if (builtIn && canonicalMatchSignature(builtIn, isMac) === candidate) {
+      return role
+    }
+  }
+  return null
+}
+
 export function isModifierOnlyKey(key: string): boolean {
   return STANDALONE_MODIFIER_KEYS.has(key)
 }

@@ -550,6 +550,47 @@ describe("Themer", () => {
         expect(selectCanUndo(useEditorStore.getState())).toBe(false)
         expect(localStorage.getItem("switch-empty-a:editor")).toBe(previous)
       })
+
+      it("cancels a pending debounced ColorPicker edit from namespace A instead of flushing into namespace B (F02)", async () => {
+        vi.useFakeTimers()
+        try {
+          seedEditor("switch-debounce-b:editor", "rgb(7, 7, 7)")
+          const storedB = localStorage.getItem("switch-debounce-b:editor")
+
+          await mount({
+            layout: "overlay",
+            storageNamespace: "switch-debounce-a",
+          })
+          await openThemer()
+
+          const primaryInput = document.querySelector<HTMLInputElement>(
+            '[data-color-picker="primary"] input[type="text"]'
+          )
+          expect(primaryInput).not.toBeNull()
+          await act(async () => {
+            Object.getOwnPropertyDescriptor(
+              HTMLInputElement.prototype,
+              "value"
+            )?.set?.call(primaryInput, "#ff00aa")
+            primaryInput!.dispatchEvent(new Event("input", { bubbles: true }))
+          })
+
+          // Switch namespace before COLOR_INPUT_DEBOUNCE_MS (150ms) elapses.
+          await rerender({
+            layout: "overlay",
+            storageNamespace: "switch-debounce-b",
+          })
+          await act(async () => vi.advanceTimersByTime(300))
+
+          expect(useEditorStore.getState().themeState.color.light.primary).toBe(
+            "rgb(7, 7, 7)"
+          )
+          expect(localStorage.getItem("switch-debounce-b:editor")).toBe(storedB)
+          expect(selectCanUndo(useEditorStore.getState())).toBe(false)
+        } finally {
+          vi.useRealTimers()
+        }
+      })
     })
 
     describe("an entry saved at another version", () => {

@@ -18,6 +18,10 @@ import { useEditorStore } from "./editor-store"
 import { hydrateThemerStores, resetAllThemerData } from "./hydrate"
 import { usePreferencesStore } from "./preferences-store"
 import { configurePresets } from "../config/presets"
+import {
+  pruneComponentOverrides,
+  pruneFamilyOverrides,
+} from "../config/theme-normalization"
 
 let namespaces = 0
 
@@ -284,6 +288,105 @@ describe("a stored editor entry", () => {
         },
       },
     ],
+    [
+      "has an empty appliedMix object",
+      {
+        themeState: {
+          ...theme,
+          appliedMix: {},
+        },
+      },
+    ],
+    [
+      "has an empty ModeScopedValue in familyOverrides",
+      {
+        themeState: {
+          ...theme,
+          familyOverrides: { cards: { bg: {} } },
+        },
+      },
+    ],
+    [
+      "has an Object.prototype key in color.light",
+      {
+        themeState: {
+          ...theme,
+          color: {
+            ...theme.color,
+            light: { ...theme.color.light, toString: "#fff" },
+          },
+        },
+      },
+    ],
+    [
+      "has a CSS-breaking key in color.light",
+      {
+        themeState: {
+          ...theme,
+          color: {
+            ...theme.color,
+            light: { ...theme.color.light, "bad key": "#000" },
+          },
+        },
+      },
+    ],
+    [
+      "has an unknown top-level key on themeState",
+      {
+        themeState: {
+          ...theme,
+          injectedExtra: true,
+        },
+      },
+    ],
+    [
+      "has an unknown key on hslAdjustments",
+      {
+        themeState: {
+          ...theme,
+          color: {
+            ...theme.color,
+            hslAdjustments: { ...theme.color.hslAdjustments, extra: 1 },
+          },
+        },
+      },
+    ],
+    [
+      "has an unknown key on color checkpoint",
+      {
+        themeState: {
+          ...theme,
+          color: {
+            ...theme.color,
+            checkpoint: {
+              light: theme.color.light,
+              dark: theme.color.dark,
+              baseNeutralTint: "neutral",
+              baseContrastLevel: "standard",
+              baseAccentChroma: "balanced",
+              extra: true,
+            },
+          },
+        },
+      },
+    ],
+    [
+      "has an unknown key on presetBaseline",
+      {
+        themeState: theme,
+        presetBaseline: {
+          presetId: "default",
+          color: theme.color,
+          typography: theme.typography,
+          framing: theme.framing,
+          finish: theme.finish,
+          interaction: theme.interaction,
+          familyOverrides: {},
+          componentOverrides: {},
+          extra: true,
+        },
+      },
+    ],
   ])("is ignored when it %s", (_case, stored) => {
     vi.spyOn(console, "warn").mockImplementation(() => {})
     hydrate({ editor: stored })
@@ -377,17 +480,31 @@ describe("stored preferences", () => {
     expect(useEditorStore.getState().restoredFromStorage).toBe(false)
     expect(usePreferencesStore.getState()).toEqual(defaults)
 
-    const getItem = vi
-      .spyOn(Storage.prototype, "getItem")
-      .mockImplementation(() => {
-        throw new Error("SecurityError")
-      })
+    const getItem = vi.fn(() => {
+      throw new Error("SecurityError")
+    })
+    const real = globalThis.localStorage
+    vi.stubGlobal("localStorage", {
+      getItem,
+      setItem: (key: string, value: string) => real.setItem(key, value),
+      removeItem: (key: string) => real.removeItem(key),
+      clear: () => real.clear(),
+      key: (index: number) => real.key(index),
+      get length() {
+        return real.length
+      },
+    })
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     try {
       expect(() => hydrateThemerStores("blocked", "light")).not.toThrow()
+      expect(getItem).toHaveBeenCalled()
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringMatching(/^\[themercn\]/),
+        expect.any(Error)
+      )
       expect(useEditorStore.getState().restoredFromStorage).toBe(false)
     } finally {
-      getItem.mockRestore()
       warn.mockRestore()
     }
   })
@@ -774,5 +891,101 @@ describe("coordinator persistence lifecycle", () => {
     expect(localStorage.getItem(keys.editor)).toBeNull()
     expect(localStorage.getItem(keys.preferences)).toBeNull()
     expect(localStorage.getItem(keys.colorMode)).toBe("dark")
+  })
+
+  it("F16: rejects persisted envelopes with missing or non-numeric version matching head-script", () => {
+    const nsMissing = `hydrate-missing-ver-${namespaces++}`
+    const keysMissing = getStorageKeys(nsMissing)
+    localStorage.setItem(
+      keysMissing.editor,
+      JSON.stringify({ state: { themeState: savedTheme() } })
+    )
+    localStorage.setItem(
+      keysMissing.preferences,
+      JSON.stringify({ state: { colorFormat: "hex" } })
+    )
+    hydrateThemerStores(nsMissing, "light")
+    expect(useEditorStore.getState().restoredFromStorage).toBe(false)
+    expect(usePreferencesStore.getState().colorFormat).toBe("oklch")
+
+    const nsString = `hydrate-string-ver-${namespaces++}`
+    const keysString = getStorageKeys(nsString)
+    localStorage.setItem(
+      keysString.editor,
+      JSON.stringify({
+        state: { themeState: savedTheme() },
+        version: String(EDITOR_STATE_VERSION),
+      })
+    )
+    localStorage.setItem(
+      keysString.preferences,
+      JSON.stringify({
+        state: { colorFormat: "hex" },
+        version: String(PREFERENCES_VERSION),
+      })
+    )
+    hydrateThemerStores(nsString, "light")
+    expect(useEditorStore.getState().restoredFromStorage).toBe(false)
+    expect(usePreferencesStore.getState().colorFormat).toBe("oklch")
+  })
+
+  it("F17: incurs 0 stringifies and 0 storage writes on cold no-ops immediately after valid hydration", () => {
+    const ns = `hydrate-cold-noop-${namespaces++}`
+    // Save real persisted entries via the stores, then rehydrate cold from another namespace.
+    hydrateThemerStores(ns, "light")
+    useEditorStore.getState().updateColor("primary", "#123456")
+    usePreferencesStore.getState().setSectionOpen("colors", true)
+    usePreferencesStore.getState().setColorFormat("hex")
+
+    hydrateThemerStores(`${ns}-other`, "light")
+    hydrateThemerStores(ns, "light")
+    expect(useEditorStore.getState().restoredFromStorage).toBe(true)
+    expect(usePreferencesStore.getState().sectionStates.colors).toBe(true)
+
+    const writes = countStorageWrites()
+    const stringifySpy = vi.spyOn(JSON, "stringify")
+
+    usePreferencesStore.getState().setSectionOpen("colors", true)
+    usePreferencesStore.getState().setColorFormat("hex")
+    useEditorStore.getState().setThemeState((prev) => prev)
+
+    expect(stringifySpy).not.toHaveBeenCalled()
+    expect(writes()).toBe(0)
+  })
+
+  it("N09: rejects JSON-parsed __proto__ key in persisted color.light", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const ns = `hydrate-proto-${namespaces++}`
+    const keys = getStorageKeys(ns)
+    const base = savedTheme()
+    const rawLight = JSON.stringify(base.color.light).replace(
+      "{",
+      '{"__proto__":"#ff0000",'
+    )
+    const rawState = JSON.stringify({
+      state: { themeState: base },
+      version: EDITOR_STATE_VERSION,
+    }).replace(JSON.stringify(base.color.light), rawLight)
+    localStorage.setItem(keys.editor, rawState)
+
+    hydrateThemerStores(ns, "light")
+    expect(useEditorStore.getState().restoredFromStorage).toBe(false)
+    warn.mockRestore()
+  })
+
+  it("N09: prunes empty ModeScopedValue records from familyOverrides and componentOverrides", () => {
+    expect(
+      pruneFamilyOverrides({
+        cards: {
+          bg: {} as never,
+          borderColor: { light: undefined } as never,
+        },
+      })
+    ).toEqual({})
+    expect(
+      pruneComponentOverrides({
+        card: { bg: {} as never, radius: "12px" },
+      })
+    ).toEqual({ card: { radius: "12px" } })
   })
 })

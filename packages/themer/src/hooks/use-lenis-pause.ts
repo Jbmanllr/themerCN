@@ -8,6 +8,7 @@
 import { useEffect } from "react"
 
 interface LenisLike {
+  readonly isStopped?: boolean
   stop: () => void
   start: () => void
 }
@@ -36,7 +37,7 @@ export function useLenisPause(active: boolean): void {
     if (!active) return undefined
 
     const lenis = findLenis()
-    if (!lenis) return undefined
+    if (!lenis || lenis.isStopped === true) return undefined
     lenis.stop()
     return () => lenis.start()
   }, [active])

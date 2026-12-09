@@ -12,6 +12,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { COLOR_INPUT_DEBOUNCE_MS } from "../../config/constants"
+import { hydrateThemerStores } from "../../stores/hydrate"
 
 // The palette popover is its own control; here it only reports a palette pick.
 vi.mock("./color-selector-popover", () => ({
@@ -208,5 +209,20 @@ describe("ColorPicker", () => {
     await enter(text(), "#abcdef")
     await render("#112233")
     expect(text().value).toBe("#112233")
+  })
+
+  it("cancels a pending debounced edit instead of flushing when the hydrated namespace switches (F02)", async () => {
+    hydrateThemerStores("picker-ns-a", "light")
+    await mount("#112233")
+    await enter(text(), "#ff00aa")
+    expect(onChange).not.toHaveBeenCalled()
+
+    // Namespace switches before unmount cleanup runs (as in ThemerApp's layout effect).
+    hydrateThemerStores("picker-ns-b", "light")
+    await act(async () => root?.unmount())
+    root = null
+    await act(async () => vi.advanceTimersByTime(COLOR_INPUT_DEBOUNCE_MS * 2))
+
+    expect(onChange).not.toHaveBeenCalled()
   })
 })

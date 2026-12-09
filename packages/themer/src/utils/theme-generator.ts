@@ -41,6 +41,11 @@ import type {
 } from "../types"
 import type { FontInfo } from "../types/fonts"
 import {
+  ALWAYS_DATA_UI_ATTRIBUTES,
+  FRAMING_RECIPES,
+  formatFramingAttr,
+} from "../types/design-axes"
+import {
   COMPONENT_OVERRIDE_REGISTRY,
   FAMILY_OVERRIDE_SCHEMA,
   type FamilyOverrideDescriptor,
@@ -234,7 +239,7 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
     params: "(prefers-reduced-transparency: reduce)",
     rules: [
       {
-        selector: ":root, .dark",
+        selector: ':root, .dark, [data-ui-mode="light"], [data-ui-mode="dark"]',
         declarations: {
           "--material-blur": "0px",
           "--surface-floating": "var(--popover)",
@@ -243,7 +248,7 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
       },
       {
         selector:
-          ':where([data-slot="card"], [data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="tooltip-content"])',
+          ':where([data-slot="card"], [data-frame="section"], [data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="tooltip-content"])',
         declarations: {
           "backdrop-filter": "none",
           "-webkit-backdrop-filter": "none",
@@ -251,7 +256,7 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
         },
       },
       {
-        selector: ':where([data-slot="card"])',
+        selector: ':where([data-slot="card"], [data-frame="section"])',
         declarations: {
           "background-color": "var(--card)",
         },
@@ -263,14 +268,14 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
     params: "(prefers-contrast: more)",
     rules: [
       {
-        selector: ":root, .dark",
+        selector: ':root, .dark, [data-ui-mode="light"], [data-ui-mode="dark"]',
         declarations: {
           "--border-width": "max(1.5px, var(--border-width, 1px))",
         },
       },
       {
         selector:
-          ':where([data-slot="card"], [data-slot="button"], [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="dialog-content"], [data-slot="popover-content"])',
+          ':where([data-slot="card"], [data-frame="section"], [data-slot="button"], [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="dialog-content"], [data-slot="popover-content"])',
         declarations: {
           "border-width": "var(--border-width)",
           "border-style": "solid",
@@ -292,14 +297,14 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
     params: "(forced-colors: active)",
     rules: [
       {
-        selector: ":root, .dark",
+        selector: ':root, .dark, [data-ui-mode="light"], [data-ui-mode="dark"]',
         declarations: {
           "--ui-stroke-transparent": "CanvasText",
         },
       },
       {
         selector:
-          ':where([data-slot="card"], [data-slot="button"], [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="dialog-content"], [data-slot="popover-content"], [data-slot="sheet-content"], [data-slot="badge"], [data-depth="sunken"])',
+          ':where([data-slot="card"], [data-frame="section"], [data-slot="button"], [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="dialog-content"], [data-slot="popover-content"], [data-slot="sheet-content"], [data-slot="badge"], [data-depth="sunken"])',
         declarations: {
           border: "1px solid CanvasText",
           "box-shadow": "none",
@@ -605,8 +610,12 @@ function selectMinimalA11yBlocks(
   return selected
 }
 
+const LIGHT_MODE_SELECTOR = ':root, [data-ui-mode="light"]'
+const DARK_MODE_SELECTOR = '.dark, [data-ui-mode="dark"]'
+const ISLAND_COLOR_SCHEME_CSS = `[data-ui-mode="light"] {\n  color-scheme: light;\n}\n\n[data-ui-mode="dark"] {\n  color-scheme: dark;\n}`
+
 function formatModeBlock(
-  selector: ":root" | ".dark",
+  selector: typeof LIGHT_MODE_SELECTOR | typeof DARK_MODE_SELECTOR,
   decls: readonly string[]
 ): string {
   if (decls.length === 0) return ""
@@ -615,17 +624,22 @@ function formatModeBlock(
 
 function collectFamilyEntries(
   derivedProps: Readonly<Record<string, string>>,
-  otherDerivedProps: Readonly<Record<string, string>> | null,
+  otherDerivedProps: Readonly<Record<string, string>>,
+  mode: ThemeMode,
   formatColor: (color: string) => string
 ): string[] {
   const lines: string[] = []
   for (const cssVar of FAMILY_ALL_VAR_LIST) {
     const value = derivedProps[cssVar]
-    if (value === undefined) continue
-    if (otherDerivedProps && otherDerivedProps[cssVar] === value) continue
-    lines.push(
-      `  ${cssVar}: ${formatFamilyVarValue(cssVar, value, formatColor)};`
-    )
+    const otherValue = otherDerivedProps[cssVar]
+    if (value !== undefined) {
+      if (mode === "dark" && otherValue === value) continue
+      lines.push(
+        `  ${cssVar}: ${formatFamilyVarValue(cssVar, value, formatColor)};`
+      )
+    } else if (otherValue !== undefined) {
+      lines.push(`  ${cssVar}: initial;`)
+    }
   }
   return lines
 }
@@ -657,10 +671,13 @@ function buildFullModeBlock(
   extraColorKeys: readonly string[]
 ): string {
   const modeColors = themeState.color[mode]
+  const lightFonts = resolveModeFonts(themeState.typography, "light")
   const modeFonts = resolveModeFonts(themeState.typography, mode)
   const derived = deriveSurfaceProperties(themeState, mode)
-  const lightDerived =
-    mode === "dark" ? deriveSurfaceProperties(themeState, "light") : null
+  const otherDerived = deriveSurfaceProperties(
+    themeState,
+    mode === "dark" ? "light" : "dark"
+  )
   const decls: string[] = []
   if (mode === "light") {
     decls.push("  --themer-tier-a-radii: 1;")
@@ -680,39 +697,56 @@ function buildFullModeBlock(
     decls.push(`  --${key}: ${formatColor(modeColors[key]!.trim())};`)
   }
 
-  // 3. 4 font stacks
+  // 3. 4 font stacks (all 4 in light; sparse darkFonts overrides in dark)
   for (const key of THEME_FONT_KEYS) {
     const slot = CSS_KEY_TO_FONT_SLOT[key]
+    if (mode === "dark" && modeFonts[slot].trim() === lightFonts[slot].trim()) {
+      continue
+    }
     decls.push(`  --${key}: ${modeFonts[slot]};`)
   }
 
-  // 4. Radius, raw shadow params, shadow scale, tracking, spacing
-  decls.push(`  --radius: ${themeState.framing.radius};`)
-  const shadowInputs = resolveModeShadowInputs(themeState.finish.shadows, mode)
-  for (const [alias, key] of SHADOW_CSS_ALIASES) {
-    const raw = shadowInputValue(shadowInputs, key)
-    const value = key === "shadow-color" ? formatColor(raw) : raw
-    decls.push(`  --shadow-${alias}: ${value};`)
+  // 4. Radius, optional custom shadow params/scale, tracking, spacing
+  if (mode === "light") {
+    decls.push(`  --radius: ${themeState.framing.radius};`)
   }
-  const shadowMap = getExportShadowMap(themeState, mode)
-  for (const key of SHADOW_SCALE_KEYS) {
-    decls.push(`  --${key}: ${shadowMap[key]};`)
+  if (themeState.finish.shadows !== undefined) {
+    const shadowInputs = resolveModeShadowInputs(
+      themeState.finish.shadows,
+      mode
+    )
+    for (const [alias, key] of SHADOW_CSS_ALIASES) {
+      const raw = shadowInputValue(shadowInputs, key)
+      const value = key === "shadow-color" ? formatColor(raw) : raw
+      decls.push(`  --shadow-${alias}: ${value};`)
+    }
+    const shadowMap = getExportShadowMap(themeState, mode)
+    for (const key of SHADOW_SCALE_KEYS) {
+      decls.push(`  --${key}: ${shadowMap[key]};`)
+    }
   }
-  decls.push(`  --tracking-normal: ${themeState.typography.letterSpacing};`)
-  decls.push(`  --spacing: ${themeState.framing.spacing};`)
+  if (mode === "light") {
+    decls.push(`  --tracking-normal: ${themeState.typography.letterSpacing};`)
+    decls.push(`  --spacing: ${themeState.framing.spacing};`)
+  }
 
-  // 5. Derived semantic tokens (all in `:root`; dark-divergent only in `.dark`)
+  // 5. Derived semantic tokens (all in light; dark-divergent + opposing-mode `initial` resets)
   for (const prop of KNOWN_DERIVED_GLOBAL_PROPERTIES) {
     const value = derived.properties[prop]
-    if (value === undefined) continue
-    if (lightDerived && lightDerived.properties[prop] === value) continue
-    decls.push(`  ${prop}: ${value};`)
+    const otherValue = otherDerived.properties[prop]
+    if (value !== undefined) {
+      if (mode === "dark" && otherValue === value) continue
+      decls.push(`  ${prop}: ${value};`)
+    } else if (otherValue !== undefined) {
+      decls.push(`  ${prop}: initial;`)
+    }
   }
 
-  // 6. Active Component Family override vars (omitted completely when untouched)
+  // 6. Active Component Family & Tier 3 Component override vars (omitted when untouched)
   const familyLines = collectFamilyEntries(
     derived.properties,
-    lightDerived ? lightDerived.properties : null,
+    otherDerived.properties,
+    mode,
     formatColor
   )
   if (familyLines.length > 0) {
@@ -721,7 +755,10 @@ function buildFullModeBlock(
     decls.push(...familyLines)
   }
 
-  return formatModeBlock(mode === "dark" ? ".dark" : ":root", decls)
+  return formatModeBlock(
+    mode === "dark" ? DARK_MODE_SELECTOR : LIGHT_MODE_SELECTOR,
+    decls
+  )
 }
 
 function buildFullThemeInline(
@@ -750,7 +787,9 @@ function buildFullThemeInline(
     ),
   ]
   const shadowLines = [
-    ...SHADOW_SCALE_KEYS.map((key) => `  --${key}: var(--${key});`),
+    ...(themeState.finish.shadows !== undefined
+      ? SHADOW_SCALE_KEYS.map((key) => `  --${key}: var(--${key});`)
+      : []),
     ...EXTENDED_SHADOW_KEYS.map((key) => `  --${key}: var(--${key});`),
     ...INSET_SHADOW_KEYS.map((key) => `  --${key}: var(--${key});`),
   ]
@@ -906,6 +945,12 @@ function buildMinimalDiffCss(
     if (lightVal !== undefined && (includeBridge || lightChanged)) {
       lightDecls.push(`  ${prop}: ${lightVal};`)
       emittedDerived.add(prop)
+    } else if (
+      lightVal === undefined &&
+      darkVal !== undefined &&
+      (includeBridge || darkChanged)
+    ) {
+      lightDecls.push(`  ${prop}: initial;`)
     }
     if (
       darkVal !== undefined &&
@@ -914,18 +959,26 @@ function buildMinimalDiffCss(
     ) {
       darkDecls.push(`  ${prop}: ${darkVal};`)
       emittedDerived.add(prop)
+    } else if (
+      darkVal === undefined &&
+      lightVal !== undefined &&
+      (includeBridge || lightChanged)
+    ) {
+      darkDecls.push(`  ${prop}: initial;`)
     }
   }
 
-  // 7. Scoped Component Family override vars
+  // 7. Scoped Component Family & Tier 3 Component override vars
   const lightFamilyLines = collectFamilyEntries(
     lightDerived.properties,
-    null,
+    darkDerived.properties,
+    "light",
     formatColor
   )
   const darkFamilyLines = collectFamilyEntries(
     darkDerived.properties,
     lightDerived.properties,
+    "dark",
     formatColor
   )
   if (lightFamilyLines.length > 0) {
@@ -984,10 +1037,13 @@ function buildMinimalDiffCss(
     sections.push(BRIDGE_LAYER_ORDER_CSS)
     sections.push(BRIDGE_PROPERTIES_PRETTY_CSS)
   }
-  const lightBlock = formatModeBlock(":root", lightDecls)
+  const lightBlock = formatModeBlock(LIGHT_MODE_SELECTOR, lightDecls)
   if (lightBlock) sections.push(lightBlock)
-  const darkBlock = formatModeBlock(".dark", darkDecls)
+  const darkBlock = formatModeBlock(DARK_MODE_SELECTOR, darkDecls)
   if (darkBlock) sections.push(darkBlock)
+  if (lightBlock || darkBlock) {
+    sections.push(ISLAND_COLOR_SCHEME_CSS)
+  }
   if (addedThemeInline.length > 0) {
     sections.push(`@theme inline {\n${addedThemeInline.join("\n")}\n}`)
   }
@@ -1079,6 +1135,7 @@ export function generateThemeCss(
   sections.push(BRIDGE_PROPERTIES_PRETTY_CSS)
   sections.push(lightBlock)
   sections.push(darkBlock)
+  sections.push(ISLAND_COLOR_SCHEME_CSS)
   sections.push(themeInline)
   sections.push(baseLayer)
   sections.push(BRIDGE_LAYERS_PRETTY_CSS)
@@ -1115,22 +1172,67 @@ function buildFontWeightLine(family: string): string {
 }
 
 /**
- * Returns ONLY non-default `data-ui-*` attributes for `<html>` (diffed
- * against `defaultThemeState`, strictly obeying ADR 0004).
+ * Build the complete canonical v2 ADR 0004 `<html>` `data-ui-*` attribute map
+ * (`16` always-emitted including 3-token `data-ui-framing="e-* h-* f-*"` + up
+ * to `3` conditional attributes: `data-ui-region-polarity`, `data-ui-shell`
+ * omitted on `"auto"`, and canonically sorted `data-ui-families`).
  */
-function getNonDefaultHtmlAttributes(
+export function buildCanonicalV2HtmlAttributes(
   themeState: ThemeState
-): readonly (readonly [string, string])[] {
-  const active = computeThemeAttributes(themeState)
-  const defaults = computeThemeAttributes(defaultThemeState)
-  const result: [string, string][] = []
-  for (const [key, value] of Object.entries(active)) {
-    if (!key.startsWith("data-ui-")) continue
-    if (defaults[key] !== value) {
-      result.push([key, value])
+): Readonly<Record<string, string>> {
+  const raw = computeThemeAttributes(themeState)
+  const attrs: Record<string, string> = {}
+
+  for (const attr of ALWAYS_DATA_UI_ATTRIBUTES) {
+    if (attr === "data-ui-framing") {
+      attrs[attr] = formatFramingAttr(themeState.framing)
+    } else {
+      const value = raw[attr]
+      if (value !== undefined) {
+        attrs[attr] = value
+      }
     }
   }
-  return result
+
+  if (
+    raw["data-ui-region-polarity"] === "inverted-sidebar" ||
+    raw["data-ui-region-polarity"] === "inverted-overlays"
+  ) {
+    attrs["data-ui-region-polarity"] = raw["data-ui-region-polarity"]
+  }
+
+  if (themeState.framing.shell !== "auto") {
+    attrs["data-ui-shell"] = themeState.framing.shell
+  }
+
+  const familyTokens: string[] = []
+  const cardsFraming = themeState.familyOverrides.cards?.framing
+  if (cardsFraming) {
+    const recipe = FRAMING_RECIPES[cardsFraming]
+    familyTokens.push(
+      "cards-framing",
+      `cards-e-${recipe.envelope}`,
+      `cards-h-${recipe.header}`,
+      `cards-f-${recipe.footer}`
+    )
+  }
+  const buttonsBevel = themeState.familyOverrides.buttons?.bevel
+  if (buttonsBevel) {
+    familyTokens.push("buttons-bevel", `buttons-bevel-${buttonsBevel}`)
+  }
+  const overlaysMaterial = themeState.familyOverrides.overlays?.material
+  if (overlaysMaterial) {
+    familyTokens.push(
+      "overlays-material",
+      `overlays-material-${overlaysMaterial}`
+    )
+  }
+  if (familyTokens.length > 0) {
+    familyTokens.sort()
+    attrs["data-ui-families"] = familyTokens.join(" ")
+  }
+
+  return attrs
 }
 
 export function generateLayoutCode(themeState: ThemeState): string {
@@ -1140,21 +1242,101 @@ export function generateLayoutCode(themeState: ThemeState): string {
     varName: string
     cssVar: string
   }[] = []
+  const divergentCssMappings: {
+    cssVar: string
+    lightVar: string | null
+    darkVar: string | null
+  }[] = []
 
-  const lightFonts = getThemeFonts(themeState.typography).light
+  const themeFonts = getThemeFonts(themeState.typography)
+  const lightStacks = resolveModeFonts(themeState.typography, "light")
+  const darkStacks = resolveModeFonts(themeState.typography, "dark")
+
   for (const key of THEME_FONT_KEYS) {
-    const fontFamily = lightFonts[key]
-    if (!fontFamily) continue
+    const slot = CSS_KEY_TO_FONT_SLOT[key]
+    const baseVarName = key.replace(/-(\w)/g, (_, char: string) =>
+      char.toUpperCase()
+    )
+    const lightFamily = themeFonts.light[key]
+    const darkFamily = themeFonts.dark[key]
+    const slotDiverges = lightStacks[slot].trim() !== darkStacks[slot].trim()
 
-    googleFonts.push({
-      family: fontFamily,
-      importName: fontFamily.replace(/ /g, "_"),
-      varName: key.replace(/-(\w)/g, (_, char: string) => char.toUpperCase()),
-      cssVar: `--${key}`,
-    })
+    if (!slotDiverges) {
+      if (!lightFamily) continue
+      googleFonts.push({
+        family: lightFamily,
+        importName: lightFamily.replace(/ /g, "_"),
+        varName: baseVarName,
+        cssVar: `--${key}`,
+      })
+      continue
+    }
+
+    // Mode-divergent slot: bind split `--font-*-light` / `--font-*-dark` variables
+    // on `<body>` so `next/font` classes never shadow `.dark` in `globals.css`.
+    let lightVar: string | null = null
+    let darkVar: string | null = null
+    if (lightFamily) {
+      lightVar = `--${key}-light`
+      googleFonts.push({
+        family: lightFamily,
+        importName: lightFamily.replace(/ /g, "_"),
+        varName: `${baseVarName}Light`,
+        cssVar: lightVar,
+      })
+    }
+    if (darkFamily) {
+      darkVar = `--${key}-dark`
+      googleFonts.push({
+        family: darkFamily,
+        importName: darkFamily.replace(/ /g, "_"),
+        varName: `${baseVarName}Dark`,
+        cssVar: darkVar,
+      })
+    }
+    if (lightVar || darkVar) {
+      divergentCssMappings.push({ cssVar: `--${key}`, lightVar, darkVar })
+    }
   }
 
-  const comment = `// For adding custom fonts with other frameworks, see:\n// https://tailwindcss.com/docs/font-family`
+  const htmlDataAttrs = hasNonDefaultBridgeState(themeState)
+    ? Object.entries(buildCanonicalV2HtmlAttributes(themeState))
+    : []
+
+  const commentLines =
+    htmlDataAttrs.length > 0
+      ? [
+          "// Static first-paint CSS Bridge parity: keep the root `data-ui-*` attributes",
+          "// on `<html>` in sync with your exported `globals.css` (or mount",
+          "// `<ThemerHeadScript />` alongside `<Themer>` for live runtime switching).",
+          "// For adding custom fonts with other frameworks, see:",
+          "// https://tailwindcss.com/docs/font-family",
+        ]
+      : [
+          "// Static first-paint parity: the neutral baseline needs no root theme",
+          "// attributes on `<html>` (mount `<ThemerHeadScript />` alongside `<Themer>`",
+          "// when editing live). For custom fonts with other frameworks, see:",
+          "// https://tailwindcss.com/docs/font-family",
+        ]
+  if (divergentCssMappings.length > 0) {
+    commentLines.push(
+      "// Mode-divergent font slots use split `--font-*-light` / `--font-*-dark`",
+      "// variables on `<body>` so dark-mode overrides in `globals.css` are never shadowed:"
+    )
+    for (const mapping of divergentCssMappings) {
+      if (mapping.lightVar) {
+        commentLines.push(
+          `//   :root { ${mapping.cssVar}: var(${mapping.lightVar}); }`
+        )
+      }
+      if (mapping.darkVar) {
+        commentLines.push(
+          `//   .dark { ${mapping.cssVar}: var(${mapping.darkVar}); }`
+        )
+      }
+    }
+  }
+  const comment = commentLines.join("\n")
   const hasFonts = googleFonts.length > 0
 
   const fontImportLine = hasFonts
@@ -1175,7 +1357,6 @@ const ${font.varName} = ${font.importName}({
     ? `{\`${googleFonts.map((font) => `\${${font.varName}.variable}`).join(" ")} font-sans antialiased\`}`
     : `"font-sans antialiased"`
 
-  const htmlDataAttrs = getNonDefaultHtmlAttributes(themeState)
   const htmlOpeningTag =
     htmlDataAttrs.length === 0
       ? `    <html lang="en" suppressHydrationWarning>`

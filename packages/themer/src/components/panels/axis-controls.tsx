@@ -22,7 +22,14 @@ import {
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
 import { cn } from "@workspace/ui/lib/utils"
-import { selectFamilyOverrides } from "../../selectors/editor-selectors"
+import {
+  selectComponentOverrides,
+  selectFamilyOverrides,
+} from "../../selectors/editor-selectors"
+import {
+  COMPONENT_OVERRIDE_IDS,
+  COMPONENT_OVERRIDE_REGISTRY,
+} from "../../types/slot-registry"
 import { useEditorStore } from "../../stores/editor-store"
 import type {
   AccentChroma,
@@ -226,14 +233,16 @@ interface OverrideRowHeaderProps {
   isOverridden: boolean
   onReset: () => void
   meta?: string
+  source?: string
 }
 
-/** Header row for any Layer 3 precision control: label + Derived/Override badge + 1-click Reset. */
+/** Header row for any Layer 3 precision control: label + Derived (<Source>)/Pinned badge + 1-click Reset. */
 function OverrideRowHeader({
   label,
   isOverridden,
   onReset,
   meta,
+  source,
 }: OverrideRowHeaderProps) {
   return (
     <div className="flex items-center justify-between gap-2">
@@ -245,7 +254,7 @@ function OverrideRowHeader({
           </span>
         ) : null}
         <Badge variant={isOverridden ? "default" : "secondary"}>
-          {isOverridden ? "Override" : "Derived"}
+          {isOverridden ? "Pinned" : source ? `Derived (${source})` : "Derived"}
         </Badge>
         {isOverridden ? (
           <Button
@@ -398,14 +407,16 @@ interface OverrideChipGroupProps<K extends DiscreteEnumOverrideKey> {
   label: string
   options: readonly ChipOption<ResolvedSurfacePhysics[K]>[]
   cols?: GridCols
+  source?: string
 }
 
-/** Discrete surface-physics precision control with Derived/Override badge and 1-click Reset. */
+/** Discrete surface-physics precision control with Derived (<Source>)/Pinned badge and 1-click Reset. */
 export function OverrideChipGroup<K extends DiscreteEnumOverrideKey>({
   overrideKey,
   label,
   options,
   cols = 2,
+  source,
 }: OverrideChipGroupProps<K>) {
   const themeState = useEditorStore((state) => state.themeState)
   const resolvedValue = resolveEffectivePhysics(themeState)[overrideKey]
@@ -434,6 +445,7 @@ export function OverrideChipGroup<K extends DiscreteEnumOverrideKey>({
         label={label}
         isOverridden={isOverridden}
         onReset={handleReset}
+        source={source}
       />
       <ToggleGroup
         aria-label={label}
@@ -473,11 +485,12 @@ interface OverrideLengthControlProps {
   min: number
   max: number
   step: number
+  source?: string
 }
 
 /**
  * Layer 3 CSS-length override (`borderWidth`, `framePad`) with bidirectionally
- * synced preset chips and continuous slider, plus Derived/Override badge & Reset.
+ * synced preset chips and continuous slider, plus Derived/Pinned badge & Reset.
  */
 export function OverrideLengthControl({
   overrideKey,
@@ -486,6 +499,7 @@ export function OverrideLengthControl({
   min,
   max,
   step,
+  source,
 }: OverrideLengthControlProps) {
   const themeState = useEditorStore((state) => state.themeState)
   const updateFraming = useEditorStore((state) => state.updateFraming)
@@ -536,6 +550,7 @@ export function OverrideLengthControl({
         label={label}
         isOverridden={isOverridden}
         onReset={handleReset}
+        source={source}
       />
       <ToggleGroup
         aria-label={`${label} presets`}
@@ -575,11 +590,12 @@ interface OverrideNumericControlProps {
   step: number
   unit: string
   presets?: readonly number[]
+  source?: string
 }
 
 /**
  * Layer 3 continuous numeric override (from `CONTINUOUS_OVERRIDE_BOUNDS`) with
- * optional bidirectionally synced chips, slider, Derived/Override badge & Reset.
+ * optional bidirectionally synced chips, slider, Derived/Pinned badge & Reset.
  */
 export function OverrideNumericControl({
   overrideKey,
@@ -588,6 +604,7 @@ export function OverrideNumericControl({
   step,
   unit,
   presets,
+  source,
 }: OverrideNumericControlProps) {
   const rawValue = useEditorStore((state) =>
     readNumericPin(state.themeState, overrideKey)
@@ -635,6 +652,7 @@ export function OverrideNumericControl({
         label={label}
         isOverridden={isOverridden}
         onReset={handleReset}
+        source={source}
       />
       {presets && presets.length > 0 ? (
         <ToggleGroup
@@ -691,6 +709,7 @@ export function InlineFamilyChips({
   label = "Override per family",
 }: InlineFamilyChipsProps) {
   const familyOverrides = useEditorStore(selectFamilyOverrides)
+  const componentOverrides = useEditorStore(selectComponentOverrides)
   const openFamilyDrawer = useThemerUIStore((state) => state.openFamilyDrawer)
 
   return (
@@ -701,7 +720,14 @@ export function InlineFamilyChips({
       <div className="flex flex-wrap items-center gap-1">
         {families.map((familyId) => {
           const entry = familyOverrides[familyId]
-          const count = entry ? Object.keys(entry).length : 0
+          let count = entry ? Object.keys(entry).length : 0
+          for (const compId of COMPONENT_OVERRIDE_IDS) {
+            if (COMPONENT_OVERRIDE_REGISTRY[compId].family !== familyId) {
+              continue
+            }
+            const compEntry = componentOverrides[compId]
+            if (compEntry) count += Object.keys(compEntry).length
+          }
           return (
             <Button
               key={familyId}
@@ -719,6 +745,146 @@ export function InlineFamilyChips({
           )
         })}
       </div>
+    </div>
+  )
+}
+
+export type PinBarScope = "framing" | "finish" | "type"
+
+const FINISH_PIN_KEYS = [
+  "borderWidth",
+  "borderStyle",
+  "borderOpacityPct",
+  "material",
+  "glassBlurPx",
+  "elevation",
+  "elevationStrengthPct",
+  "elevationDepthPx",
+  "darkElevation",
+  "surfaceContour",
+  "contourStrengthPct",
+  "controlBevel",
+  "bevelDepthPct",
+  "specularRim",
+  "specularIntensityPct",
+  "lightAngle",
+  "lightAngleDeg",
+  "shadowTint",
+] as const
+
+export function countDomainPins(
+  themeState: ThemeState,
+  scope: PinBarScope
+): number {
+  let count = 0
+  if (scope === "framing") {
+    const f = themeState.framing
+    if (f.cornerShape !== undefined) count += 1
+    if (f.framePad !== undefined) count += 1
+    if (f.radiusOuterPx !== undefined) count += 1
+    if (f.radiusInnerPx !== undefined) count += 1
+    if (f.segmentedGapPx !== undefined) count += 1
+    return count
+  }
+  if (scope === "finish") {
+    const fin = themeState.finish as unknown as Record<string, unknown>
+    for (const key of FINISH_PIN_KEYS) {
+      if (fin[key] !== undefined) count += 1
+    }
+    return count
+  }
+  const t = themeState.typography
+  const inter = themeState.interaction
+  if (t.typeScale !== undefined) count += 1
+  if (t.headingWeight !== undefined) count += 1
+  if (t.iconStroke !== undefined) count += 1
+  if (inter.stateResponse !== undefined) count += 1
+  if (inter.focusRing !== undefined) count += 1
+  return count
+}
+
+export function countAllThemePins(themeState: ThemeState): number {
+  return (
+    countDomainPins(themeState, "framing") +
+    countDomainPins(themeState, "finish") +
+    countDomainPins(themeState, "type")
+  )
+}
+
+/**
+ * Per-domain `"N pinned · Reset to defaults"` bar (1 undo) plus optional
+ * Theme-level `"Reset all precision pins to recipe defaults"` trigger.
+ */
+export function DomainPinBar({
+  scope,
+  showGlobalReset = false,
+}: {
+  scope: PinBarScope
+  showGlobalReset?: boolean
+}) {
+  const domainCount = useEditorStore((state) =>
+    countDomainPins(state.themeState, scope)
+  )
+  const totalCount = useEditorStore((state) =>
+    showGlobalReset ? countAllThemePins(state.themeState) : 0
+  )
+  const resetRecipeDefaults = useEditorStore(
+    (state) => state.resetRecipeDefaults
+  )
+
+  if (domainCount === 0 && totalCount === 0) return null
+
+  const label =
+    scope === "framing"
+      ? "Framing"
+      : scope === "finish"
+        ? "Finish & Depth"
+        : "Type & Motion"
+
+  const handleDomainReset = () => {
+    if (scope === "type") {
+      resetRecipeDefaults(["typography", "interaction"])
+    } else {
+      resetRecipeDefaults(scope)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      {domainCount > 0 ? (
+        <div
+          data-testid={`themer-pin-bar-${scope}`}
+          className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs"
+        >
+          <span className="text-muted-foreground tabular-nums">
+            <span className="font-medium text-foreground">
+              {domainCount} pinned
+            </span>{" "}
+            in {label}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={handleDomainReset}
+          >
+            Reset to defaults
+          </Button>
+        </div>
+      ) : null}
+
+      {showGlobalReset && totalCount > 0 ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          data-testid="themer-reset-all-pins"
+          onClick={() => resetRecipeDefaults()}
+          className="w-full justify-center"
+        >
+          Reset all precision pins to recipe defaults ({totalCount})
+        </Button>
+      ) : null}
     </div>
   )
 }

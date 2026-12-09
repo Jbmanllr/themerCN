@@ -106,9 +106,19 @@ function block(
   css: string,
   selector: ":root" | ".dark" | "@theme inline"
 ): string {
-  const start = css.indexOf(`${selector} {`)
-  if (start === -1) return ""
-  return css.slice(start, css.indexOf("}", start) + 1)
+  const candidates =
+    selector === ":root"
+      ? [':root, [data-ui-mode="light"] {', ":root {"]
+      : selector === ".dark"
+        ? ['.dark, [data-ui-mode="dark"] {', ".dark {"]
+        : ["@theme inline {"]
+  for (const prefix of candidates) {
+    const start = css.indexOf(prefix)
+    if (start !== -1) {
+      return css.slice(start, css.indexOf("}", start) + 1)
+    }
+  }
+  return ""
 }
 
 function parseRootVarBlock(css: string, selector: ":root" | ".dark") {
@@ -140,7 +150,7 @@ describe("generateThemeCss (full mode)", () => {
   it("emits themercn-code header, Tailwind v4 imports, 7-layer order, Tier A radii marker, and top-level @property rules", () => {
     const css = generateThemeCss(defaultThemeState)
 
-    expect(css.startsWith("/* themercn-code: a0 */\n")).toBe(true)
+    expect(css.startsWith("/* themercn-code: b0 */\n")).toBe(true)
     expect(css).toContain('@import "tailwindcss";')
     expect(css).toContain('@import "tw-animate-css";')
     expect(css).toContain('@import "shadcn/tailwind.css";')
@@ -233,9 +243,56 @@ describe("generateThemeCss (full mode)", () => {
     expect(block(generateThemeCss(defaultThemeState), ":root")).toContain(
       "--shadow-surface: 0 0 #0000;"
     )
+    // Default theme has no custom shadows: omits raw --shadow-opacity / --shadow-md from :root.
+    expect(block(generateThemeCss(defaultThemeState), ":root")).not.toContain(
+      "--shadow-opacity:"
+    )
 
     expect(darkBlock).toContain("--shadow-opacity: 0.4;")
     expect(darkBlock).toContain("hsl(0 0% 0% / 0.40)")
+  })
+
+  it("emits [data-ui-mode] island selectors with color-scheme, sparse darkFonts, doom-64 per-mode shadow blur, opposing-mode initial resets, and updated A11y [data-frame=section] rules", () => {
+    const doomState: ThemeState = {
+      currentMode: "light",
+      presetId: "doom-64",
+      ...resolvePreset("doom-64"),
+      typography: {
+        ...resolvePreset("doom-64").typography,
+        darkFonts: { mono: '"Fira Code", monospace' },
+      },
+      familyOverrides: {
+        cards: { bg: { light: "#fafafa" } },
+      },
+      componentOverrides: {
+        card: { bg: { dark: "#121216" } },
+      },
+    }
+    const css = generateThemeCss(doomState, { colorFormat: "hex" })
+
+    expect(css).toContain(':root, [data-ui-mode="light"] {')
+    expect(css).toContain('.dark, [data-ui-mode="dark"] {')
+    expect(css).toContain('[data-ui-mode="light"] {\n  color-scheme: light;\n}')
+    expect(css).toContain('[data-ui-mode="dark"] {\n  color-scheme: dark;\n}')
+
+    const lightBlock = block(css, ":root")
+    const darkBlock = block(css, ".dark")
+    // Sparse darkFonts: only divergent mono slot appears in dark block.
+    expect(darkBlock).toContain('--font-mono: "Fira Code", monospace;')
+    expect(darkBlock).not.toContain("--font-sans:")
+    // doom-64 mode-aware shadow blur: 4px light vs 5px dark.
+    expect(lightBlock).toContain("--shadow-blur: 4px;")
+    expect(darkBlock).toContain("--shadow-blur: 5px;")
+    // Opposing-mode initial resets for single-mode Tier 2/3 overrides.
+    expect(lightBlock).toContain("--cards-bg: #fafafa;")
+    expect(darkBlock).toContain("--cards-bg: initial;")
+    expect(lightBlock).toContain("--card-bg: initial;")
+    expect(darkBlock).toContain("--card-bg: #121216;")
+    // A11y @media blocks cover [data-frame="section"] and [data-ui-mode].
+    expect(css).toContain('[data-frame="section"]')
+    expect(css).toContain(
+      ':root, .dark, [data-ui-mode="light"], [data-ui-mode="dark"]'
+    )
   })
 
   // The preview's host rounds on shadcn v4's 7 multiplicative steps (`sm..4xl`);
@@ -524,17 +581,19 @@ describe("generateLayoutCode", () => {
     )
   })
 
-  it("stamps suppressHydrationWarning and ONLY non-default data-ui-* attributes on <html> (never data-themer* or local-primitive attrs)", () => {
+  it("emits bare <html> on neutral baseline and complete canonical v2 root attributes + split darkFonts + static bridge parity comment when customized", () => {
     const defaultCode = generateLayoutCode(defaultThemeState)
     expect(defaultCode).toContain('<html lang="en" suppressHydrationWarning>')
     expect(defaultCode).not.toContain("data-ui-")
+    expect(defaultCode).toContain("ThemerHeadScript")
 
     const customCode = generateLayoutCode(
       withState({
-        framing: { recipe: "detached" },
+        framing: { recipe: "detached", shell: "floating" },
         finish: { profile: "glazed" },
         familyOverrides: {
           cards: { framing: "sleeve" },
+          buttons: { bevel: "machined" },
         },
       })
     )
@@ -542,18 +601,29 @@ describe("generateLayoutCode", () => {
     expect(customCode).toContain(
       'data-ui-framing="e-split h-integrated f-detached"'
     )
+    expect(customCode).toContain('data-ui-shell="floating"')
     expect(customCode).toContain('data-ui-finish="glazed"')
     expect(customCode).toContain('data-ui-material="frosted"')
+    expect(customCode).toContain('data-ui-density="standard"')
+    expect(customCode).toContain('data-ui-field-fill="outlined"')
     expect(customCode).toContain(
-      'data-ui-families="cards-e-split cards-f-sleeve cards-framing cards-h-integrated"'
+      'data-ui-families="buttons-bevel buttons-bevel-machined cards-e-split cards-f-sleeve cards-framing cards-h-integrated"'
     )
-    // Unchanged axes stay omitted from <html>.
-    expect(customCode).not.toContain('data-ui-density="standard"')
-    expect(customCode).not.toContain('data-ui-field-fill="outlined"')
     // Forbidden attributes per ADR 0004.
     expect(customCode).not.toContain("data-themer")
+    expect(customCode).not.toContain("data-ui-mode")
     expect(customCode).not.toContain("data-depth")
     expect(customCode).not.toContain("data-grid")
+
+    // Mode-divergent darkFonts bind split --font-*-light / --font-*-dark variables so <body> never shadows .dark.
+    const divergentCode = generateLayoutCode({
+      currentMode: "light",
+      presetId: "quantum-rose",
+      ...resolvePreset("quantum-rose"),
+    })
+    expect(divergentCode).toContain("--font-sans-light")
+    expect(divergentCode).toContain("--font-sans-dark")
+    expect(divergentCode).not.toContain('variable: "--font-sans"')
   })
 
   it("classifies --overlays-blur, --buttons-pad-x, and --data-cell-pad-y as non-color dimensions (never reformatting them as colors)", () => {

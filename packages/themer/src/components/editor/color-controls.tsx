@@ -17,6 +17,8 @@
 
 import * as React from "react"
 import { Search, X } from "lucide-react"
+import { Badge } from "@workspace/ui/components/badge"
+import { Button } from "@workspace/ui/components/button"
 import {
   InputGroup,
   InputGroupAddon,
@@ -93,8 +95,14 @@ export function ColorControls() {
   const colorDomain = useEditorStore((state) => state.themeState.color)
   const currentStyles = colorDomain[currentMode]
   const updateColor = useEditorStore((state) => state.updateColor)
+  const unbindSyncedSidebar = useEditorStore(
+    (state) => state.unbindSyncedSidebar
+  )
   const search = useThemerUIStore((state) => state.colorSearch)
   const setSearch = useThemerUIStore((state) => state.setColorSearch)
+  const isSyncedSidebar = colorDomain.regionPolarity === "synced-sidebar"
+  const isInvertedLightSidebar =
+    currentMode === "light" && colorDomain.regionPolarity === "inverted-sidebar"
 
   const handleColorChange = React.useCallback(
     (value: string, name: string) => updateColor(name, value),
@@ -143,34 +151,73 @@ export function ColorControls() {
         </p>
       ) : null}
 
-      {groups.map((group) => (
-        <ControlSection
-          key={group.title}
-          id={getColorSectionId(group)}
-          title={group.title}
-          description={group.description}
-          forceOpen={isSearching}
-          keepMounted
-        >
-          {group.colors.map(({ key, label }) => (
-            <ColorPicker
-              key={key}
-              name={key}
-              label={label}
-              color={
-                resolveDisplayedColor(
-                  { color: colorDomain },
-                  currentMode,
-                  key
-                ) ||
-                hostValues[key] ||
-                ""
-              }
-              onChange={handleColorChange}
-            />
-          ))}
-        </ControlSection>
-      ))}
+      {groups.map((group) => {
+        const isSidebarGroup = group.title === "Sidebar"
+        const headerAction =
+          isSidebarGroup && isSyncedSidebar ? (
+            <Badge variant="secondary">Synced</Badge>
+          ) : isSidebarGroup && isInvertedLightSidebar ? (
+            <Badge variant="outline">Dark</Badge>
+          ) : undefined
+
+        return (
+          <ControlSection
+            key={group.title}
+            id={getColorSectionId(group)}
+            title={group.title}
+            description={group.description}
+            forceOpen={isSearching}
+            keepMounted
+            headerAction={headerAction}
+          >
+            {isSidebarGroup && isSyncedSidebar ? (
+              <div
+                data-testid="themer-sidebar-synced-banner"
+                className="mb-3 flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground"
+              >
+                <span>Synced with canvas · editing auto-unbinds</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  data-testid="themer-sidebar-unbind"
+                  onClick={() => unbindSyncedSidebar()}
+                >
+                  Unbind
+                </Button>
+              </div>
+            ) : null}
+
+            {isSidebarGroup && isInvertedLightSidebar ? (
+              <div
+                data-testid="themer-sidebar-inverted-indicator"
+                className="mb-3 rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs text-muted-foreground"
+              >
+                Showing Dark sidebar
+              </div>
+            ) : null}
+
+            {group.colors.map(({ key, label }) => (
+              <ColorPicker
+                key={key}
+                name={key}
+                label={label}
+                badge={isSidebarGroup && isSyncedSidebar ? "Synced" : undefined}
+                color={
+                  resolveDisplayedColor(
+                    { color: colorDomain },
+                    currentMode,
+                    key
+                  ) ||
+                  hostValues[key] ||
+                  ""
+                }
+                onChange={handleColorChange}
+              />
+            ))}
+          </ControlSection>
+        )
+      })}
     </div>
   )
 }

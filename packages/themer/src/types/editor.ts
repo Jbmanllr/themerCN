@@ -30,6 +30,7 @@ import type {
 import type { A11ySimulatorKey, A11ySimulatorsState } from "./guardrails"
 import type {
   ColorFormat,
+  ColorTransformCheckpoint,
   CssExportMode,
   FontSlotKey,
   HSLAdjustments,
@@ -219,9 +220,12 @@ export type SetThemeStateArg = ThemeState | ((prev: ThemeState) => ThemeState)
 export type ColorTransformAxis =
   "neutralTint" | "contrastLevel" | "accentChroma"
 
-/** Sparse 5-domain theme payload parsed from imported CSS, Share Codes, or `registry-item.json`. */
+/** Sparse 5-domain theme payload parsed from imported CSS, Share Codes, `registry-item.json`, or W3C DTCG JSON. */
 export interface ImportedThemePayload {
-  color?: PartialThemeColorDomain & { hslAdjustments?: HSLAdjustments }
+  color?: PartialThemeColorDomain & {
+    hslAdjustments?: HSLAdjustments
+    checkpoint?: ColorTransformCheckpoint
+  }
   typography?: PartialThemeTypographyDomain
   framing?: PartialThemeFramingDomain
   finish?: PartialThemeFinishDomain
@@ -254,6 +258,34 @@ export interface HarmonizePatch {
     [F in ComponentFamilyId]?: ThemeFamilyOverrides[F] | undefined
   }
   componentOverrides?: ThemeComponentOverrides
+}
+
+/** One human-readable before -> after entry inside a Guardrails Harmonize preview. */
+export interface HarmonizeDiffItem {
+  /** Human-readable token or surface-physics label. */
+  readonly label: string
+  /** Effective value prior to Harmonize. */
+  readonly before: string
+  /** Proposed value after Harmonize. */
+  readonly after: string
+}
+
+/**
+ * Preview payload for Guardrails Harmonize: renders `previewState` ephemerally
+ * through `EditorStore.setPreviewThemeState` (zero history, zero storage) until
+ * committed via `applyHarmonizePatch(patch)` in one Undo step.
+ */
+export interface GuardrailsHarmonizePreview {
+  /** Atomic patch applied on `Commit Harmonize (1 undo)`. */
+  readonly patch: HarmonizePatch
+  /** Proposed ThemeState rendered ephemerally on the canvas via `previewThemeState`. */
+  readonly previewState: ThemeState
+  /** Explicit before -> after change summary shown in the Guardrails dialog. */
+  readonly diffs: readonly HarmonizeDiffItem[]
+  /** Visual Weight Budget `W` prior to Harmonize. */
+  readonly weightBefore: number
+  /** Visual Weight Budget `W` after Harmonize. */
+  readonly weightAfter: number
 }
 
 interface EditorStoreActions {
@@ -359,13 +391,20 @@ interface EditorStoreActions {
   ) => void
   /** Clear custom shadow scale override (`finish.shadows` omitted). */
   clearCustomShadows: () => void
+  /**
+   * Sync mode-divergent shadow geometry keys (`blur`, `spread`, `offsetX`,
+   * `offsetY`) from the active Color mode across both light and dark modes in
+   * one non-debounced undo entry.
+   */
+  syncShadowGeometryModes: () => void
   /** Update Motion & Interaction domain fields/pins (passing `undefined` clears an Explicit Pin). */
   updateInteraction: (patch: Partial<ThemeInteractionDomain>) => void
   /**
    * Reset all Explicit Pins back to `undefined` (recipe defaults) across one
-   * domain or the entire Theme in a single non-debounced undo entry.
+   * domain, a list of domains, or the entire Theme in a single non-debounced
+   * undo entry.
    */
-  resetRecipeDefaults: (domain?: ThemeDomain) => void
+  resetRecipeDefaults: (domain?: ThemeDomain | readonly ThemeDomain[]) => void
   /**
    * Reset to the anchored Preset's resolved 5-domain state (or the Host's
    * default Preset when stale/null), clearing `appliedMix` in a single
@@ -424,6 +463,11 @@ interface EditorStoreActions {
   ) => void
   /** Clear every scoped override on one Component Family. */
   resetFamilyOverrides: (family: ComponentFamilyId) => void
+  /**
+   * Clear every curated Tier 3 Component Override belonging to `family` in a
+   * single non-debounced undo entry without touching Tier 2 family defaults.
+   */
+  resetFamilyChildOverrides: (family: ComponentFamilyId) => void
   /** Clear every scoped override across all Component Families. */
   resetAllFamilyOverrides: () => void
   /**
@@ -551,10 +595,33 @@ export const GUARDRAILS_TABS = ["contrast", "physics", "simulators"] as const
 /** Active tab inside the 3-tab Guardrails dialog (`Contrast`, `Physics & W`, `OS Simulators`). */
 export type GuardrailsTab = (typeof GUARDRAILS_TABS)[number]
 
+/** Ephemeral Inspector-sampled rendered telemetry displayed inside the 320px Scope Drawer (strictly separated from configured tokens). */
+export interface InspectorSampledTelemetry {
+  /** Matched `data-slot` or `data-frame` identifier sampled at element pick. */
+  readonly slot: string
+  /** Sampled CSS property name (e.g. `"border-radius"`). */
+  readonly property: string
+  /** Computed rendered value captured once at element pick (e.g. `"12px"`). */
+  readonly renderedValue: string
+}
+
+/** Active scope inside the 320px Contextual Scope Drawer: `"all"` for Tier 2 family defaults or a curated Tier 3 component ID. */
+export type DrawerScopeTarget = "all" | ComponentOverrideId
+
+/** Optional scope and Inspector telemetry passed when opening or focusing the 320px Contextual Scope Drawer. */
+export interface ScopeDrawerOpenOptions {
+  /** Target Tier 2 (`"all"`) or curated Tier 3 component scope. Defaults to `"all"`. */
+  readonly scope?: DrawerScopeTarget
+  /** Ephemeral rendered telemetry populated strictly on Inspector jump. */
+  readonly sampled?: InspectorSampledTelemetry | null
+}
+
 /** Pending imperative jump to a Component Family's Contextual Drawer. */
 export interface FamilyFocusRequest {
   /** Component Family targeted by the jump. */
   readonly family: ComponentFamilyId
+  /** Target Tier 2 (`"all"`) or curated Tier 3 component scope within `family`. */
+  readonly scope: DrawerScopeTarget
   /** Monotonic sequence counter so repeated jumps to the same family still fire. */
   readonly seq: number
 }
@@ -571,6 +638,10 @@ interface ThemerUIState {
   applyScope: ApplyScope
   /** Active Component Family open in the Contextual Drawer (`null` = Global panels). */
   activeFamilyDrawer: ComponentFamilyId | null
+  /** Active scope inside the 320px Contextual Scope Drawer (`"all"` or a curated Tier 3 component ID). */
+  activeComponentScope: DrawerScopeTarget
+  /** Ephemeral rendered telemetry populated strictly on Inspector jump; cleared on scope/family switch or close. */
+  inspectorSampled: InspectorSampledTelemetry | null
   /** Whether the 10-family browser list is open inside the Contextual Drawer. */
   familyBrowserOpen: boolean
   /** Pending imperative jump to a Component Family (`requestFamilyFocus`). */
@@ -602,16 +673,24 @@ interface ThemerUIActions {
   setApplyScope: (scope: ApplyScope) => void
   /** Toggle one domain in `applyScope`, enforcing the non-empty invariant. */
   toggleApplyDomain: (domain: ThemeDomain) => void
-  /** Open the Contextual Drawer directly on one Component Family. */
-  openFamilyDrawer: (family: ComponentFamilyId) => void
+  /** Open the Contextual Drawer directly on one Component Family (optionally scoped to a curated Tier 3 component). */
+  openFamilyDrawer: (
+    family: ComponentFamilyId,
+    options?: ScopeDrawerOpenOptions
+  ) => void
+  /** Switch the active scope inside the open Contextual Scope Drawer (`"all"` or a curated Tier 3 component ID). */
+  setActiveComponentScope: (scope: DrawerScopeTarget) => void
   /** Close the Contextual Drawer and return to the active Global panel. */
   closeFamilyDrawer: () => void
   /** Open the 10-family Contextual Drawer directory ("Browse 10"). */
   openFamilyBrowser: () => void
   /** Close the 10-family Contextual Drawer directory. */
   closeFamilyBrowser: () => void
-  /** Jump directly to a Component Family's Contextual Drawer from any surface. */
-  requestFamilyFocus: (family: ComponentFamilyId) => void
+  /** Jump directly to a Component Family (or curated Tier 3 component scope) inside the Contextual Drawer from any surface. */
+  requestFamilyFocus: (
+    family: ComponentFamilyId,
+    options?: ScopeDrawerOpenOptions
+  ) => void
   /** Clear the pending `familyFocusRequest` after a layout handles it. */
   clearFamilyFocusRequest: () => void
   /** Switch the active tab inside `<GuardrailsDialog />`. */

@@ -154,6 +154,8 @@ export type {
 
 export type {
   ColorTransformAxis,
+  GuardrailsHarmonizePreview,
+  HarmonizeDiffItem,
   HarmonizePatch,
   HistoryEntry,
   ImportedThemePayload,
@@ -168,6 +170,9 @@ export type {
   ThemerDialog,
   ThemerPanel,
   GuardrailsTab,
+  DrawerScopeTarget,
+  InspectorSampledTelemetry,
+  ScopeDrawerOpenOptions,
   FamilyFocusRequest,
   ThemerUIStore,
   ThemerLayout,

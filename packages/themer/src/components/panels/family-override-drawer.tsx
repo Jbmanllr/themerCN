@@ -1,42 +1,80 @@
 "use client"
 
-// Contextual Drawer for Component Family Overrides (Direction 2 winner).
+// 320px Contextual Scope Drawer for Tier 2 Component Families and curated
+// Tier 3 Component Overrides (`Linear Studio` + inline 3-node Cascade Trace).
 //
 // Contract:
-// - Covers all 10 Component Families (`COMPONENT_FAMILY_IDS`) and every key in
-//   `FAMILY_OVERRIDE_SCHEMA` inside one single-list view (no 2-axis Scope ×
-//   Panel navigation trap).
+// - Covers all 10 Component Families (`COMPONENT_FAMILY_IDS`) and all 17
+//   curated Class A Tier 3 primitives (`COMPONENT_OVERRIDE_REGISTRY`, zero dead
+//   rows) inside a single 320px view via a single-line Scope `<Select>`.
 // - Preserves `SIDEBAR_WIDTHS.expanded = "20rem"` (320 px) in Workspace,
 //   Overlay, and Push by sliding over PanelTabs; swaps `PopoverContent` in
 //   place (`← Back`, zero nested popovers) in Toolbar and Collapsed Rail; and
 //   pushes an in-sheet view inside MobileDrawer preserving snap points.
-// - Every property row shows an `Inherits` or `Override` badge and 1-click
-//   per-token Reset; the drawer header offers 1-click per-family Reset.
-// - Slide-in transition respects `prefers-reduced-motion: reduce`.
+// - Every continuous property card displays `Configured: <Tier> (<token>)` and
+//   an inline 3-node `Global -> Family -> Component` Cascade Trace, strictly
+//   separated from `Inspector-sampled (at pick)` rendered telemetry.
+// - Discrete family-only controls (`cards.framing`, `buttons.bevel`,
+//   `overlays.material`) display a compact 1-line `"Family-level"` pointer when
+//   a curated Tier 3 component is selected.
+// - Sticky footer pairs 1-click `Copy CSS` (active component/family overrides
+//   plus `frameProps(...)` when Section/Card framing is active) with strictly
+//   separated 1-undo resets (`Reset <Component>`, `Reset family defaults`,
+//   `Reset child overrides`).
+// - Zero selector colour parses (`Store action: selector colour parses = 0`).
 
 import * as React from "react"
-import { ArrowLeft, ChevronRight, Layers, RotateCcw } from "lucide-react"
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ChevronRight,
+  Copy,
+  Layers,
+  RotateCcw,
+} from "lucide-react"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { Input } from "@workspace/ui/components/input"
 import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select"
+import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
+import { useCopyFeedback } from "../../hooks/use-copy-feedback"
 import {
+  selectComponentOverrides,
   selectCurrentMode,
   selectFamilyOverrides,
+  selectFinishDomain,
+  selectFramingDomain,
 } from "../../selectors/editor-selectors"
 import { useEditorStore } from "../../stores/editor-store"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
 import type {
   ComponentFamilyId,
+  ComponentOverrideId,
+  ComponentOverrideKey,
+  ComponentOverrideMap,
+  ComponentOverrideTokenDescriptor,
   ControlBevel,
+  DrawerScopeTarget,
   FamilyOverrideKey,
   FamilyOverrideMap,
+  InspectorSampledTelemetry,
   Material,
   ModeScopedValue,
+  ThemeComponentOverrides,
   ThemeFamilyOverrides,
+  ThemeFinishDomain,
+  ThemeFramingDomain,
   ThemeMode,
 } from "../../types"
 import {
@@ -48,8 +86,11 @@ import {
 import {
   COMPONENT_FAMILIES,
   COMPONENT_FAMILY_IDS,
+  COMPONENT_OVERRIDE_IDS,
+  COMPONENT_OVERRIDE_REGISTRY,
   FAMILY_OVERRIDE_SCHEMA,
-} from "../../types/families"
+} from "../../types/slot-registry"
+import { formatScopedOverrideCss } from "../../utils/scoped-css-copy"
 import { singleToggleProps } from "../../utils/single-toggle"
 import { ColorPicker } from "../editor/color-picker"
 
@@ -134,6 +175,48 @@ const MATERIAL_ENUM_OPTIONS: readonly {
       ? "Liquid-Glass"
       : value.charAt(0).toUpperCase() + value.slice(1),
 }))
+
+const FAMILY_SHORT_LABELS: Readonly<Record<ComponentFamilyId, string>> = {
+  cards: "Cards",
+  buttons: "Buttons",
+  fields: "Fields",
+  overlays: "Overlays",
+  navigation: "Nav",
+  shell: "Shell",
+  data: "Data",
+  badges: "Badges",
+  feedback: "Feedback",
+  conversation: "Chat",
+}
+
+const FAMILY_DISCRETE_KEY: Partial<Record<ComponentFamilyId, string>> = {
+  cards: "framing",
+  buttons: "bevel",
+  overlays: "material",
+}
+
+function componentsForFamily(
+  familyId: ComponentFamilyId
+): readonly ComponentOverrideId[] {
+  return COMPONENT_OVERRIDE_IDS.filter(
+    (compId) => COMPONENT_OVERRIDE_REGISTRY[compId].family === familyId
+  )
+}
+
+const FAMILY_CURATED_COMPONENTS: Readonly<
+  Record<ComponentFamilyId, readonly ComponentOverrideId[]>
+> = {
+  cards: componentsForFamily("cards"),
+  buttons: componentsForFamily("buttons"),
+  fields: componentsForFamily("fields"),
+  overlays: componentsForFamily("overlays"),
+  navigation: componentsForFamily("navigation"),
+  shell: componentsForFamily("shell"),
+  data: componentsForFamily("data"),
+  badges: componentsForFamily("badges"),
+  feedback: componentsForFamily("feedback"),
+  conversation: componentsForFamily("conversation"),
+}
 
 const FAMILY_FIELD_EDITORS: {
   readonly [F in ComponentFamilyId]: Readonly<
@@ -553,10 +636,33 @@ function countFamilyOverrides(
   return entry ? Object.keys(entry).length : 0
 }
 
-function countTotalFamilyOverrides(overrides: ThemeFamilyOverrides): number {
+function countComponentOverrides(
+  overrides: ThemeComponentOverrides,
+  compId: ComponentOverrideId
+): number {
+  const entry = overrides[compId]
+  return entry ? Object.keys(entry).length : 0
+}
+
+function countFamilyChildOverrides(
+  overrides: ThemeComponentOverrides,
+  familyId: ComponentFamilyId
+): number {
+  let total = 0
+  for (const compId of FAMILY_CURATED_COMPONENTS[familyId]) {
+    total += countComponentOverrides(overrides, compId)
+  }
+  return total
+}
+
+function countTotalScopeOverrides(
+  familyOverrides: ThemeFamilyOverrides,
+  componentOverrides: ThemeComponentOverrides
+): number {
   let total = 0
   for (const familyId of COMPONENT_FAMILY_IDS) {
-    total += countFamilyOverrides(overrides, familyId)
+    total += countFamilyOverrides(familyOverrides, familyId)
+    total += countFamilyChildOverrides(componentOverrides, familyId)
   }
   return total
 }
@@ -581,24 +687,87 @@ function writeModeScoped(
   return { ...previous, [mode]: nextValue }
 }
 
-interface FamilyFieldRowProps<F extends ComponentFamilyId> {
-  family: F
-  fieldKey: FamilyOverrideKey<F>
-  editor: FamilyFieldEditor
-  rawValue: unknown
-  currentMode: ThemeMode
+function findFamilyKeyForComponentToken(
+  family: ComponentFamilyId,
+  compKey: string,
+  descriptor: ComponentOverrideTokenDescriptor
+): string {
+  const schema = FAMILY_OVERRIDE_SCHEMA[family] as Record<
+    string,
+    { kind: "var"; cssVar: string } | { kind: "attr"; attr: string }
+  >
+  const direct = schema[compKey]
+  if (
+    direct &&
+    direct.kind === "var" &&
+    direct.cssVar === descriptor.familyFallbackVar
+  ) {
+    return compKey
+  }
+  for (const [key, entry] of Object.entries(schema)) {
+    if (entry.kind === "var" && entry.cssVar === descriptor.familyFallbackVar) {
+      return key
+    }
+  }
+  return compKey
 }
 
-function FamilyFieldRow<F extends ComponentFamilyId>({
+function resolveGlobalReadout(
+  editor: FamilyFieldEditor,
+  fieldKey: string,
+  framing: ThemeFramingDomain,
+  finish: ThemeFinishDomain
+): string {
+  if (fieldKey === "radius") return framing.radius
+  if (fieldKey === "borderWidth" || fieldKey === "dividerWidth") {
+    return finish.borderWidth ?? editor.inheritsFrom
+  }
+  return editor.inheritsFrom
+}
+
+function capitalize(value: string): string {
+  if (!value) return value
+  return value.charAt(0).toUpperCase() + value.slice(1)
+}
+
+interface ScopeFieldRowProps {
+  family: ComponentFamilyId
+  scope: DrawerScopeTarget
+  fieldKey: string
+  familyKey: string
+  cssVarOrAttr: string
+  editor: FamilyFieldEditor
+  ownRawValue: unknown
+  familyRawValue: unknown
+  currentMode: ThemeMode
+  framing: ThemeFramingDomain
+  finish: ThemeFinishDomain
+  sampled: InspectorSampledTelemetry | null
+}
+
+function ScopeFieldRow({
   family,
+  scope,
   fieldKey,
+  familyKey,
+  cssVarOrAttr,
   editor,
-  rawValue,
+  ownRawValue,
+  familyRawValue,
   currentMode,
-}: FamilyFieldRowProps<F>) {
+  framing,
+  finish,
+  sampled,
+}: ScopeFieldRowProps) {
   const setFamilyOverride = useEditorStore((state) => state.setFamilyOverride)
   const resetFamilyOverride = useEditorStore(
     (state) => state.resetFamilyOverride
+  )
+  const setComponentOverride = useEditorStore(
+    (state) => state.setComponentOverride
+  )
+  const resetComponentOverride = useEditorStore(
+    (state) => state.resetComponentOverride
   )
   const fallbackColor = useEditorStore((state) =>
     editor.kind === "color" && editor.fallbackToken
@@ -608,49 +777,120 @@ function FamilyFieldRow<F extends ComponentFamilyId>({
       : ""
   )
 
-  const descriptor = FAMILY_OVERRIDE_SCHEMA[family][fieldKey]
-  const tokenHint =
-    descriptor.kind === "var" ? descriptor.cssVar : descriptor.attr
+  const isComponentScope = scope !== "all"
+  const compSpec = isComponentScope ? COMPONENT_OVERRIDE_REGISTRY[scope] : null
+  const familyDef = COMPONENT_FAMILIES[family]
+  const familyShort = FAMILY_SHORT_LABELS[family]
 
   const isModeScoped = editor.kind === "color" || editor.kind === "shadow"
   const activeValue = isModeScoped
-    ? readModeScoped(rawValue as ModeScopedValue | undefined, currentMode)
-    : typeof rawValue === "string"
-      ? rawValue
+    ? readModeScoped(ownRawValue as ModeScopedValue | undefined, currentMode)
+    : typeof ownRawValue === "string"
+      ? ownRawValue
       : undefined
+  const familyValue = isModeScoped
+    ? readModeScoped(familyRawValue as ModeScopedValue | undefined, currentMode)
+    : typeof familyRawValue === "string"
+      ? familyRawValue
+      : undefined
+
   const isOverridden = activeValue !== undefined
+  const globalReadout = resolveGlobalReadout(editor, fieldKey, framing, finish)
+
+  const winner: "global" | "family" | "component" =
+    isComponentScope && activeValue !== undefined
+      ? "component"
+      : familyValue !== undefined || (!isComponentScope && isOverridden)
+        ? "family"
+        : "global"
+
+  const configuredText =
+    winner === "component" && compSpec
+      ? `Configured: ${compSpec.label} (${activeValue})`
+      : winner === "family"
+        ? `Configured: ${familyDef.label} (${familyValue ?? activeValue})`
+        : `Configured: Global (${globalReadout})`
+
+  const showSampledNote =
+    sampled !== null &&
+    sampled.property === "border-radius" &&
+    fieldKey === "radius"
 
   const handleSetValue = React.useCallback(
     (next: string) => {
       const committed = isModeScoped
         ? writeModeScoped(
-            rawValue as ModeScopedValue | undefined,
+            ownRawValue as ModeScopedValue | undefined,
             currentMode,
             next
           )
         : next
-      setFamilyOverride(
-        family,
-        fieldKey,
-        committed as FamilyOverrideMap[F][typeof fieldKey]
-      )
+      if (scope === "all") {
+        setFamilyOverride(
+          family,
+          familyKey as FamilyOverrideKey<typeof family>,
+          committed as FamilyOverrideMap[typeof family][FamilyOverrideKey<
+            typeof family
+          >]
+        )
+      } else {
+        setComponentOverride(
+          scope,
+          fieldKey as ComponentOverrideKey<typeof scope>,
+          committed as ComponentOverrideMap[typeof scope][ComponentOverrideKey<
+            typeof scope
+          >]
+        )
+      }
     },
-    [currentMode, family, fieldKey, isModeScoped, rawValue, setFamilyOverride]
+    [
+      currentMode,
+      family,
+      familyKey,
+      fieldKey,
+      isModeScoped,
+      ownRawValue,
+      scope,
+      setComponentOverride,
+      setFamilyOverride,
+    ]
   )
 
   const handleReset = React.useCallback(() => {
-    resetFamilyOverride(family, fieldKey)
-  }, [family, fieldKey, resetFamilyOverride])
+    if (scope === "all") {
+      resetFamilyOverride(family, familyKey as FamilyOverrideKey<typeof family>)
+    } else {
+      resetComponentOverride(
+        scope,
+        fieldKey as ComponentOverrideKey<typeof scope>
+      )
+    }
+  }, [
+    family,
+    familyKey,
+    fieldKey,
+    resetComponentOverride,
+    resetFamilyOverride,
+    scope,
+  ])
+
+  const pickerScopeName =
+    scope === "all"
+      ? `family-${family}-${fieldKey}`
+      : `component-${scope}-${fieldKey}`
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border bg-card p-3">
+    <div
+      data-testid={`themer-drawer-field-${fieldKey}`}
+      className="flex flex-col gap-2 rounded-lg border bg-card p-3"
+    >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-xs font-medium text-foreground">
+          <span className="truncate text-xs font-medium text-foreground">
             {editor.label}
           </span>
           <span className="text-2xs truncate font-mono text-muted-foreground">
-            {tokenHint}
+            {cssVarOrAttr}
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -666,11 +906,80 @@ function FamilyFieldRow<F extends ComponentFamilyId>({
                 Reset
               </Button>
             </>
-          ) : (
-            <Badge variant="secondary">Inherits: {editor.inheritsFrom}</Badge>
-          )}
+          ) : null}
         </div>
       </div>
+
+      <div className="flex flex-wrap items-center gap-1">
+        <Badge
+          variant={
+            winner === "component"
+              ? "default"
+              : winner === "family"
+                ? "secondary"
+                : "outline"
+          }
+          data-testid={`themer-drawer-configured-${fieldKey}`}
+          className="max-w-full"
+        >
+          <span className="truncate">{configuredText}</span>
+        </Badge>
+      </div>
+
+      {editor.kind !== "enum" ? (
+        <div
+          data-testid={`themer-drawer-cascade-${fieldKey}`}
+          className="text-2xs flex flex-wrap items-center gap-1 font-mono text-muted-foreground"
+        >
+          <span
+            data-tier="global"
+            data-active={winner === "global" ? "true" : "false"}
+            className={
+              winner === "global"
+                ? "rounded-xs bg-muted px-1 font-medium text-foreground"
+                : "px-0.5"
+            }
+          >
+            Global
+          </span>
+          <span aria-hidden>→</span>
+          <span
+            data-tier="family"
+            data-active={winner === "family" ? "true" : "false"}
+            className={
+              winner === "family"
+                ? "rounded-xs bg-muted px-1 font-medium text-foreground"
+                : "px-0.5"
+            }
+          >
+            {familyShort}
+          </span>
+          <span aria-hidden>→</span>
+          <span
+            data-tier="component"
+            data-active={winner === "component" ? "true" : "false"}
+            className={
+              winner === "component"
+                ? "rounded-xs bg-muted px-1 font-medium text-foreground"
+                : "px-0.5"
+            }
+          >
+            {compSpec ? compSpec.label : "Component"}
+          </span>
+        </div>
+      ) : null}
+
+      {showSampledNote ? (
+        <div
+          data-testid={`themer-drawer-field-sampled-${fieldKey}`}
+          className="text-2xs flex items-center justify-between gap-2 rounded-sm border bg-muted/40 px-2 py-1 text-muted-foreground"
+        >
+          <span className="truncate">Inspector-sampled (at pick)</span>
+          <span className="shrink-0 font-mono font-medium text-foreground tabular-nums">
+            {sampled.renderedValue}
+          </span>
+        </div>
+      ) : null}
 
       {editor.kind === "enum" ? (
         <ToggleGroup
@@ -688,7 +997,7 @@ function FamilyFieldRow<F extends ComponentFamilyId>({
           })}
         >
           {editor.options.map((opt) => (
-            <ToggleGroupItem key={opt.value} value={opt.value} className="px-2">
+            <ToggleGroupItem key={opt.value} value={opt.value}>
               <span className="text-xs">{opt.label}</span>
             </ToggleGroupItem>
           ))}
@@ -714,7 +1023,7 @@ function FamilyFieldRow<F extends ComponentFamilyId>({
             })}
           >
             {editor.presets.map((preset) => (
-              <ToggleGroupItem key={preset} value={preset} className="px-2">
+              <ToggleGroupItem key={preset} value={preset}>
                 <span className="text-xs tabular-nums">{preset}</span>
               </ToggleGroupItem>
             ))}
@@ -750,7 +1059,7 @@ function FamilyFieldRow<F extends ComponentFamilyId>({
           })}
         >
           {HEADING_WEIGHTS.map((weight) => (
-            <ToggleGroupItem key={weight} value={weight} className="px-2">
+            <ToggleGroupItem key={weight} value={weight}>
               <span className="text-xs tabular-nums">{weight}</span>
             </ToggleGroupItem>
           ))}
@@ -759,9 +1068,9 @@ function FamilyFieldRow<F extends ComponentFamilyId>({
 
       {editor.kind === "color" ? (
         <ColorPicker
-          name={`family-${family}-${fieldKey}`}
+          name={pickerScopeName}
           label={`${editor.label} (${currentMode === "dark" ? "Dark" : "Light"})`}
-          color={activeValue ?? fallbackColor}
+          color={activeValue ?? familyValue ?? fallbackColor}
           onChange={(next) => handleSetValue(next)}
         />
       ) : null}
@@ -783,11 +1092,7 @@ function FamilyFieldRow<F extends ComponentFamilyId>({
             })}
           >
             {SHADOW_PRESETS.map((preset) => (
-              <ToggleGroupItem
-                key={preset.label}
-                value={preset.value}
-                className="px-2"
-              >
+              <ToggleGroupItem key={preset.label} value={preset.value}>
                 <span className="text-xs">{preset.label}</span>
               </ToggleGroupItem>
             ))}
@@ -817,7 +1122,7 @@ interface FamilyOverrideViewProps {
   onBrowseAll?: () => void
 }
 
-/** Single-list Family Override editor for one Component Family. */
+/** 320px Contextual Scope Drawer editor for one Component Family & its curated Tier 3 primitives. */
 export function FamilyOverrideView({
   family,
   backLabel,
@@ -825,22 +1130,150 @@ export function FamilyOverrideView({
   onBrowseAll,
 }: FamilyOverrideViewProps) {
   const familyOverrides = useEditorStore(selectFamilyOverrides)
+  const componentOverrides = useEditorStore(selectComponentOverrides)
   const currentMode = useEditorStore(selectCurrentMode)
+  const framing = useEditorStore(selectFramingDomain)
+  const finish = useEditorStore(selectFinishDomain)
   const resetFamilyOverrides = useEditorStore(
     (state) => state.resetFamilyOverrides
   )
+  const resetComponentOverrides = useEditorStore(
+    (state) => state.resetComponentOverrides
+  )
+  const resetFamilyChildOverrides = useEditorStore(
+    (state) => state.resetFamilyChildOverrides
+  )
+
+  const rawScope = useThemerUIStore((state) => state.activeComponentScope)
+  const setActiveComponentScope = useThemerUIStore(
+    (state) => state.setActiveComponentScope
+  )
+  const sampled = useThemerUIStore((state) => state.inspectorSampled)
+  const [copied, copy] = useCopyFeedback()
 
   const definition = COMPONENT_FAMILIES[family]
-  const currentValues = (familyOverrides[family] ?? {}) as Record<
+  const curatedComponents = FAMILY_CURATED_COMPONENTS[family]
+  const effectiveScope: DrawerScopeTarget =
+    rawScope !== "all" && curatedComponents.includes(rawScope)
+      ? rawScope
+      : "all"
+  const activeCompSpec =
+    effectiveScope !== "all"
+      ? COMPONENT_OVERRIDE_REGISTRY[effectiveScope]
+      : null
+
+  const familyValues = (familyOverrides[family] ?? {}) as Record<
     string,
     unknown
   >
-  const activeCount = Object.keys(currentValues).length
-  const editors = FAMILY_FIELD_EDITORS[family] as Record<
+  const componentValues = activeCompSpec
+    ? ((componentOverrides[activeCompSpec.id] ?? {}) as Record<string, unknown>)
+    : {}
+
+  const familyCount = Object.keys(familyValues).length
+  const compCount = activeCompSpec ? Object.keys(componentValues).length : 0
+  const childCount = countFamilyChildOverrides(componentOverrides, family)
+  const totalInFamily = familyCount + childCount
+
+  const familyEditors = FAMILY_FIELD_EDITORS[family] as Record<
     string,
     FamilyFieldEditor
   >
-  const keys = Object.keys(editors) as FamilyOverrideKey<typeof family>[]
+  const familySchema = FAMILY_OVERRIDE_SCHEMA[family] as Record<
+    string,
+    { kind: "var"; cssVar: string } | { kind: "attr"; attr: string }
+  >
+
+  const discreteKey = FAMILY_DISCRETE_KEY[family]
+  const discreteEditor = discreteKey ? familyEditors[discreteKey] : undefined
+  const discreteValue =
+    discreteKey && typeof familyValues[discreteKey] === "string"
+      ? (familyValues[discreteKey] as string)
+      : undefined
+
+  const rows: {
+    readonly fieldKey: string
+    readonly familyKey: string
+    readonly cssVarOrAttr: string
+    readonly editor: FamilyFieldEditor
+    readonly ownRawValue: unknown
+    readonly familyRawValue: unknown
+  }[] = []
+
+  if (activeCompSpec === null) {
+    for (const fieldKey of Object.keys(familyEditors)) {
+      const descriptor = familySchema[fieldKey]!
+      rows.push({
+        fieldKey,
+        familyKey: fieldKey,
+        cssVarOrAttr:
+          descriptor.kind === "var" ? descriptor.cssVar : descriptor.attr,
+        editor: familyEditors[fieldKey]!,
+        ownRawValue: familyValues[fieldKey],
+        familyRawValue: familyValues[fieldKey],
+      })
+    }
+  } else {
+    for (const [compKey, descriptor] of Object.entries(activeCompSpec.tokens)) {
+      const parentFamilyKey = findFamilyKeyForComponentToken(
+        family,
+        compKey,
+        descriptor
+      )
+      const editor = familyEditors[parentFamilyKey]
+      if (!editor) continue
+      rows.push({
+        fieldKey: compKey,
+        familyKey: parentFamilyKey,
+        cssVarOrAttr: descriptor.cssVar,
+        editor,
+        ownRawValue: componentValues[compKey],
+        familyRawValue: familyValues[parentFamilyKey],
+      })
+    }
+  }
+
+  const scopeValueLabel = activeCompSpec
+    ? `${activeCompSpec.label}${compCount > 0 ? ` (${compCount})` : ""}`
+    : `All ${definition.label}${familyCount > 0 ? ` (${familyCount})` : ""}`
+
+  const handleScopeChange = React.useCallback(
+    (next: string | null) => {
+      if (!next) return
+      if (next === "all") {
+        setActiveComponentScope("all")
+        return
+      }
+      if (curatedComponents.includes(next as ComponentOverrideId)) {
+        setActiveComponentScope(next as ComponentOverrideId)
+      }
+    },
+    [curatedComponents, setActiveComponentScope]
+  )
+
+  const handleCopyCss = React.useCallback(() => {
+    const result = formatScopedOverrideCss(
+      useEditorStore.getState().themeState,
+      family,
+      effectiveScope
+    )
+    if (result.hasContent) void copy(result.css)
+  }, [copy, effectiveScope, family])
+
+  const canCopyCss =
+    (activeCompSpec ? compCount > 0 : familyCount > 0) ||
+    (family === "cards" &&
+      (Boolean(familyOverrides.cards?.framing) ||
+        framing.envelope !== "unified" ||
+        framing.header !== "integrated" ||
+        framing.footer !== "integrated"))
+
+  const firstFamilyVar = Object.values(familySchema).find(
+    (entry): entry is { kind: "var"; cssVar: string } => entry.kind === "var"
+  )?.cssVar
+  const familyPrefix = firstFamilyVar
+    ? `${firstFamilyVar.split("-").slice(0, 3).join("-")}-*`
+    : `--${family}-*`
 
   return (
     <div
@@ -864,36 +1297,92 @@ export function FamilyOverrideView({
                 All 10
               </Button>
             ) : null}
-            <Button
-              variant="outline"
-              size="xs"
-              data-testid="themer-family-reset"
-              disabled={activeCount === 0}
-              onClick={() => resetFamilyOverrides(family)}
-            >
-              <RotateCcw data-icon="inline-start" aria-hidden />
-              Reset family
-            </Button>
+            {totalInFamily > 0 ? (
+              <Badge variant="default">
+                <span className="tabular-nums">{totalInFamily}</span>
+              </Badge>
+            ) : (
+              <Badge variant="secondary">Inherits</Badge>
+            )}
           </div>
         </div>
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-col">
+
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
             <h3 className="truncate text-sm font-semibold text-foreground">
               {definition.label}
             </h3>
-            <p className="text-2xs truncate text-muted-foreground">
-              {definition.components.length} components ·{" "}
-              {definition.components.slice(0, 4).join(", ")}
-              {definition.components.length > 4 ? "…" : ""}
-            </p>
+            <span className="text-2xs shrink-0 text-muted-foreground tabular-nums">
+              {curatedComponents.length > 0
+                ? `${curatedComponents.length} scoped`
+                : "Family only"}
+            </span>
           </div>
-          {activeCount > 0 ? (
-            <Badge variant="default">
-              <span className="tabular-nums">{activeCount}</span>
+
+          <Select value={effectiveScope} onValueChange={handleScopeChange}>
+            <SelectTrigger
+              size="sm"
+              className="w-full"
+              aria-label="Target scope"
+              data-testid="themer-drawer-scope-select"
+            >
+              <SelectValue>{scopeValueLabel}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="all">
+                  All {definition.label}
+                  {familyCount > 0 ? ` (${familyCount})` : ""}
+                </SelectItem>
+                {curatedComponents.map((compId) => {
+                  const spec = COMPONENT_OVERRIDE_REGISTRY[compId]
+                  const count = countComponentOverrides(
+                    componentOverrides,
+                    compId
+                  )
+                  return (
+                    <SelectItem key={compId} value={compId}>
+                      {spec.label}
+                      {count > 0 ? ` (${count})` : ""}
+                    </SelectItem>
+                  )
+                })}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div
+          data-testid="themer-drawer-provenance"
+          className="text-2xs flex flex-col gap-1 rounded-md border bg-background/70 px-2 py-1.5 text-muted-foreground"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate font-mono">
+              {activeCompSpec
+                ? `Tier 3 · --${activeCompSpec.prefix}*`
+                : `Tier 2 · ${familyPrefix}`}
+            </span>
+            <Badge variant={activeCompSpec ? "default" : "secondary"}>
+              <span>
+                {activeCompSpec
+                  ? `${activeCompSpec.label} only`
+                  : "Family defaults"}
+              </span>
             </Badge>
-          ) : (
-            <Badge variant="secondary">Inherits</Badge>
-          )}
+          </div>
+          {sampled ? (
+            <div
+              data-testid="themer-drawer-inspector-sampled"
+              className="flex items-center justify-between gap-2 border-t pt-1"
+            >
+              <span className="truncate">
+                Inspector-sampled [{sampled.slot}]
+              </span>
+              <span className="shrink-0 font-mono font-medium text-foreground tabular-nums">
+                {sampled.property}: {sampled.renderedValue}
+              </span>
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -901,16 +1390,124 @@ export function FamilyOverrideView({
         className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain p-3"
         data-lenis-prevent
       >
-        {keys.map((fieldKey) => (
-          <FamilyFieldRow
-            key={fieldKey}
+        {activeCompSpec !== null && discreteEditor ? (
+          <div
+            data-testid="themer-drawer-family-level-pointer"
+            className="flex items-center justify-between gap-2 rounded-lg border bg-muted/30 px-2.5 py-2"
+          >
+            <div className="flex min-w-0 flex-col">
+              <span className="truncate text-xs font-medium text-foreground">
+                {discreteEditor.label}
+              </span>
+              <span className="text-2xs truncate text-muted-foreground">
+                Family-level ·{" "}
+                {discreteValue ? capitalize(discreteValue) : "Global"}
+              </span>
+            </div>
+            <Button
+              variant="outline"
+              size="xs"
+              data-testid="themer-drawer-jump-family-level"
+              onClick={() => setActiveComponentScope("all")}
+            >
+              <span className="truncate">
+                All {FAMILY_SHORT_LABELS[family]}
+              </span>
+              <ArrowRight data-icon="inline-end" aria-hidden />
+            </Button>
+          </div>
+        ) : null}
+
+        {rows.map((row) => (
+          <ScopeFieldRow
+            key={`${effectiveScope}-${row.fieldKey}`}
             family={family}
-            fieldKey={fieldKey}
-            editor={editors[fieldKey]!}
-            rawValue={currentValues[fieldKey]}
+            scope={effectiveScope}
+            fieldKey={row.fieldKey}
+            familyKey={row.familyKey}
+            cssVarOrAttr={row.cssVarOrAttr}
+            editor={row.editor}
+            ownRawValue={row.ownRawValue}
+            familyRawValue={row.familyRawValue}
             currentMode={currentMode}
+            framing={framing}
+            finish={finish}
+            sampled={sampled}
           />
         ))}
+      </div>
+
+      <div
+        data-testid="themer-drawer-footer"
+        className="flex shrink-0 flex-col gap-2 border-t bg-muted/40 px-3 py-2"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-2xs font-medium text-muted-foreground">
+            Scoped Actions (1 undo each)
+          </span>
+          <Button
+            variant="outline"
+            size="xs"
+            data-testid="themer-drawer-copy-css"
+            disabled={!canCopyCss}
+            onClick={handleCopyCss}
+          >
+            {copied ? (
+              <Check data-icon="inline-start" aria-hidden />
+            ) : (
+              <Copy data-icon="inline-start" aria-hidden />
+            )}
+            <span>{copied ? "Copied" : "Copy CSS"}</span>
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {activeCompSpec ? (
+            <Button
+              variant="outline"
+              size="xs"
+              data-testid="themer-drawer-reset-component"
+              disabled={compCount === 0}
+              onClick={() => resetComponentOverrides(activeCompSpec.id)}
+            >
+              <RotateCcw data-icon="inline-start" aria-hidden />
+              <span className="tabular-nums">
+                Reset {activeCompSpec.label}
+                {compCount > 0 ? ` (${compCount})` : ""}
+              </span>
+            </Button>
+          ) : null}
+
+          <Button
+            variant="outline"
+            size="xs"
+            data-testid="themer-family-reset"
+            disabled={familyCount === 0}
+            onClick={() => resetFamilyOverrides(family)}
+          >
+            <RotateCcw data-icon="inline-start" aria-hidden />
+            <span className="tabular-nums">
+              Reset family defaults
+              {familyCount > 0 ? ` (${familyCount})` : ""}
+            </span>
+          </Button>
+
+          {curatedComponents.length > 0 ? (
+            <Button
+              variant="outline"
+              size="xs"
+              data-testid="themer-drawer-reset-children"
+              disabled={childCount === 0}
+              onClick={() => resetFamilyChildOverrides(family)}
+            >
+              <RotateCcw data-icon="inline-start" aria-hidden />
+              <span className="tabular-nums">
+                Reset child overrides
+                {childCount > 0 ? ` (${childCount})` : ""}
+              </span>
+            </Button>
+          ) : null}
+        </div>
       </div>
     </div>
   )
@@ -927,11 +1524,15 @@ export function FamilyBrowserView({
   onBack,
 }: FamilyBrowserViewProps) {
   const familyOverrides = useEditorStore(selectFamilyOverrides)
+  const componentOverrides = useEditorStore(selectComponentOverrides)
   const resetAllFamilyOverrides = useEditorStore(
     (state) => state.resetAllFamilyOverrides
   )
   const openFamilyDrawer = useThemerUIStore((state) => state.openFamilyDrawer)
-  const totalOverrides = countTotalFamilyOverrides(familyOverrides)
+  const totalFamilyOverrides = COMPONENT_FAMILY_IDS.reduce(
+    (sum, familyId) => sum + countFamilyOverrides(familyOverrides, familyId),
+    0
+  )
 
   return (
     <div
@@ -952,7 +1553,7 @@ export function FamilyBrowserView({
           variant="outline"
           size="xs"
           data-testid="themer-family-reset-all"
-          disabled={totalOverrides === 0}
+          disabled={totalFamilyOverrides === 0}
           onClick={resetAllFamilyOverrides}
         >
           <RotateCcw data-icon="inline-start" aria-hidden />
@@ -975,7 +1576,9 @@ export function FamilyBrowserView({
       >
         {COMPONENT_FAMILY_IDS.map((familyId) => {
           const def = COMPONENT_FAMILIES[familyId]
-          const count = countFamilyOverrides(familyOverrides, familyId)
+          const count =
+            countFamilyOverrides(familyOverrides, familyId) +
+            countFamilyChildOverrides(componentOverrides, familyId)
           return (
             <Button
               key={familyId}
@@ -1015,8 +1618,12 @@ export function FamilyBrowserView({
 /** Compact 32px summary strip at the bottom of ExpandedContent and MobileDrawer. */
 export function FamilyOverrideFooter() {
   const familyOverrides = useEditorStore(selectFamilyOverrides)
+  const componentOverrides = useEditorStore(selectComponentOverrides)
   const openFamilyBrowser = useThemerUIStore((state) => state.openFamilyBrowser)
-  const totalOverrides = countTotalFamilyOverrides(familyOverrides)
+  const totalOverrides = countTotalScopeOverrides(
+    familyOverrides,
+    componentOverrides
+  )
 
   return (
     <div

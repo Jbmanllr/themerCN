@@ -47,9 +47,15 @@ import {
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
 import { SHORTCUTS } from "../../config/constants"
+import { getPresetLabel } from "../../config/presets"
 import { useGuardrailsSummary } from "../../hooks/use-guardrails-summary"
 import { useIsOnPreset } from "../../hooks/use-editor-selectors"
-import { selectCanRedo, selectCanUndo } from "../../selectors/editor-selectors"
+import {
+  selectAppliedMix,
+  selectCanRedo,
+  selectCanUndo,
+  selectPresetId,
+} from "../../selectors/editor-selectors"
 import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
@@ -138,8 +144,10 @@ function GuardrailsWarningBadge({ placement }: { placement: ActionVariant }) {
 }
 
 /**
- * Persistent live Guardrails status pill (`AA · W 1.5` / `N issues · W X.X`)
- * backed strictly by `useGuardrailsSummary()`. Respects `showContrastWarnings`.
+ * Persistent split live Guardrails status pill (`[AA ✓] | [W 1.5]` /
+ * `[N WCAG] | [W X.X · N Adv]`) backed strictly by `useGuardrailsSummary()`.
+ * Separates normative WCAG 2.2 failures from advisory physical-style & Weight W
+ * telemetry and respects `showContrastWarnings`.
  *
  * Accessible name always starts with `"Guardrails"` and includes the visible
  * status text so WCAG 2.5.3 `label-content-name-mismatch` never fires.
@@ -161,15 +169,20 @@ export function GuardrailsStatusPill({
   const openGuardrails = () =>
     useThemerUIStore.getState().openDialog("guardrails")
 
+  const wcagFailCount = summary.textFailCount + summary.nonTextFailCount
+  const advisoryTotal = summary.physicsErrorCount + summary.advisoryCount
+  const tierLabel = contrastLevel === "high" ? "AAA" : "AA"
+  const wLabel = `W ${summary.visualWeight.toFixed(1)}`
+
   if (variant === "icon") {
-    const Icon = summary.blockingCount > 0 ? ShieldAlert : ShieldCheck
+    const Icon = wcagFailCount > 0 ? ShieldAlert : ShieldCheck
     return (
       <span className="relative inline-flex">
         <Tooltip>
           <TooltipTrigger
             render={
               <Button
-                variant={summary.blockingCount > 0 ? "destructive" : "ghost"}
+                variant={wcagFailCount > 0 ? "destructive" : "ghost"}
                 size="icon"
                 aria-label="Guardrails"
                 data-testid="themer-guardrails-pill"
@@ -181,9 +194,9 @@ export function GuardrailsStatusPill({
           />
           <TooltipContent side={tooltipSide}>
             {showWarnings
-              ? summary.blockingCount > 0
-                ? `Guardrails: ${summary.blockingCount} issues · W ${summary.visualWeight.toFixed(1)}`
-                : `Guardrails: W ${summary.visualWeight.toFixed(1)}`
+              ? wcagFailCount > 0
+                ? `Guardrails: ${wcagFailCount} WCAG | ${wLabel}`
+                : `Guardrails: ${tierLabel} ✓ | ${wLabel}${advisoryTotal > 0 ? ` · ${advisoryTotal} Adv` : ""}`
               : "Guardrails"}
           </TooltipContent>
         </Tooltip>
@@ -207,16 +220,14 @@ export function GuardrailsStatusPill({
     )
   }
 
-  const wLabel = `W ${summary.visualWeight.toFixed(1)}`
-  const hasBlocking = summary.blockingCount > 0
-  const isWarn = !hasBlocking && summary.status === "warn"
-  const buttonVariant = hasBlocking
+  const hasWcagFail = wcagFailCount > 0
+  const hasAdvisory = advisoryTotal > 0 || summary.visualWeight > 4.5
+  const buttonVariant = hasWcagFail
     ? "destructive"
-    : isWarn
+    : hasAdvisory
       ? "outline"
       : "secondary"
-  const Icon = hasBlocking || isWarn ? ShieldAlert : ShieldCheck
-  const tierLabel = contrastLevel === "high" ? "AAA" : "AA"
+  const Icon = hasWcagFail ? ShieldAlert : ShieldCheck
 
   return (
     <Button
@@ -228,28 +239,33 @@ export function GuardrailsStatusPill({
     >
       <Icon data-icon="inline-start" aria-hidden />
       <span className="sr-only">Guardrails: </span>
-      {hasBlocking ? (
-        <span className="inline-flex items-center gap-1 tabular-nums">
-          <span data-testid="themer-contrast-warning-badge">
-            {summary.blockingCount}
-          </span>
-          {variant === "full" ? (
-            <span>
-              {summary.blockingCount === 1 ? "issue" : "issues"} · {wLabel}
+      <span
+        data-testid="themer-guardrails-pill-normative"
+        className="inline-flex items-center gap-1 tabular-nums"
+      >
+        {hasWcagFail ? (
+          <>
+            <span data-testid="themer-contrast-warning-badge">
+              {wcagFailCount}
             </span>
-          ) : (
-            <span>· {wLabel}</span>
-          )}
-        </span>
-      ) : variant === "full" ? (
-        <span className="tabular-nums">
-          {summary.visualWeight > 4.5
-            ? `${wLabel} high`
-            : `${tierLabel} · ${wLabel}`}
-        </span>
-      ) : (
-        <span className="tabular-nums">{wLabel}</span>
-      )}
+            {variant === "full" ? <span>WCAG</span> : null}
+          </>
+        ) : (
+          <span>{tierLabel} ✓</span>
+        )}
+      </span>
+      <span aria-hidden className="opacity-45">
+        |
+      </span>
+      <span
+        data-testid="themer-guardrails-pill-advisory"
+        className="inline-flex items-center gap-1 tabular-nums"
+      >
+        <span>{wLabel}</span>
+        {variant === "full" && advisoryTotal > 0 ? (
+          <span>· {advisoryTotal} Adv</span>
+        ) : null}
+      </span>
     </Button>
   )
 }
@@ -399,10 +415,17 @@ function HistoryAction({
 
 function ResetAction({ variant }: { variant: ActionVariant }) {
   const canReset = !useIsOnPreset()
+  const presetId = useEditorStore(selectPresetId)
+  const appliedMix = useEditorStore(selectAppliedMix)
   const reset = useEditorStore((state) => state.resetToCurrentPreset)
+  const presetLabel = presetId ? getPresetLabel(presetId) : "Default"
+  const isMix = appliedMix !== undefined && Object.keys(appliedMix).length > 0
+  const label = isMix
+    ? `Reset to ${presetLabel} (full theme)`
+    : `Reset to ${presetLabel}`
   return (
     <ActionRenderer
-      meta={THEMER_ACTIONS.reset}
+      meta={{ ...THEMER_ACTIONS.reset, label }}
       onSelect={reset}
       disabled={!canReset}
       variant={variant}

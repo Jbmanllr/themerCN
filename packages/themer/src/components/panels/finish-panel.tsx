@@ -10,6 +10,7 @@
 
 import { useEditorStore } from "../../stores/editor-store"
 import type {
+  BorderStyle,
   ComponentFamilyId,
   ControlBevel,
   DarkElevation,
@@ -27,8 +28,10 @@ import { ControlSection } from "../editor/control-section"
 import { ShadowControl } from "../editor/shadow-control"
 import {
   AxisChipGroup,
+  DomainPinBar,
   InlineFamilyChips,
   OverrideChipGroup,
+  OverrideLengthControl,
   OverrideNumericControl,
   type ChipOption,
 } from "./axis-controls"
@@ -107,6 +110,13 @@ const FINISH_FAMILIES: readonly ComponentFamilyId[] = [
   "feedback",
 ]
 
+const BORDER_STYLE_OPTIONS: readonly ChipOption<BorderStyle>[] = [
+  { value: "solid", label: "Solid" },
+  { value: "hairline-ring", label: "Hairline Ring" },
+  { value: "dashed", label: "Dashed" },
+]
+
+const BORDER_WIDTH_PRESETS = ["0px", "1px", "1.5px", "2px", "3px"] as const
 const GLASS_BLUR_PRESETS = [0, 8, 12, 20, 32] as const
 const ELEVATION_STRENGTH_PRESETS = [0, 50, 100, 150, 200] as const
 
@@ -139,9 +149,45 @@ export function FinishPanel() {
           cols={2}
         />
         <InlineFamilyChips families={FINISH_FAMILIES} />
+        <DomainPinBar scope="finish" />
       </div>
 
       <div className="flex flex-col">
+        <div data-testid="themer-finish-borders">
+          <ControlSection
+            id="finish-borders"
+            title="Borders & Strokes"
+            description="Border width, stroke style & opacity"
+          >
+            <div className="flex flex-col gap-4">
+              <OverrideLengthControl
+                overrideKey="borderWidth"
+                label="Border Width"
+                presets={BORDER_WIDTH_PRESETS}
+                min={0}
+                max={4}
+                step={0.5}
+                source="Finish"
+              />
+              <OverrideChipGroup
+                overrideKey="borderStyle"
+                label="Border Style"
+                options={BORDER_STYLE_OPTIONS}
+                cols={3}
+                source="Finish"
+              />
+              <OverrideNumericControl
+                overrideKey="borderOpacityPct"
+                label="Border Opacity"
+                defaultValue={100}
+                step={5}
+                unit="%"
+                source="Finish"
+              />
+            </div>
+          </ControlSection>
+        </div>
+
         <ControlSection
           id="finish-physics"
           title="Surface Physics Precision"
@@ -153,6 +199,7 @@ export function FinishPanel() {
               label="Material"
               options={MATERIAL_OPTIONS}
               cols={3}
+              source="Finish"
             />
             <OverrideNumericControl
               overrideKey="glassBlurPx"
@@ -161,12 +208,14 @@ export function FinishPanel() {
               step={2}
               unit="px"
               presets={GLASS_BLUR_PRESETS}
+              source="Material"
             />
             <OverrideChipGroup
               overrideKey="elevation"
               label="Elevation"
               options={ELEVATION_OPTIONS}
               cols={3}
+              source="Finish"
             />
             <OverrideNumericControl
               overrideKey="elevationStrengthPct"
@@ -175,6 +224,7 @@ export function FinishPanel() {
               step={10}
               unit="%"
               presets={ELEVATION_STRENGTH_PRESETS}
+              source="Finish"
             />
             <OverrideNumericControl
               overrideKey="elevationDepthPx"
@@ -182,18 +232,21 @@ export function FinishPanel() {
               defaultValue={12}
               step={2}
               unit="px"
+              source="Finish"
             />
             <OverrideChipGroup
               overrideKey="darkElevation"
               label="Dark Elevation"
               options={DARK_ELEVATION_OPTIONS}
               cols={3}
+              source="Finish"
             />
             <OverrideChipGroup
               overrideKey="surfaceContour"
               label="Surface Contour"
               options={SURFACE_CONTOUR_OPTIONS}
               cols={2}
+              source="Finish"
             />
             <OverrideNumericControl
               overrideKey="contourStrengthPct"
@@ -201,12 +254,14 @@ export function FinishPanel() {
               defaultValue={physics.surfaceContour === "pillow" ? 50 : 0}
               step={5}
               unit="%"
+              source="Finish"
             />
             <OverrideChipGroup
               overrideKey="controlBevel"
               label="Control Bevel"
               options={CONTROL_BEVEL_OPTIONS}
               cols={2}
+              source="Finish"
             />
             <OverrideNumericControl
               overrideKey="bevelDepthPct"
@@ -214,12 +269,14 @@ export function FinishPanel() {
               defaultValue={physics.controlBevel === "none" ? 0 : 50}
               step={5}
               unit="%"
+              source="Finish"
             />
             <OverrideChipGroup
               overrideKey="specularRim"
               label="Specular Rim"
               options={SPECULAR_RIM_OPTIONS}
               cols={3}
+              source="Finish"
             />
             <OverrideNumericControl
               overrideKey="specularIntensityPct"
@@ -233,12 +290,14 @@ export function FinishPanel() {
               }
               step={5}
               unit="%"
+              source="Finish"
             />
             <OverrideChipGroup
               overrideKey="lightAngle"
               label="Light Angle"
               options={LIGHT_ANGLE_OPTIONS}
               cols={2}
+              source="Finish"
             />
             <OverrideNumericControl
               overrideKey="lightAngleDeg"
@@ -246,12 +305,14 @@ export function FinishPanel() {
               defaultValue={defaultLightDeg}
               step={15}
               unit="°"
+              source="Finish"
             />
             <OverrideChipGroup
               overrideKey="shadowTint"
               label="Shadow Tint"
               options={SHADOW_TINT_OPTIONS}
               cols={3}
+              source="Finish"
             />
           </div>
         </ControlSection>

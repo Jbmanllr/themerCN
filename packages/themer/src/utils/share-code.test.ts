@@ -1,10 +1,13 @@
-// Contract tests for the 52-bit versioned Base62 share code codec (utils/share-code.ts):
-// - Bit-width sum is strictly 52 (< 53 bits, < Number.MAX_SAFE_INTEGER).
-// - C7 invariant: finish index 0 is "flat" and defaultThemeState encodes to "a0".
-// - Covers all 58 built-in presets (default + 15 Flagship + 42 tweakcn).
-// - Boundary, randomized property, and exact/extended/axes-only fidelity round-trips.
-// - Strict validation: unknown versions, corrupted payloads, and invalid deltas fail
-//   cleanly without throwing.
+// Contract tests for the 64-bit versioned Base62 share code v"b" codec (utils/share-code.ts):
+// - 20 global fields packed into 62 active bits + 2 reserved global headroom bits (= 64 bits)
+//   using BigInt strictly internal to share-code.ts.
+// - C7 invariant: finish index 0 is "flat" and defaultThemeState encodes to "b0".
+// - Covers all 58 built-in presets, all 53 built-in palettes, and all 50 legal framing tuples.
+// - Strict validation: rejects v"a", values > 2^64 - 1, non-zero reserved bits 62..63,
+//   out-of-range enum/table indices (zero silent clamping), and prototype-pollution keys.
+// - Authored-base .delta diffing preserves appliedMix, reconstructs live color.checkpoint on
+//   transformed presets, preserves mode-aware shadows, darkFonts, pins, Tier 2/Tier 3 overrides,
+//   and reports axes-only overflow with excludedBreakdown and explicit warning.
 import { describe, expect, it, vi } from "vitest"
 
 import {
@@ -16,15 +19,23 @@ import {
   FLAGSHIP_PRESET_IDS,
   SHADCN_FLAGSHIP_PRESET_IDS,
 } from "../config/flagship-presets"
+import { BUILT_IN_PALETTE_IDS, resolveColorPalette } from "../config/palettes"
 import { configurePresets, resolvePreset } from "../config/presets"
 import { tweakcnThemePresets } from "../config/tweakcn-presets"
 import type { ThemePreset, ThemeState } from "../types"
-import { FRAMING_RECIPES } from "../types/design-axes"
+import { applyColorTransforms } from "./color-transforms"
+import {
+  FRAMING_RECIPES,
+  LEGAL_FRAME_COMPOSITIONS,
+  formatFramingAttr,
+} from "../types/design-axes"
 import {
   MAX_EXTENDED_SHARE_CODE_CHARS,
   SHARE_CODE_FIELDS,
+  SHARE_CODE_PALETTE_TABLE,
   SHARE_CODE_PRESET_TABLE,
   SHARE_CODE_TOTAL_BITS,
+  SHARE_CODE_VERSION,
   decodeShareCode,
   encodeShareCode,
   isShareCode,
@@ -39,32 +50,69 @@ function presetState(presetId: string): ThemeState {
   }
 }
 
-describe("share-code bit layout invariants", () => {
-  it("packs 18 fields into exactly 52 bits (< 53, safe JS integer) with finish[0] = flat (C7)", () => {
-    expect(SHARE_CODE_FIELDS).toHaveLength(18)
-    const totalBits = SHARE_CODE_FIELDS.reduce(
+const BASE62_ALPHABET =
+  "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+function bigIntToBase62(value: bigint): string {
+  if (value === 0n) return "0"
+  let rem = value
+  let out = ""
+  while (rem > 0n) {
+    out = BASE62_ALPHABET[Number(rem % 62n)]! + out
+    rem /= 62n
+  }
+  return out
+}
+
+function toBase64Url(payload: object): string {
+  return Buffer.from(JSON.stringify(payload), "utf8").toString("base64url")
+}
+
+describe('share-code v"b" 64-bit layout invariants', () => {
+  it("packs 20 global fields into 62 active bits + 2 reserved global bits (= 64 bits) with finish[0] = flat (C7)", () => {
+    expect(SHARE_CODE_VERSION).toBe("b")
+    expect(SHARE_CODE_FIELDS).toHaveLength(20)
+    const activeBits = SHARE_CODE_FIELDS.reduce(
       (sum, field) => sum + field.bits,
       0
     )
-    expect(totalBits).toBe(52)
-    expect(SHARE_CODE_TOTAL_BITS).toBe(52)
-    expect(2 ** totalBits - 1).toBeLessThan(Number.MAX_SAFE_INTEGER)
+    expect(activeBits).toBe(62)
+    expect(SHARE_CODE_TOTAL_BITS).toBe(62)
 
-    // Verify contiguous non-overlapping bit offsets 0..51.
+    // Contiguous non-overlapping bit offsets 0..61 (bits 62..63 reserved).
     let offset = 0
     for (const field of SHARE_CODE_FIELDS) {
-      expect(field.offset).toBe(offset)
-      expect(field.values.length).toBeLessThanOrEqual(2 ** field.bits)
+      expect(field.offset, field.key).toBe(offset)
+      expect(field.values.length, field.key).toBeLessThanOrEqual(
+        2 ** field.bits
+      )
       offset += field.bits
     }
-    expect(offset).toBe(52)
+    expect(offset).toBe(62)
 
-    // C7: finish index 0 MUST be "flat" so neutral legacy themes encode cleanly.
+    // C7: finish index 0 MUST be "flat".
     const finishField = SHARE_CODE_FIELDS.find((f) => f.key === "finish")
     expect(finishField?.values[0]).toBe("flat")
+
+    // cornerShape has "auto" at index 0.
+    const cornerField = SHARE_CODE_FIELDS.find((f) => f.key === "cornerShape")
+    expect(cornerField?.values).toEqual([
+      "auto",
+      "round",
+      "squircle",
+      "chamfer",
+    ])
+
+    // framing covers all 50 canonical legal compositions in 6 bits (50..63 reserved).
+    const framingField = SHARE_CODE_FIELDS.find((f) => f.key === "framing")
+    expect(framingField?.bits).toBe(6)
+    expect(framingField?.values).toHaveLength(50)
+    expect(framingField?.values).toEqual(
+      LEGAL_FRAME_COMPOSITIONS.map(formatFramingAttr)
+    )
   })
 
-  it("preserves append-only indices 0..49 (default, 7 core Flagships, 42 tweakcn) and appends the 8 shadcn Flagships at 50..57", () => {
+  it("preserves append-only preset table (58) and immutable 53-entry palette table", () => {
     expect(SHARE_CODE_PRESET_TABLE[0]).toBe("default")
     expect(SHARE_CODE_PRESET_TABLE.slice(1, 8)).toEqual([
       ...CORE_FLAGSHIP_PRESET_IDS,
@@ -75,16 +123,24 @@ describe("share-code bit layout invariants", () => {
       ...SHADCN_FLAGSHIP_PRESET_IDS,
     ])
     expect(SHARE_CODE_PRESET_TABLE).toHaveLength(58)
+
+    expect(SHARE_CODE_PALETTE_TABLE).toEqual(BUILT_IN_PALETTE_IDS)
+    expect(SHARE_CODE_PALETTE_TABLE).toHaveLength(53)
+    expect(SHARE_CODE_PALETTE_TABLE[0]).toBe("default")
+    expect(SHARE_CODE_PALETTE_TABLE[50]).toBe("shadcn-neutral")
+    expect(SHARE_CODE_PALETTE_TABLE[51]).toBe("shadcn-elevated")
+    expect(SHARE_CODE_PALETTE_TABLE[52]).toBe("sera")
   })
 })
 
-describe("encodeShareCode / decodeShareCode compact & extended round-trips", () => {
-  it("encodes defaultThemeState as exact compact code a0 and round-trips", () => {
+describe('encodeShareCode / decodeShareCode v"b" compact & extended round-trips', () => {
+  it("encodes defaultThemeState as exact compact code b0 and round-trips", () => {
     const encoded = encodeShareCode(defaultThemeState)
-    expect(encoded.compact).toBe("a0")
-    expect(encoded.full).toBe("a0")
+    expect(encoded.compact).toBe("b0")
+    expect(encoded.full).toBe("b0")
     expect(encoded.fidelity).toBe("exact")
     expect(encoded.excludedCount).toBe(0)
+    expect(encoded.warning).toBeUndefined()
     expect(isShareCode(encoded.compact)).toBe(true)
 
     const decoded = decodeShareCode(encoded.compact)
@@ -97,36 +153,92 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
     expect(decoded.finish).toEqual(defaultThemeState.finish)
     expect(decoded.interaction).toEqual(defaultThemeState.interaction)
     expect(decoded.familyOverrides).toEqual({})
+    expect(decoded.componentOverrides).toEqual({})
+    expect(decoded.appliedMix).toBeUndefined()
     expect(decoded.fidelity).toBe("exact")
   })
 
-  it("round-trips every Flagship Preset as an exact compact code (<= 10 chars)", () => {
-    for (const id of FLAGSHIP_PRESET_IDS) {
+  it("round-trips all 58 built-in presets (including doom-64 dark blur and 4 darkFonts presets) as exact compact <= 12-char codes", () => {
+    for (const id of SHARE_CODE_PRESET_TABLE) {
       const state = presetState(id)
       const encoded = encodeShareCode(state)
-      expect(encoded.compact.length, id).toBeLessThanOrEqual(10)
-      expect(encoded.compact.startsWith("a"), id).toBe(true)
+      expect(encoded.compact.length, id).toBeLessThanOrEqual(12)
+      expect(encoded.compact.startsWith("b"), id).toBe(true)
       expect(encoded.fidelity, id).toBe("exact")
       expect(encoded.full, id).toBe(encoded.compact)
 
       const decoded = decodeShareCode(encoded.compact)
       expect(decoded.ok, id).toBe(true)
       if (!decoded.ok) continue
-      expect(decoded.presetId).toBe(id)
-      expect(decoded.color).toEqual(state.color)
-      expect(decoded.typography).toEqual(state.typography)
-      expect(decoded.framing).toEqual(state.framing)
-      expect(decoded.finish).toEqual(state.finish)
-      expect(decoded.interaction).toEqual(state.interaction)
+      expect(decoded.presetId, id).toBe(id)
+      expect(decoded.color, id).toEqual(state.color)
+      expect(decoded.typography, id).toEqual(state.typography)
+      expect(decoded.framing, id).toEqual(state.framing)
+      expect(decoded.finish, id).toEqual(state.finish)
+      expect(decoded.interaction, id).toEqual(state.interaction)
+      expect(decoded.familyOverrides, id).toEqual(state.familyOverrides)
+      expect(decoded.componentOverrides, id).toEqual(state.componentOverrides)
+    }
+
+    // Spot-check doom-64 per-mode shadow blur & mode-divergent darkFonts presets explicitly.
+    const doomDecoded = decodeShareCode(
+      encodeShareCode(presetState("doom-64")).compact
+    )
+    expect(doomDecoded.ok).toBe(true)
+    if (doomDecoded.ok) {
+      expect(doomDecoded.finish.shadows?.blur).toBe("4px")
+      expect(doomDecoded.finish.shadows?.dark.blur).toBe("5px")
+    }
+    for (const fontPreset of [
+      "graphite",
+      "notebook",
+      "perpetuity",
+      "quantum-rose",
+    ]) {
+      const state = presetState(fontPreset)
+      const decoded = decodeShareCode(encodeShareCode(state).compact)
+      expect(decoded.ok, fontPreset).toBe(true)
+      if (decoded.ok) {
+        expect(decoded.typography.darkFonts, fontPreset).toEqual(
+          state.typography.darkFonts
+        )
+      }
     }
   })
 
-  it("round-trips all-max axis combinations across 52 bits without precision loss", () => {
+  it("round-trips all 50 legal framing tuples (including asymmetric tuples) and all 4 App Shell modes without delta", () => {
+    for (const tuple of LEGAL_FRAME_COMPOSITIONS) {
+      const state: ThemeState = {
+        ...defaultThemeState,
+        framing: {
+          ...defaultThemeState.framing,
+          shell: "inset",
+          envelope: tuple.envelope,
+          header: tuple.header,
+          footer: tuple.footer,
+        },
+      }
+      const encoded = encodeShareCode(state)
+      expect(encoded.fidelity, formatFramingAttr(tuple)).toBe("exact")
+      expect(encoded.compact.length).toBeLessThanOrEqual(12)
+      const decoded = decodeShareCode(encoded.compact)
+      expect(decoded.ok, formatFramingAttr(tuple)).toBe(true)
+      if (!decoded.ok) continue
+      expect(decoded.framing.shell).toBe("inset")
+      expect(decoded.framing.envelope).toBe(tuple.envelope)
+      expect(decoded.framing.header).toBe(tuple.header)
+      expect(decoded.framing.footer).toBe(tuple.footer)
+    }
+  })
+
+  it("round-trips all-max axis combinations across 62 active bits without precision loss", () => {
     const base = presetState("vercel")
+    const lastTuple = LEGAL_FRAME_COMPOSITIONS[49]!
     const maxState: ThemeState = {
       ...base,
       color: {
         ...base.color,
+        paletteId: "sera",
         neutralTint: "mauve",
         contrastLevel: "high",
         accentChroma: "vivid",
@@ -139,7 +251,10 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
       },
       framing: {
         ...base.framing,
-        ...FRAMING_RECIPES.immersive,
+        shell: "inset",
+        envelope: lastTuple.envelope,
+        header: lastTuple.header,
+        footer: lastTuple.footer,
         controlShape: "pill",
         cornerShape: "chamfer",
         density: "comfortable",
@@ -159,16 +274,20 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
     }
 
     const encoded = encodeShareCode(maxState)
-    expect(encoded.compact.length).toBeLessThanOrEqual(10)
+    expect(encoded.compact.length).toBeLessThanOrEqual(12)
     expect(isShareCode(encoded.compact)).toBe(true)
     const decoded = decodeShareCode(encoded.full ?? encoded.compact)
     expect(decoded.ok).toBe(true)
     if (!decoded.ok) return
+    expect(decoded.color.paletteId).toBe("sera")
     expect(decoded.color.neutralTint).toBe("mauve")
     expect(decoded.color.contrastLevel).toBe("high")
     expect(decoded.color.accentChroma).toBe("vivid")
     expect(decoded.color.regionPolarity).toBe("inverted-overlays")
-    expect(decoded.framing.envelope).toBe(FRAMING_RECIPES.immersive.envelope)
+    expect(decoded.framing.shell).toBe("inset")
+    expect(decoded.framing.envelope).toBe(lastTuple.envelope)
+    expect(decoded.framing.header).toBe(lastTuple.header)
+    expect(decoded.framing.footer).toBe(lastTuple.footer)
     expect(decoded.framing.controlShape).toBe("pill")
     expect(decoded.framing.cornerShape).toBe("chamfer")
     expect(decoded.framing.density).toBe("comfortable")
@@ -182,24 +301,77 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
     expect(decoded.interaction.focusRing).toBe("high-contrast")
   })
 
-  it("produces lossless extended share codes for custom colors, Layer 3 overrides, HSL shifts, and Family Overrides", () => {
+  it("diffs transformed colors against authored pre-transform base (color.checkpoint) so HSL/tint presets stay compact and reconstruct live checkpoint", () => {
+    const clean = presetState("clean")
+    const hslAdjustments = {
+      hueShift: 35,
+      saturationScale: 1.15,
+      lightnessScale: 0.96,
+    }
+    const transformed = applyColorTransforms(
+      { light: clean.color.light, dark: clean.color.dark },
+      {
+        neutralTint: "warm",
+        baseNeutralTint: clean.color.neutralTint,
+        contrastLevel: clean.color.contrastLevel,
+        baseContrastLevel: clean.color.contrastLevel,
+        accentChroma: clean.color.accentChroma,
+        baseAccentChroma: clean.color.accentChroma,
+        hslAdjustments,
+      }
+    )
+    const live: ThemeState = {
+      ...clean,
+      color: {
+        ...clean.color,
+        light: transformed.light,
+        dark: transformed.dark,
+        neutralTint: "warm",
+        hslAdjustments,
+        checkpoint: {
+          light: clean.color.light,
+          dark: clean.color.dark,
+          baseNeutralTint: clean.color.neutralTint,
+          baseContrastLevel: clean.color.contrastLevel,
+          baseAccentChroma: clean.color.accentChroma,
+        },
+      },
+    }
+
+    const encoded = encodeShareCode(live)
+    expect(encoded.fidelity).toBe("extended")
+    expect(encoded.full).not.toBeNull()
+    // Authored-base diff omits all 64 transformed colors, staying tiny (< 200 chars vs > 2,000).
+    expect(encoded.full!.length).toBeLessThan(200)
+
+    const decoded = decodeShareCode(encoded.full!)
+    expect(decoded.ok).toBe(true)
+    if (!decoded.ok) return
+    expect(decoded.color.light).toEqual(live.color.light)
+    expect(decoded.color.dark).toEqual(live.color.dark)
+    expect(decoded.color.hslAdjustments).toEqual(live.color.hslAdjustments)
+    expect(decoded.color.checkpoint).toEqual(live.color.checkpoint)
+  })
+
+  it("preserves per-domain appliedMix provenance, collapses on convergence, and round-trips Tier 2 (cards.framing index 0..49), Tier 3 overrides, darkFonts, and mode-aware shadows", () => {
     const classic = presetState("classic")
+    const amethyst = resolveColorPalette("amethyst-haze")
     const custom: ThemeState = {
       ...classic,
+      appliedMix: {
+        color: "amethyst-haze",
+        typography: "editorial",
+      },
       color: {
         ...classic.color,
+        paletteId: "amethyst-haze",
         light: {
-          ...classic.color.light,
+          ...amethyst.light,
           primary: "#1e40af",
         },
         dark: {
-          ...classic.color.dark,
+          ...amethyst.dark,
           primary: "#60a5fa",
-        },
-        hslAdjustments: {
-          hueShift: 15,
-          saturationScale: 1.1,
-          lightnessScale: 0.95,
         },
       },
       typography: {
@@ -209,17 +381,25 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
           ...classic.typography.fonts,
           sans: "Lato, sans-serif",
         },
+        darkFonts: {
+          mono: '"JetBrains Mono", monospace',
+        },
+        letterSpacing: "0.02em",
       },
       framing: {
         ...classic.framing,
         ...FRAMING_RECIPES.nested,
+        radius: "0.6875rem",
+        spacing: "0.28rem",
         framePad: "10px",
+        radiusInnerPx: 6,
       },
       finish: {
         ...classic.finish,
         glassBlurPx: 18,
         shadows: {
           ...(classic.finish.shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE),
+          blur: "6px",
           light: {
             ...(classic.finish.shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE).light,
             opacity: "0.14",
@@ -227,12 +407,22 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
           dark: {
             ...(classic.finish.shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE).dark,
             opacity: "0.42",
+            blur: "11px",
           },
         },
       },
       familyOverrides: {
-        cards: { radius: "1.25rem", bg: { light: "#fafafa", dark: "#18181b" } },
+        cards: {
+          radius: "1.25rem",
+          bg: { light: "#fafafa", dark: "#18181b" },
+          framing: "sleeve",
+        },
         buttons: { bevel: "machined", height: "2.5rem" },
+      },
+      componentOverrides: {
+        card: { radius: "1.5rem", bg: { dark: "#111116" } },
+        section: { pad: "14px", borderWidth: "2px" },
+        button: { height: "2.75rem" },
       },
     }
 
@@ -243,25 +433,65 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
       MAX_EXTENDED_SHARE_CODE_CHARS
     )
     expect(encoded.excludedCount).toBe(0)
-    expect(isShareCode(encoded.full!)).toBe(true)
 
     const decoded = decodeShareCode(encoded.full!)
     expect(decoded.ok).toBe(true)
     if (!decoded.ok) return
     expect(decoded.fidelity).toBe("extended")
     expect(decoded.presetId).toBe("classic")
+    expect(decoded.appliedMix).toEqual({
+      color: "amethyst-haze",
+      typography: "editorial",
+    })
+    expect(decoded.color.paletteId).toBe("amethyst-haze")
     expect(decoded.color.light.primary).toBe("#1e40af")
     expect(decoded.color.dark.primary).toBe("#60a5fa")
+    expect(decoded.typography.fonts.sans).toBe("Lato, sans-serif")
+    expect(decoded.typography.darkFonts).toEqual({
+      mono: '"JetBrains Mono", monospace',
+    })
+    expect(decoded.typography.letterSpacing).toBe("0.02em")
+    expect(decoded.framing.radius).toBe("0.6875rem")
+    expect(decoded.framing.spacing).toBe("0.28rem")
+    expect(decoded.framing.framePad).toBe("10px")
+    expect(decoded.framing.radiusInnerPx).toBe(6)
+    expect(decoded.finish.shadows?.blur).toBe("6px")
+    expect(decoded.finish.shadows?.dark.blur).toBe("11px")
     expect(decoded.finish.shadows?.light.opacity).toBe("0.14")
     expect(decoded.finish.shadows?.dark.opacity).toBe("0.42")
-    expect(decoded.framing.envelope).toBe("nested")
-    expect(decoded.framing.framePad).toBe("10px")
     expect(decoded.finish.glassBlurPx).toBe(18)
     expect(decoded.familyOverrides).toEqual(custom.familyOverrides)
-    expect(decoded.color.hslAdjustments).toEqual(custom.color.hslAdjustments)
+    expect(decoded.componentOverrides).toEqual(custom.componentOverrides)
   })
 
-  it("falls back honestly to axes-only with excludedCount when delta exceeds 2,000 chars", () => {
+  it("supports clearing preset shadows (sh: null) and clearing preset darkFonts (tdfc)", () => {
+    const doom = presetState("doom-64")
+    const finishWithoutShadows = { ...doom.finish }
+    delete finishWithoutShadows.shadows
+    const noShadows: ThemeState = { ...doom, finish: finishWithoutShadows }
+    const encodedNoShadows = encodeShareCode(noShadows)
+    const decodedNoShadows = decodeShareCode(encodedNoShadows.full!)
+    expect(decodedNoShadows.ok).toBe(true)
+    if (decodedNoShadows.ok) {
+      expect(decodedNoShadows.finish.shadows).toBeUndefined()
+    }
+
+    const graphite = presetState("graphite")
+    const typoWithoutDarkFonts = { ...graphite.typography }
+    delete typoWithoutDarkFonts.darkFonts
+    const noDarkFonts: ThemeState = {
+      ...graphite,
+      typography: typoWithoutDarkFonts,
+    }
+    const encodedNoDark = encodeShareCode(noDarkFonts)
+    const decodedNoDark = decodeShareCode(encodedNoDark.full!)
+    expect(decodedNoDark.ok).toBe(true)
+    if (decodedNoDark.ok) {
+      expect(decodedNoDark.typography.darkFonts).toBeUndefined()
+    }
+  })
+
+  it("falls back honestly to axes-only with excludedCount, excludedBreakdown, and explicit warning when delta exceeds 2,000 chars", () => {
     const hugeLight = { ...defaultThemeState.color.light }
     const hugeDark = { ...defaultThemeState.color.dark }
     for (let i = 0; i < 40; i++) {
@@ -272,13 +502,19 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
     const huge: ThemeState = {
       ...defaultThemeState,
       color: { ...defaultThemeState.color, light: hugeLight, dark: hugeDark },
+      componentOverrides: { card: { radius: "24px" } },
     }
 
     const encoded = encodeShareCode(huge)
     expect(encoded.fidelity).toBe("axes-only")
     expect(encoded.full).toBeNull()
-    expect(encoded.excludedCount).toBeGreaterThanOrEqual(80)
+    expect(encoded.excludedCount).toBeGreaterThanOrEqual(81)
+    expect(encoded.excludedBreakdown.colors).toBeGreaterThanOrEqual(80)
+    expect(encoded.excludedBreakdown.components).toBe(1)
     expect(encoded.byteLength).toBeGreaterThan(MAX_EXTENDED_SHARE_CODE_CHARS)
+    expect(encoded.warning).toContain("globals.css")
+    expect(encoded.warning).toContain("registry-item.json")
+    expect(encoded.warning).toContain("DTCG")
     expect(isShareCode(encoded.compact)).toBe(true)
   })
 
@@ -306,20 +542,47 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
     expect(decoded.warnings.join(" ")).toContain("acme-brand")
   })
 
-  it("rejects invalid, unknown-version, corrupted, or malformed codes without throwing", () => {
+  it('strictly rejects v"a" codes, > 64-bit overflow, non-zero reserved bits 62..63, and out-of-range enum indices with zero silent clamping', () => {
     expect(isShareCode("")).toBe(false)
-    expect(isShareCode("b0")).toBe(false)
+    expect(isShareCode("a0")).toBe(false)
     expect(isShareCode(":root { --primary: red; }")).toBe(false)
+
+    // > 2^64 - 1 (11-char Base62 max exceeds 64 bits)
+    const overflow64 = `b${bigIntToBase62(1n << 64n)}`
+    // Non-zero global reserved bits 62..63
+    const reservedBit62 = `b${bigIntToBase62(1n << 62n)}`
+    const reservedBit63 = `b${bigIntToBase62(1n << 63n)}`
+    // Out-of-range field indices: preset=58, palette=53, framing=50, finish=7, neutralTint=6, contrast=3
+    const badPreset = `b${bigIntToBase62(58n)}`
+    const badPalette = `b${bigIntToBase62(53n << 7n)}`
+    const badNeutralTint = `b${bigIntToBase62(6n << 14n)}`
+    const badContrast = `b${bigIntToBase62(3n << 17n)}`
+    const badFraming = `b${bigIntToBase62(50n << 25n)}`
+    const badFinish = `b${bigIntToBase62(7n << 39n)}`
 
     for (const bad of [
       "",
+      "a0",
       "z0",
-      "a",
-      "a!!!",
-      "a0.!!!not-base64!!!",
-      "a0.e30=", // unstripped padding '='
-      "a0.bm90LWpzb24", // "not-json"
-      "a0.MTIz", // "123" (not an object)
+      "b",
+      "b!!!",
+      overflow64,
+      "bzzzzzzzzzzz",
+      reservedBit62,
+      reservedBit63,
+      badPreset,
+      badPalette,
+      badNeutralTint,
+      badContrast,
+      badFraming,
+      badFinish,
+      "b0.!!!not-base64!!!",
+      "b0.e30=", // unstripped padding '='
+      "b0.bm90LWpzb24", // "not-json"
+      "b0.MTIz", // "123" (not an object)
+      `b0.${toBase64Url({ f: { cards: { framing: 50 } } })}`, // out-of-range cards.framing index
+      `b0.${toBase64Url({ f: { cards: { framing: -1 } } })}`,
+      `b0.${toBase64Url({ f: { cards: { framing: "nested" } } })}`, // non-integer cards.framing
     ]) {
       const res = decodeShareCode(bad)
       expect(res.ok, bad).toBe(false)
@@ -338,6 +601,7 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
           dark: { ...classic.color.dark, primary: "#abcdef" },
         },
         familyOverrides: { cards: { radius: "1rem" } },
+        componentOverrides: { button: { radius: "9999px" } },
       }
       const res = encodeShareCode(custom)
       expect(res.fidelity).toBe("extended")
@@ -347,9 +611,7 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
     }
   })
 
-  it("rejects prototype-pollution and invalid fc entries without mutating Object.prototype", () => {
-    const toBase64Url = (payload: object) =>
-      Buffer.from(JSON.stringify(payload), "utf8").toString("base64url")
+  it("rejects prototype-pollution and invalid fc/cc entries without mutating Object.prototype", () => {
     const originalToString = Object.prototype.toString
     const originalDescriptor = Object.getOwnPropertyDescriptor(
       Object.prototype,
@@ -357,23 +619,41 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
     )!
 
     try {
-      for (const badFc of [
-        ["__proto__.toString"],
-        ["constructor.prototype"],
-        ["cards.__proto__"],
-        ["unknownFamily.bg"],
-        ["cards.unknownProp"],
-        ["cards.bg.extra"],
+      for (const badJson of [
+        JSON.stringify({ fc: ["__proto__.toString"] }),
+        JSON.stringify({ fc: ["constructor.prototype"] }),
+        JSON.stringify({ fc: ["cards.__proto__"] }),
+        JSON.stringify({ fc: ["unknownFamily.bg"] }),
+        JSON.stringify({ fc: ["cards.unknownProp"] }),
+        JSON.stringify({ fc: ["cards.bg.extra"] }),
+        JSON.stringify({ cc: ["__proto__.toString"] }),
+        JSON.stringify({ cc: ["card.__proto__"] }),
+        JSON.stringify({ cc: ["unknownComp.bg"] }),
+        JSON.stringify({ cc: ["card.unknownProp"] }),
+        '{"c":{"__proto__":{"bg":"#000"}}}',
+        '{"m":{"__proto__":"clean"}}',
+        JSON.stringify({ m: { unknownDomain: "clean" } }),
       ]) {
-        const code = `a0.${toBase64Url({ fc: badFc })}`
+        const code = `b0.${Buffer.from(badJson, "utf8").toString("base64url")}`
         const res = decodeShareCode(code)
-        expect(res.ok, JSON.stringify(badFc)).toBe(false)
+        expect(res.ok, badJson).toBe(false)
         expect(Object.prototype.toString).toBe(originalToString)
       }
     } finally {
       if (Object.prototype.toString !== originalToString) {
         Object.defineProperty(Object.prototype, "toString", originalDescriptor)
       }
+    }
+  })
+
+  it("round-trips every Flagship Preset cleanly", () => {
+    for (const id of FLAGSHIP_PRESET_IDS) {
+      const state = presetState(id)
+      const encoded = encodeShareCode(state)
+      expect(encoded.compact.length, id).toBeLessThanOrEqual(12)
+      expect(encoded.fidelity, id).toBe("exact")
+      const decoded = decodeShareCode(encoded.compact)
+      expect(decoded.ok, id).toBe(true)
     }
   })
 })

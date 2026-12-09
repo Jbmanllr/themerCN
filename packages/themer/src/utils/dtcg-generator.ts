@@ -18,33 +18,46 @@
 
 import * as culori from "culori"
 import { defaultHSLAdjustments } from "../config/defaults"
+import { TYPOGRAPHY_PAIRING_FONTS } from "../config/typography-pairings"
 import type {
   ComponentFamilyId,
+  ComponentOverrideId,
+  ComponentOverrideTokenDescriptor,
   ThemeColorTokens,
+  ThemeDomain,
   ThemeMode,
   ThemeState,
+  TypeScale,
 } from "../types"
 import {
   CONTRAST_LEVELS,
+  CONTROL_SHAPES,
   DENSITIES,
   FINISHES,
+  MOTIONS,
   NEUTRAL_TINTS,
+  TYPE_SCALES,
+  TYPOGRAPHY_PAIRINGS,
+  formatFramingAttr,
 } from "../types/design-axes"
 import {
+  COMPONENT_OVERRIDE_REGISTRY,
   FAMILY_OVERRIDE_SCHEMA,
   type FamilyOverrideDescriptor,
-} from "../types/families"
+} from "../types/slot-registry"
+import { FONT_SLOT_KEYS } from "../types/theme"
 import { applyColorTransforms } from "./color-transforms"
 import {
   computeInnerRadiusPx,
   computeOuterRadiusPx,
   deriveSurfaceProperties,
+  resolveEffectivePhysics,
 } from "./derive-surface"
 import { resolveModeFonts } from "./font-names"
 import { parseLength } from "./length"
 import { toThemeSlug } from "./registry-item-generator"
 import { SHADOW_SCALE_KEYS } from "./shadows"
-import { encodeShareCode } from "./share-code"
+import { encodeShareCode, type ShareCodeFidelity } from "./share-code"
 import {
   EXTENDED_RADIUS_TOKENS,
   RADIUS_SCALE,
@@ -108,6 +121,24 @@ export interface DtcgResolverModifier {
   readonly contexts: Readonly<Record<string, readonly DtcgTokenTree[]>>
 }
 
+/** Contract B (`$extensions["dev.themercn"]`) v2 lossless reconstruction metadata. */
+export interface DtcgThemercnExtension {
+  readonly schemaVersion: 2
+  readonly shareCode: string
+  readonly shareCodeCompact: string
+  readonly shareCodeFidelity: ShareCodeFidelity
+  readonly mode?: ThemeMode
+  readonly presetId: string | null
+  readonly paletteId: string | null
+  readonly appliedMix?: Partial<Record<ThemeDomain, string>>
+  readonly axes: Readonly<Record<string, string>>
+  readonly discreteOverrides?: Readonly<Record<string, Record<string, string>>>
+  readonly modeOverrides?: Readonly<Record<string, unknown>>
+  readonly figma: {
+    readonly collections: readonly DtcgFigmaCollection[]
+  }
+}
+
 /** W3C DTCG 2025.10 Resolver document (`themer.resolver.json`). */
 export interface DtcgResolverDocument {
   readonly $schema: "https://www.designtokens.org/schemas/2025.10/resolver.json"
@@ -115,23 +146,23 @@ export interface DtcgResolverDocument {
   readonly name: string
   readonly description: string
   readonly $extensions: {
-    readonly "dev.themercn": {
-      readonly shareCode: string
-      readonly figma: {
-        readonly collections: readonly DtcgFigmaCollection[]
-      }
-    }
+    readonly "dev.themercn": DtcgThemercnExtension
   }
   readonly sets: {
     readonly foundation: DtcgResolverSet
     readonly semantic: DtcgResolverSet
+    readonly families?: DtcgResolverSet
     readonly components?: DtcgResolverSet
   }
   readonly modifiers: {
     readonly colorMode: DtcgResolverModifier
     readonly neutralTint: DtcgResolverModifier
+    readonly typographyPairing: DtcgResolverModifier
+    readonly typeScale: DtcgResolverModifier
+    readonly controlShape: DtcgResolverModifier
     readonly finish: DtcgResolverModifier
     readonly density: DtcgResolverModifier
+    readonly motion: DtcgResolverModifier
     readonly contrast: DtcgResolverModifier
   }
   readonly resolutionOrder: readonly { readonly $ref: string }[]
@@ -703,6 +734,12 @@ function buildRadiusGroup(
     group[token] = {
       $type: "dimension",
       $value: { value: concentric[token], unit: "px" },
+      ...(token === "inner"
+        ? {
+            $description:
+              "Static concentric inner radius snapshot computed at export time from outer radius, frame padding, and border width.",
+          }
+        : {}),
     }
   }
   return group
@@ -738,6 +775,12 @@ function buildShadowGroup(
   return group
 }
 
+const TYPE_SCALE_HEADING_REM: Readonly<Record<TypeScale, number>> = {
+  compact: 0.9375,
+  standard: 1,
+  expressive: 1.125,
+}
+
 function buildFoundationTokens(
   themeState: ThemeState,
   mode: ThemeMode
@@ -767,6 +810,13 @@ function buildFoundationTokens(
       headingWeight: {
         $type: "fontWeight",
         $value: toDtcgFontWeight(props["--font-weight-heading"] ?? "600"),
+      },
+      headingSize: {
+        $type: "dimension",
+        $value: {
+          value: TYPE_SCALE_HEADING_REM[derived.physics.typeScale],
+          unit: "rem",
+        },
       },
     },
     dimension: {
@@ -865,13 +915,86 @@ function buildSemanticTokens(
   }
 }
 
-function buildComponentTokens(
+function formatOverrideToken(
+  valueType: "color" | "dimension" | "shadow" | "fontWeight",
+  val: string,
+  varMap: ReadonlyMap<string, string>
+): Record<string, unknown> {
+  switch (valueType) {
+    case "shadow":
+      return toDtcgShadowToken(val, varMap)
+    case "fontWeight":
+      return { $type: "fontWeight", $value: toDtcgFontWeight(val) }
+    case "dimension":
+      return toDtcgDimensionToken(val)
+    case "color":
+      return { $type: "color", $value: toDtcgColor(val, varMap) }
+    default: {
+      const _exhaustive: never = valueType
+      return _exhaustive
+    }
+  }
+}
+
+function fallbackAliasForOverride(
+  scopeId: string,
+  propKey: string,
+  valueType: "color" | "dimension" | "shadow" | "fontWeight"
+): Record<string, unknown> {
+  switch (valueType) {
+    case "color": {
+      if (propKey === "bg") {
+        if (
+          scopeId === "cards" ||
+          scopeId === "card" ||
+          scopeId === "section"
+        ) {
+          return { $type: "color", $value: "{color.card.$root}" }
+        }
+        if (
+          scopeId === "overlays" ||
+          scopeId === "popover" ||
+          scopeId === "dialog" ||
+          scopeId === "sheet"
+        ) {
+          return { $type: "color", $value: "{color.popover.$root}" }
+        }
+        return { $type: "color", $value: "{color.background}" }
+      }
+      if (propKey === "fg") {
+        return { $type: "color", $value: "{color.foreground}" }
+      }
+      return { $type: "color", $value: "{color.border}" }
+    }
+    case "dimension":
+      if (propKey === "borderWidth") {
+        return { $type: "dimension", $value: "{dimension.borderWidth}" }
+      }
+      if (propKey === "pad" || propKey === "padX" || propKey === "padY") {
+        return { $type: "dimension", $value: "{dimension.framePad}" }
+      }
+      if (propKey === "blur") {
+        return { $type: "dimension", $value: "{dimension.materialBlur}" }
+      }
+      return { $type: "dimension", $value: "{dimension.radius}" }
+    case "shadow":
+      return { $type: "shadow", $value: "{shadow.surface}" }
+    case "fontWeight":
+      return { $type: "fontWeight", $value: "{font.headingWeight}" }
+    default: {
+      const _exhaustive: never = valueType
+      return _exhaustive
+    }
+  }
+}
+
+function buildFamilyTokensForMode(
   themeState: ThemeState,
   mode: ThemeMode
-): Record<string, unknown> | null {
+): Record<string, Record<string, unknown>> | null {
   const varMap = buildVarMap(themeState, mode)
   const derived = deriveSurfaceProperties(themeState, mode)
-  const components: Record<string, Record<string, unknown>> = {}
+  const families: Record<string, Record<string, unknown>> = {}
 
   for (const [familyId, familyValues] of Object.entries(
     themeState.familyOverrides
@@ -888,37 +1011,365 @@ function buildComponentTokens(
       if (!descriptor || descriptor.kind !== "var") continue
       const val = derived.properties[descriptor.cssVar]
       if (!val) continue
-      switch (descriptor.valueType) {
-        case "shadow":
-          familyTokens[propKey] = toDtcgShadowToken(val, varMap)
-          break
-        case "fontWeight":
-          familyTokens[propKey] = {
-            $type: "fontWeight",
-            $value: toDtcgFontWeight(val),
-          }
-          break
-        case "dimension":
-          familyTokens[propKey] = toDtcgDimensionToken(val)
-          break
-        case "color":
-          familyTokens[propKey] = {
-            $type: "color",
-            $value: toDtcgColor(val, varMap),
-          }
-          break
-        default: {
-          const _exhaustive: never = descriptor.valueType
-          return _exhaustive
-        }
-      }
+      familyTokens[propKey] = formatOverrideToken(
+        descriptor.valueType,
+        val,
+        varMap
+      )
     }
     if (Object.keys(familyTokens).length > 0) {
-      components[familyId] = familyTokens
+      families[familyId] = familyTokens
+    }
+  }
+
+  return Object.keys(families).length > 0 ? families : null
+}
+
+function buildPreFlattenedComponentTokensForMode(
+  themeState: ThemeState,
+  mode: ThemeMode,
+  families: Record<string, Record<string, unknown>> | null
+): Record<string, Record<string, unknown>> | null {
+  const varMap = buildVarMap(themeState, mode)
+  const derived = deriveSurfaceProperties(themeState, mode)
+  const components: Record<string, Record<string, unknown>> = {}
+
+  for (const [compId, compValues] of Object.entries(
+    themeState.componentOverrides
+  ) as [ComponentOverrideId, Record<string, unknown> | undefined][]) {
+    if (!compValues) continue
+    const spec = COMPONENT_OVERRIDE_REGISTRY[compId]
+    if (!spec) continue
+    const tokens = spec.tokens as Record<
+      string,
+      ComponentOverrideTokenDescriptor | undefined
+    >
+    const ownTokens: Record<string, unknown> = {}
+    for (const [propKey, rawVal] of Object.entries(compValues)) {
+      if (rawVal === undefined) continue
+      const descriptor = tokens[propKey]
+      if (!descriptor) continue
+      const val = derived.properties[descriptor.cssVar]
+      if (!val) continue
+      ownTokens[propKey] = formatOverrideToken(
+        descriptor.valueType,
+        val,
+        varMap
+      )
+    }
+    const parentFamily = families?.[spec.family]
+    const hasOwnOrInherited =
+      Object.keys(ownTokens).length > 0 ||
+      (parentFamily !== undefined &&
+        Object.values(compValues).some((v) => v !== undefined))
+    if (hasOwnOrInherited) {
+      // Pre-flatten parent family tokens in `tokens.json` with ZERO `$extends` (Style Dictionary v4).
+      components[compId] = parentFamily
+        ? { ...parentFamily, ...ownTokens }
+        : ownTokens
     }
   }
 
   return Object.keys(components).length > 0 ? components : null
+}
+
+interface ResolverOverrideLayers {
+  readonly lightFamilies: Record<string, Record<string, unknown>> | null
+  readonly darkFamilies: Record<string, Record<string, unknown>> | null
+  readonly lightComponents: Record<string, Record<string, unknown>> | null
+  readonly darkComponents: Record<string, Record<string, unknown>> | null
+}
+
+function buildResolverOverrideLayers(
+  themeState: ThemeState
+): ResolverOverrideLayers {
+  const lightVarMap = buildVarMap(themeState, "light")
+  const darkVarMap = buildVarMap(themeState, "dark")
+  const lightDerived = deriveSurfaceProperties(themeState, "light")
+  const darkDerived = deriveSurfaceProperties(themeState, "dark")
+
+  const lightFamilies: Record<string, Record<string, unknown>> = {}
+  const darkFamilies: Record<string, Record<string, unknown>> = {}
+
+  for (const [familyId, familyValues] of Object.entries(
+    themeState.familyOverrides
+  ) as [ComponentFamilyId, Record<string, unknown> | undefined][]) {
+    if (!familyValues) continue
+    const schema = FAMILY_OVERRIDE_SCHEMA[familyId] as Record<
+      string,
+      FamilyOverrideDescriptor | undefined
+    >
+    const lightGroup: Record<string, unknown> = {}
+    const darkGroup: Record<string, unknown> = {}
+    for (const [propKey, rawVal] of Object.entries(familyValues)) {
+      if (rawVal === undefined) continue
+      const descriptor = schema[propKey]
+      if (!descriptor || descriptor.kind !== "var") continue
+      const lightVal = lightDerived.properties[descriptor.cssVar]
+      const darkVal = darkDerived.properties[descriptor.cssVar]
+      if (lightVal === undefined && darkVal === undefined) continue
+
+      if (lightVal !== undefined) {
+        lightGroup[propKey] = formatOverrideToken(
+          descriptor.valueType,
+          lightVal,
+          lightVarMap
+        )
+      } else {
+        // Dark-only override: seed light semantic fallback in sets.families so resolver stays complete.
+        lightGroup[propKey] = fallbackAliasForOverride(
+          familyId,
+          propKey,
+          descriptor.valueType
+        )
+      }
+
+      if (darkVal !== undefined && darkVal !== lightVal) {
+        darkGroup[propKey] = formatOverrideToken(
+          descriptor.valueType,
+          darkVal,
+          darkVarMap
+        )
+      }
+    }
+    if (Object.keys(lightGroup).length > 0) lightFamilies[familyId] = lightGroup
+    if (Object.keys(darkGroup).length > 0) darkFamilies[familyId] = darkGroup
+  }
+
+  const lightComponents: Record<string, Record<string, unknown>> = {}
+  const darkComponents: Record<string, Record<string, unknown>> = {}
+
+  for (const [compId, compValues] of Object.entries(
+    themeState.componentOverrides
+  ) as [ComponentOverrideId, Record<string, unknown> | undefined][]) {
+    if (!compValues) continue
+    const spec = COMPONENT_OVERRIDE_REGISTRY[compId]
+    if (!spec) continue
+    const tokens = spec.tokens as Record<
+      string,
+      ComponentOverrideTokenDescriptor | undefined
+    >
+    const lightGroup: Record<string, unknown> = {}
+    const darkGroup: Record<string, unknown> = {}
+    for (const [propKey, rawVal] of Object.entries(compValues)) {
+      if (rawVal === undefined) continue
+      const descriptor = tokens[propKey]
+      if (!descriptor) continue
+      const lightVal = lightDerived.properties[descriptor.cssVar]
+      const darkVal = darkDerived.properties[descriptor.cssVar]
+      if (lightVal === undefined && darkVal === undefined) continue
+
+      if (lightVal !== undefined) {
+        lightGroup[propKey] = formatOverrideToken(
+          descriptor.valueType,
+          lightVal,
+          lightVarMap
+        )
+      } else {
+        lightGroup[propKey] = fallbackAliasForOverride(
+          compId,
+          propKey,
+          descriptor.valueType
+        )
+      }
+
+      if (darkVal !== undefined && darkVal !== lightVal) {
+        darkGroup[propKey] = formatOverrideToken(
+          descriptor.valueType,
+          darkVal,
+          darkVarMap
+        )
+      }
+    }
+    if (Object.keys(lightGroup).length > 0) {
+      // Safe $extends in themer.resolver.json ONLY when parent family exists in sets.families!
+      const hasParentFamily = Object.hasOwn(lightFamilies, spec.family)
+      lightComponents[compId] = hasParentFamily
+        ? { $extends: `{family.${spec.family}}`, ...lightGroup }
+        : lightGroup
+    }
+    if (Object.keys(darkGroup).length > 0) {
+      darkComponents[compId] = darkGroup
+    }
+  }
+
+  return {
+    lightFamilies: Object.keys(lightFamilies).length > 0 ? lightFamilies : null,
+    darkFamilies: Object.keys(darkFamilies).length > 0 ? darkFamilies : null,
+    lightComponents:
+      Object.keys(lightComponents).length > 0 ? lightComponents : null,
+    darkComponents:
+      Object.keys(darkComponents).length > 0 ? darkComponents : null,
+  }
+}
+
+function buildContractBExtension(
+  themeState: ThemeState,
+  shareCode: ReturnType<typeof encodeShareCode>,
+  figma: { readonly collections: readonly DtcgFigmaCollection[] },
+  mode?: ThemeMode
+): DtcgThemercnExtension {
+  const axes: Record<string, string> = {
+    neutralTint: themeState.color.neutralTint,
+    contrastLevel: themeState.color.contrastLevel,
+    accentChroma: themeState.color.accentChroma,
+    regionPolarity: themeState.color.regionPolarity,
+    typographyPairing: themeState.typography.pairing,
+    opticalTracking: themeState.typography.opticalTracking,
+    ...(themeState.typography.typeScale !== undefined
+      ? { typeScale: themeState.typography.typeScale }
+      : {}),
+    ...(themeState.typography.headingWeight !== undefined
+      ? { headingWeight: themeState.typography.headingWeight }
+      : {}),
+    ...(themeState.typography.iconStroke !== undefined
+      ? { iconStroke: themeState.typography.iconStroke }
+      : {}),
+    shell: themeState.framing.shell,
+    framing: formatFramingAttr(themeState.framing),
+    controlShape: themeState.framing.controlShape,
+    density: themeState.framing.density,
+    radiusMode: themeState.framing.radiusMode,
+    ...(themeState.framing.cornerShape !== undefined
+      ? { cornerShape: themeState.framing.cornerShape }
+      : {}),
+    finish: themeState.finish.profile,
+    fieldFill: themeState.finish.fieldFill,
+    ...(themeState.finish.material !== undefined
+      ? { material: themeState.finish.material }
+      : {}),
+    ...(themeState.finish.elevation !== undefined
+      ? { elevation: themeState.finish.elevation }
+      : {}),
+    ...(themeState.finish.darkElevation !== undefined
+      ? { darkElevation: themeState.finish.darkElevation }
+      : {}),
+    ...(themeState.finish.surfaceContour !== undefined
+      ? { surfaceContour: themeState.finish.surfaceContour }
+      : {}),
+    ...(themeState.finish.controlBevel !== undefined
+      ? { controlBevel: themeState.finish.controlBevel }
+      : {}),
+    ...(themeState.finish.specularRim !== undefined
+      ? { specularRim: themeState.finish.specularRim }
+      : {}),
+    ...(themeState.finish.lightAngle !== undefined
+      ? { lightAngle: themeState.finish.lightAngle }
+      : {}),
+    ...(themeState.finish.shadowTint !== undefined
+      ? { shadowTint: themeState.finish.shadowTint }
+      : {}),
+    ...(themeState.finish.borderStyle !== undefined
+      ? { borderStyle: themeState.finish.borderStyle }
+      : {}),
+    motion: themeState.interaction.motion,
+    ...(themeState.interaction.stateResponse !== undefined
+      ? { stateResponse: themeState.interaction.stateResponse }
+      : {}),
+    ...(themeState.interaction.focusRing !== undefined
+      ? { focusRing: themeState.interaction.focusRing }
+      : {}),
+  }
+
+  const discreteOverrides: Record<string, Record<string, string>> = {}
+  if (themeState.familyOverrides.cards?.framing) {
+    discreteOverrides.cards = {
+      framing: themeState.familyOverrides.cards.framing,
+    }
+  }
+  if (themeState.familyOverrides.buttons?.bevel) {
+    discreteOverrides.buttons = {
+      bevel: themeState.familyOverrides.buttons.bevel,
+    }
+  }
+  if (themeState.familyOverrides.overlays?.material) {
+    discreteOverrides.overlays = {
+      material: themeState.familyOverrides.overlays.material,
+    }
+  }
+
+  const modeOverrides: Record<string, unknown> = {}
+  const lightFonts = resolveModeFonts(themeState.typography, "light")
+  const darkFonts = resolveModeFonts(themeState.typography, "dark")
+  const sparseDarkFonts: Record<string, string> = {}
+  for (const slot of FONT_SLOT_KEYS) {
+    if (darkFonts[slot].trim() !== lightFonts[slot].trim()) {
+      sparseDarkFonts[slot] = darkFonts[slot]
+    }
+  }
+  if (Object.keys(sparseDarkFonts).length > 0) {
+    modeOverrides.darkFonts = sparseDarkFonts
+  }
+  if (themeState.finish.shadows !== undefined) {
+    modeOverrides.shadows = themeState.finish.shadows
+  }
+
+  const isAxesOnly = shareCode.fidelity === "axes-only"
+  const sparseFamilyOverrides: Record<string, Record<string, unknown>> = {}
+  for (const [familyId, famValues] of Object.entries(
+    themeState.familyOverrides
+  ) as [ComponentFamilyId, Record<string, unknown> | undefined][]) {
+    if (!famValues) continue
+    const schema = FAMILY_OVERRIDE_SCHEMA[familyId] as Record<
+      string,
+      FamilyOverrideDescriptor | undefined
+    >
+    const out: Record<string, unknown> = {}
+    for (const [propKey, rawVal] of Object.entries(famValues)) {
+      if (rawVal === undefined) continue
+      const descriptor = schema[propKey]
+      if (!descriptor || descriptor.kind !== "var") continue
+      if (isAxesOnly || typeof rawVal === "object") {
+        out[propKey] = rawVal
+      }
+    }
+    if (Object.keys(out).length > 0) sparseFamilyOverrides[familyId] = out
+  }
+  if (Object.keys(sparseFamilyOverrides).length > 0) {
+    modeOverrides.familyOverrides = sparseFamilyOverrides
+  }
+
+  const sparseCompOverrides: Record<string, Record<string, unknown>> = {}
+  for (const [compId, compValues] of Object.entries(
+    themeState.componentOverrides
+  ) as [ComponentOverrideId, Record<string, unknown> | undefined][]) {
+    if (!compValues) continue
+    const out: Record<string, unknown> = {}
+    for (const [propKey, rawVal] of Object.entries(compValues)) {
+      if (rawVal === undefined) continue
+      if (isAxesOnly || typeof rawVal === "object") {
+        out[propKey] = rawVal
+      }
+    }
+    if (Object.keys(out).length > 0) sparseCompOverrides[compId] = out
+  }
+  if (Object.keys(sparseCompOverrides).length > 0) {
+    modeOverrides.componentOverrides = sparseCompOverrides
+  }
+
+  if (isAxesOnly) {
+    modeOverrides.colors = {
+      light: themeState.color.light,
+      dark: themeState.color.dark,
+    }
+  }
+
+  return {
+    schemaVersion: 2,
+    shareCode: shareCode.full ?? shareCode.compact,
+    shareCodeCompact: shareCode.compact,
+    shareCodeFidelity: shareCode.fidelity,
+    ...(mode !== undefined ? { mode } : {}),
+    presetId: themeState.presetId,
+    paletteId: themeState.color.paletteId,
+    ...(themeState.appliedMix && Object.keys(themeState.appliedMix).length > 0
+      ? { appliedMix: themeState.appliedMix }
+      : {}),
+    axes,
+    ...(Object.keys(discreteOverrides).length > 0 ? { discreteOverrides } : {}),
+    ...(Object.keys(modeOverrides).length > 0 ? { modeOverrides } : {}),
+    figma,
+  }
 }
 
 function buildFigmaMetadata(themeState: ThemeState): {
@@ -1095,22 +1546,49 @@ function withModeBucketAliases(
 
 function buildModifiers(
   themeState: ThemeState,
-  extraColorKeys: readonly string[]
+  extraColorKeys: readonly string[],
+  overrideLayers: ResolverOverrideLayers
 ): DtcgResolverDocument["modifiers"] {
-  // 1. colorMode: light aliases in sets.semantic, dark aliases + dark-only roles in dark context
+  const activePhysics = resolveEffectivePhysics(themeState)
+
+  // 1. colorMode: light aliases in sets.semantic; dark context updates semantic,
+  //    sparse darkFonts, dark mode-aware shadows, and dark-divergent/dark-only
+  //    Tier 2 family & Tier 3 component overrides.
   const darkVarMap = buildVarMap(themeState, "dark")
-  const darkDelta: DtcgTokenTree = withModeBucketAliases(
-    {
-      color: buildSemanticColorGroup(
-        themeState.color.dark,
-        darkVarMap,
-        extraColorKeys
-      ),
-      surface: buildSurfaceGroup(darkVarMap),
-      shadow: buildShadowGroup(themeState, "dark", darkVarMap),
-    },
-    "dark"
-  )
+  const lightFonts = resolveModeFonts(themeState.typography, "light")
+  const darkFonts = resolveModeFonts(themeState.typography, "dark")
+  const darkFontOverrides: Record<string, unknown> = {}
+  for (const slot of FONT_SLOT_KEYS) {
+    if (darkFonts[slot].trim() !== lightFonts[slot].trim()) {
+      darkFontOverrides[slot] = {
+        $type: "fontFamily",
+        $value: toDtcgFontFamily(darkFonts[slot]),
+      }
+    }
+  }
+  const darkDelta: DtcgTokenTree = {
+    ...withModeBucketAliases(
+      {
+        color: buildSemanticColorGroup(
+          themeState.color.dark,
+          darkVarMap,
+          extraColorKeys
+        ),
+        surface: buildSurfaceGroup(darkVarMap),
+        shadow: buildShadowGroup(themeState, "dark", darkVarMap),
+      },
+      "dark"
+    ),
+    ...(Object.keys(darkFontOverrides).length > 0
+      ? { font: darkFontOverrides }
+      : {}),
+    ...(overrideLayers.darkFamilies
+      ? { family: overrideLayers.darkFamilies }
+      : {}),
+    ...(overrideLayers.darkComponents
+      ? { component: overrideLayers.darkComponents }
+      : {}),
+  }
 
   // 2. neutralTint: orthogonal contexts updating both light & dark mode buckets
   const neutralTintContexts: Record<string, readonly DtcgTokenTree[]> = {}
@@ -1157,7 +1635,96 @@ function buildModifiers(
     ]
   }
 
-  // 3. finish: orthogonal contexts updating mode-independent dimensions + light & dark shadow buckets
+  // 3. typographyPairing: strictly single-axis font pairing contexts
+  const typographyPairingContexts: Record<string, readonly DtcgTokenTree[]> = {}
+  for (const pairing of TYPOGRAPHY_PAIRINGS) {
+    if (pairing === themeState.typography.pairing) {
+      typographyPairingContexts[pairing] = []
+      continue
+    }
+    const stacks =
+      pairing === "custom"
+        ? themeState.typography.fonts
+        : TYPOGRAPHY_PAIRING_FONTS[pairing]
+    const altState: ThemeState = {
+      ...themeState,
+      typography: {
+        ...themeState.typography,
+        pairing,
+        fonts: { ...stacks },
+        darkFonts: undefined,
+        headingWeight: undefined,
+      },
+    }
+    const derived = deriveSurfaceProperties(altState, "light")
+    typographyPairingContexts[pairing] = [
+      {
+        font: {
+          sans: { $type: "fontFamily", $value: toDtcgFontFamily(stacks.sans) },
+          heading: {
+            $type: "fontFamily",
+            $value: toDtcgFontFamily(stacks.heading),
+          },
+          serif: {
+            $type: "fontFamily",
+            $value: toDtcgFontFamily(stacks.serif),
+          },
+          mono: { $type: "fontFamily", $value: toDtcgFontFamily(stacks.mono) },
+          headingWeight: {
+            $type: "fontWeight",
+            $value: toDtcgFontWeight(
+              derived.properties["--font-weight-heading"] ?? "600"
+            ),
+          },
+        },
+      },
+    ]
+  }
+
+  // 4. typeScale: strictly single-axis heading scale tier
+  const typeScaleContexts: Record<string, readonly DtcgTokenTree[]> = {}
+  for (const scale of TYPE_SCALES) {
+    if (scale === activePhysics.typeScale) {
+      typeScaleContexts[scale] = []
+      continue
+    }
+    typeScaleContexts[scale] = [
+      {
+        font: {
+          headingSize: {
+            $type: "dimension",
+            $value: { value: TYPE_SCALE_HEADING_REM[scale], unit: "rem" },
+          },
+        },
+      },
+    ]
+  }
+
+  // 5. controlShape: strictly single-axis matched | pill control radius
+  const controlShapeContexts: Record<string, readonly DtcgTokenTree[]> = {}
+  for (const shape of CONTROL_SHAPES) {
+    if (shape === themeState.framing.controlShape) {
+      controlShapeContexts[shape] = []
+      continue
+    }
+    const altState: ThemeState = {
+      ...themeState,
+      framing: { ...themeState.framing, controlShape: shape },
+    }
+    const concentric = computeConcentricRadiusPx(altState, "light")
+    controlShapeContexts[shape] = [
+      {
+        radius: {
+          control: {
+            $type: "dimension",
+            $value: { value: concentric.control, unit: "px" },
+          },
+        },
+      },
+    ]
+  }
+
+  // 6. finish: orthogonal contexts updating mode-independent dimensions + light & dark shadow buckets
   const finishContexts: Record<string, readonly DtcgTokenTree[]> = {}
   for (const finish of FINISHES) {
     if (finish === themeState.finish.profile) {
@@ -1207,7 +1774,7 @@ function buildModifiers(
     ]
   }
 
-  // 4. density: orthogonal contexts for compact | standard | comfortable
+  // 7. density: orthogonal contexts for compact | standard | comfortable
   const densityContexts: Record<string, readonly DtcgTokenTree[]> = {}
   for (const density of DENSITIES) {
     if (density === themeState.framing.density) {
@@ -1230,7 +1797,50 @@ function buildModifiers(
     ]
   }
 
-  // 5. contrast: orthogonal contexts updating light & dark color buckets + focus dimensions (STRICTLY LAST)
+  // 8. motion: strictly single-axis instant | crisp | fluid | bouncy transition cadence
+  const motionContexts: Record<string, readonly DtcgTokenTree[]> = {}
+  for (const motion of MOTIONS) {
+    if (motion === themeState.interaction.motion) {
+      motionContexts[motion] = []
+      continue
+    }
+    const altState: ThemeState = {
+      ...themeState,
+      interaction: { ...themeState.interaction, motion },
+    }
+    const props = deriveSurfaceProperties(altState, "light").properties
+    motionContexts[motion] = [
+      {
+        motion: {
+          duration: {
+            fast: {
+              $type: "duration",
+              $value: toDtcgDurationValue(props["--duration-fast"] ?? "80ms"),
+            },
+            base: {
+              $type: "duration",
+              $value: toDtcgDurationValue(props["--duration-base"] ?? "120ms"),
+            },
+            slow: {
+              $type: "duration",
+              $value: toDtcgDurationValue(props["--duration-slow"] ?? "200ms"),
+            },
+          },
+          easing: {
+            default: {
+              $type: "cubicBezier",
+              $value: toDtcgCubicBezier(
+                props["--default-transition-timing-function"] ??
+                  "cubic-bezier(0.2, 0, 0, 1)"
+              ),
+            },
+          },
+        },
+      },
+    ]
+  }
+
+  // 9. contrast: orthogonal contexts updating light & dark color buckets + focus dimensions (STRICTLY LAST)
   const contrastContexts: Record<string, readonly DtcgTokenTree[]> = {}
   for (const contrastLevel of CONTRAST_LEVELS) {
     if (contrastLevel === themeState.color.contrastLevel) {
@@ -1299,12 +1909,28 @@ function buildModifiers(
       },
     },
     neutralTint: {
-      description: "Neutral ramp chromatic cast",
+      description:
+        "Neutral ramp chromatic cast (overlap note: when combined with contrast, contrast runs strictly last and wins on color.border)",
       default: themeState.color.neutralTint,
       contexts: neutralTintContexts,
     },
+    typographyPairing: {
+      description: "Curated four-slot font family pairing",
+      default: themeState.typography.pairing,
+      contexts: typographyPairingContexts,
+    },
+    typeScale: {
+      description: "Heading and display typography scale tier",
+      default: activePhysics.typeScale,
+      contexts: typeScaleContexts,
+    },
+    controlShape: {
+      description: "Interactive control corner silhouette (matched vs pill)",
+      default: themeState.framing.controlShape,
+      contexts: controlShapeContexts,
+    },
     finish: {
-      description: "Coupled CMF surface physics profile",
+      description: "Coupled surface physics profile",
       default: themeState.finish.profile,
       contexts: finishContexts,
     },
@@ -1314,9 +1940,14 @@ function buildModifiers(
       default: themeState.framing.density,
       contexts: densityContexts,
     },
+    motion: {
+      description: "Transition duration and easing cadence",
+      default: themeState.interaction.motion,
+      contexts: motionContexts,
+    },
     contrast: {
       description:
-        "WCAG/APCA target contrast tier — strictly last in resolutionOrder (Figma Collection: 3 modes <= 4)",
+        "Normative WCAG 2.2 target contrast tier (evaluated on semantic pairs; APCA Lc is advisory telemetry only per ADR 0005; runs strictly last and wins on color.border over neutralTint; does not rewrite independently pinned Tier 2/3 foregrounds; Figma Collection: 3 modes <= 4)",
       default: themeState.color.contrastLevel,
       contexts: contrastContexts,
     },
@@ -1340,24 +1971,32 @@ export function generateDtcgExport(
     activeMode,
     activeExtras
   )
-  const componentsActive = buildComponentTokens(themeState, activeMode)
+  const familiesActive = buildFamilyTokensForMode(themeState, activeMode)
+  const componentsActive = buildPreFlattenedComponentTokensForMode(
+    themeState,
+    activeMode,
+    familiesActive
+  )
 
   const tokens: DtcgTokenTree = {
-    $description: `W3C DTCG 2025.10 tokens exported from themerCN (share code: ${shareCode.compact})`,
+    $description: `W3C DTCG 2025.10 portable tokens exported from themerCN (share code: ${shareCode.compact}; normative WCAG 2.2 grading applies to evaluated semantic pairs, APCA is advisory telemetry only)`,
     $extensions: {
-      "dev.themercn": {
-        shareCode: shareCode.full ?? shareCode.compact,
-        mode: activeMode,
+      "dev.themercn": buildContractBExtension(
+        themeState,
+        shareCode,
         figma,
-      },
+        activeMode
+      ),
     },
     ...foundationActive,
     ...semanticActive,
+    ...(familiesActive ? { family: familiesActive } : {}),
     ...(componentsActive ? { component: componentsActive } : {}),
   }
 
   // Resolver sets hold light & dark mode buckets and alias semantic tokens to light by default;
-  // colorMode=dark re-aliases to the dark bucket while neutralTint/finish/contrast update both buckets.
+  // sets.families and sets.components run strictly BEFORE modifiers.colorMode so dark-only
+  // and mode-divergent overrides in colorMode=dark are never lost.
   const foundationBase = buildFoundationTokens(themeState, "light")
   const semanticBase = buildSemanticTokens(themeState, "light", activeExtras)
   const semanticResolverBase: DtcgTokenTree = {
@@ -1367,25 +2006,34 @@ export function generateDtcgExport(
     },
     ...withModeBucketAliases(semanticBase, "light"),
   }
-  const componentsBase = buildComponentTokens(themeState, "light")
+  const overrideLayers = buildResolverOverrideLayers(themeState)
 
   const sets: DtcgResolverDocument["sets"] = {
     foundation: {
       description:
-        "Base primitives: font families, heading weight, dimensions, and motion timings",
+        "Base primitives: font families, heading weight and scale, dimensions, and motion timings",
       sources: [foundationBase],
     },
     semantic: {
       description:
-        "32 shadcn semantic color roles, extended surfaces, concentric radii, mode buckets, and composite shadows, borders, and transitions",
+        "32 shadcn semantic color roles, extended surfaces, static concentric radii snapshot, mode buckets, and composite shadows, borders, and transitions",
       sources: [semanticResolverBase],
     },
-    ...(componentsBase
+    ...(overrideLayers.lightFamilies
+      ? {
+          families: {
+            description:
+              "Tier 2 Component Family overrides ordered before colorMode so dark overrides apply cleanly",
+            sources: [{ family: overrideLayers.lightFamilies }],
+          },
+        }
+      : {}),
+    ...(overrideLayers.lightComponents
       ? {
           components: {
             description:
-              "Scoped Component Family overrides (omitted when untouched)",
-            sources: [{ component: componentsBase }],
+              "Tier 3 curated Component overrides ordered before colorMode ($extends emitted only when parent family exists in sets.families)",
+            sources: [{ component: overrideLayers.lightComponents }],
           },
         }
       : {}),
@@ -1394,11 +2042,16 @@ export function generateDtcgExport(
   const resolutionOrder: { readonly $ref: string }[] = [
     { $ref: "#/sets/foundation" },
     { $ref: "#/sets/semantic" },
+    ...(overrideLayers.lightFamilies ? [{ $ref: "#/sets/families" }] : []),
+    ...(overrideLayers.lightComponents ? [{ $ref: "#/sets/components" }] : []),
     { $ref: "#/modifiers/colorMode" },
     { $ref: "#/modifiers/neutralTint" },
+    { $ref: "#/modifiers/typographyPairing" },
+    { $ref: "#/modifiers/typeScale" },
+    { $ref: "#/modifiers/controlShape" },
     { $ref: "#/modifiers/finish" },
     { $ref: "#/modifiers/density" },
-    ...(componentsBase ? [{ $ref: "#/sets/components" }] : []),
+    { $ref: "#/modifiers/motion" },
     // Normative invariant: contrast MUST always be strictly last!
     { $ref: "#/modifiers/contrast" },
   ]
@@ -1407,15 +2060,12 @@ export function generateDtcgExport(
     $schema: "https://www.designtokens.org/schemas/2025.10/resolver.json",
     version: "2025.10",
     name: slug,
-    description: `W3C DTCG 2025.10 Resolver exported from themerCN (share code: ${shareCode.compact})`,
+    description: `W3C DTCG 2025.10 Resolver exported from themerCN (share code: ${shareCode.compact}; normative WCAG 2.2 grading applies to evaluated semantic pairs, APCA is advisory telemetry only)`,
     $extensions: {
-      "dev.themercn": {
-        shareCode: shareCode.full ?? shareCode.compact,
-        figma,
-      },
+      "dev.themercn": buildContractBExtension(themeState, shareCode, figma),
     },
     sets,
-    modifiers: buildModifiers(themeState, activeExtras),
+    modifiers: buildModifiers(themeState, activeExtras, overrideLayers),
     resolutionOrder,
   }
 

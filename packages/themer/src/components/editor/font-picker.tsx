@@ -701,6 +701,7 @@ const FONT_CONTROLS: Readonly<
  */
 function FontSlotPicker({ slot }: Readonly<{ slot: ThemeFontKey }>) {
   const fontSlot = CSS_KEY_TO_FONT_SLOT[slot]
+  const currentMode = useEditorStore((state) => state.themeState.currentMode)
   const value = useEditorStore(
     (state) =>
       resolveModeFonts(
@@ -708,20 +709,39 @@ function FontSlotPicker({ slot }: Readonly<{ slot: ThemeFontKey }>) {
         state.themeState.currentMode
       )[fontSlot]
   )
+  const hasDarkOverride = useEditorStore(
+    (state) => state.themeState.typography.darkFonts?.[fontSlot] !== undefined
+  )
   const updateFontSlot = useEditorStore((state) => state.updateFontSlot)
+  const clearDarkFontSlot = useEditorStore((state) => state.clearDarkFontSlot)
   const handleChange = React.useCallback(
-    (font: string) => updateFontSlot(fontSlot, font),
-    [fontSlot, updateFontSlot]
+    (font: string) => updateFontSlot(fontSlot, font, currentMode),
+    [currentMode, fontSlot, updateFontSlot]
   )
   const { category, label } = FONT_CONTROLS[slot]
 
   return (
-    <FontPicker
-      value={value}
-      onChange={handleChange}
-      category={category}
-      label={label}
-    />
+    <div className="flex flex-col gap-1">
+      <FontPicker
+        value={value}
+        onChange={handleChange}
+        category={category}
+        label={label}
+      />
+      {hasDarkOverride ? (
+        <div className="flex items-center justify-end">
+          <Button
+            type="button"
+            variant="link"
+            size="xs"
+            data-testid={`themer-font-dark-sync-${fontSlot}`}
+            onClick={() => clearDarkFontSlot(fontSlot)}
+          >
+            Dark override · Sync
+          </Button>
+        </div>
+      ) : null}
+    </div>
   )
 }
 

@@ -183,6 +183,9 @@
  * does not reach the Themer UI, so the Themer ships its own. `html` becomes
  * the scope root, as in Preflight; the background stays on the panels. */
 @layer base {
+  :root {
+    --themer-tier-a-radii: 1;
+  }
   html {
     color: var(--foreground);
   }

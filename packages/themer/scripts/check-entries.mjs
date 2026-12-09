@@ -26,6 +26,16 @@ const ISOLATED = {
 }
 
 const IMPORT_RE = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])([^"']+)\1/g
+const STATIC_IMPORT_RE = /(?:\bfrom\s*|\bimport\s+)(["'])(\.[^"']+)\1/g
+
+// Export-only bridge strings must stay strictly inside lazy export chunks
+// (never in the eager `dist/index.js` entry or its static chunk graph).
+const FORBIDDEN_EAGER_MARKERS = [
+  "BRIDGE_LAYERS_PRETTY_CSS",
+  "BRIDGE_REGISTRY_CSS",
+  "BRIDGE_PROPERTIES_PRETTY_CSS",
+  "themer-properties.css",
+]
 
 const errors = []
 
@@ -51,8 +61,37 @@ for (const [entry, { packages, budget }] of Object.entries(ISOLATED)) {
     errors.push(`${entry} is ${size} bytes, over its ${budget} budget`)
 }
 
+// Inspect eager `dist/index.js` + any statically imported relative chunks.
+const eagerEntry = path.join(pkgDir, "dist/index.js")
+if (!fs.existsSync(eagerEntry)) {
+  errors.push("dist/index.js is missing (run the build first)")
+} else {
+  const visited = new Set()
+  const queue = [eagerEntry]
+  while (queue.length > 0) {
+    const file = queue.pop()
+    if (!file || visited.has(file)) continue
+    visited.add(file)
+    const code = fs.readFileSync(file, "utf8")
+    const rel = path.relative(pkgDir, file)
+    for (const marker of FORBIDDEN_EAGER_MARKERS) {
+      if (code.includes(marker)) {
+        errors.push(
+          `${rel} contains export-only marker "${marker}": keep export CSS in lazy chunks`
+        )
+      }
+    }
+    for (const [, , specifier] of code.matchAll(STATIC_IMPORT_RE)) {
+      const resolved = path.resolve(path.dirname(file), specifier)
+      if (fs.existsSync(resolved)) queue.push(resolved)
+    }
+  }
+}
+
 if (errors.length) {
   console.error(`check-entries:\n  ${errors.join("\n  ")}`)
   process.exit(1)
 }
-console.log(`check-entries: ${Object.keys(ISOLATED).join(", ")} OK`)
+console.log(
+  `check-entries: ${Object.keys(ISOLATED).join(", ")}, dist/index.js (eager) OK`
+)

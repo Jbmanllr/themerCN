@@ -138,6 +138,12 @@ export function formatFrameTuple(comp: FrameComposition): string {
   return `e-${comp.envelope} h-${comp.header} f-${comp.footer}`
 }
 
+function lookupFramingRecipe(name: string): Partial<FrameComposition> {
+  return Object.hasOwn(FRAMING_PRESET_RECIPES, name)
+    ? FRAMING_PRESET_RECIPES[name as ContainerFramingRecipe]
+    : {}
+}
+
 /**
  * Returns spreadable `data-ui-framing` attributes for a named recipe,
  * structured `Envelope × Caps` input, or `{ base, ... }` override.
@@ -150,11 +156,11 @@ export function frameProps(input: FramePropsInput): FrameTupleAttributes {
   }
 
   if (typeof input === "string") {
-    raw = FRAMING_PRESET_RECIPES[input]
+    raw = lookupFramingRecipe(input)
   } else if ("base" in input) {
     const baseComp =
       typeof input.base === "string"
-        ? FRAMING_PRESET_RECIPES[input.base]
+        ? lookupFramingRecipe(input.base)
         : input.base
     raw = {
       envelope: input.envelope ?? baseComp.envelope,

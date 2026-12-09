@@ -394,5 +394,118 @@ describe("Two-Column RTL Logical Properties & :dir(rtl) Joined Controls (#266)",
     expect(rtlRules.some((s) => s.includes("input-otp"))).toBe(true)
     expect(rtlRules.some((s) => s.includes("button-group"))).toBe(true)
     expect(HOST_BRIDGE_CSS).not.toContain("!important")
+
+    // P18: RTL ButtonGroup restores end-radius strictly on the last child (never on middle buttons).
+    const rtlButtonGroupRules: Rule[] = []
+    hostRoot.walkRules((rule: Rule) => {
+      if (
+        rule.selector.includes('data-slot="button-group"') &&
+        rule.selector.includes(":dir(rtl)")
+      ) {
+        rtlButtonGroupRules.push(rule)
+      }
+    })
+    const middleRule = rtlButtonGroupRules.find(
+      (r) =>
+        r.selector.includes("> [data-slot] ~ [data-slot]") &&
+        !r.selector.includes(":has(")
+    )
+    const lastChildRule = rtlButtonGroupRules.find((r) =>
+      r.selector.includes(":not(:has(~ [data-slot]))")
+    )
+    expect(middleRule).toBeDefined()
+    expect(middleRule!.toString()).not.toContain("border-start-end-radius")
+    expect(middleRule!.toString()).not.toContain("border-end-end-radius")
+    expect(lastChildRule).toBeDefined()
+    expect(lastChildRule!.toString()).toContain("border-start-end-radius")
+    expect(lastChildRule!.toString()).toContain("border-end-end-radius")
+  })
+
+  it("matches global-inheriting unframed <Section> across envelopes/caps/f-immersive (P11), flattens nested unframed <Section> (P3), allows container={false} opt-out (P13), and keeps @container rules high-specificity with wrapper coverage (P17)", () => {
+    // P11: Every envelope and cap has a global-inheriting unframed <Section> @scope block.
+    const globalSectionTokens = [
+      "e-unified",
+      "e-nested",
+      "e-immersive",
+      "e-split",
+      "e-open",
+      "h-nested",
+      "f-nested",
+      "h-segmented",
+      "f-segmented",
+      "h-outboard",
+      "f-outboard",
+      "h-detached",
+      "f-detached",
+      "h-sleeve",
+      "f-sleeve",
+      "h-immersive",
+      "f-immersive",
+    ]
+    const allScopes: AtRule[] = []
+    hostRoot.walkAtRules("scope", (rule: AtRule) => {
+      allScopes.push(rule)
+    })
+    for (const token of globalSectionTokens) {
+      const hasGlobalSectionScope = allScopes.some(
+        (s) =>
+          s.params.includes(`data-ui-framing~="${token}"`) &&
+          s.params.includes(':not([data-frame="section"])') &&
+          s.toString().includes('[data-frame="section"]:not([data-ui-framing])')
+      )
+      expect(
+        hasGlobalSectionScope,
+        `missing global unframed <Section> @scope for ${token}`
+      ).toBe(true)
+    }
+
+    // P3: Nested unframed <Section> inside <Section> flattens cleanly to quiet unified.
+    expect(HOST_BRIDGE_CSS).toContain(
+      ':not(html)[data-frame="section"] :not(html)[data-frame="section"]:not([data-ui-framing])'
+    )
+
+    // P13: No unconditional `container: section / inline-size` on bare `[data-frame="section"]`.
+    let hasUnconditionalSectionContainer = false
+    hostRoot.walkRules((rule: Rule) => {
+      if (
+        rule.selector.trim() === ':not(html)[data-frame="section"]' &&
+        rule.toString().includes("container:")
+      ) {
+        hasUnconditionalSectionContainer = true
+      }
+    })
+    expect(hasUnconditionalSectionContainer).toBe(false)
+
+    // P17: @container section & card rules drop specificity-lowering :where(...) and cover card-surface/form/surface wrappers.
+    let containerCard22 = ""
+    let containerSection22 = ""
+    let containerSection18 = ""
+    hostRoot.walkAtRules("container", (rule: AtRule) => {
+      if (rule.params.includes("card (inline-size <= 22rem)")) {
+        containerCard22 = rule.toString()
+      }
+      if (rule.params.includes("section (inline-size <= 22rem)")) {
+        containerSection22 = rule.toString()
+      }
+      if (rule.params.includes("section (inline-size <= 18rem)")) {
+        containerSection18 = rule.toString()
+      }
+    })
+    expect(containerCard22).not.toContain(':where([data-slot="card"])')
+    expect(containerCard22).toContain(
+      '[data-slot="card"] > [data-slot="card-surface"] > [data-slot="card-content"]'
+    )
+    expect(containerCard22).toContain(
+      '[data-slot="card"] > form > [data-slot="card-content"]'
+    )
+    expect(containerSection22).not.toContain(
+      ':where(:not(html)[data-frame="section"])'
+    )
+    expect(containerSection22).toContain(
+      ':not(html)[data-frame="section"] > [data-frame-part="surface"] > [data-frame-part="body"]'
+    )
+    expect(containerSection18).toContain(
+      '[data-frame="section"]:not([data-ui-framing])'
+    )
   })
 })

@@ -203,7 +203,8 @@ export function AppSidebar({
       <div
         data-app-sidebar-inline={inlineMode}
         className={cn(
-          "flex flex-col border-e border-sidebar-border",
+          "flex flex-col border-sidebar-border",
+          side === "right" ? "border-s" : "border-e",
           className
         )}
       >

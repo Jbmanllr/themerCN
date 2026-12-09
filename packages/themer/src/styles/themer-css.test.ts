@@ -220,6 +220,8 @@ describe("the Themer's CSS", () => {
         pipe
       )
     }
+    expect(sourceText).toContain("--themer-tier-a-radii: 1")
+    expect(THEMER_CSS).toContain("--themer-tier-a-radii:1")
     expect(sourceText).toContain('[data-ui-mode="dark"]')
     expect(sourceText).toContain('[data-ui-mode="light"]')
   })

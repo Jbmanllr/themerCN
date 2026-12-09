@@ -130,7 +130,7 @@ describe("frameProps Local Primitive helper", () => {
     expect(frameProps({ base: "unified", header: "detached" })).toEqual({
       "data-ui-framing": "e-unified h-integrated f-integrated",
     })
-    // Unknown runtime strings coerce safely without throwing.
+    // Unknown runtime strings coerce safely without throwing (P26.5).
     expect(
       coerceFrameComposition({
         envelope: "bogus",
@@ -141,6 +141,12 @@ describe("frameProps Local Primitive helper", () => {
       envelope: "unified",
       header: "integrated",
       footer: "integrated",
+    })
+    expect(frameProps("bogus" as never)).toEqual({
+      "data-ui-framing": "e-unified h-integrated f-integrated",
+    })
+    expect(frameProps({ base: "bogus" as never })).toEqual({
+      "data-ui-framing": "e-unified h-integrated f-integrated",
     })
   })
 })
@@ -367,6 +373,17 @@ describe("Local Primitives", () => {
     )
     expect(inlineDocked).toContain('data-variant="sidebar"')
     expect(inlineDocked).toContain('data-app-sidebar-inline="docked"')
+    expect(inlineDocked).toContain("border-e")
+
+    const inlineDockedRight = renderToStaticMarkup(
+      <SidebarProvider>
+        <AppSidebar collapsible="none" shell="docked" side="right">
+          <span>Right Docked Nav</span>
+        </AppSidebar>
+      </SidebarProvider>
+    )
+    expect(inlineDockedRight).toContain("border-s")
+    expect(inlineDockedRight).not.toContain("border-e ")
 
     // Mobile Sheet path strips unknown framing/depth attributes while preserving standard props.
     expect(

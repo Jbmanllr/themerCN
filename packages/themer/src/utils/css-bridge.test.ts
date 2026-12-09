@@ -1127,4 +1127,82 @@ describe("CSS Bridge stylesheet invariants", () => {
       '[data-slot="questionnaire-choice"]:not([data-checked]):not([data-invalid]):not(:has(> input:focus-visible))'
     )
   })
+
+  it("propagates --_ui-r-4xl onto Card img children across e-nested, e-immersive, e-split, and non-flat finishes (P1)", () => {
+    const scopes = new Map<string, string>()
+    const root = postcss.parse(HOST_BRIDGE_CSS)
+    root.walkAtRules("scope", (rule) => {
+      scopes.set(rule.params, rule.toString())
+    })
+    for (const marker of [
+      'data-ui-framing~="e-nested"',
+      'data-ui-framing~="e-immersive"',
+      'data-ui-framing~="e-split"',
+      '[data-ui-finish]:not([data-ui-finish="flat"])',
+    ]) {
+      const matching = [...scopes.entries()].find(
+        ([params, body]) =>
+          params.includes(marker) &&
+          body.includes('[data-slot="card"] > img:first-child')
+      )
+      expect(
+        matching,
+        `missing img --_ui-r-4xl propagation in ${marker}`
+      ).toBeDefined()
+      expect(matching![1]).toContain(
+        "--_ui-r-4xl: var(--card-radius, var(--cards-radius, var(--radius-outer)))"
+      )
+    }
+  })
+
+  it("anchors global contour, corner-shape, material, and bevel descendant @scope preludes to html[...] with zero :not(html) descendant leakage (P12)", () => {
+    const root = postcss.parse(HOST_BRIDGE_CSS)
+    const leaking: string[] = []
+    root.walkAtRules("scope", (atRule) => {
+      const params = atRule.params
+      const isClassBGlobalAttr =
+        params.includes("data-ui-contour=") ||
+        params.includes("data-ui-corner-shape=") ||
+        params.includes("data-ui-material=") ||
+        params.includes("data-ui-bevel=")
+      if (!isClassBGlobalAttr) return
+      // Self-only Class B rules start with :not(html) and only target :where(:scope).
+      if (params.startsWith("(:not(html)")) {
+        atRule.walkRules((r) => {
+          if (
+            !r.selectors.every((s) => s.trim().startsWith(":where(:scope)"))
+          ) {
+            leaking.push(`non-self rule inside ${params}: ${r.selector}`)
+          }
+        })
+        return
+      }
+      // Every root selector in global descendant Class B scopes must be anchored to html[...].
+      const rootPart = params
+        .replace(/\s+to\s+\([\s\S]*$/, "")
+        .replace(/^\(|\)$/g, "")
+      for (const sel of rootPart.split(",").map((s) => s.trim())) {
+        if (!sel.startsWith("html[")) {
+          leaking.push(`unanchored global Class B @scope root: ${sel}`)
+        }
+      }
+    })
+    expect(leaking).toEqual([])
+  })
+
+  it("wires --button-bg and --button-fg escape-lane tokens onto primary buttons (P25.1) and guards Workspace Preview shadow reset against cards-framing/Section/Item/Sidebar (P26.3)", () => {
+    expect(HOST_BRIDGE_CSS).toContain(
+      ':where([data-slot="button"], .group\\/button).bg-primary'
+    )
+    expect(HOST_BRIDGE_CSS).toContain("var(--button-bg, var(--primary))")
+    expect(HOST_BRIDGE_CSS).toContain(
+      ':where([data-slot="button"], .group\\/button).text-primary-foreground'
+    )
+    expect(HOST_BRIDGE_CSS).toContain(
+      "var(--button-fg, var(--primary-foreground))"
+    )
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      '[data-ui-framing~="e-split"]:not([data-ui-families~="cards-framing"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"])'
+    )
+  })
 })

@@ -64,9 +64,9 @@ const SHADOW_SCALE_SET = new Set([
  * still win cleanly.
  */
 const TRANSPARENT_OUTER_FRAMING_SELECTORS = [
-  '[data-ui-framing~="e-split"]',
-  '[data-ui-framing~="e-nested"]',
-  '[data-ui-framing~="e-open"]',
+  '[data-ui-framing~="e-split"]:not([data-ui-families~="cards-framing"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"])',
+  '[data-ui-framing~="e-nested"]:not([data-ui-families~="cards-framing"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"])',
+  '[data-ui-framing~="e-open"]:not([data-ui-families~="cards-framing"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"])',
   '[data-ui-families~="cards-e-split"]',
   '[data-ui-families~="cards-e-nested"]',
   '[data-ui-families~="cards-e-open"]',

@@ -11,6 +11,7 @@ import {
 
 import {
   DEFAULT_CANVAS_LAYOUT,
+  applySectionOverride,
   getCanvasGridGapClass,
   getCanvasWidthClass,
   isCanvasLayoutCustomized,
@@ -85,18 +86,14 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
 
   const setSectionOverride = useCallback(
     (sectionId: string, next: SectionFramingSelectValue) => {
-      setState((prev) => {
-        if (next === "follow") {
-          if (!Object.hasOwn(prev.sectionOverrides, sectionId)) return prev
-          const updated = { ...prev.sectionOverrides }
-          delete updated[sectionId]
-          return { ...prev, sectionOverrides: updated }
-        }
-        return {
-          ...prev,
-          sectionOverrides: { ...prev.sectionOverrides, [sectionId]: next },
-        }
-      })
+      setState((prev) => ({
+        ...prev,
+        sectionOverrides: applySectionOverride(
+          prev.sectionOverrides,
+          sectionId,
+          next
+        ),
+      }))
     },
     []
   )

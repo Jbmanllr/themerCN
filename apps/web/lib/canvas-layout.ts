@@ -206,6 +206,21 @@ export function resolveGridColsClass(
   }
 }
 
+/** Pure updater for per-section framing overrides (`"follow"` removes the override). */
+export function applySectionOverride(
+  prev: Readonly<Record<string, SectionFramingOverride>>,
+  sectionId: string,
+  next: SectionFramingSelectValue
+): Readonly<Record<string, SectionFramingOverride>> {
+  if (next === "follow") {
+    if (!Object.hasOwn(prev, sectionId)) return prev
+    const updated = { ...prev }
+    delete updated[sectionId]
+    return updated
+  }
+  return { ...prev, [sectionId]: next }
+}
+
 /** True when any Canvas Studio layout setting or per-section override diverges from defaults. */
 export function isCanvasLayoutCustomized(state: CanvasLayoutState): boolean {
   return (

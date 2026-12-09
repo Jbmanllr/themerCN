@@ -32,9 +32,12 @@ standard below is a judgement call grounded in [`GLOSSARY.md`](GLOSSARY.md),
   **Preset** baseline and active **Color mode** — resolve against the active
   mode and baseline instead of hardcoding `"light"` or assuming `"standard"` or
   `"balanced"`.
-- **Avoid cross-axis leakage.** Changing one **Design Axis** clears only its
-  declared dependent Layer 3 overrides (`EXPERT_OVERRIDE_DEPS`) and preserves
-  unrelated **Family Overrides** and **Color mode** tokens.
+- **Avoid cross-axis leakage.** Ordinary **Design Axis** switches never erase
+  **Explicit Pins**, **Family Overrides**, **Component Overrides**, or unrelated
+  **Color mode** tokens (unpinned fields fall back read-only from active
+  **Finish**/axis defaults, and incompatible states such as `motion: "instant"`
+  clamp non-destructively); pin clearing happens only through explicit
+  single-undo reset actions.
 
 ## 3. React state purity, UI/filter coherence & CSS cascade
 

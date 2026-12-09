@@ -52,12 +52,16 @@ import {
   THEMER_STYLE_ATTRIBUTE,
   TRACKING_OFFSETS,
 } from "../config/constants"
-import { defaultLightStyles } from "../config/defaults"
 import { getExtraColorKeys } from "../config/extra-colors"
-import type { ThemeEditorState, ThemeMode } from "../types"
+import type { ThemeMode, ThemeState } from "../types"
 import { KNOWN_DATA_UI_ATTRIBUTES } from "../types/design-axes"
 import { FAMILY_OVERRIDE_SCHEMA } from "../types/families"
-import { SHADOW_INPUT_KEYS } from "../types/theme"
+import {
+  FONT_SLOT_KEYS,
+  FONT_SLOT_TO_CSS_KEY,
+  THEME_COLOR_KEYS,
+  THEME_FONT_KEYS,
+} from "../types/theme"
 import { getRuntimeBridgeCss } from "./css-bridge"
 import {
   KNOWN_DERIVED_GLOBAL_PROPERTIES,
@@ -66,8 +70,13 @@ import {
   hasOwnShadowsForMode,
 } from "./derive-surface"
 import { clearThemeFonts, setThemeFonts } from "./font-links"
-import { getThemeFonts } from "./font-names"
-import { SHADOW_SCALE_KEYS, getShadowMap, type ShadowMap } from "./shadows"
+import { getThemeFonts, resolveModeFonts } from "./font-names"
+import {
+  SHADOW_SCALE_KEYS,
+  getShadowMap,
+  resolveModeShadowInputs,
+  type ShadowMap,
+} from "./shadows"
 
 export { THEMER_BRIDGE_ATTRIBUTE, computeThemeAttributes }
 
@@ -130,7 +139,7 @@ const appliedAttributes = new WeakMap<HTMLElement, Map<string, string>>()
  * (styles, mode, or derived properties) produces a fresh map.
  */
 const propertyMaps = new WeakMap<
-  ThemeEditorState,
+  ThemeState,
   Partial<Record<ThemeMode, Readonly<Record<string, string>>>>
 >()
 /** The last shadow scale per mode, with the shadow inputs it was built from:
@@ -152,12 +161,9 @@ function trackingBase(letterSpacing: string): string {
 
 /** The per-size shadow scale for one mode, built again only when that
  *  mode's shadow inputs changed (the only step that parses a colour). */
-function shadowScaleFor(
-  themeState: ThemeEditorState,
-  mode: ThemeMode
-): ShadowMap {
-  const styles = themeState.styles[mode]
-  const inputs = SHADOW_INPUT_KEYS.map((key) => styles[key] ?? "").join("\0")
+function shadowScaleFor(themeState: ThemeState, mode: ThemeMode): ShadowMap {
+  const resolved = resolveModeShadowInputs(themeState.finish.shadows, mode)
+  const inputs = `${resolved.color}\0${resolved.opacity}\0${resolved.blur}\0${resolved.spread}\0${resolved.offsetX}\0${resolved.offsetY}`
   const last = shadowScales[mode]
   if (last?.inputs === inputs) return last.scale
   const scale = getShadowMap(themeState, mode)
@@ -166,21 +172,34 @@ function shadowScaleFor(
 }
 
 function buildThemeProperties(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode
 ): Record<string, string> {
-  const styles = themeState.styles[mode]
   const properties: Record<string, string> = {}
 
-  for (const [key, raw] of Object.entries(styles) as [string, unknown][]) {
+  for (const [key, raw] of Object.entries(themeState.color[mode]) as [
+    string,
+    unknown,
+  ][]) {
     const value = typeof raw === "string" ? raw.trim() : ""
-    if (!value || key.startsWith("shadow-")) continue
-    // Colours and the common variables alike are valid CSS as stored.
+    if (!value) continue
     properties[`--${key}`] = value
   }
 
-  const letterSpacing = styles["letter-spacing"]?.trim()
+  const modeFonts = resolveModeFonts(themeState.typography, mode)
+  for (const slot of FONT_SLOT_KEYS) {
+    const value = modeFonts[slot].trim()
+    if (value) properties[`--${FONT_SLOT_TO_CSS_KEY[slot]}`] = value
+  }
+
+  const radius = themeState.framing.radius.trim()
+  if (radius) properties["--radius"] = radius
+  const spacing = themeState.framing.spacing.trim()
+  if (spacing) properties["--spacing"] = spacing
+
+  const letterSpacing = themeState.typography.letterSpacing.trim()
   if (letterSpacing) {
+    properties["--letter-spacing"] = letterSpacing
     properties["letter-spacing"] = letterSpacing
     const base = trackingBase(letterSpacing)
     for (const [name, offset] of TRACKING_OFFSETS) {
@@ -190,7 +209,7 @@ function buildThemeProperties(
     }
   }
 
-  if (hasOwnShadowsForMode(styles, mode)) {
+  if (hasOwnShadowsForMode(themeState.finish.shadows, mode)) {
     for (const [key, value] of Object.entries(shadowScaleFor(themeState, mode)))
       if (value) properties[`--${key}`] = value
   }
@@ -210,7 +229,7 @@ function buildThemeProperties(
  * and mode and shared by every themed document, so it is read-only.
  */
 export function computeThemeProperties(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode = themeState.currentMode
 ): Readonly<Record<string, string>> {
   const cached = propertyMaps.get(themeState)?.[mode]
@@ -445,7 +464,7 @@ function isManagedUiAttribute(name: string): boolean {
 }
 
 function applyThemeAttributes(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   element: HTMLElement
 ): void {
   const attributes = computeThemeAttributes(themeState)
@@ -502,7 +521,7 @@ export function clearRestoreAttributes(element: HTMLElement): void {
  * leaves nothing behind.
  */
 export function applyThemeToElement(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   element: HTMLElement
 ): void {
   const properties = computeThemeProperties(themeState)
@@ -549,12 +568,18 @@ const KNOWN_FAMILY_VAR_PROPERTIES: readonly string[] = Object.values(
  * element are not the editor's.
  */
 function knownThemeProperties(): string[] {
-  const keys = new Set<string>(["letter-spacing"])
+  const keys = new Set<string>([
+    "letter-spacing",
+    "--radius",
+    "--spacing",
+    "--letter-spacing",
+  ])
   for (const key of [
-    ...Object.keys(defaultLightStyles),
+    ...THEME_COLOR_KEYS,
+    ...THEME_FONT_KEYS,
     ...getExtraColorKeys(),
   ]) {
-    if (!key.startsWith("shadow-")) keys.add(`--${key}`)
+    keys.add(`--${key}`)
   }
   for (const key of SHADOW_SCALE_KEYS) keys.add(`--${key}`)
   for (const [name] of TRACKING_OFFSETS) keys.add(`--tracking-${name}`)
@@ -593,10 +618,14 @@ export function removeThemeFromElement(element: HTMLElement): void {
  * (RESTORE_STYLE_ID) in that document is removed: the theme applied here
  * replaces it. The `dark` class is the colour mode owner's: never toggled.
  */
-function applyThemeToDocument(doc: Document, themeState: ThemeEditorState) {
+function applyThemeToDocument(doc: Document, themeState: ThemeState) {
   applyThemeToElement(themeState, doc.documentElement)
   doc.getElementById(RESTORE_STYLE_ID)?.remove()
-  setThemeFonts(doc, getThemeFonts(themeState.styles).families)
+  const fonts = getThemeFonts(themeState.typography)
+  setThemeFonts(
+    doc,
+    themeState.currentMode === "dark" ? fonts.darkFamilies : fonts.lightFamilies
+  )
 }
 
 function removeThemeFromDocument(doc: Document): void {
@@ -614,26 +643,10 @@ function isGone(doc: Document): boolean {
 }
 
 type ThemeStateSource = Pick<
-  StoreApi<{ themeState: ThemeEditorState }>,
+  StoreApi<{ themeState: ThemeState; previewThemeState?: ThemeState | null }>,
   "getState" | "subscribe"
 >
 
-/**
- * Theme one document for as long as the caller keeps it running: apply the
- * store's current Theme with its fonts (removing the head script's restore
- * sheet), then again on every Theme state change. The returned stop ends the
- * subscription and removes the Theme, the shadow override sheet and the
- * Theme fonts from the document. The caller decides when it runs (while the
- * Theme override is on); one instance themes one document: the provider runs
- * one on the Host page, the Live view one per Live frame document.
- * The `dark` class in a themed document is the colour mode owner's, so it
- * is never toggled here.
- *
- * A document that is gone (its frame navigated away or was removed) is not
- * themed: an apply to it is skipped, and the caller starts a new instance on
- * the new document. Stopping still removes what was written to it. Any error
- * from an apply to a live document is the caller's.
- */
 /** Options for `startThemedDocument`. */
 export interface StartThemedDocumentOptions {
   /** Override whether `WORKSPACE_PREVIEW_BRIDGE_CSS` is mounted (default: true for Host page, false for iframes). */
@@ -645,15 +658,21 @@ export function startThemedDocument(
   store: ThemeStateSource,
   options?: StartThemedDocumentOptions
 ): () => void {
-  const apply = (themeState: ThemeEditorState) => {
+  const apply = (themeState: ThemeState) => {
     if (isGone(doc)) return
     ensureBridgeStyle(doc, options?.includePreviewMirror)
     applyThemeToDocument(doc, themeState)
   }
 
-  apply(store.getState().themeState)
+  const effectiveOf = (s: {
+    themeState: ThemeState
+    previewThemeState?: ThemeState | null
+  }) => s.previewThemeState ?? s.themeState
+
+  apply(effectiveOf(store.getState()))
   const unsubscribe = store.subscribe((next, previous) => {
-    if (next.themeState !== previous.themeState) apply(next.themeState)
+    const nextEffective = effectiveOf(next)
+    if (nextEffective !== effectiveOf(previous)) apply(nextEffective)
   })
   return () => {
     unsubscribe()

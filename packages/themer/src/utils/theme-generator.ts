@@ -22,21 +22,33 @@
 // See: packages/themer/ARCHITECTURE.md ("Export and import").
 
 import { TRACKING_OFFSETS } from "../config/constants"
-import { defaultLightStyles, defaultThemeState } from "../config/defaults"
+import {
+  DEFAULT_COLOR_DOMAIN,
+  DEFAULT_FINISH_DOMAIN,
+  DEFAULT_FONT_SLOTS,
+  DEFAULT_FRAMING_DOMAIN,
+  DEFAULT_INTERACTION_DOMAIN,
+  DEFAULT_TYPOGRAPHY_DOMAIN,
+  defaultThemeState,
+} from "../config/defaults"
 import type {
   ColorFormat,
   CssExportMode,
-  ThemeEditorState,
+  ThemeColorDomain,
   ThemeMode,
-  ThemeStyles,
+  ThemeState,
+  ThemeTypographyDomain,
 } from "../types"
 import type { FontInfo } from "../types/fonts"
-import { DEFAULT_DESIGN_AXES, DESIGN_AXIS_KEYS } from "../types/design-axes"
 import {
   FAMILY_OVERRIDE_SCHEMA,
   type FamilyOverrideDescriptor,
 } from "../types/families"
-import { THEME_COLOR_KEYS, THEME_FONT_KEYS } from "../types/theme"
+import {
+  CSS_KEY_TO_FONT_SLOT,
+  THEME_COLOR_KEYS,
+  THEME_FONT_KEYS,
+} from "../types/theme"
 import {
   colorFormatter,
   isValidColor,
@@ -54,12 +66,17 @@ import {
   hasOwnShadowsForMode,
 } from "./derive-surface"
 import { FALLBACK_FONTS } from "./font-catalog-data"
-import { DEFAULT_FONT_WEIGHTS, getThemeFonts } from "./font-names"
+import {
+  DEFAULT_FONT_WEIGHTS,
+  getThemeFonts,
+  resolveModeFonts,
+} from "./font-names"
 import { parseLength } from "./length"
 import {
   SHADOW_CSS_ALIASES,
   SHADOW_SCALE_KEYS,
   getShadowMap,
+  resolveModeShadowInputs,
   type ShadowMap,
 } from "./shadows"
 import { encodeShareCode } from "./share-code"
@@ -374,28 +391,21 @@ function radiusValue(factor: string | null): string {
 }
 
 function setExtraKeys(
-  styles: ThemeStyles,
+  color: Pick<ThemeColorDomain, "light" | "dark">,
   mode: ThemeMode,
   extraColorKeys: readonly string[]
 ): string[] {
-  return extraColorKeys.filter((key) => Boolean(styles[mode][key]?.trim()))
+  return extraColorKeys.filter((key) => Boolean(color[mode][key]?.trim()))
 }
 
 /** Host extra colour keys set in either light or dark mode. */
 export function exportedExtraKeys(
-  styles: ThemeStyles,
+  color: Pick<ThemeColorDomain, "light" | "dark">,
   extraColorKeys: readonly string[]
 ): string[] {
   return extraColorKeys.filter(
     (key) =>
-      Boolean(styles.light[key]?.trim()) || Boolean(styles.dark[key]?.trim())
-  )
-}
-
-function modeLetterSpacing(styles: ThemeStyles, mode: ThemeMode): string {
-  return (
-    styles[mode]["letter-spacing"] ??
-    defaultThemeState.styles[mode]["letter-spacing"]
+      Boolean(color.light[key]?.trim()) || Boolean(color.dark[key]?.trim())
   )
 }
 
@@ -404,15 +414,18 @@ function isZeroTracking(value: string): boolean {
   return trimmed === "0em" || trimmed === "0" || trimmed === "normal"
 }
 
-/** Whether either mode declares a non-zero letter-spacing value. */
-export function hasLetterSpacing(styles: ThemeStyles): boolean {
-  return (["light", "dark"] as const).some(
-    (mode) => !isZeroTracking(modeLetterSpacing(styles, mode))
-  )
+/** Whether Typography declares a non-zero letter-spacing value. */
+export function hasLetterSpacing(
+  typography: Pick<ThemeTypographyDomain, "letterSpacing">
+): boolean {
+  return !isZeroTracking(typography.letterSpacing)
 }
 
-function isZeroShadowOpacity(styles: ThemeStyles, mode: ThemeMode): boolean {
-  const raw = styles[mode]["shadow-opacity"]?.trim()
+function isZeroShadowOpacity(themeState: ThemeState, mode: ThemeMode): boolean {
+  const raw = resolveModeShadowInputs(
+    themeState.finish.shadows,
+    mode
+  ).opacity.trim()
   if (!raw) return false
   const parsed = Number.parseFloat(raw)
   return Number.isFinite(parsed) && parsed <= 0
@@ -424,10 +437,10 @@ function isZeroShadowOpacity(styles: ThemeStyles, mode: ThemeMode): boolean {
  * 5-layer `--tw-shadow` composition stays intact.
  */
 export function getExportShadowMap(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode
 ): ShadowMap {
-  if (isZeroShadowOpacity(themeState.styles, mode)) {
+  if (isZeroShadowOpacity(themeState, mode)) {
     return {
       "shadow-2xs": SHADOW_SENTINEL,
       "shadow-xs": SHADOW_SENTINEL,
@@ -442,13 +455,64 @@ export function getExportShadowMap(
   return getShadowMap(themeState, mode)
 }
 
-/** Whether the Theme activates any non-default Layer 2 axis, Layer 3 override, or Component Family override. */
-function hasNonDefaultBridgeState(themeState: ThemeEditorState): boolean {
-  for (const key of DESIGN_AXIS_KEYS) {
-    if (themeState.axes[key] !== DEFAULT_DESIGN_AXES[key]) return true
+/** Whether the Theme activates any non-default domain axis, Explicit Pin, shell, or Tier 2/3 override. */
+function hasNonDefaultBridgeState(themeState: ThemeState): boolean {
+  const { color, typography, framing, finish, interaction } = themeState
+  if (
+    color.neutralTint !== DEFAULT_COLOR_DOMAIN.neutralTint ||
+    color.contrastLevel !== DEFAULT_COLOR_DOMAIN.contrastLevel ||
+    color.accentChroma !== DEFAULT_COLOR_DOMAIN.accentChroma ||
+    color.regionPolarity !== DEFAULT_COLOR_DOMAIN.regionPolarity
+  ) {
+    return true
   }
-  for (const val of Object.values(themeState.overrides)) {
-    if (val !== undefined) return true
+  if (
+    typography.pairing !== DEFAULT_TYPOGRAPHY_DOMAIN.pairing ||
+    typography.opticalTracking !== DEFAULT_TYPOGRAPHY_DOMAIN.opticalTracking ||
+    typography.typeScale !== undefined ||
+    typography.headingWeight !== undefined ||
+    typography.iconStroke !== undefined
+  ) {
+    return true
+  }
+  if (
+    framing.shell !== DEFAULT_FRAMING_DOMAIN.shell ||
+    framing.envelope !== DEFAULT_FRAMING_DOMAIN.envelope ||
+    framing.header !== DEFAULT_FRAMING_DOMAIN.header ||
+    framing.footer !== DEFAULT_FRAMING_DOMAIN.footer ||
+    framing.controlShape !== DEFAULT_FRAMING_DOMAIN.controlShape ||
+    framing.density !== DEFAULT_FRAMING_DOMAIN.density ||
+    framing.radiusMode !== DEFAULT_FRAMING_DOMAIN.radiusMode ||
+    framing.cornerShape !== undefined ||
+    framing.framePad !== undefined ||
+    framing.radiusOuterPx !== undefined ||
+    framing.radiusInnerPx !== undefined ||
+    framing.segmentedGapPx !== undefined
+  ) {
+    return true
+  }
+  if (
+    finish.profile !== DEFAULT_FINISH_DOMAIN.profile ||
+    finish.fieldFill !== DEFAULT_FINISH_DOMAIN.fieldFill
+  ) {
+    return true
+  }
+  for (const [k, v] of Object.entries(finish)) {
+    if (
+      k !== "profile" &&
+      k !== "fieldFill" &&
+      k !== "shadows" &&
+      v !== undefined
+    ) {
+      return true
+    }
+  }
+  if (
+    interaction.motion !== DEFAULT_INTERACTION_DOMAIN.motion ||
+    interaction.stateResponse !== undefined ||
+    interaction.focusRing !== undefined
+  ) {
+    return true
   }
   for (const family of Object.values(themeState.familyOverrides)) {
     if (!family) continue
@@ -456,7 +520,7 @@ function hasNonDefaultBridgeState(themeState: ThemeEditorState): boolean {
       if (val !== undefined) return true
     }
   }
-  return false
+  return Object.keys(themeState.componentOverrides).length > 0
 }
 
 /** Whether `a` and `b` represent the same colour (alpha-preserving). */
@@ -497,7 +561,7 @@ function formatA11yMediaBlocks(ids: readonly A11yMediaBlockId[]): string {
 
 /** Choose which A11y `@media` blocks apply in Minimal Diff mode. */
 function selectMinimalA11yBlocks(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   includeBridge: boolean
 ): A11yMediaBlockId[] {
   const { physics } = deriveSurfaceProperties(themeState, "light")
@@ -508,7 +572,7 @@ function selectMinimalA11yBlocks(
 
   if (
     includeBridge &&
-    (themeState.axes.motion !== "instant" || hasTransforms)
+    (themeState.interaction.motion !== "instant" || hasTransforms)
   ) {
     selected.push("reduced-motion")
   }
@@ -553,14 +617,34 @@ function collectFamilyEntries(
   return lines
 }
 
+function shadowInputValue(
+  inputs: ReturnType<typeof resolveModeShadowInputs>,
+  key: (typeof SHADOW_CSS_ALIASES)[number][1]
+): string {
+  switch (key) {
+    case "shadow-offset-x":
+      return inputs.offsetX
+    case "shadow-offset-y":
+      return inputs.offsetY
+    case "shadow-blur":
+      return inputs.blur
+    case "shadow-spread":
+      return inputs.spread
+    case "shadow-opacity":
+      return inputs.opacity
+    case "shadow-color":
+      return inputs.color
+  }
+}
+
 function buildFullModeBlock(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode,
   formatColor: (color: string) => string,
   extraColorKeys: readonly string[]
 ): string {
-  const { styles } = themeState
-  const modeStyles = styles[mode]
+  const modeColors = themeState.color[mode]
+  const modeFonts = resolveModeFonts(themeState.typography, mode)
   const derived = deriveSurfaceProperties(themeState, mode)
   const lightDerived =
     mode === "dark" ? deriveSurfaceProperties(themeState, "light") : null
@@ -569,46 +653,42 @@ function buildFullModeBlock(
     decls.push("  --themer-tier-a-radii: 1;")
   }
 
-  // 1. 32 shadcn colour tokens (applying light-mode region polarity overrides in place so no key duplicates)
+  // 1. 32 shadcn colour tokens (applying region polarity overrides in place so no key duplicates)
   for (const key of THEME_COLOR_KEYS) {
     const raw =
-      mode === "light" && derived.properties[`--${key}`] !== undefined
+      derived.properties[`--${key}`] !== undefined
         ? derived.properties[`--${key}`]!
-        : modeStyles[key]
+        : modeColors[key]
     decls.push(`  --${key}: ${formatColor(raw)};`)
   }
 
   // 2. Host extra colours set in this mode
-  for (const key of setExtraKeys(styles, mode, extraColorKeys)) {
-    decls.push(`  --${key}: ${formatColor(modeStyles[key]!.trim())};`)
+  for (const key of setExtraKeys(themeState.color, mode, extraColorKeys)) {
+    decls.push(`  --${key}: ${formatColor(modeColors[key]!.trim())};`)
   }
 
   // 3. 4 font stacks
   for (const key of THEME_FONT_KEYS) {
-    const value =
-      key === "font-heading"
-        ? (modeStyles["font-heading"] ?? modeStyles["font-serif"])
-        : modeStyles[key]
-    decls.push(`  --${key}: ${value};`)
+    const slot = CSS_KEY_TO_FONT_SLOT[key]
+    decls.push(`  --${key}: ${modeFonts[slot]};`)
   }
 
   // 4. Radius, raw shadow params, shadow scale, tracking, spacing
-  decls.push(`  --radius: ${modeStyles.radius};`)
+  decls.push(`  --radius: ${themeState.framing.radius};`)
+  const shadowInputs = resolveModeShadowInputs(themeState.finish.shadows, mode)
   for (const [alias, key] of SHADOW_CSS_ALIASES) {
-    const value =
-      key === "shadow-color" ? formatColor(modeStyles[key]) : modeStyles[key]
+    const raw = shadowInputValue(shadowInputs, key)
+    const value = key === "shadow-color" ? formatColor(raw) : raw
     decls.push(`  --shadow-${alias}: ${value};`)
   }
   const shadowMap = getExportShadowMap(themeState, mode)
   for (const key of SHADOW_SCALE_KEYS) {
     decls.push(`  --${key}: ${shadowMap[key]};`)
   }
-  decls.push(`  --tracking-normal: ${modeLetterSpacing(styles, mode)};`)
-  decls.push(
-    `  --spacing: ${modeStyles.spacing ?? defaultThemeState.styles[mode].spacing};`
-  )
+  decls.push(`  --tracking-normal: ${themeState.typography.letterSpacing};`)
+  decls.push(`  --spacing: ${themeState.framing.spacing};`)
 
-  // 5. Derived Layer 2/3 semantic tokens (all in `:root`; dark-divergent only in `.dark`)
+  // 5. Derived semantic tokens (all in `:root`; dark-divergent only in `.dark`)
   for (const prop of KNOWN_DERIVED_GLOBAL_PROPERTIES) {
     const value = derived.properties[prop]
     if (value === undefined) continue
@@ -632,12 +712,12 @@ function buildFullModeBlock(
 }
 
 function buildFullThemeInline(
-  styles: ThemeStyles,
+  themeState: ThemeState,
   extraColorKeys: readonly string[]
 ): string {
   const colorLines = [
     ...THEME_COLOR_KEYS.map((key) => `  --color-${key}: var(--${key});`),
-    ...exportedExtraKeys(styles, extraColorKeys).map(
+    ...exportedExtraKeys(themeState.color, extraColorKeys).map(
       (key) => `  --color-${key}: var(--${key});`
     ),
     ...EXTENDED_SURFACE_COLOR_KEYS.map(
@@ -667,7 +747,7 @@ function buildFullThemeInline(
     radiusLines.join("\n"),
     shadowLines.join("\n"),
   ]
-  if (hasLetterSpacing(styles)) {
+  if (hasLetterSpacing(themeState.typography)) {
     const trackingLines = TRACKING_OFFSETS.flatMap(([name, offset]) =>
       offset
         ? [`  --tracking-${name}: calc(var(--tracking-normal) ${offset});`]
@@ -680,12 +760,11 @@ function buildFullThemeInline(
 }
 
 function buildMinimalDiffCss(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   formatColor: (color: string) => string,
   extraColorKeys: readonly string[],
   headerComment: string | null
 ): string {
-  const { styles } = themeState
   const includeBridge = hasNonDefaultBridgeState(themeState)
   const lightDerived = deriveSurfaceProperties(themeState, "light")
   const darkDerived = deriveSurfaceProperties(themeState, "dark")
@@ -707,38 +786,42 @@ function buildMinimalDiffCss(
     const lightRaw =
       lightDerived.properties[`--${key}`] !== undefined
         ? lightDerived.properties[`--${key}`]!
-        : styles.light[key]
+        : themeState.color.light[key]
     if (!colorsMatchStock(lightRaw, STOCK_SHADCN_V4_BASELINE.light[key])) {
       lightDecls.push(`  --${key}: ${formatColor(lightRaw)};`)
     }
-    const darkRaw = styles.dark[key]
+    const darkRaw =
+      darkDerived.properties[`--${key}`] !== undefined
+        ? darkDerived.properties[`--${key}`]!
+        : themeState.color.dark[key]
     if (!colorsMatchStock(darkRaw, STOCK_SHADCN_V4_BASELINE.dark[key])) {
       darkDecls.push(`  --${key}: ${formatColor(darkRaw)};`)
     }
   }
 
   // 2. Host extra colours
-  for (const key of setExtraKeys(styles, "light", extraColorKeys)) {
-    lightDecls.push(`  --${key}: ${formatColor(styles.light[key]!.trim())};`)
+  for (const key of setExtraKeys(themeState.color, "light", extraColorKeys)) {
+    lightDecls.push(
+      `  --${key}: ${formatColor(themeState.color.light[key]!.trim())};`
+    )
   }
-  for (const key of setExtraKeys(styles, "dark", extraColorKeys)) {
-    darkDecls.push(`  --${key}: ${formatColor(styles.dark[key]!.trim())};`)
+  for (const key of setExtraKeys(themeState.color, "dark", extraColorKeys)) {
+    darkDecls.push(
+      `  --${key}: ${formatColor(themeState.color.dark[key]!.trim())};`
+    )
   }
-  for (const key of exportedExtraKeys(styles, extraColorKeys)) {
+  for (const key of exportedExtraKeys(themeState.color, extraColorKeys)) {
     addedThemeInline.push(`  --color-${key}: var(--${key});`)
   }
 
   // 3. Fonts (omit untouched system stacks; omit dark when equal to light)
+  const lightFonts = resolveModeFonts(themeState.typography, "light")
+  const darkFonts = resolveModeFonts(themeState.typography, "dark")
   for (const key of THEME_FONT_KEYS) {
-    const lightVal =
-      key === "font-heading"
-        ? (styles.light["font-heading"] ?? styles.light["font-serif"])
-        : styles.light[key]
-    const darkVal =
-      key === "font-heading"
-        ? (styles.dark["font-heading"] ?? styles.dark["font-serif"])
-        : styles.dark[key]
-    const defaultVal = defaultLightStyles[key]
+    const slot = CSS_KEY_TO_FONT_SLOT[key]
+    const lightVal = lightFonts[slot]
+    const darkVal = darkFonts[slot]
+    const defaultVal = DEFAULT_FONT_SLOTS[slot]
     if (lightVal.trim() !== defaultVal.trim()) {
       lightDecls.push(`  --${key}: ${lightVal};`)
       emittedFonts.add(key)
@@ -760,46 +843,38 @@ function buildMinimalDiffCss(
     "px",
     10
   )
-  const lightRadiusPx = parseLength(styles.light.radius, "px", stockRadiusPx)
-  const darkRadiusPx = parseLength(styles.dark.radius, "px", lightRadiusPx)
-  if (Math.abs(lightRadiusPx - stockRadiusPx) > 1e-4) {
-    lightDecls.push(`  --radius: ${styles.light.radius};`)
-  }
-  if (Math.abs(darkRadiusPx - lightRadiusPx) > 1e-4) {
-    darkDecls.push(`  --radius: ${styles.dark.radius};`)
+  const radiusPx = parseLength(themeState.framing.radius, "px", stockRadiusPx)
+  if (Math.abs(radiusPx - stockRadiusPx) > 1e-4) {
+    lightDecls.push(`  --radius: ${themeState.framing.radius};`)
   }
 
-  const stockSpacingPx = parseLength(defaultLightStyles.spacing, "px", 4)
-  const lightSpacing = styles.light.spacing ?? defaultLightStyles.spacing
-  const darkSpacing =
-    styles.dark.spacing ?? defaultThemeState.styles.dark.spacing
-  const lightSpacingPx = parseLength(lightSpacing, "px", stockSpacingPx)
-  const darkSpacingPx = parseLength(darkSpacing, "px", lightSpacingPx)
-  if (Math.abs(lightSpacingPx - stockSpacingPx) > 1e-4) {
-    lightDecls.push(`  --spacing: ${lightSpacing};`)
-  }
-  if (Math.abs(darkSpacingPx - lightSpacingPx) > 1e-4) {
-    darkDecls.push(`  --spacing: ${darkSpacing};`)
+  const stockSpacingPx = parseLength(DEFAULT_FRAMING_DOMAIN.spacing, "px", 4)
+  const spacingPx = parseLength(
+    themeState.framing.spacing,
+    "px",
+    stockSpacingPx
+  )
+  if (Math.abs(spacingPx - stockSpacingPx) > 1e-4) {
+    lightDecls.push(`  --spacing: ${themeState.framing.spacing};`)
   }
 
-  const lightTracking = modeLetterSpacing(styles, "light")
-  const darkTracking = modeLetterSpacing(styles, "dark")
-  if (!isZeroTracking(lightTracking)) {
-    lightDecls.push(`  --tracking-normal: ${lightTracking};`)
-  }
-  if (darkTracking.trim() !== lightTracking.trim()) {
-    darkDecls.push(`  --tracking-normal: ${darkTracking};`)
+  if (!isZeroTracking(themeState.typography.letterSpacing)) {
+    lightDecls.push(
+      `  --tracking-normal: ${themeState.typography.letterSpacing};`
+    )
   }
 
   // 5. Shadows (emit per mode only when that mode diverges from stock defaults)
   for (const mode of ["light", "dark"] as const) {
-    if (!hasOwnShadowsForMode(styles[mode], mode)) continue
+    if (!hasOwnShadowsForMode(themeState.finish.shadows, mode)) continue
     const target = mode === "light" ? lightDecls : darkDecls
+    const shadowInputs = resolveModeShadowInputs(
+      themeState.finish.shadows,
+      mode
+    )
     for (const [alias, key] of SHADOW_CSS_ALIASES) {
-      const value =
-        key === "shadow-color"
-          ? formatColor(styles[mode][key])
-          : styles[mode][key]
+      const raw = shadowInputValue(shadowInputs, key)
+      const value = key === "shadow-color" ? formatColor(raw) : raw
       target.push(`  --shadow-${alias}: ${value};`)
     }
     const shadowMap = getExportShadowMap(themeState, mode)
@@ -880,7 +955,7 @@ function buildMinimalDiffCss(
       addedThemeInline.push(`  --${key}: var(--${key});`)
     }
   }
-  if (hasLetterSpacing(styles)) {
+  if (hasLetterSpacing(themeState.typography)) {
     for (const [name, offset] of TRACKING_OFFSETS) {
       if (offset) {
         addedThemeInline.push(
@@ -919,7 +994,7 @@ function buildMinimalDiffCss(
  * (standalone) or `"minimal"` (diff against stock shadcn v4) mode.
  */
 export function generateThemeCss(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   options: GenerateThemeCssOptions = {}
 ): string {
   const {
@@ -956,8 +1031,8 @@ export function generateThemeCss(
     formatColor,
     extraColorKeys
   )
-  const themeInline = buildFullThemeInline(themeState.styles, extraColorKeys)
-  const bodyLetterSpacing = hasLetterSpacing(themeState.styles)
+  const themeInline = buildFullThemeInline(themeState, extraColorKeys)
+  const bodyLetterSpacing = hasLetterSpacing(themeState.typography)
     ? "\n    letter-spacing: var(--tracking-normal);"
     : ""
   const baseLayer = `@layer base {
@@ -1031,7 +1106,7 @@ function buildFontWeightLine(family: string): string {
  * against `defaultThemeState`, strictly obeying ADR 0004).
  */
 function getNonDefaultHtmlAttributes(
-  themeState: ThemeEditorState
+  themeState: ThemeState
 ): readonly (readonly [string, string])[] {
   const active = computeThemeAttributes(themeState)
   const defaults = computeThemeAttributes(defaultThemeState)
@@ -1045,14 +1120,7 @@ function getNonDefaultHtmlAttributes(
   return result
 }
 
-/**
- * Generates a Next.js App Router root `layout.tsx` that imports each Google
- * family named by light mode's font slots (auto-emitting `weight` for
- * non-variable families), binds `${font*.variable} font-sans antialiased` on
- * `<body>`, and stamps `suppressHydrationWarning` plus non-default `data-ui-*`
- * attributes on `<html>`.
- */
-export function generateLayoutCode(themeState: ThemeEditorState): string {
+export function generateLayoutCode(themeState: ThemeState): string {
   const googleFonts: {
     family: string
     importName: string
@@ -1060,7 +1128,7 @@ export function generateLayoutCode(themeState: ThemeEditorState): string {
     cssVar: string
   }[] = []
 
-  const lightFonts = getThemeFonts(themeState.styles).light
+  const lightFonts = getThemeFonts(themeState.typography).light
   for (const key of THEME_FONT_KEYS) {
     const fontFamily = lightFonts[key]
     if (!fontFamily) continue

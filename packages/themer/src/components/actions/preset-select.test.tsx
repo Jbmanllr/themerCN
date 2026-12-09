@@ -23,7 +23,7 @@ import { PresetSelect } from "./preset-select"
 
 let root: Root | null = null
 let container: HTMLDivElement
-const appliedPreset = () => useEditorStore.getState().themeState.preset
+const appliedPreset = () => useEditorStore.getState().themeState.presetId
 
 const byTestId = (id: string) =>
   container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!
@@ -105,7 +105,7 @@ describe("PresetSelect", () => {
 
     // Editing a colour marks the preset trigger with *.
     await act(async () => {
-      useEditorStore.getState().updateModeStyle("primary", "#ff0000")
+      useEditorStore.getState().updateColor("primary", "#ff0000")
     })
     expect(byTestId("themer-preset-trigger").textContent).toContain("*")
 
@@ -172,12 +172,12 @@ describe("PresetSelect", () => {
       {
         id: "host-zeta",
         label: "Zeta Studio",
-        styles: { light: { primary: "#111111" }, dark: {} },
+        color: { light: { primary: "#111111" } },
       },
       {
         id: "host-alpha",
         label: "Alpha Studio",
-        styles: { light: { primary: "#222222" }, dark: {} },
+        color: { light: { primary: "#222222" } },
       },
     ]
 

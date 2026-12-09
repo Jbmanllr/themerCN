@@ -6,7 +6,10 @@
 // ordinary keys.
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createStore } from "zustand/vanilla"
-import { defaultThemeState } from "../config/defaults"
+import {
+  DEFAULT_CUSTOM_SHADOW_SCALE,
+  defaultThemeState,
+} from "../config/defaults"
 import {
   THEMER_BRIDGE_ATTRIBUTE,
   THEMER_SIM_ATTRIBUTE,
@@ -14,8 +17,8 @@ import {
 } from "../config/constants"
 import { getRuntimeBridgeCss } from "./css-bridge"
 import { configureExtraColors } from "../config/extra-colors"
-import type { ThemeEditorState } from "../types"
-import { DEFAULT_DESIGN_AXES } from "../types/design-axes"
+import type { CustomShadowScale, ThemeState } from "../types"
+import { FRAMING_RECIPES } from "../types/design-axes"
 import { FAMILY_OVERRIDE_SCHEMA } from "../types/families"
 import { SHADOW_INPUT_KEYS } from "../types/theme"
 import {
@@ -31,17 +34,74 @@ import {
 import { FakeDocument } from "./fake-document.test-helper"
 import { SHADOW_SCALE_KEYS } from "./shadows"
 
+interface FlatPatch {
+  primary?: string
+  background?: string
+  accent?: string
+  "font-sans"?: string
+  "font-heading"?: string
+  "font-serif"?: string
+  "font-mono"?: string
+  "letter-spacing"?: string
+  "shadow-offset-x"?: string
+  "shadow-opacity"?: string
+  signal?: string
+  "success-foreground"?: string
+  [extra: string]: string | undefined
+}
+
 function themeWith(
-  light: Partial<ThemeEditorState["styles"]["light"]>,
-  mode: ThemeEditorState["currentMode"] = "light"
-): ThemeEditorState {
+  patch: FlatPatch,
+  mode: ThemeState["currentMode"] = "light"
+): ThemeState {
+  const lightColors: ThemeState["color"]["light"] = {
+    ...defaultThemeState.color.light,
+  }
+  const darkColors: ThemeState["color"]["dark"] = {
+    ...defaultThemeState.color.dark,
+  }
+  const fonts = { ...defaultThemeState.typography.fonts }
+  let letterSpacing = defaultThemeState.typography.letterSpacing
+  let shadows: CustomShadowScale | undefined = defaultThemeState.finish.shadows
+
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) continue
+    if (key === "font-sans") fonts.sans = value
+    else if (key === "font-heading") fonts.heading = value
+    else if (key === "font-serif") fonts.serif = value
+    else if (key === "font-mono") fonts.mono = value
+    else if (key === "letter-spacing") letterSpacing = value
+    else if (key === "shadow-offset-x") {
+      shadows = { ...(shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE), offsetX: value }
+    } else if (key === "shadow-opacity") {
+      const base = shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE
+      shadows = {
+        ...base,
+        light: { ...base.light, opacity: value },
+        dark: { ...base.dark, opacity: value },
+      }
+    } else {
+      lightColors[key] = value
+      darkColors[key] = value
+    }
+  }
+
   return {
     ...defaultThemeState,
     currentMode: mode,
-    styles: {
-      light: { ...defaultThemeState.styles.light, ...light },
-      dark: { ...defaultThemeState.styles.dark, ...light },
+    color: {
+      ...defaultThemeState.color,
+      light: lightColors as ThemeState["color"]["light"],
+      dark: darkColors as ThemeState["color"]["dark"],
     },
+    typography: {
+      ...defaultThemeState.typography,
+      fonts,
+      letterSpacing,
+    },
+    finish: shadows
+      ? { ...defaultThemeState.finish, shadows }
+      : defaultThemeState.finish,
   }
 }
 
@@ -128,12 +188,15 @@ describe("computeThemeProperties", () => {
 
     // Light's default opacity ("0.1") differs from dark's default ("0.25"),
     // so setting "0.1" in dark mode counts as own shadows.
-    const darkWithLightOpacity = {
+    const darkWithLightOpacity: ThemeState = {
       ...defaultThemeState,
-      currentMode: "dark" as const,
-      styles: {
-        ...defaultThemeState.styles,
-        dark: { ...defaultThemeState.styles.dark, "shadow-opacity": "0.1" },
+      currentMode: "dark",
+      finish: {
+        ...defaultThemeState.finish,
+        shadows: {
+          ...DEFAULT_CUSTOM_SHADOW_SCALE,
+          dark: { ...DEFAULT_CUSTOM_SHADOW_SCALE.dark, opacity: "0.1" },
+        },
       },
     }
     expect(
@@ -143,9 +206,9 @@ describe("computeThemeProperties", () => {
     ).toHaveLength(8)
   })
 
-  it("re-keys the property map cache on ThemeEditorState identity and never calls JSON.stringify", () => {
+  it("re-keys the property map cache on ThemeState identity and never calls JSON.stringify", () => {
     const first = themeWith({ "shadow-offset-x": "4px" })
-    const second: ThemeEditorState = { ...first }
+    const second: ThemeState = { ...first }
 
     const stringifySpy = vi.spyOn(JSON, "stringify")
     try {
@@ -184,9 +247,10 @@ describe("computeThemeProperties", () => {
   })
 
   it("exposes derived surface tokens and active Component Family overrides via computeThemeProperties", () => {
-    const themed: ThemeEditorState = {
+    const themed: ThemeState = {
       ...defaultThemeState,
-      axes: { ...DEFAULT_DESIGN_AXES, finish: "glazed", framing: "nested" },
+      framing: { ...defaultThemeState.framing, ...FRAMING_RECIPES.nested },
+      finish: { ...defaultThemeState.finish, profile: "glazed" },
       familyOverrides: { cards: { radius: "22px" } },
     }
     const props = computeThemeProperties(themed, "light")
@@ -219,9 +283,9 @@ describe("applyThemeToElement / removeThemeFromElement", () => {
     applyThemeToElement(
       {
         ...withExtra,
-        styles: {
-          ...withExtra.styles,
-          light: { ...withExtra.styles.light, "chart-9": "red" } as never,
+        color: {
+          ...withExtra.color,
+          light: { ...withExtra.color.light, "chart-9": "red" },
         },
       },
       html
@@ -754,9 +818,9 @@ describe("diffed data-ui-* attributes and restore reconciliation", () => {
     expect(removeSpy).not.toHaveBeenCalled()
 
     // Single orthogonal axis switch writes exactly 1 attribute.
-    const nested: ThemeEditorState = {
+    const nested: ThemeState = {
       ...defaultThemeState,
-      axes: { ...DEFAULT_DESIGN_AXES, framing: "nested" },
+      framing: { ...defaultThemeState.framing, ...FRAMING_RECIPES.nested },
     }
     applyThemeToElement(nested, html)
     expect(setSpy.mock.calls).toEqual([["data-ui-framing", "nested"]])
@@ -764,7 +828,7 @@ describe("diffed data-ui-* attributes and restore reconciliation", () => {
 
     // Adding and removing a conditional family attribute sets then removes it.
     setSpy.mockClear()
-    const withCardFraming: ThemeEditorState = {
+    const withCardFraming: ThemeState = {
       ...nested,
       familyOverrides: { cards: { framing: "segmented" } },
     }

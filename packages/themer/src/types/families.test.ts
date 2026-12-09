@@ -9,12 +9,11 @@ import { describe, expect, it } from "vitest"
 
 import {
   CONTINUOUS_OVERRIDE_KEYS,
-  DEFAULT_DESIGN_AXES,
-  DESIGN_AXIS_KEYS,
-  DISCRETE_OVERRIDE_KEYS,
-  EXPERT_OVERRIDE_DEPS,
   FINISHES,
+  FRAMING_RECIPES,
   KNOWN_DATA_UI_ATTRIBUTES,
+  LEGAL_FRAME_COMPOSITIONS,
+  THEME_DOMAINS,
 } from "./design-axes"
 import {
   COMPONENT_FAMILIES,
@@ -29,27 +28,21 @@ const uiComponentsDir = join(
   "../../../ui/src/components"
 )
 
-describe("Design Axis and Layer 3 contracts", () => {
-  it("defines all 10 orthogonal Layer 2 Design Axes with flat as finish index 0", () => {
-    expect(DESIGN_AXIS_KEYS).toHaveLength(10)
-    expect(Object.keys(DEFAULT_DESIGN_AXES)).toEqual([...DESIGN_AXIS_KEYS])
+describe("v2 5-domain and Framing contracts", () => {
+  it("defines the 5 orthogonal Theme domains with flat as finish index 0 and 50 legal framing tuples", () => {
+    expect(THEME_DOMAINS).toEqual([
+      "color",
+      "typography",
+      "framing",
+      "finish",
+      "interaction",
+    ])
     expect(FINISHES[0]).toBe("flat")
-    expect(DEFAULT_DESIGN_AXES).toEqual({
-      neutralTint: "neutral",
-      contrastLevel: "standard",
-      framing: "unified",
-      controlShape: "matched",
-      density: "standard",
-      finish: "flat",
-      fieldFill: "outlined",
-      typographyPairing: "system",
-      opticalTracking: "normal",
-      motion: "crisp",
-    })
+    expect(LEGAL_FRAME_COMPOSITIONS).toHaveLength(50)
+    expect(Object.keys(FRAMING_RECIPES)).toHaveLength(8)
   })
 
-  it("defines 20 discrete and 11 continuous Layer 3 override keys with parent dependencies", () => {
-    expect(DISCRETE_OVERRIDE_KEYS).toHaveLength(20)
+  it("defines all 11 continuous override keys", () => {
     expect(CONTINUOUS_OVERRIDE_KEYS).toEqual([
       "borderOpacityPct",
       "elevationStrengthPct",
@@ -63,13 +56,6 @@ describe("Design Axis and Layer 3 contracts", () => {
       "radiusInnerPx",
       "segmentedGapPx",
     ])
-    expect(EXPERT_OVERRIDE_DEPS.finish).toContain("material")
-    expect(EXPERT_OVERRIDE_DEPS.finish).toContain("elevation")
-    expect(EXPERT_OVERRIDE_DEPS.finish).toContain("glassBlurPx")
-    expect(EXPERT_OVERRIDE_DEPS.finish).not.toContain("regionPolarity")
-    expect(EXPERT_OVERRIDE_DEPS.finish).not.toContain("focusRing")
-    expect(EXPERT_OVERRIDE_DEPS.contrastLevel).toContain("focusRing")
-    expect(EXPERT_OVERRIDE_DEPS.density).toContain("framePad")
   })
 
   it("declares all 20 ADR 0004 data-ui-* attributes (16 always + 4 conditional)", () => {

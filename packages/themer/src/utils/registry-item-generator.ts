@@ -27,18 +27,22 @@
 // See: packages/themer/ARCHITECTURE.md ("Export and import").
 
 import { TRACKING_OFFSETS } from "../config/constants"
-import { defaultThemeState } from "../config/defaults"
 import type {
   ColorFormat,
   PackageManager,
-  ThemeEditorState,
   ThemeMode,
+  ThemeState,
 } from "../types"
+import { matchFramingRecipe } from "../types/design-axes"
 import {
   FAMILY_OVERRIDE_SCHEMA,
   type FamilyOverrideDescriptor,
 } from "../types/families"
-import { THEME_COLOR_KEYS, THEME_FONT_KEYS } from "../types/theme"
+import {
+  CSS_KEY_TO_FONT_SLOT,
+  THEME_COLOR_KEYS,
+  THEME_FONT_KEYS,
+} from "../types/theme"
 import { colorFormatter, isValidColor } from "./color-converter"
 import {
   BRIDGE_PROPERTIES_PRETTY_CSS,
@@ -49,7 +53,12 @@ import {
   KNOWN_DERIVED_GLOBAL_PROPERTIES,
   deriveSurfaceProperties,
 } from "./derive-surface"
-import { SHADOW_CSS_ALIASES, SHADOW_SCALE_KEYS } from "./shadows"
+import { resolveModeFonts } from "./font-names"
+import {
+  SHADOW_CSS_ALIASES,
+  SHADOW_SCALE_KEYS,
+  resolveModeShadowInputs,
+} from "./shadows"
 import { encodeShareCode } from "./share-code"
 import {
   A11Y_MEDIA_BLOCKS,
@@ -254,22 +263,19 @@ const CLI_PREFIX_BY_PACKAGE_MANAGER: Readonly<Record<PackageManager, string>> =
  * `"detached"` or `"sleeve"`).
  */
 export function shouldDefaultIncludePrimitives(
-  themeState: ThemeEditorState
+  themeState: ThemeState
 ): boolean {
   const effectiveFraming =
-    themeState.familyOverrides.cards?.framing ?? themeState.axes.framing
+    themeState.familyOverrides.cards?.framing ??
+    matchFramingRecipe(themeState.framing)
   return effectiveFraming === "detached" || effectiveFraming === "sleeve"
 }
 
-/**
- * Produces a clean kebab-case registry item slug for any Theme (e.g.
- * `"themer-classic"`, `"themer-classic-custom"`).
- */
 export function toThemeSlug(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   isCustomized = false
 ): string {
-  const rawBase = themeState.preset || "default"
+  const rawBase = themeState.presetId || "default"
   const cleanBase = rawBase
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -288,7 +294,7 @@ export function getRegistryInstallCommand(
 }
 
 function toDisplayTitle(
-  presetId: string | undefined,
+  presetId: string | null | undefined,
   isCustomized: boolean
 ): string {
   const base = (presetId || "default")
@@ -299,13 +305,33 @@ function toDisplayTitle(
   return isCustomized ? `${base} (Custom)` : base
 }
 
+function shadowInputValue(
+  inputs: ReturnType<typeof resolveModeShadowInputs>,
+  key: (typeof SHADOW_CSS_ALIASES)[number][1]
+): string {
+  switch (key) {
+    case "shadow-offset-x":
+      return inputs.offsetX
+    case "shadow-offset-y":
+      return inputs.offsetY
+    case "shadow-blur":
+      return inputs.blur
+    case "shadow-spread":
+      return inputs.spread
+    case "shadow-opacity":
+      return inputs.opacity
+    case "shadow-color":
+      return inputs.color
+  }
+}
+
 function buildCssModeDeclarations(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode,
   formatColor: (color: string) => string
 ): Record<string, string> {
-  const { styles } = themeState
-  const modeStyles = styles[mode]
+  const modeFonts = resolveModeFonts(themeState.typography, mode)
+  const lightFonts = resolveModeFonts(themeState.typography, "light")
   const derived = deriveSurfaceProperties(themeState, mode)
   const lightDerived =
     mode === "dark" ? deriveSurfaceProperties(themeState, "light") : null
@@ -313,44 +339,23 @@ function buildCssModeDeclarations(
 
   // 1. Fonts (always in `:root`; in `.dark` only when divergent from light)
   for (const key of THEME_FONT_KEYS) {
-    const val =
-      key === "font-heading"
-        ? (modeStyles["font-heading"] ?? modeStyles["font-serif"])
-        : modeStyles[key]
-    if (mode === "dark") {
-      const lightVal =
-        key === "font-heading"
-          ? (styles.light["font-heading"] ?? styles.light["font-serif"])
-          : styles.light[key]
-      if (val === lightVal) continue
-    }
+    const slot = CSS_KEY_TO_FONT_SLOT[key]
+    const val = modeFonts[slot]
+    if (mode === "dark" && val === lightFonts[slot]) continue
     out[`--${key}`] = val
   }
 
   // 2. Spacing & tracking
-  const spacing =
-    modeStyles.spacing ?? defaultThemeState.styles[mode].spacing ?? "0.25rem"
-  const lightSpacing =
-    styles.light.spacing ?? defaultThemeState.styles.light.spacing ?? "0.25rem"
-  if (mode === "light" || spacing !== lightSpacing) {
-    out["--spacing"] = spacing
-  }
-  const tracking =
-    modeStyles["letter-spacing"] ??
-    defaultThemeState.styles[mode]["letter-spacing"] ??
-    "0em"
-  const lightTracking =
-    styles.light["letter-spacing"] ??
-    defaultThemeState.styles.light["letter-spacing"] ??
-    "0em"
-  if (mode === "light" || tracking !== lightTracking) {
-    out["--tracking-normal"] = tracking
+  if (mode === "light") {
+    out["--spacing"] = themeState.framing.spacing
+    out["--tracking-normal"] = themeState.typography.letterSpacing
   }
 
   // 3. Per-mode raw shadow params + Tailwind v4 shadow scale (with `0 0 #0000` sentinel)
+  const shadowInputs = resolveModeShadowInputs(themeState.finish.shadows, mode)
   for (const [alias, key] of SHADOW_CSS_ALIASES) {
-    out[`--shadow-${alias}`] =
-      key === "shadow-color" ? formatColor(modeStyles[key]) : modeStyles[key]
+    const raw = shadowInputValue(shadowInputs, key)
+    out[`--shadow-${alias}`] = key === "shadow-color" ? formatColor(raw) : raw
   }
   const shadowMap = getExportShadowMap(themeState, mode)
   for (const key of SHADOW_SCALE_KEYS) {
@@ -396,7 +401,7 @@ function buildA11yRegistryCss(): Record<string, BridgeRegistryCssTree> {
  * (`"type": "registry:theme"`) for ANY Theme.
  */
 export function generateRegistryItem(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   options: GenerateRegistryItemOptions = {}
 ): GeneratedRegistryItem {
   const {
@@ -414,6 +419,7 @@ export function generateRegistryItem(
   const filename = `${slug}.json`
 
   const lightDerived = deriveSurfaceProperties(themeState, "light")
+  const darkDerived = deriveSurfaceProperties(themeState, "dark")
 
   // 1. cssVars.light & cssVars.dark: ONLY standard colors + radius
   const lightVars: Record<string, string> = {}
@@ -422,27 +428,28 @@ export function generateRegistryItem(
     const lightRaw =
       lightDerived.properties[`--${key}`] !== undefined
         ? lightDerived.properties[`--${key}`]!
-        : themeState.styles.light[key]
+        : themeState.color.light[key]
+    const darkRaw =
+      darkDerived.properties[`--${key}`] !== undefined
+        ? darkDerived.properties[`--${key}`]!
+        : themeState.color.dark[key]
     lightVars[key] = formatColor(lightRaw)
-    darkVars[key] = formatColor(themeState.styles.dark[key])
+    darkVars[key] = formatColor(darkRaw)
   }
   for (const key of extraColorKeys) {
-    const lightExtra = themeState.styles.light[key]?.trim()
-    const darkExtra = themeState.styles.dark[key]?.trim()
+    const lightExtra = themeState.color.light[key]?.trim()
+    const darkExtra = themeState.color.dark[key]?.trim()
     if (lightExtra) lightVars[key] = formatColor(lightExtra)
     if (darkExtra) darkVars[key] = formatColor(darkExtra)
   }
-  lightVars.radius = themeState.styles.light.radius
-  if (themeState.styles.dark.radius !== themeState.styles.light.radius) {
-    darkVars.radius = themeState.styles.dark.radius
-  }
+  lightVars.radius = themeState.framing.radius
 
   // 2. cssVars.theme: `@theme inline` mappings (never spacing or tracking-normal)
   const themeVars: Record<string, string> = {}
   for (const key of THEME_FONT_KEYS) {
     themeVars[key] = `var(--${key})`
   }
-  for (const key of exportedExtraKeys(themeState.styles, extraColorKeys)) {
+  for (const key of exportedExtraKeys(themeState.color, extraColorKeys)) {
     themeVars[`color-${key}`] = `var(--${key})`
   }
   for (const key of EXTENDED_SURFACE_COLOR_KEYS) {
@@ -463,7 +470,7 @@ export function generateRegistryItem(
   ]) {
     themeVars[key] = `var(--${key})`
   }
-  if (hasLetterSpacing(themeState.styles)) {
+  if (hasLetterSpacing(themeState.typography)) {
     for (const [name, offset] of TRACKING_OFFSETS) {
       if (offset) {
         themeVars[`tracking-${name}`] = `calc(var(--tracking-normal) ${offset})`
@@ -505,7 +512,7 @@ export function generateRegistryItem(
     $schema: "https://ui.shadcn.com/schema/registry-item.json",
     name: slug,
     type: "registry:theme",
-    title: title ?? toDisplayTitle(themeState.preset, isCustomized),
+    title: title ?? toDisplayTitle(themeState.presetId, isCustomized),
     description: `Exported from themerCN · share code: ${shareCode.compact}`,
     meta: {
       shareCode: shareCode.full ?? shareCode.compact,

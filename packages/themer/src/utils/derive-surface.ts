@@ -1,9 +1,11 @@
-// Pure, WeakMap-memoized 3-layer surface derivation engine.
+// Pure, WeakMap-memoized v2 5-domain surface derivation engine.
 //
 // Contract:
 // - ZERO `culori` / `color-converter` imports and ZERO `JSON.stringify` calls
 //   so hot paths (`Theme apply`, `Store action`, `Page load`) never incur
 //   hidden colour parses or extra serializations.
+// - Region Polarity `synced-sidebar` derives the 8 `--sidebar-*` aliases
+//   read-only by O(1) string lookup without mutating authored colour values.
 // - Expresses colour-derived surfaces and state layers via CSS
 //   `color-mix(in oklab, ...)` and concentric radii via pure CSS `calc()` /
 //   `min()` / `max()` with the DaisyUI zero-guard, chamfer `0.586` factor,
@@ -11,15 +13,15 @@
 // - Emits `"0 0 #0000"` shadow sentinels (never `"none"`) so Tailwind v4
 //   `--tw-shadow` composition stays intact.
 // - Untouched Component Families emit zero scoped CSS variables.
-// - Emits up to 20 diffable `data-ui-*` attributes (`16` always + up to `4`
-//   conditional) per ADR 0004.
 // - Memoizes `deriveSurfaceProperties`, `computeThemeAttributes`, and
-//   `buildResolvedRestore` on `ThemeEditorState` identity via `WeakMap`.
+//   `buildResolvedRestore` on `ThemeState` identity via `WeakMap`.
 
-import { getDefaultModeStyles } from "../config/defaults"
+import { DEFAULT_CUSTOM_SHADOW_SCALE } from "../config/defaults"
 import type {
   ComponentFamilyId,
+  CustomShadowScale,
   DarkElevation,
+  Density,
   Elevation,
   Finish,
   FocusRing,
@@ -33,29 +35,79 @@ import type {
   ShadowTint,
   SpecularRim,
   ThemeColorKey,
-  ThemeDesignAxes,
-  ThemeEditorState,
-  ThemeExpertOverrides,
+  ThemeFinishDomain,
+  ThemeFramingDomain,
   ThemeMode,
-  ThemeModeStyles,
+  ThemeState,
   TypeScale,
   TypographyPairing,
 } from "../types"
+import { matchFramingRecipe } from "../types/design-axes"
 import {
   FAMILY_OVERRIDE_SCHEMA,
   type FamilyOverrideDescriptor,
 } from "../types/families"
-import { SHADOW_INPUT_KEYS } from "../types/theme"
 import { formatCssNumber, parseLength } from "./length"
 
 /** Output of `deriveSurfaceProperties(themeState, mode)` for one mode. */
 export interface DerivedSurfaceOutput {
-  /** Resolved effective Layer 3 discrete surface physics. */
+  /** Resolved effective discrete surface physics across all five domains. */
   readonly physics: Readonly<ResolvedSurfacePhysics>
   /** Derived global + active family CSS custom properties (with `--`). */
   readonly properties: Readonly<Record<string, string>>
   /** Global + active family `data-ui-*` attributes for `<html>` (ADR 0004). */
   readonly attributes: Readonly<Record<string, string>>
+}
+
+/** Pairings of the 8 sidebar colour keys to their synced canvas twins. */
+export const SIDEBAR_SYNC_MAP = {
+  sidebar: "background",
+  "sidebar-foreground": "foreground",
+  "sidebar-primary": "primary",
+  "sidebar-primary-foreground": "primary-foreground",
+  "sidebar-accent": "accent",
+  "sidebar-accent-foreground": "accent-foreground",
+  "sidebar-border": "border",
+  "sidebar-ring": "ring",
+} as const satisfies Partial<Record<ThemeColorKey, ThemeColorKey>>
+
+/** Union of the 8 sidebar colour role keys. */
+export type SidebarColorKey = keyof typeof SIDEBAR_SYNC_MAP
+
+const SIDEBAR_SYNC_ENTRIES = Object.entries(SIDEBAR_SYNC_MAP) as Array<
+  [SidebarColorKey, (typeof SIDEBAR_SYNC_MAP)[SidebarColorKey]]
+>
+
+/**
+ * Resolve the displayed colour value for `key` in `mode`, honoring read-only
+ * `RegionPolarity` (`synced-sidebar`, `inverted-sidebar`, `inverted-overlays`)
+ * in O(1) with zero colour parsing and zero state mutation.
+ */
+export function resolveDisplayedColor(
+  themeState: Pick<ThemeState, "color">,
+  mode: ThemeMode,
+  key: string
+): string | undefined {
+  const polarity = themeState.color.regionPolarity
+  if (polarity === "synced-sidebar" && Object.hasOwn(SIDEBAR_SYNC_MAP, key)) {
+    const baseKey = SIDEBAR_SYNC_MAP[key as SidebarColorKey]
+    return themeState.color[mode][baseKey]
+  }
+  if (
+    mode === "light" &&
+    polarity === "inverted-sidebar" &&
+    Object.hasOwn(SIDEBAR_SYNC_MAP, key)
+  ) {
+    return themeState.color.dark[key] ?? themeState.color.light[key]
+  }
+  if (
+    mode === "light" &&
+    polarity === "inverted-overlays" &&
+    (key === "popover" || key === "popover-foreground")
+  ) {
+    return themeState.color.dark[key] ?? themeState.color.light[key]
+  }
+  return themeState.color[mode][key]
 }
 
 interface FinishProfile {
@@ -201,9 +253,7 @@ const HEADING_WEIGHT_BY_PAIRING: Readonly<
   custom: "600",
 }
 
-const TYPE_SCALE_BY_DENSITY: Readonly<
-  Record<ThemeDesignAxes["density"], TypeScale>
-> = {
+const TYPE_SCALE_BY_DENSITY: Readonly<Record<Density, TypeScale>> = {
   compact: "compact",
   standard: "standard",
   comfortable: "expressive",
@@ -262,17 +312,6 @@ const MATERIAL_OPTICS: Readonly<
   frosted: { blur: "12px", saturate: "140%" },
   "liquid-glass": { blur: "20px", saturate: "180%" },
 }
-
-const SIDEBAR_COLOR_KEYS: readonly ThemeColorKey[] = [
-  "sidebar",
-  "sidebar-foreground",
-  "sidebar-primary",
-  "sidebar-primary-foreground",
-  "sidebar-accent",
-  "sidebar-accent-foreground",
-  "sidebar-border",
-  "sidebar-ring",
-]
 
 const SHADOW_SENTINEL = "0 0 #0000"
 
@@ -383,42 +422,44 @@ function isDarkBlackFloor(background: string | undefined): boolean {
   return false
 }
 
-function densityAdjustedPad(
-  basePx: number,
-  density: ThemeDesignAxes["density"]
-): string {
+function densityAdjustedPad(basePx: number, density: Density): string {
   if (density === "compact") return `${Math.max(3, basePx - 2)}px`
   if (density === "comfortable") return `${basePx + 2}px`
   return `${basePx}px`
 }
 
+type DomainInputs = Pick<
+  ThemeState,
+  "color" | "typography" | "framing" | "finish" | "interaction"
+>
+
 /**
- * Resolve Layer 3 surface physics defaults strictly from Layer 2 `axes`,
- * before any explicit `overrides` are applied.
+ * Resolve read-only unpinned recipe defaults from the five domains before
+ * applying any Explicit Pins.
  */
 export function resolveFinishDefaults(
-  axes: ThemeDesignAxes
+  state: DomainInputs
 ): ResolvedSurfacePhysics {
-  const profile = FINISH_PROFILES[axes.finish]
+  const profile = FINISH_PROFILES[state.finish.profile]
   const shadowTint: ShadowTint =
-    axes.finish === "flat" && axes.neutralTint !== "neutral"
+    state.finish.profile === "flat" && state.color.neutralTint !== "neutral"
       ? "surface-tinted"
       : profile.shadowTint
   const stateResponse =
-    axes.motion === "instant" &&
+    state.interaction.motion === "instant" &&
     (profile.stateResponse === "lift" ||
       profile.stateResponse === "press-depress")
       ? "surface-tint"
       : profile.stateResponse
 
   return {
-    accentChroma: "balanced",
-    regionPolarity: "matched",
+    accentChroma: state.color.accentChroma,
+    regionPolarity: state.color.regionPolarity,
     cornerShape: profile.cornerShape,
     borderWidth: profile.borderWidth,
     borderStyle: profile.borderStyle,
-    radiusMode: "concentric",
-    framePad: densityAdjustedPad(profile.framePadPx, axes.density),
+    radiusMode: state.framing.radiusMode,
+    framePad: densityAdjustedPad(profile.framePadPx, state.framing.density),
     material: profile.material,
     elevation: profile.elevation,
     darkElevation: profile.darkElevation,
@@ -427,49 +468,51 @@ export function resolveFinishDefaults(
     specularRim: profile.specularRim,
     lightAngle: profile.lightAngle,
     shadowTint,
-    typeScale: TYPE_SCALE_BY_DENSITY[axes.density],
-    headingWeight: HEADING_WEIGHT_BY_PAIRING[axes.typographyPairing],
+    typeScale: TYPE_SCALE_BY_DENSITY[state.framing.density],
+    headingWeight: HEADING_WEIGHT_BY_PAIRING[state.typography.pairing],
     iconStroke: profile.iconStroke,
     stateResponse,
-    focusRing: axes.contrastLevel === "high" ? "high-contrast" : "offset-ring",
+    focusRing:
+      state.color.contrastLevel === "high" ? "high-contrast" : "offset-ring",
   }
 }
 
 /**
- * Resolve the effective Layer 3 discrete surface physics by layering explicit
- * `overrides` over `resolveFinishDefaults(axes)` and enforcing structural
- * invariants (`motion === "instant"` downgrades physical lift/press responses).
+ * Resolve effective discrete surface physics by layering Explicit Pins from
+ * each domain over read-only recipe defaults, and non-destructively clamping
+ * `stateResponse` when `interaction.motion === "instant"`.
  */
 export function resolveEffectivePhysics(
-  axes: ThemeDesignAxes,
-  overrides: ThemeExpertOverrides
+  state: DomainInputs
 ): ResolvedSurfacePhysics {
-  const defaults = resolveFinishDefaults(axes)
+  const defaults = resolveFinishDefaults(state)
+  const { typography, framing, finish, interaction } = state
+
   const resolved: ResolvedSurfacePhysics = {
-    accentChroma: overrides.accentChroma ?? defaults.accentChroma,
-    regionPolarity: overrides.regionPolarity ?? defaults.regionPolarity,
-    cornerShape: overrides.cornerShape ?? defaults.cornerShape,
-    borderWidth: overrides.borderWidth ?? defaults.borderWidth,
-    borderStyle: overrides.borderStyle ?? defaults.borderStyle,
-    radiusMode: overrides.radiusMode ?? defaults.radiusMode,
-    framePad: overrides.framePad ?? defaults.framePad,
-    material: overrides.material ?? defaults.material,
-    elevation: overrides.elevation ?? defaults.elevation,
-    darkElevation: overrides.darkElevation ?? defaults.darkElevation,
-    surfaceContour: overrides.surfaceContour ?? defaults.surfaceContour,
-    controlBevel: overrides.controlBevel ?? defaults.controlBevel,
-    specularRim: overrides.specularRim ?? defaults.specularRim,
-    lightAngle: overrides.lightAngle ?? defaults.lightAngle,
-    shadowTint: overrides.shadowTint ?? defaults.shadowTint,
-    typeScale: overrides.typeScale ?? defaults.typeScale,
-    headingWeight: overrides.headingWeight ?? defaults.headingWeight,
-    iconStroke: overrides.iconStroke ?? defaults.iconStroke,
-    stateResponse: overrides.stateResponse ?? defaults.stateResponse,
-    focusRing: overrides.focusRing ?? defaults.focusRing,
+    accentChroma: defaults.accentChroma,
+    regionPolarity: defaults.regionPolarity,
+    cornerShape: framing.cornerShape ?? defaults.cornerShape,
+    borderWidth: finish.borderWidth ?? defaults.borderWidth,
+    borderStyle: finish.borderStyle ?? defaults.borderStyle,
+    radiusMode: framing.radiusMode,
+    framePad: framing.framePad ?? defaults.framePad,
+    material: finish.material ?? defaults.material,
+    elevation: finish.elevation ?? defaults.elevation,
+    darkElevation: finish.darkElevation ?? defaults.darkElevation,
+    surfaceContour: finish.surfaceContour ?? defaults.surfaceContour,
+    controlBevel: finish.controlBevel ?? defaults.controlBevel,
+    specularRim: finish.specularRim ?? defaults.specularRim,
+    lightAngle: finish.lightAngle ?? defaults.lightAngle,
+    shadowTint: finish.shadowTint ?? defaults.shadowTint,
+    typeScale: typography.typeScale ?? defaults.typeScale,
+    headingWeight: typography.headingWeight ?? defaults.headingWeight,
+    iconStroke: typography.iconStroke ?? defaults.iconStroke,
+    stateResponse: interaction.stateResponse ?? defaults.stateResponse,
+    focusRing: interaction.focusRing ?? defaults.focusRing,
   }
 
   if (
-    axes.motion === "instant" &&
+    interaction.motion === "instant" &&
     (resolved.stateResponse === "lift" ||
       resolved.stateResponse === "press-depress")
   ) {
@@ -523,14 +566,14 @@ function scaledRimAlpha(baseAlpha: number, borderScale: number | null): string {
 function deriveSurfaceShadow(
   mode: ThemeMode,
   physics: ResolvedSurfacePhysics,
-  overrides: ThemeExpertOverrides,
+  finish: ThemeFinishDomain,
   hasOwnShadows: boolean
 ): string {
-  const clampedPct = clampBorderOpacityPct(overrides.borderOpacityPct)
+  const clampedPct = clampBorderOpacityPct(finish.borderOpacityPct)
   const borderScale = clampedPct !== null ? clampedPct / 100 : null
   if (
     physics.elevation === "none" &&
-    overrides.elevationStrengthPct === undefined
+    finish.elevationStrengthPct === undefined
   ) {
     if (hasOwnShadows) return "var(--shadow-md)"
     if (mode === "dark" && physics.darkElevation === "border-rim") {
@@ -541,12 +584,12 @@ function deriveSurfaceShadow(
   }
 
   const strength =
-    overrides.elevationStrengthPct !== undefined
-      ? Math.max(0, overrides.elevationStrengthPct) / 100
+    finish.elevationStrengthPct !== undefined
+      ? Math.max(0, finish.elevationStrengthPct) / 100
       : 1
   if (strength === 0) return SHADOW_SENTINEL
 
-  const topLeft = isTopLeftLight(physics.lightAngle, overrides.lightAngleDeg)
+  const topLeft = isTopLeftLight(physics.lightAngle, finish.lightAngleDeg)
   const sc = (alpha: number) =>
     shadowColor(mode, physics.shadowTint, alpha, strength)
 
@@ -564,14 +607,14 @@ function deriveSurfaceShadow(
       return `0 0 0 0.5px oklch(0 0 0 / ${scaledRimAlpha(0.08, borderScale)}), ${drop}`
     }
     case "soft": {
-      const y = overrides.elevationDepthPx ?? 1
+      const y = finish.elevationDepthPx ?? 1
       const blur = Math.max(2, y * 2)
       const drop = `0 ${formatCssNumber(y)}px ${formatCssNumber(blur)}px ${sc(mode === "dark" ? 0.3 : 0.04)}`
       if (borderScale === 0) return drop
       return `0 0 0 1px var(--surface-hairline), ${drop}`
     }
     case "diffused": {
-      const depth = overrides.elevationDepthPx ?? 8
+      const depth = finish.elevationDepthPx ?? 8
       const blur = depth * 3
       const spread = -Math.round(depth * 0.5)
       let rim: string
@@ -585,11 +628,11 @@ function deriveSurfaceShadow(
       return `${rim}0 ${formatCssNumber(depth)}px ${formatCssNumber(blur)}px ${formatCssNumber(spread)}px ${sc(mode === "dark" ? 0.42 : 0.09)}`
     }
     case "stepped": {
-      const step = overrides.elevationDepthPx ?? 3
+      const step = finish.elevationDepthPx ?? 3
       return `0 ${formatCssNumber(step)}px 0 ${sc(mode === "dark" ? 0.45 : 0.14)}, 0 1px 2px ${sc(mode === "dark" ? 0.3 : 0.06)}`
     }
     case "hard": {
-      const offset = overrides.elevationDepthPx ?? 3
+      const offset = finish.elevationDepthPx ?? 3
       const dx = topLeft ? `${formatCssNumber(offset)}px` : "0px"
       const dy = `${formatCssNumber(offset)}px`
       return `${dx} ${dy} 0 var(--border)`
@@ -604,33 +647,33 @@ function deriveSurfaceShadow(
 function deriveFloatingShadow(
   mode: ThemeMode,
   physics: ResolvedSurfacePhysics,
-  overrides: ThemeExpertOverrides,
+  finish: ThemeFinishDomain,
   hasOwnShadows: boolean
 ): string {
   if (hasOwnShadows && physics.elevation === "none") {
     return "var(--shadow-xl)"
   }
   const strength =
-    overrides.elevationStrengthPct !== undefined
-      ? Math.max(0, overrides.elevationStrengthPct) / 100
+    finish.elevationStrengthPct !== undefined
+      ? Math.max(0, finish.elevationStrengthPct) / 100
       : 1
   if (strength === 0) return SHADOW_SENTINEL
 
-  const topLeft = isTopLeftLight(physics.lightAngle, overrides.lightAngleDeg)
+  const topLeft = isTopLeftLight(physics.lightAngle, finish.lightAngleDeg)
   if (physics.elevation === "hard") {
-    const offset = overrides.elevationDepthPx ?? 4
+    const offset = finish.elevationDepthPx ?? 4
     const dx = topLeft ? `${formatCssNumber(offset)}px` : "0px"
     const dy = `${formatCssNumber(offset)}px`
     return `${dx} ${dy} 0 var(--border)`
   }
 
-  const clampedPct = clampBorderOpacityPct(overrides.borderOpacityPct)
+  const clampedPct = clampBorderOpacityPct(finish.borderOpacityPct)
   const borderScale = clampedPct !== null ? clampedPct / 100 : null
   const sc = (alpha: number) =>
     shadowColor(mode, physics.shadowTint, alpha, strength)
   const depth =
-    overrides.elevationDepthPx !== undefined
-      ? overrides.elevationDepthPx
+    finish.elevationDepthPx !== undefined
+      ? finish.elevationDepthPx
       : mode === "dark"
         ? 16
         : 12
@@ -647,13 +690,13 @@ function deriveFloatingShadow(
 function deriveSpecularShadow(
   mode: ThemeMode,
   physics: ResolvedSurfacePhysics,
-  overrides: ThemeExpertOverrides
+  finish: ThemeFinishDomain
 ): string {
-  const sx = isTopLeftLight(physics.lightAngle, overrides.lightAngleDeg)
+  const sx = isTopLeftLight(physics.lightAngle, finish.lightAngleDeg)
     ? "1px"
     : "0"
-  if (overrides.specularIntensityPct !== undefined) {
-    const pct = Math.max(0, overrides.specularIntensityPct)
+  if (finish.specularIntensityPct !== undefined) {
+    const pct = Math.max(0, finish.specularIntensityPct)
     if (pct === 0) return SHADOW_SENTINEL
     const alpha = formatCssNumber(Math.min(1, pct / 100), 2)
     return `inset ${sx} 1px 0 oklch(1 0 0 / ${alpha})`
@@ -670,14 +713,25 @@ function deriveSpecularShadow(
   return `inset ${sx} 1px 0 oklch(1 0 0 / ${alpha})`
 }
 
-/** Whether any shadow input in `styles` differs from `mode`'s library defaults. */
+/** Whether `shadows` declares custom shadow inputs differing from `mode`'s baseline defaults. */
 export function hasOwnShadowsForMode(
-  styles: ThemeModeStyles,
+  shadows: CustomShadowScale | undefined,
   mode: ThemeMode
 ): boolean {
-  const defaults = getDefaultModeStyles(mode)
-  return SHADOW_INPUT_KEYS.some(
-    (key) => (styles[key]?.trim() ?? "") !== defaults[key]
+  if (!shadows) return false
+  const spec = shadows[mode]
+  const defSpec = DEFAULT_CUSTOM_SHADOW_SCALE[mode]
+  const blur = spec.blur ?? shadows.blur
+  const spread = spec.spread ?? shadows.spread
+  const offsetX = spec.offsetX ?? shadows.offsetX
+  const offsetY = spec.offsetY ?? shadows.offsetY
+  return (
+    spec.color.trim() !== defSpec.color ||
+    spec.opacity.trim() !== defSpec.opacity ||
+    blur.trim() !== DEFAULT_CUSTOM_SHADOW_SCALE.blur ||
+    spread.trim() !== DEFAULT_CUSTOM_SHADOW_SCALE.spread ||
+    offsetX.trim() !== DEFAULT_CUSTOM_SHADOW_SCALE.offsetX ||
+    offsetY.trim() !== DEFAULT_CUSTOM_SHADOW_SCALE.offsetY
   )
 }
 
@@ -691,40 +745,39 @@ function resolveModeScopedValue(
 }
 
 const attributesCache = new WeakMap<
-  ThemeEditorState,
+  ThemeState,
   Readonly<Record<string, string>>
 >()
 const derivedCache = new WeakMap<
-  ThemeEditorState,
+  ThemeState,
   Partial<Record<ThemeMode, DerivedSurfaceOutput>>
 >()
-const resolvedRestoreCache = new WeakMap<
-  ThemeEditorState,
-  ResolvedRestoreCache
->()
+const resolvedRestoreCache = new WeakMap<ThemeState, ResolvedRestoreCache>()
 
 /**
- * Compute all `data-ui-*` attributes for `<html>` (`16` always + up to `4`
- * conditional per ADR 0004), memoized per `ThemeEditorState` identity.
+ * Compute all `data-ui-*` attributes for `<html>` (`16` always + conditional
+ * per ADR 0004), memoized per `ThemeState` identity.
  */
 export function computeThemeAttributes(
-  themeState: ThemeEditorState
+  themeState: ThemeState
 ): Readonly<Record<string, string>> {
   const cached = attributesCache.get(themeState)
   if (cached) return cached
 
-  const { axes, overrides, familyOverrides } = themeState
-  const physics = resolveEffectivePhysics(axes, overrides)
+  const { color, typography, framing, finish, interaction, familyOverrides } =
+    themeState
+  const physics = resolveEffectivePhysics(themeState)
+  const framingAttr = matchFramingRecipe(framing) ?? framing.envelope
 
   const attrs: Record<string, string> = {
-    "data-ui-framing": axes.framing,
-    "data-ui-finish": axes.finish,
-    "data-ui-field-fill": axes.fieldFill,
-    "data-ui-control-shape": axes.controlShape,
-    "data-ui-density": axes.density,
-    "data-ui-contrast": axes.contrastLevel,
-    "data-ui-tracking": axes.opticalTracking,
-    "data-ui-motion": axes.motion,
+    "data-ui-framing": framingAttr,
+    "data-ui-finish": finish.profile,
+    "data-ui-field-fill": finish.fieldFill,
+    "data-ui-control-shape": framing.controlShape,
+    "data-ui-density": framing.density,
+    "data-ui-contrast": color.contrastLevel,
+    "data-ui-tracking": typography.opticalTracking,
+    "data-ui-motion": interaction.motion,
     "data-ui-corner-shape": physics.cornerShape,
     "data-ui-border-style": physics.borderStyle,
     "data-ui-material": physics.material,
@@ -762,14 +815,14 @@ const INSET_OUTER_MULTIPLIER = 3
 
 /**
  * Resolve the effective outer corner radius in pixels from a CSS radius token
- * and an optional Layer 3 `radiusOuterPx` override.
+ * and an optional `radiusOuterPx` Explicit Pin.
  */
 export function computeOuterRadiusPx(
   radius: string | undefined,
-  overrides?: Pick<ThemeExpertOverrides, "radiusOuterPx">
+  framing?: Pick<ThemeFramingDomain, "radiusOuterPx">
 ): number {
-  if (overrides?.radiusOuterPx !== undefined) {
-    return Math.max(0, overrides.radiusOuterPx)
+  if (framing?.radiusOuterPx !== undefined) {
+    return Math.max(0, framing.radiusOuterPx)
   }
   return Math.max(0, parseLength(radius, "px", 10))
 }
@@ -786,14 +839,14 @@ export function computeInnerRadiusPx(args: {
     ResolvedSurfacePhysics,
     "radiusMode" | "cornerShape" | "framePad" | "borderWidth"
   >
-  overrides?: Pick<ThemeExpertOverrides, "radiusOuterPx" | "radiusInnerPx">
+  framing?: Pick<ThemeFramingDomain, "radiusOuterPx" | "radiusInnerPx">
   ignoreInnerOverride?: boolean
 }): number {
-  const { radius, physics, overrides, ignoreInnerOverride = false } = args
-  if (!ignoreInnerOverride && overrides?.radiusInnerPx !== undefined) {
-    return Math.max(0, overrides.radiusInnerPx)
+  const { radius, physics, framing, ignoreInnerOverride = false } = args
+  if (!ignoreInnerOverride && framing?.radiusInnerPx !== undefined) {
+    return Math.max(0, framing.radiusInnerPx)
   }
-  const outerPx = computeOuterRadiusPx(radius, overrides)
+  const outerPx = computeOuterRadiusPx(radius, framing)
   if (outerPx <= 0) return 0
   if (physics.radiusMode === "uniform") return outerPx
   const padPx = Math.max(0, parseLength(physics.framePad, "px", 6))
@@ -810,14 +863,14 @@ export function computeInnerRadiusPx(args: {
 }
 
 function buildDerivedSurface(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode
 ): DerivedSurfaceOutput {
-  const { axes, overrides, familyOverrides, styles } = themeState
-  const modeStyles = styles[mode]
-  const physics = Object.freeze(resolveEffectivePhysics(axes, overrides))
+  const { color, framing, finish, interaction, familyOverrides } = themeState
+  const modeColors = color[mode]
+  const physics = Object.freeze(resolveEffectivePhysics(themeState))
   const attributes = computeThemeAttributes(themeState)
-  const ownShadows = hasOwnShadowsForMode(modeStyles, mode)
+  const ownShadows = hasOwnShadowsForMode(finish.shadows, mode)
 
   const properties: Record<string, string> = {}
 
@@ -840,7 +893,7 @@ function buildDerivedSurface(
 
   const floatingBase =
     mode === "light" && physics.regionPolarity === "inverted-overlays"
-      ? styles.dark.popover || "var(--popover)"
+      ? color.dark.popover || "var(--popover)"
       : "var(--popover)"
   properties["--surface-floating"] =
     physics.material === "opaque"
@@ -849,7 +902,7 @@ function buildDerivedSurface(
         ? `color-mix(in oklab, ${floatingBase} 84%, transparent)`
         : `color-mix(in oklab, ${floatingBase} 68%, transparent)`
 
-  const borderOpacityPct = clampBorderOpacityPct(overrides.borderOpacityPct)
+  const borderOpacityPct = clampBorderOpacityPct(finish.borderOpacityPct)
   if (borderOpacityPct !== null) {
     properties["--surface-hairline"] =
       borderOpacityPct >= 100
@@ -857,7 +910,7 @@ function buildDerivedSurface(
         : `color-mix(in oklab, var(--border) ${formatCssNumber(borderOpacityPct, 1)}%, transparent)`
   } else {
     properties["--surface-hairline"] =
-      axes.finish === "hairline"
+      finish.profile === "hairline"
         ? "color-mix(in oklab, var(--border) 75%, transparent)"
         : "var(--border)"
   }
@@ -867,18 +920,18 @@ function buildDerivedSurface(
   properties["--ui-stroke-transparent"] = "transparent"
 
   // 7-11. Concentric radii (DaisyUI zero-guard, chamfer 0.586, 16px Textarea cap).
-  const rawRadius = modeStyles.radius?.trim() ?? ""
+  const rawRadius = framing.radius.trim()
   const radiusOuterExpr =
-    overrides.radiusOuterPx !== undefined
-      ? `${formatCssNumber(Math.max(0, overrides.radiusOuterPx))}px`
+    framing.radiusOuterPx !== undefined
+      ? `${formatCssNumber(Math.max(0, framing.radiusOuterPx))}px`
       : rawRadius === "0"
         ? "0px"
         : "var(--radius)"
   properties["--radius-outer"] = radiusOuterExpr
 
-  if (overrides.radiusInnerPx !== undefined) {
+  if (framing.radiusInnerPx !== undefined) {
     properties["--radius-inner"] =
-      `${formatCssNumber(Math.max(0, overrides.radiusInnerPx))}px`
+      `${formatCssNumber(Math.max(0, framing.radiusInnerPx))}px`
   } else if (physics.radiusMode === "uniform") {
     properties["--radius-inner"] = "var(--radius-outer)"
   } else {
@@ -892,7 +945,7 @@ function buildDerivedSurface(
   }
 
   properties["--radius-control"] =
-    axes.controlShape === "pill"
+    framing.controlShape === "pill"
       ? "9999px"
       : physics.radiusMode === "uniform"
         ? "var(--radius-outer)"
@@ -905,14 +958,14 @@ function buildDerivedSurface(
   properties["--frame-pad"] = physics.framePad
   const borderWidthPx = Math.max(0, parseLength(physics.borderWidth, "px", 1))
   properties["--segment-gap"] =
-    overrides.segmentedGapPx !== undefined
-      ? `${formatCssNumber(Math.max(0, overrides.segmentedGapPx))}px`
+    framing.segmentedGapPx !== undefined
+      ? `${formatCssNumber(Math.max(0, framing.segmentedGapPx))}px`
       : `${formatCssNumber(Math.max(3, 2 * borderWidthPx + 1))}px`
   properties["--border-width"] = physics.borderWidth
   properties["--hairline-width"] =
-    axes.finish === "hairline"
+    finish.profile === "hairline"
       ? "0.5px"
-      : axes.finish === "graphic"
+      : finish.profile === "graphic"
         ? "2px"
         : "1px"
 
@@ -920,26 +973,26 @@ function buildDerivedSurface(
   properties["--shadow-surface"] = deriveSurfaceShadow(
     mode,
     physics,
-    overrides,
+    finish,
     ownShadows
   )
   properties["--shadow-floating"] = deriveFloatingShadow(
     mode,
     physics,
-    overrides,
+    finish,
     ownShadows
   )
   properties["--inset-shadow-specular"] = deriveSpecularShadow(
     mode,
     physics,
-    overrides
+    finish
   )
 
   if (mode === "light") {
     properties["--inset-shadow-well"] =
       "inset 0 1px 2px oklch(0 0 0 / 0.06), inset 0 0 0 0.5px var(--surface-hairline)"
   } else {
-    const blackFloor = isDarkBlackFloor(styles.dark.background)
+    const blackFloor = isDarkBlackFloor(color.dark.background)
     properties["--inset-shadow-well"] =
       `inset 0 1px 3px oklch(0 0 0 / ${blackFloor ? "0.68" : "0.45"}), inset 0 -1px 0 oklch(1 0 0 / ${blackFloor ? "0.09" : "0.06"})`
   }
@@ -947,13 +1000,13 @@ function buildDerivedSurface(
   // 20-21. Material optics.
   const optics = MATERIAL_OPTICS[physics.material]
   properties["--material-blur"] =
-    overrides.glassBlurPx !== undefined
-      ? `${formatCssNumber(Math.max(0, overrides.glassBlurPx))}px`
+    finish.glassBlurPx !== undefined
+      ? `${formatCssNumber(Math.max(0, finish.glassBlurPx))}px`
       : optics.blur
   properties["--material-saturate"] = optics.saturate
 
   // 22-26. Motion tokens (Tailwind v4 native + fast/base/slow scale).
-  const motion = MOTION_TOKENS[axes.motion]
+  const motion = MOTION_TOKENS[interaction.motion]
   properties["--default-transition-duration"] = motion.duration
   properties["--default-transition-timing-function"] = motion.timing
   properties["--duration-fast"] = motion.fast
@@ -966,8 +1019,8 @@ function buildDerivedSurface(
   properties["--focus-ring-offset"] = focus.offset
 
   // 29-32. State layers, heading weight, icon stroke.
-  const hoverPct = axes.contrastLevel === "high" ? "12%" : "8%"
-  const activePct = axes.contrastLevel === "high" ? "16%" : "10%"
+  const hoverPct = color.contrastLevel === "high" ? "12%" : "8%"
+  const activePct = color.contrastLevel === "high" ? "16%" : "10%"
   properties["--ui-state-hover"] =
     `color-mix(in oklab, var(--foreground) ${hoverPct}, transparent)`
   properties["--ui-state-active"] =
@@ -975,35 +1028,43 @@ function buildDerivedSurface(
   properties["--font-weight-heading"] = physics.headingWeight
   properties["--icon-stroke-width"] = physics.iconStroke
 
-  // Optional continuous relief controls emitted only when explicitly unlocked.
-  if (overrides.contourStrengthPct !== undefined) {
+  // Optional continuous relief controls emitted only when explicitly pinned.
+  if (finish.contourStrengthPct !== undefined) {
     properties["--ui-contour-strength"] =
-      `${formatCssNumber(Math.min(100, Math.max(0, overrides.contourStrengthPct)))}%`
+      `${formatCssNumber(Math.min(100, Math.max(0, finish.contourStrengthPct)))}%`
   }
-  if (overrides.bevelDepthPct !== undefined) {
+  if (finish.bevelDepthPct !== undefined) {
     properties["--ui-bevel-depth"] =
-      `${formatCssNumber(Math.min(100, Math.max(0, overrides.bevelDepthPct)))}%`
+      `${formatCssNumber(Math.min(100, Math.max(0, finish.bevelDepthPct)))}%`
   }
   if (borderOpacityPct !== null) {
     properties["--ui-border-opacity"] =
       `${formatCssNumber(borderOpacityPct, 1)}%`
   }
-  if (mode === "light" && isYellowInkPrimary(modeStyles.primary)) {
+  if (mode === "light" && isYellowInkPrimary(modeColors.primary)) {
     properties["--ui-link-color"] = "var(--foreground)"
   }
 
-  // Region Polarity light-mode inversions (0 culori parses, non-destructive).
-  if (mode === "light" && physics.regionPolarity === "inverted-sidebar") {
-    for (const key of SIDEBAR_COLOR_KEYS) {
-      const darkValue = styles.dark[key]?.trim()
-      if (darkValue) properties[`--${key}`] = darkValue
+  // Region Polarity read-only aliases & inversions (0 culori parses, non-destructive).
+  if (physics.regionPolarity === "synced-sidebar") {
+    for (const [sidebarKey, baseKey] of SIDEBAR_SYNC_ENTRIES) {
+      const syncedValue = modeColors[baseKey]?.trim()
+      if (syncedValue) properties[`--${sidebarKey}`] = syncedValue
+    }
+  } else if (
+    mode === "light" &&
+    physics.regionPolarity === "inverted-sidebar"
+  ) {
+    for (const [sidebarKey] of SIDEBAR_SYNC_ENTRIES) {
+      const darkValue = color.dark[sidebarKey]?.trim()
+      if (darkValue) properties[`--${sidebarKey}`] = darkValue
     }
   } else if (
     mode === "light" &&
     physics.regionPolarity === "inverted-overlays"
   ) {
-    const darkPopover = styles.dark.popover?.trim()
-    const darkPopoverFg = styles.dark["popover-foreground"]?.trim()
+    const darkPopover = color.dark.popover?.trim()
+    const darkPopoverFg = color.dark["popover-foreground"]?.trim()
     if (darkPopover) properties["--popover"] = darkPopover
     if (darkPopoverFg) properties["--popover-foreground"] = darkPopoverFg
   }
@@ -1039,11 +1100,10 @@ function buildDerivedSurface(
 /**
  * Compute derived surface, geometry, motion, focus, and active Component
  * Family CSS custom properties plus `data-ui-*` attributes for one mode.
- * Pure, `WeakMap`-memoized on `ThemeEditorState`, zero `culori`, zero
- * `JSON.stringify`.
+ * Pure, `WeakMap`-memoized on `ThemeState`, zero `culori`, zero `JSON.stringify`.
  */
 export function deriveSurfaceProperties(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode = themeState.currentMode
 ): DerivedSurfaceOutput {
   const existing = derivedCache.get(themeState)
@@ -1058,11 +1118,9 @@ export function deriveSurfaceProperties(
 /**
  * Build the compact, `WeakMap`-memoized pre-paint restore payload embedded
  * inside `<ns>:editor` for the isolated head script (`utils/theme-script.ts`).
- * Splits derived CSS properties (without leading `--`) into `common` (shared
- * across light and dark), `light`, and `dark`, alongside `attrs`.
  */
 export function buildResolvedRestore(
-  themeState: ThemeEditorState
+  themeState: ThemeState
 ): ResolvedRestoreCache {
   const cached = resolvedRestoreCache.get(themeState)
   if (cached) return cached

@@ -1586,6 +1586,8 @@
         var(--surface-hairline, var(--border))
       );
     }
+  }
+  @scope ([data-ui-finish]) to (:scope [data-ui-finish], [data-ui-isolate]) {
     svg:where(:scope).lucide,
     svg.lucide {
       stroke-width: var(--icon-stroke-width, 1.75);
@@ -3438,7 +3440,7 @@
       );
     }
   }
-  @scope ([data-ui-finish]:not([data-ui-finish="flat"])) to (:scope [data-ui-finish], [data-ui-isolate]) {
+  @scope ([data-ui-finish]) to (:scope [data-ui-finish], [data-ui-isolate]) {
     :where(:scope):where(
         [data-slot="card-title"],
         [data-slot="dialog-title"],

@@ -55,20 +55,30 @@ async function saveTheme({
 }: SavedTheme) {
   saveThemeOverride(namespace, themeOverrideEnabled)
   saveThemeStyles(namespace, {
-    light: {
-      primary: primary.light,
-      background: "oklch(1 0 0)",
-      "font-sans": "Inter, sans-serif",
-      "font-heading": "Playfair Display, serif",
-      "font-serif": "Lora, serif",
-      "font-mono": "JetBrains Mono, monospace",
-      "shadow-color": "hsl(240 10% 20%)",
-      "shadow-blur": "12px",
+    color: {
+      light: {
+        primary: primary.light,
+        background: "oklch(1 0 0)",
+      },
+      dark: {
+        primary: primary.dark,
+        background: "oklch(0.15 0 0)",
+      },
     },
-    dark: {
-      primary: primary.dark,
-      background: "oklch(0.15 0 0)",
-      "shadow-color": "hsl(240 10% 2%)",
+    typography: {
+      fonts: {
+        sans: "Inter, sans-serif",
+        heading: "Playfair Display, serif",
+        serif: "Lora, serif",
+        mono: "JetBrains Mono, monospace",
+      },
+    },
+    finish: {
+      shadows: {
+        blur: "12px",
+        light: { color: "hsl(240 10% 20%)" },
+        dark: { color: "hsl(240 10% 2%)" },
+      },
     },
   })
   await saveColorMode(namespace, mode)
@@ -213,9 +223,9 @@ it("restores saved Layer 2 axes, Layer 3 overrides, and Component Family overrid
     mode: "light",
   })
   const editor = useEditorStore.getState()
-  editor.setDesignAxis("finish", "glazed")
-  editor.setDesignAxis("framing", "nested")
-  editor.setExpertOverride("regionPolarity", "inverted-sidebar")
+  editor.updateFinish({ profile: "glazed" })
+  editor.setFrameRecipe("nested")
+  editor.setRegionPolarity("inverted-sidebar")
   editor.setFamilyOverride("cards", "radius", "22px")
   editor.setFamilyOverride("cards", "bg", {
     light: "#fafafa",

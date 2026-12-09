@@ -17,12 +17,12 @@
 // See: packages/themer/ARCHITECTURE.md ("Export and import").
 
 import * as culori from "culori"
-import { defaultHSLAdjustments, defaultThemeState } from "../config/defaults"
+import { defaultHSLAdjustments } from "../config/defaults"
 import type {
   ComponentFamilyId,
-  ThemeEditorState,
+  ThemeColorTokens,
   ThemeMode,
-  ThemeModeStyles,
+  ThemeState,
 } from "../types"
 import {
   CONTRAST_LEVELS,
@@ -40,6 +40,7 @@ import {
   computeOuterRadiusPx,
   deriveSurfaceProperties,
 } from "./derive-surface"
+import { resolveModeFonts } from "./font-names"
 import { parseLength } from "./length"
 import { toThemeSlug } from "./registry-item-generator"
 import { SHADOW_SCALE_KEYS } from "./shadows"
@@ -168,16 +169,23 @@ function roundTo(n: number, decimals: number): number {
 }
 
 function buildVarMap(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode
 ): Map<string, string> {
   const map = new Map<string, string>()
-  const modeStyles = themeState.styles[mode]
-  for (const [key, val] of Object.entries(modeStyles)) {
+  for (const [key, val] of Object.entries(themeState.color[mode])) {
     if (typeof val === "string" && val.trim()) {
       map.set(`--${key}`, val.trim())
     }
   }
+  const modeFonts = resolveModeFonts(themeState.typography, mode)
+  map.set("--font-sans", modeFonts.sans)
+  map.set("--font-heading", modeFonts.heading)
+  map.set("--font-serif", modeFonts.serif)
+  map.set("--font-mono", modeFonts.mono)
+  map.set("--radius", themeState.framing.radius)
+  map.set("--spacing", themeState.framing.spacing)
+  map.set("--letter-spacing", themeState.typography.letterSpacing)
   const derived = deriveSurfaceProperties(themeState, mode)
   for (const [prop, val] of Object.entries(derived.properties)) {
     map.set(prop, val)
@@ -517,7 +525,7 @@ function toDtcgShadowToken(
 }
 
 function buildSemanticColorGroup(
-  modeStyles: ThemeModeStyles,
+  modeStyles: ThemeColorTokens,
   varMap: ReadonlyMap<string, string>,
   extraColorKeys: readonly string[]
 ): Record<string, unknown> {
@@ -651,19 +659,19 @@ function buildSurfaceGroup(
 }
 
 function computeConcentricRadiusPx(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode
 ): Record<(typeof EXTENDED_RADIUS_TOKENS)[number], number> {
-  const { axes, overrides, styles } = themeState
+  const { framing } = themeState
   const { physics } = deriveSurfaceProperties(themeState, mode)
-  const basePx = computeOuterRadiusPx(styles[mode].radius, overrides)
+  const basePx = computeOuterRadiusPx(framing.radius, framing)
   const innerPx = computeInnerRadiusPx({
-    radius: styles[mode].radius,
+    radius: framing.radius,
     physics,
-    overrides,
+    framing,
   })
   const controlPx =
-    axes.controlShape === "pill"
+    framing.controlShape === "pill"
       ? 9999
       : physics.radiusMode === "uniform"
         ? basePx
@@ -681,10 +689,10 @@ function computeConcentricRadiusPx(
 }
 
 function buildRadiusGroup(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode
 ): Record<string, unknown> {
-  const basePx = parseLength(themeState.styles[mode].radius, "px", 10)
+  const basePx = parseLength(themeState.framing.radius, "px", 10)
   const concentric = computeConcentricRadiusPx(themeState, mode)
   const group: Record<string, unknown> = {}
   for (const [step, factor] of RADIUS_SCALE) {
@@ -701,7 +709,7 @@ function buildRadiusGroup(
 }
 
 function buildShadowGroup(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode,
   varMap: ReadonlyMap<string, string>
 ): Record<string, unknown> {
@@ -731,31 +739,30 @@ function buildShadowGroup(
 }
 
 function buildFoundationTokens(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode
 ): Record<string, unknown> {
-  const modeStyles = themeState.styles[mode]
+  const modeFonts = resolveModeFonts(themeState.typography, mode)
   const derived = deriveSurfaceProperties(themeState, mode)
   const props = derived.properties
-  const headingFont = modeStyles["font-heading"] ?? modeStyles["font-serif"]
 
   return {
     font: {
       sans: {
         $type: "fontFamily",
-        $value: toDtcgFontFamily(modeStyles["font-sans"]),
+        $value: toDtcgFontFamily(modeFonts.sans),
       },
       heading: {
         $type: "fontFamily",
-        $value: toDtcgFontFamily(headingFont),
+        $value: toDtcgFontFamily(modeFonts.heading),
       },
       serif: {
         $type: "fontFamily",
-        $value: toDtcgFontFamily(modeStyles["font-serif"]),
+        $value: toDtcgFontFamily(modeFonts.serif),
       },
       mono: {
         $type: "fontFamily",
-        $value: toDtcgFontFamily(modeStyles["font-mono"]),
+        $value: toDtcgFontFamily(modeFonts.mono),
       },
       headingWeight: {
         $type: "fontWeight",
@@ -763,17 +770,9 @@ function buildFoundationTokens(
       },
     },
     dimension: {
-      radius: toDtcgDimensionToken(modeStyles.radius),
-      spacing: toDtcgDimensionToken(
-        modeStyles.spacing ??
-          defaultThemeState.styles[mode].spacing ??
-          "0.25rem"
-      ),
-      letterSpacing: toDtcgDimensionToken(
-        modeStyles["letter-spacing"] ??
-          defaultThemeState.styles[mode]["letter-spacing"] ??
-          "0em"
-      ),
+      radius: toDtcgDimensionToken(themeState.framing.radius),
+      spacing: toDtcgDimensionToken(themeState.framing.spacing),
+      letterSpacing: toDtcgDimensionToken(themeState.typography.letterSpacing),
       framePad: toDtcgDimensionToken(props["--frame-pad"] ?? "6px"),
       segmentGap: toDtcgDimensionToken(props["--segment-gap"] ?? "3px"),
       borderWidth: toDtcgDimensionToken(props["--border-width"] ?? "1px"),
@@ -819,7 +818,7 @@ function buildFoundationTokens(
 }
 
 function buildSemanticTokens(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode,
   extraColorKeys: readonly string[]
 ): Record<string, unknown> {
@@ -829,7 +828,7 @@ function buildSemanticTokens(
 
   return {
     color: buildSemanticColorGroup(
-      themeState.styles[mode],
+      themeState.color[mode],
       varMap,
       extraColorKeys
     ),
@@ -867,7 +866,7 @@ function buildSemanticTokens(
 }
 
 function buildComponentTokens(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode
 ): Record<string, unknown> | null {
   const varMap = buildVarMap(themeState, mode)
@@ -922,10 +921,10 @@ function buildComponentTokens(
   return Object.keys(components).length > 0 ? components : null
 }
 
-function buildFigmaMetadata(themeState: ThemeEditorState): {
+function buildFigmaMetadata(themeState: ThemeState): {
   readonly collections: readonly DtcgFigmaCollection[]
 } {
-  const activeFinish = themeState.axes.finish
+  const activeFinish = themeState.finish.profile
   return {
     collections: [
       {
@@ -963,7 +962,7 @@ function buildFigmaMetadata(themeState: ThemeEditorState): {
 }
 
 function buildNeutralTintColorBucket(
-  styles: ThemeModeStyles,
+  styles: ThemeColorTokens,
   varMap: ReadonlyMap<string, string>
 ): DtcgTokenTree {
   return {
@@ -987,7 +986,7 @@ function buildNeutralTintColorBucket(
 }
 
 function buildContrastColorBucket(
-  styles: ThemeModeStyles,
+  styles: ThemeColorTokens,
   varMap: ReadonlyMap<string, string>
 ): DtcgTokenTree {
   return {
@@ -1007,7 +1006,7 @@ function buildContrastColorBucket(
 }
 
 function buildFinishShadowBucket(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode
 ): DtcgTokenTree {
   const derived = deriveSurfaceProperties(themeState, mode)
@@ -1025,10 +1024,10 @@ function buildFinishShadowBucket(
 }
 
 function buildResolverModeBucket(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode
 ): DtcgTokenTree {
-  const styles = themeState.styles[mode]
+  const styles = themeState.color[mode]
   const varMap = buildVarMap(themeState, mode)
   return {
     color: {
@@ -1095,7 +1094,7 @@ function withModeBucketAliases(
 }
 
 function buildModifiers(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   extraColorKeys: readonly string[]
 ): DtcgResolverDocument["modifiers"] {
   // 1. colorMode: light aliases in sets.semantic, dark aliases + dark-only roles in dark context
@@ -1103,7 +1102,7 @@ function buildModifiers(
   const darkDelta: DtcgTokenTree = withModeBucketAliases(
     {
       color: buildSemanticColorGroup(
-        themeState.styles.dark,
+        themeState.color.dark,
         darkVarMap,
         extraColorKeys
       ),
@@ -1116,24 +1115,31 @@ function buildModifiers(
   // 2. neutralTint: orthogonal contexts updating both light & dark mode buckets
   const neutralTintContexts: Record<string, readonly DtcgTokenTree[]> = {}
   for (const tint of NEUTRAL_TINTS) {
-    if (tint === themeState.axes.neutralTint) {
+    if (tint === themeState.color.neutralTint) {
       neutralTintContexts[tint] = []
       continue
     }
-    const transformed = applyColorTransforms(themeState.styles, {
-      neutralTint: tint,
-      baseNeutralTint: themeState.axes.neutralTint,
-      accentChroma: themeState.overrides.accentChroma ?? "balanced",
-      baseAccentChroma: themeState.overrides.accentChroma ?? "balanced",
-      contrastLevel: themeState.axes.contrastLevel,
-      baseContrastLevel: themeState.axes.contrastLevel,
-      hslAdjustments: defaultHSLAdjustments,
-      extraColorKeys,
-    })
-    const altState: ThemeEditorState = {
+    const transformed = applyColorTransforms(
+      { light: themeState.color.light, dark: themeState.color.dark },
+      {
+        neutralTint: tint,
+        baseNeutralTint: themeState.color.neutralTint,
+        accentChroma: themeState.color.accentChroma,
+        baseAccentChroma: themeState.color.accentChroma,
+        contrastLevel: themeState.color.contrastLevel,
+        baseContrastLevel: themeState.color.contrastLevel,
+        hslAdjustments: defaultHSLAdjustments,
+        extraColorKeys,
+      }
+    )
+    const altState: ThemeState = {
       ...themeState,
-      styles: transformed,
-      axes: { ...themeState.axes, neutralTint: tint },
+      color: {
+        ...themeState.color,
+        light: transformed.light,
+        dark: transformed.dark,
+        neutralTint: tint,
+      },
     }
     const lightMap = buildVarMap(altState, "light")
     const darkMap = buildVarMap(altState, "dark")
@@ -1154,14 +1160,23 @@ function buildModifiers(
   // 3. finish: orthogonal contexts updating mode-independent dimensions + light & dark shadow buckets
   const finishContexts: Record<string, readonly DtcgTokenTree[]> = {}
   for (const finish of FINISHES) {
-    if (finish === themeState.axes.finish) {
+    if (finish === themeState.finish.profile) {
       finishContexts[finish] = []
       continue
     }
-    const altState: ThemeEditorState = {
+    const altState: ThemeState = {
       ...themeState,
-      axes: { ...themeState.axes, finish },
-      overrides: {},
+      framing: {
+        ...themeState.framing,
+        framePad: undefined,
+      },
+      finish: {
+        profile: finish,
+        fieldFill: themeState.finish.fieldFill,
+        ...(themeState.finish.shadows
+          ? { shadows: themeState.finish.shadows }
+          : {}),
+      },
     }
     const derived = deriveSurfaceProperties(altState, "light")
     finishContexts[finish] = [
@@ -1195,13 +1210,13 @@ function buildModifiers(
   // 4. density: orthogonal contexts for compact | standard | comfortable
   const densityContexts: Record<string, readonly DtcgTokenTree[]> = {}
   for (const density of DENSITIES) {
-    if (density === themeState.axes.density) {
+    if (density === themeState.framing.density) {
       densityContexts[density] = []
       continue
     }
-    const altState: ThemeEditorState = {
+    const altState: ThemeState = {
       ...themeState,
-      axes: { ...themeState.axes, density },
+      framing: { ...themeState.framing, density, framePad: undefined },
     }
     const derived = deriveSurfaceProperties(altState, "light")
     densityContexts[density] = [
@@ -1218,24 +1233,35 @@ function buildModifiers(
   // 5. contrast: orthogonal contexts updating light & dark color buckets + focus dimensions (STRICTLY LAST)
   const contrastContexts: Record<string, readonly DtcgTokenTree[]> = {}
   for (const contrastLevel of CONTRAST_LEVELS) {
-    if (contrastLevel === themeState.axes.contrastLevel) {
+    if (contrastLevel === themeState.color.contrastLevel) {
       contrastContexts[contrastLevel] = []
       continue
     }
-    const transformed = applyColorTransforms(themeState.styles, {
-      neutralTint: themeState.axes.neutralTint,
-      baseNeutralTint: themeState.axes.neutralTint,
-      accentChroma: themeState.overrides.accentChroma ?? "balanced",
-      baseAccentChroma: themeState.overrides.accentChroma ?? "balanced",
-      contrastLevel,
-      baseContrastLevel: themeState.axes.contrastLevel,
-      hslAdjustments: defaultHSLAdjustments,
-      extraColorKeys,
-    })
-    const altState: ThemeEditorState = {
+    const transformed = applyColorTransforms(
+      { light: themeState.color.light, dark: themeState.color.dark },
+      {
+        neutralTint: themeState.color.neutralTint,
+        baseNeutralTint: themeState.color.neutralTint,
+        accentChroma: themeState.color.accentChroma,
+        baseAccentChroma: themeState.color.accentChroma,
+        contrastLevel,
+        baseContrastLevel: themeState.color.contrastLevel,
+        hslAdjustments: defaultHSLAdjustments,
+        extraColorKeys,
+      }
+    )
+    const altState: ThemeState = {
       ...themeState,
-      styles: transformed,
-      axes: { ...themeState.axes, contrastLevel },
+      color: {
+        ...themeState.color,
+        light: transformed.light,
+        dark: transformed.dark,
+        contrastLevel,
+      },
+      interaction: {
+        ...themeState.interaction,
+        focusRing: undefined,
+      },
     }
     const derived = deriveSurfaceProperties(altState, "light")
     const lightMap = buildVarMap(altState, "light")
@@ -1274,39 +1300,35 @@ function buildModifiers(
     },
     neutralTint: {
       description: "Neutral ramp chromatic cast",
-      default: themeState.axes.neutralTint,
+      default: themeState.color.neutralTint,
       contexts: neutralTintContexts,
     },
     finish: {
       description: "Coupled CMF surface physics profile",
-      default: themeState.axes.finish,
+      default: themeState.finish.profile,
       contexts: finishContexts,
     },
     density: {
       description:
         "Spacing and control density (Figma Collection: 3 modes <= 4)",
-      default: themeState.axes.density,
+      default: themeState.framing.density,
       contexts: densityContexts,
     },
     contrast: {
       description:
         "WCAG/APCA target contrast tier — strictly last in resolutionOrder (Figma Collection: 3 modes <= 4)",
-      default: themeState.axes.contrastLevel,
+      default: themeState.color.contrastLevel,
       contexts: contrastContexts,
     },
   }
 }
 
-/**
- * Generates W3C DTCG 2025.10 `tokens.json` and `themer.resolver.json` exports
- * for the given `ThemeEditorState`.
- */
 export function generateDtcgExport(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   options: GenerateDtcgExportOptions = {}
 ): GeneratedDtcgExport {
   const { extraColorKeys = [], isCustomized = false } = options
-  const activeExtras = exportedExtraKeys(themeState.styles, extraColorKeys)
+  const activeExtras = exportedExtraKeys(themeState.color, extraColorKeys)
   const shareCode = encodeShareCode(themeState)
   const slug = toThemeSlug(themeState, isCustomized)
   const figma = buildFigmaMetadata(themeState)

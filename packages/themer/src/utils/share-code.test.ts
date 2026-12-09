@@ -7,7 +7,10 @@
 //   cleanly without throwing.
 import { describe, expect, it, vi } from "vitest"
 
-import { defaultThemeState } from "../config/defaults"
+import {
+  DEFAULT_CUSTOM_SHADOW_SCALE,
+  defaultThemeState,
+} from "../config/defaults"
 import {
   CORE_FLAGSHIP_PRESET_IDS,
   FLAGSHIP_PRESET_IDS,
@@ -15,7 +18,8 @@ import {
 } from "../config/flagship-presets"
 import { configurePresets, resolvePreset } from "../config/presets"
 import { tweakcnThemePresets } from "../config/tweakcn-presets"
-import type { ThemeEditorState, ThemePreset } from "../types"
+import type { ThemePreset, ThemeState } from "../types"
+import { FRAMING_RECIPES } from "../types/design-axes"
 import {
   MAX_EXTENDED_SHARE_CODE_CHARS,
   SHARE_CODE_FIELDS,
@@ -26,18 +30,12 @@ import {
   isShareCode,
 } from "./share-code"
 
-function presetState(presetId: string): ThemeEditorState {
+function presetState(presetId: string): ThemeState {
   const resolved = resolvePreset(presetId)
   return {
-    ...defaultThemeState,
-    preset: presetId,
-    styles: {
-      light: { ...resolved.styles.light },
-      dark: { ...resolved.styles.dark },
-    },
-    axes: { ...resolved.axes },
-    overrides: { ...resolved.overrides },
-    familyOverrides: { ...resolved.familyOverrides },
+    currentMode: "light",
+    presetId,
+    ...resolved,
   }
 }
 
@@ -92,9 +90,12 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
     const decoded = decodeShareCode(encoded.compact)
     expect(decoded.ok).toBe(true)
     if (!decoded.ok) return
-    expect(decoded.preset).toBe("default")
-    expect(decoded.axes).toEqual(defaultThemeState.axes)
-    expect(decoded.overrides).toEqual({})
+    expect(decoded.presetId).toBe("default")
+    expect(decoded.color).toEqual(defaultThemeState.color)
+    expect(decoded.typography).toEqual(defaultThemeState.typography)
+    expect(decoded.framing).toEqual(defaultThemeState.framing)
+    expect(decoded.finish).toEqual(defaultThemeState.finish)
+    expect(decoded.interaction).toEqual(defaultThemeState.interaction)
     expect(decoded.familyOverrides).toEqual({})
     expect(decoded.fidelity).toBe("exact")
   })
@@ -111,34 +112,47 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
       const decoded = decodeShareCode(encoded.compact)
       expect(decoded.ok, id).toBe(true)
       if (!decoded.ok) continue
-      expect(decoded.preset).toBe(id)
-      expect(decoded.axes).toEqual(state.axes)
-      expect(decoded.overrides).toEqual(state.overrides)
-      expect(decoded.styles).toEqual(state.styles)
+      expect(decoded.presetId).toBe(id)
+      expect(decoded.color).toEqual(state.color)
+      expect(decoded.typography).toEqual(state.typography)
+      expect(decoded.framing).toEqual(state.framing)
+      expect(decoded.finish).toEqual(state.finish)
+      expect(decoded.interaction).toEqual(state.interaction)
     }
   })
 
   it("round-trips all-max axis combinations across 52 bits without precision loss", () => {
     const base = presetState("vercel")
-    const maxState: ThemeEditorState = {
+    const maxState: ThemeState = {
       ...base,
-      axes: {
+      color: {
+        ...base.color,
         neutralTint: "mauve",
         contrastLevel: "high",
-        framing: "immersive",
-        controlShape: "pill",
-        density: "comfortable",
-        finish: "graphic",
-        fieldFill: "ghost",
-        typographyPairing: "rounded",
-        opticalTracking: "wide",
-        motion: "bouncy",
-      },
-      overrides: {
         accentChroma: "vivid",
         regionPolarity: "inverted-overlays",
+      },
+      typography: {
+        ...base.typography,
+        pairing: "rounded",
+        opticalTracking: "wide",
+      },
+      framing: {
+        ...base.framing,
+        ...FRAMING_RECIPES.immersive,
+        controlShape: "pill",
         cornerShape: "chamfer",
+        density: "comfortable",
+      },
+      finish: {
+        ...base.finish,
+        profile: "graphic",
+        fieldFill: "ghost",
         darkElevation: "shadow",
+      },
+      interaction: {
+        ...base.interaction,
+        motion: "bouncy",
         stateResponse: "invert",
         focusRing: "high-contrast",
       },
@@ -150,44 +164,75 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
     const decoded = decodeShareCode(encoded.full ?? encoded.compact)
     expect(decoded.ok).toBe(true)
     if (!decoded.ok) return
-    expect(decoded.axes).toEqual(maxState.axes)
-    expect(decoded.overrides).toEqual(maxState.overrides)
+    expect(decoded.color.neutralTint).toBe("mauve")
+    expect(decoded.color.contrastLevel).toBe("high")
+    expect(decoded.color.accentChroma).toBe("vivid")
+    expect(decoded.color.regionPolarity).toBe("inverted-overlays")
+    expect(decoded.framing.envelope).toBe(FRAMING_RECIPES.immersive.envelope)
+    expect(decoded.framing.controlShape).toBe("pill")
+    expect(decoded.framing.cornerShape).toBe("chamfer")
+    expect(decoded.framing.density).toBe("comfortable")
+    expect(decoded.finish.profile).toBe("graphic")
+    expect(decoded.finish.fieldFill).toBe("ghost")
+    expect(decoded.finish.darkElevation).toBe("shadow")
+    expect(decoded.typography.pairing).toBe("rounded")
+    expect(decoded.typography.opticalTracking).toBe("wide")
+    expect(decoded.interaction.motion).toBe("bouncy")
+    expect(decoded.interaction.stateResponse).toBe("invert")
+    expect(decoded.interaction.focusRing).toBe("high-contrast")
   })
 
   it("produces lossless extended share codes for custom colors, Layer 3 overrides, HSL shifts, and Family Overrides", () => {
-    const custom: ThemeEditorState = {
-      ...presetState("classic"),
-      styles: {
+    const classic = presetState("classic")
+    const custom: ThemeState = {
+      ...classic,
+      color: {
+        ...classic.color,
         light: {
-          ...presetState("classic").styles.light,
+          ...classic.color.light,
           primary: "#1e40af",
-          "font-sans": "Lato, sans-serif",
-          "shadow-opacity": "0.14",
         },
         dark: {
-          ...presetState("classic").styles.dark,
+          ...classic.color.dark,
           primary: "#60a5fa",
-          "shadow-opacity": "0.42",
+        },
+        hslAdjustments: {
+          hueShift: 15,
+          saturationScale: 1.1,
+          lightnessScale: 0.95,
         },
       },
-      axes: {
-        ...presetState("classic").axes,
-        framing: "nested",
-        typographyPairing: "custom",
+      typography: {
+        ...classic.typography,
+        pairing: "custom",
+        fonts: {
+          ...classic.typography.fonts,
+          sans: "Lato, sans-serif",
+        },
       },
-      overrides: {
-        ...presetState("classic").overrides,
+      framing: {
+        ...classic.framing,
+        ...FRAMING_RECIPES.nested,
         framePad: "10px",
+      },
+      finish: {
+        ...classic.finish,
         glassBlurPx: 18,
+        shadows: {
+          ...(classic.finish.shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE),
+          light: {
+            ...(classic.finish.shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE).light,
+            opacity: "0.14",
+          },
+          dark: {
+            ...(classic.finish.shadows ?? DEFAULT_CUSTOM_SHADOW_SCALE).dark,
+            opacity: "0.42",
+          },
+        },
       },
       familyOverrides: {
         cards: { radius: "1.25rem", bg: { light: "#fafafa", dark: "#18181b" } },
         buttons: { bevel: "machined", height: "2.5rem" },
-      },
-      hslAdjustments: {
-        hueShift: 15,
-        saturationScale: 1.1,
-        lightnessScale: 0.95,
       },
     }
 
@@ -204,29 +249,29 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
     expect(decoded.ok).toBe(true)
     if (!decoded.ok) return
     expect(decoded.fidelity).toBe("extended")
-    expect(decoded.preset).toBe("classic")
-    expect(decoded.styles.light.primary).toBe("#1e40af")
-    expect(decoded.styles.dark.primary).toBe("#60a5fa")
-    expect(decoded.styles.light["shadow-opacity"]).toBe("0.14")
-    expect(decoded.styles.dark["shadow-opacity"]).toBe("0.42")
-    expect(decoded.axes.framing).toBe("nested")
-    expect(decoded.overrides.framePad).toBe("10px")
-    expect(decoded.overrides.glassBlurPx).toBe(18)
+    expect(decoded.presetId).toBe("classic")
+    expect(decoded.color.light.primary).toBe("#1e40af")
+    expect(decoded.color.dark.primary).toBe("#60a5fa")
+    expect(decoded.finish.shadows?.light.opacity).toBe("0.14")
+    expect(decoded.finish.shadows?.dark.opacity).toBe("0.42")
+    expect(decoded.framing.envelope).toBe("nested")
+    expect(decoded.framing.framePad).toBe("10px")
+    expect(decoded.finish.glassBlurPx).toBe(18)
     expect(decoded.familyOverrides).toEqual(custom.familyOverrides)
-    expect(decoded.hslAdjustments).toEqual(custom.hslAdjustments)
+    expect(decoded.color.hslAdjustments).toEqual(custom.color.hslAdjustments)
   })
 
   it("falls back honestly to axes-only with excludedCount when delta exceeds 2,000 chars", () => {
-    const hugeLight = { ...defaultThemeState.styles.light }
-    const hugeDark = { ...defaultThemeState.styles.dark }
+    const hugeLight = { ...defaultThemeState.color.light }
+    const hugeDark = { ...defaultThemeState.color.dark }
     for (let i = 0; i < 40; i++) {
       hugeLight[`custom-token-${i}`] =
         `oklch(0.55 0.14 ${(i * 9) % 360} / 0.95)`
       hugeDark[`custom-token-${i}`] = `oklch(0.75 0.12 ${(i * 9) % 360} / 0.95)`
     }
-    const huge: ThemeEditorState = {
+    const huge: ThemeState = {
       ...defaultThemeState,
-      styles: { light: hugeLight, dark: hugeDark },
+      color: { ...defaultThemeState.color, light: hugeLight, dark: hugeDark },
     }
 
     const encoded = encodeShareCode(huge)
@@ -241,7 +286,7 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
     const hostPreset: ThemePreset = {
       id: "acme-brand",
       label: "Acme Brand",
-      styles: {
+      color: {
         light: { primary: "#0f766e" },
         dark: { primary: "#2dd4bf" },
       },
@@ -255,9 +300,9 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
     const decoded = decodeShareCode(encoded.full!)
     expect(decoded.ok).toBe(true)
     if (!decoded.ok) return
-    expect(decoded.preset).toBe("default")
-    expect(decoded.styles.light.primary).toBe("#0f766e")
-    expect(decoded.styles.dark.primary).toBe("#2dd4bf")
+    expect(decoded.presetId).toBe("default")
+    expect(decoded.color.light.primary).toBe("#0f766e")
+    expect(decoded.color.dark.primary).toBe("#2dd4bf")
     expect(decoded.warnings.join(" ")).toContain("acme-brand")
   })
 
@@ -284,11 +329,13 @@ describe("encodeShareCode / decodeShareCode compact & extended round-trips", () 
   it("never calls JSON.stringify during encodeShareCode (ADR 0002 store-action safety)", () => {
     const spy = vi.spyOn(JSON, "stringify")
     try {
-      const custom: ThemeEditorState = {
-        ...presetState("classic"),
-        styles: {
-          light: { ...presetState("classic").styles.light, primary: "#123456" },
-          dark: { ...presetState("classic").styles.dark, primary: "#abcdef" },
+      const classic = presetState("classic")
+      const custom: ThemeState = {
+        ...classic,
+        color: {
+          ...classic.color,
+          light: { ...classic.color.light, primary: "#123456" },
+          dark: { ...classic.color.dark, primary: "#abcdef" },
         },
         familyOverrides: { cards: { radius: "1rem" } },
       }

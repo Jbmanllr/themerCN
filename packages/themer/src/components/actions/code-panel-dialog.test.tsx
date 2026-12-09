@@ -58,7 +58,6 @@ beforeEach(() => {
   useEditorStore.setState({
     ...useEditorStore.getInitialState(),
     themeState: defaultThemeState,
-    themeCheckpoint: defaultThemeState,
   })
   usePreferencesStore.setState(usePreferencesStore.getInitialState(), true)
   writeText.mockReset().mockResolvedValue(undefined)
@@ -106,7 +105,7 @@ describe("CodePanelDialog", () => {
 
     // Editing the theme KEEPS the universal registry command active with a -custom slug.
     await act(async () => {
-      useEditorStore.getState().updateModeStyle("primary", "#ff0000")
+      useEditorStore.getState().updateColor("primary", "#ff0000")
     })
     expect(dialog()?.textContent).toContain(
       "bunx shadcn@latest add ./themer-neo-brutalism-custom.json"
@@ -143,7 +142,7 @@ describe("CodePanelDialog", () => {
 
     // Custom edit produces lossless extended code + secondary compact axis copy button.
     await act(async () => {
-      useEditorStore.getState().updateModeStyle("primary", "#3355ff")
+      useEditorStore.getState().updateColor("primary", "#3355ff")
     })
     expect(
       document.querySelector('[data-testid="themer-code-share-fidelity"]')

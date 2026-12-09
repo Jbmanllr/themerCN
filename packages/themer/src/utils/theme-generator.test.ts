@@ -16,9 +16,21 @@ import { readFileSync } from "node:fs"
 import postcss from "postcss"
 import { describe, expect, it, vi } from "vitest"
 
-import { defaultThemeState } from "../config/defaults"
-import { flagshipThemePresets } from "../config/flagship-presets"
-import type { ThemeEditorState } from "../types"
+import {
+  DEFAULT_CUSTOM_SHADOW_SCALE,
+  defaultThemeState,
+} from "../config/defaults"
+import { resolvePreset } from "../config/presets"
+import type {
+  ContainerFraming,
+  ThemeColorDomain,
+  ThemeFinishDomain,
+  ThemeFramingDomain,
+  ThemeInteractionDomain,
+  ThemeState,
+  ThemeTypographyDomain,
+} from "../types"
+import { FRAMING_RECIPES } from "../types/design-axes"
 import {
   A11Y_MEDIA_BLOCKS,
   EXTENDED_RADIUS_TOKENS,
@@ -28,20 +40,45 @@ import {
   generateThemeCss,
 } from "./theme-generator"
 
-function withState(
-  patch: Partial<Omit<ThemeEditorState, "styles">> & {
-    light?: Partial<ThemeEditorState["styles"]["light"]>
-    dark?: Partial<ThemeEditorState["styles"]["dark"]>
-  }
-): ThemeEditorState {
-  const { light, dark, ...rest } = patch
+function withState(patch: {
+  presetId?: string | null
+  color?: Partial<ThemeColorDomain>
+  typography?: Partial<ThemeTypographyDomain>
+  framing?: Partial<ThemeFramingDomain> & { recipe?: ContainerFraming }
+  finish?: Partial<ThemeFinishDomain>
+  interaction?: Partial<ThemeInteractionDomain>
+  familyOverrides?: ThemeState["familyOverrides"]
+  light?: Partial<ThemeState["color"]["light"]>
+  dark?: Partial<ThemeState["color"]["dark"]>
+}): ThemeState {
+  const { recipe, ...framingRest } = patch.framing ?? {}
   return {
     ...defaultThemeState,
-    ...rest,
-    styles: {
-      light: { ...defaultThemeState.styles.light, ...light },
-      dark: { ...defaultThemeState.styles.dark, ...dark },
+    ...(patch.presetId !== undefined ? { presetId: patch.presetId } : {}),
+    color: {
+      ...defaultThemeState.color,
+      ...patch.color,
+      light: { ...defaultThemeState.color.light, ...patch.light },
+      dark: { ...defaultThemeState.color.dark, ...patch.dark },
     },
+    typography: {
+      ...defaultThemeState.typography,
+      ...patch.typography,
+    },
+    framing: {
+      ...defaultThemeState.framing,
+      ...(recipe ? FRAMING_RECIPES[recipe] : {}),
+      ...framingRest,
+    },
+    finish: {
+      ...defaultThemeState.finish,
+      ...patch.finish,
+    },
+    interaction: {
+      ...defaultThemeState.interaction,
+      ...patch.interaction,
+    },
+    familyOverrides: patch.familyOverrides ?? defaultThemeState.familyOverrides,
   }
 }
 
@@ -140,16 +177,14 @@ describe("generateThemeCss (full mode)", () => {
     expect(css.startsWith('@import "tailwindcss";')).toBe(true)
   })
 
-  it("declares each mode's letter spacing in its own block without self-reference", () => {
+  it("declares letter spacing in :root without self-reference", () => {
     const css = generateThemeCss(
       withState({
-        light: { "letter-spacing": "0em" },
-        dark: { "letter-spacing": "0.02em" },
+        typography: { letterSpacing: "0.02em" },
       }),
       { colorFormat: "oklch" }
     )
-    expect(block(css, ":root")).toContain("--tracking-normal: 0em;")
-    expect(block(css, ".dark")).toContain("--tracking-normal: 0.02em;")
+    expect(block(css, ":root")).toContain("--tracking-normal: 0.02em;")
     expect(css).toContain("letter-spacing: var(--tracking-normal);")
     expect(css).toContain(
       "--tracking-wide: calc(var(--tracking-normal) + 0.025em);"
@@ -158,16 +193,19 @@ describe("generateThemeCss (full mode)", () => {
     expect(block(css, "@theme inline")).not.toContain("--spacing:")
   })
 
-  it("exports the heading font in both blocks and @theme inline", () => {
+  it("exports the heading font in :root and @theme inline", () => {
     const css = generateThemeCss(
       withState({
-        light: { "font-heading": "Fraunces, serif" },
-        dark: { "font-heading": "Fraunces, serif" },
+        typography: {
+          fonts: {
+            ...defaultThemeState.typography.fonts,
+            heading: "Fraunces, serif",
+          },
+        },
       }),
       { colorFormat: "oklch" }
     )
     expect(block(css, ":root")).toContain("--font-heading: Fraunces, serif;")
-    expect(block(css, ".dark")).toContain("--font-heading: Fraunces, serif;")
     expect(block(css, "@theme inline")).toContain(
       "--font-heading: var(--font-heading);"
     )
@@ -176,8 +214,13 @@ describe("generateThemeCss (full mode)", () => {
   it("preserves per-mode shadow opacity and emits 0 0 #0000 sentinel (never none) when opacity is 0", () => {
     const css = generateThemeCss(
       withState({
-        light: { "shadow-opacity": "0" },
-        dark: { "shadow-opacity": "0.4" },
+        finish: {
+          shadows: {
+            ...DEFAULT_CUSTOM_SHADOW_SCALE,
+            light: { ...DEFAULT_CUSTOM_SHADOW_SCALE.light, opacity: "0" },
+            dark: { ...DEFAULT_CUSTOM_SHADOW_SCALE.dark, opacity: "0.4" },
+          },
+        },
       }),
       { colorFormat: "oklch" }
     )
@@ -387,14 +430,11 @@ describe("generateThemeCss (minimal diff mode)", () => {
   })
 
   it("includes @property, bridge layers, and material-applicable A11y @media when non-default axes are active", () => {
-    const luminous = flagshipThemePresets.luminous!
-    const luminousState = withState({
-      preset: "luminous",
-      axes: { ...defaultThemeState.axes, ...luminous.axes },
-      overrides: { ...luminous.overrides },
-      light: luminous.styles.light,
-      dark: luminous.styles.dark,
-    })
+    const luminousState: ThemeState = {
+      currentMode: "light",
+      presetId: "luminous",
+      ...resolvePreset("luminous"),
+    }
 
     const css = generateThemeCss(luminousState, {
       colorFormat: "oklch",
@@ -413,9 +453,12 @@ describe("generateLayoutCode", () => {
   it("imports a family shared by heading and serif once and binds font variables on <body>", () => {
     const code = generateLayoutCode(
       withState({
-        light: {
-          "font-heading": "Fraunces, serif",
-          "font-serif": "Fraunces, serif",
+        typography: {
+          fonts: {
+            ...defaultThemeState.typography.fonts,
+            heading: "Fraunces, serif",
+            serif: "Fraunces, serif",
+          },
         },
       })
     )
@@ -429,11 +472,13 @@ describe("generateLayoutCode", () => {
   it("imports no OS family or var(...) host font and keeps clean body classes", () => {
     const code = generateLayoutCode(
       withState({
-        light: {
-          "font-sans": "DM Sans, sans-serif",
-          "font-heading": "Georgia, serif",
-          "font-serif": "Georgia, serif",
-          "font-mono": "Menlo, monospace",
+        typography: {
+          fonts: {
+            sans: "DM Sans, sans-serif",
+            heading: "Georgia, serif",
+            serif: "Georgia, serif",
+            mono: "Menlo, monospace",
+          },
         },
       })
     )
@@ -452,11 +497,13 @@ describe("generateLayoutCode", () => {
   it("auto-emits weight for non-variable Google fonts and omits weight for variable fonts", () => {
     const code = generateLayoutCode(
       withState({
-        light: {
-          "font-sans": "Lato, sans-serif",
-          "font-heading": "Instrument Serif, serif",
-          "font-serif": "Inter, sans-serif",
-          "font-mono": "JetBrains Mono, monospace",
+        typography: {
+          fonts: {
+            sans: "Lato, sans-serif",
+            heading: "Instrument Serif, serif",
+            serif: "Inter, sans-serif",
+            mono: "JetBrains Mono, monospace",
+          },
         },
       })
     )
@@ -482,11 +529,8 @@ describe("generateLayoutCode", () => {
 
     const customCode = generateLayoutCode(
       withState({
-        axes: {
-          ...defaultThemeState.axes,
-          framing: "detached",
-          finish: "glazed",
-        },
+        framing: { recipe: "detached" },
+        finish: { profile: "glazed" },
         familyOverrides: {
           cards: { framing: "sleeve" },
         },

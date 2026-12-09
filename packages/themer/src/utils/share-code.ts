@@ -16,6 +16,7 @@
 import { RADIUS_PRESETS } from "../config/constants"
 import {
   BUILT_IN_DEFAULT_PRESET_ID,
+  DEFAULT_CUSTOM_SHADOW_SCALE,
   defaultHSLAdjustments,
 } from "../config/defaults"
 import {
@@ -24,23 +25,33 @@ import {
 } from "../config/flagship-presets"
 import { hasPreset, resolvePreset } from "../config/presets"
 import {
-  applySidebarSync,
-  pruneExpertOverrides,
+  pruneComponentOverrides,
   pruneFamilyOverrides,
+  pruneFinishDomain,
+  pruneFramingDomain,
+  pruneInteractionDomain,
+  pruneTypographyDomain,
 } from "../config/theme-normalization"
+import { FROZEN_TWEAKCN_PRESET_IDS } from "../config/tweakcn-presets"
 import { TYPOGRAPHY_PAIRING_FONTS } from "../config/typography-pairings"
 import type {
   ComponentFamilyId,
+  ContainerFraming,
   ContinuousOverrideKey,
+  CustomShadowScale,
   HSLAdjustments,
   ModeScopedValue,
   ResolvedSurfacePhysics,
-  ThemeDesignAxes,
-  ThemeEditorState,
-  ThemeExpertOverrides,
+  ThemeColorDomain,
+  ThemeColorTokens,
+  ThemeComponentOverrides,
   ThemeFamilyOverrides,
-  ThemeModeStyles,
-  ThemeStyles,
+  ThemeFinishDomain,
+  ThemeFontSlots,
+  ThemeFramingDomain,
+  ThemeInteractionDomain,
+  ThemeState,
+  ThemeTypographyDomain,
 } from "../types"
 import {
   ACCENT_CHROMAS,
@@ -55,6 +66,7 @@ import {
   FIELD_FILLS,
   FINISHES,
   FOCUS_RINGS,
+  FRAMING_RECIPES,
   HEADING_WEIGHTS,
   ICON_STROKES,
   LIGHT_ANGLES,
@@ -66,19 +78,30 @@ import {
   STATE_RESPONSES,
   SURFACE_CONTOURS,
   TYPE_SCALES,
+  matchFramingRecipe,
 } from "../types/design-axes"
 import {
   COMPONENT_FAMILY_IDS,
   FAMILY_OVERRIDE_SCHEMA,
   type FamilyOverrideDescriptor,
 } from "../types/families"
+import {
+  CSS_KEY_TO_FONT_SLOT,
+  FONT_SLOT_KEYS,
+  FONT_SLOT_TO_CSS_KEY,
+  THEME_COLOR_KEYS,
+  THEME_FONT_KEYS,
+  type ThemeFontKey,
+} from "../types/theme"
 import { applyColorTransforms } from "./color-transforms"
 import {
   resolveEffectivePhysics,
   resolveFinishDefaults,
 } from "./derive-surface"
+import { resolveModeFonts } from "./font-names"
 import { isIdentityHslAdjustment } from "./hsl-adjust"
 import { convertLength } from "./length"
+import { resolveModeShadowInputs } from "./shadows"
 
 const BASE62_ALPHABET =
   "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
@@ -87,52 +110,6 @@ const SHARE_CODE_VERSION = "a"
 
 /** Maximum character length of a lossless extended share code (`a<base62>.<delta>`). */
 export const MAX_EXTENDED_SHARE_CODE_CHARS = 2000
-
-/** Frozen append-only list of the 42 built-in tweakcn preset IDs (alphabetical). */
-const FROZEN_TWEAKCN_PRESET_IDS = [
-  "amber-minimal",
-  "amethyst-haze",
-  "bold-tech",
-  "bubblegum",
-  "caffeine",
-  "candyland",
-  "catppuccin",
-  "claude",
-  "claymorphism",
-  "clean-slate",
-  "cosmic-night",
-  "cyberpunk",
-  "darkmatter",
-  "doom-64",
-  "elegant-luxury",
-  "graphite",
-  "kodama-grove",
-  "midnight-bloom",
-  "mocha-mousse",
-  "modern-minimal",
-  "mono",
-  "nature",
-  "neo-brutalism",
-  "northern-lights",
-  "notebook",
-  "ocean-breeze",
-  "pastel-dreams",
-  "perpetuity",
-  "quantum-rose",
-  "retro-arcade",
-  "sage-garden",
-  "soft-pop",
-  "solar-dusk",
-  "starry-night",
-  "sunset-horizon",
-  "supabase",
-  "t3-chat",
-  "tangerine",
-  "twitter",
-  "vercel",
-  "vintage-paper",
-  "violet-bloom",
-] as const
 
 /** Append-only preset table indexed by bits 0..6 (`0 = "default"`, `1..7` Core Flagships, `8..49` tweakcn, `50..57` shadcn Flagships). */
 export const SHARE_CODE_PRESET_TABLE: readonly string[] = [
@@ -282,16 +259,18 @@ export interface EncodedShareCode {
   readonly byteLength: number
 }
 
-/** Discriminated result of decoding a share code string. */
+/** Discriminated result of decoding a share code string into v2 5-domain state. */
 export type DecodeShareCodeResult =
   | {
       readonly ok: true
-      readonly preset: string
-      readonly styles: ThemeStyles
-      readonly axes: ThemeDesignAxes
-      readonly overrides: ThemeExpertOverrides
+      readonly presetId: string
+      readonly color: ThemeColorDomain
+      readonly typography: ThemeTypographyDomain
+      readonly framing: ThemeFramingDomain
+      readonly finish: ThemeFinishDomain
+      readonly interaction: ThemeInteractionDomain
       readonly familyOverrides: ThemeFamilyOverrides
-      readonly hslAdjustments: HSLAdjustments
+      readonly componentOverrides: ThemeComponentOverrides
       readonly fidelity: "exact" | "extended"
       readonly warnings: string[]
     }
@@ -363,46 +342,51 @@ function normalizeRadiusStep(
   return "preset"
 }
 
-function packCompactValue(themeState: ThemeEditorState): number {
-  const presetIndex = PRESET_INDEX_MAP.get(themeState.preset) ?? 0
+function packCompactValue(themeState: ThemeState): number {
+  const presetIndex =
+    themeState.presetId !== null
+      ? (PRESET_INDEX_MAP.get(themeState.presetId) ?? 0)
+      : 0
   const presetId = SHARE_CODE_PRESET_TABLE[presetIndex]!
   const presetResolved = resolvePreset(presetId)
-  const physics = resolveEffectivePhysics(themeState.axes, themeState.overrides)
+  const physics = resolveEffectivePhysics(themeState)
 
-  const radiusStep =
-    themeState.styles.light.radius === themeState.styles.dark.radius
-      ? normalizeRadiusStep(
-          themeState.styles.light.radius,
-          presetResolved.styles.light.radius
-        )
-      : "preset"
+  const radiusStep = normalizeRadiusStep(
+    themeState.framing.radius,
+    presetResolved.framing.radius
+  )
 
   const typographyStep =
-    themeState.axes.typographyPairing === presetResolved.axes.typographyPairing
+    themeState.typography.pairing === presetResolved.typography.pairing
       ? "preset"
-      : themeState.axes.typographyPairing
+      : themeState.typography.pairing
 
-  const darkElevationStep = themeState.overrides.darkElevation ?? "auto"
-  const stateResponseStep = themeState.overrides.stateResponse ?? "auto"
-  const focusRingStep = themeState.overrides.focusRing ?? "auto"
+  const darkElevationStep = themeState.finish.darkElevation ?? "auto"
+  const stateResponseStep = themeState.interaction.stateResponse ?? "auto"
+  const focusRingStep = themeState.interaction.focusRing ?? "auto"
+  const framingRecipe: ContainerFraming =
+    matchFramingRecipe(themeState.framing) ?? "unified"
 
   const indices: readonly number[] = [
     presetIndex,
-    indexOfOrZero(NEUTRAL_TINT_TABLE, themeState.axes.neutralTint),
-    indexOfOrZero(CONTRAST_LEVEL_TABLE, themeState.axes.contrastLevel),
+    indexOfOrZero(NEUTRAL_TINT_TABLE, themeState.color.neutralTint),
+    indexOfOrZero(CONTRAST_LEVEL_TABLE, themeState.color.contrastLevel),
     indexOfOrZero(ACCENT_CHROMA_TABLE, physics.accentChroma),
     indexOfOrZero(REGION_POLARITY_TABLE, physics.regionPolarity),
-    indexOfOrZero(FRAMING_TABLE, themeState.axes.framing),
+    indexOfOrZero(FRAMING_TABLE, framingRecipe),
     indexOfOrZero(RADIUS_STEP_TABLE, radiusStep),
-    indexOfOrZero(CONTROL_SHAPE_TABLE, themeState.axes.controlShape),
+    indexOfOrZero(CONTROL_SHAPE_TABLE, themeState.framing.controlShape),
     indexOfOrZero(CORNER_SHAPE_TABLE, physics.cornerShape),
-    indexOfOrZero(DENSITY_TABLE, themeState.axes.density),
-    indexOfOrZero(FINISH_TABLE, themeState.axes.finish),
-    indexOfOrZero(FIELD_FILL_TABLE, themeState.axes.fieldFill),
+    indexOfOrZero(DENSITY_TABLE, themeState.framing.density),
+    indexOfOrZero(FINISH_TABLE, themeState.finish.profile),
+    indexOfOrZero(FIELD_FILL_TABLE, themeState.finish.fieldFill),
     indexOfOrZero(DARK_ELEVATION_TABLE, darkElevationStep),
     indexOfOrZero(TYPOGRAPHY_PAIRING_TABLE, typographyStep),
-    indexOfOrZero(OPTICAL_TRACKING_TABLE, themeState.axes.opticalTracking),
-    indexOfOrZero(MOTION_TABLE, themeState.axes.motion),
+    indexOfOrZero(
+      OPTICAL_TRACKING_TABLE,
+      themeState.typography.opticalTracking
+    ),
+    indexOfOrZero(MOTION_TABLE, themeState.interaction.motion),
     indexOfOrZero(STATE_RESPONSE_TABLE, stateResponseStep),
     indexOfOrZero(FOCUS_RING_TABLE, focusRingStep),
   ]
@@ -416,11 +400,14 @@ function packCompactValue(themeState: ThemeEditorState): number {
 }
 
 function unpackCompactValue(packed: number): {
-  preset: string
-  styles: ThemeStyles
-  axes: ThemeDesignAxes
-  overrides: ThemeExpertOverrides
+  presetId: string
+  color: ThemeColorDomain
+  typography: ThemeTypographyDomain
+  framing: ThemeFramingDomain
+  finish: ThemeFinishDomain
+  interaction: ThemeInteractionDomain
   familyOverrides: ThemeFamilyOverrides
+  componentOverrides: ThemeComponentOverrides
 } {
   const read = (fieldIndex: number): string => {
     const field = SHARE_CODE_FIELDS[fieldIndex]!
@@ -429,131 +416,127 @@ function unpackCompactValue(packed: number): {
   }
 
   const presetId = read(0)
-  const neutralTint = read(1) as ThemeDesignAxes["neutralTint"]
-  const contrastLevel = read(2) as ThemeDesignAxes["contrastLevel"]
-  const accentChroma = read(3) as ResolvedSurfacePhysics["accentChroma"]
-  const regionPolarity = read(4) as ResolvedSurfacePhysics["regionPolarity"]
-  const framing = read(5) as ThemeDesignAxes["framing"]
+  const neutralTint = read(1) as ThemeColorDomain["neutralTint"]
+  const contrastLevel = read(2) as ThemeColorDomain["contrastLevel"]
+  const accentChroma = read(3) as ThemeColorDomain["accentChroma"]
+  const regionPolarity = read(4) as ThemeColorDomain["regionPolarity"]
+  const framingRecipe = read(5) as ContainerFraming
   const radiusStep = read(6) as (typeof RADIUS_STEP_TABLE)[number]
-  const controlShape = read(7) as ThemeDesignAxes["controlShape"]
+  const controlShape = read(7) as ThemeFramingDomain["controlShape"]
   const cornerShape = read(8) as ResolvedSurfacePhysics["cornerShape"]
-  const density = read(9) as ThemeDesignAxes["density"]
-  const finish = read(10) as ThemeDesignAxes["finish"]
-  const fieldFill = read(11) as ThemeDesignAxes["fieldFill"]
+  const density = read(9) as ThemeFramingDomain["density"]
+  const finishProfile = read(10) as ThemeFinishDomain["profile"]
+  const fieldFill = read(11) as ThemeFinishDomain["fieldFill"]
   const darkElevation = read(12) as (typeof DARK_ELEVATION_TABLE)[number]
   const typographyStep = read(13) as (typeof TYPOGRAPHY_PAIRING_TABLE)[number]
-  const opticalTracking = read(14) as ThemeDesignAxes["opticalTracking"]
-  const motion = read(15) as ThemeDesignAxes["motion"]
+  const opticalTracking = read(14) as ThemeTypographyDomain["opticalTracking"]
+  const motion = read(15) as ThemeInteractionDomain["motion"]
   const stateResponse = read(16) as (typeof STATE_RESPONSE_TABLE)[number]
   const focusRing = read(17) as (typeof FOCUS_RING_TABLE)[number]
 
   const base = resolvePreset(presetId)
-  const typographyPairing: ThemeDesignAxes["typographyPairing"] =
-    typographyStep === "preset" ? base.axes.typographyPairing : typographyStep
+  const typographyPairing: ThemeTypographyDomain["pairing"] =
+    typographyStep === "preset" ? base.typography.pairing : typographyStep
 
-  const axes: ThemeDesignAxes = {
-    neutralTint,
-    contrastLevel,
-    framing,
-    controlShape,
-    density,
-    finish,
-    fieldFill,
-    typographyPairing,
-    opticalTracking,
-    motion,
+  let colorTokens = {
+    light: { ...base.color.light },
+    dark: { ...base.color.dark },
   }
-
-  const finishDefaults = resolveFinishDefaults(axes)
-  const overrides: ThemeExpertOverrides = { ...base.overrides }
-
-  // Reconcile the 6 Layer 3 fields encoded in the 52-bit word.
-  if (accentChroma !== finishDefaults.accentChroma) {
-    overrides.accentChroma = accentChroma
-  } else {
-    delete overrides.accentChroma
-  }
-
-  if (regionPolarity !== finishDefaults.regionPolarity) {
-    overrides.regionPolarity = regionPolarity
-  } else {
-    delete overrides.regionPolarity
-  }
-
-  if (cornerShape !== finishDefaults.cornerShape) {
-    overrides.cornerShape = cornerShape
-  } else {
-    delete overrides.cornerShape
-  }
-
-  if (darkElevation !== "auto") {
-    overrides.darkElevation = darkElevation
-  } else {
-    delete overrides.darkElevation
-  }
-
-  if (stateResponse !== "auto") {
-    overrides.stateResponse = stateResponse
-  } else {
-    delete overrides.stateResponse
-  }
-
-  if (focusRing !== "auto") {
-    overrides.focusRing = focusRing
-  } else {
-    delete overrides.focusRing
-  }
-
-  let styles: ThemeStyles = {
-    light: { ...base.styles.light },
-    dark: { ...base.styles.dark },
-  }
-
-  // Apply colour-axis transforms when decoded colour axes diverge from the Preset.
-  const basePhysics = resolveEffectivePhysics(base.axes, base.overrides)
-  const nextPhysics = resolveEffectivePhysics(axes, overrides)
   if (
-    axes.neutralTint !== base.axes.neutralTint ||
-    axes.contrastLevel !== base.axes.contrastLevel ||
-    nextPhysics.accentChroma !== basePhysics.accentChroma
+    neutralTint !== base.color.neutralTint ||
+    contrastLevel !== base.color.contrastLevel ||
+    accentChroma !== base.color.accentChroma
   ) {
-    styles = applyColorTransforms(styles, {
-      neutralTint: axes.neutralTint,
-      baseNeutralTint: base.axes.neutralTint,
-      contrastLevel: axes.contrastLevel,
-      baseContrastLevel: base.axes.contrastLevel,
-      accentChroma: nextPhysics.accentChroma,
-      baseAccentChroma: basePhysics.accentChroma,
+    colorTokens = applyColorTransforms(colorTokens, {
+      neutralTint,
+      baseNeutralTint: base.color.neutralTint,
+      contrastLevel,
+      baseContrastLevel: base.color.contrastLevel,
+      accentChroma,
+      baseAccentChroma: base.color.accentChroma,
       hslAdjustments: defaultHSLAdjustments,
     })
   }
 
+  const color: ThemeColorDomain = {
+    paletteId: base.color.paletteId,
+    light: colorTokens.light,
+    dark: colorTokens.dark,
+    neutralTint,
+    contrastLevel,
+    accentChroma,
+    regionPolarity,
+    hslAdjustments: defaultHSLAdjustments,
+  }
+
+  let fonts: ThemeFontSlots = { ...base.typography.fonts }
+  let darkFonts = base.typography.darkFonts
+    ? { ...base.typography.darkFonts }
+    : undefined
   if (
     typographyStep !== "preset" &&
     typographyStep !== "custom" &&
-    typographyStep !== base.axes.typographyPairing
+    typographyStep !== base.typography.pairing
   ) {
-    const fonts =
-      TYPOGRAPHY_PAIRING_FONTS[
+    fonts = {
+      ...TYPOGRAPHY_PAIRING_FONTS[
         typographyStep as keyof typeof TYPOGRAPHY_PAIRING_FONTS
-      ]
-    styles = {
-      light: { ...styles.light, ...fonts },
-      dark: { ...styles.dark, ...fonts },
+      ],
     }
+    darkFonts = undefined
   }
+  const typography: ThemeTypographyDomain = pruneTypographyDomain({
+    ...base.typography,
+    pairing: typographyPairing,
+    fonts,
+    darkFonts,
+    opticalTracking,
+  })
 
-  if (radiusStep !== "preset") {
-    const radiusValue = RADIUS_PRESETS[radiusStep]
-    styles = {
-      light: { ...styles.light, radius: radiusValue },
-      dark: { ...styles.dark, radius: radiusValue },
-    }
-  }
+  const recipeTuple = FRAMING_RECIPES[framingRecipe]
+  const finishDefaults = resolveFinishDefaults({
+    color,
+    typography,
+    framing: {
+      ...base.framing,
+      envelope: recipeTuple.envelope,
+      header: recipeTuple.header,
+      footer: recipeTuple.footer,
+      controlShape,
+      density,
+    },
+    finish: { ...base.finish, profile: finishProfile, fieldFill },
+    interaction: { ...base.interaction, motion },
+  })
 
-  if (overrides.regionPolarity === "synced-sidebar") {
-    styles = applySidebarSync(styles)
-  }
+  const framing: ThemeFramingDomain = pruneFramingDomain({
+    ...base.framing,
+    envelope: recipeTuple.envelope,
+    header: recipeTuple.header,
+    footer: recipeTuple.footer,
+    controlShape,
+    density,
+    radius:
+      radiusStep !== "preset"
+        ? RADIUS_PRESETS[radiusStep]
+        : base.framing.radius,
+    cornerShape:
+      cornerShape !== finishDefaults.cornerShape ? cornerShape : undefined,
+  })
+
+  const finish: ThemeFinishDomain = pruneFinishDomain({
+    ...base.finish,
+    profile: finishProfile,
+    fieldFill,
+    darkElevation: darkElevation !== "auto" ? darkElevation : undefined,
+  })
+
+  const interaction: ThemeInteractionDomain = pruneInteractionDomain({
+    ...base.interaction,
+    motion,
+    stateResponse: stateResponse !== "auto" ? stateResponse : undefined,
+    focusRing: focusRing !== "auto" ? focusRing : undefined,
+  })
 
   const familyOverrides: ThemeFamilyOverrides = {}
   for (const [family, values] of Object.entries(base.familyOverrides)) {
@@ -563,11 +546,14 @@ function unpackCompactValue(packed: number): {
   }
 
   return {
-    preset: presetId,
-    styles,
-    axes,
-    overrides: pruneExpertOverrides(overrides),
+    presetId,
+    color,
+    typography,
+    framing,
+    finish,
+    interaction,
     familyOverrides: pruneFamilyOverrides(familyOverrides),
+    componentOverrides: pruneComponentOverrides(base.componentOverrides),
   }
 }
 
@@ -649,9 +635,74 @@ function modeScopedEqual(
   return a.light === b.light && a.dark === b.dark
 }
 
-function diffStyles(
-  actual: ThemeModeStyles,
-  base: ThemeModeStyles
+function flattenModeTokens(
+  state: Pick<ThemeState, "color" | "typography" | "framing" | "finish">,
+  mode: "light" | "dark"
+): Record<string, string | undefined> {
+  const out: Record<string, string | undefined> = { ...state.color[mode] }
+  const fonts = resolveModeFonts(state.typography, mode)
+  for (const slot of FONT_SLOT_KEYS) {
+    out[FONT_SLOT_TO_CSS_KEY[slot]] = fonts[slot]
+  }
+  out.radius = state.framing.radius
+  out.spacing = state.framing.spacing
+  out["letter-spacing"] = state.typography.letterSpacing
+  if (state.finish.shadows) {
+    const s = resolveModeShadowInputs(state.finish.shadows, mode)
+    out["shadow-color"] = s.color
+    out["shadow-opacity"] = s.opacity
+    out["shadow-blur"] = s.blur
+    out["shadow-spread"] = s.spread
+    out["shadow-offset-x"] = s.offsetX
+    out["shadow-offset-y"] = s.offsetY
+  }
+  return out
+}
+
+function extractDomainPins(
+  state: Pick<ThemeState, "typography" | "framing" | "finish" | "interaction">
+): Record<string, string | number | undefined> {
+  const pins: Record<string, string | number | undefined> = {}
+  const add = (k: string, v: string | number | undefined) => {
+    if (v !== undefined) pins[k] = v
+  }
+  add("typeScale", state.typography.typeScale)
+  add("headingWeight", state.typography.headingWeight)
+  add("iconStroke", state.typography.iconStroke)
+  add("cornerShape", state.framing.cornerShape)
+  if (state.framing.radiusMode !== "concentric") {
+    add("radiusMode", state.framing.radiusMode)
+  }
+  add("framePad", state.framing.framePad)
+  add("radiusOuterPx", state.framing.radiusOuterPx)
+  add("radiusInnerPx", state.framing.radiusInnerPx)
+  add("segmentedGapPx", state.framing.segmentedGapPx)
+  add("material", state.finish.material)
+  add("elevation", state.finish.elevation)
+  add("darkElevation", state.finish.darkElevation)
+  add("surfaceContour", state.finish.surfaceContour)
+  add("controlBevel", state.finish.controlBevel)
+  add("specularRim", state.finish.specularRim)
+  add("lightAngle", state.finish.lightAngle)
+  add("shadowTint", state.finish.shadowTint)
+  add("borderWidth", state.finish.borderWidth)
+  add("borderStyle", state.finish.borderStyle)
+  add("borderOpacityPct", state.finish.borderOpacityPct)
+  add("elevationStrengthPct", state.finish.elevationStrengthPct)
+  add("elevationDepthPx", state.finish.elevationDepthPx)
+  add("contourStrengthPct", state.finish.contourStrengthPct)
+  add("bevelDepthPct", state.finish.bevelDepthPct)
+  add("specularIntensityPct", state.finish.specularIntensityPct)
+  add("glassBlurPx", state.finish.glassBlurPx)
+  add("lightAngleDeg", state.finish.lightAngleDeg)
+  add("stateResponse", state.interaction.stateResponse)
+  add("focusRing", state.interaction.focusRing)
+  return pins
+}
+
+function diffFlatTokens(
+  actual: Record<string, string | undefined>,
+  base: Record<string, string | undefined>
 ): Record<string, string> | undefined {
   let diff: Record<string, string> | undefined
   for (const [key, value] of Object.entries(actual)) {
@@ -665,41 +716,43 @@ function diffStyles(
 }
 
 function computeDelta(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   base: ReturnType<typeof unpackCompactValue>
 ): { delta: ShareCodeDelta; count: number } {
   const delta: ShareCodeDelta = {}
   let count = 0
 
-  if (!PRESET_INDEX_MAP.has(themeState.preset)) {
-    delta.p = themeState.preset
+  if (
+    themeState.presetId !== null &&
+    !PRESET_INDEX_MAP.has(themeState.presetId)
+  ) {
+    delta.p = themeState.presetId
     count += 1
   }
 
-  const lightDiff = diffStyles(themeState.styles.light, base.styles.light)
+  const lightDiff = diffFlatTokens(
+    flattenModeTokens(themeState, "light"),
+    flattenModeTokens(base, "light")
+  )
   if (lightDiff) {
     delta.l = lightDiff
     count += Object.keys(lightDiff).length
   }
 
-  const darkDiff = diffStyles(themeState.styles.dark, base.styles.dark)
+  const darkDiff = diffFlatTokens(
+    flattenModeTokens(themeState, "dark"),
+    flattenModeTokens(base, "dark")
+  )
   if (darkDiff) {
     delta.d = darkDiff
     count += Object.keys(darkDiff).length
   }
 
-  // Layer 3 overrides diff.
-  const actualOverrides = themeState.overrides as Record<
-    string,
-    string | number | undefined
-  >
-  const baseOverrides = base.overrides as Record<
-    string,
-    string | number | undefined
-  >
+  const actualPins = extractDomainPins(themeState)
+  const basePins = extractDomainPins(base)
   let overrideDiff: Record<string, string | number> | undefined
-  for (const [key, val] of Object.entries(actualOverrides)) {
-    if (val !== undefined && baseOverrides[key] !== val) {
+  for (const [key, val] of Object.entries(actualPins)) {
+    if (val !== undefined && basePins[key] !== val) {
       overrideDiff ??= {}
       overrideDiff[key] = val
       count += 1
@@ -708,18 +761,14 @@ function computeDelta(
   if (overrideDiff) delta.x = overrideDiff
 
   const clearedOverrides: string[] = []
-  for (const key of Object.keys(baseOverrides)) {
-    if (
-      baseOverrides[key] !== undefined &&
-      actualOverrides[key] === undefined
-    ) {
+  for (const key of Object.keys(basePins)) {
+    if (basePins[key] !== undefined && actualPins[key] === undefined) {
       clearedOverrides.push(key)
       count += 1
     }
   }
   if (clearedOverrides.length > 0) delta.xc = clearedOverrides.sort()
 
-  // Component Family overrides diff.
   let familyDiff: Record<string, Record<string, ModeScopedValue>> | undefined
   const clearedFamilies: string[] = []
   for (const familyId of COMPONENT_FAMILY_IDS) {
@@ -754,7 +803,7 @@ function computeDelta(
   if (familyDiff) delta.f = familyDiff
   if (clearedFamilies.length > 0) delta.fc = clearedFamilies.sort()
 
-  const hsl = themeState.hslAdjustments ?? defaultHSLAdjustments
+  const hsl = themeState.color.hslAdjustments
   if (!isIdentityHslAdjustment(hsl)) {
     delta.h = {
       hueShift: hsl.hueShift,
@@ -847,9 +896,7 @@ export function isShareCode(input: string): boolean {
  * (`2–10` chars exact, lossless `a<base62>.<delta>` up to 2,000 chars, or
  * honest `"axes-only"` with `excludedCount` beyond).
  */
-export function encodeShareCode(
-  themeState: ThemeEditorState
-): EncodedShareCode {
+export function encodeShareCode(themeState: ThemeState): EncodedShareCode {
   const packed = packCompactValue(themeState)
   const compact = `${SHARE_CODE_VERSION}${toBase62(packed)}`
   const base = unpackCompactValue(packed)
@@ -916,12 +963,28 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
 
   const decoded = unpackCompactValue(packed)
   const warnings: string[] = []
-  let preset = decoded.preset
-  const styles: ThemeStyles = {
-    light: { ...decoded.styles.light },
-    dark: { ...decoded.styles.dark },
+  let presetId = decoded.presetId
+  const lightColors: ThemeColorTokens = { ...decoded.color.light }
+  const darkColors: ThemeColorTokens = { ...decoded.color.dark }
+  const fonts: ThemeFontSlots = { ...decoded.typography.fonts }
+  const darkFonts: Partial<ThemeFontSlots> = {
+    ...(decoded.typography.darkFonts ?? {}),
   }
-  const overrides: Record<string, unknown> = { ...decoded.overrides }
+  const typography: ThemeTypographyDomain = { ...decoded.typography, fonts }
+  const framing: ThemeFramingDomain = { ...decoded.framing }
+  const finish: ThemeFinishDomain = {
+    ...decoded.finish,
+    ...(decoded.finish.shadows
+      ? {
+          shadows: {
+            ...decoded.finish.shadows,
+            light: { ...decoded.finish.shadows.light },
+            dark: { ...decoded.finish.shadows.dark },
+          },
+        }
+      : {}),
+  }
+  const interaction: ThemeInteractionDomain = { ...decoded.interaction }
   const familyOverrides: Record<
     string,
     Record<string, unknown>
@@ -934,14 +997,21 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
   if (deltaPart === null) {
     return {
       ok: true,
-      preset,
-      styles,
-      axes: decoded.axes,
-      overrides: pruneExpertOverrides(overrides as ThemeExpertOverrides),
+      presetId,
+      color: {
+        ...decoded.color,
+        light: lightColors,
+        dark: darkColors,
+        hslAdjustments,
+      },
+      typography: pruneTypographyDomain({ ...typography, darkFonts }),
+      framing: pruneFramingDomain(framing),
+      finish: pruneFinishDomain(finish),
+      interaction: pruneInteractionDomain(interaction),
       familyOverrides: pruneFamilyOverrides(
         familyOverrides as ThemeFamilyOverrides
       ),
-      hslAdjustments,
+      componentOverrides: decoded.componentOverrides,
       fidelity: "exact",
       warnings,
     }
@@ -967,13 +1037,27 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
       return { ok: false, reason: "Invalid preset id in share code delta." }
     }
     if (hasPreset(parsed.p)) {
-      preset = parsed.p
+      presetId = parsed.p
     } else {
       warnings.push(
         `Preset "${parsed.p}" is not registered in this app; applied overrides on top of the default base.`
       )
     }
   }
+
+  const ensureShadows = (): CustomShadowScale => {
+    if (!finish.shadows) {
+      finish.shadows = {
+        ...DEFAULT_CUSTOM_SHADOW_SCALE,
+        light: { ...DEFAULT_CUSTOM_SHADOW_SCALE.light },
+        dark: { ...DEFAULT_CUSTOM_SHADOW_SCALE.dark },
+      }
+    }
+    return finish.shadows
+  }
+
+  const fontKeySet = new Set<string>(THEME_FONT_KEYS)
+  const colorKeySet = new Set<string>(THEME_COLOR_KEYS)
 
   for (const [deltaKey, mode] of [
     ["l", "light"],
@@ -994,7 +1078,62 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
           reason: `Invalid ${mode} style entry "${k}" in share code delta.`,
         }
       }
-      styles[mode][k] = v
+      if (fontKeySet.has(k)) {
+        const slot = CSS_KEY_TO_FONT_SLOT[k as ThemeFontKey]
+        if (mode === "light") fonts[slot] = v
+        else darkFonts[slot] = v
+      } else if (k === "radius") {
+        framing.radius = v
+      } else if (k === "spacing") {
+        framing.spacing = v
+      } else if (k === "letter-spacing") {
+        typography.letterSpacing = v
+      } else if (k.startsWith("shadow-")) {
+        const s = ensureShadows()
+        if (k === "shadow-color") s[mode].color = v
+        else if (k === "shadow-opacity") s[mode].opacity = v
+        else if (k === "shadow-blur") {
+          if (mode === "light") s.blur = v
+          else s.dark.blur = v
+        } else if (k === "shadow-spread") {
+          if (mode === "light") s.spread = v
+          else s.dark.spread = v
+        } else if (k === "shadow-offset-x") {
+          if (mode === "light") s.offsetX = v
+          else s.dark.offsetX = v
+        } else if (k === "shadow-offset-y") {
+          if (mode === "light") s.offsetY = v
+          else s.dark.offsetY = v
+        }
+      } else if (colorKeySet.has(k) || !k.startsWith("shadow-")) {
+        if (mode === "light") lightColors[k] = v
+        else darkColors[k] = v
+      }
+    }
+  }
+
+  const applyPinToDomains = (key: string, val: unknown) => {
+    switch (key) {
+      case "typeScale":
+      case "headingWeight":
+      case "iconStroke":
+        ;(typography as unknown as Record<string, unknown>)[key] = val
+        break
+      case "cornerShape":
+      case "radiusMode":
+      case "framePad":
+      case "radiusOuterPx":
+      case "radiusInnerPx":
+      case "segmentedGapPx":
+        ;(framing as unknown as Record<string, unknown>)[key] = val
+        break
+      case "stateResponse":
+      case "focusRing":
+        ;(interaction as unknown as Record<string, unknown>)[key] = val
+        break
+      default:
+        ;(finish as unknown as Record<string, unknown>)[key] = val
+        break
     }
   }
 
@@ -1006,7 +1145,8 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
       return { ok: false, reason: "Invalid cleared overrides list in delta." }
     }
     for (const key of parsed.xc) {
-      delete overrides[key]
+      if (key === "radiusMode") framing.radiusMode = "concentric"
+      else applyPinToDomains(key, undefined)
     }
   }
 
@@ -1026,7 +1166,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
             reason: `Invalid Layer 3 override "${key}" in share code delta.`,
           }
         }
-        overrides[key] = val
+        applyPinToDomains(key, val)
         continue
       }
       if (Object.hasOwn(CONTINUOUS_OVERRIDE_BOUNDS, key)) {
@@ -1043,7 +1183,7 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
             reason: `Out-of-range numeric override "${key}" in share code delta.`,
           }
         }
-        overrides[key] = val
+        applyPinToDomains(key, val)
         continue
       }
       return {
@@ -1164,14 +1304,21 @@ export function decodeShareCode(input: string): DecodeShareCodeResult {
 
   return {
     ok: true,
-    preset,
-    styles,
-    axes: decoded.axes,
-    overrides: pruneExpertOverrides(overrides as ThemeExpertOverrides),
+    presetId,
+    color: {
+      ...decoded.color,
+      light: lightColors,
+      dark: darkColors,
+      hslAdjustments,
+    },
+    typography: pruneTypographyDomain({ ...typography, darkFonts }),
+    framing: pruneFramingDomain(framing),
+    finish: pruneFinishDomain(finish),
+    interaction: pruneInteractionDomain(interaction),
     familyOverrides: pruneFamilyOverrides(
       familyOverrides as ThemeFamilyOverrides
     ),
-    hslAdjustments,
+    componentOverrides: decoded.componentOverrides,
     fidelity: "extended",
     warnings,
   }

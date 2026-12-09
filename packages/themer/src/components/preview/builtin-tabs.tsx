@@ -50,7 +50,7 @@ function MailTab() {
  */
 function ColorPaletteTab() {
   const modeStyles = useEditorStore(
-    (state) => state.themeState.styles[state.themeState.currentMode]
+    (state) => state.themeState.color[state.themeState.currentMode]
   )
   return (
     <div className="p-4">

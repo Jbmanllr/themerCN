@@ -24,15 +24,15 @@ import type {
   A11ySimulatorsState,
   GuardrailsReport,
   GuardrailsSummary,
-  ThemeEditorState,
   ThemeMode,
+  ThemeState,
 } from "../types"
 import { evaluateGuardrails } from "../utils/guardrails"
 import { useColorMode } from "./use-color-mode"
 
 interface ModeChannel {
   report: GuardrailsReport
-  lastThemeState: ThemeEditorState
+  lastThemeState: ThemeState
   readonly listeners: Set<() => void>
   unsubscribe: () => void
   timer: ReturnType<typeof setTimeout> | undefined

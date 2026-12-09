@@ -1067,7 +1067,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
           (el) => getComputedStyle(el).backgroundColor
         )
         expect(await resolveColor(page, bg)).toBe(
-          await resolveColor(page, cleanPreset.styles[halfMode].background)
+          await resolveColor(page, cleanPreset.color[halfMode].background)
         )
       }
     })

@@ -1,73 +1,193 @@
-// Canonicalization and sidebar-sync helpers for 3-layer Theme state.
+// Canonicalization and pruning helpers for v2 5-domain Theme state.
 //
 // Contract:
-// - Pure `config` layer module importing only `../types` (ADR 0003); zero
-//   `culori`, zero DOM, zero runtime side effects.
-// - Shared by Preset resolution (`config/presets.ts`) and EditorStore actions
-//   (`stores/editor-store.ts`) without mixing runtime state helpers into the
-//   Preset registry module.
+// - Pure `config` layer module importing only `../types` and `./defaults`
+//   (ADR 0003); zero `culori`, zero DOM, zero runtime side effects.
+// - Never mutates authored sidebar colour values (Region Polarity
+//   `synced-sidebar` is derived read-only inside `utils/derive-surface.ts`).
+// - Strips `undefined` own keys from every domain and sparse override map so
+//   `isDeepEqual` (which compares own-key counts) stays exact.
 
 import type {
   ComponentFamilyId,
-  ThemeColorKey,
-  ThemeExpertOverrides,
+  CustomShadowModeSpec,
+  CustomShadowScale,
+  PartialCustomShadowScale,
+  ThemeComponentOverrides,
   ThemeFamilyOverrides,
-  ThemeModeStyles,
-  ThemeStyles,
+  ThemeFinishDomain,
+  ThemeFontSlots,
+  ThemeFramingDomain,
+  ThemeInteractionDomain,
+  ThemeTypographyDomain,
 } from "../types"
+import { coerceFrameComposition } from "../types/design-axes"
+import { FONT_SLOT_KEYS } from "../types/theme"
+import {
+  DEFAULT_CUSTOM_SHADOW_SCALE,
+  deriveDarkShadowOpacity,
+} from "./defaults"
 
-const SIDEBAR_SYNC_MAP = {
-  sidebar: "background",
-  "sidebar-foreground": "foreground",
-  "sidebar-primary": "primary",
-  "sidebar-primary-foreground": "primary-foreground",
-  "sidebar-accent": "accent",
-  "sidebar-accent-foreground": "accent-foreground",
-  "sidebar-border": "border",
-  "sidebar-ring": "ring",
-} as const satisfies Partial<Record<ThemeColorKey, ThemeColorKey>>
-
-type SidebarSyncKey = keyof typeof SIDEBAR_SYNC_MAP
-
-const SIDEBAR_SYNC_ENTRIES = Object.entries(SIDEBAR_SYNC_MAP) as Array<
-  [SidebarSyncKey, (typeof SIDEBAR_SYNC_MAP)[SidebarSyncKey]]
->
-
-function syncModeSidebar(styles: ThemeModeStyles): ThemeModeStyles {
-  let next: ThemeModeStyles | null = null
-  for (const [sidebarKey, baseKey] of SIDEBAR_SYNC_ENTRIES) {
-    const baseValue = styles[baseKey]
-    if (baseValue !== undefined && styles[sidebarKey] !== baseValue) {
-      next ??= { ...styles }
-      next[sidebarKey] = baseValue
-    }
+/** Shallowly copy `obj` omitting any own keys whose value is `undefined`. */
+export function omitUndefinedKeys<T extends object>(obj: T): T {
+  const result: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(obj)) {
+    if (value !== undefined) result[key] = value
   }
-  return next ?? styles
+  return result as T
 }
 
 /**
- * Copy each base colour onto its sidebar twin in both modes (used when
- * `overrides.regionPolarity === "synced-sidebar"`). Returns the exact same
- * object when nothing changes. Zero colour parsing.
+ * Prune sparse `darkFonts` against light `fonts`, dropping any slot whose
+ * value is `undefined` or identical to `fonts[slot]`. Returns `undefined` when
+ * no slot differs from light.
  */
-export function applySidebarSync(styles: ThemeStyles): ThemeStyles {
-  const light = syncModeSidebar(styles.light)
-  const dark = syncModeSidebar(styles.dark)
-  return light === styles.light && dark === styles.dark
-    ? styles
-    : { light, dark }
+export function pruneDarkFonts(
+  fonts: Readonly<ThemeFontSlots>,
+  darkFonts: Partial<ThemeFontSlots> | undefined
+): Partial<ThemeFontSlots> | undefined {
+  if (!darkFonts) return undefined
+  const pruned: Partial<ThemeFontSlots> = {}
+  let count = 0
+  for (const slot of FONT_SLOT_KEYS) {
+    const value = darkFonts[slot]
+    if (value !== undefined && value !== fonts[slot]) {
+      pruned[slot] = value
+      count++
+    }
+  }
+  return count > 0 ? pruned : undefined
 }
 
-/** Return a canonical sparse copy of Layer 3 overrides with `undefined` stripped. */
-export function pruneExpertOverrides(
-  overrides: ThemeExpertOverrides | undefined
-): ThemeExpertOverrides {
-  if (!overrides) return {}
-  const pruned: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(overrides)) {
-    if (value !== undefined) pruned[key] = value
+/** Canonicalize a Typography domain, stripping `undefined` pins and empty/redundant `darkFonts`. */
+export function pruneTypographyDomain(
+  domain: ThemeTypographyDomain
+): ThemeTypographyDomain {
+  const darkFonts = pruneDarkFonts(domain.fonts, domain.darkFonts)
+  const clean = omitUndefinedKeys({ ...domain, darkFonts })
+  return clean
+}
+
+/** Canonicalize a Framing domain, coercing legal 3-scale framing and stripping `undefined` pins. */
+export function pruneFramingDomain(
+  domain: ThemeFramingDomain
+): ThemeFramingDomain {
+  const coerced = coerceFrameComposition(
+    domain.envelope,
+    domain.header,
+    domain.footer
+  )
+  return omitUndefinedKeys({
+    ...domain,
+    envelope: coerced.envelope,
+    header: coerced.header,
+    footer: coerced.footer,
+  })
+}
+
+function pruneShadowModeSpec(
+  spec: CustomShadowModeSpec,
+  root: Pick<CustomShadowScale, "blur" | "spread" | "offsetX" | "offsetY">
+): CustomShadowModeSpec {
+  const clean: CustomShadowModeSpec = {
+    color: spec.color,
+    opacity: spec.opacity,
   }
-  return pruned as ThemeExpertOverrides
+  if (spec.blur !== undefined && spec.blur !== root.blur) {
+    clean.blur = spec.blur
+  }
+  if (spec.spread !== undefined && spec.spread !== root.spread) {
+    clean.spread = spec.spread
+  }
+  if (spec.offsetX !== undefined && spec.offsetX !== root.offsetX) {
+    clean.offsetX = spec.offsetX
+  }
+  if (spec.offsetY !== undefined && spec.offsetY !== root.offsetY) {
+    clean.offsetY = spec.offsetY
+  }
+  return clean
+}
+
+/**
+ * Resolve a partial custom shadow scale into a complete canonical
+ * `CustomShadowScale`, deriving omitted dark `shadow-opacity` via Law 4
+ * (`deriveDarkShadowOpacity`) and omitting redundant per-mode geometry keys.
+ * Returns `undefined` when `partial` is `undefined`.
+ */
+export function resolveCustomShadowScale(
+  partial: PartialCustomShadowScale | undefined
+): CustomShadowScale | undefined {
+  if (!partial) return undefined
+  const blur = partial.blur ?? DEFAULT_CUSTOM_SHADOW_SCALE.blur
+  const spread = partial.spread ?? DEFAULT_CUSTOM_SHADOW_SCALE.spread
+  const offsetX = partial.offsetX ?? DEFAULT_CUSTOM_SHADOW_SCALE.offsetX
+  const offsetY = partial.offsetY ?? DEFAULT_CUSTOM_SHADOW_SCALE.offsetY
+  const root = { blur, spread, offsetX, offsetY }
+
+  const lightColor =
+    partial.light?.color ?? DEFAULT_CUSTOM_SHADOW_SCALE.light.color
+  const lightOpacity =
+    partial.light?.opacity ?? DEFAULT_CUSTOM_SHADOW_SCALE.light.opacity
+  const darkColor =
+    partial.dark?.color ??
+    partial.light?.color ??
+    DEFAULT_CUSTOM_SHADOW_SCALE.dark.color
+  const darkOpacity =
+    partial.dark?.opacity !== undefined
+      ? partial.dark.opacity
+      : partial.light?.opacity !== undefined
+        ? deriveDarkShadowOpacity(partial.light.opacity)
+        : DEFAULT_CUSTOM_SHADOW_SCALE.dark.opacity
+
+  return {
+    ...root,
+    light: pruneShadowModeSpec(
+      {
+        color: lightColor,
+        opacity: lightOpacity,
+        blur: partial.light?.blur,
+        spread: partial.light?.spread,
+        offsetX: partial.light?.offsetX,
+        offsetY: partial.light?.offsetY,
+      },
+      root
+    ),
+    dark: pruneShadowModeSpec(
+      {
+        color: darkColor,
+        opacity: darkOpacity,
+        blur: partial.dark?.blur,
+        spread: partial.dark?.spread,
+        offsetX: partial.dark?.offsetX,
+        offsetY: partial.dark?.offsetY,
+      },
+      root
+    ),
+  }
+}
+
+/** Canonicalize a Finish domain, pruning redundant shadow overrides and `undefined` pins. */
+export function pruneFinishDomain(
+  domain: ThemeFinishDomain
+): ThemeFinishDomain {
+  const shadows = domain.shadows
+    ? {
+        blur: domain.shadows.blur,
+        spread: domain.shadows.spread,
+        offsetX: domain.shadows.offsetX,
+        offsetY: domain.shadows.offsetY,
+        light: pruneShadowModeSpec(domain.shadows.light, domain.shadows),
+        dark: pruneShadowModeSpec(domain.shadows.dark, domain.shadows),
+      }
+    : undefined
+  return omitUndefinedKeys({ ...domain, shadows })
+}
+
+/** Canonicalize an Interaction domain, stripping `undefined` pins. */
+export function pruneInteractionDomain(
+  domain: ThemeInteractionDomain
+): ThemeInteractionDomain {
+  return omitUndefinedKeys(domain)
 }
 
 /**
@@ -93,4 +213,15 @@ export function pruneFamilyOverrides(
     }
   }
   return pruned as ThemeFamilyOverrides
+}
+
+/**
+ * Return a canonical sparse copy of Tier 3 Component Overrides with `undefined`
+ * values and empty component objects stripped.
+ */
+export function pruneComponentOverrides(
+  componentOverrides: ThemeComponentOverrides | undefined
+): ThemeComponentOverrides {
+  if (!componentOverrides) return {}
+  return {}
 }

@@ -1,15 +1,21 @@
 // State and action shapes of the editor, preferences and Themer UI stores in
 // src/stores/, and ThemerLayout, the Themer layout the preferences and the
 // Themer UI state hold (public: it is also the value of `ThemerProps.layout`).
-// Imports only ./theme; ./index re-exports this file. Behaviour rules (undo
-// batching, persistence versions, what resets on close) are written in the
-// store files.
+// Imports only ./design-axes, ./families, ./guardrails, ./theme; ./index
+// re-exports this file. Behaviour rules (undo batching, persistence versions,
+// what resets on close) are written in the store files.
 
 import type {
-  DesignAxisKey,
-  ThemeDesignAxes,
-  ThemeExpertOverrides,
-  ThemeOverrideKey,
+  AccentChroma,
+  ApplyScope,
+  ContainerFraming,
+  ContrastLevel,
+  FrameCap,
+  FrameEnvelope,
+  NeutralTint,
+  RegionPolarity,
+  ThemeDomain,
+  TypographyPairing,
 } from "./design-axes"
 import type {
   ComponentFamilyId,
@@ -20,12 +26,23 @@ import type {
 import type { A11ySimulatorKey, A11ySimulatorsState } from "./guardrails"
 import type {
   ColorFormat,
-  CommonStyleKey,
   CssExportMode,
+  FontSlotKey,
   HSLAdjustments,
-  PartialThemeStyleProps,
+  PartialThemeColorDomain,
+  PartialThemeFinishDomain,
+  PartialThemeFramingDomain,
+  PartialThemeInteractionDomain,
+  PartialThemeTypographyDomain,
+  ThemeComparable,
+  ThemeComponentOverrides,
+  ThemeFinishDomain,
+  ThemeFramingDomain,
+  ThemeInteractionDomain,
   ThemeMode,
-  ThemeStyles,
+  ThemeShadowKey,
+  ThemeState,
+  ThemeTypographyDomain,
 } from "./theme"
 
 export const THEMER_LAYOUT_IDS = [
@@ -152,66 +169,34 @@ export const COLOR_SELECTOR_TABS = ["list", "palette"] as const
 
 export type ColorSelectorTab = (typeof COLOR_SELECTOR_TABS)[number]
 
-/**
- * The four Theme state slices that define a Theme's visual identity and are
- * compared together against a Preset or baseline in a single deep-equality
- * check (`isOnPreset`, `isUntouchedPreset`, `shouldAdoptPreset`).
- */
-export interface ThemeComparable {
-  /** Per-mode raw CSS token values (colours, fonts, spacing, shadows, extras). */
-  styles: ThemeStyles
-  /** Layer 2 orthogonal Design Axis selections. */
-  axes: ThemeDesignAxes
-  /** Sparse Layer 3 discrete and continuous overrides unlocked from `axes`. */
-  overrides: ThemeExpertOverrides
-  /** Sparse Layer 3 Component Family overrides keyed by family id. */
-  familyOverrides: ThemeFamilyOverrides
-}
-
-/**
- * Complete 3-layer Theme editor state.
- */
-export interface ThemeEditorState extends ThemeComparable {
-  currentMode: ThemeMode
-  /**
-   * Id of the preset the theme started from: every Theme has one, since a
-   * fresh store starts on the built-in default Preset and no action removes
-   * it. On reset, a stale id (a removed Host Preset) falls back to the Host
-   * app's default preset.
-   */
-  preset: string
-  /** HSL adjustment values; absent or neutral means no adjustment */
-  hslAdjustments?: HSLAdjustments
-}
-
 export interface HistoryEntry {
-  /** The theme as it was BEFORE the change this entry records. */
-  state: ThemeEditorState
-  /** `Date.now()` when recorded; setThemeState batches against the last one. */
+  /** The complete 5-domain Theme (including any conditional `color.checkpoint`) BEFORE the change. */
+  state: ThemeState
+  /** `Date.now()` when recorded; `setThemeState` batches against the last one. */
   timestamp: number
 }
 
 /**
- * The preset's resolved 3-layer snapshot as it was when the preset was last
- * put on the theme. refreshUntouchedPreset compares the theme with it, so
- * only a theme that no edit, import or undo has moved off its preset follows
- * the preset's source.
+ * The Preset's resolved 5-domain snapshot as it was when the Preset was last
+ * put on the Theme. `refreshUntouchedPreset` compares the Theme with it so
+ * only an untouched Theme follows Host Preset source updates.
  */
 export interface PresetBaseline extends ThemeComparable {
-  preset: string
+  presetId: string
 }
 
 export interface EditorStoreState {
-  themeState: ThemeEditorState
+  themeState: ThemeState
   /**
-   * The theme before the first HSL adjustment: the base the HSL controls
-   * recompute from. "Unsaved changes" compares with the resolved preset, not
-   * with this. Persisted.
+   * Transient, non-persisted live preview Theme rendered in place of
+   * `themeState` while hovering/keyboard-focusing a Preset, Color Palette, or
+   * Guardrails Harmonize preview. Strictly excluded from persistence and undo
+   * history; automatically cleared on any real Theme commit or editor close.
    */
-  themeCheckpoint: ThemeEditorState | null
+  previewThemeState: ThemeState | null
   /**
-   * What refreshUntouchedPreset compares the theme with; null on a store
-   * saved before it existed. Persisted.
+   * What `refreshUntouchedPreset` compares the Theme with; null on a store
+   * without an anchored Preset baseline. Persisted.
    */
   presetBaseline: PresetBaseline | null
   /** Undo stack, oldest first. Not persisted. */
@@ -225,35 +210,31 @@ export interface EditorStoreState {
   restoredFromStorage: boolean
 }
 
-export type SetThemeStateArg =
-  ThemeEditorState | ((prev: ThemeEditorState) => ThemeEditorState)
+export type SetThemeStateArg = ThemeState | ((prev: ThemeState) => ThemeState)
 
-/** Theme payload parsed from imported CSS, Share Codes, or `registry-item.json`. */
-export interface ImportedThemeStyles {
-  light?: PartialThemeStyleProps
-  dark?: PartialThemeStyleProps
-  axes?: Partial<ThemeDesignAxes>
-  overrides?: ThemeExpertOverrides
+/** Reversible OKLCH colour transform axis key inside `ThemeColorDomain`. */
+export type ColorTransformAxis =
+  "neutralTint" | "contrastLevel" | "accentChroma"
+
+/** Sparse 5-domain theme payload parsed from imported CSS, Share Codes, or `registry-item.json`. */
+export interface ImportedThemePayload {
+  color?: PartialThemeColorDomain & { hslAdjustments?: HSLAdjustments }
+  typography?: PartialThemeTypographyDomain
+  framing?: PartialThemeFramingDomain
+  finish?: PartialThemeFinishDomain
+  interaction?: PartialThemeInteractionDomain
   familyOverrides?: ThemeFamilyOverrides
-  preset?: string
-  hslAdjustments?: HSLAdjustments
+  componentOverrides?: ThemeComponentOverrides
+  presetId?: string | null
+  appliedMix?: Partial<Record<ThemeDomain, string>>
 }
 
-interface ImportThemeStylesOptions {
+export interface ImportThemeStylesOptions {
   /**
-   * Start from the default preset's resolved styles instead of the current
-   * ones, so keys the import does not mention are reset.
+   * Start from the default preset's resolved state instead of the current
+   * state so keys the import omits are reset.
    */
   replace?: boolean
-}
-
-/** Options controlling `setDesignAxis` child-override clearing behaviour. */
-export interface SetDesignAxisOptions {
-  /**
-   * When `true`, keeps existing Layer 3 child overrides instead of clearing
-   * overrides dependent on the changed Layer 2 axis.
-   */
-  preserveOverrides?: boolean
 }
 
 /**
@@ -261,77 +242,144 @@ export interface SetDesignAxisOptions {
  * `applyHarmonizePatch` (used by Guardrails Auto-Fix and Harmonize).
  */
 export interface HarmonizePatch {
-  /** Optional per-mode style token updates merged onto current styles. */
-  styles?: ImportedThemeStyles
-  /** Optional Layer 2 Design Axis updates merged onto current axes. */
-  axes?: Partial<ThemeDesignAxes>
-  /**
-   * Optional Layer 3 overrides merged onto current overrides (`undefined`
-   * clears that key back to its derived value).
-   */
-  overrides?: {
-    [K in ThemeOverrideKey]?: ThemeExpertOverrides[K] | undefined
-  }
-  /** Optional explicit list of Layer 3 override keys to clear. */
-  clearOverrides?: readonly ThemeOverrideKey[]
-  /**
-   * Optional Component Family override updates (`undefined` clears that whole
-   * family's overrides).
-   */
+  color?: PartialThemeColorDomain & { hslAdjustments?: HSLAdjustments }
+  typography?: Partial<ThemeTypographyDomain>
+  framing?: Partial<ThemeFramingDomain>
+  finish?: Partial<ThemeFinishDomain>
+  interaction?: Partial<ThemeInteractionDomain>
   familyOverrides?: {
     [F in ComponentFamilyId]?: ThemeFamilyOverrides[F] | undefined
   }
+  componentOverrides?: ThemeComponentOverrides
 }
 
 interface EditorStoreActions {
   /**
    * Update theme state with undo tracking (supports functional updates).
    * Edits within `historyDebounceMs` (default 500 ms; 0 records every edit)
-   * share one entry; a mode-only change records nothing.
+   * share one entry; a mode-only change records nothing. Always clears
+   * `previewThemeState`.
    */
   setThemeState: (stateOrUpdater: SetThemeStateArg) => void
   /**
-   * Apply a registered preset (an unknown id is ignored): one undo entry and
-   * a new checkpoint.
+   * Set or clear the transient non-persisted live preview Theme (zero
+   * stringifies, zero storage writes, zero store deep compares, zero history).
    */
-  applyThemePreset: (preset: string) => void
+  setPreviewThemeState: (next: ThemeState | null) => void
   /**
-   * Set the HSL adjustment: every colour recomputed from the checkpoint, the
-   * Theme as it was before the first adjustment away from neutral, so a
-   * second step never compounds the first and neutral gives the colours
-   * back. Moves the checkpoint to the Theme when the adjustment leaves
-   * neutral. Goes through setThemeState, so it batches into undo history.
+   * Apply a registered Preset using the composable domain-mask `scope`
+   * (default `APPLY_SCOPE_FULL`). Full apply replaces all 5 domains and
+   * overrides, anchors `presetId`, and clears `appliedMix`. Partial apply
+   * replaces only unlocked domains, preserves locked domains & overrides,
+   * keeps `presetId` anchored, and tracks/collapses `appliedMix`. One
+   * non-debounced undo entry.
+   */
+  applyThemePreset: (presetId: string, scope?: ApplyScope) => void
+  /**
+   * Apply a registered Color Palette from the 53-entry built-in (or Host)
+   * catalog independently of Typography, Framing, Finish, and Interaction.
+   * One non-debounced undo entry.
+   */
+  applyColorPalette: (paletteId: string) => void
+  /**
+   * Derive `primary`, WCAG AA (`>= 4.5:1`) `primary-foreground`, `ring`, and
+   * (when `regionPolarity !== "synced-sidebar"`) `sidebar-primary`,
+   * `sidebar-primary-foreground`, and `sidebar-ring` across light and dark from
+   * one OKLCH seed colour in a single undo step without mutating neutrals
+   * (unless `neutralTint === "auto"`), `destructive`, or charts.
+   */
+  applyBrandAccent: (seedColor: string) => void
+  /**
+   * Update one colour token in `mode` (default `currentMode`). Respects the
+   * conditional `color.checkpoint` preservation/baking contract and auto-unbinds
+   * `synced-sidebar` atomically in one undo step when editing a sidebar role.
+   */
+  updateColor: (key: string, value: string, mode?: ThemeMode) => void
+  /**
+   * Materialize all 8 read-only synced sidebar colour aliases into authored
+   * `color.light`/`color.dark`, switch `regionPolarity` to `"matched"`, and
+   * optionally apply an edit in one undo step.
+   */
+  unbindSyncedSidebar: (edit?: {
+    key: string
+    value: string
+    mode?: ThemeMode
+  }) => void
+  /**
+   * Update one reversible OKLCH colour transform (`neutralTint`,
+   * `contrastLevel`, or `accentChroma`) deterministically from the in-domain
+   * `color.checkpoint` (omitting `checkpoint` when all transforms return to
+   * baseline).
+   */
+  setColorTransform: <K extends ColorTransformAxis>(
+    axis: K,
+    value: K extends "neutralTint"
+      ? NeutralTint
+      : K extends "contrastLevel"
+        ? ContrastLevel
+        : AccentChroma
+  ) => void
+  /**
+   * Update `color.regionPolarity` without ever mutating authored sidebar
+   * colour values.
+   */
+  setRegionPolarity: (polarity: RegionPolarity) => void
+  /**
+   * Set HSL adjustments: recomputed deterministically from `color.checkpoint`
+   * (captured inside `ThemeState.color` when leaving baseline, omitted on
+   * return to neutral). Batches into undo history.
    */
   setHslAdjustments: (adjustments: HSLAdjustments) => void
+  /** Switch curated Typography pairing, updating font stacks and clearing sparse `darkFonts`. */
+  setTypographyPairing: (pairing: TypographyPairing) => void
+  /** Update one font stack slot (`mode` `"dark"` writes sparse `darkFonts`; `"light"` updates shared `fonts`). */
+  updateFontSlot: (slot: FontSlotKey, value: string, mode?: ThemeMode) => void
+  /** Remove a sparse dark-mode font override so dark inherits light `fonts[slot]`. */
+  clearDarkFontSlot: (slot: FontSlotKey) => void
+  /** Update Typography domain fields/pins (passing `undefined` clears an Explicit Pin). */
+  updateTypography: (patch: Partial<ThemeTypographyDomain>) => void
+  /** Switch Meso Container Framing envelope with compatible-cap coercion. */
+  setFrameEnvelope: (envelope: FrameEnvelope) => void
+  /** Update header or footer FrameCap (coerced if incompatible with active envelope). */
+  setFrameCap: (position: "header" | "footer", cap: FrameCap) => void
+  /** Apply one of the 8 canonical 1-click Container Framing recipes. */
+  setFrameRecipe: (recipe: ContainerFraming) => void
+  /** Update Framing & Geometry domain fields/pins (passing `undefined` clears an Explicit Pin). */
+  updateFraming: (patch: Partial<ThemeFramingDomain>) => void
+  /** Update Finish & Depth domain fields/pins (passing `undefined` clears an Explicit Pin). */
+  updateFinish: (patch: Partial<ThemeFinishDomain>) => void
+  /** Update one custom shadow parameter (`shadow-color` / `shadow-opacity` per mode; lengths shared or per-mode override). */
+  updateShadowParam: (
+    key: ThemeShadowKey,
+    value: string,
+    mode?: ThemeMode
+  ) => void
+  /** Clear custom shadow scale override (`finish.shadows` omitted). */
+  clearCustomShadows: () => void
+  /** Update Motion & Interaction domain fields/pins (passing `undefined` clears an Explicit Pin). */
+  updateInteraction: (patch: Partial<ThemeInteractionDomain>) => void
   /**
-   * Reset to the current preset's resolved styles (the Host app's default preset
-   * when that id is no longer registered). Clears undo and redo and moves the
-   * checkpoint.
+   * Reset all Explicit Pins back to `undefined` (recipe defaults) across one
+   * domain or the entire Theme in a single non-debounced undo entry.
+   */
+  resetRecipeDefaults: (domain?: ThemeDomain) => void
+  /**
+   * Reset to the anchored Preset's resolved 5-domain state (or the Host's
+   * default Preset when stale/null), clearing `appliedMix` in a single
+   * non-debounced undo entry (never wiping undo history).
    */
   resetToCurrentPreset: () => void
-  /** Undo last change; moves the checkpoint to the restored state. */
+  /** Undo last change (restoring any in-domain `color.checkpoint`). */
   undo: () => void
-  /** Redo last undone change; moves the checkpoint to the restored state. */
+  /** Redo last undone change (restoring any in-domain `color.checkpoint`). */
   redo: () => void
   setCurrentMode: (mode: ThemeMode) => void
   /**
-   * Write a style shared by both modes (fonts, radius, spacing, letter
-   * spacing, shadow lengths) to light and dark at once. Goes through
-   * setThemeState, so it batches into undo history.
-   */
-  updateCommonStyle: (key: CommonStyleKey, value: string) => void
-  /**
-   * Write a style each mode holds its own value for (a colour, the shadow
-   * colour, shadow opacity, a Host extra colour) to the mode the editor shows.
-   * Goes through setThemeState, so it batches into undo history.
-   */
-  updateModeStyle: (key: string, value: string) => void
-  /**
-   * Apply styles parsed from imported CSS: one undo entry, a new checkpoint
-   * and reset HSL adjustments. Common keys set only in light also reach dark.
+   * Apply a structured 5-domain payload parsed from imported CSS, Share Code,
+   * or `registry-item.json`: one undo entry.
    */
   importThemeStyles: (
-    styles: ImportedThemeStyles,
+    payload: ImportedThemePayload,
     options?: ImportThemeStylesOptions
   ) => void
   /**
@@ -340,51 +388,17 @@ interface EditorStoreActions {
    */
   adoptDefaultPreset: (presetId: string) => void
   /**
-   * Make an untouched preset follow its source: when the theme still equals
-   * its presetBaseline (same preset, neutral HSL) but the preset now resolves
-   * differently (its host tokens changed), replace theme, checkpoint and
-   * baseline with the fresh preset, keeping the mode and adding no undo
-   * entry. An edited, imported or undone theme is left alone. A store with no
-   * baseline gets one when its theme equals its preset. Call after the Host
-   * Presets are registered.
+   * Make an untouched preset follow its source when Host Preset tokens change,
+   * without adding an undo entry.
    */
   refreshUntouchedPreset: () => void
-  /**
-   * Set the maximum undo history depth (preferences store) and immediately
-   * trim existing in-memory `history` when lowered. Keeping trimming in this
-   * explicit user action ensures namespace switches and `resetPreferences`
-   * never mutate `useEditorStore`.
-   */
+  /** Set maximum undo history depth and trim in-memory history immediately. */
   setHistoryLimit: (limit: HistoryLimit) => void
   /**
    * Reset the Theme to the Host app's default Preset and clear undo/redo
-   * history (used by "Reset all Themer data" before clearing persisted
-   * storage).
+   * history (used by "Reset all Themer data" before clearing persisted storage).
    */
   resetAllData: () => void
-  /**
-   * Update one Layer 2 Design Axis in a single store commit, automatically
-   * clearing dependent child Layer 3 overrides unless `preserveOverrides` is
-   * set. Handles typography pairing stacks and OKLCH colour-axis recomputation
-   * atomically in the same commit.
-   */
-  setDesignAxis: <K extends DesignAxisKey>(
-    axis: K,
-    value: ThemeDesignAxes[K],
-    options?: SetDesignAxisOptions
-  ) => void
-  /**
-   * Unlock and set one Layer 3 discrete or continuous override (passing
-   * `undefined` clears it back to its derived value).
-   */
-  setExpertOverride: <K extends ThemeOverrideKey>(
-    key: K,
-    value: ThemeExpertOverrides[K]
-  ) => void
-  /** Clear one Layer 3 override key so it snaps back to its derived value. */
-  resetExpertOverride: (key: ThemeOverrideKey) => void
-  /** Clear all Layer 3 child overrides dependent on `axis`. */
-  resetOverridesForAxis: (axis: DesignAxisKey) => void
   /**
    * Set one scoped override property on a Component Family (passing `undefined`
    * clears that property and prunes an empty family object).
@@ -409,10 +423,7 @@ interface EditorStoreActions {
   resetFamilyOverrides: (family: ComponentFamilyId) => void
   /** Clear every scoped override across all Component Families. */
   resetAllFamilyOverrides: () => void
-  /**
-   * Commit a multi-layer Harmonize or Auto-Fix patch atomically as one
-   * non-debounced undo history entry (moving the checkpoint to the result).
-   */
+  /** Commit a multi-domain Harmonize or Auto-Fix patch atomically in one undo entry. */
   applyHarmonizePatch: (patch: HarmonizePatch) => void
 }
 
@@ -435,83 +446,38 @@ export interface PreferencesState {
   sidebarCollapsed: boolean
   /**
    * The Themer layout the user switched to; null follows the Host's
-   * `layout` prop. A value that names no implemented layout is ignored at
-   * render (resolveSetting). Set through the Themer UI store's
-   * `setThemerLayout`, which turns the inspector off in the same action.
+   * `layout` prop. Set through `setThemerLayout`, which turns inspector off.
    */
   layout: ThemerLayout | null
-  /**
-   * Breakpoint below which the Themer switches to the mobile drawer; null
-   * follows the Host's `mobileBreakpoint` prop (else `"md"`).
-   */
+  /** Breakpoint below which the Themer switches to the mobile drawer; null follows Host prop. */
   mobileBreakpoint: ThemerMobileBreakpoint | null
-  /**
-   * Viewport slices where the floating trigger button is shown; null follows
-   * the Host's `triggerBreakpoints` prop (else all six slices). Ignored when
-   * the Host sets `showTrigger={false}`.
-   */
+  /** Viewport slices where the floating trigger button is shown; null follows Host prop. */
   triggerBreakpoints: ThemerBreakpoint[] | null
-  /**
-   * Physical corner where the floating trigger button sits; null follows the
-   * Host's `triggerCorner` prop (else `"bottom-right"`).
-   */
+  /** Physical corner where the floating trigger button sits; null follows Host prop. */
   triggerCorner: ThemerTriggerCorner | null
-  /**
-   * Physical docking edge for sidebar Themer layouts (`"left"` or `"right"`);
-   * null follows the Host's `sidebarSide` prop (else `"left"`).
-   */
+  /** Physical docking edge for sidebar Themer layouts; null follows Host prop. */
   sidebarSide: ThemerSidebarSide | null
-  /**
-   * Viewport edge for the Toolbar layout (`"top"` or `"bottom"`); null follows
-   * the Host's `toolbarPosition` prop (else `"top"`).
-   */
+  /** Viewport edge for the Toolbar layout; null follows Host prop. */
   toolbarPosition: ThemerToolbarPosition | null
-  /**
-   * Whether the Themer UI uses its own neutral theme (`"default"`) or follows
-   * the active Theme being edited (`"active"`); null follows the Host's
-   * `themerTheme` prop (else `"default"`).
-   */
+  /** Whether the Themer UI uses its own neutral theme or active Theme; null follows Host prop. */
   themerTheme: ThemerTheme | null
-  /**
-   * Whether the mobile drawer is modal (backdrop + scroll lock + Lenis pause).
-   * Off by default so touch users can scroll and interact with the Host page.
-   */
+  /** Whether the mobile drawer is modal. */
   mobileDrawerModal: boolean
-  /**
-   * Whether the Themer automatically reopens on page reload when it was left
-   * open (`lastOpen`).
-   */
+  /** Whether the Themer automatically reopens on page reload when left open. */
   reopenOnLoad: boolean
-  /**
-   * Recorded open state for `reopenOnLoad`; updated when opening or closing
-   * while `reopenOnLoad` is enabled.
-   */
+  /** Recorded open state for `reopenOnLoad`. */
   lastOpen: boolean
-  /**
-   * Whether switching light/dark uses the circular View Transition reveal
-   * (respecting OS reduced-motion when on).
-   */
+  /** Whether switching light/dark uses the circular View Transition reveal. */
   themeTransitions: boolean
-  /**
-   * Maximum in-memory undo history entries kept by the editor store. Set
-   * through the editor store's `setHistoryLimit`, which trims existing history
-   * when lowered.
-   */
+  /** Maximum in-memory undo history entries kept by the editor store. */
   historyLimit: HistoryLimit
   /** Undo batching window in milliseconds (`0` records every edit separately). */
   historyDebounceMs: HistoryDebounceMs
-  /** Whether global Themer keyboard shortcuts (`toggle`, `undo`, `redo`, `inspector`) are active. */
+  /** Whether global Themer keyboard shortcuts are active. */
   shortcutsEnabled: boolean
-  /**
-   * User-customized open/close toggle shortcut string; null follows the Host
-   * app's `shortcut` prop (else `SHORTCUTS.toggle`).
-   */
+  /** User-customized open/close toggle shortcut string; null follows Host prop. */
   toggleShortcut: string | null
-  /**
-   * Whether the editor theme overrides the host application's production
-   * theme. Off: nothing is applied to the page, and utils/theme-script.ts
-   * skips its pre-hydration apply.
-   */
+  /** Whether the editor theme overrides the host application's production theme. */
   themeOverrideEnabled: boolean
   /** Last view of the Tailwind colour selector popover. */
   colorSelectorTab: ColorSelectorTab
@@ -570,47 +536,33 @@ interface ThemerUIState {
   isOpen: boolean
   /** Active Global panel tab; resets to `"colors"` on `close()`. */
   activePanel: ThemerPanel
+  /**
+   * Composable commit-time domain-mask scope governing Preset clicks, Enter,
+   * Shuffle, and closed-popover cycling. Always a non-empty subset of the five
+   * Theme domains; resets to `APPLY_SCOPE_FULL` on `close()`.
+   */
+  applyScope: ApplyScope
   /** Active Component Family open in the Contextual Drawer (`null` = Global panels). */
   activeFamilyDrawer: ComponentFamilyId | null
   /** Whether the 10-family browser list is open inside the Contextual Drawer. */
   familyBrowserOpen: boolean
-  /**
-   * Pending imperative jump to a Component Family (`requestFamilyFocus`):
-   * sidebar layouts expand a collapsed rail and Toolbar opens the matching
-   * `PanelPopover` directly onto the family view.
-   */
+  /** Pending imperative jump to a Component Family (`requestFamilyFocus`). */
   familyFocusRequest: FamilyFocusRequest | null
   /** Active tab inside `<GuardrailsDialog />`; resets to `"contrast"` on `close()`. */
   guardrailsTab: GuardrailsTab
-  /**
-   * The Themer layout the inspector was turned on in, or null when off. It
-   * is active only while that layout is in force (useInspectorMode): each
-   * layout inspects its own surface.
-   */
+  /** The Themer layout the inspector was turned on in, or null when off. */
   inspectorLayout: ThemerLayout | null
-  /** Fullscreen preview layout flag (see utils/fullscreen.ts) */
+  /** Fullscreen preview layout flag (see utils/fullscreen.ts). */
   fullscreenPreview: boolean
   /** The open action dialog, whichever surface opened it. */
   dialog: ThemerDialog | null
-  /**
-   * Token name of the colour picker currently highlighted after a `focusColor`
-   * jump. Picker DOM elements stay in a module-level registry in
-   * `hooks/use-color-focus.ts`, never in reactive state.
-   */
+  /** Token name of the colour picker currently highlighted after a `focusColor` jump. */
   highlightTarget: string | null
   /** Colour list search query; kept across panel switches, reset on close. */
   colorSearch: string
-  /**
-   * The token a `focusColor` jump is opening, until its picker is highlighted
-   * or the jump ends. Each Themer layout shows the Colors panel while it is
-   * set: the sidebar layouts expand their sidebar, the Toolbar opens its
-   * Colors popup.
-   */
+  /** The token a `focusColor` jump is opening, until its picker is highlighted or cancelled. */
   focusRequest: string | null
-  /**
-   * Transient OS accessibility simulator toggles. Never persisted, never
-   * mutates `EditorStore`, and auto-resets on `close()` and unmount.
-   */
+  /** Transient OS accessibility simulator toggles. Never persisted; auto-resets on `close()`. */
   a11ySimulators: A11ySimulatorsState
 }
 
@@ -619,6 +571,10 @@ interface ThemerUIActions {
   close: () => void
   toggle: () => void
   setActivePanel: (panel: ThemerPanel) => void
+  /** Set the session-only composable `applyScope` (empty lists are ignored). */
+  setApplyScope: (scope: ApplyScope) => void
+  /** Toggle one domain in `applyScope`, enforcing the non-empty invariant. */
+  toggleApplyDomain: (domain: ThemeDomain) => void
   /** Open the Contextual Drawer directly on one Component Family. */
   openFamilyDrawer: (family: ComponentFamilyId) => void
   /** Close the Contextual Drawer and return to the active Global panel. */
@@ -627,38 +583,25 @@ interface ThemerUIActions {
   openFamilyBrowser: () => void
   /** Close the 10-family Contextual Drawer directory. */
   closeFamilyBrowser: () => void
-  /**
-   * Jump directly to a Component Family's Contextual Drawer from any surface
-   * (Inspector dual jump, Workspace fullscreen, Collapsed Rail, Toolbar, or
-   * MobileDrawer): exits fullscreen preview, selects the family's panel, sets
-   * `activeFamilyDrawer`, and posts `familyFocusRequest`.
-   */
+  /** Jump directly to a Component Family's Contextual Drawer from any surface. */
   requestFamilyFocus: (family: ComponentFamilyId) => void
   /** Clear the pending `familyFocusRequest` after a layout handles it. */
   clearFamilyFocusRequest: () => void
   /** Switch the active tab inside `<GuardrailsDialog />`. */
   setGuardrailsTab: (tab: GuardrailsTab) => void
-  /**
-   * Persist the user's chosen Themer layout in `usePreferencesStore` and turn
-   * the inspector off atomically so callers cannot bypass inspector cleanup.
-   */
+  /** Persist the user's chosen Themer layout and turn inspector off atomically. */
   setThemerLayout: (layout: ThemerLayout) => void
   toggleInspector: (layout: ThemerLayout) => void
   turnOffInspector: () => void
   toggleFullscreen: () => void
   openDialog: (dialog: ThemerDialog) => void
   closeDialog: () => void
-  /** Enable/disable reopen-on-load and sync `lastOpen` with the current `isOpen` state. */
+  /** Enable/disable reopen-on-load and sync `lastOpen` with current `isOpen`. */
   setReopenOnLoad: (enabled: boolean) => void
   setHighlightTarget: (target: string | null) => void
   setColorSearch: (query: string) => void
   setFocusRequest: (request: string | null) => void
-  /**
-   * Prepare the UI session for a `focusColor` jump: close any open Family
-   * Override drawer, switch to the Colors panel, exit fullscreen preview
-   * (including native fullscreen), post `focusRequest`, and clear a
-   * `colorSearch` that hides the token.
-   */
+  /** Prepare the UI session for a `focusColor` jump. */
   requestColorFocus: (token: string) => void
   /** Highlight a colour token and withdraw its `focusRequest` atomically. */
   completeColorFocus: (token: string) => void

@@ -29,7 +29,7 @@ async function mount() {
   document.body.append(container)
   root = createRoot(container)
   await act(async () =>
-    root?.render(<ColorPreview styles={defaultThemeState.styles.light} />)
+    root?.render(<ColorPreview styles={defaultThemeState.color.light} />)
   )
 }
 

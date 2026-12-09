@@ -10,11 +10,19 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it, vi } from "vitest"
 
 import { defaultThemeState } from "../config/defaults"
-import type { ThemeEditorState } from "../types"
+import type {
+  ContainerFraming,
+  ThemeColorDomain,
+  ThemeFinishDomain,
+  ThemeFramingDomain,
+  ThemeInteractionDomain,
+  ThemeState,
+  ThemeTypographyDomain,
+} from "../types"
 import {
   ALWAYS_DATA_UI_ATTRIBUTES,
-  DEFAULT_DESIGN_AXES,
   FINISHES,
+  FRAMING_RECIPES,
 } from "../types/design-axes"
 import {
   buildResolvedRestore,
@@ -29,24 +37,45 @@ const here = dirname(fileURLToPath(import.meta.url))
 
 function makeTheme(
   overrides: {
-    axes?: Partial<ThemeEditorState["axes"]>
-    overrides?: ThemeEditorState["overrides"]
-    familyOverrides?: ThemeEditorState["familyOverrides"]
-    light?: Partial<ThemeEditorState["styles"]["light"]>
-    dark?: Partial<ThemeEditorState["styles"]["dark"]>
-    currentMode?: ThemeEditorState["currentMode"]
+    color?: Partial<ThemeColorDomain>
+    typography?: Partial<ThemeTypographyDomain>
+    framing?: Partial<ThemeFramingDomain> & { recipe?: ContainerFraming }
+    finish?: Partial<ThemeFinishDomain>
+    interaction?: Partial<ThemeInteractionDomain>
+    familyOverrides?: ThemeState["familyOverrides"]
+    light?: Partial<ThemeState["color"]["light"]>
+    dark?: Partial<ThemeState["color"]["dark"]>
+    currentMode?: ThemeState["currentMode"]
   } = {}
-): ThemeEditorState {
+): ThemeState {
+  const { recipe, ...framingRest } = overrides.framing ?? {}
   return {
     ...defaultThemeState,
     currentMode: overrides.currentMode ?? "light",
-    axes: { ...DEFAULT_DESIGN_AXES, ...overrides.axes },
-    overrides: overrides.overrides ?? {},
-    familyOverrides: overrides.familyOverrides ?? {},
-    styles: {
-      light: { ...defaultThemeState.styles.light, ...overrides.light },
-      dark: { ...defaultThemeState.styles.dark, ...overrides.dark },
+    color: {
+      ...defaultThemeState.color,
+      ...overrides.color,
+      light: { ...defaultThemeState.color.light, ...overrides.light },
+      dark: { ...defaultThemeState.color.dark, ...overrides.dark },
     },
+    typography: {
+      ...defaultThemeState.typography,
+      ...overrides.typography,
+    },
+    framing: {
+      ...defaultThemeState.framing,
+      ...(recipe ? FRAMING_RECIPES[recipe] : {}),
+      ...framingRest,
+    },
+    finish: {
+      ...defaultThemeState.finish,
+      ...overrides.finish,
+    },
+    interaction: {
+      ...defaultThemeState.interaction,
+      ...overrides.interaction,
+    },
+    familyOverrides: overrides.familyOverrides ?? {},
   }
 }
 
@@ -59,7 +88,8 @@ describe("derive-surface architectural invariants", () => {
     const stringifySpy = vi.spyOn(JSON, "stringify")
     try {
       const theme = makeTheme({
-        axes: { finish: "glazed", framing: "segmented", controlShape: "pill" },
+        finish: { profile: "glazed" },
+        framing: { recipe: "segmented", controlShape: "pill" },
         familyOverrides: { cards: { radius: "20px", framing: "nested" } },
       })
       deriveSurfaceProperties(theme, "light")
@@ -72,9 +102,9 @@ describe("derive-surface architectural invariants", () => {
     }
   })
 
-  it("memoizes deriveSurfaceProperties, computeThemeAttributes, and buildResolvedRestore by ThemeEditorState identity", () => {
-    const first = makeTheme({ axes: { finish: "machined" } })
-    const second = makeTheme({ axes: { finish: "machined" } })
+  it("memoizes deriveSurfaceProperties, computeThemeAttributes, and buildResolvedRestore by ThemeState identity", () => {
+    const first = makeTheme({ finish: { profile: "machined" } })
+    const second = makeTheme({ finish: { profile: "machined" } })
 
     expect(deriveSurfaceProperties(first, "light")).toBe(
       deriveSurfaceProperties(first, "light")
@@ -91,9 +121,9 @@ describe("derive-surface architectural invariants", () => {
 describe("resolveFinishDefaults & resolveEffectivePhysics", () => {
   it("resolves coordinated Layer 3 defaults across all 7 Finish profiles", () => {
     const resolved = Object.fromEntries(
-      FINISHES.map((finish) => [
-        finish,
-        resolveFinishDefaults({ ...DEFAULT_DESIGN_AXES, finish }),
+      FINISHES.map((profile) => [
+        profile,
+        resolveFinishDefaults(makeTheme({ finish: { profile } })),
       ])
     )
 
@@ -168,36 +198,41 @@ describe("resolveFinishDefaults & resolveEffectivePhysics", () => {
   })
 
   it("applies neutralTint shadowTint rule, density framePad/typeScale, high-contrast focusRing, and instant-motion downgrade", () => {
-    const tintedFlat = resolveFinishDefaults({
-      ...DEFAULT_DESIGN_AXES,
-      finish: "flat",
-      neutralTint: "warm",
-    })
+    const tintedFlat = resolveFinishDefaults(
+      makeTheme({ finish: { profile: "flat" }, color: { neutralTint: "warm" } })
+    )
     expect(tintedFlat.shadowTint).toBe("surface-tinted")
 
-    const compactGlazed = resolveFinishDefaults({
-      ...DEFAULT_DESIGN_AXES,
-      finish: "glazed",
-      density: "compact",
-      contrastLevel: "high",
-      motion: "instant",
-    })
+    const compactGlazed = resolveFinishDefaults(
+      makeTheme({
+        finish: { profile: "glazed" },
+        framing: { density: "compact" },
+        color: { contrastLevel: "high" },
+        interaction: { motion: "instant" },
+      })
+    )
     expect(compactGlazed.framePad).toBe("5px")
     expect(compactGlazed.typeScale).toBe("compact")
     expect(compactGlazed.focusRing).toBe("high-contrast")
     expect(compactGlazed.stateResponse).toBe("surface-tint")
 
-    const comfortableFlat = resolveFinishDefaults({
-      ...DEFAULT_DESIGN_AXES,
-      density: "comfortable",
-    })
+    const comfortableFlat = resolveFinishDefaults(
+      makeTheme({ framing: { density: "comfortable" } })
+    )
     expect(comfortableFlat.framePad).toBe("8px")
     expect(comfortableFlat.typeScale).toBe("expressive")
 
-    // Explicit discrete overrides take precedence over derived defaults.
+    // Explicit discrete pins take precedence over derived defaults.
     const overridden = resolveEffectivePhysics(
-      { ...DEFAULT_DESIGN_AXES, finish: "flat", contrastLevel: "high" },
-      { focusRing: "soft-glow", material: "liquid-glass", borderWidth: "2px" }
+      makeTheme({
+        color: { contrastLevel: "high" },
+        finish: {
+          profile: "flat",
+          material: "liquid-glass",
+          borderWidth: "2px",
+        },
+        interaction: { focusRing: "soft-glow" },
+      })
     )
     expect(overridden.focusRing).toBe("soft-glow")
     expect(overridden.material).toBe("liquid-glass")
@@ -279,13 +314,13 @@ describe("deriveSurfaceProperties formulas", () => {
   })
 
   it("handles unitless 0 radius, chamfer 0.586 factor, pill textarea 16px cap, and segmented gap max(3px, 2B + 1px)", () => {
-    const sharp = makeTheme({ light: { radius: "0" }, dark: { radius: "0" } })
+    const sharp = makeTheme({ framing: { radius: "0" } })
     const sharpProps = deriveSurfaceProperties(sharp, "light").properties
     expect(sharpProps["--radius-outer"]).toBe("0px")
 
     const chamferPill = makeTheme({
-      axes: { controlShape: "pill", finish: "molded" },
-      overrides: { cornerShape: "chamfer" },
+      framing: { controlShape: "pill", cornerShape: "chamfer" },
+      finish: { profile: "molded" },
     })
     const props = deriveSurfaceProperties(chamferPill, "light").properties
     expect(props["--radius-inner"]).toContain("0.586")
@@ -297,8 +332,13 @@ describe("deriveSurfaceProperties formulas", () => {
 
   it("honours all 11 continuous Layer 3 numeric overrides", () => {
     const theme = makeTheme({
-      axes: { finish: "glazed" },
-      overrides: {
+      framing: {
+        radiusOuterPx: 20,
+        radiusInnerPx: 12,
+        segmentedGapPx: 6,
+      },
+      finish: {
+        profile: "glazed",
         borderOpacityPct: 60,
         elevationStrengthPct: 150,
         elevationDepthPx: 14,
@@ -307,9 +347,6 @@ describe("deriveSurfaceProperties formulas", () => {
         specularIntensityPct: 80,
         glassBlurPx: 18,
         lightAngleDeg: 315,
-        radiusOuterPx: 20,
-        radiusInnerPx: 12,
-        segmentedGapPx: 6,
       },
     })
     const { properties } = deriveSurfaceProperties(theme, "light")
@@ -331,8 +368,11 @@ describe("deriveSurfaceProperties formulas", () => {
 
   it("scales elevation and floating rim shadows with borderOpacityPct and omits --ui-border-opacity when unset", () => {
     const cleanDefault = makeTheme({
-      axes: { finish: "hairline" },
-      overrides: { borderStyle: "hairline-ring", borderWidth: "0px" },
+      finish: {
+        profile: "hairline",
+        borderStyle: "hairline-ring",
+        borderWidth: "0px",
+      },
     })
     expect(
       deriveSurfaceProperties(cleanDefault, "dark").properties[
@@ -346,8 +386,8 @@ describe("deriveSurfaceProperties formulas", () => {
     ).toContain("0 0 0 0.5px oklch(1 0 0 / 0.12)")
 
     const cleanZero = makeTheme({
-      axes: { finish: "hairline" },
-      overrides: {
+      finish: {
+        profile: "hairline",
         borderStyle: "hairline-ring",
         borderWidth: "0px",
         borderOpacityPct: 0,
@@ -361,8 +401,8 @@ describe("deriveSurfaceProperties formulas", () => {
     expect(lightZero["--shadow-surface"]).not.toContain("0 0 0 0.5px")
 
     const cleanHalf = makeTheme({
-      axes: { finish: "hairline" },
-      overrides: {
+      finish: {
+        profile: "hairline",
         borderStyle: "hairline-ring",
         borderWidth: "0px",
         borderOpacityPct: 50,
@@ -376,16 +416,15 @@ describe("deriveSurfaceProperties formulas", () => {
     ).toContain("0 0 0 1px oklch(1 0 0 / 0.06)")
 
     const softTheme = makeTheme({
-      axes: { finish: "soft" },
-      overrides: { elevation: "soft", borderOpacityPct: 25 },
+      finish: { profile: "soft", elevation: "soft", borderOpacityPct: 25 },
     })
     expect(
       deriveSurfaceProperties(softTheme, "light").properties["--shadow-surface"]
     ).toContain("0 0 0 1px var(--surface-hairline)")
 
     const noneRimZero = makeTheme({
-      axes: { finish: "flat" },
-      overrides: {
+      finish: {
+        profile: "flat",
         elevation: "none",
         darkElevation: "border-rim",
         borderOpacityPct: 0,
@@ -400,7 +439,7 @@ describe("deriveSurfaceProperties formulas", () => {
 
   it("emits --ui-link-color in light mode for high-lightness yellow-band primaries only", () => {
     const yellowInk = makeTheme({
-      axes: { finish: "graphic" },
+      finish: { profile: "graphic" },
       light: { primary: "oklch(0.9045 0.1526 95.2)" },
       dark: { primary: "oklch(0.815 0.120 88)" },
     })
@@ -419,7 +458,7 @@ describe("deriveSurfaceProperties formulas", () => {
 
   it("derives Region Polarity inverted-sidebar and inverted-overlays in light mode only", () => {
     const invertedSidebar = makeTheme({
-      overrides: { regionPolarity: "inverted-sidebar" },
+      color: { regionPolarity: "inverted-sidebar" },
       dark: { sidebar: "#101012", "sidebar-foreground": "#f4f4f5" },
     })
     const lightSb = deriveSurfaceProperties(invertedSidebar, "light")
@@ -432,7 +471,7 @@ describe("deriveSurfaceProperties formulas", () => {
     )
 
     const invertedOverlays = makeTheme({
-      overrides: { regionPolarity: "inverted-overlays" },
+      color: { regionPolarity: "inverted-overlays" },
       dark: { popover: "#18181b", "popover-foreground": "#fafafa" },
     })
     const lightOv = deriveSurfaceProperties(invertedOverlays, "light")
@@ -470,7 +509,7 @@ describe("zero-emission Component Families and data-ui-* attributes", () => {
 
   it("emits scoped variables and conditional attributes ONLY for overridden families", () => {
     const theme = makeTheme({
-      overrides: { regionPolarity: "inverted-sidebar" },
+      color: { regionPolarity: "inverted-sidebar" },
       familyOverrides: {
         cards: {
           radius: "20px",
@@ -517,7 +556,8 @@ describe("zero-emission Component Families and data-ui-* attributes", () => {
 describe("buildResolvedRestore", () => {
   it("partitions derived variables into common, light, dark (without --) and attrs", () => {
     const theme = makeTheme({
-      axes: { finish: "glazed", framing: "nested" },
+      finish: { profile: "glazed" },
+      framing: { recipe: "nested" },
       familyOverrides: {
         cards: {
           radius: "18px",
@@ -546,19 +586,19 @@ describe("buildResolvedRestore", () => {
   })
 
   it("computes canonical inner radius via computeInnerRadiusPx (uniform, outer override, chamfer 0.586, 3x clamp, min(2, outer) floor)", () => {
-    const basePhysics = resolveFinishDefaults(DEFAULT_DESIGN_AXES)
+    const basePhysics = resolveFinishDefaults(defaultThemeState)
 
     // Standard concentric: outer 12px - (6px pad + 1px border) = 5px
     expect(computeInnerRadiusPx({ radius: "12px", physics: basePhysics })).toBe(
       5
     )
 
-    // Uniform mode preserves outer radius (including overrides.radiusOuterPx)
+    // Uniform mode preserves outer radius (including framing.radiusOuterPx)
     expect(
       computeInnerRadiusPx({
         radius: "12px",
         physics: { ...basePhysics, radiusMode: "uniform" },
-        overrides: { radiusOuterPx: 20 },
+        framing: { radiusOuterPx: 20 },
       })
     ).toBe(20)
 
@@ -567,14 +607,14 @@ describe("buildResolvedRestore", () => {
       computeInnerRadiusPx({
         radius: "12px",
         physics: basePhysics,
-        overrides: { radiusInnerPx: 9 },
+        framing: { radiusInnerPx: 9 },
       })
     ).toBe(9)
     expect(
       computeInnerRadiusPx({
         radius: "12px",
         physics: basePhysics,
-        overrides: { radiusOuterPx: 20, radiusInnerPx: 9 },
+        framing: { radiusOuterPx: 20, radiusInnerPx: 9 },
         ignoreInnerOverride: true,
       })
     ).toBe(13)

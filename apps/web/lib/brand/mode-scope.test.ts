@@ -49,7 +49,7 @@ it("pins each half's colours when the page is in the other mode", () => {
 it.each(["light", "dark"] as const)(
   "classifies every Clean %s token by whether its value is a palette colour",
   (mode) => {
-    const tokens = Object.entries(cleanPreset.styles[mode])
+    const tokens = Object.entries(cleanPreset.color[mode])
     const misclassified = tokens
       .filter(
         ([key, value]) =>

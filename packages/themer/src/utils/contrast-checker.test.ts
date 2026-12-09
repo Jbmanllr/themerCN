@@ -6,11 +6,9 @@
 import * as culori from "culori"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { defaultDarkStyles, defaultLightStyles } from "../config/defaults"
-import {
-  FLAGSHIP_PRESET_IDS,
-  flagshipThemePresets,
-} from "../config/flagship-presets"
+import { DEFAULT_COLOR_DARK, DEFAULT_COLOR_LIGHT } from "../config/defaults"
+import { FLAGSHIP_PRESET_IDS } from "../config/flagship-presets"
+import { resolvePreset } from "../config/presets"
 import type { ThemeMode } from "../types"
 import {
   CONTRAST_PAIR_CATALOG,
@@ -20,6 +18,9 @@ import {
   formatContrastRatio,
   resolveToCompositedSrgb,
 } from "./contrast-checker"
+
+const defaultLightStyles = DEFAULT_COLOR_LIGHT
+const defaultDarkStyles = DEFAULT_COLOR_DARK
 
 const toOklch = culori.converter("oklch")
 
@@ -210,20 +211,12 @@ describe("29-pair catalog, alpha compositing, gamut mapping, and severity tiers"
 
   it("produces ZERO required failures across all 30 palettes of the 15 Flagship Presets", () => {
     for (const id of FLAGSHIP_PRESET_IDS) {
-      const preset = flagshipThemePresets[id]
+      const resolved = resolvePreset(id)
       for (const mode of ["light", "dark"] as const satisfies ThemeMode[]) {
-        const modeStyles =
-          mode === "light"
-            ? { ...defaultLightStyles, ...preset.styles.light }
-            : {
-                ...defaultDarkStyles,
-                ...preset.styles.light,
-                ...preset.styles.dark,
-              }
-        const results = checkThemeContrast(modeStyles, {
+        const results = checkThemeContrast(resolved.color[mode], {
           mode,
-          contrastLevel: preset.axes?.contrastLevel ?? "standard",
-          fieldFill: preset.axes?.fieldFill ?? "outlined",
+          contrastLevel: resolved.color.contrastLevel,
+          fieldFill: resolved.finish.fieldFill,
         })
         const requiredFailures = results.filter(
           (r) => r.tier === "required" && !r.passes

@@ -602,7 +602,7 @@ function FamilyFieldRow<F extends ComponentFamilyId>({
   )
   const fallbackColor = useEditorStore((state) =>
     editor.kind === "color" && editor.fallbackToken
-      ? (state.themeState.styles[state.themeState.currentMode][
+      ? (state.themeState.color[state.themeState.currentMode][
           editor.fallbackToken
         ] ?? "")
       : ""

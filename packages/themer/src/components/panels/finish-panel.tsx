@@ -8,10 +8,6 @@
 //   Control Bevel + Depth, Specular Rim + Intensity, Light Angle + Azimuth,
 //   Shadow Tint) and Shadows (with per-mode shadow-opacity).
 
-import {
-  selectDesignAxes,
-  selectExpertOverrides,
-} from "../../selectors/editor-selectors"
 import { useEditorStore } from "../../stores/editor-store"
 import type {
   ComponentFamilyId,
@@ -115,9 +111,8 @@ const GLASS_BLUR_PRESETS = [0, 8, 12, 20, 32] as const
 const ELEVATION_STRENGTH_PRESETS = [0, 50, 100, 150, 200] as const
 
 export function FinishPanel() {
-  const axes = useEditorStore(selectDesignAxes)
-  const overrides = useEditorStore(selectExpertOverrides)
-  const physics = resolveEffectivePhysics(axes, overrides)
+  const themeState = useEditorStore((state) => state.themeState)
+  const physics = resolveEffectivePhysics(themeState)
 
   const defaultGlassBlur =
     physics.material === "liquid-glass"

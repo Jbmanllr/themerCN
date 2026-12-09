@@ -1,26 +1,33 @@
 // @vitest-environment happy-dom
-// Proves the editor store's contract: the undo rules (configurable historyLimit
-// defaulting to DEFAULT_HISTORY_LIMIT, historyDebounceMs defaulting to
-// DEFAULT_HISTORY_DEBOUNCE_MS, mode-only changes not recorded,
-// redo dropped on any recorded edit), preset apply and reset, the
-// shared-style and CSS import actions, default-preset adoption,
-// refreshUntouchedPreset, Host extra colours in the theme, and the stored
-// entry.
+// Proves the v2 5-domain editor store's contract: undo rules (configurable
+// historyLimit, historyDebounceMs, mode-only changes not recorded, redo dropped
+// on any recorded edit), preset apply/reset, composable ApplyScope & appliedMix,
+// 53-palette catalog, Brand Accent derivation, non-destructive synced-sidebar
+// unbind, pin preservation, transient previewThemeState, CSS import,
+// default-preset adoption, refreshUntouchedPreset, Host extra colours, and
+// persistence.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { defaultHSLAdjustments, defaultThemeState } from "../config/defaults"
+import * as culori from "culori"
 import { EDITOR_STATE_VERSION, getStorageKeys } from "../config/constants"
+import { defaultHSLAdjustments, defaultThemeState } from "../config/defaults"
+import { BUILT_IN_PALETTE_IDS } from "../config/palettes"
+import { configurePresets, resolvePreset } from "../config/presets"
 import {
   DEFAULT_HISTORY_DEBOUNCE_MS,
   DEFAULT_HISTORY_LIMIT,
 } from "../config/settings"
-import { configurePresets, resolvePresetStyles } from "../config/presets"
 import {
   isOnPreset,
   selectCanRedo,
   selectIsOnPreset,
 } from "../selectors/editor-selectors"
-import type { EditorStore, ThemeEditorState } from "../types"
+import type { EditorStore, ThemePreset, ThemeState } from "../types"
+import {
+  APPLY_SCOPE_SURFACE_ARCHITECTURE,
+  APPLY_SCOPE_VISUAL_IDENTITY,
+} from "../types/design-axes"
+import { resolveDisplayedColor } from "../utils/derive-surface"
 import { useEditorStore } from "./editor-store"
 import { hydrateThemerStores } from "./hydrate"
 import { usePreferencesStore } from "./preferences-store"
@@ -33,13 +40,7 @@ function hasUnsavedChanges(state: EditorStore) {
 }
 
 function setRadius(value: string) {
-  store.getState().setThemeState((prev) => ({
-    ...prev,
-    styles: {
-      ...prev.styles,
-      light: { ...prev.styles.light, radius: value },
-    },
-  }))
+  store.getState().updateFraming({ radius: value })
 }
 
 beforeEach(() => {
@@ -49,7 +50,7 @@ beforeEach(() => {
   usePreferencesStore.getState().resetPreferences()
   store.setState({
     themeState: defaultThemeState,
-    themeCheckpoint: null,
+    previewThemeState: null,
     presetBaseline: null,
     history: [],
     future: [],
@@ -111,13 +112,13 @@ describe("undo history", () => {
     expect(store.getState().history).toHaveLength(2)
 
     store.getState().undo()
-    expect(store.getState().themeState.styles.light.radius).toBe("2rem")
+    expect(store.getState().themeState.framing.radius).toBe("2rem")
     store.getState().undo()
-    expect(store.getState().themeState.styles.light.radius).toBe(
-      defaultThemeState.styles.light.radius
+    expect(store.getState().themeState.framing.radius).toBe(
+      defaultThemeState.framing.radius
     )
     store.getState().redo()
-    expect(store.getState().themeState.styles.light.radius).toBe("2rem")
+    expect(store.getState().themeState.framing.radius).toBe("2rem")
   })
 
   it("drops redo on an edit batched into the last entry", () => {
@@ -201,14 +202,17 @@ describe("undo history", () => {
 })
 
 describe("presets", () => {
-  it("applies resolved styles with an undo entry and a new checkpoint", () => {
+  it("applies resolved 5-domain preset with an undo entry and baseline", () => {
     store.getState().applyThemePreset("neo-brutalism")
     const state = store.getState()
-    expect(state.themeState.preset).toBe("neo-brutalism")
-    expect(state.themeState.styles).toEqual(
-      resolvePresetStyles("neo-brutalism")
-    )
-    expect(state.themeCheckpoint).toBe(state.themeState)
+    const expected = resolvePreset("neo-brutalism")
+    expect(state.themeState.presetId).toBe("neo-brutalism")
+    expect(state.themeState.color).toEqual(expected.color)
+    expect(state.themeState.typography).toEqual(expected.typography)
+    expect(state.themeState.framing).toEqual(expected.framing)
+    expect(state.themeState.finish).toEqual(expected.finish)
+    expect(state.themeState.interaction).toEqual(expected.interaction)
+    expect(state.presetBaseline?.presetId).toBe("neo-brutalism")
     expect(state.history).toHaveLength(1)
     expect(hasUnsavedChanges(state)).toBe(false)
   })
@@ -220,50 +224,58 @@ describe("presets", () => {
 
   it("reports unsaved changes against the resolved preset", () => {
     store.getState().applyThemePreset("neo-brutalism")
-    store.getState().updateCommonStyle("radius", "2rem")
+    store.getState().updateFraming({ radius: "2rem" })
     expect(hasUnsavedChanges(store.getState())).toBe(true)
   })
 
-  it("resets to the preset and clears history", () => {
+  it("resets to the preset in a single undoable history step", () => {
     store.getState().applyThemePreset("neo-brutalism")
-    store.getState().updateCommonStyle("radius", "2rem")
+    store.getState().updateFraming({ radius: "2rem" })
+    const historyBeforeReset = store.getState().history.length
+
     store.getState().resetToCurrentPreset()
     const state = store.getState()
-    expect(state.themeState.styles).toEqual(
-      resolvePresetStyles("neo-brutalism")
+    expect(state.themeState.framing).toEqual(
+      resolvePreset("neo-brutalism").framing
     )
-    expect(state.history).toHaveLength(0)
+    expect(state.history).toHaveLength(historyBeforeReset + 1)
+
+    // Single undo brings back the edited radius.
+    store.getState().undo()
+    expect(store.getState().themeState.framing.radius).toBe("2rem")
   })
 
   it("resets a stale preset id to the host's default preset", () => {
     configurePresets({ defaultPreset: "neo-brutalism" })
     store.setState({
-      themeState: { ...defaultThemeState, preset: "removed-host-preset" },
+      themeState: { ...defaultThemeState, presetId: "removed-host-preset" },
     })
     store.getState().resetToCurrentPreset()
-    expect(store.getState().themeState.preset).toBe("neo-brutalism")
+    expect(store.getState().themeState.presetId).toBe("neo-brutalism")
   })
 })
 
 describe("isOnPreset", () => {
-  it("counts a missing HSL adjustment as neutral", () => {
+  it("treats neutral HSL adjustments as matching and non-neutral as divergent", () => {
     store.getState().applyThemePreset("neo-brutalism")
-    const withoutHsl = { ...store.getState().themeState }
-    delete withoutHsl.hslAdjustments
-    expect(isOnPreset(withoutHsl)).toBe(true)
+    const current = store.getState().themeState
+    expect(isOnPreset(current)).toBe(true)
     expect(
       isOnPreset({
-        ...withoutHsl,
-        hslAdjustments: { ...defaultHSLAdjustments, hueShift: 10 },
+        ...current,
+        color: {
+          ...current.color,
+          hslAdjustments: { ...defaultHSLAdjustments, hueShift: 10 },
+        },
       })
     ).toBe(false)
   })
 
   it("follows a Host Preset re-registration with no Theme change", () => {
-    const brand = (primary: string) => ({
+    const brand = (primary: string): ThemePreset => ({
       id: "brand",
       label: "Brand",
-      styles: { light: { primary }, dark: {} },
+      color: { light: { primary }, dark: {} },
     })
     configurePresets({ presets: [brand("#111111")] })
     store.getState().applyThemePreset("brand")
@@ -276,121 +288,174 @@ describe("isOnPreset", () => {
     expect(selectIsOnPreset(store.getState())).toBe(true)
   })
 
-  it("detects per-mode shadow-opacity edits independently", () => {
+  it("detects per-mode shadow opacity edits independently", () => {
     expect(selectIsOnPreset(store.getState())).toBe(true)
-    store.getState().updateModeStyle("shadow-opacity", "0.4")
-    expect(store.getState().themeState.styles.light["shadow-opacity"]).toBe(
+    store.getState().updateShadowParam("shadow-opacity", "0.4")
+    expect(store.getState().themeState.finish.shadows?.light.opacity).toBe(
       "0.4"
     )
-    expect(store.getState().themeState.styles.dark["shadow-opacity"]).toBe(
+    expect(store.getState().themeState.finish.shadows?.dark.opacity).toBe(
       "0.25"
     )
     expect(selectIsOnPreset(store.getState())).toBe(false)
 
     store.getState().setCurrentMode("dark")
-    store.getState().updateModeStyle("shadow-opacity", "0.5")
-    expect(store.getState().themeState.styles.dark["shadow-opacity"]).toBe(
-      "0.5"
-    )
-    expect(store.getState().themeState.styles.light["shadow-opacity"]).toBe(
+    store.getState().updateShadowParam("shadow-opacity", "0.5")
+    expect(store.getState().themeState.finish.shadows?.dark.opacity).toBe("0.5")
+    expect(store.getState().themeState.finish.shadows?.light.opacity).toBe(
       "0.4"
     )
   })
+
+  it("round-trips mode-divergent built-in presets (shadows and darkFonts) with isOnPreset intact", () => {
+    for (const presetId of [
+      "cosmic-night",
+      "cyberpunk",
+      "twitter",
+      "doom-64",
+    ] as const) {
+      store.getState().applyThemePreset(presetId)
+      expect(selectIsOnPreset(store.getState())).toBe(true)
+    }
+  })
 })
 
-describe("updateCommonStyle", () => {
-  it("writes the value to both modes in one undo entry", () => {
-    store.getState().updateCommonStyle("letter-spacing", "0.02em")
-    const { styles } = store.getState().themeState
-    expect(styles.light["letter-spacing"]).toBe("0.02em")
-    expect(styles.dark["letter-spacing"]).toBe("0.02em")
+describe("domain updates (typography, framing, finish, color)", () => {
+  it("writes shared typography and framing updates in one undo entry", () => {
+    store.getState().updateTypography({ letterSpacing: "0.02em" })
+    expect(store.getState().themeState.typography.letterSpacing).toBe("0.02em")
     expect(store.getState().history).toHaveLength(1)
   })
 
-  it("builds on the latest state, not a stale snapshot", () => {
-    store.getState().updateCommonStyle("radius", "1rem")
-    store.getState().updateCommonStyle("shadow-blur", "8px")
-    const { styles } = store.getState().themeState
-    expect(styles.dark.radius).toBe("1rem")
-    expect(styles.dark["shadow-blur"]).toBe("8px")
+  it("builds consecutive updates on the latest state, not a stale snapshot", () => {
+    store.getState().updateFraming({ radius: "1rem" })
+    store.getState().updateShadowParam("shadow-blur", "8px")
+    expect(store.getState().themeState.framing.radius).toBe("1rem")
+    expect(store.getState().themeState.finish.shadows?.blur).toBe("8px")
   })
-})
 
-describe("updateModeStyle", () => {
-  it("writes the value to the mode the editor shows, in one undo entry", () => {
-    const before = store.getState().themeState.styles
+  it("writes updateColor to the active mode only in one undo entry", () => {
+    const before = store.getState().themeState.color
     store.getState().setCurrentMode("dark")
 
-    store.getState().updateModeStyle("primary", "#123456")
+    store.getState().updateColor("primary", "#123456")
 
-    const { styles } = store.getState().themeState
-    expect(styles.dark.primary).toBe("#123456")
-    expect(styles.light.primary).toBe(before.light.primary)
+    const { color } = store.getState().themeState
+    expect(color.dark.primary).toBe("#123456")
+    expect(color.light.primary).toBe(before.light.primary)
     expect(store.getState().history).toHaveLength(1)
   })
 
   it("sets a Host extra colour as it sets a built-in one", () => {
-    store.getState().updateModeStyle("signal", "#ff8800")
-    const { styles } = store.getState().themeState
-    expect(styles.light.signal).toBe("#ff8800")
-    expect(styles.dark.signal).toBeUndefined()
+    store.getState().updateColor("signal", "#ff8800")
+    const { color } = store.getState().themeState
+    expect(color.light.signal).toBe("#ff8800")
+    expect(color.dark.signal).toBeUndefined()
+  })
+
+  it("supports sparse dark-mode font overrides and clearing them", () => {
+    store.getState().updateFontSlot("sans", "Inter, sans-serif", "light")
+    store.getState().updateFontSlot("sans", "Geist, sans-serif", "dark")
+    expect(store.getState().themeState.typography.fonts.sans).toBe(
+      "Inter, sans-serif"
+    )
+    expect(store.getState().themeState.typography.darkFonts?.sans).toBe(
+      "Geist, sans-serif"
+    )
+
+    store.getState().clearDarkFontSlot("sans")
+    expect(store.getState().themeState.typography.darkFonts).toBeUndefined()
   })
 })
 
-describe("setHslAdjustments", () => {
+describe("setHslAdjustments and in-domain color.checkpoint", () => {
   const hue60 = { hueShift: 60, saturationScale: 1, lightnessScale: 1 }
 
-  it("adjusts from the Theme as it was before the first adjustment", () => {
-    store.getState().updateModeStyle("primary", "#ff0000")
-    const before = store.getState().themeState.styles
+  it("adjusts from the in-domain color.checkpoint and restores bit-identical authored colors on return to neutral", () => {
+    store.getState().updateColor("primary", "#ff0000")
+    const beforeLight = structuredClone(store.getState().themeState.color.light)
+    const beforeDark = structuredClone(store.getState().themeState.color.dark)
 
     store.getState().setHslAdjustments(hue60)
-    const once = store.getState().themeState.styles.light.primary
+    const once = store.getState().themeState.color.light.primary
     expect(once).not.toBe("#ff0000")
-    expect(store.getState().themeState.hslAdjustments).toEqual(hue60)
+    expect(store.getState().themeState.color.hslAdjustments).toEqual(hue60)
+    expect(store.getState().themeState.color.checkpoint).toBeDefined()
 
-    // A second step recomputes from the same base: it does not compound.
+    // A second step recomputes from the same checkpoint: it does not compound.
     store.getState().setHslAdjustments(hue60)
-    expect(store.getState().themeState.styles.light.primary).toBe(once)
+    expect(store.getState().themeState.color.light.primary).toBe(once)
 
     store.getState().setHslAdjustments(defaultHSLAdjustments)
-    expect(store.getState().themeState.styles).toEqual(before)
+    expect(store.getState().themeState.color.light).toEqual(beforeLight)
+    expect(store.getState().themeState.color.dark).toEqual(beforeDark)
+    expect(store.getState().themeState.color.checkpoint).toBeUndefined()
   })
 
   it("takes a new base once an edit follows a return to neutral", () => {
     store.getState().setHslAdjustments(hue60)
     store.getState().setHslAdjustments(defaultHSLAdjustments)
-    store.getState().updateModeStyle("primary", "#00ff00")
+    store.getState().updateColor("primary", "#00ff00")
 
     store.getState().setHslAdjustments(hue60)
     store.getState().setHslAdjustments(defaultHSLAdjustments)
-    expect(store.getState().themeState.styles.light.primary).toBe("#00ff00")
+    expect(store.getState().themeState.color.light.primary).toBe("#00ff00")
+  })
+
+  it("preserves color.checkpoint across undo and redo", () => {
+    const basePrimary = store.getState().themeState.color.light.primary
+    store.getState().setColorTransform("neutralTint", "warm")
+    vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
+    store.getState().setColorTransform("accentChroma", "vivid")
+
+    expect(store.getState().themeState.color.checkpoint).toBeDefined()
+    store.getState().undo()
+    expect(store.getState().themeState.color.neutralTint).toBe("warm")
+    expect(store.getState().themeState.color.checkpoint).toBeDefined()
+
+    store.getState().redo()
+    expect(store.getState().themeState.color.accentChroma).toBe("vivid")
+
+    store.getState().setColorTransform("neutralTint", "neutral")
+    store.getState().setColorTransform("accentChroma", "balanced")
+    expect(store.getState().themeState.color.checkpoint).toBeUndefined()
+    expect(store.getState().themeState.color.light.primary).toBe(basePrimary)
   })
 })
 
 describe("importThemeStyles", () => {
-  it("merges onto the current styles with history, checkpoint and HSL reset", () => {
+  it("merges onto the current 5-domain state with history and HSL reset", () => {
     store.setState({
       themeState: {
         ...defaultThemeState,
-        hslAdjustments: { hueShift: 30, saturationScale: 1, lightnessScale: 1 },
+        color: {
+          ...defaultThemeState.color,
+          hslAdjustments: {
+            hueShift: 30,
+            saturationScale: 1,
+            lightnessScale: 1,
+          },
+        },
       },
     })
     setRadius("2rem")
     vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
 
     store.getState().importThemeStyles({
-      light: { primary: "#111111", "font-sans": "Inter, sans-serif" },
-      dark: { primary: "#eeeeee" },
+      color: {
+        light: { primary: "#111111" },
+        dark: { primary: "#eeeeee" },
+      },
+      typography: {
+        fonts: { sans: "Inter, sans-serif" },
+      },
     })
     const state = store.getState()
-    expect(state.themeState.styles.light.radius).toBe("2rem")
-    expect(state.themeState.styles.light.primary).toBe("#111111")
-    expect(state.themeState.styles.dark.primary).toBe("#eeeeee")
-    // Shared keys declared only in :root reach dark too.
-    expect(state.themeState.styles.dark["font-sans"]).toBe("Inter, sans-serif")
-    expect(state.themeState.hslAdjustments).toEqual(defaultHSLAdjustments)
-    expect(state.themeCheckpoint).toBe(state.themeState)
+    expect(state.themeState.framing.radius).toBe("2rem")
+    expect(state.themeState.color.light.primary).toBe("#111111")
+    expect(state.themeState.color.dark.primary).toBe("#eeeeee")
+    expect(state.themeState.typography.fonts.sans).toBe("Inter, sans-serif")
+    expect(state.themeState.color.hslAdjustments).toEqual(defaultHSLAdjustments)
     expect(state.history).toHaveLength(2)
   })
 
@@ -398,46 +463,64 @@ describe("importThemeStyles", () => {
     setRadius("2rem")
     store
       .getState()
-      .importThemeStyles({ light: { primary: "#111111" } }, { replace: true })
-    const { styles } = store.getState().themeState
-    expect(styles.light.radius).toBe(
-      resolvePresetStyles("default").light.radius
+      .importThemeStyles(
+        { color: { light: { primary: "#111111" } } },
+        { replace: true }
+      )
+    expect(store.getState().themeState.framing.radius).toBe(
+      resolvePreset("default").framing.radius
     )
-    expect(styles.light.primary).toBe("#111111")
+    expect(store.getState().themeState.color.light.primary).toBe("#111111")
   })
 
-  it("applies imported Layer 2 axes, Layer 3 overrides, Family Overrides, and preset atomically in one undo entry", () => {
+  it("applies imported domains, Family Overrides, and presetId atomically in one undo entry", () => {
     store.getState().importThemeStyles(
       {
-        light: { primary: "#2244ff", "shadow-opacity": "0.08" },
-        dark: { primary: "#88aaff", "shadow-opacity": "0.35" },
-        axes: { framing: "detached", finish: "glazed" },
-        overrides: { borderWidth: "2px", framePad: "10px" },
+        color: {
+          light: { primary: "#2244ff" },
+          dark: { primary: "#88aaff" },
+        },
+        framing: {
+          envelope: "split",
+          header: "integrated",
+          footer: "detached",
+          framePad: "10px",
+        },
+        finish: {
+          profile: "glazed",
+          borderWidth: "2px",
+          shadows: {
+            light: { opacity: "0.08" },
+            dark: { opacity: "0.35" },
+          },
+        },
         familyOverrides: {
           cards: { radius: "18px", framing: "sleeve" },
           buttons: { fontWeight: "700" },
         },
-        preset: "luminous",
+        presetId: "luminous",
       },
       { replace: true }
     )
     const state = store.getState()
-    expect(state.themeState.preset).toBe("luminous")
-    expect(state.themeState.axes.framing).toBe("detached")
-    expect(state.themeState.axes.finish).toBe("glazed")
-    expect(state.themeState.overrides.borderWidth).toBe("2px")
+    expect(state.themeState.presetId).toBe("luminous")
+    expect(state.themeState.framing.envelope).toBe("split")
+    expect(state.themeState.framing.footer).toBe("detached")
+    expect(state.themeState.finish.profile).toBe("glazed")
+    expect(state.themeState.finish.borderWidth).toBe("2px")
     expect(state.themeState.familyOverrides.cards).toEqual({
       radius: "18px",
       framing: "sleeve",
     })
     expect(state.themeState.familyOverrides.buttons?.fontWeight).toBe("700")
-    expect(state.themeState.styles.light["shadow-opacity"]).toBe("0.08")
-    expect(state.themeState.styles.dark["shadow-opacity"]).toBe("0.35")
+    expect(state.themeState.finish.shadows?.light.opacity).toBe("0.08")
+    expect(state.themeState.finish.shadows?.dark.opacity).toBe("0.35")
     expect(state.history).toHaveLength(1)
 
-    // Single undo reverts all 3 layers atomically.
+    // Single undo reverts all domains atomically.
     store.getState().undo()
-    expect(store.getState().themeState.axes.framing).toBe("unified")
+    expect(store.getState().themeState.framing.envelope).toBe("unified")
+    expect(store.getState().themeState.framing.footer).toBe("integrated")
     expect(store.getState().themeState.familyOverrides).toEqual({})
   })
 })
@@ -446,15 +529,17 @@ describe("adoptDefaultPreset", () => {
   it("starts a fresh store on the host preset without an undo entry", () => {
     store.getState().adoptDefaultPreset("neo-brutalism")
     const state = store.getState()
-    expect(state.themeState.preset).toBe("neo-brutalism")
+    expect(state.themeState.presetId).toBe("neo-brutalism")
     expect(state.history).toHaveLength(0)
-    expect(state.themeCheckpoint).toBe(state.themeState)
     expect(state.presetBaseline).toEqual({
-      preset: "neo-brutalism",
-      styles: state.themeState.styles,
-      axes: state.themeState.axes,
-      overrides: state.themeState.overrides,
+      presetId: "neo-brutalism",
+      color: state.themeState.color,
+      typography: state.themeState.typography,
+      framing: state.themeState.framing,
+      finish: state.themeState.finish,
+      interaction: state.themeState.interaction,
       familyOverrides: state.themeState.familyOverrides,
+      componentOverrides: state.themeState.componentOverrides,
     })
     expect(hasUnsavedChanges(state)).toBe(false)
   })
@@ -468,12 +553,12 @@ describe("adoptDefaultPreset", () => {
   it("leaves a restored or edited store alone", () => {
     store.setState({ restoredFromStorage: true })
     store.getState().adoptDefaultPreset("neo-brutalism")
-    expect(store.getState().themeState.preset).toBe("default")
+    expect(store.getState().themeState.presetId).toBe("default")
 
     store.setState({ restoredFromStorage: false })
     setRadius("2rem")
     store.getState().adoptDefaultPreset("neo-brutalism")
-    expect(store.getState().themeState.preset).toBe("default")
+    expect(store.getState().themeState.presetId).toBe("default")
   })
 })
 
@@ -485,11 +570,14 @@ describe("a fresh store", () => {
   it("starts on its default Theme's own Preset baseline", () => {
     const { themeState, presetBaseline } = store.getState()
     expect(presetBaseline).toEqual({
-      preset: themeState.preset,
-      styles: themeState.styles,
-      axes: themeState.axes,
-      overrides: themeState.overrides,
+      presetId: themeState.presetId,
+      color: themeState.color,
+      typography: themeState.typography,
+      framing: themeState.framing,
+      finish: themeState.finish,
+      interaction: themeState.interaction,
       familyOverrides: themeState.familyOverrides,
+      componentOverrides: themeState.componentOverrides,
     })
     expect(hasUnsavedChanges(store.getState())).toBe(false)
   })
@@ -505,18 +593,18 @@ describe("a fresh store", () => {
 })
 
 describe("host extra colours in the theme", () => {
-  const brand = {
+  const brand: ThemePreset = {
     id: "brand",
     label: "Brand",
-    styles: {
+    color: {
       light: { primary: "#111111", signal: "#3457FF" },
       dark: { signal: "#6E86FF" },
     },
   }
-  const plain = {
+  const plain: ThemePreset = {
     id: "plain",
     label: "Plain",
-    styles: { light: { primary: "#222222" }, dark: {} },
+    color: { light: { primary: "#222222" }, dark: {} },
   }
 
   beforeEach(() => {
@@ -525,11 +613,11 @@ describe("host extra colours in the theme", () => {
 
   it("carries a preset's extras and leaves them absent on a preset without", () => {
     store.getState().applyThemePreset("brand")
-    expect(store.getState().themeState.styles.light.signal).toBe("#3457FF")
-    expect(store.getState().themeState.styles.dark.signal).toBe("#6E86FF")
+    expect(store.getState().themeState.color.light.signal).toBe("#3457FF")
+    expect(store.getState().themeState.color.dark.signal).toBe("#6E86FF")
 
     store.getState().applyThemePreset("plain")
-    const { light, dark } = store.getState().themeState.styles
+    const { light, dark } = store.getState().themeState.color
     expect("signal" in light).toBe(false)
     expect("signal" in dark).toBe(false)
   })
@@ -537,47 +625,38 @@ describe("host extra colours in the theme", () => {
   it("undoes an extra edit and counts it as unsaved", () => {
     store.getState().applyThemePreset("plain")
     vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
-    store.getState().setThemeState((prev) => ({
-      ...prev,
-      styles: {
-        ...prev.styles,
-        light: { ...prev.styles.light, success: "#3F6B4A" },
-      },
-    }))
+    store.getState().updateColor("success", "#3F6B4A", "light")
     expect(hasUnsavedChanges(store.getState())).toBe(true)
 
     store.getState().undo()
-    expect("success" in store.getState().themeState.styles.light).toBe(false)
+    expect("success" in store.getState().themeState.color.light).toBe(false)
     expect(hasUnsavedChanges(store.getState())).toBe(false)
   })
 })
 
 describe("refreshUntouchedPreset", () => {
-  const v1 = {
+  const v1: ThemePreset = {
     id: "brand",
     label: "Brand",
-    styles: { light: { destructive: "#FF927F" }, dark: {} },
+    color: { light: { destructive: "#FF927F" }, dark: {} },
   }
-  const v2 = {
+  const v2: ThemePreset = {
     ...v1,
-    styles: { light: { destructive: "#B23A2A", signal: "#3457FF" }, dark: {} },
+    color: { light: { destructive: "#B23A2A", signal: "#3457FF" }, dark: {} },
   }
 
-  // A restored session: the preset was applied (which records the baseline
-  // refreshUntouchedPreset compares with), then the page reloaded.
   function restoreOn(
-    preset: typeof v1,
-    edit?: (s: ThemeEditorState) => ThemeEditorState
+    preset: ThemePreset,
+    edit?: (s: ThemeState) => ThemeState
   ) {
     configurePresets({ presets: [preset] })
     store.getState().applyThemePreset(preset.id)
-    const applied: ThemeEditorState = {
+    const applied: ThemeState = {
       ...store.getState().themeState,
       currentMode: "dark",
     }
     store.setState({
       themeState: edit ? edit(applied) : structuredClone(applied),
-      themeCheckpoint: applied,
       history: [],
       restoredFromStorage: true,
     })
@@ -588,88 +667,83 @@ describe("refreshUntouchedPreset", () => {
     configurePresets({ presets: [v2] })
     store.getState().refreshUntouchedPreset()
 
-    const { themeState, themeCheckpoint, presetBaseline, history } =
-      store.getState()
-    expect(themeState.styles.light.destructive).toBe("#B23A2A")
-    expect(themeState.styles.light.signal).toBe("#3457FF")
+    const { themeState, presetBaseline, history } = store.getState()
+    expect(themeState.color.light.destructive).toBe("#B23A2A")
+    expect(themeState.color.light.signal).toBe("#3457FF")
     expect(themeState.currentMode).toBe("dark")
-    expect(themeCheckpoint).toBe(themeState)
-    expect(presetBaseline?.preset).toBe("brand")
-    expect(presetBaseline?.styles).toEqual(themeState.styles)
+    expect(presetBaseline?.presetId).toBe("brand")
+    expect(presetBaseline?.color).toEqual(themeState.color)
     expect(history).toEqual([])
   })
 
   it("leaves an edited theme alone", () => {
     restoreOn(v1, (state) => ({
       ...state,
-      styles: {
-        ...state.styles,
-        light: { ...state.styles.light, primary: "#000000" },
+      color: {
+        ...state.color,
+        light: { ...state.color.light, primary: "#000000" },
       },
     }))
     configurePresets({ presets: [v2] })
     store.getState().refreshUntouchedPreset()
 
-    const { light } = store.getState().themeState.styles
+    const { light } = store.getState().themeState.color
     expect(light.destructive).toBe("#FF927F")
     expect(light.primary).toBe("#000000")
   })
 
   it("seeds the baseline of a stored theme that already is its preset", () => {
     configurePresets({ presets: [v1] })
+    const resolved = resolvePreset("brand")
     store.setState({
       themeState: {
         ...defaultThemeState,
-        preset: "brand",
-        styles: structuredClone(resolvePresetStyles("brand")),
+        ...resolved,
+        presetId: "brand",
       },
       presetBaseline: null,
       restoredFromStorage: true,
     })
     store.getState().refreshUntouchedPreset()
-    expect(store.getState().presetBaseline?.preset).toBe("brand")
+    expect(store.getState().presetBaseline?.presetId).toBe("brand")
 
     configurePresets({ presets: [v2] })
     store.getState().refreshUntouchedPreset()
-    expect(store.getState().themeState.styles.light.destructive).toBe("#B23A2A")
+    expect(store.getState().themeState.color.light.destructive).toBe("#B23A2A")
   })
 
   it("keeps an imported theme", () => {
     restoreOn(v1)
-    store.getState().importThemeStyles({ light: { primary: "#FF0000" } })
+    store
+      .getState()
+      .importThemeStyles({ color: { light: { primary: "#FF0000" } } })
     configurePresets({ presets: [v2] })
     store.getState().refreshUntouchedPreset()
 
-    const { light } = store.getState().themeState.styles
+    const { light } = store.getState().themeState.color
     expect(light.primary).toBe("#FF0000")
     expect(light.destructive).toBe("#FF927F")
   })
 
   it("keeps a state undo restored", () => {
     restoreOn(v1)
-    store.getState().importThemeStyles({ light: { primary: "#FF0000" } })
+    store
+      .getState()
+      .importThemeStyles({ color: { light: { primary: "#FF0000" } } })
     vi.advanceTimersByTime(DEFAULT_HISTORY_DEBOUNCE_MS)
     setRadius("2rem")
     store.getState().undo()
-    expect(store.getState().themeState.styles.light.primary).toBe("#FF0000")
+    expect(store.getState().themeState.color.light.primary).toBe("#FF0000")
 
     configurePresets({ presets: [v2] })
     store.getState().refreshUntouchedPreset()
-    expect(store.getState().themeState.styles.light.primary).toBe("#FF0000")
+    expect(store.getState().themeState.color.light.primary).toBe("#FF0000")
   })
 
   it("keeps an edit after HSL returns to neutral", () => {
     restoreOn(v1)
-    store.getState().updateCommonStyle("radius", "2rem")
-    store.getState().setThemeState((prev) => ({
-      ...prev,
-      styles: {
-        ...prev.styles,
-        light: { ...prev.styles.light, primary: "#000000" },
-      },
-    }))
-    // The HSL controls adjust the edited theme, then come back to neutral:
-    // the styles equal the checkpoint again.
+    store.getState().updateFraming({ radius: "2rem" })
+    store.getState().updateColor("primary", "#000000", "light")
     store.getState().setHslAdjustments({
       hueShift: 30,
       saturationScale: 1,
@@ -679,26 +753,25 @@ describe("refreshUntouchedPreset", () => {
 
     configurePresets({ presets: [v2] })
     store.getState().refreshUntouchedPreset()
-    const { light } = store.getState().themeState.styles
-    expect(light.primary).toBe("#000000")
-    expect(light.radius).toBe("2rem")
+    const { color, framing } = store.getState().themeState
+    expect(color.light.primary).toBe("#000000")
+    expect(framing.radius).toBe("2rem")
   })
 })
 
 describe("the stored entry", () => {
-  const brand = {
+  const brand: ThemePreset = {
     id: "brand",
     label: "Brand",
-    styles: { light: { primary: "#111111" }, dark: {} },
+    color: { light: { primary: "#111111" }, dark: {} },
   }
 
-  /** The keys of the stored entry's state under `namespace`. */
   function storedKeys(namespace = "themercn") {
     const raw = localStorage.getItem(getStorageKeys(namespace).editor)
     return raw === null ? null : Object.keys(JSON.parse(raw).state)
   }
 
-  function seed(namespace: string, themeState: ThemeEditorState) {
+  function seed(namespace: string, themeState: ThemeState) {
     localStorage.setItem(
       getStorageKeys(namespace).editor,
       JSON.stringify({ state: { themeState }, version: EDITOR_STATE_VERSION })
@@ -721,51 +794,50 @@ describe("the stored entry", () => {
     store.getState().applyThemePreset("brand")
     expect(storedKeys()).toEqual(["themeState", "resolvedRestore"])
 
-    store.getState().updateCommonStyle("radius", "2rem")
+    store.getState().updateFraming({ radius: "2rem" })
     store.getState().resetToCurrentPreset()
     expect(storedKeys()).toEqual(["themeState", "resolvedRestore"])
 
     configurePresets({
       presets: [
-        { ...brand, styles: { light: { primary: "#222222" }, dark: {} } },
+        { ...brand, color: { light: { primary: "#222222" }, dark: {} } },
       ],
     })
     store.getState().refreshUntouchedPreset()
-    expect(store.getState().themeState.styles.light.primary).toBe("#222222")
+    expect(store.getState().themeState.color.light.primary).toBe("#222222")
     expect(storedKeys()).toEqual(["themeState", "resolvedRestore"])
   })
 
   it("stores the Theme and resolvedRestore alone once a stored Theme gets its baseline", () => {
+    const resolved = resolvePreset("brand")
     store.setState({
       themeState: {
         ...defaultThemeState,
-        preset: "brand",
-        styles: structuredClone(resolvePresetStyles("brand")),
+        ...resolved,
+        presetId: "brand",
       },
     })
-    store.setState({ themeCheckpoint: store.getState().themeState })
 
     store.getState().refreshUntouchedPreset()
 
-    expect(store.getState().presetBaseline?.preset).toBe("brand")
+    expect(store.getState().presetBaseline?.presetId).toBe("brand")
     expect(storedKeys()).toEqual(["themeState", "resolvedRestore"])
   })
 
   it("restores a Theme stored alone so the next set stores it alone again", () => {
-    const themeState: ThemeEditorState = {
+    const resolved = resolvePreset("brand")
+    const themeState: ThemeState = {
       ...defaultThemeState,
-      preset: "brand",
-      styles: structuredClone(resolvePresetStyles("brand")),
+      ...resolved,
+      presetId: "brand",
     }
     seed("first", themeState)
     seed("second", themeState)
 
-    // A load, then a storageNamespace switch.
     for (const namespace of ["first", "second"]) {
       hydrateThemerStores(namespace, themeState.currentMode)
       const restored = store.getState()
-      expect(restored.themeCheckpoint).toBe(restored.themeState)
-      expect(restored.presetBaseline?.styles).toBe(restored.themeState.styles)
+      expect(restored.presetBaseline?.color).toBe(restored.themeState.color)
 
       // The first write after a hydration always reaches storage.
       store.getState().setThemeState((prev) => prev)
@@ -782,7 +854,7 @@ describe("configurable undo history limit and debounce (#194)", () => {
       vi.advanceTimersByTime(600)
       store
         .getState()
-        .updateModeStyle("primary", `#0000${String(i).padStart(2, "0")}`)
+        .updateColor("primary", `#0000${String(i).padStart(2, "0")}`)
     }
     expect(store.getState().history).toHaveLength(15)
 
@@ -792,85 +864,85 @@ describe("configurable undo history limit and debounce (#194)", () => {
 
     // Subsequent edits stay capped at 10.
     vi.advanceTimersByTime(600)
-    store.getState().updateModeStyle("primary", "#112233")
+    store.getState().updateColor("primary", "#112233")
     expect(store.getState().history).toHaveLength(10)
   })
 
   it("batches rapid edits using historyDebounceMs and records every edit separately at 0 ms", () => {
-    // 0 ms: every edit creates its own undo entry, even within the same millisecond.
     usePreferencesStore.getState().setHistoryDebounceMs(0)
-    store.getState().updateModeStyle("primary", "#111111")
-    store.getState().updateModeStyle("primary", "#222222")
-    store.getState().updateModeStyle("primary", "#333333")
+    store.getState().updateColor("primary", "#111111")
+    store.getState().updateColor("primary", "#222222")
+    store.getState().updateColor("primary", "#333333")
     expect(store.getState().history).toHaveLength(3)
 
-    // 1500 ms: edits 800 ms apart batch into one entry; 1600 ms apart creates a new entry.
     store.setState({ history: [], future: [] })
     usePreferencesStore.getState().setHistoryDebounceMs(1500)
-    store.getState().updateModeStyle("primary", "#444444")
+    store.getState().updateColor("primary", "#444444")
     vi.advanceTimersByTime(800)
-    store.getState().updateModeStyle("primary", "#555555")
+    store.getState().updateColor("primary", "#555555")
     expect(store.getState().history).toHaveLength(1)
 
     vi.advanceTimersByTime(1600)
-    store.getState().updateModeStyle("primary", "#666666")
+    store.getState().updateColor("primary", "#666666")
     expect(store.getState().history).toHaveLength(2)
   })
 })
 
-describe("3-layer Design Axes, Layer 3 overrides, Family Overrides & Harmonize (#229)", () => {
-  it("setDesignAxis auto-clears dependent child overrides in one store commit while preserving orthogonal overrides", () => {
-    store.getState().setExpertOverride("material", "liquid-glass")
-    store.getState().setExpertOverride("glassBlurPx", 22)
-    store.getState().setExpertOverride("regionPolarity", "inverted-sidebar")
-    store.getState().setExpertOverride("focusRing", "soft-glow")
+describe("v2 orthogonal 5-domain contracts (#263)", () => {
+  it("preserves Explicit Pins across ordinary Design Axis switches and clears them via single-undo resetRecipeDefaults", () => {
+    store.getState().updateFinish({
+      material: "liquid-glass",
+      glassBlurPx: 22,
+    })
+    store.getState().setRegionPolarity("inverted-sidebar")
+    store.getState().updateInteraction({ focusRing: "soft-glow" })
 
     const listener = vi.fn()
     const unsubscribe = store.subscribe(listener)
     try {
-      store.getState().setDesignAxis("finish", "graphic")
+      store.getState().updateFinish({ profile: "graphic" })
     } finally {
       unsubscribe()
     }
 
+    // Zero phantom cross-domain or child pin wipes on ordinary Design Axis edit!
     expect(listener).toHaveBeenCalledTimes(1)
-    const { axes, overrides } = store.getState().themeState
-    expect(axes.finish).toBe("graphic")
-    expect(overrides.material).toBeUndefined()
-    expect(overrides.glassBlurPx).toBeUndefined()
-    expect("material" in overrides).toBe(false)
-    expect(overrides.regionPolarity).toBe("inverted-sidebar")
-    expect(overrides.focusRing).toBe("soft-glow")
+    const { finish, color, interaction } = store.getState().themeState
+    expect(finish.profile).toBe("graphic")
+    expect(finish.material).toBe("liquid-glass")
+    expect(finish.glassBlurPx).toBe(22)
+    expect(color.regionPolarity).toBe("inverted-sidebar")
+    expect(interaction.focusRing).toBe("soft-glow")
 
-    // preserveOverrides keeps dependent child overrides intact.
-    store.getState().setExpertOverride("elevation", "soft")
-    store
-      .getState()
-      .setDesignAxis("finish", "molded", { preserveOverrides: true })
-    expect(store.getState().themeState.axes.finish).toBe("molded")
-    expect(store.getState().themeState.overrides.elevation).toBe("soft")
+    // Single-undo resetRecipeDefaults("finish") clears only finish pins.
+    const historyBefore = store.getState().history.length
+    store.getState().resetRecipeDefaults("finish")
+    expect(store.getState().history).toHaveLength(historyBefore + 1)
+    expect(store.getState().themeState.finish.material).toBeUndefined()
+    expect(store.getState().themeState.finish.glassBlurPx).toBeUndefined()
+    expect(store.getState().themeState.interaction.focusRing).toBe("soft-glow")
+
+    store.getState().undo()
+    expect(store.getState().themeState.finish.material).toBe("liquid-glass")
+    expect(store.getState().themeState.finish.glassBlurPx).toBe(22)
   })
 
-  it("clears stateResponse when motion switches to instant and writes C8 geometric font stack", () => {
-    store.getState().setExpertOverride("stateResponse", "lift")
-    store.getState().setDesignAxis("motion", "fluid")
-    expect(store.getState().themeState.overrides.stateResponse).toBe("lift")
+  it("preserves stateResponse on motion switch and updates typography pairing cleanly", () => {
+    store.getState().updateInteraction({ stateResponse: "lift" })
+    store.getState().updateInteraction({ motion: "instant" })
+    expect(store.getState().themeState.interaction.stateResponse).toBe("lift")
 
-    store.getState().setDesignAxis("motion", "instant")
-    expect(store.getState().themeState.overrides.stateResponse).toBeUndefined()
+    store.getState().setTypographyPairing("geometric")
+    const { fonts } = store.getState().themeState.typography
+    expect(fonts.sans).toContain("Inter")
+    expect(fonts.serif).toContain("Source Serif 4")
+    expect(fonts.mono).toContain("Geist Mono")
 
-    store.getState().setDesignAxis("typographyPairing", "geometric")
-    const { styles } = store.getState().themeState
-    expect(styles.light["font-sans"]).toContain("Inter")
-    expect(styles.light["font-serif"]).toContain("Source Serif 4")
-    expect(styles.light["font-mono"]).toContain("Geist Mono")
-    expect(styles.dark["font-mono"]).toBe(styles.light["font-mono"])
+    // Editing a font manually flips typography.pairing to "custom".
+    store.getState().updateFontSlot("sans", "Lora, serif")
+    expect(store.getState().themeState.typography.pairing).toBe("custom")
 
-    // Editing a font manually flips typographyPairing to "custom".
-    store.getState().updateCommonStyle("font-sans", "Lora, serif")
-    expect(store.getState().themeState.axes.typographyPairing).toBe("custom")
-
-    // Re-selecting any Flagship Preset's declared typographyPairing never flips its fonts.
+    // Re-selecting any Flagship Preset's declared pairing keeps its fonts.
     for (const presetId of [
       "clean",
       "classic",
@@ -881,60 +953,176 @@ describe("3-layer Design Axes, Layer 3 overrides, Family Overrides & Harmonize (
       "ink",
     ] as const) {
       store.getState().applyThemePreset(presetId)
-      const before = store.getState().themeState
-      store
-        .getState()
-        .setDesignAxis("typographyPairing", before.axes.typographyPairing)
-      const after = store.getState().themeState
-      expect(after.styles.light["font-sans"]).toBe(
-        before.styles.light["font-sans"]
-      )
-      expect(after.styles.light["font-heading"]).toBe(
-        before.styles.light["font-heading"]
-      )
-      expect(after.styles.light["font-serif"]).toBe(
-        before.styles.light["font-serif"]
-      )
-      expect(after.styles.light["font-mono"]).toBe(
-        before.styles.light["font-mono"]
-      )
+      const before = store.getState().themeState.typography
+      store.getState().setTypographyPairing(before.pairing)
+      const after = store.getState().themeState.typography
+      expect(after.fonts.sans).toBe(before.fonts.sans)
+      expect(after.fonts.heading).toBe(before.fonts.heading)
+      expect(after.fonts.serif).toBe(before.fonts.serif)
+      expect(after.fonts.mono).toBe(before.fonts.mono)
     }
   })
 
-  it("recomputes colours deterministically from themeCheckpoint for neutralTint, contrastLevel, and accentChroma", () => {
-    const initialStyles = structuredClone(store.getState().themeState.styles)
+  it("recomputes colours deterministically from color.checkpoint for neutralTint, contrastLevel, and accentChroma", () => {
+    const initialLight = structuredClone(
+      store.getState().themeState.color.light
+    )
 
-    store.getState().setDesignAxis("neutralTint", "warm")
-    expect(store.getState().themeState.styles.light.border).not.toBe(
-      initialStyles.light.border
+    store.getState().setColorTransform("neutralTint", "warm")
+    expect(store.getState().themeState.color.light.border).not.toBe(
+      initialLight.border
     )
     expect(selectIsOnPreset(store.getState())).toBe(false)
 
-    // Returning neutralTint to default restores exact original preset styles.
-    store.getState().setDesignAxis("neutralTint", "neutral")
-    expect(store.getState().themeState.styles).toEqual(initialStyles)
+    // Returning neutralTint to default restores exact original preset colours.
+    store.getState().setColorTransform("neutralTint", "neutral")
+    expect(store.getState().themeState.color.light).toEqual(initialLight)
     expect(selectIsOnPreset(store.getState())).toBe(true)
 
-    // accentChroma override + reset round-trips cleanly.
-    store.getState().setExpertOverride("accentChroma", "monochrome")
+    // accentChroma transform + return to balanced round-trips cleanly.
+    store.getState().setColorTransform("accentChroma", "monochrome")
     expect(selectIsOnPreset(store.getState())).toBe(false)
-    store.getState().resetExpertOverride("accentChroma")
-    expect(store.getState().themeState.overrides).toEqual({})
-    expect(store.getState().themeState.styles).toEqual(initialStyles)
+    store.getState().setColorTransform("accentChroma", "balanced")
+    expect(store.getState().themeState.color.light).toEqual(initialLight)
     expect(selectIsOnPreset(store.getState())).toBe(true)
   })
 
-  it("syncs sidebar tokens inside the same commit when regionPolarity is synced-sidebar", () => {
-    store.getState().updateModeStyle("background", "#f5f5f4")
-    expect(store.getState().themeState.styles.light.sidebar).not.toBe("#f5f5f4")
+  it("keeps synced-sidebar non-destructive and auto-unbinds in a single undo step on direct sidebar edit", () => {
+    const authoredSidebar = store.getState().themeState.color.light.sidebar
+    store.getState().updateColor("background", "#f5f5f4")
+    expect(store.getState().themeState.color.light.sidebar).toBe(
+      authoredSidebar
+    )
 
-    store.getState().setExpertOverride("regionPolarity", "synced-sidebar")
-    expect(store.getState().themeState.styles.light.sidebar).toBe("#f5f5f4")
+    // Enabling synced-sidebar NEVER mutates authored sidebar tokens.
+    store.getState().setRegionPolarity("synced-sidebar")
+    expect(store.getState().themeState.color.light.sidebar).toBe(
+      authoredSidebar
+    )
+    expect(
+      resolveDisplayedColor(store.getState().themeState, "light", "sidebar")
+    ).toBe("#f5f5f4")
 
-    store.getState().updateModeStyle("primary", "#224488")
-    expect(store.getState().themeState.styles.light["sidebar-primary"]).toBe(
+    store.getState().updateColor("primary", "#224488")
+    expect(
+      resolveDisplayedColor(
+        store.getState().themeState,
+        "light",
+        "sidebar-primary"
+      )
+    ).toBe("#224488")
+
+    // Directly editing a synced sidebar swatch auto-unbinds atomically in ONE undo step.
+    const historyBefore = store.getState().history.length
+    store.getState().updateColor("sidebar", "#111827")
+    expect(store.getState().history).toHaveLength(historyBefore + 1)
+    expect(store.getState().themeState.color.regionPolarity).toBe("matched")
+    expect(store.getState().themeState.color.light.sidebar).toBe("#111827")
+    expect(store.getState().themeState.color.light["sidebar-primary"]).toBe(
       "#224488"
     )
+
+    store.getState().undo()
+    expect(store.getState().themeState.color.regionPolarity).toBe(
+      "synced-sidebar"
+    )
+    expect(store.getState().themeState.color.light.sidebar).toBe(
+      authoredSidebar
+    )
+  })
+
+  it("remixes composable ApplyScope subsets and collapses appliedMix on convergence", () => {
+    store.getState().applyThemePreset("clean")
+    const cleanFraming = store.getState().themeState.framing
+    const cleanFinish = store.getState().themeState.finish
+
+    // Apply only Visual Identity (color + typography) from editorial.
+    store.getState().applyThemePreset("editorial", APPLY_SCOPE_VISUAL_IDENTITY)
+    expect(store.getState().themeState.presetId).toBe("clean")
+    expect(store.getState().themeState.framing).toBe(cleanFraming)
+    expect(store.getState().themeState.finish).toBe(cleanFinish)
+    expect(store.getState().themeState.color.paletteId).toBe("editorial")
+    expect(store.getState().themeState.appliedMix).toEqual({
+      color: "editorial",
+      typography: "editorial",
+    })
+
+    // Apply Surface Architecture (framing + finish) from cockpit.
+    store
+      .getState()
+      .applyThemePreset("cockpit", APPLY_SCOPE_SURFACE_ARCHITECTURE)
+    expect(store.getState().themeState.appliedMix).toEqual({
+      color: "editorial",
+      typography: "editorial",
+      framing: "cockpit",
+      finish: "cockpit",
+    })
+
+    // Applying clean's domains back collapses appliedMix completely.
+    store.getState().applyThemePreset("clean", APPLY_SCOPE_VISUAL_IDENTITY)
+    store.getState().applyThemePreset("clean", APPLY_SCOPE_SURFACE_ARCHITECTURE)
+    expect(store.getState().themeState.appliedMix).toBeUndefined()
+  })
+
+  it("applies any of the 53 built-in palettes via applyColorPalette and tracks appliedMix.color", () => {
+    expect(BUILT_IN_PALETTE_IDS).toHaveLength(53)
+    store.getState().applyThemePreset("clean")
+    const beforeFraming = store.getState().themeState.framing
+
+    store.getState().applyColorPalette("amber-minimal")
+    expect(store.getState().themeState.color.paletteId).toBe("amber-minimal")
+    expect(store.getState().themeState.framing).toBe(beforeFraming)
+    expect(store.getState().themeState.appliedMix).toEqual({
+      color: "amber-minimal",
+    })
+
+    // Applying clean's own palette back collapses appliedMix.
+    store.getState().applyColorPalette("clean")
+    expect(store.getState().themeState.appliedMix).toBeUndefined()
+  })
+
+  it("derives WCAG AA primary-foreground on applyBrandAccent without mutating destructive or neutrals", () => {
+    store.getState().applyThemePreset("clean")
+    const before = store.getState().themeState.color
+
+    store.getState().applyBrandAccent("#facc15")
+    const after = store.getState().themeState.color
+    expect(after.light.destructive).toBe(before.light.destructive)
+    expect(after.dark.destructive).toBe(before.dark.destructive)
+    expect(after.light.background).toBe(before.light.background)
+    expect(after.light.primary).not.toBe(before.light.primary)
+    expect(
+      culori.wcagContrast(
+        after.light["primary-foreground"],
+        after.light.primary
+      )
+    ).toBeGreaterThanOrEqual(4.5)
+    expect(
+      culori.wcagContrast(after.dark["primary-foreground"], after.dark.primary)
+    ).toBeGreaterThanOrEqual(4.5)
+
+    // Single undo restores the original palette cleanly.
+    store.getState().undo()
+    expect(store.getState().themeState.color).toEqual(before)
+  })
+
+  it("keeps previewThemeState transient (zero writes, zero history) and auto-clears on commit", () => {
+    hydrateEmpty()
+    const writes = countStorageWrites()
+    const historyBefore = store.getState().history.length
+    const preview: ThemeState = {
+      ...defaultThemeState,
+      presetId: "luminous",
+    }
+
+    store.getState().setPreviewThemeState(preview)
+    expect(store.getState().previewThemeState).toBe(preview)
+    expect(writes()).toBe(0)
+    expect(store.getState().history).toHaveLength(historyBefore)
+
+    // Real Theme commit clears previewThemeState automatically.
+    store.getState().updateFraming({ radius: "1rem" })
+    expect(store.getState().previewThemeState).toBeNull()
   })
 
   it("manages sparse Component Family overrides, prunes empty objects, and round-trips undo/redo", () => {
@@ -975,51 +1163,40 @@ describe("3-layer Design Axes, Layer 3 overrides, Family Overrides & Harmonize (
     expect(store.getState().themeState.familyOverrides).toEqual({})
   })
 
-  it("resetOverridesForAxis clears all overrides tied to that axis", () => {
-    store.getState().setExpertOverride("material", "frosted")
-    store.getState().setExpertOverride("elevation", "diffused")
-    store.getState().setExpertOverride("focusRing", "high-contrast")
-
-    store.getState().resetOverridesForAxis("finish")
-    expect(store.getState().themeState.overrides).toEqual({
-      focusRing: "high-contrast",
-    })
-  })
-
   it("applyHarmonizePatch commits atomically as one non-debounced undo entry", () => {
-    store.getState().setDesignAxis("finish", "glazed")
+    store.getState().updateFinish({ profile: "glazed" })
     expect(store.getState().history).toHaveLength(1)
-    // Inside the debounce window: applyHarmonizePatch MUST still push its own undo entry!
     vi.advanceTimersByTime(50)
 
     store.getState().applyHarmonizePatch({
-      styles: { light: { primary: "#1d4ed8" }, dark: { primary: "#60a5fa" } },
-      axes: { finish: "soft", framing: "nested" },
-      overrides: { elevation: "soft", glassBlurPx: 0 },
-      clearOverrides: ["glassBlurPx"],
+      color: {
+        light: { primary: "#1d4ed8" },
+        dark: { primary: "#60a5fa" },
+      },
+      framing: { envelope: "nested" },
+      finish: { profile: "soft", elevation: "soft" },
       familyOverrides: { cards: { radius: "14px" } },
     })
 
     const state = store.getState()
     expect(state.history).toHaveLength(2)
     expect(state.future).toEqual([])
-    expect(state.themeCheckpoint).toBe(state.themeState)
-    expect(state.themeState.styles.light.primary).toBe("#1d4ed8")
-    expect(state.themeState.styles.dark.primary).toBe("#60a5fa")
-    expect(state.themeState.axes.finish).toBe("soft")
-    expect(state.themeState.axes.framing).toBe("nested")
-    expect(state.themeState.overrides).toEqual({ elevation: "soft" })
+    expect(state.themeState.color.light.primary).toBe("#1d4ed8")
+    expect(state.themeState.color.dark.primary).toBe("#60a5fa")
+    expect(state.themeState.finish.profile).toBe("soft")
+    expect(state.themeState.finish.elevation).toBe("soft")
+    expect(state.themeState.framing.envelope).toBe("nested")
     expect(state.themeState.familyOverrides).toEqual({
       cards: { radius: "14px" },
     })
 
     // Single undo reverts the entire Harmonize patch cleanly.
     store.getState().undo()
-    expect(store.getState().themeState.axes.finish).toBe("glazed")
+    expect(store.getState().themeState.finish.profile).toBe("glazed")
     expect(store.getState().themeState.familyOverrides).toEqual({})
   })
 
-  it("applyHarmonizePatch is a no-op on empty patches and resets non-neutral hslAdjustments when patching styles", () => {
+  it("applyHarmonizePatch is a no-op on empty patches and resets non-neutral hslAdjustments when patching colour", () => {
     store.getState().setHslAdjustments({
       hueShift: 20,
       saturationScale: 1.1,
@@ -1033,14 +1210,14 @@ describe("3-layer Design Axes, Layer 3 overrides, Family Overrides & Harmonize (
     expect(store.getState().themeState).toBe(beforeState)
 
     store.getState().applyHarmonizePatch({
-      styles: { light: { primary: "oklch(0.35 0.12 240)" } },
+      color: { light: { primary: "oklch(0.35 0.12 240)" } },
     })
     expect(store.getState().history).toHaveLength(beforeHistory + 1)
-    expect(store.getState().themeState.hslAdjustments).toEqual({
+    expect(store.getState().themeState.color.hslAdjustments).toEqual({
       hueShift: 0,
       saturationScale: 1,
       lightnessScale: 1,
     })
-    expect(store.getState().themeCheckpoint).toBe(store.getState().themeState)
+    expect(store.getState().themeState.color.checkpoint).toBeUndefined()
   })
 })

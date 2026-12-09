@@ -52,15 +52,18 @@ import {
   type Counts,
 } from "../../../../tests/counting"
 import { RESTORE_STYLE_ID } from "../config/constants"
-import { defaultLightStyles, defaultThemeState } from "../config/defaults"
+import {
+  DEFAULT_CUSTOM_SHADOW_SCALE,
+  defaultThemeState,
+} from "../config/defaults"
 import { configurePresets } from "../config/presets"
 import { FontPicker } from "../components/editor/font-picker"
-import { Themer } from "../index"
 import { useEditorStore } from "../stores/editor-store"
 import { usePreferencesStore } from "../stores/preferences-store"
 import { useThemerUIStore } from "../stores/themer-ui-store"
-import type { ThemeEditorState } from "../types"
-import type { ThemeStyleProps } from "../types/theme"
+import { Themer } from "../index"
+import type { CustomShadowScale, ThemeState } from "../types"
+import { FRAMING_RECIPES } from "../types/design-axes"
 import {
   THEMER_OVERRIDES_ATTRIBUTE,
   computeThemeProperties,
@@ -368,32 +371,74 @@ function report(run: string, counts: Counts) {
 
 // --- Themes -----------------------------------------------------------------
 
-type Styles = Partial<ThemeStyleProps>
+interface PatchSpec {
+  primary?: string
+  sans?: string
+  heading?: string
+  shadows?: CustomShadowScale | undefined
+  hasShadowsKey?: boolean
+}
 
 /** Shadow inputs that differ from the library's: a Theme with own shadows. */
-const OWN_SHADOWS: Styles = {
-  "shadow-color": "oklch(0.3 0.1 250)",
-  "shadow-offset-x": "2px",
+const OWN_SHADOWS: CustomShadowScale = {
+  ...DEFAULT_CUSTOM_SHADOW_SCALE,
+  offsetX: "2px",
+  light: {
+    ...DEFAULT_CUSTOM_SHADOW_SCALE.light,
+    color: "oklch(0.3 0.1 250)",
+  },
+  dark: {
+    ...DEFAULT_CUSTOM_SHADOW_SCALE.dark,
+    color: "oklch(0.3 0.1 250)",
+  },
 }
-const DEFAULT_SHADOWS: Styles = {
-  "shadow-color": defaultLightStyles["shadow-color"],
-  "shadow-offset-x": defaultLightStyles["shadow-offset-x"],
+const DEFAULT_SHADOWS: CustomShadowScale | undefined = undefined
+
+function applyPatch(base: ThemeState, patch: PatchSpec): ThemeState {
+  const nextColor =
+    patch.primary !== undefined
+      ? {
+          ...base.color,
+          light: { ...base.color.light, primary: patch.primary },
+          dark: { ...base.color.dark, primary: patch.primary },
+        }
+      : base.color
+  const nextTypography =
+    patch.sans !== undefined || patch.heading !== undefined
+      ? {
+          ...base.typography,
+          fonts: {
+            ...base.typography.fonts,
+            ...(patch.sans !== undefined ? { sans: patch.sans } : {}),
+            ...(patch.heading !== undefined ? { heading: patch.heading } : {}),
+          },
+        }
+      : base.typography
+  let nextFinish = base.finish
+  if (patch.hasShadowsKey || patch.shadows !== undefined) {
+    if (patch.shadows) {
+      nextFinish = { ...base.finish, shadows: patch.shadows }
+    } else {
+      const rest = { ...base.finish }
+      delete rest.shadows
+      nextFinish = rest
+    }
+  }
+  return {
+    ...base,
+    color: nextColor,
+    typography: nextTypography,
+    finish: nextFinish,
+  }
 }
 
-function themeWith(styles: Styles): ThemeEditorState {
-  return {
-    ...defaultThemeState,
-    currentMode: "light",
-    styles: {
-      light: { ...defaultThemeState.styles.light, ...styles },
-      dark: { ...defaultThemeState.styles.dark, ...styles },
-    },
-  }
+function themeWith(patch: PatchSpec): ThemeState {
+  return applyPatch({ ...defaultThemeState, currentMode: "light" }, patch)
 }
 
 let edits = 0
 /** A new value for one colour token, different on every call. */
-const nextPrimary = (): Styles => ({ primary: `oklch(0.5 0.1 ${++edits})` })
+const nextPrimary = (): PatchSpec => ({ primary: `oklch(0.5 0.1 ${++edits})` })
 
 /** A sheet of the Host's with a variant shadow rule the override mirrors. */
 const VARIANT_SHEET: FakeStyleSheet = {
@@ -413,15 +458,15 @@ const cleanups: (() => void)[] = []
 /** Themes a document with a first Theme; returns the apply of a next one. */
 type Start = (
   doc: FakeDocument,
-  first: ThemeEditorState
-) => (theme: ThemeEditorState) => void
+  first: ThemeState
+) => (theme: ThemeState) => void
 
 /** A themed document, as the provider starts it on the Host page and the
  *  Live view on a Live frame document: a next Theme is a store edit. */
-function themeDocument(doc: Document, first: ThemeEditorState) {
+function themeDocument(doc: Document, first: ThemeState) {
   const store = createStore(() => ({ themeState: first }))
   cleanups.push(startThemedDocument(doc, store))
-  return (theme: ThemeEditorState) => store.setState({ themeState: theme })
+  return (theme: ThemeState) => store.setState({ themeState: theme })
 }
 const startThemed: Start = (doc, first) => themeDocument(doc.asDocument, first)
 
@@ -436,29 +481,30 @@ describe("Theme apply rows", () => {
     outcome: string
     outcomes: readonly string[]
     perRow?: Readonly<Record<string, string>>
-    nextTheme: () => ThemeEditorState
+    nextTheme: () => ThemeState
     sheetLoaded?: boolean
   }[] = [
     {
       outcome: "a one-token edit",
       outcomes: ONE_TOKEN,
-      nextTheme: () => themeWith({ ...OWN_SHADOWS, ...nextPrimary() }),
+      nextTheme: () => themeWith({ shadows: OWN_SHADOWS, ...nextPrimary() }),
     },
     {
       outcome: "a one-token edit naming a new Google family",
       outcomes: ONE_TOKEN,
       nextTheme: () =>
-        themeWith({ ...OWN_SHADOWS, "font-sans": "Inter, sans-serif" }),
+        themeWith({ shadows: OWN_SHADOWS, sans: "Inter, sans-serif" }),
     },
     {
       outcome: "a shadow-input edit with own shadows",
       outcomes: SHADOW_INPUT,
-      nextTheme: () => themeWith({ ...OWN_SHADOWS, "shadow-offset-x": "4px" }),
+      nextTheme: () =>
+        themeWith({ shadows: { ...OWN_SHADOWS, offsetX: "4px" } }),
     },
     {
       outcome: "a stylesheet-count change",
       outcomes: SHEET_COUNT,
-      nextTheme: () => themeWith({ ...OWN_SHADOWS, ...nextPrimary() }),
+      nextTheme: () => themeWith({ shadows: OWN_SHADOWS, ...nextPrimary() }),
       sheetLoaded: true,
     },
     {
@@ -466,10 +512,10 @@ describe("Theme apply rows", () => {
       outcomes: ONE_TOKEN,
       perRow: AXIS_SWITCH,
       nextTheme: () => {
-        const base = themeWith(OWN_SHADOWS)
+        const base = themeWith({ shadows: OWN_SHADOWS })
         return {
           ...base,
-          axes: { ...base.axes, framing: "nested" },
+          framing: { ...base.framing, ...FRAMING_RECIPES.nested },
         }
       },
     },
@@ -478,10 +524,10 @@ describe("Theme apply rows", () => {
       outcomes: ONE_TOKEN,
       perRow: FINISH_SWITCH,
       nextTheme: () => {
-        const base = themeWith(OWN_SHADOWS)
+        const base = themeWith({ shadows: OWN_SHADOWS })
         return {
           ...base,
-          axes: { ...base.axes, finish: "glazed" },
+          finish: { ...base.finish, profile: "glazed" },
         }
       },
     },
@@ -489,7 +535,7 @@ describe("Theme apply rows", () => {
   for (const { outcome, outcomes, perRow, nextTheme, sheetLoaded } of cases) {
     it(`counts ${outcome} on a themed document`, async () => {
       const doc = new FakeDocument()
-      const apply = startThemed(doc, themeWith(OWN_SHADOWS))
+      const apply = startThemed(doc, themeWith({ shadows: OWN_SHADOWS }))
       if (sheetLoaded) doc.styleSheets = [...doc.styleSheets, VARIANT_SHEET]
 
       const counts = await measure(counters(fakeUnit(doc)), () =>
@@ -547,7 +593,7 @@ const hostUnit = (): Unit => ({ doc: document, marks: null, labels: true })
 
 /** The Host page's apply to the real <html>, which font labels observe: a
  *  store edit reaching the page's themed document, which startLabels starts. */
-let applyToPage: (styles: Styles) => void = () => {
+let applyToPage: (patch: PatchSpec) => void = () => {
   throw new Error("the Host page is not themed: call startLabels first")
 }
 
@@ -556,17 +602,17 @@ async function startLabels(count = 1) {
   await settle(() => {
     const apply = themeDocument(
       document,
-      themeWith({ ...OWN_SHADOWS, "font-heading": "Lora, serif" })
+      themeWith({ shadows: OWN_SHADOWS, heading: "Lora, serif" })
     )
-    applyToPage = (styles) => apply(themeWith(styles))
+    applyToPage = (patch) => apply(themeWith(patch))
   })
   await renderFontLabels(count)
 }
 
 let fontEdits = 0
-const nextHeadingFont = (): Styles => ({
-  ...OWN_SHADOWS,
-  "font-heading": `Font${++fontEdits}, serif`,
+const nextHeadingFont = (): PatchSpec => ({
+  shadows: OWN_SHADOWS,
+  heading: `Font${++fontEdits}, serif`,
 })
 
 describe("Theme apply font labels", () => {
@@ -587,8 +633,8 @@ describe("Theme apply font labels", () => {
     const counts = await measure(counters(hostUnit()), () =>
       settle(() =>
         applyToPage({
-          ...OWN_SHADOWS,
-          "font-heading": "Lora, serif",
+          shadows: OWN_SHADOWS,
+          heading: "Lora, serif",
           ...nextPrimary(),
         })
       )
@@ -654,20 +700,16 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-/** One store edit: the given tokens in both modes. */
-function editTheme(styles: Styles) {
-  useEditorStore.getState().setThemeState((prev) => ({
-    ...prev,
-    styles: {
-      light: { ...prev.styles.light, ...styles },
-      dark: { ...prev.styles.dark, ...styles },
-    },
-  }))
+/** One store edit: the given domain patch in both modes. */
+function editTheme(patch: PatchSpec) {
+  useEditorStore.getState().setThemeState((prev) => applyPatch(prev, patch))
 }
 
 /** <Themer> open in Workspace on the Live tab, one font label beside it,
  *  and the Live frame loaded and themed. Returns the frame's document. */
-async function mountComposition(shadows: Styles): Promise<Document> {
+async function mountComposition(
+  shadows: CustomShadowScale | undefined
+): Promise<Document> {
   ;(
     window as unknown as {
       happyDOM: { setViewport(size: { width: number; height: number }): void }
@@ -694,7 +736,9 @@ async function mountComposition(shadows: Styles): Promise<Document> {
   })
   await act(async () => iframe.dispatchEvent(new Event("load")))
   // One saved edit first, so the measured edit is a steady-state one.
-  await settle(() => editTheme({ ...shadows, "font-heading": "Lora, serif" }))
+  await settle(() =>
+    editTheme({ shadows, hasShadowsKey: true, heading: "Lora, serif" })
+  )
   const frameDoc = iframe.contentDocument
   if (!frameDoc?.documentElement.style.getPropertyValue("--primary"))
     throw new Error("the Live frame was not themed")
@@ -782,18 +826,19 @@ describe("Theme apply composition", () => {
       // measured edit: settle every import, then one edit that takes in the
       // new stylesheet count, so the measured edit is a steady-state one.
       await act(() => vi.dynamicImportSettled())
-      await settle(() => editTheme({ ...shadows, ...nextPrimary() }))
+      await settle(() =>
+        editTheme({ shadows, hasShadowsKey: true, ...nextPrimary() })
+      )
 
       const { host, live, derivations } = await measureBoth(frameDoc, () =>
-        editTheme({ ...shadows, ...nextPrimary() })
+        editTheme({ shadows, hasShadowsKey: true, ...nextPrimary() })
       )
 
       report(`composition: ${name}, Host page`, host)
       report(`composition: ${name}, Live frame`, live)
-      // A colour edit is a new Theme state: its families are derived once,
-      // for the Host page and the Live frame together; with the override off
-      // no document is themed, so none.
-      expect(derivations).toBe(overrideOff ? 0 : 1)
+      // A colour-only edit preserves `theme.typography` reference identity, so
+      // `getThemeFonts(theme.typography)` derives 0 times across Host + Live.
+      expect(derivations).toBe(0)
       checkCounts({ path: PATH, outcomes: ONE_TOKEN, counts: host })
       checkCounts({ path: PATH, outcomes: ONE_TOKEN, counts: live })
       if (overrideOff || liveOff) {
@@ -807,7 +852,9 @@ describe("Theme apply composition", () => {
   it("mounting and toggling <style data-themer-sim> causes 0 CSSOM walks and 0 override sheet writes", async () => {
     const frameDoc = await mountComposition(OWN_SHADOWS)
     await act(() => vi.dynamicImportSettled())
-    await settle(() => editTheme({ ...OWN_SHADOWS, ...nextPrimary() }))
+    await settle(() =>
+      editTheme({ shadows: OWN_SHADOWS, hasShadowsKey: true, ...nextPrimary() })
+    )
 
     // Turn an OS simulator on -> mounts <style data-themer-sim> on Host & Live frame.
     const onToggle = await measureBoth(frameDoc, () =>
@@ -823,7 +870,7 @@ describe("Theme apply composition", () => {
     // Subsequent steady-state Theme apply while <style data-themer-sim> is mounted
     // must still incur 0 CSSOM walks and 0 override sheet writes.
     const editWhileSimOn = await measureBoth(frameDoc, () =>
-      editTheme({ ...OWN_SHADOWS, ...nextPrimary() })
+      editTheme({ shadows: OWN_SHADOWS, hasShadowsKey: true, ...nextPrimary() })
     )
     expect(editWhileSimOn.host["CSSOM walks"]).toBe(0)
     expect(editWhileSimOn.host["override sheet writes"]).toBe(0)
@@ -852,7 +899,7 @@ describe("Theme apply composition", () => {
     expect(offToggle.live["override sheet writes"]).toBe(0)
 
     const editAfterSimOff = await measureBoth(frameDoc, () =>
-      editTheme({ ...OWN_SHADOWS, ...nextPrimary() })
+      editTheme({ shadows: OWN_SHADOWS, hasShadowsKey: true, ...nextPrimary() })
     )
     expect(editAfterSimOff.host["CSSOM walks"]).toBe(0)
     expect(editAfterSimOff.host["override sheet writes"]).toBe(0)
@@ -880,19 +927,19 @@ const expectCaught = (row: string, unseeded: Counts, seeded: Counts) =>
 describe("Theme apply failing seeds", () => {
   /** A one-token edit on the Live frame, then the same with the seed. */
   type Seeded = (
-    apply: (theme: ThemeEditorState) => void,
+    apply: (theme: ThemeState) => void,
     doc: FakeDocument,
-    theme: ThemeEditorState
+    theme: ThemeState
   ) => void
 
   async function expectSeedCaught(row: string, seeded: Seeded) {
     const doc = new FakeDocument()
-    const apply = startThemed(doc, themeWith(OWN_SHADOWS))
+    const apply = startThemed(doc, themeWith({ shadows: OWN_SHADOWS }))
     const plain = await measure(counters(fakeUnit(doc)), () =>
-      apply(themeWith({ ...OWN_SHADOWS, ...nextPrimary() }))
+      apply(themeWith({ shadows: OWN_SHADOWS, ...nextPrimary() }))
     )
     const withSeed = await measure(counters(fakeUnit(doc)), () =>
-      seeded(apply, doc, themeWith({ ...OWN_SHADOWS, ...nextPrimary() }))
+      seeded(apply, doc, themeWith({ shadows: OWN_SHADOWS, ...nextPrimary() }))
     )
     expectCaught(row, plain, withSeed)
   }
@@ -923,7 +970,9 @@ describe("Theme apply failing seeds", () => {
       "shadow colour parses",
       after(() =>
         computeThemeProperties(
-          themeWith({ ...OWN_SHADOWS, "shadow-blur": `${++edits}px` })
+          themeWith({
+            shadows: { ...OWN_SHADOWS, blur: `${++edits}px` },
+          })
         )
       )
     ))
@@ -971,12 +1020,13 @@ describe("Theme apply failing seeds", () => {
   it("catches a second font family derivation of one Theme state", async () => {
     const frameDoc = await mountComposition(OWN_SHADOWS)
     const plain = await measureBoth(frameDoc, () =>
-      editTheme({ ...OWN_SHADOWS, ...nextPrimary() })
+      editTheme(nextHeadingFont())
     )
+    expect(plain.derivations).toBe(1)
     const withSeed = await measureBoth(frameDoc, () => {
-      editTheme({ ...OWN_SHADOWS, ...nextPrimary() })
-      // A caller that rebuilds the styles derives the families again.
-      getThemeFonts({ ...useEditorStore.getState().themeState.styles })
+      editTheme(nextHeadingFont())
+      // A caller that rebuilds typography derives the families again.
+      getThemeFonts({ ...useEditorStore.getState().themeState.typography })
     })
     expectCaught(FONT_FAMILY_DERIVATIONS, plain.shared, withSeed.shared)
   })

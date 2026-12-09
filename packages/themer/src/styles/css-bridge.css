@@ -1384,7 +1384,10 @@
         var(--surface-hairline, var(--border))
       );
     }
-    /* Icon stroke and tabular numbers active on non-flat finishes (heading weight is class-guarded in @layer themer-bridge). */
+  }
+
+  /* Icon stroke and tabular numbers active across all finishes including flat. */
+  @scope ([data-ui-finish]) to (:scope [data-ui-finish], [data-ui-isolate]) {
     svg.lucide {
       stroke-width: var(--icon-stroke-width, 1.75);
     }
@@ -3300,8 +3303,8 @@
 
   /* === Class-Guarded Semantic Axis Overrides (beat baked-in stock utilities; detach on consumer className) === */
 
-  /* Heading weight on non-flat finishes (guarded on stock `.font-medium`) */
-  @scope ([data-ui-finish]:not([data-ui-finish="flat"])) to (:scope [data-ui-finish], [data-ui-isolate]) {
+  /* Heading weight across all finishes including flat (guarded on stock `.font-medium`) */
+  @scope ([data-ui-finish]) to (:scope [data-ui-finish], [data-ui-isolate]) {
     :where(
       [data-slot="card-title"],
       [data-slot="dialog-title"],

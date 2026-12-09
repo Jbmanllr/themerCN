@@ -50,25 +50,26 @@ describe("Clean baseline CSS & CSS Bridge parity", () => {
     await expect(renderCleanCss()).toMatchFileSnapshot("../../app/clean.css")
   })
 
-  it("matches flagshipThemePresets.clean across palette, fonts, axes, overrides, attributes, shadows, and derived tokens", () => {
+  it("matches flagshipThemePresets.clean across all 5 domains, attributes, shadows, and derived tokens", () => {
     const cleanSource = flagshipThemePresets.clean
     const resolved = resolvePreset(CLEAN_PRESET_ID)
 
     expect(CLEAN_PRESET_ID).toBe("clean")
     expect(cleanPreset.id).toBe(cleanSource.id)
     expect(cleanPreset.label).toBe(cleanSource.label)
-    expect(cleanPreset.axes).toEqual(cleanSource.axes)
-    expect(cleanPreset.overrides).toEqual(cleanSource.overrides)
+    expect(cleanPreset.color).toEqual(cleanSource.color)
+    expect(cleanPreset.typography).toEqual(cleanSource.typography)
+    expect(cleanPreset.framing).toEqual(cleanSource.framing)
+    expect(cleanPreset.finish).toEqual(cleanSource.finish)
+    expect(cleanPreset.interaction).toEqual(cleanSource.interaction)
 
-    // Exact per-mode palette keys/values and fonts parity.
+    // Exact per-mode palette keys/values parity.
     for (const mode of ["light", "dark"] as const) {
-      expect(Object.keys(cleanPreset.styles[mode]).sort()).toEqual(
-        Object.keys(resolved.styles[mode]).sort()
+      expect(Object.keys(cleanPreset.color[mode]).sort()).toEqual(
+        Object.keys(resolved.color[mode]).sort()
       )
-      for (const [key, expectedValue] of Object.entries(
-        resolved.styles[mode]
-      )) {
-        expect(cleanPreset.styles[mode], `${mode}.${key}`).toHaveProperty(
+      for (const [key, expectedValue] of Object.entries(resolved.color[mode])) {
+        expect(cleanPreset.color[mode], `${mode}.${key}`).toHaveProperty(
           key,
           expectedValue
         )
@@ -83,7 +84,7 @@ describe("Clean baseline CSS & CSS Bridge parity", () => {
     for (const mode of ["light", "dark"] as const) {
       const state = {
         currentMode: mode,
-        preset: CLEAN_PRESET_ID,
+        presetId: CLEAN_PRESET_ID,
         ...resolved,
       }
       const derived = deriveSurfaceProperties(state, mode)
@@ -102,7 +103,7 @@ describe("Clean baseline CSS & CSS Bridge parity", () => {
         ).toBe(normalizeCssValue(expectedValue))
       }
 
-      const shadowMap = getModeShadowMap(resolved.styles[mode], mode)
+      const shadowMap = getModeShadowMap(resolved.finish.shadows, mode)
       for (const [key, expectedShadow] of Object.entries(shadowMap)) {
         expect(
           normalizeCssValue(block[key] ?? ""),

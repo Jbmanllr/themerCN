@@ -4,28 +4,14 @@
 //
 // Owns:
 // - Guarded localStorage adapter with shallow write deduplication, explicit
-//   cache invalidation, and write suspension during full-data reset.
-// - Pre-release version-drop policy (dropOtherVersion) and common zustand
-//   persist options (skipHydration: true, guarded storage).
-// - Active hydration colour-mode scope so the editor store wires its `merge`
-//   declaratively once without runtime `setOptions({ merge })` patching.
-// - Complete editor persisted-state codec: encode (toPersistedEditorState),
-//   validate (isPersistedEditorState), decode (fromPersisted), and hydrate
-//   merge (mergeEditorState), plus baseline identity (baselineOf).
-// - Schema-driven preference restoration (restorePreferences).
-//
-// Contract:
-// - The editor entry is all or nothing: a Theme with one bad style is not
-//   half-applied, the store starts fresh as with nothing stored. Nothing is
-//   written, so the entry stays until the next store set replaces it, and
-//   the head script, which reads storage on its own, may still paint it for
-//   that load (utils/theme-script.ts).
-// - Each preference is checked on its own: a valid one is kept, any other
-//   takes its default, and a key that is not a preference is dropped.
-// - A walk over the entry's values per hydration, with no parse, compare or
-//   storage access: nothing the page-load cost contract counts (ADR 0002).
-// - Hand-written checks, not a zod schema: zod loads today only with the
-//   lazy Dashboard example, and the stores load with the Themer chunk.
+//   cache invalidation, full-reset write suspension (`withoutPersisting`), and
+//   transient non-persisted write suppression (`withoutPersistingTransient`).
+// - Pre-release version-drop policy (`dropOtherVersion`, `EDITOR_STATE_VERSION = 2`)
+//   and common zustand persist options.
+// - Active hydration colour-mode scope.
+// - Complete v2 5-domain editor persisted-state codec: `toPersistedEditorState`,
+//   `isPersistedEditorState`, `mergeEditorState`, and `baselineOf`.
+// - Schema-driven preference restoration (`restorePreferences`).
 
 import type {
   PersistOptions,
@@ -42,25 +28,33 @@ import {
   type ExternalPreferenceKey,
 } from "../config/settings"
 import type {
+  ColorTransformCheckpoint,
   ComponentFamilyId,
   ContinuousOverrideKey,
+  CustomShadowModeSpec,
+  CustomShadowScale,
   EditorStore,
   EditorStoreState,
   HSLAdjustments,
   PreferencesState,
   PresetBaseline,
   ResolvedRestoreCache,
-  ResolvedSurfacePhysics,
-  ThemeDesignAxes,
-  ThemeEditorState,
-  ThemeExpertOverrides,
+  ThemeColorDomain,
+  ThemeColorTokens,
+  ThemeComponentOverrides,
+  ThemeDomain,
   ThemeFamilyOverrides,
+  ThemeFinishDomain,
+  ThemeFontSlots,
+  ThemeFramingDomain,
+  ThemeInteractionDomain,
   ThemeMode,
-  ThemeModeStyles,
-  ThemeStyles,
+  ThemeState,
+  ThemeTypographyDomain,
 } from "../types"
 import {
   ACCENT_CHROMAS,
+  APP_SHELL_MODES,
   BORDER_STYLES,
   CONTAINER_FRAMINGS,
   CONTINUOUS_OVERRIDE_BOUNDS,
@@ -74,6 +68,8 @@ import {
   FIELD_FILLS,
   FINISHES,
   FOCUS_RINGS,
+  FRAME_CAPS,
+  FRAME_ENVELOPES,
   HEADING_WEIGHTS,
   ICON_STROKES,
   LIGHT_ANGLES,
@@ -87,14 +83,17 @@ import {
   SPECULAR_RIMS,
   STATE_RESPONSES,
   SURFACE_CONTOURS,
+  THEME_DOMAINS,
   TYPE_SCALES,
   TYPOGRAPHY_PAIRINGS,
+  isValidFrameComposition,
 } from "../types/design-axes"
 import {
   COMPONENT_FAMILY_IDS,
   FAMILY_OVERRIDE_SCHEMA,
   type FamilyOverrideDescriptor,
 } from "../types/families"
+import { FONT_SLOT_KEYS } from "../types/theme"
 import { buildResolvedRestore } from "../utils/derive-surface"
 import { isProduction } from "../utils/is-production"
 import { convertLength } from "../utils/length"
@@ -113,6 +112,7 @@ const registeredStorages = new Set<
   Pick<GuardedPersistStorage<unknown>, "clearCache">
 >()
 let suspendedWriteDepth = 0
+let transientWriteDepth = 0
 let activeHydrationMode: ThemeMode | null = null
 
 /**
@@ -126,6 +126,20 @@ export function withoutPersisting(work: () => void): void {
     work()
   } finally {
     suspendedWriteDepth--
+  }
+}
+
+/**
+ * Run `work` while persistence writes are skipped without invalidating cached
+ * last-write entries. Used by transient non-persisted store updates such as
+ * `setPreviewThemeState` so they incur zero `stringifies` and zero storage writes.
+ */
+export function withoutPersistingTransient(work: () => void): void {
+  transientWriteDepth++
+  try {
+    work()
+  } finally {
+    transientWriteDepth--
   }
 }
 
@@ -161,31 +175,10 @@ export function getActiveHydrationMode(fallback: ThemeMode): ThemeMode {
   return activeHydrationMode ?? fallback
 }
 
-/**
- * The `migrate` of a persisted store. zustand calls it only for an entry
- * saved at another version; it returns nothing, so the entry isn't applied
- * (the store's `merge` gets `undefined` and falls back to its initial
- * state), nothing is logged (without a `migrate`, zustand logs an error on
- * every load), and zustand rewrites the key at the current version. There are
- * no real migrations (pre-release). The head script ignores such an entry too
- * (utils/theme-script.ts).
- */
 function dropOtherVersion<PersistedState>(): PersistedState {
-  // zustand's type has no room for "nothing", but its merge receives it.
   return undefined as PersistedState
 }
 
-/**
- * The `storage` of a persisted store: localStorage as JSON, with every
- * access guarded (see warnLocalStorageOnce) and a write skipped when the
- * persisted slice is shallow-equal to the last one written to that key, so a
- * change to state that doesn't persist (undo history) serialises nothing.
- *
- * The last write is remembered per key and forgotten when the key is read,
- * removed, or cleared, so the first write after a hydration (a namespace
- * switch, a stale entry being rewritten) or a full reset always reaches
- * storage. A failed write is not remembered, so the next one retries.
- */
 function guardedLocalStorage<
   PersistedState,
 >(): GuardedPersistStorage<PersistedState> {
@@ -205,11 +198,11 @@ function guardedLocalStorage<
       try {
         return JSON.parse(raw) as StorageValue<PersistedState>
       } catch {
-        // Not JSON (written by something else): nothing saved.
         return null
       }
     },
     setItem: (name, value) => {
+      if (transientWriteDepth > 0) return
       if (suspendedWriteDepth > 0) {
         lastWrites.delete(name)
         return
@@ -252,12 +245,6 @@ interface ThemerPersistConfig<StoreState, PersistedState = StoreState> {
   partialize?: (state: StoreState) => PersistedState
 }
 
-/**
- * Shared zustand `persist` options for a persisted Themer store: defers
- * hydration until `hydrateThemerStores` names the namespace, drops entries of
- * another version silently, and wires a guarded, write-deduped localStorage
- * adapter registered for full-reset cache clearing.
- */
 export function createPersistOptions<StoreState, PersistedState = StoreState>(
   config: ThemerPersistConfig<StoreState, PersistedState>
 ): PersistOptions<StoreState, PersistedState> {
@@ -275,71 +262,75 @@ export function createPersistOptions<StoreState, PersistedState = StoreState>(
 }
 
 /**
- * The stored editor entry. The checkpoint and the baseline are left out
- * while they are the Theme's own objects (the usual case: on a Preset,
- * before any HSL/colour-axis adjustment), so the entry holds one copy of the
- * Theme instead of three; left out means "the Theme", while `null` means none.
- * `resolvedRestore` is a WeakMap-memoized write-only pre-paint cache read by
- * `utils/theme-script.ts` and ignored on hydration.
+ * The stored editor entry (`EDITOR_STATE_VERSION = 2`). `color.checkpoint`
+ * lives inside `themeState.color`, never as a detached top-level copy.
+ * `presetBaseline` is omitted by identity while it equals `themeState`.
+ * `previewThemeState` is strictly excluded.
  */
 export type PersistedEditorState = Pick<EditorStoreState, "themeState"> &
-  Partial<Pick<EditorStoreState, "themeCheckpoint" | "presetBaseline">> & {
+  Partial<Pick<EditorStoreState, "presetBaseline">> & {
     resolvedRestore?: ResolvedRestoreCache
   }
 
-/**
- * The baseline of a Theme that is its Preset: built on that Theme state's
- * own references, not copies, so the stored entry leaves it out
- * (isBaselineOf).
- */
-export function baselineOf(themeState: ThemeEditorState): PresetBaseline {
-  return {
-    preset: themeState.preset,
-    styles: themeState.styles,
-    axes: themeState.axes,
-    overrides: themeState.overrides,
-    familyOverrides: themeState.familyOverrides,
-  }
+function colorWithoutCheckpoint(
+  color: ThemeColorDomain
+): Omit<ThemeColorDomain, "checkpoint"> {
+  if (!("checkpoint" in color)) return color
+  const copy = { ...color }
+  delete copy.checkpoint
+  return copy
 }
 
 /**
- * Whether `baseline` is the Theme's own: its Preset, on the Theme's own
- * references. Decided strictly by identity, never by a deep compare: every
- * action that puts a Preset on the Theme builds the baseline on the new
- * Theme's objects (putOnPreset), and none are mutated in place.
+ * The baseline of a Theme that is on its anchored Preset: built on that
+ * Theme state's own references when `presetId !== null` so `toPersistedEditorState`
+ * omits it by identity.
  */
+export function baselineOf(themeState: ThemeState): PresetBaseline | null {
+  if (themeState.presetId === null) return null
+  return {
+    presetId: themeState.presetId,
+    color: colorWithoutCheckpoint(themeState.color),
+    typography: themeState.typography,
+    framing: themeState.framing,
+    finish: themeState.finish,
+    interaction: themeState.interaction,
+    familyOverrides: themeState.familyOverrides,
+    componentOverrides: themeState.componentOverrides,
+  }
+}
+
 function isBaselineOf(
   baseline: PresetBaseline | null,
-  themeState: ThemeEditorState
+  themeState: ThemeState
 ): boolean {
   return (
     baseline !== null &&
-    baseline.preset === themeState.preset &&
-    baseline.styles === themeState.styles &&
-    baseline.axes === themeState.axes &&
-    baseline.overrides === themeState.overrides &&
-    baseline.familyOverrides === themeState.familyOverrides
+    themeState.presetId !== null &&
+    !("checkpoint" in themeState.color) &&
+    baseline.presetId === themeState.presetId &&
+    baseline.color === themeState.color &&
+    baseline.typography === themeState.typography &&
+    baseline.framing === themeState.framing &&
+    baseline.finish === themeState.finish &&
+    baseline.interaction === themeState.interaction &&
+    baseline.familyOverrides === themeState.familyOverrides &&
+    baseline.componentOverrides === themeState.componentOverrides
   )
 }
 
 /**
- * Encode the editor store's persisted slice, omitting `themeCheckpoint` and
- * `presetBaseline` by identity when they are the Theme's own objects and
- * attaching a WeakMap-memoized `resolvedRestore` cache so history-only sets
- * keep shallow equality and trigger zero writes / zero stringifies.
+ * Encode the editor store's persisted slice, excluding `previewThemeState`,
+ * omitting `presetBaseline` by identity when it equals `themeState`, and
+ * attaching a WeakMap-memoized `resolvedRestore` cache.
  */
 export function toPersistedEditorState({
   themeState,
-  themeCheckpoint,
   presetBaseline,
 }: EditorStoreState): PersistedEditorState {
   const persisted: PersistedEditorState = {
     themeState,
     resolvedRestore: buildResolvedRestore(themeState),
-  }
-  // By identity too: the checkpoint is left out when it is the Theme itself.
-  if (themeCheckpoint !== themeState) {
-    persisted.themeCheckpoint = themeCheckpoint
   }
   if (!isBaselineOf(presetBaseline, themeState)) {
     persisted.presetBaseline = presetBaseline
@@ -349,36 +340,56 @@ export function toPersistedEditorState({
 
 function fromPersisted({
   themeState,
-  themeCheckpoint,
   presetBaseline,
 }: PersistedEditorState): Pick<
   EditorStoreState,
-  "themeState" | "themeCheckpoint" | "presetBaseline"
+  "themeState" | "presetBaseline"
 > {
   return {
     themeState,
-    themeCheckpoint:
-      themeCheckpoint === undefined ? themeState : themeCheckpoint,
     presetBaseline:
       presetBaseline === undefined ? baselineOf(themeState) : presetBaseline,
   }
 }
 
-/**
- * An object whose every value is a string: JSON drops an unset style, so
- * nothing a build stored is anything else. Whether each built-in style is
- * present is not checked: ThemeModeStyles promises them, but a Preset may
- * set one to undefined (PartialThemeStyleProps), the Theme is then saved
- * without it, and its readers treat a missing style as unset.
- */
-function isModeStyles(value: unknown): value is ThemeModeStyles {
-  return isRecord(value) && Object.values(value).every(isString)
-}
+// --- v2 5-domain runtime validators ------------------------------------------
 
-function isThemeStyles(value: unknown): value is ThemeStyles {
-  return (
-    isRecord(value) && isModeStyles(value.light) && isModeStyles(value.dark)
-  )
+const isNeutralTint = isOneOf(NEUTRAL_TINTS)
+const isContrastLevel = isOneOf(CONTRAST_LEVELS)
+const isAccentChroma = isOneOf(ACCENT_CHROMAS)
+const isRegionPolarity = isOneOf(REGION_POLARITIES)
+const isAppShellMode = isOneOf(APP_SHELL_MODES)
+const isFrameEnvelope = isOneOf(FRAME_ENVELOPES)
+const isFrameCap = isOneOf(FRAME_CAPS)
+const isContainerFraming = isOneOf(CONTAINER_FRAMINGS)
+const isControlShape = isOneOf(CONTROL_SHAPES)
+const isCornerShape = isOneOf(CORNER_SHAPES)
+const isDensity = isOneOf(DENSITIES)
+const isRadiusMode = isOneOf(RADIUS_MODES)
+const isFinish = isOneOf(FINISHES)
+const isFieldFill = isOneOf(FIELD_FILLS)
+const isMaterial = isOneOf(MATERIALS)
+const isElevation = isOneOf(ELEVATIONS)
+const isDarkElevation = isOneOf(DARK_ELEVATIONS)
+const isSurfaceContour = isOneOf(SURFACE_CONTOURS)
+const isControlBevel = isOneOf(CONTROL_BEVELS)
+const isSpecularRim = isOneOf(SPECULAR_RIMS)
+const isLightAngle = isOneOf(LIGHT_ANGLES)
+const isShadowTint = isOneOf(SHADOW_TINTS)
+const isBorderStyle = isOneOf(BORDER_STYLES)
+const isTypographyPairing = isOneOf(TYPOGRAPHY_PAIRINGS)
+const isOpticalTracking = isOneOf(OPTICAL_TRACKINGS)
+const isTypeScale = isOneOf(TYPE_SCALES)
+const isHeadingWeight = isOneOf(HEADING_WEIGHTS)
+const isIconStroke = isOneOf(ICON_STROKES)
+const isMotion = isOneOf(MOTIONS)
+const isStateResponse = isOneOf(STATE_RESPONSES)
+const isFocusRing = isOneOf(FOCUS_RINGS)
+const isThemeDomain = isOneOf(THEME_DOMAINS)
+const isComponentFamilyId = isOneOf(COMPONENT_FAMILY_IDS)
+
+function isColorTokens(value: unknown): value is ThemeColorTokens {
+  return isRecord(value) && Object.values(value).every(isString)
 }
 
 function isHslAdjustments(value: unknown): value is HSLAdjustments {
@@ -390,106 +401,311 @@ function isHslAdjustments(value: unknown): value is HSLAdjustments {
   )
 }
 
-const isNeutralTint = isOneOf(NEUTRAL_TINTS)
-const isContrastLevel = isOneOf(CONTRAST_LEVELS)
-const isContainerFraming = isOneOf(CONTAINER_FRAMINGS)
-const isControlShape = isOneOf(CONTROL_SHAPES)
-const isDensity = isOneOf(DENSITIES)
-const isFinish = isOneOf(FINISHES)
-const isFieldFill = isOneOf(FIELD_FILLS)
-const isTypographyPairing = isOneOf(TYPOGRAPHY_PAIRINGS)
-const isOpticalTracking = isOneOf(OPTICAL_TRACKINGS)
-const isMotion = isOneOf(MOTIONS)
-
-const isComponentFamilyId = isOneOf(COMPONENT_FAMILY_IDS)
-
 function isNonNegativeCssLength(value: unknown): value is string {
   if (!isString(value)) return false
   const px = convertLength(value, "px")
   return px !== null && px >= 0
 }
 
-type DiscreteOverrideKey = keyof ResolvedSurfacePhysics
+function isBoundedNumber(key: ContinuousOverrideKey, value: unknown): boolean {
+  const [min, max] = CONTINUOUS_OVERRIDE_BOUNDS[key]
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= min &&
+    value <= max
+  )
+}
+
+function isColorTransformCheckpoint(
+  value: unknown
+): value is ColorTransformCheckpoint {
+  return (
+    isRecord(value) &&
+    isColorTokens(value.light) &&
+    isColorTokens(value.dark) &&
+    isNeutralTint(value.baseNeutralTint) &&
+    isContrastLevel(value.baseContrastLevel) &&
+    isAccentChroma(value.baseAccentChroma)
+  )
+}
+
+const COLOR_DOMAIN_KEYS: ReadonlySet<string> = new Set([
+  "paletteId",
+  "light",
+  "dark",
+  "neutralTint",
+  "contrastLevel",
+  "accentChroma",
+  "regionPolarity",
+  "hslAdjustments",
+  "checkpoint",
+])
+
+function isThemeColorDomain(
+  value: unknown,
+  allowCheckpoint: boolean
+): value is ThemeColorDomain {
+  if (!isRecord(value)) return false
+  for (const key of Object.keys(value)) {
+    if (!COLOR_DOMAIN_KEYS.has(key)) return false
+  }
+  if (!allowCheckpoint && value.checkpoint !== undefined) return false
+  return (
+    (value.paletteId === null || isString(value.paletteId)) &&
+    isColorTokens(value.light) &&
+    isColorTokens(value.dark) &&
+    isNeutralTint(value.neutralTint) &&
+    isContrastLevel(value.contrastLevel) &&
+    isAccentChroma(value.accentChroma) &&
+    isRegionPolarity(value.regionPolarity) &&
+    isHslAdjustments(value.hslAdjustments) &&
+    (value.checkpoint === undefined ||
+      isColorTransformCheckpoint(value.checkpoint))
+  )
+}
+
+function isFontSlots(value: unknown): value is ThemeFontSlots {
+  if (!isRecord(value)) return false
+  for (const key of Object.keys(value)) {
+    if (!(FONT_SLOT_KEYS as readonly string[]).includes(key)) return false
+  }
+  return FONT_SLOT_KEYS.every((slot) => isString(value[slot]))
+}
+
+function isPartialFontSlots(value: unknown): value is Partial<ThemeFontSlots> {
+  if (!isRecord(value)) return false
+  for (const [key, entry] of Object.entries(value)) {
+    if (!(FONT_SLOT_KEYS as readonly string[]).includes(key)) return false
+    if (entry !== undefined && !isString(entry)) return false
+  }
+  return true
+}
+
+const TYPOGRAPHY_DOMAIN_KEYS: ReadonlySet<string> = new Set([
+  "pairing",
+  "fonts",
+  "darkFonts",
+  "opticalTracking",
+  "letterSpacing",
+  "typeScale",
+  "headingWeight",
+  "iconStroke",
+])
+
+function isThemeTypographyDomain(
+  value: unknown
+): value is ThemeTypographyDomain {
+  if (!isRecord(value)) return false
+  for (const key of Object.keys(value)) {
+    if (!TYPOGRAPHY_DOMAIN_KEYS.has(key)) return false
+  }
+  return (
+    isTypographyPairing(value.pairing) &&
+    isFontSlots(value.fonts) &&
+    (value.darkFonts === undefined || isPartialFontSlots(value.darkFonts)) &&
+    isOpticalTracking(value.opticalTracking) &&
+    isString(value.letterSpacing) &&
+    (value.typeScale === undefined || isTypeScale(value.typeScale)) &&
+    (value.headingWeight === undefined ||
+      isHeadingWeight(value.headingWeight)) &&
+    (value.iconStroke === undefined || isIconStroke(value.iconStroke))
+  )
+}
+
+const FRAMING_DOMAIN_KEYS: ReadonlySet<string> = new Set([
+  "shell",
+  "envelope",
+  "header",
+  "footer",
+  "controlShape",
+  "cornerShape",
+  "radius",
+  "spacing",
+  "density",
+  "radiusMode",
+  "framePad",
+  "radiusOuterPx",
+  "radiusInnerPx",
+  "segmentedGapPx",
+])
+
+function isThemeFramingDomain(value: unknown): value is ThemeFramingDomain {
+  if (!isRecord(value)) return false
+  for (const key of Object.keys(value)) {
+    if (!FRAMING_DOMAIN_KEYS.has(key)) return false
+  }
+  if (
+    !isAppShellMode(value.shell) ||
+    !isFrameEnvelope(value.envelope) ||
+    !isFrameCap(value.header) ||
+    !isFrameCap(value.footer) ||
+    !isValidFrameComposition(value.envelope, value.header, value.footer)
+  ) {
+    return false
+  }
+  return (
+    isControlShape(value.controlShape) &&
+    (value.cornerShape === undefined || isCornerShape(value.cornerShape)) &&
+    isString(value.radius) &&
+    isString(value.spacing) &&
+    isDensity(value.density) &&
+    isRadiusMode(value.radiusMode) &&
+    (value.framePad === undefined || isNonNegativeCssLength(value.framePad)) &&
+    (value.radiusOuterPx === undefined ||
+      isBoundedNumber("radiusOuterPx", value.radiusOuterPx)) &&
+    (value.radiusInnerPx === undefined ||
+      isBoundedNumber("radiusInnerPx", value.radiusInnerPx)) &&
+    (value.segmentedGapPx === undefined ||
+      isBoundedNumber("segmentedGapPx", value.segmentedGapPx))
+  )
+}
+
+const SHADOW_MODE_KEYS: ReadonlySet<string> = new Set([
+  "color",
+  "opacity",
+  "blur",
+  "spread",
+  "offsetX",
+  "offsetY",
+])
+
+function isShadowModeSpec(value: unknown): value is CustomShadowModeSpec {
+  if (!isRecord(value)) return false
+  for (const key of Object.keys(value)) {
+    if (!SHADOW_MODE_KEYS.has(key)) return false
+  }
+  return (
+    isString(value.color) &&
+    isString(value.opacity) &&
+    (value.blur === undefined || isString(value.blur)) &&
+    (value.spread === undefined || isString(value.spread)) &&
+    (value.offsetX === undefined || isString(value.offsetX)) &&
+    (value.offsetY === undefined || isString(value.offsetY))
+  )
+}
+
+const SHADOW_SCALE_KEYS_SET: ReadonlySet<string> = new Set([
+  "blur",
+  "spread",
+  "offsetX",
+  "offsetY",
+  "light",
+  "dark",
+])
+
+function isCustomShadowScale(value: unknown): value is CustomShadowScale {
+  if (!isRecord(value)) return false
+  for (const key of Object.keys(value)) {
+    if (!SHADOW_SCALE_KEYS_SET.has(key)) return false
+  }
+  return (
+    isString(value.blur) &&
+    isString(value.spread) &&
+    isString(value.offsetX) &&
+    isString(value.offsetY) &&
+    isShadowModeSpec(value.light) &&
+    isShadowModeSpec(value.dark)
+  )
+}
+
+const FINISH_DOMAIN_KEYS: ReadonlySet<string> = new Set([
+  "profile",
+  "fieldFill",
+  "shadows",
+  "material",
+  "elevation",
+  "darkElevation",
+  "surfaceContour",
+  "controlBevel",
+  "specularRim",
+  "lightAngle",
+  "shadowTint",
+  "borderWidth",
+  "borderStyle",
+  "borderOpacityPct",
+  "elevationStrengthPct",
+  "elevationDepthPx",
+  "contourStrengthPct",
+  "bevelDepthPct",
+  "specularIntensityPct",
+  "glassBlurPx",
+  "lightAngleDeg",
+])
+
+function isThemeFinishDomain(value: unknown): value is ThemeFinishDomain {
+  if (!isRecord(value)) return false
+  for (const key of Object.keys(value)) {
+    if (!FINISH_DOMAIN_KEYS.has(key)) return false
+  }
+  return (
+    isFinish(value.profile) &&
+    isFieldFill(value.fieldFill) &&
+    (value.shadows === undefined || isCustomShadowScale(value.shadows)) &&
+    (value.material === undefined || isMaterial(value.material)) &&
+    (value.elevation === undefined || isElevation(value.elevation)) &&
+    (value.darkElevation === undefined ||
+      isDarkElevation(value.darkElevation)) &&
+    (value.surfaceContour === undefined ||
+      isSurfaceContour(value.surfaceContour)) &&
+    (value.controlBevel === undefined || isControlBevel(value.controlBevel)) &&
+    (value.specularRim === undefined || isSpecularRim(value.specularRim)) &&
+    (value.lightAngle === undefined || isLightAngle(value.lightAngle)) &&
+    (value.shadowTint === undefined || isShadowTint(value.shadowTint)) &&
+    (value.borderWidth === undefined ||
+      isNonNegativeCssLength(value.borderWidth)) &&
+    (value.borderStyle === undefined || isBorderStyle(value.borderStyle)) &&
+    (value.borderOpacityPct === undefined ||
+      isBoundedNumber("borderOpacityPct", value.borderOpacityPct)) &&
+    (value.elevationStrengthPct === undefined ||
+      isBoundedNumber("elevationStrengthPct", value.elevationStrengthPct)) &&
+    (value.elevationDepthPx === undefined ||
+      isBoundedNumber("elevationDepthPx", value.elevationDepthPx)) &&
+    (value.contourStrengthPct === undefined ||
+      isBoundedNumber("contourStrengthPct", value.contourStrengthPct)) &&
+    (value.bevelDepthPct === undefined ||
+      isBoundedNumber("bevelDepthPct", value.bevelDepthPct)) &&
+    (value.specularIntensityPct === undefined ||
+      isBoundedNumber("specularIntensityPct", value.specularIntensityPct)) &&
+    (value.glassBlurPx === undefined ||
+      isBoundedNumber("glassBlurPx", value.glassBlurPx)) &&
+    (value.lightAngleDeg === undefined ||
+      isBoundedNumber("lightAngleDeg", value.lightAngleDeg))
+  )
+}
+
+const INTERACTION_DOMAIN_KEYS: ReadonlySet<string> = new Set([
+  "motion",
+  "stateResponse",
+  "focusRing",
+])
+
+function isThemeInteractionDomain(
+  value: unknown
+): value is ThemeInteractionDomain {
+  if (!isRecord(value)) return false
+  for (const key of Object.keys(value)) {
+    if (!INTERACTION_DOMAIN_KEYS.has(key)) return false
+  }
+  return (
+    isMotion(value.motion) &&
+    (value.stateResponse === undefined ||
+      isStateResponse(value.stateResponse)) &&
+    (value.focusRing === undefined || isFocusRing(value.focusRing))
+  )
+}
+
 type FamilyAttrName = Extract<
   FamilyOverrideDescriptor,
   { kind: "attr" }
 >["attr"]
 
-const DISCRETE_OVERRIDE_VALIDATORS: Readonly<
-  Record<DiscreteOverrideKey, (value: unknown) => boolean>
-> = {
-  accentChroma: isOneOf(ACCENT_CHROMAS),
-  regionPolarity: isOneOf(REGION_POLARITIES),
-  cornerShape: isOneOf(CORNER_SHAPES),
-  borderWidth: isNonNegativeCssLength,
-  borderStyle: isOneOf(BORDER_STYLES),
-  radiusMode: isOneOf(RADIUS_MODES),
-  framePad: isNonNegativeCssLength,
-  material: isOneOf(MATERIALS),
-  elevation: isOneOf(ELEVATIONS),
-  darkElevation: isOneOf(DARK_ELEVATIONS),
-  surfaceContour: isOneOf(SURFACE_CONTOURS),
-  controlBevel: isOneOf(CONTROL_BEVELS),
-  specularRim: isOneOf(SPECULAR_RIMS),
-  lightAngle: isOneOf(LIGHT_ANGLES),
-  shadowTint: isOneOf(SHADOW_TINTS),
-  typeScale: isOneOf(TYPE_SCALES),
-  headingWeight: isOneOf(HEADING_WEIGHTS),
-  iconStroke: isOneOf(ICON_STROKES),
-  stateResponse: isOneOf(STATE_RESPONSES),
-  focusRing: isOneOf(FOCUS_RINGS),
-}
-
 const FAMILY_ATTR_VALIDATORS: Readonly<
   Record<FamilyAttrName, (value: unknown) => boolean>
 > = {
   "data-ui-card-framing": isContainerFraming,
-  "data-ui-button-bevel": isOneOf(CONTROL_BEVELS),
-  "data-ui-overlay-material": isOneOf(MATERIALS),
-}
-
-function isThemeDesignAxes(value: unknown): value is ThemeDesignAxes {
-  return (
-    isRecord(value) &&
-    isNeutralTint(value.neutralTint) &&
-    isContrastLevel(value.contrastLevel) &&
-    isContainerFraming(value.framing) &&
-    isControlShape(value.controlShape) &&
-    isDensity(value.density) &&
-    isFinish(value.finish) &&
-    isFieldFill(value.fieldFill) &&
-    isTypographyPairing(value.typographyPairing) &&
-    isOpticalTracking(value.opticalTracking) &&
-    isMotion(value.motion)
-  )
-}
-
-function isThemeExpertOverrides(value: unknown): value is ThemeExpertOverrides {
-  if (!isRecord(value)) return false
-  for (const [key, raw] of Object.entries(value)) {
-    if (raw === undefined) continue
-    if (Object.hasOwn(DISCRETE_OVERRIDE_VALIDATORS, key)) {
-      const discreteCheck =
-        DISCRETE_OVERRIDE_VALIDATORS[key as DiscreteOverrideKey]
-      if (!discreteCheck(raw)) return false
-      continue
-    }
-    if (Object.hasOwn(CONTINUOUS_OVERRIDE_BOUNDS, key)) {
-      const [min, max] =
-        CONTINUOUS_OVERRIDE_BOUNDS[key as ContinuousOverrideKey]
-      if (
-        typeof raw !== "number" ||
-        !Number.isFinite(raw) ||
-        raw < min ||
-        raw > max
-      ) {
-        return false
-      }
-      continue
-    }
-    return false
-  }
-  return true
+  "data-ui-button-bevel": isControlBevel,
+  "data-ui-overlay-material": isMaterial,
 }
 
 function isModeScopedValue(value: unknown): boolean {
@@ -532,38 +748,57 @@ function isThemeFamilyOverrides(value: unknown): value is ThemeFamilyOverrides {
   return true
 }
 
-function isThemeEditorState(value: unknown): value is ThemeEditorState {
+function isThemeComponentOverrides(
+  value: unknown
+): value is ThemeComponentOverrides {
+  return isRecord(value) && Object.keys(value).length === 0
+}
+
+function isAppliedMix(
+  value: unknown
+): value is Partial<Record<ThemeDomain, string>> {
+  if (!isRecord(value)) return false
+  for (const [key, entry] of Object.entries(value)) {
+    if (!isThemeDomain(key)) return false
+    if (entry !== undefined && !isString(entry)) return false
+  }
+  return true
+}
+
+function isThemeState(value: unknown): value is ThemeState {
   return (
     isRecord(value) &&
-    isThemeStyles(value.styles) &&
-    isThemeDesignAxes(value.axes) &&
-    isThemeExpertOverrides(value.overrides) &&
+    isThemeColorDomain(value.color, true) &&
+    isThemeTypographyDomain(value.typography) &&
+    isThemeFramingDomain(value.framing) &&
+    isThemeFinishDomain(value.finish) &&
+    isThemeInteractionDomain(value.interaction) &&
     isThemeFamilyOverrides(value.familyOverrides) &&
+    isThemeComponentOverrides(value.componentOverrides) &&
     (value.currentMode === "light" || value.currentMode === "dark") &&
-    isString(value.preset) &&
-    (value.hslAdjustments === undefined ||
-      isHslAdjustments(value.hslAdjustments))
+    (value.presetId === null || isString(value.presetId)) &&
+    (value.appliedMix === undefined || isAppliedMix(value.appliedMix))
   )
 }
 
 function isPresetBaseline(value: unknown): value is PresetBaseline {
   return (
     isRecord(value) &&
-    isString(value.preset) &&
-    isThemeStyles(value.styles) &&
-    isThemeDesignAxes(value.axes) &&
-    isThemeExpertOverrides(value.overrides) &&
-    isThemeFamilyOverrides(value.familyOverrides)
+    isString(value.presetId) &&
+    isThemeColorDomain(value.color, false) &&
+    isThemeTypographyDomain(value.typography) &&
+    isThemeFramingDomain(value.framing) &&
+    isThemeFinishDomain(value.finish) &&
+    isThemeInteractionDomain(value.interaction) &&
+    isThemeFamilyOverrides(value.familyOverrides) &&
+    isThemeComponentOverrides(value.componentOverrides)
   )
 }
 
 function isPersistedEditorState(value: unknown): value is PersistedEditorState {
   return (
     isRecord(value) &&
-    isThemeEditorState(value.themeState) &&
-    (value.themeCheckpoint === undefined ||
-      value.themeCheckpoint === null ||
-      isThemeEditorState(value.themeCheckpoint)) &&
+    isThemeState(value.themeState) &&
     (value.presetBaseline === undefined ||
       value.presetBaseline === null ||
       isPresetBaseline(value.presetBaseline))
@@ -571,16 +806,7 @@ function isPersistedEditorState(value: unknown): value is PersistedEditorState {
 }
 
 /**
- * The editor state hydrated from `persistedState`, on the page's colour
- * `mode`. Nothing stored, an entry at another version (both undefined here)
- * and an entry of the wrong shape (isPersistedEditorState) start fresh:
- * the hydrated Theme already holds the mode the mount renders with, so the
- * mode sync has nothing to set. A fresh store keeps its default Theme's
- * baseline, so the refresh sets nothing. Writes nothing.
- *
- * Built on `initialState`, never the current one, so a namespace switch
- * carries no Theme or undo history over; `restoredFromStorage` lets
- * adoptDefaultPreset tell a fresh store from a restored one.
+ * Hydrate editor state from `persistedState` on the page's colour `mode`.
  */
 export function mergeEditorState(
   persistedState: unknown,
@@ -591,8 +817,6 @@ export function mergeEditorState(
     ? persistedState
     : undefined
   if (!persisted) {
-    // Something is stored and is not an entry: the Theme the user saved is
-    // not coming back, which the developer should not have to guess.
     if (persistedState !== undefined && !isProduction()) {
       console.warn(
         "[themercn] The saved Theme is not a valid entry and was ignored: " +
@@ -600,7 +824,7 @@ export function mergeEditorState(
       )
     }
     const themeState = { ...initialState.themeState, currentMode: mode }
-    return { ...initialState, themeState }
+    return { ...initialState, themeState, previewThemeState: null }
   }
   return {
     ...initialState,
@@ -608,6 +832,7 @@ export function mergeEditorState(
       ...persisted,
       themeState: { ...persisted.themeState, currentMode: mode },
     }),
+    previewThemeState: null,
     restoredFromStorage: true,
   }
 }
@@ -626,14 +851,6 @@ function isExternalPreferenceKey(
   return PREFERENCE_SCHEMA[key].kind === "host-external"
 }
 
-/**
- * The preferences a stored entry restores: each field that passes its check in
- * `PREFERENCE_SCHEMA`, and `defaults` for every other, so one bad field costs
- * only itself. A `stored` that is not an object restores nothing. The result
- * holds the preferences alone: a new preference is a compile error in
- * `PREFERENCE_SCHEMA` until it is declared, and a stored key that is no
- * preference is left out.
- */
 export function restorePreferences(
   stored: unknown,
   defaults: PreferencesState

@@ -313,9 +313,9 @@ describe("LivePreview Theme", () => {
     await act(async () =>
       useEditorStore.getState().setThemeState((prev) => ({
         ...prev,
-        styles: {
-          light: { ...prev.styles.light, "font-sans": "Inter, sans-serif" },
-          dark: { ...prev.styles.dark, "font-sans": "Inter, sans-serif" },
+        typography: {
+          ...prev.typography,
+          fonts: { ...prev.typography.fonts, sans: "Inter, sans-serif" },
         },
       }))
     )
@@ -395,10 +395,10 @@ describe("LivePreview Theme", () => {
     await act(async () =>
       useEditorStore.getState().setThemeState((prev) => ({
         ...prev,
-        styles: {
-          ...prev.styles,
+        color: {
+          ...prev.color,
           [prev.currentMode]: {
-            ...prev.styles[prev.currentMode],
+            ...prev.color[prev.currentMode],
             primary: "rgb(1, 2, 3)",
           },
         },

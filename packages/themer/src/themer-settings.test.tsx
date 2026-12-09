@@ -785,10 +785,8 @@ describe("Guardrails status pill, OS simulator chip, theme transitions, and undo
 
       // Create a failing contrast pair (white text on white background for primary).
       await act(async () => {
-        useEditorStore.getState().updateModeStyle("primary", "#ffffff")
-        useEditorStore
-          .getState()
-          .updateModeStyle("primary-foreground", "#ffffff")
+        useEditorStore.getState().updateColor("primary", "#ffffff")
+        useEditorStore.getState().updateColor("primary-foreground", "#ffffff")
       })
 
       // Not computed synchronously — appears after debounce window.
@@ -826,10 +824,8 @@ describe("Guardrails status pill, OS simulator chip, theme transitions, and undo
       await act(async () => {
         useThemerUIStore.getState().closeDialog()
         useThemerUIStore.getState().setThemerLayout("toolbar")
-        useEditorStore.getState().updateModeStyle("primary", "#ffffff")
-        useEditorStore
-          .getState()
-          .updateModeStyle("primary-foreground", "#ffffff")
+        useEditorStore.getState().updateColor("primary", "#ffffff")
+        useEditorStore.getState().updateColor("primary-foreground", "#ffffff")
       })
       await click(
         query(
@@ -905,8 +901,8 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
     await open()
     await act(async () => {
       usePreferencesStore.getState().setHistoryDebounceMs(0)
-      useEditorStore.getState().updateModeStyle("primary", "#112233")
-      useEditorStore.getState().updateModeStyle("primary", "#445566")
+      useEditorStore.getState().updateColor("primary", "#112233")
+      useEditorStore.getState().updateColor("primary", "#445566")
       // Undo once so both history (canUndo) and future (canRedo) are non-empty.
       useEditorStore.getState().undo()
     })
@@ -939,13 +935,13 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
 
     // Undo shortcut does not undo.
     const primaryBefore =
-      useEditorStore.getState().themeState.styles.light.primary
+      useEditorStore.getState().themeState.color.light.primary
     await act(async () => {
       window.dispatchEvent(
         new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true })
       )
     })
-    expect(useEditorStore.getState().themeState.styles.light.primary).toBe(
+    expect(useEditorStore.getState().themeState.color.light.primary).toBe(
       primaryBefore
     )
 
@@ -961,7 +957,7 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
         })
       )
     })
-    expect(useEditorStore.getState().themeState.styles.light.primary).toBe(
+    expect(useEditorStore.getState().themeState.color.light.primary).toBe(
       primaryBefore
     )
     expect(useEditorStore.getState().future).toHaveLength(futureBeforeRedo)
@@ -1141,7 +1137,7 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
       for (let i = 0; i < 35; i++) {
         useEditorStore
           .getState()
-          .updateModeStyle("primary", `#ab00${String(i).padStart(2, "0")}`)
+          .updateColor("primary", `#ab00${String(i).padStart(2, "0")}`)
       }
     })
     expect(useEditorStore.getState().history).toHaveLength(35)
@@ -1154,7 +1150,7 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
     expect(usePreferencesStore.getState().sidebarSide).toBeNull()
     expect(usePreferencesStore.getState().historyLimit).toBe(30)
     // Edited Theme and all 35 in-memory undo entries (> default 30) are untouched.
-    expect(useEditorStore.getState().themeState.styles.light.primary).toBe(
+    expect(useEditorStore.getState().themeState.color.light.primary).toBe(
       "#ab0034"
     )
     expect(useEditorStore.getState().history).toHaveLength(35)
@@ -1165,7 +1161,7 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
     await mount({ defaultPreset: "violet-bloom", layout: "overlay" })
     await open()
     await act(async () => {
-      useEditorStore.getState().updateModeStyle("primary", "#123456")
+      useEditorStore.getState().updateColor("primary", "#123456")
       usePreferencesStore.getState().setSidebarSide("right")
     })
     expect(localStorage.getItem(`${namespace}:editor`)).not.toBeNull()
@@ -1179,12 +1175,12 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
     expect(
       query('[data-testid="themer-settings-reset-all-confirm"]')
     ).not.toBeNull()
-    expect(useEditorStore.getState().themeState.styles.light.primary).toBe(
+    expect(useEditorStore.getState().themeState.color.light.primary).toBe(
       "#123456"
     )
 
     await click(query('[data-testid="themer-settings-reset-all-confirm"]'))
-    expect(useEditorStore.getState().themeState.preset).toBe("violet-bloom")
+    expect(useEditorStore.getState().themeState.presetId).toBe("violet-bloom")
     expect(useEditorStore.getState().history).toEqual([])
     expect(useEditorStore.getState().future).toEqual([])
     expect(usePreferencesStore.getState().sidebarSide).toBeNull()
@@ -1210,7 +1206,7 @@ describe("Keyboard shortcuts, anti-lockout warning, and two-level Reset (#195)",
     localStorage.setItem(`${namespace}:color-mode`, "sentinel")
     await open()
     await act(async () => {
-      useEditorStore.getState().updateModeStyle("primary", "#654321")
+      useEditorStore.getState().updateColor("primary", "#654321")
     })
     await click(query('[data-testid="themer-settings-trigger"]'))
     await click(findTab("Shortcuts & Reset"))
@@ -1507,7 +1503,7 @@ describe("Themer UI theme option", () => {
       await mount({ layout: "overlay" })
       await open()
       await act(async () => {
-        useEditorStore.getState().updateModeStyle("primary", "#123456")
+        useEditorStore.getState().updateColor("primary", "#123456")
         useThemerUIStore.getState().toggleInspector("overlay")
       })
 

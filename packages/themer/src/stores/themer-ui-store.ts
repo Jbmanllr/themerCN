@@ -1,45 +1,32 @@
 "use client"
 
-// Themer UI session state: open/closed, the active sidebar panel, the two
-// preview modes (inspector, fullscreen), the open action dialog, and colour
-// focus state (highlightTarget, colorSearch, focusRequest). Transient: nothing
-// here persists.
+// Themer UI session state: open/closed, active sidebar panel, composable
+// commit-time `applyScope`, preview modes (inspector, fullscreen), open action
+// dialog, colour focus state, and transient OS A11y simulators. Nothing here
+// persists.
 //
 // Contract:
-// - Closing the editor (`close` or `toggle`) atomically cancels any pending
-//   `focusColor` animation-frame loop, clears colour focus/search/highlight,
-//   turns the inspector off, closes dialogs, and exits fullscreen preview
-//   (including native fullscreen when `fullscreenPreview` was active).
-// - The inspector is kept with the Themer layout it was turned on in
-//   (`useInspectorMode` derives whether it is active): `setThemerLayout`
-//   persists the chosen layout in `usePreferencesStore` and turns the
-//   inspector off in one action so callers cannot bypass cleanup; a
-//   Host-driven switch leaves it inactive, then `ThemerUI` clears it as the
-//   old layout unmounts.
-// - `dialog` is the only open-dialog state. Menus and the action bar call
-//   `openDialog`; `ThemerUI` renders the dialogs once
-//   (`actions/themer-dialogs.tsx`), so a dialog outlives the surface that
-//   opened it.
-// - `fullscreenPreview` means the preview covers the editor (a CSS layout),
-//   not that the browser is in native fullscreen: `enterFullscreen`
-//   (`utils/fullscreen.ts`) sets it before asking for native fullscreen, and a
-//   refused request leaves it on. Every fullscreen exit (`toggleFullscreen`,
-//   `close`, and `requestColorFocus`) routes through `exitFullscreen` here, so
-//   `hooks/use-fullscreen.ts` owns only browser-event sync (`fullscreenchange`
-//   / `Escape`) and post-transition `resize` dispatch.
-// - `toggleFullscreen` must run inside the user's click handler, because
-//   `requestFullscreen` needs that gesture.
-// - Picker DOM elements stay in a module-level `Map` in
-//   `hooks/use-color-focus.ts`, never in reactive state.
+// - Closing the editor (`close` or `toggle`) atomically clears any transient
+//   `previewThemeState` on `EditorStore`, resets `applyScope` to
+//   `APPLY_SCOPE_FULL`, cancels any pending `focusColor` animation-frame loop,
+//   clears colour focus/search/highlight, turns the inspector off, closes
+//   dialogs, resets A11y simulators, and exits fullscreen preview.
+// - `applyScope` is always a non-empty canonical subset of `THEME_DOMAINS`.
 //
 // See: packages/themer/ARCHITECTURE.md (ThemerUIStore)
 
 import { create } from "zustand"
 import { FAMILY_DEFAULT_PANEL } from "../config/themer-panels"
 import type { A11ySimulatorsState, ThemerUIStore } from "../types"
+import {
+  APPLY_SCOPE_FULL,
+  THEME_DOMAINS,
+  normalizeApplyScope,
+} from "../types/design-axes"
 import { DEFAULT_A11Y_SIMULATORS } from "../types/guardrails"
 import { colorMatchesSearch } from "../utils/color-groups"
 import { enterFullscreen, exitFullscreen } from "../utils/fullscreen"
+import { useEditorStore } from "./editor-store"
 import { usePreferencesStore } from "./preferences-store"
 
 let pendingFocusStop: (() => void) | null = null
@@ -71,6 +58,7 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
   return {
     isOpen: false,
     activePanel: "colors",
+    applyScope: APPLY_SCOPE_FULL,
     activeFamilyDrawer: null,
     familyBrowserOpen: false,
     familyFocusRequest: null,
@@ -92,10 +80,12 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
     },
     close: () => {
       stopPendingFocus()
+      useEditorStore.getState().setPreviewThemeState(null)
       const wasFullscreen = get().fullscreenPreview
       set({
         isOpen: false,
         activePanel: "colors",
+        applyScope: APPLY_SCOPE_FULL,
         activeFamilyDrawer: null,
         familyBrowserOpen: false,
         familyFocusRequest: null,
@@ -116,13 +106,39 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
         usePreferencesStore.setState({ lastOpen: false })
       }
     },
-    // Closing resets the modes, dialog and colour focus: `close` holds that rule.
     toggle: () => {
       const { isOpen, open, close } = get()
       if (isOpen) close()
       else open()
     },
     setActivePanel: (panel) => set({ activePanel: panel }),
+    setApplyScope: (scope) => {
+      if (scope.length === 0) return
+      const normalized = normalizeApplyScope(scope)
+      set((state) => {
+        if (
+          state.applyScope.length === normalized.length &&
+          state.applyScope.every((domain, idx) => domain === normalized[idx])
+        ) {
+          return state
+        }
+        return { applyScope: normalized }
+      })
+    },
+    toggleApplyDomain: (domain) =>
+      set((state) => {
+        const has = state.applyScope.includes(domain)
+        if (has) {
+          if (state.applyScope.length <= 1) return state
+          return {
+            applyScope: state.applyScope.filter((entry) => entry !== domain),
+          }
+        }
+        const nextSet = new Set([...state.applyScope, domain])
+        return {
+          applyScope: THEME_DOMAINS.filter((entry) => nextSet.has(entry)),
+        }
+      }),
     openFamilyDrawer: (family) =>
       set({ activeFamilyDrawer: family, familyBrowserOpen: false }),
     closeFamilyDrawer: () =>
@@ -160,8 +176,6 @@ export const useThemerUIStore = create<ThemerUIStore>()((set, get) => {
       set((state) =>
         state.inspectorLayout === null ? state : { inspectorLayout: null }
       ),
-    // Runs inside the click handler, so the browser sees the user gesture
-    // that requestFullscreen needs.
     toggleFullscreen: () => {
       if (get().fullscreenPreview) void exitFullscreen(setFullscreen)
       else void enterFullscreen(setFullscreen)

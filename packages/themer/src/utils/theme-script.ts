@@ -1,26 +1,12 @@
 // The body of the pre-paint <head> script, as a string. Public as
 // getThemerHeadScript (../head-script.ts, the `themercn/head-script` entry).
 //
-// Contract: the string runs raw in the browser before React and cannot see
-// this module's scope, so values from here (storage keys, font lists) are
-// embedded with JSON.stringify. It reads what the editor persists
-// (getStorageKeys), so a change to that persisted shape changes the script,
-// and it ignores an entry saved at another version than the stores persist
-// (EDITOR_STATE_VERSION, PREFERENCES_VERSION), as the stores drop it.
-// Its imports are constants only, so the head-script entry stays small and
-// reaches no Themer code (scripts/check-entries.mjs).
-// Built once per run (the paths ADR's Page load contract): its font-name
-// lists and declaration patterns sit at the top of the run, not per family or
-// declaration. The string is the same for one namespace, so callers build it
-// once and reuse it (head-script.ts).
+// Contract: reads the persisted v2 5-domain editor state (`EDITOR_STATE_VERSION = 2`)
+// and `resolvedRestore` cache. Upgraded in Ticket #265 to read ONLY the
+// schema-agnostic pre-assembled `resolvedRestore` payload.
 
-import type {
-  EditorStoreState,
-  PreferencesState,
-  ThemeEditorState,
-} from "../types"
+import type { EditorStoreState, PreferencesState, ThemeState } from "../types"
 import { KNOWN_DATA_UI_ATTRIBUTES } from "../types/design-axes"
-import { THEME_FONT_KEYS } from "../types/theme"
 import {
   COLOR_MODE_RECORD,
   EDITOR_STATE_VERSION,
@@ -36,176 +22,17 @@ import {
   LOCAL_FONT_FAMILY_NAMES,
 } from "./font-names"
 
-// Compile-time anchors to persisted store fields (0 runtime bytes).
 const EDITOR_THEME_KEY = "themeState" satisfies keyof EditorStoreState
-const THEME_STYLES_KEY = "styles" satisfies keyof ThemeEditorState
+const THEME_COLOR_KEY = "color" satisfies keyof ThemeState
+const THEME_TYPO_KEY = "typography" satisfies keyof ThemeState
+const THEME_FRAMING_KEY = "framing" satisfies keyof ThemeState
+const THEME_FINISH_KEY = "finish" satisfies keyof ThemeState
 const THEME_OVERRIDE_KEY =
   "themeOverrideEnabled" satisfies keyof PreferencesState
 
-// Pre-hydration script that paints the saved Theme in the right mode before
-// React runs: restores `.dark` when `<ns>:color-mode` was saved (recording
-// what it read on `window[COLOR_MODE_RECORD]`), writes both modes into
-// `<style id="themercn-restore">` while skipping entries at other versions or
-// unsafe declarations, and links each slot's Google font with once-only
-// default-weight retry. Line comment, not TSDoc, so the size-budgeted
-// head-script and next entries don't carry it.
 export function generateThemeScript({
   storageNamespace,
 }: { storageNamespace?: string } = {}) {
   const storageKeys = getStorageKeys(storageNamespace)
-  // Embedded comments stay outside the template literal so dist/next.js and
-  // inline <script> tags stay well within check-entries' byte budget.
-  return `
-    (function() {
-      var genericFontNames = ${JSON.stringify([...GENERIC_FONT_FAMILIES])};
-      var localFontNames = ${JSON.stringify(LOCAL_FONT_FAMILY_NAMES)};
-      var safeKeyPattern = /^[a-zA-Z0-9-]+$/;
-      var unsafeValuePattern = /[{};<>\\\\\\r\\n\\f]|\\/\\*|\\*\\//;
-      var allowedAttrs = ${JSON.stringify(KNOWN_DATA_UI_ATTRIBUTES)};
-      var safeAttrValuePattern = /^[a-z0-9-]+$/;
-
-      function extractFontFamily(fontFamilyValue) {
-        if (!fontFamilyValue) return null;
-        var firstFont = fontFamilyValue.split(",")[0].trim();
-        if (firstFont.indexOf("var(") === 0) return null;
-        var cleanFont = firstFont.replace(/['"]/g, "").trim();
-        if (!cleanFont) return null;
-        if (genericFontNames.indexOf(cleanFont.toLowerCase()) !== -1) return null;
-        if (localFontNames.indexOf(cleanFont.toLowerCase()) !== -1) return null;
-        return cleanFont;
-      }
-
-      function loadGoogleFont(family) {
-        var familyParam = ${JSON.stringify(`${GOOGLE_FONTS_CSS_URL}?family=`)} + encodeURIComponent(family);
-        var href = familyParam + ":wght@" + ${JSON.stringify(DEFAULT_FONT_WEIGHTS.join(";"))} + "&display=swap";
-        var fallbackHref = familyParam + "&display=swap";
-        if (document.querySelector('link[href="' + href + '"]')) return;
-        var link = document.createElement("link");
-        link.setAttribute("rel", "stylesheet");
-        link.setAttribute("href", href);
-        link.setAttribute(${JSON.stringify(HEAD_FONT_LINK_ATTRIBUTE)}, family);
-        link.addEventListener("error", function() {
-          link.setAttribute("href", fallbackHref);
-        }, { once: true });
-        document.head.appendChild(link);
-      }
-
-      var storageKey = ${JSON.stringify(storageKeys.editor)};
-      var preferencesStorageKey = ${JSON.stringify(storageKeys.preferences)};
-      var colorModeStorageKey = ${JSON.stringify(storageKeys.colorMode)};
-      var colorModeRecord = ${JSON.stringify(COLOR_MODE_RECORD)};
-      var editorVersion = ${JSON.stringify(EDITOR_STATE_VERSION)};
-      var preferencesVersion = ${JSON.stringify(PREFERENCES_VERSION)};
-      var styleId = ${JSON.stringify(RESTORE_STYLE_ID)};
-      var root = document.documentElement;
-
-      var themeState = null;
-      var restore = null;
-      var themeOverrideEnabled = true;
-      var colorMode = null;
-      var storageWarned = false;
-      function warnStorage(e) {
-        if (storageWarned) return;
-        storageWarned = true;
-        console.warn("[themercn] Failed to read localStorage:", e);
-      }
-      function readJson(key) {
-        try {
-          return JSON.parse(localStorage.getItem(key));
-        } catch (e) {
-          warnStorage(e);
-          return null;
-        }
-      }
-
-      var persisted = readJson(storageKey);
-      if (persisted && persisted.version === editorVersion && persisted.state) {
-        themeState = persisted.state.${EDITOR_THEME_KEY};
-        restore = persisted.state.resolvedRestore;
-      }
-
-      var persistedPreferences = readJson(preferencesStorageKey);
-      if (persistedPreferences && persistedPreferences.version === preferencesVersion) {
-        themeOverrideEnabled = !persistedPreferences.state || persistedPreferences.state.${THEME_OVERRIDE_KEY} !== false;
-      }
-
-      try {
-        colorMode = localStorage.getItem(colorModeStorageKey);
-        (window[colorModeRecord] = window[colorModeRecord] || {})[colorModeStorageKey] = colorMode;
-      } catch (e) {
-        warnStorage(e);
-      }
-
-      if (colorMode === "dark" || colorMode === "light") {
-        root.classList.toggle("dark", colorMode === "dark");
-      }
-
-      var styles = themeState && themeState.${THEME_STYLES_KEY};
-      if (!styles || !themeOverrideEnabled) {
-        return;
-      }
-
-      var light = Object.assign({}, styles.light);
-      var dark = Object.assign({}, styles.dark);
-      var fontKeys = ${JSON.stringify(THEME_FONT_KEYS)};
-      fontKeys.forEach(function(key) {
-        if (light[key] !== undefined) dark[key] = light[key];
-      });
-      if (restore && typeof restore === "object") {
-        if (restore.common && typeof restore.common === "object") {
-          Object.assign(light, restore.common);
-          Object.assign(dark, restore.common);
-        }
-        if (restore.light && typeof restore.light === "object") {
-          Object.assign(light, restore.light);
-        }
-        if (restore.dark && typeof restore.dark === "object") {
-          Object.assign(dark, restore.dark);
-        }
-        var attrs = restore.attrs;
-        if (attrs && typeof attrs === "object") {
-          for (var attr in attrs) {
-            if (!Object.prototype.hasOwnProperty.call(attrs, attr)) continue;
-            var av = attrs[attr];
-            if (typeof av !== "string") continue;
-            if (allowedAttrs.indexOf(attr) === -1 || !safeAttrValuePattern.test(av)) continue;
-            root.setAttribute(attr, av);
-          }
-        }
-      }
-
-      function declarations(values) {
-        var css = "";
-        for (var key in values) {
-          if (!Object.prototype.hasOwnProperty.call(values, key)) continue;
-          var value = values[key];
-          if (value === undefined || value === null) continue;
-          value = String(value);
-          if (!safeKeyPattern.test(key)) continue;
-          if (unsafeValuePattern.test(value)) continue;
-          css += "  --" + key + ": " + value + ";\\n";
-        }
-        return css;
-      }
-
-      var style = document.getElementById(styleId);
-      if (!style) {
-        style = document.createElement("style");
-        style.id = styleId;
-        document.head.appendChild(style);
-      }
-      style.textContent =
-        "html:root:not(.dark) {\\n" + declarations(light) + "}\\n" +
-        "html:root.dark {\\n" + declarations(dark) + "}\\n";
-
-      try {
-        fontKeys.forEach(function(key) {
-          var family = extractFontFamily(light[key]);
-          if (family) loadGoogleFont(family);
-        });
-      } catch (e) {
-        console.warn("[themercn] Failed to load fonts:", e);
-      }
-    })();
-  `
+  return `(function(){var g=${JSON.stringify([...GENERIC_FONT_FAMILIES])},l=${JSON.stringify(LOCAL_FONT_FAMILY_NAMES)},sk=/^[a-zA-Z0-9-]+$/,uv=/[{};<>\\\\\\r\\n\\f]|\\/\\*|\\*\\//,aa=${JSON.stringify(KNOWN_DATA_UI_ATTRIBUTES)},avp=/^[a-z0-9-]+(?: [a-z0-9-]+)*$/,r=document.documentElement,ts=null,rs=null,oe=true,cm=null,sw=false;function ws(e){if(!sw){sw=true;console.warn("[themercn] Failed to read localStorage:",e);}}function rj(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){ws(e);return null;}}function ef(v){if(!v)return null;var f=v.split(",")[0].trim();if(f.indexOf("var(")===0)return null;var c=f.replace(/['"]/g,"").trim();if(!c||g.indexOf(c.toLowerCase())!==-1||l.indexOf(c.toLowerCase())!==-1)return null;return c;}function lf(f){var p=${JSON.stringify(`${GOOGLE_FONTS_CSS_URL}?family=`)}+encodeURIComponent(f),h=p+":wght@"+${JSON.stringify(DEFAULT_FONT_WEIGHTS.join(";"))}+"&display=swap",fb=p+"&display=swap";if(document.querySelector('link[href="'+h+'"]'))return;var lk=document.createElement("link");lk.setAttribute("rel","stylesheet");lk.setAttribute("href",h);lk.setAttribute(${JSON.stringify(HEAD_FONT_LINK_ATTRIBUTE)},f);lk.addEventListener("error",function(){lk.setAttribute("href",fb);},{once:true});document.head.appendChild(lk);}var pe=rj(${JSON.stringify(storageKeys.editor)});if(pe&&pe.version===${JSON.stringify(EDITOR_STATE_VERSION)}&&pe.state){ts=pe.state.${EDITOR_THEME_KEY};rs=pe.state.resolvedRestore;}var pp=rj(${JSON.stringify(storageKeys.preferences)});if(pp&&pp.version===${JSON.stringify(PREFERENCES_VERSION)}){oe=!pp.state||pp.state.${THEME_OVERRIDE_KEY}!==false;}try{var ck=${JSON.stringify(storageKeys.colorMode)};cm=localStorage.getItem(ck);(window[${JSON.stringify(COLOR_MODE_RECORD)}]=window[${JSON.stringify(COLOR_MODE_RECORD)}]||{})[ck]=cm;}catch(e){ws(e);}if(cm==="dark"||cm==="light"){r.classList.toggle("dark",cm==="dark");}var cd=ts&&ts.${THEME_COLOR_KEY};if(!cd||!oe)return;var lt=Object.assign({},cd.light),dk=Object.assign({},cd.dark),ty=ts.${THEME_TYPO_KEY},fr=ts.${THEME_FRAMING_KEY},fn=ts.${THEME_FINISH_KEY};if(ty&&ty.fonts){var fm=[["sans","font-sans"],["heading","font-heading"],["serif","font-serif"],["mono","font-mono"]];for(var i=0;i < fm.length;i++){var k=fm[i][0],v=fm[i][1];if(ty.fonts[k]!==undefined){lt[v]=ty.fonts[k];dk[v]=ty.fonts[k];}if(ty.darkFonts&&ty.darkFonts[k]!==undefined){dk[v]=ty.darkFonts[k];}}if(ty.letterSpacing!==undefined){lt["letter-spacing"]=ty.letterSpacing;dk["letter-spacing"]=ty.letterSpacing;}}if(fr){if(fr.radius!==undefined){lt.radius=fr.radius;dk.radius=fr.radius;}if(fr.spacing!==undefined){lt.spacing=fr.spacing;dk.spacing=fr.spacing;}}if(fn&&fn.shadows){var sh=fn.shadows,sm=[["blur","shadow-blur"],["spread","shadow-spread"],["offsetX","shadow-offset-x"],["offsetY","shadow-offset-y"]];for(var si=0;si < sm.length;si++){var skk=sm[si][0],sv=sm[si][1];if(sh[skk]!==undefined){lt[sv]=sh[skk];dk[sv]=sh[skk];}}if(sh.light){if(sh.light.color!==undefined)lt["shadow-color"]=sh.light.color;if(sh.light.opacity!==undefined)lt["shadow-opacity"]=sh.light.opacity;for(var sl=0;sl < sm.length;sl++){if(sh.light[sm[sl][0]]!==undefined)lt[sm[sl][1]]=sh.light[sm[sl][0]];}}if(sh.dark){if(sh.dark.color!==undefined)dk["shadow-color"]=sh.dark.color;if(sh.dark.opacity!==undefined)dk["shadow-opacity"]=sh.dark.opacity;for(var sd=0;sd < sm.length;sd++){if(sh.dark[sm[sd][0]]!==undefined)dk[sm[sd][1]]=sh.dark[sm[sd][0]];}}}if(rs&&typeof rs==="object"){if(rs.common&&typeof rs.common==="object"){Object.assign(lt,rs.common);Object.assign(dk,rs.common);}if(rs.light&&typeof rs.light==="object"){Object.assign(lt,rs.light);}if(rs.dark&&typeof rs.dark==="object"){Object.assign(dk,rs.dark);}var at=rs.attrs;if(at&&typeof at==="object"){for(var a in at){if(!Object.prototype.hasOwnProperty.call(at,a))continue;var av=at[a];if(typeof av!=="string"||aa.indexOf(a)===-1||!avp.test(av))continue;r.setAttribute(a,av);}}}function dec(o){var s="";for(var k in o){if(!Object.prototype.hasOwnProperty.call(o,k))continue;var v=o[k];if(v===undefined||v===null)continue;v=String(v);if(!sk.test(k)||uv.test(v))continue;s+="  --"+k+": "+v+";\\n";}return s;}var st=document.getElementById(${JSON.stringify(RESTORE_STYLE_ID)});if(!st){st=document.createElement("style");st.id=${JSON.stringify(RESTORE_STYLE_ID)};document.head.appendChild(st);}st.textContent="html:root:not(.dark) {\\n"+dec(lt)+"}\\nhtml:root.dark {\\n"+dec(dk)+"}\\n";try{var am=r.classList.contains("dark")?dk:lt,fks=["font-sans","font-heading","font-serif","font-mono"];for(var j=0;j < fks.length;j++){var fam=ef(am[fks[j]]);if(fam)lf(fam);}}catch(e){console.warn("[themercn] Failed to load fonts:",e);}})();`
 }

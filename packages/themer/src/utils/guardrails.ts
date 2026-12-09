@@ -1,31 +1,21 @@
 // Live Guardrails engine: WeakMap-memoized evaluation combining the 29-pair
 // WCAG 2.2 + SC 1.4.11 + advisory beta APCA contrast audit, all 4 Physical
 // Laws + Norman Anti-False-Signifier rule, Visual Weight Budget (`W`), and
-// deterministic 2-phase idempotent 1-click Harmonize.
-//
-// Contract:
-// - Pure `utils` layer module importing only `config`, `types`, and sibling
-//   `utils` (ADR 0003).
-// - Zero `JSON.stringify` calls; memoizes `evaluateGuardrails(themeState, mode)`
-//   in a module-level `WeakMap<ThemeEditorState, ...>` and deduplicates colour
-//   parses per evaluation via one `ColorParseCache`.
-// - Visual Weight Budget uses symbol `W` (GLOSSARY.md); `W > 4.5` is strictly
-//   a non-blocking advisory nudge and NEVER increments `blockingCount`.
-// - `harmonizeTheme` is strictly idempotent (`harmonizeTheme(h, m) === h`) and
-//   `computeHarmonizePatch` produces a minimal `HarmonizePatch` for atomic
-//   single-undo commits via `EditorStore.applyHarmonizePatch`.
+// deterministic 2-phase idempotent 1-click Harmonize over v2 5-domain ThemeState.
 
 import * as culori from "culori"
 import { VISUAL_WEIGHT_BUDGET, WCAG_CONTRAST } from "../config/constants"
 import {
-  pruneExpertOverrides,
   pruneFamilyOverrides,
+  pruneFinishDomain,
+  pruneFramingDomain,
 } from "../config/theme-normalization"
 import type {
   ComponentFamilyId,
   ContrastLevel,
   ContrastPairSpec,
   ContrastResult,
+  CustomShadowScale,
   Elevation,
   GuardrailsReport,
   GuardrailsStatus,
@@ -34,12 +24,12 @@ import type {
   PhysicsFinding,
   ResolvedSurfacePhysics,
   SrgbTuple,
-  ThemeDesignAxes,
-  ThemeEditorState,
-  ThemeExpertOverrides,
+  ThemeColorTokens,
   ThemeFamilyOverrides,
+  ThemeFinishDomain,
+  ThemeFramingDomain,
   ThemeMode,
-  ThemeOverrideKey,
+  ThemeState,
   VisualWeightBreakdown,
   VisualWeightZone,
 } from "../types"
@@ -58,6 +48,7 @@ import {
   type ColorParseCache,
 } from "./contrast-checker"
 import {
+  SIDEBAR_SYNC_MAP,
   computeInnerRadiusPx,
   computeOuterRadiusPx,
   deriveSurfaceProperties,
@@ -65,6 +56,7 @@ import {
   resolveFinishDefaults,
 } from "./derive-surface"
 import { formatCssNumber, parseLength } from "./length"
+import { resolveModeShadowInputs } from "./shadows"
 
 const inRgb = culori.inGamut("rgb")
 
@@ -140,6 +132,22 @@ const ACTIVE_BEVEL_VALUES: ReadonlySet<string> = new Set([
   "press",
 ])
 
+function displayedModeColors(
+  themeState: ThemeState,
+  mode: ThemeMode
+): ThemeColorTokens {
+  const base = themeState.color[mode]
+  if (themeState.color.regionPolarity !== "synced-sidebar") return base
+  const resolved: ThemeColorTokens = { ...base }
+  for (const [sidebarKey, canvasKey] of Object.entries(SIDEBAR_SYNC_MAP) as [
+    keyof typeof SIDEBAR_SYNC_MAP,
+    (typeof SIDEBAR_SYNC_MAP)[keyof typeof SIDEBAR_SYNC_MAP],
+  ][]) {
+    resolved[sidebarKey] = base[canvasKey]
+  }
+  return resolved
+}
+
 function violatesYellowInkRule(
   bgRgb: SrgbTuple,
   fgRgb: SrgbTuple,
@@ -184,10 +192,10 @@ function shadowVectorAngleDeg(dx: number, dy: number): number {
 
 function resolveLightAngleDeg(
   physics: ResolvedSurfacePhysics,
-  overrides: ThemeExpertOverrides
+  finish: ThemeFinishDomain
 ): number {
-  if (overrides.lightAngleDeg !== undefined) {
-    return ((overrides.lightAngleDeg % 360) + 360) % 360
+  if (finish.lightAngleDeg !== undefined) {
+    return ((finish.lightAngleDeg % 360) + 360) % 360
   }
   return physics.lightAngle === "top-left" ? 135 : 180
 }
@@ -221,33 +229,33 @@ function effectiveBorderWidthPx(physics: ResolvedSurfacePhysics): number {
 
 function hasTranslucentMaterial(
   physics: ResolvedSurfacePhysics,
-  overrides: ThemeExpertOverrides
+  finish: ThemeFinishDomain
 ): boolean {
   return (
     physics.material === "frosted" ||
     physics.material === "liquid-glass" ||
-    (overrides.glassBlurPx !== undefined && overrides.glassBlurPx >= 4)
+    (finish.glassBlurPx !== undefined && finish.glassBlurPx >= 4)
   )
 }
 
 function isHardElevationActive(
   physics: ResolvedSurfacePhysics,
-  overrides: ThemeExpertOverrides
+  finish: ThemeFinishDomain
 ): boolean {
   if (physics.elevation !== "hard") return false
-  const strength = overrides.elevationStrengthPct ?? 100
-  const depth = overrides.elevationDepthPx ?? DEFAULT_ELEVATION_DEPTH_PX.hard
+  const strength = finish.elevationStrengthPct ?? 100
+  const depth = finish.elevationDepthPx ?? DEFAULT_ELEVATION_DEPTH_PX.hard
   return strength > 0 && depth > 0
 }
 
 function isShadowActive(
   physics: ResolvedSurfacePhysics,
-  overrides: ThemeExpertOverrides
+  finish: ThemeFinishDomain
 ): boolean {
   if (physics.elevation === "none") return false
-  const strength = overrides.elevationStrengthPct ?? 100
+  const strength = finish.elevationStrengthPct ?? 100
   const depth =
-    overrides.elevationDepthPx ?? DEFAULT_ELEVATION_DEPTH_PX[physics.elevation]
+    finish.elevationDepthPx ?? DEFAULT_ELEVATION_DEPTH_PX[physics.elevation]
   return strength > 0 && depth > 0
 }
 
@@ -320,12 +328,12 @@ function findFalseSignifierFamilies(
 
 function hasGlassOnGlassOverride(
   physics: ResolvedSurfacePhysics,
-  overrides: ThemeExpertOverrides,
+  finish: ThemeFinishDomain,
   familyOverrides: ThemeFamilyOverrides,
   mode: ThemeMode,
   cache: ColorParseCache
 ): boolean {
-  if (!hasTranslucentMaterial(physics, overrides)) return false
+  if (!hasTranslucentMaterial(physics, finish)) return false
   const cards = familyOverrides.cards
   if (!cards) return false
   const cardMaterial = readUntypedField(cards, "material")
@@ -341,10 +349,13 @@ function hasGlassOnGlassOverride(
  * Border, Elevation, Surface Contour, Control Bevel, Specular Rim, and Material.
  */
 export function computeVisualWeight(
-  themeState: Pick<ThemeEditorState, "axes" | "overrides">
+  themeState: Pick<
+    ThemeState,
+    "color" | "typography" | "framing" | "finish" | "interaction"
+  >
 ): VisualWeightBreakdown {
-  const { axes, overrides } = themeState
-  const physics = resolveEffectivePhysics(axes, overrides)
+  const { color, finish } = themeState
+  const physics = resolveEffectivePhysics(themeState)
 
   // 1. Border (`0.0`–`2.0`)
   const rawBorderWidthPx = Math.max(
@@ -352,9 +363,9 @@ export function computeVisualWeight(
     parseLength(physics.borderWidth, "px", 0)
   )
   let wBorder: number
-  if (overrides.borderOpacityPct !== undefined) {
+  if (finish.borderOpacityPct !== undefined) {
     const effWidth = effectiveBorderWidthPx(physics)
-    const opacityPct = clamp(overrides.borderOpacityPct, 0, 100)
+    const opacityPct = clamp(finish.borderOpacityPct, 0, 100)
     wBorder =
       effWidth === 0 || opacityPct === 0
         ? 0
@@ -366,7 +377,7 @@ export function computeVisualWeight(
     wBorder = physics.elevation === "hairline" ? 0.5 : 1.0
   } else if (rawBorderWidthPx === 0) {
     wBorder = 0
-  } else if (rawBorderWidthPx >= 2 && axes.contrastLevel === "high") {
+  } else if (rawBorderWidthPx >= 2 && color.contrastLevel === "high") {
     wBorder = 2.0
   } else {
     wBorder = 1.0
@@ -375,14 +386,13 @@ export function computeVisualWeight(
   // 2. Elevation (`0.0`–`2.2`)
   let wElevation: number
   if (
-    overrides.elevationStrengthPct !== undefined ||
-    overrides.elevationDepthPx !== undefined
+    finish.elevationStrengthPct !== undefined ||
+    finish.elevationDepthPx !== undefined
   ) {
     const strength =
-      overrides.elevationStrengthPct ?? (physics.elevation === "none" ? 0 : 100)
+      finish.elevationStrengthPct ?? (physics.elevation === "none" ? 0 : 100)
     const depth =
-      overrides.elevationDepthPx ??
-      DEFAULT_ELEVATION_DEPTH_PX[physics.elevation]
+      finish.elevationDepthPx ?? DEFAULT_ELEVATION_DEPTH_PX[physics.elevation]
     wElevation =
       strength <= 0 || depth <= 0
         ? 0
@@ -393,26 +403,26 @@ export function computeVisualWeight(
 
   // 3. Surface Contour (`0.0`–`2.0`)
   const wContour =
-    overrides.contourStrengthPct !== undefined
-      ? 2.0 * (clamp(overrides.contourStrengthPct, 0, 100) / 100)
+    finish.contourStrengthPct !== undefined
+      ? 2.0 * (clamp(finish.contourStrengthPct, 0, 100) / 100)
       : W_CONTOUR[physics.surfaceContour]
 
   // 4. Control Bevel (`0.0`–`1.5`)
   const wBevel =
-    overrides.bevelDepthPct !== undefined
-      ? 1.5 * (clamp(overrides.bevelDepthPct, 0, 100) / 100)
+    finish.bevelDepthPct !== undefined
+      ? 1.5 * (clamp(finish.bevelDepthPct, 0, 100) / 100)
       : W_BEVEL[physics.controlBevel]
 
   // 5. Specular Rim (`0.0`–`1.5`)
   const wSpecular =
-    overrides.specularIntensityPct !== undefined
-      ? 1.5 * (clamp(overrides.specularIntensityPct, 0, 100) / 100)
+    finish.specularIntensityPct !== undefined
+      ? 1.5 * (clamp(finish.specularIntensityPct, 0, 100) / 100)
       : W_SPECULAR[physics.specularRim]
 
   // 6. Material (`0.0`–`2.0`)
   const wMaterial =
-    overrides.glassBlurPx !== undefined
-      ? Math.min(2.0, 2.0 * (Math.max(0, overrides.glassBlurPx) / 24))
+    finish.glassBlurPx !== undefined
+      ? Math.min(2.0, 2.0 * (Math.max(0, finish.glassBlurPx) / 24))
       : W_MATERIAL[physics.material]
 
   const border = round2(wBorder)
@@ -457,17 +467,14 @@ export function computeVisualWeight(
 
 interface SeparationContext {
   readonly mode: ThemeMode
-  readonly axes: ThemeDesignAxes
+  readonly contrastLevel: ContrastLevel
   readonly physics: ResolvedSurfacePhysics
-  readonly overrides: ThemeExpertOverrides
+  readonly finish: ThemeFinishDomain
   readonly borderRaw: string | undefined
   readonly cache: ColorParseCache
 }
 
-function deltaLMin(
-  mode: ThemeMode,
-  contrastLevel: ThemeDesignAxes["contrastLevel"]
-): number {
+function deltaLMin(mode: ThemeMode, contrastLevel: ContrastLevel): number {
   if (contrastLevel === "high") return 0.055
   return mode === "dark" ? 0.04 : 0.035
 }
@@ -478,7 +485,7 @@ function isBorderVisible(
   ctx: SeparationContext
 ): boolean {
   const effWidth = effectiveBorderWidthPx(ctx.physics)
-  const opacityPct = ctx.overrides.borderOpacityPct ?? 100
+  const opacityPct = ctx.finish.borderOpacityPct ?? 100
   if (effWidth <= 0 || opacityPct <= 0 || !ctx.borderRaw) return false
 
   const parsedBorder = parseColorCached(ctx.borderRaw, ctx.cache)
@@ -495,7 +502,6 @@ function isBorderVisible(
     parentRgb,
     ctx.cache
   ).rgb
-  // Apply continuous borderOpacityPct scaling when explicitly overridden.
   const scaledS =
     opacityPct < 100
       ? {
@@ -528,7 +534,7 @@ function hasFigureGroundSeparation(
 ): boolean {
   const lS = srgbToOklch(surfaceRgb).l
   const lP = srgbToOklch(parentRgb).l
-  const dMin = deltaLMin(ctx.mode, ctx.axes.contrastLevel)
+  const dMin = deltaLMin(ctx.mode, ctx.contrastLevel)
 
   const tonalSep = Math.abs(lS - lP) >= dMin
   if (tonalSep) return true
@@ -542,28 +548,28 @@ function hasFigureGroundSeparation(
     ctx.physics.darkElevation === "shadow" &&
     ctx.physics.specularRim === "off"
   const shadowVis =
-    isShadowActive(ctx.physics, ctx.overrides) && !shadowExcludedInDark
+    isShadowActive(ctx.physics, ctx.finish) && !shadowExcludedInDark
   if (shadowVis) return true
 
-  const hasGlass = hasTranslucentMaterial(ctx.physics, ctx.overrides)
+  const hasGlass = hasTranslucentMaterial(ctx.physics, ctx.finish)
   const glassRim = hasGlass && (ctx.physics.specularRim !== "off" || borderVis)
   return glassRim
 }
 
 function evaluatePhysicsLaws(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode,
   visualWeight: VisualWeightBreakdown,
   cache: ColorParseCache,
   options?: GuardrailsEvaluationOptions
 ): PhysicsFinding[] {
   const findings: PhysicsFinding[] = []
-  const { axes, overrides, familyOverrides } = themeState
-  const modeStyles = themeState.styles[mode]
+  const { color, framing, finish, familyOverrides } = themeState
+  const modeColors = displayedModeColors(themeState, mode)
   const derived = deriveSurfaceProperties(themeState, mode)
   const physics = derived.physics
   const { canvasRgb, cardRgb, trayRgb, wellRgb } = resolveDerivedSurfaces(
-    modeStyles,
+    modeColors,
     mode,
     physics.material,
     cache
@@ -571,24 +577,24 @@ function evaluatePhysicsLaws(
 
   const sepCtx: SeparationContext = {
     mode,
-    axes,
+    contrastLevel: color.contrastLevel,
     physics,
-    overrides,
-    borderRaw: modeStyles.border,
+    finish,
+    borderRaw: modeColors.border,
     cache,
   }
 
   const lBg = srgbToOklch(canvasRgb).l
   const lCard = cardRgb ? srgbToOklch(cardRgb).l : lBg
-  const dMin = deltaLMin(mode, axes.contrastLevel)
+  const dMin = deltaLMin(mode, color.contrastLevel)
   const borderVisCardBg = cardRgb
     ? isBorderVisible(cardRgb, canvasRgb, sepCtx)
     : false
 
   // --- Law 1: Figure-Ground Separation ---
-  if (axes.framing !== "open" && cardRgb) {
+  if (framing.envelope !== "open" && cardRgb) {
     const law1Failed =
-      axes.framing === "nested" && trayRgb
+      framing.envelope === "nested" && trayRgb
         ? !hasFigureGroundSeparation(trayRgb, canvasRgb, sepCtx) ||
           !hasFigureGroundSeparation(cardRgb, trayRgb, sepCtx)
         : !hasFigureGroundSeparation(cardRgb, canvasRgb, sepCtx)
@@ -607,9 +613,9 @@ function evaluatePhysicsLaws(
     }
   }
 
-  if (wellRgb && modeStyles.muted) {
+  if (wellRgb && modeColors.muted) {
     const mutedRgb = resolveToCompositedSrgb(
-      modeStyles.muted,
+      modeColors.muted,
       wellRgb,
       cache
     ).rgb
@@ -633,9 +639,9 @@ function evaluatePhysicsLaws(
   }
 
   // --- Law 2: Lighting Unity, 6 Hard Contradictions & Norman Anti-False-Signifier ---
-  const hasGlass = hasTranslucentMaterial(physics, overrides)
-  const hardElev = isHardElevationActive(physics, overrides)
-  const lightAngleDeg = resolveLightAngleDeg(physics, overrides)
+  const hasGlass = hasTranslucentMaterial(physics, finish)
+  const hardElev = isHardElevationActive(physics, finish)
+  const lightAngleDeg = resolveLightAngleDeg(physics, finish)
 
   if (hasGlass && (hardElev || isObliqueLight(lightAngleDeg))) {
     findings.push({
@@ -663,13 +669,12 @@ function evaluatePhysicsLaws(
 
   const pillowActive =
     physics.surfaceContour === "pillow" ||
-    (overrides.contourStrengthPct !== undefined &&
-      overrides.contourStrengthPct >= 25)
+    (finish.contourStrengthPct !== undefined && finish.contourStrengthPct >= 25)
   const sunkenActive =
     options?.previewDepth === "sunken" ||
     hasSunkenFamilyOverride(familyOverrides, mode)
 
-  if (pillowActive && (axes.finish === "flat" || sunkenActive)) {
+  if (pillowActive && (finish.profile === "flat" || sunkenActive)) {
     findings.push({
       id: "law-2-pillow-conflict",
       law: 2,
@@ -681,30 +686,31 @@ function evaluatePhysicsLaws(
     })
   }
 
-  const dx = parseLength(modeStyles["shadow-offset-x"], "px", 0)
-  const dy = parseLength(modeStyles["shadow-offset-y"], "px", 0)
-  if (Math.hypot(dx, dy) >= 1) {
-    const bottomLit = dy < -0.5
-    const angleMismatch =
-      (physics.controlBevel !== "none" || physics.specularRim !== "off") &&
-      angularDistanceDeg(shadowVectorAngleDeg(dx, dy), lightAngleDeg) > 25
-    if (bottomLit || angleMismatch) {
-      findings.push({
-        id: "law-2-angle-desync",
-        law: 2,
-        severity: "error",
-        title: "Shadow vector disagrees with light angle",
-        message: bottomLit
-          ? "Shadows must cast downward from an overhead or top-left light source, never upward."
-          : "Align shadow offsets with the active Light Angle so bevels, specular rims, and drop shadows share one light source.",
-        autoFixable: true,
-      })
+  if (finish.shadows) {
+    const shadowInputs = resolveModeShadowInputs(finish.shadows, mode)
+    const dx = parseLength(shadowInputs.offsetX, "px", 0)
+    const dy = parseLength(shadowInputs.offsetY, "px", 0)
+    if (Math.hypot(dx, dy) >= 1) {
+      const bottomLit = dy < -0.5
+      const angleMismatch =
+        (physics.controlBevel !== "none" || physics.specularRim !== "off") &&
+        angularDistanceDeg(shadowVectorAngleDeg(dx, dy), lightAngleDeg) > 25
+      if (bottomLit || angleMismatch) {
+        findings.push({
+          id: "law-2-angle-desync",
+          law: 2,
+          severity: "error",
+          title: "Shadow vector disagrees with light angle",
+          message: bottomLit
+            ? "Shadows must cast downward from an overhead or top-left light source, never upward."
+            : "Align shadow offsets with the active Light Angle so bevels, specular rims, and drop shadows share one light source.",
+          autoFixable: true,
+        })
+      }
     }
   }
 
-  if (
-    hasGlassOnGlassOverride(physics, overrides, familyOverrides, mode, cache)
-  ) {
+  if (hasGlassOnGlassOverride(physics, finish, familyOverrides, mode, cache)) {
     findings.push({
       id: "law-2-glass-on-glass",
       law: 2,
@@ -716,7 +722,7 @@ function evaluatePhysicsLaws(
     })
   }
 
-  if (sunkenActive && (axes.finish === "graphic" || hardElev)) {
+  if (sunkenActive && (finish.profile === "graphic" || hardElev)) {
     findings.push({
       id: "law-2-sunken-graphic",
       law: 2,
@@ -741,16 +747,16 @@ function evaluatePhysicsLaws(
   }
 
   // --- Law 3: Concentric Geometry ---
-  const rOuterPx = computeOuterRadiusPx(modeStyles.radius, overrides)
+  const rOuterPx = computeOuterRadiusPx(framing.radius, framing)
   const rInnerIdeal = computeInnerRadiusPx({
-    radius: modeStyles.radius,
+    radius: framing.radius,
     physics,
-    overrides,
+    framing,
     ignoreInnerOverride: true,
   })
 
   const explicitInnerPx =
-    overrides.radiusInnerPx ??
+    framing.radiusInnerPx ??
     (familyOverrides.cards?.innerRadius !== undefined
       ? Math.max(0, parseLength(familyOverrides.cards.innerRadius, "px", 0))
       : undefined)
@@ -792,7 +798,7 @@ function evaluatePhysicsLaws(
     }
   }
 
-  if (axes.controlShape === "pill" && familyOverrides.fields?.radius) {
+  if (framing.controlShape === "pill" && familyOverrides.fields?.radius) {
     const fieldRadiusPx = parseLength(familyOverrides.fields.radius, "px", 0)
     if (fieldRadiusPx > 16) {
       findings.push({
@@ -846,7 +852,7 @@ function evaluatePhysicsLaws(
 
     if (lBg < 0.3) {
       for (const key of CHROMATIC_DARK_TOKENS) {
-        const raw = modeStyles[key]
+        const raw = modeColors[key]
         if (!raw) continue
         const parsed = parseColorCached(raw, cache)
         if (!parsed.valid) continue
@@ -867,9 +873,9 @@ function evaluatePhysicsLaws(
       }
     }
 
-    if (modeStyles.foreground) {
+    if (modeColors.foreground) {
       const fgRgb = resolveToCompositedSrgb(
-        modeStyles.foreground,
+        modeColors.foreground,
         canvasRgb,
         cache
       ).rgb
@@ -914,12 +920,12 @@ function evaluatePhysicsLaws(
   }
 
   for (const [bgKey, fgKey] of YELLOW_INK_PAIRS) {
-    const rawBg = modeStyles[bgKey]
-    const rawFg = modeStyles[fgKey]
+    const rawBg = modeColors[bgKey]
+    const rawFg = modeColors[fgKey]
     if (!rawBg || !rawFg) continue
     const bgRgb = resolveToCompositedSrgb(rawBg, canvasRgb, cache).rgb
     const fgRgb = resolveToCompositedSrgb(rawFg, bgRgb, cache).rgb
-    if (violatesYellowInkRule(bgRgb, fgRgb, axes.contrastLevel)) {
+    if (violatesYellowInkRule(bgRgb, fgRgb, color.contrastLevel)) {
       findings.push({
         id: "law-4-yellow-ink",
         law: 4,
@@ -945,7 +951,7 @@ function evaluatePhysicsLaws(
     })
   } else if (
     visualWeight.total < VISUAL_WEIGHT_BUDGET.MIN_TONAL_ONLY &&
-    axes.framing !== "open" &&
+    framing.envelope !== "open" &&
     Math.abs(lCard - lBg) < dMin
   ) {
     findings.push({
@@ -963,22 +969,23 @@ function evaluatePhysicsLaws(
 }
 
 const guardrailsCache = new WeakMap<
-  ThemeEditorState,
+  ThemeState,
   Partial<Record<ThemeMode, GuardrailsReport>>
 >()
 
 function buildGuardrailsReport(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode,
   options?: GuardrailsEvaluationOptions
 ): GuardrailsReport {
   const cache = createColorParseCache()
-  const physics = resolveEffectivePhysics(themeState.axes, themeState.overrides)
+  const physics = resolveEffectivePhysics(themeState)
+  const modeColors = displayedModeColors(themeState, mode)
 
-  const contrastResults = checkThemeContrast(themeState.styles[mode], {
+  const contrastResults = checkThemeContrast(modeColors, {
     mode,
-    contrastLevel: themeState.axes.contrastLevel,
-    fieldFill: themeState.axes.fieldFill,
+    contrastLevel: themeState.color.contrastLevel,
+    fieldFill: themeState.finish.fieldFill,
     material: physics.material,
     parseCache: cache,
   })
@@ -1024,7 +1031,7 @@ function buildGuardrailsReport(
 
   return Object.freeze({
     mode,
-    contrastLevel: themeState.axes.contrastLevel,
+    contrastLevel: themeState.color.contrastLevel,
     contrastResults: Object.freeze(contrastResults),
     physicsFindings: Object.freeze(physicsFindings),
     visualWeight,
@@ -1042,17 +1049,8 @@ function buildGuardrailsReport(
   })
 }
 
-/**
- * Evaluate the complete Live Guardrails report (29-pair WCAG 2.2 + SC 1.4.11 +
- * advisory beta APCA `Lc`, 4 Physical Laws + Anti-False-Signifier, Visual
- * Weight Budget `W`) for one `(themeState, mode)`.
- *
- * Memoized in a module-level `WeakMap` on `ThemeEditorState` identity when
- * called with default options (`0` `JSON.stringify`, single shared
- * `ColorParseCache` per evaluation).
- */
 export function evaluateGuardrails(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode = themeState.currentMode,
   options?: GuardrailsEvaluationOptions
 ): GuardrailsReport {
@@ -1071,25 +1069,10 @@ export function evaluateGuardrails(
 
 // --- Deterministic 2-Phase Idempotent 1-Click Harmonize ---------------------
 
-function isDiscreteOverrideKey(
-  defaults: ResolvedSurfacePhysics,
-  key: ThemeOverrideKey
-): key is keyof ResolvedSurfacePhysics {
-  return key in defaults
-}
-
-function setOverrideValue<K extends ThemeOverrideKey>(
-  overrides: ThemeExpertOverrides,
-  defaults: ResolvedSurfacePhysics,
-  key: K,
-  value: ThemeExpertOverrides[K]
-): void {
-  if (isDiscreteOverrideKey(defaults, key) && defaults[key] === value) {
-    delete overrides[key]
-  } else {
-    overrides[key] = value
-  }
-}
+type FinishPinKey = Exclude<
+  keyof ThemeFinishDomain,
+  "profile" | "fieldFill" | "shadows"
+>
 
 function cloneFamilyOverrides(
   familyOverrides: ThemeFamilyOverrides
@@ -1123,70 +1106,86 @@ const YELLOW_PAIR_SPECS: ReadonlyMap<string, ContrastPairSpec> = new Map(
   CONTRAST_PAIR_CATALOG.map((spec) => [spec.fg, spec])
 )
 
-/**
- * Deterministic 2-phase idempotent Harmonize:
- * - Phase 1 resolves all hard physical contradictions (Laws 1–4 + Norman
- *   Anti-False-Signifier) in deterministic order.
- * - Phase 2 runs only when `W > 4.5` after Phase 1, trimming relief weights in
- *   fixed priority order and stopping as soon as `W <= 4.0`.
- *
- * Returns the **identical input reference** (`===`) when already harmonized,
- * guaranteeing `harmonizeTheme(harmonizeTheme(s, m), m) === harmonizeTheme(s, m)`.
- */
 export function harmonizeTheme(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode = themeState.currentMode
-): ThemeEditorState {
+): ThemeState {
   const initialReport = evaluateGuardrails(themeState, mode)
   if (!initialReport.canHarmonize) return themeState
 
-  const axes = themeState.axes
-  const defaults = resolveFinishDefaults(axes)
-  const overrides: ThemeExpertOverrides = { ...themeState.overrides }
+  const defaults = resolveFinishDefaults(themeState)
+  const finish: ThemeFinishDomain = {
+    ...themeState.finish,
+    ...(themeState.finish.shadows
+      ? {
+          shadows: {
+            ...themeState.finish.shadows,
+            light: { ...themeState.finish.shadows.light },
+            dark: { ...themeState.finish.shadows.dark },
+          },
+        }
+      : {}),
+  }
+  const framing: ThemeFramingDomain = { ...themeState.framing }
   const families = cloneFamilyOverrides(themeState.familyOverrides)
-  let lightStyles = { ...themeState.styles.light }
-  let darkStyles = { ...themeState.styles.dark }
+  let lightColors: ThemeColorTokens = { ...themeState.color.light }
+  let darkColors: ThemeColorTokens = { ...themeState.color.dark }
   let changed = false
 
-  const activeStyles = () => (mode === "dark" ? darkStyles : lightStyles)
-  const currentPhysics = () => resolveEffectivePhysics(axes, overrides)
-  const currentWeight = () => computeVisualWeight({ axes, overrides })
+  const activeColors = () => (mode === "dark" ? darkColors : lightColors)
+  const workingState = (): ThemeState => ({
+    ...themeState,
+    color: { ...themeState.color, light: lightColors, dark: darkColors },
+    framing,
+    finish,
+  })
+  const currentPhysics = () => resolveEffectivePhysics(workingState())
+  const currentWeight = () => computeVisualWeight(workingState())
 
-  const setModeToken = (token: string, value: string) => {
+  const setModeColor = (token: string, value: string) => {
     if (mode === "dark") {
-      if (darkStyles[token] !== value) {
-        darkStyles = { ...darkStyles, [token]: value }
+      if (darkColors[token] !== value) {
+        darkColors = { ...darkColors, [token]: value }
         changed = true
       }
-    } else if (lightStyles[token] !== value) {
-      lightStyles = { ...lightStyles, [token]: value }
+    } else if (lightColors[token] !== value) {
+      lightColors = { ...lightColors, [token]: value }
       changed = true
     }
   }
 
-  const setCommonToken = (
-    token: "shadow-offset-x" | "shadow-offset-y",
-    value: string
-  ) => {
-    if (lightStyles[token] !== value || darkStyles[token] !== value) {
-      lightStyles = { ...lightStyles, [token]: value }
-      darkStyles = { ...darkStyles, [token]: value }
+  const setShadowOffset = (axis: "offsetX" | "offsetY", value: string) => {
+    if (!finish.shadows) return
+    const nextShadows: CustomShadowScale = finish.shadows
+    if (nextShadows[axis] !== value || nextShadows[mode][axis] !== undefined) {
+      nextShadows[axis] = value
+      delete nextShadows[mode][axis]
       changed = true
     }
   }
 
-  const setOv = <K extends ThemeOverrideKey>(
+  const setFinishPin = <K extends FinishPinKey>(
     key: K,
-    value: ThemeExpertOverrides[K]
+    value: ThemeFinishDomain[K]
   ) => {
-    const before = overrides[key]
-    setOverrideValue(overrides, defaults, key, value)
-    if (overrides[key] !== before) changed = true
+    const before = finish[key]
+    if (
+      key in defaults &&
+      (defaults as unknown as Record<string, unknown>)[key] === value
+    ) {
+      if (Object.hasOwn(finish, key)) {
+        delete finish[key]
+        changed = true
+      }
+    } else if (before !== value) {
+      finish[key] = value
+      changed = true
+    }
   }
 
-  const delOv = (key: ThemeOverrideKey) => {
-    if (Object.hasOwn(overrides, key)) {
-      delete overrides[key]
+  const delFinishPin = (key: FinishPinKey) => {
+    if (Object.hasOwn(finish, key)) {
+      delete finish[key]
       changed = true
     }
   }
@@ -1215,7 +1214,7 @@ export function harmonizeTheme(
   if (
     hasGlassOnGlassOverride(
       currentPhysics(),
-      overrides,
+      finish,
       families as ThemeFamilyOverrides,
       mode,
       cache
@@ -1251,18 +1250,21 @@ export function harmonizeTheme(
   // 4. law-2-hard-glass
   {
     const p = currentPhysics()
-    if (hasTranslucentMaterial(p, overrides)) {
-      if (isHardElevationActive(p, overrides)) {
-        setOv("elevation", "diffused")
-        delOv("elevationStrengthPct")
-        delOv("elevationDepthPx")
+    if (hasTranslucentMaterial(p, finish)) {
+      if (isHardElevationActive(p, finish)) {
+        setFinishPin("elevation", "diffused")
+        delFinishPin("elevationStrengthPct")
+        delFinishPin("elevationDepthPx")
       }
-      const angle = resolveLightAngleDeg(p, overrides)
+      const angle = resolveLightAngleDeg(p, finish)
       if (isObliqueLight(angle)) {
-        setOv("lightAngle", "overhead")
-        delOv("lightAngleDeg")
-        if (parseLength(activeStyles()["shadow-offset-x"], "px", 0) !== 0) {
-          setCommonToken("shadow-offset-x", "0px")
+        setFinishPin("lightAngle", "overhead")
+        delFinishPin("lightAngleDeg")
+        if (finish.shadows) {
+          const shadowInputs = resolveModeShadowInputs(finish.shadows, mode)
+          if (parseLength(shadowInputs.offsetX, "px", 0) !== 0) {
+            setShadowOffset("offsetX", "0px")
+          }
         }
       }
     }
@@ -1273,22 +1275,22 @@ export function harmonizeTheme(
     const p = currentPhysics()
     const pillow =
       p.surfaceContour === "pillow" ||
-      (overrides.contourStrengthPct !== undefined &&
-        overrides.contourStrengthPct >= 25)
+      (finish.contourStrengthPct !== undefined &&
+        finish.contourStrengthPct >= 25)
     if (
       pillow &&
-      (axes.finish === "flat" ||
+      (finish.profile === "flat" ||
         hasSunkenFamilyOverride(families as ThemeFamilyOverrides, mode))
     ) {
-      setOv("surfaceContour", "flat")
-      delOv("contourStrengthPct")
+      setFinishPin("surfaceContour", "flat")
+      delFinishPin("contourStrengthPct")
     }
   }
 
   // 6. law-2-sunken-graphic
   {
     const p = currentPhysics()
-    if (axes.finish === "graphic" || isHardElevationActive(p, overrides)) {
+    if (finish.profile === "graphic" || isHardElevationActive(p, finish)) {
       for (const family of Object.values(families)) {
         if ("depth" in family && family.depth === "sunken") {
           delete family.depth
@@ -1311,18 +1313,19 @@ export function harmonizeTheme(
   }
 
   // 7. law-2-angle-desync
-  {
+  if (finish.shadows) {
     const p = currentPhysics()
-    let angle = resolveLightAngleDeg(p, overrides)
+    let angle = resolveLightAngleDeg(p, finish)
     if (
-      overrides.lightAngleDeg !== undefined &&
+      finish.lightAngleDeg !== undefined &&
       Math.cos(((180 - angle) * Math.PI) / 180) < 0
     ) {
-      delOv("lightAngleDeg")
-      angle = resolveLightAngleDeg(currentPhysics(), overrides)
+      delFinishPin("lightAngleDeg")
+      angle = resolveLightAngleDeg(currentPhysics(), finish)
     }
-    const dx = parseLength(activeStyles()["shadow-offset-x"], "px", 0)
-    const dy = parseLength(activeStyles()["shadow-offset-y"], "px", 0)
+    const shadowInputs = resolveModeShadowInputs(finish.shadows, mode)
+    const dx = parseLength(shadowInputs.offsetX, "px", 0)
+    const dy = parseLength(shadowInputs.offsetY, "px", 0)
     const r = Math.hypot(dx, dy)
     if (r >= 1) {
       const bottomLit = dy < -0.5
@@ -1332,21 +1335,22 @@ export function harmonizeTheme(
       if (bottomLit || mismatch) {
         const rad = ((180 - angle) * Math.PI) / 180
         const mag = Math.max(1, r)
-        setCommonToken("shadow-offset-x", formatPxValue(mag * Math.sin(rad)))
-        setCommonToken("shadow-offset-y", formatPxValue(mag * Math.cos(rad)))
+        setShadowOffset("offsetX", formatPxValue(mag * Math.sin(rad)))
+        setShadowOffset("offsetY", formatPxValue(mag * Math.cos(rad)))
       }
     }
   }
 
   // 8. law-3-radius-inversion / law-3-zero-guard
   {
-    const rOuterPx = computeOuterRadiusPx(activeStyles().radius, overrides)
+    const rOuterPx = computeOuterRadiusPx(framing.radius, framing)
     if (
-      overrides.radiusInnerPx !== undefined &&
-      (overrides.radiusInnerPx > rOuterPx ||
-        (rOuterPx === 0 && overrides.radiusInnerPx > 0))
+      framing.radiusInnerPx !== undefined &&
+      (framing.radiusInnerPx > rOuterPx ||
+        (rOuterPx === 0 && framing.radiusInnerPx > 0))
     ) {
-      delOv("radiusInnerPx")
+      delete framing.radiusInnerPx
+      changed = true
     }
     if (families.cards?.innerRadius !== undefined) {
       const innerPx = parseLength(String(families.cards.innerRadius), "px", 0)
@@ -1359,9 +1363,9 @@ export function harmonizeTheme(
 
   // 9. law-4-yellow-ink, law-4-dark-elevation, & law-1-separation
   {
-    const curStyles = activeStyles()
+    const curColors = activeColors()
     const { canvasRgb, cardRgb, trayRgb } = resolveDerivedSurfaces(
-      curStyles,
+      curColors,
       mode,
       currentPhysics().material,
       cache
@@ -1369,21 +1373,20 @@ export function harmonizeTheme(
     const lBg = srgbToOklch(canvasRgb).l
     const lCard = cardRgb ? srgbToOklch(cardRgb).l : lBg
 
-    // Law 4 yellow-ink hard error: snap light ink on bright yellow to crisp dark ink.
     for (const [bgKey, fgKey] of YELLOW_INK_PAIRS) {
-      const rawBg = curStyles[bgKey]
-      const rawFg = curStyles[fgKey]
+      const rawBg = curColors[bgKey]
+      const rawFg = curColors[fgKey]
       if (!rawBg || !rawFg) continue
       const bgRgb = resolveToCompositedSrgb(rawBg, canvasRgb, cache).rgb
       const fgRgb = resolveToCompositedSrgb(rawFg, bgRgb, cache).rgb
-      if (violatesYellowInkRule(bgRgb, fgRgb, axes.contrastLevel)) {
+      if (violatesYellowInkRule(bgRgb, fgRgb, themeState.color.contrastLevel)) {
         const spec = YELLOW_PAIR_SPECS.get(fgKey)
         if (spec) {
-          const fix = computeContrastAutoFix(spec, curStyles, {
+          const fix = computeContrastAutoFix(spec, curColors, {
             mode,
-            contrastLevel: axes.contrastLevel,
+            contrastLevel: themeState.color.contrastLevel,
           })
-          if (fix) setModeToken(fgKey, fix.nextValue)
+          if (fix) setModeColor(fgKey, fix.nextValue)
         }
       }
     }
@@ -1391,10 +1394,10 @@ export function harmonizeTheme(
     const p = currentPhysics()
     const sepCtx: SeparationContext = {
       mode,
-      axes,
+      contrastLevel: themeState.color.contrastLevel,
       physics: p,
-      overrides,
-      borderRaw: activeStyles().border,
+      finish,
+      borderRaw: activeColors().border,
       cache,
     }
 
@@ -1407,48 +1410,48 @@ export function harmonizeTheme(
       (!cardRgb || !isBorderVisible(cardRgb, canvasRgb, sepCtx))
 
     const law1Broken =
-      axes.framing !== "open" &&
+      framing.envelope !== "open" &&
       cardRgb !== null &&
-      (axes.framing === "nested" && trayRgb
+      (framing.envelope === "nested" && trayRgb
         ? !hasFigureGroundSeparation(trayRgb, canvasRgb, sepCtx) ||
           !hasFigureGroundSeparation(cardRgb, trayRgb, sepCtx)
         : !hasFigureGroundSeparation(cardRgb, canvasRgb, sepCtx))
 
     if (darkElevBroken) {
-      setOv("darkElevation", "border-rim")
+      setFinishPin("darkElevation", "border-rim")
       if (currentPhysics().specularRim === "off") {
-        setOv("specularRim", "subtle")
-        delOv("specularIntensityPct")
+        setFinishPin("specularRim", "subtle")
+        delFinishPin("specularIntensityPct")
       }
-      setOv("borderStyle", "hairline-ring")
-      setOv("borderWidth", "0px")
-      delOv("borderOpacityPct")
+      setFinishPin("borderStyle", "hairline-ring")
+      setFinishPin("borderWidth", "0px")
+      delFinishPin("borderOpacityPct")
     } else if (law1Broken) {
-      setOv("borderStyle", "hairline-ring")
-      setOv("borderWidth", "0px")
-      delOv("borderOpacityPct")
+      setFinishPin("borderStyle", "hairline-ring")
+      setFinishPin("borderWidth", "0px")
+      delFinishPin("borderOpacityPct")
     }
 
     if (darkElevBroken || law1Broken) {
       const updatedSepCtx: SeparationContext = {
         mode,
-        axes,
+        contrastLevel: themeState.color.contrastLevel,
         physics: currentPhysics(),
-        overrides,
-        borderRaw: activeStyles().border,
+        finish,
+        borderRaw: activeColors().border,
         cache,
       }
       if (cardRgb && !isBorderVisible(cardRgb, canvasRgb, updatedSepCtx)) {
         const borderFix = computeContrastAutoFix(
           BORDER_PAIR_SPEC,
-          activeStyles(),
+          activeColors(),
           {
             mode,
-            contrastLevel: axes.contrastLevel,
+            contrastLevel: themeState.color.contrastLevel,
             targetRatioOverride: 1.2,
           }
         )
-        if (borderFix) setModeToken("border", borderFix.nextValue)
+        if (borderFix) setModeColor("border", borderFix.nextValue)
       }
     }
   }
@@ -1458,103 +1461,97 @@ export function harmonizeTheme(
     const done = () =>
       currentWeight().total <= VISUAL_WEIGHT_BUDGET.SWEET_SPOT_MAX
 
-    // Step 1: Surface contour
     if (!done() && currentWeight().contour > 0) {
-      setOv("surfaceContour", "flat")
-      delOv("contourStrengthPct")
+      setFinishPin("surfaceContour", "flat")
+      delFinishPin("contourStrengthPct")
     }
-    // Step 2: Crisp specular -> subtle
     if (
       !done() &&
       (currentPhysics().specularRim === "crisp" ||
-        (overrides.specularIntensityPct ?? 0) > 45)
+        (finish.specularIntensityPct ?? 0) > 45)
     ) {
-      setOv("specularRim", "subtle")
-      delOv("specularIntensityPct")
+      setFinishPin("specularRim", "subtle")
+      delFinishPin("specularIntensityPct")
     }
-    // Step 3: Liquid glass -> frosted
     if (
       !done() &&
       (currentPhysics().material === "liquid-glass" ||
-        (overrides.glassBlurPx ?? 0) > 14)
+        (finish.glassBlurPx ?? 0) > 14)
     ) {
-      setOv("material", "frosted")
-      delOv("glassBlurPx")
+      setFinishPin("material", "frosted")
+      delFinishPin("glassBlurPx")
     }
-    // Step 4: Heavy bevel -> subtle
     if (
       !done() &&
       (currentPhysics().controlBevel === "press" ||
         currentPhysics().controlBevel === "machined" ||
-        (overrides.bevelDepthPct ?? 0) > 50)
+        (finish.bevelDepthPct ?? 0) > 50)
     ) {
-      setOv("controlBevel", "subtle")
-      delOv("bevelDepthPct")
+      setFinishPin("controlBevel", "subtle")
+      delFinishPin("bevelDepthPct")
     }
-    // Step 5: Heavy elevation -> soft
     if (
       !done() &&
       (currentPhysics().elevation === "hard" ||
         currentPhysics().elevation === "diffused" ||
         currentPhysics().elevation === "stepped" ||
-        (overrides.elevationStrengthPct ?? 0) > 120 ||
-        (overrides.elevationDepthPx ?? 0) > 4)
+        (finish.elevationStrengthPct ?? 0) > 120 ||
+        (finish.elevationDepthPx ?? 0) > 4)
     ) {
-      setOv("elevation", "soft")
-      delOv("elevationStrengthPct")
-      delOv("elevationDepthPx")
+      setFinishPin("elevation", "soft")
+      delFinishPin("elevationStrengthPct")
+      delFinishPin("elevationDepthPx")
     }
-    // Step 6: Frosted material -> opaque
     if (!done() && currentWeight().material > 0) {
-      setOv("material", "opaque")
-      delOv("glassBlurPx")
+      setFinishPin("material", "opaque")
+      delFinishPin("glassBlurPx")
     }
-    // Step 7: Specular -> off (only if Law 1 stays satisfied without specular)
     if (!done() && currentWeight().specular > 0) {
-      const trialOverrides: ThemeExpertOverrides = {
-        ...overrides,
+      const trialFinish: ThemeFinishDomain = {
+        ...finish,
         specularRim: "off",
       }
-      delete trialOverrides.specularIntensityPct
-      const trialPhysics = resolveEffectivePhysics(axes, trialOverrides)
+      delete trialFinish.specularIntensityPct
+      const trialPhysics = resolveEffectivePhysics({
+        ...workingState(),
+        finish: trialFinish,
+      })
       const { canvasRgb, cardRgb } = resolveDerivedSurfaces(
-        activeStyles(),
+        activeColors(),
         mode,
         trialPhysics.material,
         cache
       )
       const trialSepCtx: SeparationContext = {
         mode,
-        axes,
+        contrastLevel: themeState.color.contrastLevel,
         physics: trialPhysics,
-        overrides: trialOverrides,
-        borderRaw: activeStyles().border,
+        finish: trialFinish,
+        borderRaw: activeColors().border,
         cache,
       }
       const safeToDropSpecular =
-        axes.framing === "open" ||
+        framing.envelope === "open" ||
         !cardRgb ||
         hasFigureGroundSeparation(cardRgb, canvasRgb, trialSepCtx)
       if (safeToDropSpecular) {
-        setOv("specularRim", "off")
-        delOv("specularIntensityPct")
+        setFinishPin("specularRim", "off")
+        delFinishPin("specularIntensityPct")
       }
     }
-    // Step 8: Subtle bevel -> none
     if (!done() && currentWeight().bevel > 0) {
-      setOv("controlBevel", "none")
-      delOv("bevelDepthPct")
+      setFinishPin("controlBevel", "none")
+      delFinishPin("bevelDepthPct")
     }
-    // Step 9: Strong/2px border -> 1px solid
     if (
       !done() &&
       (currentWeight().border > 1.0 ||
         parseLength(currentPhysics().borderWidth, "px", 0) > 1 ||
-        (overrides.borderOpacityPct ?? 0) > 40)
+        (finish.borderOpacityPct ?? 0) > 40)
     ) {
-      setOv("borderWidth", "1px")
-      setOv("borderStyle", "solid")
-      delOv("borderOpacityPct")
+      setFinishPin("borderWidth", "1px")
+      setFinishPin("borderStyle", "solid")
+      delFinishPin("borderOpacityPct")
     }
   }
 
@@ -1562,18 +1559,19 @@ export function harmonizeTheme(
 
   return {
     ...themeState,
-    styles: { light: lightStyles, dark: darkStyles },
-    overrides: pruneExpertOverrides(overrides),
+    color: {
+      ...themeState.color,
+      light: lightColors,
+      dark: darkColors,
+    },
+    framing: pruneFramingDomain(framing),
+    finish: pruneFinishDomain(finish),
     familyOverrides: pruneFamilyOverrides(families as ThemeFamilyOverrides),
   }
 }
 
-/**
- * Compute the minimal atomic `HarmonizePatch` moving `themeState` to
- * `harmonizeTheme(themeState, mode)`, or `null` when already harmonized.
- */
 export function computeHarmonizePatch(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode = themeState.currentMode
 ): HarmonizePatch | null {
   const next = harmonizeTheme(themeState, mode)
@@ -1581,27 +1579,47 @@ export function computeHarmonizePatch(
 
   const lightDiff: Record<string, string> = {}
   const darkDiff: Record<string, string> = {}
-  for (const [key, value] of Object.entries(next.styles.light)) {
-    if (value !== undefined && value !== themeState.styles.light[key]) {
+  for (const [key, value] of Object.entries(next.color.light)) {
+    if (value !== undefined && value !== themeState.color.light[key]) {
       lightDiff[key] = value
     }
   }
-  for (const [key, value] of Object.entries(next.styles.dark)) {
-    if (value !== undefined && value !== themeState.styles.dark[key]) {
+  for (const [key, value] of Object.entries(next.color.dark)) {
+    if (value !== undefined && value !== themeState.color.dark[key]) {
       darkDiff[key] = value
     }
   }
 
-  const overrideUpdates: Record<string, unknown> = {}
-  const clearOverrides: ThemeOverrideKey[] = []
-  for (const key of Object.keys(themeState.overrides) as ThemeOverrideKey[]) {
-    if (!Object.hasOwn(next.overrides, key)) clearOverrides.push(key)
+  const framingDiff: Record<string, unknown> = {}
+  let hasFramingDiff = false
+  for (const key of new Set([
+    ...Object.keys(themeState.framing),
+    ...Object.keys(next.framing),
+  ])) {
+    const prevVal = (themeState.framing as unknown as Record<string, unknown>)[
+      key
+    ]
+    const nextVal = (next.framing as unknown as Record<string, unknown>)[key]
+    if (prevVal !== nextVal) {
+      framingDiff[key] = nextVal
+      hasFramingDiff = true
+    }
   }
-  for (const [key, value] of Object.entries(next.overrides) as [
-    ThemeOverrideKey,
-    unknown,
-  ][]) {
-    if (themeState.overrides[key] !== value) overrideUpdates[key] = value
+
+  const finishDiff: Record<string, unknown> = {}
+  let hasFinishDiff = false
+  for (const key of new Set([
+    ...Object.keys(themeState.finish),
+    ...Object.keys(next.finish),
+  ])) {
+    const prevVal = (themeState.finish as unknown as Record<string, unknown>)[
+      key
+    ]
+    const nextVal = (next.finish as unknown as Record<string, unknown>)[key]
+    if (prevVal !== nextVal) {
+      finishDiff[key] = nextVal
+      hasFinishDiff = true
+    }
   }
 
   const familyPatch: Record<string, Record<string, unknown> | undefined> = {}
@@ -1644,76 +1662,73 @@ export function computeHarmonizePatch(
 
   const hasLight = Object.keys(lightDiff).length > 0
   const hasDark = Object.keys(darkDiff).length > 0
-  const hasOverrides = Object.keys(overrideUpdates).length > 0
 
   return {
     ...(hasLight || hasDark
       ? {
-          styles: {
+          color: {
             ...(hasLight ? { light: lightDiff } : {}),
             ...(hasDark ? { dark: darkDiff } : {}),
           },
         }
       : {}),
-    ...(hasOverrides
-      ? { overrides: overrideUpdates as HarmonizePatch["overrides"] }
+    ...(hasFramingDiff
+      ? { framing: framingDiff as HarmonizePatch["framing"] }
       : {}),
-    ...(clearOverrides.length > 0 ? { clearOverrides } : {}),
+    ...(hasFinishDiff
+      ? { finish: finishDiff as HarmonizePatch["finish"] }
+      : {}),
     ...(hasFamilyDiff
       ? { familyOverrides: familyPatch as HarmonizePatch["familyOverrides"] }
       : {}),
   }
 }
 
-/**
- * Compute an atomic `HarmonizePatch` for 1-click Auto-Fix of a single contrast
- * pair in `mode` (ready for `EditorStore.applyHarmonizePatch`).
- */
 export function computeSingleContrastFixPatch(
   pair: ContrastPairSpec,
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode = themeState.currentMode
 ): HarmonizePatch | null {
-  const physics = resolveEffectivePhysics(themeState.axes, themeState.overrides)
-  const fix = computeContrastAutoFix(pair, themeState.styles[mode], {
-    mode,
-    contrastLevel: themeState.axes.contrastLevel,
-    fieldFill: themeState.axes.fieldFill,
-    material: physics.material,
-  })
+  const physics = resolveEffectivePhysics(themeState)
+  const fix = computeContrastAutoFix(
+    pair,
+    displayedModeColors(themeState, mode),
+    {
+      mode,
+      contrastLevel: themeState.color.contrastLevel,
+      fieldFill: themeState.finish.fieldFill,
+      material: physics.material,
+    }
+  )
   if (!fix || fix.nextValue === fix.previousValue) return null
   return {
-    styles: {
+    color: {
       [mode]: { [fix.token]: fix.nextValue },
     },
   }
 }
 
-/**
- * Compute an atomic `HarmonizePatch` fixing all failing required (or advisory)
- * contrast pairs for `mode` in one single undo entry.
- */
 export function computeContrastFixAllPatch(
-  themeState: ThemeEditorState,
+  themeState: ThemeState,
   mode: ThemeMode = themeState.currentMode,
   options?: { readonly includeAdvisory?: boolean }
 ): HarmonizePatch | null {
   const report = evaluateGuardrails(themeState, mode)
-  const physics = resolveEffectivePhysics(themeState.axes, themeState.overrides)
+  const physics = resolveEffectivePhysics(themeState)
   const { modeStyles } = computeAllContrastFixes(
     report.contrastResults as readonly ContrastResult[],
-    themeState.styles[mode],
+    displayedModeColors(themeState, mode),
     {
       mode,
-      contrastLevel: themeState.axes.contrastLevel,
-      fieldFill: themeState.axes.fieldFill,
+      contrastLevel: themeState.color.contrastLevel,
+      fieldFill: themeState.finish.fieldFill,
       material: physics.material,
       includeAdvisory: options?.includeAdvisory,
     }
   )
   if (Object.keys(modeStyles).length === 0) return null
   return {
-    styles: {
+    color: {
       [mode]: modeStyles,
     },
   }

@@ -18,10 +18,11 @@
 //     `themer-properties.css` (`"type": "registry:file"`) imported via
 //     `'@import "./themer-properties.css"': {}` (never top-level `@property`
 //     in `css`, which duplicates on re-run in `update-css.ts`).
-//   - Optional Local Primitive files (7 files: `frame-props.ts`, `<Section>`,
-//     `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<BentoGrid>`, `<Well>`)
-//     emit under `@components/themer/` when asymmetric framing, non-`"auto"`
-//     Macro App Shell, or Tier 3 `section` overrides are active (or toggled on).
+//   - Optional Local Primitive files (8 files: `frame-props.ts`, `<Section>`,
+//     `<Panel>`, `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<BentoGrid>`,
+//     `<Well>`) emit under `@components/themer/` when asymmetric framing,
+//     non-`"auto"` Macro App Shell, non-`"open"` Macro Page Sections, or
+//     Tier 3 `panel` overrides are active (or toggled on).
 // - Zero `!important`, zero `data-themer*` strings (ADR 0004).
 //
 // See: packages/themer/ARCHITECTURE.md ("Export and import").
@@ -121,7 +122,7 @@ export interface GenerateRegistryItemOptions {
   title?: string
   /** Target directory prefix for `themer-properties.css` (default `"app"`). */
   cssTargetDir?: RegistryCssTargetDir
-  /** Bundle the 7 opt-in Local Primitives (default: auto when shared plane, shell, or section overrides are active). */
+  /** Bundle the 8 opt-in Local Primitives (default: auto when shared plane, shell, page sections, or panel overrides are active). */
   includePrimitives?: boolean
 }
 
@@ -162,11 +163,12 @@ function framingNeedsSharedSurface(
 }
 
 /**
- * Whether the 7 opt-in Local Primitives (`frame-props.ts`, `<Section>`,
- * `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<BentoGrid>`, `<Well>`)
- * should be bundled by default: `true` when global or `cards` framing requires
- * a shared surface (asymmetric `split` or asymmetric `nested`), Macro App Shell
- * is non-`"auto"`, or Tier 3 `section` overrides are active.
+ * Whether the 8 opt-in Local Primitives (`frame-props.ts`, `<Section>`,
+ * `<Panel>`, `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<BentoGrid>`,
+ * `<Well>`) should be bundled by default: `true` when global or `cards`
+ * framing requires a shared surface (asymmetric `split` or asymmetric
+ * `nested`), Macro App Shell is non-`"auto"`, Macro Page Sections is
+ * non-`"open"`, or Tier 3 `panel` overrides are active.
  */
 export function shouldDefaultIncludePrimitives(
   themeState: ThemeState
@@ -177,10 +179,11 @@ export function shouldDefaultIncludePrimitives(
     return true
   }
   if (themeState.framing.shell !== "auto") return true
-  const sectionOverrides = themeState.componentOverrides.section
+  if (themeState.framing.page !== "open") return true
+  const panelOverrides = themeState.componentOverrides.panel
   if (
-    sectionOverrides &&
-    Object.values(sectionOverrides).some((val) => val !== undefined)
+    panelOverrides &&
+    Object.values(panelOverrides).some((val) => val !== undefined)
   ) {
     return true
   }
@@ -491,7 +494,7 @@ export function generateRegistryItem(
     ...buildA11yRegistryCss(),
   }
 
-  // 4. files: companion `themer-properties.css` + optional 7 Local Primitives
+  // 4. files: companion `themer-properties.css` + optional 8 Local Primitives
   const propertiesTarget = cssTargetDir
     ? `${cssTargetDir}/themer-properties.css`
     : "themer-properties.css"

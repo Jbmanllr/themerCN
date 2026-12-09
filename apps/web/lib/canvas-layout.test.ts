@@ -3,39 +3,55 @@ import { describe, expect, it } from "vitest"
 import {
   CANVAS_GRID_GAP_OPTIONS,
   DEFAULT_CANVAS_LAYOUT,
+  applyPanelOverride,
   getCanvasGridGapClass,
-  getCanvasWidthClass,
   isCanvasGridColumns,
   isCanvasGridGap,
   isCanvasGridMode,
   isCanvasLayoutCustomized,
-  isCanvasWidthOption,
-  isSectionFramingSelectValue,
-  isSectionSizeOption,
+  isPageRailWidthOption,
+  isPageSectionControl,
+  isPageSectionRhythmOption,
+  isPageSectionStyleOption,
+  isPanelFramingSelectValue,
+  isPanelSizeOption,
   resolveGridColsClass,
 } from "./canvas-layout"
 
 describe("canvas-layout pure model", () => {
-  it("starts full-screen with seamless marks, global section framing, and relaxed spacing", () => {
+  it("starts on global Macro page sections, 1200px default rail, global Meso panel framing, and seamless marks", () => {
     expect(DEFAULT_CANVAS_LAYOUT).toEqual({
-      sectionFraming: "global",
-      sectionOverrides: {},
-      sectionSize: "default",
+      pageStyle: "global",
+      railWidth: "default",
+      sectionRhythm: "default",
+      panelFraming: "global",
+      panelOverrides: {},
+      panelSize: "default",
       gridVariant: "seamless",
       gridMarks: true,
       gridGap: "relaxed",
       gridCols: "auto",
-      canvasWidth: "full",
     })
     expect(isCanvasLayoutCustomized(DEFAULT_CANVAS_LAYOUT)).toBe(false)
-    expect(getCanvasWidthClass("full")).toBe("w-full")
   })
 
-  it("detects customization across every canvas control field and per-section overrides", () => {
+  it("detects customization across Macro page controls, Meso panel controls, and BentoGrid settings", () => {
+    expect(
+      isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, pageStyle: "rails" })
+    ).toBe(true)
+    expect(
+      isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, railWidth: "wide" })
+    ).toBe(true)
     expect(
       isCanvasLayoutCustomized({
         ...DEFAULT_CANVAS_LAYOUT,
-        sectionFraming: {
+        sectionRhythm: "lg",
+      })
+    ).toBe(true)
+    expect(
+      isCanvasLayoutCustomized({
+        ...DEFAULT_CANVAS_LAYOUT,
+        panelFraming: {
           envelope: "split",
           header: "outboard",
           footer: "detached",
@@ -45,8 +61,11 @@ describe("canvas-layout pure model", () => {
     expect(
       isCanvasLayoutCustomized({
         ...DEFAULT_CANVAS_LAYOUT,
-        sectionOverrides: { "sec-forms": "nested" },
+        panelOverrides: { "sec-data": "nested" },
       })
+    ).toBe(true)
+    expect(
+      isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, panelSize: "sm" })
     ).toBe(true)
     expect(
       isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, gridGap: "airy" })
@@ -54,12 +73,15 @@ describe("canvas-layout pure model", () => {
     expect(
       isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, gridCols: "3" })
     ).toBe(true)
-    expect(
-      isCanvasLayoutCustomized({
-        ...DEFAULT_CANVAS_LAYOUT,
-        canvasWidth: "focused",
-      })
-    ).toBe(true)
+  })
+
+  it("applies and clears per-panel overrides cleanly", () => {
+    const empty = DEFAULT_CANVAS_LAYOUT.panelOverrides
+    expect(applyPanelOverride(empty, "sec-data", "follow")).toBe(empty)
+    const nested = applyPanelOverride(empty, "sec-data", "nested")
+    expect(nested).toEqual({ "sec-data": "nested" })
+    const cleared = applyPanelOverride(nested, "sec-data", "follow")
+    expect(cleared).toEqual({})
   })
 
   it("maps grid spacing and column overrides to static responsive Tailwind classes", () => {
@@ -92,9 +114,30 @@ describe("canvas-layout pure model", () => {
   })
 
   it("validates all control unions with strict type guards", () => {
-    expect(isSectionSizeOption("default")).toBe(true)
-    expect(isSectionSizeOption("sm")).toBe(true)
-    expect(isSectionSizeOption("lg")).toBe(false)
+    expect(isPageSectionStyleOption("open")).toBe(true)
+    expect(isPageSectionStyleOption("rails")).toBe(true)
+    expect(isPageSectionStyleOption("crosshairs")).toBe(true)
+    expect(isPageSectionStyleOption("ruled")).toBe(true)
+    expect(isPageSectionStyleOption("boxed")).toBe(true)
+    expect(isPageSectionStyleOption("global")).toBe(false)
+
+    expect(isPageSectionControl("global")).toBe(true)
+    expect(isPageSectionControl("crosshairs")).toBe(true)
+    expect(isPageSectionControl("cards")).toBe(false)
+
+    expect(isPageRailWidthOption("default")).toBe(true)
+    expect(isPageRailWidthOption("wide")).toBe(true)
+    expect(isPageRailWidthOption("full")).toBe(true)
+    expect(isPageRailWidthOption("narrow")).toBe(false)
+
+    expect(isPageSectionRhythmOption("sm")).toBe(true)
+    expect(isPageSectionRhythmOption("default")).toBe(true)
+    expect(isPageSectionRhythmOption("lg")).toBe(true)
+    expect(isPageSectionRhythmOption("xl")).toBe(false)
+
+    expect(isPanelSizeOption("default")).toBe(true)
+    expect(isPanelSizeOption("sm")).toBe(true)
+    expect(isPanelSizeOption("lg")).toBe(false)
 
     expect(isCanvasGridMode("seamless")).toBe(true)
     expect(isCanvasGridMode("gapped")).toBe(true)
@@ -108,14 +151,9 @@ describe("canvas-layout pure model", () => {
     expect(isCanvasGridColumns("4")).toBe(true)
     expect(isCanvasGridColumns("5")).toBe(false)
 
-    expect(isCanvasWidthOption("full")).toBe(true)
-    expect(isCanvasWidthOption("wide")).toBe(true)
-    expect(isCanvasWidthOption("focused")).toBe(true)
-    expect(isCanvasWidthOption("narrow")).toBe(false)
-
-    expect(isSectionFramingSelectValue("follow")).toBe(true)
-    expect(isSectionFramingSelectValue("global")).toBe(true)
-    expect(isSectionFramingSelectValue("sleeve")).toBe(true)
-    expect(isSectionFramingSelectValue("floating")).toBe(false)
+    expect(isPanelFramingSelectValue("follow")).toBe(true)
+    expect(isPanelFramingSelectValue("global")).toBe(true)
+    expect(isPanelFramingSelectValue("sleeve")).toBe(true)
+    expect(isPanelFramingSelectValue("floating")).toBe(false)
   })
 })

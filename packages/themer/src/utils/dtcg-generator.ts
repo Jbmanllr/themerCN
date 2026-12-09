@@ -1008,11 +1008,7 @@ function fallbackAliasForOverride(
   switch (valueType) {
     case "color": {
       if (propKey === "bg") {
-        if (
-          scopeId === "cards" ||
-          scopeId === "card" ||
-          scopeId === "section"
-        ) {
+        if (scopeId === "cards" || scopeId === "card" || scopeId === "panel") {
           return { $type: "color", $value: "{color.card}" }
         }
         if (
@@ -1315,6 +1311,7 @@ function buildContractBExtension(
       ? { iconStroke: themeState.typography.iconStroke }
       : {}),
     shell: themeState.framing.shell,
+    page: themeState.framing.page,
     framing: formatFramingAttr(themeState.framing),
     controlShape: themeState.framing.controlShape,
     density: themeState.framing.density,

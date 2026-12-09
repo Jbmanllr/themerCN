@@ -19,15 +19,20 @@ import {
   type FrameCap,
   type FrameComposition,
 } from "@/components/primitives/frame-props"
+import { Section, SectionContainer } from "@/components/primitives/section"
 import {
   CANVAS_GRID_COLUMN_OPTIONS,
   CANVAS_GRID_GAP_OPTIONS,
-  CANVAS_WIDTH_OPTIONS,
+  PAGE_RAIL_WIDTH_OPTIONS,
+  PAGE_SECTION_RHYTHM_OPTIONS,
+  PAGE_SECTION_STYLE_OPTIONS,
   isCanvasGridColumns,
   isCanvasGridGap,
   isCanvasGridMode,
-  isCanvasWidthOption,
-  isSectionSizeOption,
+  isPageRailWidthOption,
+  isPageSectionControl,
+  isPageSectionRhythmOption,
+  isPanelSizeOption,
 } from "@/lib/canvas-layout"
 import { CONTAINER_FRAMINGS } from "@/lib/design-system"
 import {
@@ -46,19 +51,20 @@ import {
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
 
-export interface CustomSectionFramingPanelProps {
+export interface CustomPanelFramingPanelProps {
   readonly composition: FrameComposition
   readonly onCompositionChange: (next: FrameComposition) => void
 }
 
 /**
- * Expandable 5x7 custom section framing composer controlling Envelope,
- * Header Cap, and Footer Cap across all 50 legal tuples for every page `<Section>`.
+ * Expandable 5x7 custom panel framing composer controlling Envelope,
+ * Header Cap, and Footer Cap across all 50 legal tuples for Meso `<Panel>`
+ * containers without altering Macro `<Section>` bands.
  */
-export function CustomSectionFramingPanel({
+export function CustomPanelFramingPanel({
   composition,
   onCompositionChange,
-}: CustomSectionFramingPanelProps) {
+}: CustomPanelFramingPanelProps) {
   const compatibleCaps: readonly FrameCap[] =
     ENVELOPE_COMPATIBLE_CAPS[composition.envelope]
   const tuple = formatFrameTuple(composition)
@@ -68,16 +74,16 @@ export function CustomSectionFramingPanel({
     <div
       id="canvas-studio-custom-framing"
       data-testid="canvas-studio-custom-framing"
-      className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-muted/40 p-3.5"
+      className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-background p-3.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-medium text-foreground">
-            Custom 5×7 Section Tuple
+            Custom 5×7 Panel Tuple
           </span>
           <code
             data-testid="canvas-studio-custom-tuple"
-            className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-xs text-foreground"
+            className="rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-xs text-foreground"
           >
             {tuple}
           </code>
@@ -92,9 +98,9 @@ export function CustomSectionFramingPanel({
         composition={composition}
         onCompositionChange={onCompositionChange}
         ariaLabels={{
-          envelope: "Custom section envelope",
-          header: "Custom section header cap",
-          footer: "Custom section footer cap",
+          envelope: "Custom panel envelope",
+          header: "Custom panel header cap",
+          footer: "Custom panel footer cap",
         }}
       />
     </div>
@@ -102,286 +108,350 @@ export function CustomSectionFramingPanel({
 }
 
 /**
- * Full-width interactive Section & Grid Control Studio driving live Section
- * Framing (8 recipes + 5x7 tuple composer), Section Size, Grid Mode & Corner
- * Marks, Grid Spacing, Columns, and Canvas Width across the entire Playground.
+ * Full-bleed editorial Page & Container Studio ribbon aligned to the active
+ * `<SectionRail>` measure. Controls Macro Page Sections (`data-ui-page`, rail
+ * width, vertical rhythm) independently from Meso `<Panel>` Container Framing
+ * (8 recipes + 5x7 tuple composer + panel size) and BentoGrid geometry.
  */
 export function CanvasStudioBar() {
   const {
-    sectionFraming,
-    sectionSize,
+    pageStyle,
+    railWidth,
+    sectionRhythm,
+    panelFraming,
+    panelSize,
     gridVariant,
     gridMarks,
     gridGap,
     gridCols,
-    canvasWidth,
     isCustomized,
-    setSectionFraming,
-    setSectionSize,
+    setPageStyle,
+    setRailWidth,
+    setSectionRhythm,
+    setPanelFraming,
+    setPanelSize,
     setGridVariant,
     setGridMarks,
     setGridGap,
     setGridCols,
-    setCanvasWidth,
     resetCanvasLayout,
   } = useCanvasLayout()
   const theme = useLiveDocumentTheme()
   const [customOpen, setCustomOpen] = useState(false)
 
   const activeComposition: FrameComposition =
-    sectionFraming === "global"
+    panelFraming === "global"
       ? coerceFrameComposition(theme.framingTuple)
-      : sectionFraming
+      : panelFraming
   const matchedRecipe =
-    sectionFraming === "global"
-      ? "global"
-      : matchCanonicalRecipe(sectionFraming)
+    panelFraming === "global" ? "global" : matchCanonicalRecipe(panelFraming)
   const effectiveTuple =
-    sectionFraming === "global"
-      ? theme.framing
-      : formatFrameTuple(sectionFraming)
-  const modeBadgeLabel =
-    sectionFraming === "global"
-      ? "Inheriting global"
-      : matchedRecipe !== null
-        ? `Recipe: ${matchedRecipe}`
-        : "Custom tuple"
+    panelFraming === "global" ? theme.framing : formatFrameTuple(panelFraming)
+  const effectivePageStyle =
+    pageStyle === "global" ? theme.pageStyle : pageStyle
 
   return (
-    <div
-      role="region"
-      aria-label="Section and grid layout controls"
+    <Section
+      as="section"
+      tone="muted"
+      rhythm="sm"
+      aria-label="Page and container layout controls"
       data-testid="canvas-studio-bar"
-      className="flex max-w-full min-w-0 flex-col gap-3.5 rounded-2xl border border-border bg-card/95 p-4 backdrop-blur-sm"
+      className="border-y border-border"
     >
-      {/* Header strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <SlidersHorizontalIcon
-            aria-hidden="true"
-            className="size-4 shrink-0 text-muted-foreground"
-          />
-          <span className="font-heading text-sm font-medium text-foreground">
-            Section &amp; Grid Studio
-          </span>
-          <Badge variant="outline">{modeBadgeLabel}</Badge>
-          <code
-            data-testid="canvas-studio-framing-tuple"
-            className="max-w-full truncate rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-xs text-foreground"
-          >
-            {effectiveTuple}
-          </code>
-        </div>
-
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          data-testid="canvas-studio-reset"
-          disabled={!isCustomized}
-          onClick={() => {
-            resetCanvasLayout()
-            setCustomOpen(false)
-          }}
-        >
-          <RotateCcwIcon data-icon="inline-start" />
-          Reset
-        </Button>
-      </div>
-
-      {/* Row 1: Section Framing + Custom 5x7 toggle */}
-      <div className="flex min-w-0 flex-col gap-2">
+      <SectionContainer
+        size={railWidth}
+        container={false}
+        className="gap-4 py-5"
+      >
+        {/* Header strip */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-medium text-muted-foreground">
-            Section Framing
-          </span>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <SlidersHorizontalIcon
+              aria-hidden="true"
+              className="size-4 shrink-0 text-muted-foreground"
+            />
+            <span className="font-heading text-sm font-medium text-foreground">
+              Page &amp; Container Studio
+            </span>
+            <Badge variant="outline" data-testid="canvas-studio-page-style">
+              page: {effectivePageStyle}
+            </Badge>
+            <code
+              data-testid="canvas-studio-framing-tuple"
+              className="max-w-full truncate rounded-md border border-border bg-background px-2 py-0.5 font-mono text-xs text-foreground"
+            >
+              {effectiveTuple}
+            </code>
+          </div>
+
           <Button
             type="button"
             size="xs"
-            variant={customOpen ? "secondary" : "outline"}
-            data-testid="canvas-studio-custom-toggle"
-            aria-expanded={customOpen}
-            aria-controls="canvas-studio-custom-framing"
-            onClick={() => setCustomOpen((open) => !open)}
+            variant="ghost"
+            data-testid="canvas-studio-reset"
+            disabled={!isCustomized}
+            onClick={() => {
+              resetCanvasLayout()
+              setCustomOpen(false)
+            }}
           >
-            Custom 5×7
-            {customOpen ? (
-              <ChevronUpIcon data-icon="inline-end" />
-            ) : (
-              <ChevronDownIcon data-icon="inline-end" />
-            )}
+            <RotateCcwIcon data-icon="inline-start" />
+            Reset
           </Button>
         </div>
 
-        <ToggleGroup
-          aria-label="Page section framing"
-          variant="outline"
-          size="sm"
-          spacing={1}
-          className="flex max-w-full flex-wrap"
-          value={matchedRecipe !== null ? [matchedRecipe] : []}
-          onValueChange={(next) => {
-            const picked = next[0]
-            if (picked === "global") {
-              setSectionFraming("global")
-            } else if (isContainerFramingRecipeId(picked)) {
-              setSectionFraming(FRAMING_PRESET_RECIPES[picked])
-            }
-          }}
-        >
-          <ToggleGroupItem value="global">Global</ToggleGroupItem>
-          {CONTAINER_FRAMINGS.map((recipe) => (
-            <ToggleGroupItem key={recipe.id} value={recipe.id}>
-              {recipe.label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </div>
-
-      {customOpen && (
-        <CustomSectionFramingPanel
-          composition={activeComposition}
-          onCompositionChange={setSectionFraming}
-        />
-      )}
-
-      <Separator />
-
-      {/* Row 2: Section Size, Grid Mode & Marks, Grid Spacing, Columns, Canvas Width */}
-      <div className="flex min-w-0 flex-wrap items-end gap-x-5 gap-y-3">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">
-            Section Size
-          </span>
-          <ToggleGroup
-            aria-label="Section spacing density"
-            variant="outline"
-            size="sm"
-            spacing={0}
-            value={[sectionSize]}
-            onValueChange={(next) => {
-              const picked = next[0]
-              if (isSectionSizeOption(picked)) {
-                setSectionSize(picked)
-              }
-            }}
-          >
-            <ToggleGroupItem value="default">Default</ToggleGroupItem>
-            <ToggleGroupItem value="sm">Compact</ToggleGroupItem>
-          </ToggleGroup>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">
-            Grid Mode &amp; Marks
-          </span>
-          <div className="flex flex-wrap items-center gap-3">
+        {/* Row 1: Macro Page Sections (SectionRail + Section) */}
+        <div className="flex min-w-0 flex-wrap items-end gap-x-6 gap-y-3">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
+              Page Sections
+            </span>
             <ToggleGroup
-              aria-label="Page grid layout mode"
+              aria-label="Playground page section style"
               variant="outline"
               size="sm"
               spacing={0}
-              value={[gridVariant]}
+              className="flex max-w-full flex-wrap"
+              value={[pageStyle]}
               onValueChange={(next) => {
                 const picked = next[0]
-                if (isCanvasGridMode(picked)) {
-                  setGridVariant(picked)
+                if (isPageSectionControl(picked)) {
+                  setPageStyle(picked)
                 }
               }}
             >
-              <ToggleGroupItem value="seamless">Seamless</ToggleGroupItem>
-              <ToggleGroupItem value="gapped">Gapped</ToggleGroupItem>
+              <ToggleGroupItem value="global">Global</ToggleGroupItem>
+              {PAGE_SECTION_STYLE_OPTIONS.map((option) => (
+                <ToggleGroupItem key={option.value} value={option.value}>
+                  {option.label}
+                </ToggleGroupItem>
+              ))}
             </ToggleGroup>
+          </div>
 
-            <div className="flex items-center gap-2">
-              <Switch
-                id="studio-grid-marks"
-                size="sm"
-                checked={gridMarks}
-                disabled={gridVariant !== "seamless"}
-                onCheckedChange={setGridMarks}
-              />
-              <Label htmlFor="studio-grid-marks">Corner marks</Label>
-            </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
+              Rail Width
+            </span>
+            <ToggleGroup
+              aria-label="Page rail width"
+              variant="outline"
+              size="sm"
+              spacing={0}
+              value={[railWidth]}
+              onValueChange={(next) => {
+                const picked = next[0]
+                if (isPageRailWidthOption(picked)) {
+                  setRailWidth(picked)
+                }
+              }}
+            >
+              {PAGE_RAIL_WIDTH_OPTIONS.map((option) => (
+                <ToggleGroupItem key={option.value} value={option.value}>
+                  {option.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
+              Section Rhythm
+            </span>
+            <ToggleGroup
+              aria-label="Page section rhythm"
+              variant="outline"
+              size="sm"
+              spacing={0}
+              value={[sectionRhythm]}
+              onValueChange={(next) => {
+                const picked = next[0]
+                if (isPageSectionRhythmOption(picked)) {
+                  setSectionRhythm(picked)
+                }
+              }}
+            >
+              {PAGE_SECTION_RHYTHM_OPTIONS.map((option) => (
+                <ToggleGroupItem key={option.value} value={option.value}>
+                  {option.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
           </div>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">
-            Grid Spacing
-          </span>
-          <ToggleGroup
-            aria-label="Page grid spacing"
-            variant="outline"
-            size="sm"
-            spacing={1}
-            className="flex max-w-full flex-wrap"
-            value={[gridGap]}
-            onValueChange={(next) => {
-              const picked = next[0]
-              if (isCanvasGridGap(picked)) {
-                setGridGap(picked)
-              }
-            }}
-          >
-            {CANVAS_GRID_GAP_OPTIONS.map((option) => (
-              <ToggleGroupItem key={option.value} value={option.value}>
-                {option.label} ({option.token})
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+        <Separator />
+
+        {/* Row 2: Meso Panel Framing + Panel Size + Custom 5x7 toggle */}
+        <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-5 gap-y-3">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
+                Panel Framing (Meso)
+              </span>
+              <Button
+                type="button"
+                size="xs"
+                variant={customOpen ? "secondary" : "outline"}
+                data-testid="canvas-studio-custom-toggle"
+                aria-expanded={customOpen}
+                aria-controls="canvas-studio-custom-framing"
+                onClick={() => setCustomOpen((open) => !open)}
+              >
+                Custom 5×7
+                {customOpen ? (
+                  <ChevronUpIcon data-icon="inline-end" />
+                ) : (
+                  <ChevronDownIcon data-icon="inline-end" />
+                )}
+              </Button>
+            </div>
+
+            <ToggleGroup
+              aria-label="Playground panel framing"
+              variant="outline"
+              size="sm"
+              spacing={1}
+              className="flex max-w-full flex-wrap"
+              value={matchedRecipe !== null ? [matchedRecipe] : []}
+              onValueChange={(next) => {
+                const picked = next[0]
+                if (picked === "global") {
+                  setPanelFraming("global")
+                } else if (isContainerFramingRecipeId(picked)) {
+                  setPanelFraming(FRAMING_PRESET_RECIPES[picked])
+                }
+              }}
+            >
+              <ToggleGroupItem value="global">Global</ToggleGroupItem>
+              {CONTAINER_FRAMINGS.map((recipe) => (
+                <ToggleGroupItem key={recipe.id} value={recipe.id}>
+                  {recipe.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
+              Panel Size
+            </span>
+            <ToggleGroup
+              aria-label="Panel spacing density"
+              variant="outline"
+              size="sm"
+              spacing={0}
+              value={[panelSize]}
+              onValueChange={(next) => {
+                const picked = next[0]
+                if (isPanelSizeOption(picked)) {
+                  setPanelSize(picked)
+                }
+              }}
+            >
+              <ToggleGroupItem value="default">Default</ToggleGroupItem>
+              <ToggleGroupItem value="sm">Compact</ToggleGroupItem>
+            </ToggleGroup>
+          </div>
         </div>
 
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">
-            Columns
-          </span>
-          <ToggleGroup
-            aria-label="Page grid columns"
-            variant="outline"
-            size="sm"
-            spacing={0}
-            value={[gridCols]}
-            onValueChange={(next) => {
-              const picked = next[0]
-              if (isCanvasGridColumns(picked)) {
-                setGridCols(picked)
-              }
-            }}
-          >
-            {CANVAS_GRID_COLUMN_OPTIONS.map((option) => (
-              <ToggleGroupItem key={option.value} value={option.value}>
-                {option.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
+        {customOpen && (
+          <CustomPanelFramingPanel
+            composition={activeComposition}
+            onCompositionChange={setPanelFraming}
+          />
+        )}
 
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">
-            Width
-          </span>
-          <ToggleGroup
-            aria-label="Page canvas width"
-            variant="outline"
-            size="sm"
-            spacing={0}
-            value={[canvasWidth]}
-            onValueChange={(next) => {
-              const picked = next[0]
-              if (isCanvasWidthOption(picked)) {
-                setCanvasWidth(picked)
-              }
-            }}
-          >
-            {CANVAS_WIDTH_OPTIONS.map((option) => (
-              <ToggleGroupItem key={option.value} value={option.value}>
-                {option.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+        {/* Row 3: BentoGrid Mode & Marks, Grid Spacing, Columns */}
+        <div className="flex min-w-0 flex-wrap items-end gap-x-5 gap-y-3">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
+              Grid Mode &amp; Marks
+            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <ToggleGroup
+                aria-label="Page grid layout mode"
+                variant="outline"
+                size="sm"
+                spacing={0}
+                value={[gridVariant]}
+                onValueChange={(next) => {
+                  const picked = next[0]
+                  if (isCanvasGridMode(picked)) {
+                    setGridVariant(picked)
+                  }
+                }}
+              >
+                <ToggleGroupItem value="seamless">Seamless</ToggleGroupItem>
+                <ToggleGroupItem value="gapped">Gapped</ToggleGroupItem>
+              </ToggleGroup>
+
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="studio-grid-marks"
+                  size="sm"
+                  checked={gridMarks}
+                  disabled={gridVariant !== "seamless"}
+                  onCheckedChange={setGridMarks}
+                />
+                <Label htmlFor="studio-grid-marks">Corner marks</Label>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
+              Grid Spacing
+            </span>
+            <ToggleGroup
+              aria-label="Page grid spacing"
+              variant="outline"
+              size="sm"
+              spacing={1}
+              className="flex max-w-full flex-wrap"
+              value={[gridGap]}
+              onValueChange={(next) => {
+                const picked = next[0]
+                if (isCanvasGridGap(picked)) {
+                  setGridGap(picked)
+                }
+              }}
+            >
+              {CANVAS_GRID_GAP_OPTIONS.map((option) => (
+                <ToggleGroupItem key={option.value} value={option.value}>
+                  {option.label} ({option.token})
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <span className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
+              Columns
+            </span>
+            <ToggleGroup
+              aria-label="Page grid columns"
+              variant="outline"
+              size="sm"
+              spacing={0}
+              value={[gridCols]}
+              onValueChange={(next) => {
+                const picked = next[0]
+                if (isCanvasGridColumns(picked)) {
+                  setGridCols(picked)
+                }
+              }}
+            >
+              {CANVAS_GRID_COLUMN_OPTIONS.map((option) => (
+                <ToggleGroupItem key={option.value} value={option.value}>
+                  {option.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </div>
         </div>
-      </div>
-    </div>
+      </SectionContainer>
+    </Section>
   )
 }

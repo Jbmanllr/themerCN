@@ -339,14 +339,14 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
       flexDirection: "column",
     })
 
-    // <Section {...frameProps("open")}> scopes strictly to itself and beats Tailwind v4 @layer utilities.
-    const openSection = page.getByTestId("playground-section-open-isolation")
-    await expect(openSection).toHaveAttribute("data-frame", "section")
-    await expect(openSection).toHaveAttribute(
+    // <Panel {...frameProps("open")}> scopes strictly to itself and beats Tailwind v4 @layer utilities.
+    const openPanel = page.getByTestId("playground-panel-open-isolation")
+    await expect(openPanel).toHaveAttribute("data-frame", "panel")
+    await expect(openPanel).toHaveAttribute(
       "data-ui-framing",
       "e-open h-integrated f-integrated"
     )
-    const openSectionStyles = await openSection.evaluate((el) => {
+    const openPanelStyles = await openPanel.evaluate((el) => {
       const s = getComputedStyle(el)
       return {
         backgroundColor: s.backgroundColor,
@@ -358,16 +358,16 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
         borderLeftWidth: Number.parseFloat(s.borderLeftWidth),
       }
     })
-    expect(openSectionStyles.backgroundColor).toBe("rgba(0, 0, 0, 0)")
-    expect(openSectionStyles.borderTopLeftRadius).toBe("0px")
-    // e-open overrides Section size="sm"'s default py-(--section-spacing) (16px) down to 0.25rem (4px), matching open Card.
-    expect(openSectionStyles.paddingTop).toBe("4px")
-    expect(openSectionStyles.paddingBottom).toBe("4px")
-    expect(openSectionStyles.paddingLeft).toBe("16px")
-    expect(isZeroBoxShadow(openSectionStyles.boxShadow)).toBe(true)
-    expect(openSectionStyles.borderLeftWidth).toBeGreaterThanOrEqual(2)
+    expect(openPanelStyles.backgroundColor).toBe("rgba(0, 0, 0, 0)")
+    expect(openPanelStyles.borderTopLeftRadius).toBe("0px")
+    // e-open overrides Panel size="sm"'s default py-(--panel-spacing) (16px) down to 0.25rem (4px), matching open Card.
+    expect(openPanelStyles.paddingTop).toBe("4px")
+    expect(openPanelStyles.paddingBottom).toBe("4px")
+    expect(openPanelStyles.paddingLeft).toBe("16px")
+    expect(isZeroBoxShadow(openPanelStyles.boxShadow)).toBe(true)
+    expect(openPanelStyles.borderLeftWidth).toBeGreaterThanOrEqual(2)
 
-    const globalSection = page.getByTestId("playground-section-global")
+    const globalPanel = page.getByTestId("playground-panel-global")
     const childCard1 = page.getByTestId("open-isolation-child-card-1")
     const childCard2 = page.getByTestId("open-isolation-child-card-2")
     await expect(childCard1).not.toHaveAttribute("data-ui-framing")
@@ -376,18 +376,19 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     const beforeNestedBg = await childCard1.evaluate(
       (el) => getComputedStyle(el).backgroundColor
     )
-    const beforeNestedSectionShadow = await globalSection.evaluate(
+    const beforeNestedPanelShadow = await globalPanel.evaluate(
       (el) => getComputedStyle(el).boxShadow
     )
 
-    // Switch global Container Framing to Nested: open Section stays open, global Section + child Cards adopt nested tray!
+    // Switch global Container Framing to Nested: open Panel stays open, global Panel + child Cards adopt nested tray,
+    // and Macro editorial <Section> bands stay completely unboxed!
     const framing = await openToolbarPanel(page, "Framing")
     await framing.getByTestId("themer-framing-recipe-nested").click()
     await expect(page.locator("html")).toHaveAttribute(
       "data-ui-framing",
       "e-nested h-nested f-nested"
     )
-    await expect(openSection).toHaveAttribute(
+    await expect(openPanel).toHaveAttribute(
       "data-ui-framing",
       "e-open h-integrated f-integrated"
     )
@@ -396,8 +397,8 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     )
     expect(afterNestedBg).not.toBe(beforeNestedBg)
 
-    // Global <Section> under e-nested beats Tailwind utilities (bg-card, py-(--section-spacing), shadow-md).
-    const nestedSectionStyles = await globalSection.evaluate((el) => {
+    // Global <Panel> under e-nested beats Tailwind utilities (bg-card, py-(--panel-spacing), shadow-md).
+    const nestedPanelStyles = await globalPanel.evaluate((el) => {
       const s = getComputedStyle(el)
       const surface = el.querySelector<HTMLElement>(
         ':scope > [data-frame-part="surface"]'
@@ -417,31 +418,51 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     })
     const surfaceTrayColor = await pageColor(page, "--surface-tray")
     const cardColor = await pageColor(page, "--card")
-    expect(await resolveColor(page, nestedSectionStyles.outerBg)).toBe(
+    expect(await resolveColor(page, nestedPanelStyles.outerBg)).toBe(
       surfaceTrayColor
     )
     expect(surfaceTrayColor).not.toBe(cardColor)
-    expect(nestedSectionStyles.outerPaddingTop).toBe("4px")
-    expect(nestedSectionStyles.outerPaddingLeft).toBe("4px")
+    expect(nestedPanelStyles.outerPaddingTop).toBe("4px")
+    expect(nestedPanelStyles.outerPaddingLeft).toBe("4px")
     const globalNestedCardShadow = await childCard1.evaluate(
       (el) => getComputedStyle(el).boxShadow
     )
-    expect(nestedSectionStyles.outerRadius).toBe("12px")
-    // e-nested strips Section's drop shadow (leaving only Clean's 0.5px hairline tray ring, matching global nested <Card>).
-    expect(nestedSectionStyles.outerShadow).not.toBe(beforeNestedSectionShadow)
-    expect(nestedSectionStyles.outerShadow).toBe(globalNestedCardShadow)
-    if (!nestedSectionStyles.surfaceBg) {
-      throw new Error("missing nested Section surface background")
+    expect(nestedPanelStyles.outerRadius).toBe("12px")
+    // e-nested strips Panel's drop shadow (leaving only Clean's 0.5px hairline tray ring, matching global nested <Card>).
+    expect(nestedPanelStyles.outerShadow).not.toBe(beforeNestedPanelShadow)
+    expect(nestedPanelStyles.outerShadow).toBe(globalNestedCardShadow)
+    if (!nestedPanelStyles.surfaceBg) {
+      throw new Error("missing nested Panel surface background")
     }
-    expect(await resolveColor(page, nestedSectionStyles.surfaceBg)).toBe(
+    expect(await resolveColor(page, nestedPanelStyles.surfaceBg)).toBe(
       cardColor
     )
-    expect(nestedSectionStyles.surfaceRadius).toBe("8px")
-    expect(nestedSectionStyles.surfacePaddingTop).toBe("20px")
-    if (!nestedSectionStyles.surfaceShadow) {
-      throw new Error("missing nested Section surface shadow")
+    expect(nestedPanelStyles.surfaceRadius).toBe("8px")
+    expect(nestedPanelStyles.surfacePaddingTop).toBe("20px")
+    if (!nestedPanelStyles.surfaceShadow) {
+      throw new Error("missing nested Panel surface shadow")
     }
-    expect(isZeroBoxShadow(nestedSectionStyles.surfaceShadow)).toBe(false)
+    expect(isZeroBoxShadow(nestedPanelStyles.surfaceShadow)).toBe(false)
+
+    // Macro editorial <Section> stays unboxed under Meso Container Framing, and responds strictly to Page Sections (`data-ui-page`).
+    const editorialBand = page.locator("section#sec-framing")
+    const editorialContainer = editorialBand.locator(
+      '> [data-frame-part="section-container"]'
+    )
+    const beforeRailsBorderLeft = await editorialContainer.evaluate((el) =>
+      Number.parseFloat(getComputedStyle(el).borderLeftWidth)
+    )
+    expect(beforeRailsBorderLeft).toBe(0)
+
+    await framing.getByTestId("themer-page-rails").click()
+    await expect(page.locator("html")).toHaveAttribute("data-ui-page", "rails")
+    const afterRailsBorderLeft = await editorialContainer.evaluate((el) =>
+      Number.parseFloat(getComputedStyle(el).borderLeftWidth)
+    )
+    expect(afterRailsBorderLeft).toBeGreaterThan(0)
+
+    await framing.getByTestId("themer-page-open").click()
+    await expect(page.locator("html")).not.toHaveAttribute("data-ui-page")
 
     await themerToolbar(page)
       .getByRole("button", { name: "Close Themer" })
@@ -646,8 +667,8 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     await openLayout(page, "Push")
     await disableUndoDebounce(page)
 
-    const globalSection = page.getByTestId("playground-section-global")
-    await globalSection.scrollIntoViewIfNeeded()
+    const globalPanel = page.getByTestId("playground-panel-global")
+    await globalPanel.scrollIntoViewIfNeeded()
 
     // Activate Inspector in Overlay and verify curated Tier 3 recognition across core probes.
     await page.getByRole("button", { name: "Inspector" }).click()
@@ -670,10 +691,10 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
       await expect(overlay).toHaveCount(0)
     }
 
-    // Hover Section footer to verify Section scope, then pin Card and click "Edit Card scope".
-    await globalSection.locator('[data-frame-part="footer"]').hover()
+    // Hover Panel footer to verify Panel scope, then pin Card and click "Edit Card scope".
+    await globalPanel.locator('[data-frame-part="footer"]').hover()
     await expect(
-      overlay.getByTestId("themer-inspector-component-section")
+      overlay.getByTestId("themer-inspector-component-panel")
     ).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(overlay).toHaveCount(0)
@@ -717,7 +738,7 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
       radiusCascade.locator('[data-tier="global"][data-active="true"]')
     ).toHaveCount(1)
 
-    const sectionRadiusBefore = await globalSection.evaluate(
+    const panelRadiusBefore = await globalPanel.evaluate(
       (el) => getComputedStyle(el).borderTopLeftRadius
     )
     await radiusField
@@ -736,12 +757,12 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
         probeCard.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)
       )
       .toBe("0px")
-    // --card-radius never leaks onto sibling/parent <Section>!
+    // --card-radius never leaks onto sibling/parent <Panel>!
     expect(
-      await globalSection.evaluate(
+      await globalPanel.evaluate(
         (el) => getComputedStyle(el).borderTopLeftRadius
       )
-    ).toBe(sectionRadiusBefore)
+    ).toBe(panelRadiusBefore)
 
     // 1-click Copy CSS copies strictly the active Card override block with confirmation feedback.
     const copyBtn = drawer.getByTestId("themer-drawer-copy-css")

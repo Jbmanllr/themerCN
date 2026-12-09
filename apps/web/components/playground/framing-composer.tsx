@@ -14,15 +14,15 @@ import {
 } from "@/components/primitives/frame-props"
 import { ItemBody } from "@/components/primitives/item-body"
 import {
-  Section,
-  SectionAction,
-  SectionBody,
-  SectionDescription,
-  SectionFooter,
-  SectionHeader,
-  SectionSurface,
-  SectionTitle,
-} from "@/components/primitives/section"
+  Panel,
+  PanelAction,
+  PanelBody,
+  PanelDescription,
+  PanelFooter,
+  PanelHeader,
+  PanelSurface,
+  PanelTitle,
+} from "@/components/primitives/panel"
 import { CONTAINER_FRAMINGS } from "@/lib/design-system"
 import {
   formatFramePropsSnippet,
@@ -111,7 +111,7 @@ export function FramingComposer({
   composition,
   onCompositionChange,
 }: FramingComposerProps) {
-  const { gridGapClass, sectionFraming, setSectionFraming } = useCanvasLayout()
+  const { gridGapClass, panelFraming, setPanelFraming } = useCanvasLayout()
   const [previewWidth, setPreviewWidth] = useState<PreviewWidthMode>("full")
   const [copied, setCopied] = useState(false)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -128,19 +128,19 @@ export function FramingComposer({
   const compositionIndex = getLegalCompositionIndex(composition)
   const needsSurface = usesSurfaceWrapper(composition)
   const tuple = formatFrameTuple(composition)
-  const isAppliedToSections =
-    sectionFraming !== "global" && formatFrameTuple(sectionFraming) === tuple
+  const isAppliedToPanels =
+    panelFraming !== "global" && formatFrameTuple(panelFraming) === tuple
   const snippet = formatFramePropsSnippet(composition)
   const spreadSnippet = `{...${snippet}}`
 
   const headerIntegrated = needsSurface && composition.header === "integrated"
   const footerIntegrated = needsSurface && composition.footer === "integrated"
 
-  function handleApplyToPageSections() {
-    setSectionFraming(composition)
+  function handleApplyToPanels() {
+    setPanelFraming(composition)
     toast.add({
-      title: "Applied to page sections",
-      description: `Page sections now use ${tuple}.`,
+      title: "Applied to Panels",
+      description: `Meso Panel containers now use ${tuple}.`,
       type: "success",
     })
   }
@@ -207,20 +207,20 @@ export function FramingComposer({
     </CardFooter>
   )
 
-  const sectionHeader = (
-    <SectionHeader>
-      <SectionTitle>Token Ledger</SectionTitle>
-      <SectionDescription>
-        Self-scoped &lt;Section&gt; Local Primitive.
-      </SectionDescription>
-      <SectionAction>
-        <Badge variant="secondary">Section</Badge>
-      </SectionAction>
-    </SectionHeader>
+  const panelHeader = (
+    <PanelHeader>
+      <PanelTitle>Token Ledger</PanelTitle>
+      <PanelDescription>
+        Self-scoped &lt;Panel&gt; Local Primitive.
+      </PanelDescription>
+      <PanelAction>
+        <Badge variant="secondary">Panel</Badge>
+      </PanelAction>
+    </PanelHeader>
   )
 
-  const sectionBody = (
-    <SectionBody className="flex flex-col gap-2">
+  const panelBody = (
+    <PanelBody className="flex flex-col gap-2">
       <div className="flex items-center justify-between text-xs">
         <span className="text-muted-foreground">Outer radius</span>
         <code className="font-mono text-foreground">--radius-outer</code>
@@ -229,16 +229,16 @@ export function FramingComposer({
         <span className="text-muted-foreground">Inner radius</span>
         <code className="font-mono text-foreground">local calc()</code>
       </div>
-    </SectionBody>
+    </PanelBody>
   )
 
-  const sectionFooter = (
-    <SectionFooter className="justify-between gap-2">
-      <span className="text-xs text-muted-foreground">Section container</span>
+  const panelFooter = (
+    <PanelFooter className="justify-between gap-2">
+      <span className="text-xs text-muted-foreground">Panel container</span>
       <Button size="xs" variant="outline">
         Inspect
       </Button>
-    </SectionFooter>
+    </PanelFooter>
   )
 
   const activeWidthMeta = PREVIEW_WIDTH_BY_MODE[previewWidth]
@@ -257,8 +257,8 @@ export function FramingComposer({
           </h3>
           <p className="max-w-3xl text-sm text-muted-foreground">
             Combine 5 outer envelopes and 7 header/footer caps across all 50
-            legal compositions and inspect how Card, Section, and Item respond
-            together.
+            legal compositions and inspect how Card, Panel, and Item respond
+            together without affecting Macro page Sections.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -364,7 +364,7 @@ export function FramingComposer({
               {tuple}
             </code>
             <Badge variant="outline">
-              {needsSurface ? "CardSurface / SectionSurface" : "Direct slots"}
+              {needsSurface ? "CardSurface / PanelSurface" : "Direct slots"}
             </Badge>
           </div>
 
@@ -376,15 +376,15 @@ export function FramingComposer({
               size="xs"
               variant="secondary"
               type="button"
-              data-testid="composer-apply-to-sections"
-              onClick={handleApplyToPageSections}
+              data-testid="composer-apply-to-panels"
+              onClick={handleApplyToPanels}
             >
-              {isAppliedToSections ? (
+              {isAppliedToPanels ? (
                 <CheckIcon data-icon="inline-start" />
               ) : (
                 <LayersIcon data-icon="inline-start" />
               )}
-              Apply to Page Sections
+              Apply to Panels
             </Button>
             <Button
               size="xs"
@@ -448,35 +448,35 @@ export function FramingComposer({
           </div>
         </div>
 
-        {/* 2. Local Primitive <Section> */}
+        {/* 2. Local Primitive <Panel> */}
         <div className={cn("flex flex-col gap-2", stageColumnClass)}>
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-muted-foreground">
-              &lt;Section&gt;
+              &lt;Panel&gt;
             </span>
             <span className="font-mono text-xs text-muted-foreground">
-              @container/section
+              @container/panel
             </span>
           </div>
-          <Section size="sm" framing={{ base: composition }}>
+          <Panel size="sm" framing={{ base: composition }}>
             {needsSurface ? (
               <>
-                {!headerIntegrated && sectionHeader}
-                <SectionSurface>
-                  {headerIntegrated && sectionHeader}
-                  {sectionBody}
-                  {footerIntegrated && sectionFooter}
-                </SectionSurface>
-                {!footerIntegrated && sectionFooter}
+                {!headerIntegrated && panelHeader}
+                <PanelSurface>
+                  {headerIntegrated && panelHeader}
+                  {panelBody}
+                  {footerIntegrated && panelFooter}
+                </PanelSurface>
+                {!footerIntegrated && panelFooter}
               </>
             ) : (
               <>
-                {sectionHeader}
-                {sectionBody}
-                {sectionFooter}
+                {panelHeader}
+                {panelBody}
+                {panelFooter}
               </>
             )}
-          </Section>
+          </Panel>
         </div>
 
         {/* 3. Stock <Item> + <ItemBody> */}

@@ -1,7 +1,7 @@
 // Single types-layer Slot-Capability Registry unifying all 10 Component
 // Families, all 17 curated Class A Tier 3 Component Overrides, all 387 mapped
 // vendored `data-slot` hooks plus Local Primitive `card-surface` and
-// `data-frame="section"` / `data-frame-part`, static O(1) Inspector lookup
+// `data-frame="panel"` / `data-frame-part`, static O(1) Inspector lookup
 // maps, and all 42 auto-derived reserved token prefixes.
 //
 // Contract:
@@ -685,7 +685,7 @@ export const FAMILY_OVERRIDE_SCHEMA: {
 
 /** Ordered list of all 17 curated Class A Tier 3 Component Override identifiers. */
 export const COMPONENT_OVERRIDE_IDS = [
-  "section",
+  "panel",
   "card",
   "button",
   "toggle",
@@ -707,23 +707,23 @@ export const COMPONENT_OVERRIDE_IDS = [
 /** Identifier of one of the 17 curated Class A Tier 3 primitives. */
 export type ComponentOverrideId = (typeof COMPONENT_OVERRIDE_IDS)[number]
 
-/** Sparse Tier 3 overrides scoped to the `<Section>` Local Primitive (`--section-*`). */
-export interface SectionComponentOverrides {
-  /** Section background (`--section-bg`). */
+/** Sparse Tier 3 overrides scoped to the `<Panel>` Local Primitive (`--panel-*`). */
+export interface PanelComponentOverrides {
+  /** Panel background (`--panel-bg`). */
   bg?: ModeScopedValue
-  /** Section foreground colour (`--section-fg`). */
+  /** Panel foreground colour (`--panel-fg`). */
   fg?: ModeScopedValue
-  /** Section outer corner radius (`--section-radius`). */
+  /** Panel outer corner radius (`--panel-radius`). */
   radius?: string
-  /** Section inner pane corner radius (`--section-inner-radius`). */
+  /** Panel inner pane corner radius (`--panel-inner-radius`). */
   innerRadius?: string
-  /** Section border colour (`--section-border-color`). */
+  /** Panel border colour (`--panel-border-color`). */
   borderColor?: ModeScopedValue
-  /** Section border stroke width (`--section-border-width`). */
+  /** Panel border stroke width (`--panel-border-width`). */
   borderWidth?: string
-  /** Section elevation shadow (`--section-shadow`). */
+  /** Panel elevation shadow (`--panel-shadow`). */
   shadow?: ModeScopedValue
-  /** Section framing padding (`--section-pad`). */
+  /** Panel framing padding (`--panel-pad`). */
   pad?: string
 }
 
@@ -977,8 +977,8 @@ export interface AlertComponentOverrides {
 
 /** Concrete per-component Tier 3 override record keyed by `ComponentOverrideId`. */
 export interface ComponentOverrideMap {
-  /** Section Local Primitive overrides. */
-  section: SectionComponentOverrides
+  /** Panel Local Primitive overrides. */
+  panel: PanelComponentOverrides
   /** Card component overrides. */
   card: CardComponentOverrides
   /** Button component overrides. */
@@ -1307,14 +1307,14 @@ function makeFieldTokens(
 export const COMPONENT_OVERRIDE_REGISTRY: {
   readonly [C in ComponentOverrideId]: ComponentOverrideSpec<C>
 } = {
-  section: {
-    id: "section",
-    label: "Section",
+  panel: {
+    id: "panel",
+    label: "Panel",
     family: "cards",
-    prefix: "section-",
+    prefix: "panel-",
     source: "local-primitive",
-    bridgeSlots: ["section"],
-    tokens: /* @__PURE__ */ makeCardTokens("section-"),
+    bridgeSlots: ["panel"],
+    tokens: /* @__PURE__ */ makeCardTokens("panel-"),
   },
   card: {
     id: "card",
@@ -2220,7 +2220,7 @@ export interface SlotCapability {
 
 /** Capability mapping for a Local Primitive `data-frame` attribute value. */
 export interface FrameAttrCapability {
-  /** Namespace 4 `data-frame` attribute value (e.g. `"section"`). */
+  /** Namespace 4 `data-frame` attribute value (e.g. `"panel"`). */
   readonly frame: string
   /** Owning Component Family identifier. */
   readonly family: ComponentFamilyId
@@ -2310,19 +2310,19 @@ export const DATA_SLOT_TO_FAMILY: ReadonlyMap<string, ComponentFamilyId> =
 
 /**
  * Built-once O(1) lookup map from Namespace 4 `data-frame` attribute values
- * (`section`, `item-body`) to their owning Component Family and Tier 3 target.
+ * (`panel`, `item-body`) to their owning Component Family and Tier 3 target.
  */
 export const FRAME_ATTR_TO_CAPABILITY: ReadonlyMap<
   string,
   FrameAttrCapability
 > = /* @__PURE__ */ new Map([
   [
-    "section",
+    "panel",
     {
-      frame: "section",
+      frame: "panel",
       family: "cards",
-      component: "section",
-      label: "Section",
+      component: "panel",
+      label: "Panel",
     },
   ],
   [

@@ -1041,6 +1041,9 @@ export function computeThemeAttributes(
   if (framing.shell !== "auto") {
     attrs["data-ui-shell"] = framing.shell
   }
+  if (framing.page !== "open") {
+    attrs["data-ui-page"] = framing.page
+  }
   const familyTokens = formatFamilyAttrTokens(familyOverrides)
   if (familyTokens.length > 0) {
     attrs["data-ui-families"] = familyTokens.join(" ")

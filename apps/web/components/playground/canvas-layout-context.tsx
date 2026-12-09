@@ -11,37 +11,39 @@ import {
 
 import {
   DEFAULT_CANVAS_LAYOUT,
-  applySectionOverride,
+  applyPanelOverride,
   getCanvasGridGapClass,
-  getCanvasWidthClass,
   isCanvasLayoutCustomized,
   resolveGridColsClass,
   type CanvasGridColumns,
   type CanvasGridGap,
   type CanvasGridMode,
   type CanvasLayoutState,
-  type CanvasWidthOption,
-  type SectionFramingControl,
-  type SectionFramingSelectValue,
-  type SectionSizeOption,
+  type PageRailWidthOption,
+  type PageSectionControl,
+  type PageSectionRhythmOption,
+  type PanelFramingControl,
+  type PanelFramingSelectValue,
+  type PanelSizeOption,
 } from "@/lib/canvas-layout"
 
 export interface CanvasLayoutContextValue extends CanvasLayoutState {
   readonly gridGapClass: string
-  readonly canvasWidthClass: string
   readonly isCustomized: boolean
   readonly resolveCols: (autoClass: string) => string
-  readonly setSectionFraming: (next: SectionFramingControl) => void
-  readonly setSectionOverride: (
-    sectionId: string,
-    next: SectionFramingSelectValue
+  readonly setPageStyle: (next: PageSectionControl) => void
+  readonly setRailWidth: (next: PageRailWidthOption) => void
+  readonly setSectionRhythm: (next: PageSectionRhythmOption) => void
+  readonly setPanelFraming: (next: PanelFramingControl) => void
+  readonly setPanelOverride: (
+    panelId: string,
+    next: PanelFramingSelectValue
   ) => void
-  readonly setSectionSize: (next: SectionSizeOption) => void
+  readonly setPanelSize: (next: PanelSizeOption) => void
   readonly setGridVariant: (next: CanvasGridMode) => void
   readonly setGridMarks: (next: boolean) => void
   readonly setGridGap: (next: CanvasGridGap) => void
   readonly setGridCols: (next: CanvasGridColumns) => void
-  readonly setCanvasWidth: (next: CanvasWidthOption) => void
   readonly resetCanvasLayout: () => void
 }
 
@@ -50,18 +52,19 @@ const noop = () => {}
 const DEFAULT_CONTEXT_VALUE: CanvasLayoutContextValue = {
   ...DEFAULT_CANVAS_LAYOUT,
   gridGapClass: getCanvasGridGapClass(DEFAULT_CANVAS_LAYOUT.gridGap),
-  canvasWidthClass: getCanvasWidthClass(DEFAULT_CANVAS_LAYOUT.canvasWidth),
   isCustomized: false,
   resolveCols: (autoClass) =>
     resolveGridColsClass(DEFAULT_CANVAS_LAYOUT.gridCols, autoClass),
-  setSectionFraming: noop,
-  setSectionOverride: noop,
-  setSectionSize: noop,
+  setPageStyle: noop,
+  setRailWidth: noop,
+  setSectionRhythm: noop,
+  setPanelFraming: noop,
+  setPanelOverride: noop,
+  setPanelSize: noop,
   setGridVariant: noop,
   setGridMarks: noop,
   setGridGap: noop,
   setGridCols: noop,
-  setCanvasWidth: noop,
   resetCanvasLayout: noop,
 }
 
@@ -70,36 +73,44 @@ const CanvasLayoutContext = createContext<CanvasLayoutContextValue>(
 )
 
 /**
- * Provides live full-screen Canvas & Section Studio layout state (Section
- * Framing, per-section overrides, Section Size, BentoGrid mode/marks, Grid
- * Spacing, Column density, and Canvas Width) across every Playground section.
+ * Provides live editorial Page Sections (`SectionRail` style, rail width,
+ * vertical rhythm), Meso Panel Framing (`Panel` / `PanelSurface` overrides and
+ * size), and BentoGrid controls across every Playground band.
  */
 export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<CanvasLayoutState>(DEFAULT_CANVAS_LAYOUT)
 
-  const setSectionFraming = useCallback(
-    (sectionFraming: SectionFramingControl) => {
-      setState((prev) => ({ ...prev, sectionFraming }))
+  const setPageStyle = useCallback((pageStyle: PageSectionControl) => {
+    setState((prev) => ({ ...prev, pageStyle }))
+  }, [])
+
+  const setRailWidth = useCallback((railWidth: PageRailWidthOption) => {
+    setState((prev) => ({ ...prev, railWidth }))
+  }, [])
+
+  const setSectionRhythm = useCallback(
+    (sectionRhythm: PageSectionRhythmOption) => {
+      setState((prev) => ({ ...prev, sectionRhythm }))
     },
     []
   )
 
-  const setSectionOverride = useCallback(
-    (sectionId: string, next: SectionFramingSelectValue) => {
+  const setPanelFraming = useCallback((panelFraming: PanelFramingControl) => {
+    setState((prev) => ({ ...prev, panelFraming }))
+  }, [])
+
+  const setPanelOverride = useCallback(
+    (panelId: string, next: PanelFramingSelectValue) => {
       setState((prev) => ({
         ...prev,
-        sectionOverrides: applySectionOverride(
-          prev.sectionOverrides,
-          sectionId,
-          next
-        ),
+        panelOverrides: applyPanelOverride(prev.panelOverrides, panelId, next),
       }))
     },
     []
   )
 
-  const setSectionSize = useCallback((sectionSize: SectionSizeOption) => {
-    setState((prev) => ({ ...prev, sectionSize }))
+  const setPanelSize = useCallback((panelSize: PanelSizeOption) => {
+    setState((prev) => ({ ...prev, panelSize }))
   }, [])
 
   const setGridVariant = useCallback((gridVariant: CanvasGridMode) => {
@@ -118,10 +129,6 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({ ...prev, gridCols }))
   }, [])
 
-  const setCanvasWidth = useCallback((canvasWidth: CanvasWidthOption) => {
-    setState((prev) => ({ ...prev, canvasWidth }))
-  }, [])
-
   const resetCanvasLayout = useCallback(() => {
     setState(DEFAULT_CANVAS_LAYOUT)
   }, [])
@@ -130,30 +137,33 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
     () => ({
       ...state,
       gridGapClass: getCanvasGridGapClass(state.gridGap),
-      canvasWidthClass: getCanvasWidthClass(state.canvasWidth),
       isCustomized: isCanvasLayoutCustomized(state),
       resolveCols: (autoClass: string) =>
         resolveGridColsClass(state.gridCols, autoClass),
-      setSectionFraming,
-      setSectionOverride,
-      setSectionSize,
+      setPageStyle,
+      setRailWidth,
+      setSectionRhythm,
+      setPanelFraming,
+      setPanelOverride,
+      setPanelSize,
       setGridVariant,
       setGridMarks,
       setGridGap,
       setGridCols,
-      setCanvasWidth,
       resetCanvasLayout,
     }),
     [
       state,
-      setSectionFraming,
-      setSectionOverride,
-      setSectionSize,
+      setPageStyle,
+      setRailWidth,
+      setSectionRhythm,
+      setPanelFraming,
+      setPanelOverride,
+      setPanelSize,
       setGridVariant,
       setGridMarks,
       setGridGap,
       setGridCols,
-      setCanvasWidth,
       resetCanvasLayout,
     ]
   )
@@ -162,8 +172,8 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * Reads the active Canvas & Section Studio layout state. Safely returns
- * defaults when rendered standalone in unit tests.
+ * Reads the active Playground Page Sections, Panel Framing, and BentoGrid
+ * layout state. Safely returns defaults when rendered standalone in unit tests.
  */
 export function useCanvasLayout(): CanvasLayoutContextValue {
   return useContext(CanvasLayoutContext)

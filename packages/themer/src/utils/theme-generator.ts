@@ -246,7 +246,7 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
       },
       {
         selector:
-          ':where([data-slot="card"], [data-frame="section"], [data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="tooltip-content"])',
+          ':where([data-slot="card"], [data-frame="panel"], [data-slot="popover-content"], [data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="dropdown-menu-content"], [data-slot="tooltip-content"])',
         declarations: {
           "backdrop-filter": "none",
           "-webkit-backdrop-filter": "none",
@@ -254,7 +254,7 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
         },
       },
       {
-        selector: ':where([data-slot="card"], [data-frame="section"])',
+        selector: ':where([data-slot="card"], [data-frame="panel"])',
         declarations: {
           "background-color": "var(--card)",
         },
@@ -273,7 +273,7 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
       },
       {
         selector:
-          ':where([data-slot="card"], [data-frame="section"], [data-slot="button"], [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="dialog-content"], [data-slot="popover-content"])',
+          ':where([data-slot="card"], [data-frame="panel"], [data-slot="button"], [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="dialog-content"], [data-slot="popover-content"])',
         declarations: {
           "border-width": "var(--border-width)",
           "border-style": "solid",
@@ -302,7 +302,7 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
       },
       {
         selector:
-          ':where([data-slot="card"], [data-frame="section"], [data-slot="button"], [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="dialog-content"], [data-slot="popover-content"], [data-slot="sheet-content"], [data-slot="badge"], [data-depth="sunken"])',
+          ':where([data-slot="card"], [data-frame="panel"], [data-slot="button"], [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="dialog-content"], [data-slot="popover-content"], [data-slot="sheet-content"], [data-slot="badge"], [data-depth="sunken"])',
         declarations: {
           border: "1px solid CanvasText",
           "box-shadow": "none",
@@ -504,6 +504,7 @@ function hasNonDefaultBridgeState(themeState: ThemeState): boolean {
   }
   if (
     framing.shell !== DEFAULT_FRAMING_DOMAIN.shell ||
+    framing.page !== DEFAULT_FRAMING_DOMAIN.page ||
     framing.envelope !== DEFAULT_FRAMING_DOMAIN.envelope ||
     framing.header !== DEFAULT_FRAMING_DOMAIN.header ||
     framing.footer !== DEFAULT_FRAMING_DOMAIN.footer ||
@@ -1289,8 +1290,9 @@ function buildFontWeightLine(
 /**
  * Build the complete canonical v2 ADR 0004 `<html>` `data-ui-*` attribute map
  * (`16` always-emitted including 3-token `data-ui-framing="e-* h-* f-*"` + up
- * to `3` conditional attributes: `data-ui-region-polarity`, `data-ui-shell`
- * omitted on `"auto"`, and canonically sorted `data-ui-families`).
+ * to `4` conditional attributes: `data-ui-region-polarity`, `data-ui-shell`
+ * omitted on `"auto"`, `data-ui-page` omitted on `"open"`, and canonically
+ * sorted `data-ui-families`).
  */
 export function buildCanonicalV2HtmlAttributes(
   themeState: ThemeState

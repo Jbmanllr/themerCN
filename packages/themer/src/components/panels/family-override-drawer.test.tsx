@@ -217,7 +217,7 @@ describe("FamilyOverrideDrawer views", () => {
       footer: "nested",
     })
     useEditorStore.getState().setFamilyOverride("cards", "radius", "0.75rem")
-    useEditorStore.getState().setComponentOverride("section", "pad", "10px")
+    useEditorStore.getState().setComponentOverride("panel", "pad", "10px")
     useEditorStore.getState().setComponentOverride("button", "height", "44px")
 
     await mount(
@@ -254,7 +254,7 @@ describe("FamilyOverrideDrawer views", () => {
     expect(pointer?.textContent).toContain("Container Framing")
     expect(pointer?.textContent).toContain("Family-level")
 
-    // Edit Card radius -> updates ONLY card, leaves sibling section & parent cards untouched!
+    // Edit Card radius -> updates ONLY card, leaves sibling panel & parent cards untouched!
     const radiusBtn = [
       ...container.querySelectorAll<HTMLButtonElement>(
         '[aria-label="Radius presets"] button'
@@ -266,7 +266,7 @@ describe("FamilyOverrideDrawer views", () => {
       useEditorStore.getState().themeState.componentOverrides.card?.radius
     ).toBe("1rem")
     expect(
-      useEditorStore.getState().themeState.componentOverrides.section?.radius
+      useEditorStore.getState().themeState.componentOverrides.panel?.radius
     ).toBeUndefined()
     expect(
       useEditorStore.getState().themeState.familyOverrides.cards?.radius
@@ -294,10 +294,10 @@ describe("FamilyOverrideDrawer views", () => {
     expect(copied).toContain("--card-radius: 1rem;")
     expect(copied).toContain('frameProps("nested")')
     expect(copied).not.toContain("--cards-radius")
-    expect(copied).not.toContain("--section-pad")
+    expect(copied).not.toContain("--panel-pad")
     expect(copyBtn?.textContent).toContain("Copied")
 
-    // Separated single-undo Reset Card clears ONLY card, preserving cards family and sibling section.
+    // Separated single-undo Reset Card clears ONLY card, preserving cards family and sibling panel.
     const histBeforeComp = useEditorStore.getState().history.length
     const resetComp = container.querySelector<HTMLButtonElement>(
       '[data-testid="themer-drawer-reset-component"]'
@@ -309,13 +309,13 @@ describe("FamilyOverrideDrawer views", () => {
       useEditorStore.getState().themeState.componentOverrides.card
     ).toBeUndefined()
     expect(
-      useEditorStore.getState().themeState.componentOverrides.section?.pad
+      useEditorStore.getState().themeState.componentOverrides.panel?.pad
     ).toBe("10px")
     expect(
       useEditorStore.getState().themeState.familyOverrides.cards?.radius
     ).toBe("0.75rem")
 
-    // Separated single-undo Reset family defaults clears ONLY cards family, keeping section child.
+    // Separated single-undo Reset family defaults clears ONLY cards family, keeping panel child.
     const histBeforeFam = useEditorStore.getState().history.length
     const resetFam = container.querySelector<HTMLButtonElement>(
       '[data-testid="themer-family-reset"]'
@@ -326,10 +326,10 @@ describe("FamilyOverrideDrawer views", () => {
       useEditorStore.getState().themeState.familyOverrides.cards
     ).toBeUndefined()
     expect(
-      useEditorStore.getState().themeState.componentOverrides.section?.pad
+      useEditorStore.getState().themeState.componentOverrides.panel?.pad
     ).toBe("10px")
 
-    // Separated single-undo Reset child overrides clears cards children (section), keeping button untouched.
+    // Separated single-undo Reset child overrides clears cards children (panel), keeping button untouched.
     const histBeforeChildren = useEditorStore.getState().history.length
     const resetChildren = container.querySelector<HTMLButtonElement>(
       '[data-testid="themer-drawer-reset-children"]'
@@ -340,7 +340,7 @@ describe("FamilyOverrideDrawer views", () => {
       histBeforeChildren + 1
     )
     expect(
-      useEditorStore.getState().themeState.componentOverrides.section
+      useEditorStore.getState().themeState.componentOverrides.panel
     ).toBeUndefined()
     expect(
       useEditorStore.getState().themeState.componentOverrides.button?.height
@@ -408,8 +408,8 @@ describe("FamilyOverrideDrawer views", () => {
     expect(useEditorStore.getState().history.length).toBe(historyBefore + 1)
   })
 
-  it("disables Copy CSS for section scope when global framing is neutral unified even if cards.framing is set", async () => {
-    useThemerUIStore.getState().openFamilyDrawer("cards", { scope: "section" })
+  it("disables Copy CSS for panel scope when global framing is neutral unified even if cards.framing is set", async () => {
+    useThemerUIStore.getState().openFamilyDrawer("cards", { scope: "panel" })
     useEditorStore.getState().setFamilyOverride("cards", "framing", "nested")
 
     await mount(

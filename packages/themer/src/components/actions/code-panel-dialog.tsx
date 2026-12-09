@@ -378,8 +378,8 @@ function CodePanelDialogBody() {
                   htmlFor={primitivesCheckboxId}
                   className="whitespace-nowrap"
                 >
-                  Include 7 Local Primitives (frameProps, Section, CardSurface,
-                  AppSidebar, ItemBody, BentoGrid, Well)
+                  Include 8 Local Primitives (frameProps, SectionRail/Section,
+                  Panel, CardSurface, AppSidebar, ItemBody, BentoGrid, Well)
                 </FieldLabel>
               </Field>
 

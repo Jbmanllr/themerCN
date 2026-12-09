@@ -168,11 +168,11 @@ describe("3-Scale Framing CSS Bridge & Complete 3-Token Wire Format (#266)", () 
     )
     expect(nestedScope).toBeDefined()
     expect(nestedScope).toContain(
-      ':not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"])'
+      ':not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"])'
     )
 
-    // Section is defensively guarded with `:not(html)[data-frame="section"]`.
-    expect(HOST_BRIDGE_CSS).toContain(':not(html)[data-frame="section"]')
+    // Panel is defensively guarded with `:not(html)[data-frame="panel"]`.
+    expect(HOST_BRIDGE_CSS).toContain(':not(html)[data-frame="panel"]')
 
     // Item opt-in switches vertical ONLY when both `:where(:scope)[data-slot="item"]` and `:has(> [data-frame-part="item-body"])`.
     expect(HOST_BRIDGE_CSS).toContain(
@@ -305,7 +305,8 @@ describe("Macro App Shell & Full Themer UI Isolation (#266)", () => {
 describe("Four-Container Narrow @container Collapse Contract (#266)", () => {
   it("declares only the 4 named containers at <= 22rem and <= 18rem, mirrors @container into preview, and bans unconditional inline-size containment on forbidden elements", () => {
     const allowedContainerNames = new Set([
-      "section",
+      "panel",
+      "panel-header",
       "section-header",
       "card-header",
       "card",
@@ -376,7 +377,8 @@ describe("Four-Container Narrow @container Collapse Contract (#266)", () => {
       // Strip defensive `:not(html)` exclusions before scanning for forbidden targets.
       const effectiveSelector = rule.selector.replaceAll(":not(html)", "")
       expect(
-        effectiveSelector.includes('[data-frame="section"]'),
+        effectiveSelector.includes('[data-frame="panel"]') ||
+          effectiveSelector.includes('[data-frame-part="section-header"]'),
         `unexpected inline-size containment target: ${rule.selector}`
       ).toBe(true)
       for (const forbidden of forbiddenContainmentTargets) {
@@ -465,48 +467,89 @@ describe("Two-Column RTL Logical Properties & :dir(rtl) Joined Controls (#266)",
       allScopes.push(rule)
     })
     for (const token of globalSectionTokens) {
-      const hasGlobalSectionScope = allScopes.some(
+      const hasGlobalPanelScope = allScopes.some(
         (s) =>
           s.params.includes(`data-ui-framing~="${token}"`) &&
-          s.params.includes(':not([data-frame="section"])') &&
-          s.toString().includes('[data-frame="section"]:not([data-ui-framing])')
+          s.params.includes(':not([data-frame="panel"])') &&
+          s.toString().includes('[data-frame="panel"]:not([data-ui-framing])')
       )
       expect(
-        hasGlobalSectionScope,
-        `missing global unframed <Section> @scope for ${token}`
+        hasGlobalPanelScope,
+        `missing global unframed <Panel> @scope for ${token}`
       ).toBe(true)
     }
 
-    // P3: Nested unframed <Section> inside <Section> flattens cleanly to quiet unified.
+    // Macro Page Sections (`data-ui-page`) scopes exist independently and never target Meso `data-ui-framing`.
+    for (const pageMode of ["rails", "crosshairs", "ruled", "boxed"] as const) {
+      const hasPageScope = allScopes.some(
+        (s) =>
+          s.params.includes(`data-ui-page="${pageMode}"`) &&
+          s.params.includes(":scope [data-ui-page]") &&
+          s.params.includes("[data-ui-isolate]")
+      )
+      expect(
+        hasPageScope,
+        `missing @scope for data-ui-page="${pageMode}"`
+      ).toBe(true)
+    }
+    const anyFramingTargetsEditorialSection = allScopes.some(
+      (s) =>
+        s.params.includes("data-ui-framing") &&
+        s.toString().includes('[data-frame="section"]')
+    )
+    expect(anyFramingTargetsEditorialSection).toBe(false)
+
+    // Density compact/comfortable scopes match `:not(html)[data-frame="section"]` at equal
+    // specificity (0,1,1) to beat base section rhythm while explicit `sm`/`lg` (0,2,1) wins.
+    for (const density of ["compact", "comfortable"] as const) {
+      const densityScope = allScopes.find((s) =>
+        s.params.includes(`data-ui-density="${density}"`)
+      )
+      expect(densityScope, `density scope ${density}`).toBeDefined()
+      expect(densityScope?.toString()).toContain(
+        ':not(html)[data-frame="section"]'
+      )
+      expect(densityScope?.toString()).toContain("--frame-section-py:")
+    }
+    // Section header uses ADR 0004 `data-section-align` (never Namespace 2 `data-align`) and `inline-size`.
+    expect(HOST_BRIDGE_CSS).toContain('[data-section-align="center"]')
+    expect(HOST_BRIDGE_CSS).not.toContain(
+      '[data-frame-part="section-header"][data-align='
+    )
     expect(HOST_BRIDGE_CSS).toContain(
-      ':not(html)[data-frame="section"] :not(html)[data-frame="section"]:not([data-ui-framing])'
+      "@container section-header (inline-size >= 44rem)"
     )
 
-    // P13: No unconditional `container: section / inline-size` on bare `[data-frame="section"]`.
-    let hasUnconditionalSectionContainer = false
+    // P3: Nested unframed <Panel> inside <Panel> flattens cleanly to quiet unified.
+    expect(HOST_BRIDGE_CSS).toContain(
+      ':not(html)[data-frame="panel"] :not(html)[data-frame="panel"]:not([data-ui-framing])'
+    )
+
+    // P13: No unconditional `container: panel / inline-size` on bare `[data-frame="panel"]`.
+    let hasUnconditionalPanelContainer = false
     hostRoot.walkRules((rule: Rule) => {
       if (
-        rule.selector.trim() === ':not(html)[data-frame="section"]' &&
+        rule.selector.trim() === ':not(html)[data-frame="panel"]' &&
         rule.toString().includes("container:")
       ) {
-        hasUnconditionalSectionContainer = true
+        hasUnconditionalPanelContainer = true
       }
     })
-    expect(hasUnconditionalSectionContainer).toBe(false)
+    expect(hasUnconditionalPanelContainer).toBe(false)
 
-    // P17: @container section & card rules drop specificity-lowering :where(...) and cover card-surface/form/surface wrappers.
+    // P17: @container panel & card rules drop specificity-lowering :where(...) and cover card-surface/form/surface wrappers.
     let containerCard22 = ""
-    let containerSection22 = ""
-    let containerSection18 = ""
+    let containerPanel22 = ""
+    let containerPanel18 = ""
     hostRoot.walkAtRules("container", (rule: AtRule) => {
       if (rule.params.includes("card (inline-size <= 22rem)")) {
         containerCard22 = rule.toString()
       }
-      if (rule.params.includes("section (inline-size <= 22rem)")) {
-        containerSection22 = rule.toString()
+      if (rule.params.includes("panel (inline-size <= 22rem)")) {
+        containerPanel22 = rule.toString()
       }
-      if (rule.params.includes("section (inline-size <= 18rem)")) {
-        containerSection18 = rule.toString()
+      if (rule.params.includes("panel (inline-size <= 18rem)")) {
+        containerPanel18 = rule.toString()
       }
     })
     expect(containerCard22).not.toContain(':where([data-slot="card"])')
@@ -516,14 +559,14 @@ describe("Two-Column RTL Logical Properties & :dir(rtl) Joined Controls (#266)",
     expect(containerCard22).toContain(
       '[data-slot="card"] > form > [data-slot="card-content"]'
     )
-    expect(containerSection22).not.toContain(
-      ':where(:not(html)[data-frame="section"])'
+    expect(containerPanel22).not.toContain(
+      ':where(:not(html)[data-frame="panel"])'
     )
-    expect(containerSection22).toContain(
-      ':not(html)[data-frame="section"] > [data-frame-part="surface"] > [data-frame-part="body"]'
+    expect(containerPanel22).toContain(
+      ':not(html)[data-frame="panel"] > [data-frame-part="surface"] > [data-frame-part="body"]'
     )
-    expect(containerSection18).toContain(
-      '[data-frame="section"]:not([data-ui-framing])'
+    expect(containerPanel18).toContain(
+      '[data-frame="panel"]:not([data-ui-framing])'
     )
   })
 
@@ -560,21 +603,21 @@ describe("Two-Column RTL Logical Properties & :dir(rtl) Joined Controls (#266)",
       ':where([data-slot="input-otp-slot"]).border-r:dir(rtl)'
     )
 
-    // Neon S2-P1#1: <Section>, <Item>, and <Sidebar> neutralizations in `@layer themer-bridge`.
+    // Neon S2-P1#1: <Panel>, <Item>, and <Sidebar> neutralizations in `@layer themer-bridge`.
     let bridgeLayer = ""
     hostRoot.walkAtRules("layer", (rule: AtRule) => {
       if (rule.params.trim() === "themer-bridge") bridgeLayer = rule.toString()
     })
-    expect(bridgeLayer).toContain(':where([data-frame="section"]).bg-card')
-    expect(bridgeLayer).toContain(':where([data-frame="section"]).shadow-md')
+    expect(bridgeLayer).toContain(':where([data-frame="panel"]).bg-card')
+    expect(bridgeLayer).toContain(':where([data-frame="panel"]).shadow-md')
     expect(bridgeLayer).toContain(
-      ':where([data-frame="section"]:not(:focus-visible)).ring-1'
+      ':where([data-frame="panel"]:not(:focus-visible)).ring-1'
     )
     expect(bridgeLayer).toContain(
-      ':where([data-frame="section"]).\\[--section-spacing\\:--spacing\\(6\\)\\]'
+      ':where([data-frame="panel"]).\\[--panel-spacing\\:--spacing\\(6\\)\\]'
     )
     expect(bridgeLayer).toContain(
-      ':where([data-frame="section"]).py-\\(--section-spacing\\)'
+      ':where([data-frame="panel"]).py-\\(--panel-spacing\\)'
     )
     expect(bridgeLayer).toContain(':where([data-slot="item"]).items-center')
     expect(bridgeLayer).toContain(':where([data-slot="item"]).bg-muted\\/50')

@@ -41,8 +41,8 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
 
     expect(html).toContain('data-testid="framing-composer"')
     expect(html).toContain('data-testid="framing-composer-tuple"')
-    expect(html).toContain('data-testid="composer-apply-to-sections"')
-    expect(html).toContain("Apply to Page Sections")
+    expect(html).toContain('data-testid="composer-apply-to-panels"')
+    expect(html).toContain("Apply to Panels")
     expect(html).toContain('data-testid="surface-optics-lab"')
     expect(html).toContain('data-testid="surface-optics-stage"')
     expect(html).toContain('data-testid="bento-grid-controls"')
@@ -69,15 +69,13 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
     expect(html).toMatch(/data-slot="badge"[^>]*border-border/)
 
     // Moved scope/escape-hatch cards belong to section-scopes.tsx and must not duplicate here.
-    expect(html).not.toContain('data-testid="playground-section-global"')
+    expect(html).not.toContain('data-testid="playground-panel-global"')
     expect(html).not.toContain('data-testid="playground-card-asymmetric"')
-    expect(html).not.toContain(
-      'data-testid="playground-section-open-isolation"'
-    )
+    expect(html).not.toContain('data-testid="playground-panel-open-isolation"')
     expect(html).not.toContain('data-testid="playground-escape-hatches"')
   })
 
-  it("renders asymmetric tuples across Card, Section, and Item with surface wrappers when required", () => {
+  it("renders asymmetric tuples across Card, Panel, and Item with surface wrappers when required", () => {
     const html = renderToStaticMarkup(
       <FramingComposer
         composition={{
@@ -91,11 +89,11 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
 
     expect(html).toContain("e-split h-outboard f-detached")
     expect(html).toContain("Asymmetric")
-    expect(html).toContain('data-testid="composer-apply-to-sections"')
-    expect(html).toContain("Apply to Page Sections")
+    expect(html).toContain('data-testid="composer-apply-to-panels"')
+    expect(html).toContain("Apply to Panels")
     expect(html).toContain("grid-cols-[minmax(0,1fr)]")
     expect(html).toContain('data-slot="card-surface"')
-    expect(html).toContain('data-frame="section"')
+    expect(html).toContain('data-frame="panel"')
     expect(html).toContain('data-frame-part="surface"')
     expect(html).toContain('data-frame-part="item-body"')
   })

@@ -2,48 +2,188 @@ import type { ComponentProps, HTMLAttributes } from "react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
-import { frameProps, type FramePropsInput } from "./frame-props"
+export type PageSectionStyle =
+  "open" | "rails" | "crosshairs" | "ruled" | "boxed"
 
-export type SectionElement = "section" | "div" | "article" | "aside"
+export type SectionRailElement = "div" | "main"
+export type SectionRailWidth = "default" | "wide" | "full"
+
+export interface SectionRailProps extends HTMLAttributes<HTMLElement> {
+  /** Semantic wrapper tag (defaults to `"div"`). */
+  as?: SectionRailElement
+  /**
+   * Optional local Macro Page Sections override (`data-ui-page`). When omitted,
+   * the rail inherits `html[data-ui-page]` (`"open"` by default).
+   */
+  pageStyle?: PageSectionStyle
+  /** Maximum rail measure (`default` = 75rem, `wide` = 90rem, `full` = 100%). */
+  width?: SectionRailWidth
+}
+
+/**
+ * Macro editorial/app page-band rail (`data-frame="rail"`, ADR 0004 Namespace 4).
+ * Coordinates continuous guide rails, crosshairs, horizontal rules, or boxed
+ * bands across sibling `<Section>` children via `data-ui-page` without turning
+ * sections into Meso `<Card>` boxes.
+ */
+export function SectionRail({
+  as: Tag = "div",
+  pageStyle,
+  width = "default",
+  className,
+  ...props
+}: SectionRailProps) {
+  return (
+    <Tag
+      data-frame="rail"
+      data-rail-width={width}
+      data-ui-page={pageStyle}
+      className={cn("group/rail relative flex w-full flex-col", className)}
+      {...props}
+    />
+  )
+}
+
+export type SectionElement =
+  "section" | "div" | "article" | "aside" | "header" | "footer"
+
+export type SectionTone = "default" | "muted" | "inverted" | "accent"
+export type SectionLayout = "contained" | "bleed"
+export type SectionRhythm = "sm" | "default" | "lg"
 
 export interface SectionProps extends HTMLAttributes<HTMLElement> {
-  /** Semantic root tag (defaults to `"section"`). */
+  /** Semantic landmark tag (defaults to `"section"`). */
   as?: SectionElement
-  /** Standard (`default`) or compact (`sm`) internal spacing rhythm. */
-  size?: "default" | "sm"
-  /** Optional local Container Framing tuple resolved via `frameProps`. */
-  framing?: FramePropsInput
+  /** Editorial band tone (`default`, `muted`, `inverted`, or `accent`). */
+  tone?: SectionTone
+  /** Whether the band stays rail-aligned (`contained`) or breaks edge-to-edge (`bleed`). */
+  layout?: SectionLayout
+  /** Vertical padding & header-to-content spacing cadence (`sm`, `default`, `lg`). */
+  rhythm?: SectionRhythm
+  /** Opt-in architectural `+` corner crosshairs on this section's container. */
+  marks?: boolean
+}
+
+/**
+ * Macro editorial/app page band (`data-frame="section"`, ADR 0004 Namespace 4).
+ * Stays open on the canvas by default and responds strictly to Macro Page
+ * Sections (`data-ui-page`) and Density — never Meso Container Framing.
+ */
+export function Section({
+  as: Tag = "section",
+  tone = "default",
+  layout = "contained",
+  rhythm = "default",
+  marks = false,
+  className,
+  ...props
+}: SectionProps) {
+  return (
+    <Tag
+      data-frame="section"
+      data-section-tone={tone}
+      data-section-layout={layout}
+      data-section-rhythm={rhythm}
+      data-section-marks={marks ? "true" : undefined}
+      className={cn("group/section relative block w-full", className)}
+      {...props}
+    />
+  )
+}
+
+export type SectionContainerSize = "default" | "narrow" | "wide" | "full"
+
+export interface SectionContainerProps extends ComponentProps<"div"> {
+  /** Inner content measure bounded by the active rail width. */
+  size?: SectionContainerSize
   /**
-   * Enables `@container/section` paired with `w-full` (default `true`).
-   * Pass `false` for intrinsic-width tracks or unportalled fixed descendants.
+   * Enables `@container/section` on the rail-aligned measure (default `true`).
+   * Pass `false` when descendants rely on viewport-fixed positioning.
    */
   container?: boolean
 }
 
 /**
- * Opt-in semantic container Local Primitive (`data-frame="section"`, ADR 0004
- * Namespace 4) for tables, forms, grids, and lists. Participates in Container
- * Framing and curated Tier 3 `--section-*` overrides with self-only local
- * scoping so descendant `<Card>` instances keep inheriting global framing.
+ * Rail-aligned inner measure (`data-frame-part="section-container"`) providing
+ * `@container/section`, responsive editorial gutters, and optional corner marks.
  */
-export function Section({
-  as: Tag = "section",
+export function SectionContainer({
   size = "default",
-  framing,
   container = true,
   className,
   ...props
-}: SectionProps) {
-  const framingAttrs = framing !== undefined ? frameProps(framing) : undefined
+}: SectionContainerProps) {
+  return (
+    <div
+      data-frame-part="section-container"
+      data-container-size={size}
+      className={cn(
+        "group/section-container relative mx-auto flex w-full flex-col",
+        container && "@container/section",
+        className
+      )}
+      {...props}
+    />
+  )
+}
 
+export type SectionHeaderAlign = "start" | "center"
+
+export interface SectionHeaderProps extends ComponentProps<"header"> {
+  /** Header text alignment (`start` or `center`). */
+  align?: SectionHeaderAlign
+}
+
+/** Editorial section header (`data-frame-part="section-header"`) with `@container/section-header` action placement. */
+export function SectionHeader({
+  align = "start",
+  className,
+  ...props
+}: SectionHeaderProps) {
+  return (
+    <header
+      data-frame-part="section-header"
+      data-section-align={align}
+      className={cn("group/section-header", className)}
+      {...props}
+    />
+  )
+}
+
+export type SectionEyebrowProps = ComponentProps<"p">
+
+/** Uppercase technical eyebrow label (`data-frame-part="section-eyebrow"`). */
+export function SectionEyebrow({ className, ...props }: SectionEyebrowProps) {
+  return (
+    <p
+      data-frame-part="section-eyebrow"
+      className={cn(
+        "font-mono text-xs font-medium tracking-widest uppercase",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+export type SectionTitleHeading = "h1" | "h2" | "h3" | "h4"
+
+export interface SectionTitleProps extends HTMLAttributes<HTMLHeadingElement> {
+  /** Semantic heading level (defaults to `"h2"`). */
+  as?: SectionTitleHeading
+}
+
+/** Editorial section heading (`data-frame-part="section-title"`). */
+export function SectionTitle({
+  as: Tag = "h2",
+  className,
+  ...props
+}: SectionTitleProps) {
   return (
     <Tag
-      data-frame="section"
-      data-size={size}
-      {...framingAttrs}
+      data-frame-part="section-title"
       className={cn(
-        "group/section flex flex-col gap-(--section-spacing) overflow-hidden rounded-4xl bg-card py-(--section-spacing) text-sm text-card-foreground shadow-md ring-1 ring-foreground/5 [--section-spacing:--spacing(6)] data-[size=sm]:[--section-spacing:--spacing(4)] dark:ring-foreground/10",
-        container && "@container/section w-full",
+        "font-heading text-2xl font-semibold tracking-tight sm:text-3xl",
         className
       )}
       {...props}
@@ -51,46 +191,20 @@ export function Section({
   )
 }
 
-export type SectionHeaderProps = ComponentProps<"div">
+export type SectionDescriptionProps = ComponentProps<"p">
 
-/** Header slot (`data-frame-part="header"`) with `@container/section-header` action/description grid tracks. */
-export function SectionHeader({ className, ...props }: SectionHeaderProps) {
-  return (
-    <div
-      data-frame-part="header"
-      className={cn(
-        "group/section-header @container/section-header grid auto-rows-min items-start gap-1.5 rounded-t-4xl px-(--section-spacing) has-data-[frame-part=action]:grid-cols-[1fr_auto] has-data-[frame-part=description]:grid-rows-[auto_auto] [.border-b]:pb-(--section-spacing)",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
-export type SectionTitleProps = ComponentProps<"div">
-
-/** Title slot (`data-frame-part="title"`). */
-export function SectionTitle({ className, ...props }: SectionTitleProps) {
-  return (
-    <div
-      data-frame-part="title"
-      className={cn("font-heading text-base font-medium", className)}
-      {...props}
-    />
-  )
-}
-
-export type SectionDescriptionProps = ComponentProps<"div">
-
-/** Description slot (`data-frame-part="description"`). */
+/** Constrained-measure editorial lead copy (`data-frame-part="section-description"`). */
 export function SectionDescription({
   className,
   ...props
 }: SectionDescriptionProps) {
   return (
-    <div
-      data-frame-part="description"
-      className={cn("text-sm text-muted-foreground", className)}
+    <p
+      data-frame-part="section-description"
+      className={cn(
+        "max-w-2xl text-sm leading-relaxed sm:text-base",
+        className
+      )}
       {...props}
     />
   )
@@ -98,64 +212,62 @@ export function SectionDescription({
 
 export type SectionActionProps = ComponentProps<"div">
 
-/** Header action slot (`data-frame-part="action"`), aligned to the inline-end grid column. */
+/** Inline-end header action cluster (`data-frame-part="section-action"`). */
 export function SectionAction({ className, ...props }: SectionActionProps) {
   return (
     <div
-      data-frame-part="action"
-      className={cn(
-        "col-start-2 row-span-2 row-start-1 self-start justify-self-end",
-        className
-      )}
+      data-frame-part="section-action"
+      className={cn("flex flex-wrap items-center gap-2", className)}
       {...props}
     />
   )
 }
 
-export type SectionBodyProps = ComponentProps<"div">
+export type SectionContentFrame = "open" | "ruled" | "surface"
 
-/** Main content body slot (`data-frame-part="body"`). */
-export function SectionBody({ className, ...props }: SectionBodyProps) {
+export interface SectionContentProps extends ComponentProps<"div"> {
+  /**
+   * Optional content framing (`open` canvas default, `ruled` top hairline
+   * divider, or `surface` contained inset stage).
+   */
+  frame?: SectionContentFrame
+}
+
+/** Main editorial section body (`data-frame-part="section-content"`). */
+export function SectionContent({
+  frame = "open",
+  className,
+  ...props
+}: SectionContentProps) {
   return (
     <div
-      data-frame-part="body"
-      className={cn("px-(--section-spacing)", className)}
+      data-frame-part="section-content"
+      data-content-frame={frame}
+      className={cn("flex flex-col gap-6", className)}
       {...props}
     />
   )
 }
 
-export type SectionFooterProps = ComponentProps<"div">
+export type SectionFooterFrame = "open" | "ruled"
 
-/** Footer slot (`data-frame-part="footer"`). */
-export function SectionFooter({ className, ...props }: SectionFooterProps) {
-  return (
-    <div
-      data-frame-part="footer"
-      className={cn(
-        "flex items-center rounded-b-4xl px-(--section-spacing) [.border-t]:pt-(--section-spacing)",
-        className
-      )}
-      {...props}
-    />
-  )
+export interface SectionFooterProps extends ComponentProps<"footer"> {
+  /** Whether the footer sits flush (`open`) or beneath a hairline rule (`ruled`). */
+  frame?: SectionFooterFrame
 }
 
-export type SectionSurfaceProps = ComponentProps<"div">
-
-/**
- * Shared plane wrapper (`data-frame-part="surface"`) for contiguous `integrated`
- * header/body/footer slots under `nested`, `detached`, `sleeve`, and asymmetric
- * framings. Always `display: flex; flex-direction: column` (never `display: contents`,
- * never `container-type: inline-size`) and visually transparent under `unified`,
- * `open`, and `immersive`.
- */
-export function SectionSurface({ className, ...props }: SectionSurfaceProps) {
+/** Editorial section footer (`data-frame-part="section-footer"`). */
+export function SectionFooter({
+  frame = "open",
+  className,
+  ...props
+}: SectionFooterProps) {
   return (
-    <div
-      data-frame-part="surface"
+    <footer
+      data-frame-part="section-footer"
+      data-footer-frame={frame}
       className={cn(
-        "group/section-surface flex flex-col gap-(--section-spacing) has-[>img:first-child]:pt-0",
+        "flex flex-wrap items-center justify-between gap-3 text-sm",
         className
       )}
       {...props}

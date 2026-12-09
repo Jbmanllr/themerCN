@@ -288,8 +288,8 @@ describe("generateThemeCss (full mode)", () => {
     expect(darkBlock).toContain("--cards-bg: initial;")
     expect(lightBlock).toContain("--card-bg: initial;")
     expect(darkBlock).toContain("--card-bg: #121216;")
-    // A11y @media blocks cover [data-frame="section"] and [data-ui-mode].
-    expect(css).toContain('[data-frame="section"]')
+    // A11y @media blocks cover [data-frame="panel"] and [data-ui-mode].
+    expect(css).toContain('[data-frame="panel"]')
     expect(css).toContain(
       ':root, .dark, [data-ui-mode="light"], [data-ui-mode="dark"]'
     )

@@ -8,7 +8,7 @@ Shell, `Envelope × Compatible Caps`, and Density), 10 plural Component Families
 and 17 curated Tier 3 Component Overrides, and split Normative/Advisory
 Guardrails on the page you are looking at. When you like the result, export
 7-layer Tailwind v4 `globals.css`, shadcn `registry-item.json` (with optional
-7 Local Primitives), dual W3C DTCG 2025.10 JSON, `layout.tsx`, or a Base62
+8 Local Primitives), dual W3C DTCG 2025.10 JSON, `layout.tsx`, or a Base62
 Share Code (`b...`) from the Code dialog.
 
 - **React only, self-contained.** The Themer brings its own precompiled CSS,
@@ -470,7 +470,7 @@ Floating | Inset`), Meso `Envelope × Compatible Caps` composer (50 legal
 - **Component Families & Tier 3 Overrides**: a 320 px Contextual Scope Drawer
   covering all 10 plural Component Families (`cards`, `buttons`, `fields`,
   `overlays`, `navigation`, `shell`, `data`, `badges`, `feedback`,
-  `conversation`) and 17 curated Tier 3 primitives (`card`, `section`,
+  `conversation`) and 17 curated Tier 3 primitives (`card`, `panel`,
   `button`, `input`, `badge`, `dialog`, `alert`, …) with an inline 3-node
   `Global → Family → Component` Cascade Trace, `"Family-level"` pointers,
   strictly separated 1-undo resets, and 1-click `Copy CSS`.
@@ -484,9 +484,10 @@ Floating | Inset`), Meso `Envelope × Compatible Caps` composer (50 legal
   (Tailwind v4/v3 CSS, Base62 Share Codes `b...`, shadcn `registry-item.json`,
   or W3C DTCG 2025.10 JSON), the lazy-loaded Code dialog (7-layer Tier A
   Tailwind v4 `globals.css` Full or Minimal Diff with the portable CSS Bridge,
-  universal `registry-item.json` with optional 7 Local Primitives —
-  `frameProps`, `Section`, `CardSurface`, `AppSidebar`, `ItemBody`,
-  `BentoGrid`, `Well` — `layout.tsx`, dual W3C DTCG 2025.10 `tokens.json` +
+  universal `registry-item.json` with optional 8 Local Primitives —
+  `frameProps`, `SectionRail`/`Section`, `Panel`, `CardSurface`, `AppSidebar`,
+  `ItemBody`, `BentoGrid`, `Well` — `layout.tsx`, dual W3C DTCG 2025.10
+  `tokens.json` +
   `themer.resolver.json`, and Base62 Share Codes `b...`), and a switch that
   turns the edited Theme off to compare.
 - **Preview & Inspector**: Live (your page in a same-origin frame, at several

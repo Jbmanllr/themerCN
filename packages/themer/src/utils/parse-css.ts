@@ -78,6 +78,7 @@ import {
   MATERIALS,
   MOTIONS,
   OPTICAL_TRACKINGS,
+  PAGE_SECTION_STYLES,
   REGION_POLARITIES,
   STATE_RESPONSES,
   SURFACE_CONTOURS,
@@ -419,6 +420,13 @@ function applyRootDataUiAttribute(
         domains.framing.shell = val
       } else {
         warnings.push(`Ignored invalid data-ui-shell="${val}".`)
+      }
+      break
+    case "data-ui-page":
+      if (isOneOf(PAGE_SECTION_STYLES, val)) {
+        domains.framing.page = val
+      } else {
+        warnings.push(`Ignored invalid data-ui-page="${val}".`)
       }
       break
     case "data-ui-families": {
@@ -1480,6 +1488,7 @@ export function parseThemeCss(
         })
         Object.assign(domains.framing, {
           shell: decoded.framing.shell,
+          page: decoded.framing.page,
           envelope: decoded.framing.envelope,
           header: decoded.framing.header,
           footer: decoded.framing.footer,

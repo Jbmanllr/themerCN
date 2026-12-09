@@ -68,16 +68,16 @@ const SHADOW_SCALE_SET = new Set([
  * still win cleanly.
  */
 const TRANSPARENT_OUTER_FRAMING_SELECTORS = [
-  '[data-ui-framing~="e-split"]:not([data-ui-families~="cards-framing"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])',
-  '[data-ui-framing~="e-nested"]:not([data-ui-families~="cards-framing"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])',
-  '[data-ui-framing~="e-open"]:not([data-ui-families~="cards-framing"]):not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])',
+  '[data-ui-framing~="e-split"]:not([data-ui-families~="cards-framing"]):not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])',
+  '[data-ui-framing~="e-nested"]:not([data-ui-families~="cards-framing"]):not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])',
+  '[data-ui-framing~="e-open"]:not([data-ui-families~="cards-framing"]):not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"])',
   '[data-ui-families~="cards-e-split"]',
   '[data-ui-families~="cards-e-nested"]',
   '[data-ui-families~="cards-e-open"]',
 ]
 
 const TRANSPARENT_OUTER_FRAMING_LIMIT =
-  ':scope [data-ui-framing]:not([data-frame="section"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]'
+  ':scope [data-ui-framing]:not([data-frame="panel"]):not([data-slot="item"]):not([data-slot="sidebar"]):not([data-slot="sidebar-container"]), :scope [data-ui-families~="cards-framing"], [data-ui-isolate]'
 
 /**
  * Tier A `@theme inline` indirection block for Host apps and exported CSS.

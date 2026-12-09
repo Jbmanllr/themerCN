@@ -33,7 +33,7 @@ links them together.
 | [ThemerUIStore](#themeruistore)                                                                                   | Transient open/panel/applyScope/Scope Drawer/dialog/simulator/focus state and `close()`                 | 627–657 |
 | [Data Flow](#data-flow)                                                                                           | Runtime apply, export/import, and font catalog pipelines                                                | 658–659 |
 | [Applying a theme](#applying-a-theme)                                                                             | Managed `<style data-themer-tokens>`, 7-layer shadows, CSS Bridge, `derive-surface`, diffed attrs       | 660–722 |
-| [Export and import](#export-and-import)                                                                           | Tier A `globals.css`, `layout.tsx`, 7-primitive `registry-item.json`, DTCG 2025.10, Share Code v`"b"`   | 723–765 |
+| [Export and import](#export-and-import)                                                                           | Tier A `globals.css`, `layout.tsx`, 8-primitive `registry-item.json`, DTCG 2025.10, Share Code v`"b"`   | 723–765 |
 | [Font Catalog Flow](#font-catalog-flow)                                                                           | `useFontSearch`, `createFontCatalog`, link registry, font picker scroll ownership                       | 766–830 |
 | [Preview System](#preview-system)                                                                                 | Built-in + Host preview tabs, `LivePreview`, dual-jump `InspectorOverlay`, fullscreen sync              | 831–850 |
 | [Color System](#color-system)                                                                                     | 32 shadcn colour tokens + Host extra colours, `culori` conversion                                       | 851–858 |
@@ -557,7 +557,7 @@ and the head script).
     currentMode: 'light' | 'dark',
     color: ThemeColorDomain,      // light/dark tokens + neutralTint, contrastLevel, accentChroma, regionPolarity, hslAdjustments, optional checkpoint
     typography: ThemeTypographyDomain, // pairing, fonts (light + optional dark), opticalTracking, letterSpacing, scale/weight/iconStroke
-    framing: ThemeFramingDomain,  // 3-scale Framing: shell, envelope, header, footer, controlShape, density, radius, spacing, precision pins
+    framing: ThemeFramingDomain,  // 3-scale Framing: shell, page, envelope, header, footer, controlShape, density, radius, spacing, precision pins
     finish: ThemeFinishDomain,    // profile, fieldFill, border*, material/elevation/contour/bevel/rim/light/shadowTint, per-mode shadows
     interaction: ThemeInteractionDomain, // motion, stateResponse, focusRing
     familyOverrides: ThemeFamilyOverrides,       // sparse Tier 2 overrides across 10 plural Component Families
@@ -705,10 +705,10 @@ restarts it when the frame loads a new document.
   [utils/derive-surface.ts](src/utils/derive-surface.ts) computes derived
   surface, concentric-radius, elevation, specular, motion, focus-ring,
   state-layer, plural Component Family (`--cards-*`..`--conversation-*`), and
-  singular curated Tier 3 (`--card-*`, `--section-*`, `--button-*`, …) custom
-  properties plus up to 19 `data-ui-*` attributes (`16` always, including the
+  singular curated Tier 3 (`--card-*`, `--panel-*`, `--button-*`, …) custom
+  properties plus up to 20 `data-ui-*` attributes (`16` always, including the
   3-token `data-ui-framing="e-<envelope> h-<header> f-<footer>"`, plus up to
-  `3` conditional: `data-ui-shell`, `data-ui-region-polarity`,
+  `4` conditional: `data-ui-shell`, `data-ui-page`, `data-ui-region-polarity`,
   `data-ui-families` per [ADR 0004](../../docs/adr/0004-dom-attribute-namespaces.md)).
   It is pure, `WeakMap`-memoized on `ThemeState`, uses CSS `color-mix()` and
   `calc()` with zero `culori` parses and zero `JSON.stringify` calls, and emits
@@ -746,10 +746,11 @@ restarts it when the frame loads a new document.
   (`"type": "registry:theme"`) for every Theme, splitting standard colors +
   `radius` into `cssVars`, derived/`color-mix()`/family/component vars + flat
   bridge rules + A11y `@media` into `css`, companion `themer-properties.css`
-  (`registry:file`) with selectable `cssTargetDir`, and optional 7 consumer
-  **Local Primitives** (`frame-props.ts`, `section.tsx`, `card-surface.tsx`,
-  `app-sidebar.tsx`, `item-body.tsx`, `bento-grid.tsx`, `well.tsx` as
-  `registry:component` TSX/TS files carrying zero runtime `themercn` imports).
+  (`registry:file`) with selectable `cssTargetDir`, and optional 8 consumer
+  **Local Primitives** (`frame-props.ts`, `section.tsx`, `panel.tsx`,
+  `card-surface.tsx`, `app-sidebar.tsx`, `item-body.tsx`, `bento-grid.tsx`,
+  `well.tsx` as `registry:component` TSX/TS files carrying zero runtime
+  `themercn` imports).
 - [utils/dtcg-generator.ts](src/utils/dtcg-generator.ts) builds dual W3C DTCG
   2025.10 `tokens.json` (structured OKLCH + gamut-clamped `#hex`, `px`/`rem`
   dimensions, `ms`/`s` durations, composite shadows/borders/transitions, zero

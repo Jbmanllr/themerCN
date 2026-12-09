@@ -421,7 +421,7 @@ describe('encodeShareCode / decodeShareCode v"b" compact & extended round-trips'
       },
       componentOverrides: {
         card: { radius: "1.5rem", bg: { dark: "#111116" } },
-        section: { pad: "14px", borderWidth: "2px" },
+        panel: { pad: "14px", borderWidth: "2px" },
         button: { height: "2.75rem" },
       },
     }
@@ -462,6 +462,24 @@ describe('encodeShareCode / decodeShareCode v"b" compact & extended round-trips'
     expect(decoded.finish.glassBlurPx).toBe(18)
     expect(decoded.familyOverrides).toEqual(custom.familyOverrides)
     expect(decoded.componentOverrides).toEqual(custom.componentOverrides)
+  })
+
+  it("round-trips non-default framing.page via extended delta while keeping open exact b0", () => {
+    const defaultEncoded = encodeShareCode(defaultThemeState)
+    expect(defaultEncoded.compact).toBe("b0")
+    expect(defaultEncoded.fidelity).toBe("exact")
+
+    const railsState: ThemeState = {
+      ...defaultThemeState,
+      framing: { ...defaultThemeState.framing, page: "crosshairs" },
+    }
+    const encoded = encodeShareCode(railsState)
+    expect(encoded.fidelity).toBe("extended")
+    expect(encoded.full).not.toBeNull()
+    const decoded = decodeShareCode(encoded.full!)
+    expect(decoded.ok).toBe(true)
+    if (!decoded.ok) return
+    expect(decoded.framing.page).toBe("crosshairs")
   })
 
   it("supports clearing preset shadows (sh: null) and clearing preset darkFonts (tdfc)", () => {
@@ -1108,6 +1126,7 @@ describe('encodeShareCode / decodeShareCode v"b" compact & extended round-trips'
     // S3-02: Reject CSS-breaking / url() / unbalanced-delimiter payloads across delta fields.
     for (const unsafePayload of [
       { l: { primary: "red; } body { display: none" } },
+      { gp: "bogus" },
       { tf: { sans: "Inter; } body { color: red" } },
       { tdf: { mono: 'Fira Code", url(https://evil.test)' } },
       { gr: "1rem; } body { display: none" },

@@ -707,7 +707,7 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
         dark: { primary: "#654321" },
       },
       css: {
-        ":root": { "--cards-radius": "16px", "--section-pad": "12px" },
+        ":root": { "--cards-radius": "16px", "--panel-pad": "12px" },
         ".dark": { "--cards-bg": "#18181b" },
         '[data-ui-mode="light"]': {
           "--primary": "#123456",
@@ -731,7 +731,7 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     expect(parsed.familyOverrides.buttons?.bevel).toBe("press")
     expect(parsed.familyOverrides.cards?.radius).toBe("16px")
     expect(parsed.familyOverrides.cards?.bg).toEqual({ dark: "#18181b" })
-    expect(parsed.componentOverrides.section?.pad).toBe("12px")
+    expect(parsed.componentOverrides.panel?.pad).toBe("12px")
   })
 
   it("round-trips W3C DTCG 2025.10 Contract B JSON (including axes-only modeOverrides & discreteOverrides recovery) and parses external third-party DTCG files", () => {
@@ -798,7 +798,7 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
               dark: { color: "#000000", opacity: "0.5", blur: "7px" },
             },
             familyOverrides: { cards: { bg: { dark: "#101014" } } },
-            componentOverrides: { section: { pad: "14px" } },
+            componentOverrides: { panel: { pad: "14px" } },
           },
         },
       },
@@ -822,7 +822,7 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     expect(fromAxesOnly.finish.shadows?.dark?.blur).toBe("7px")
     expect(fromAxesOnly.familyOverrides.cards?.framing).toBe("sleeve")
     expect(fromAxesOnly.familyOverrides.cards?.bg).toEqual({ dark: "#101014" })
-    expect(fromAxesOnly.componentOverrides.section?.pad).toBe("14px")
+    expect(fromAxesOnly.componentOverrides.panel?.pad).toBe("14px")
     expect(fromAxesOnly.color.light?.primary).toBe("oklch(0.55 0.22 260)")
 
     // External third-party DTCG 2025.10 JSON (Figma / Tokens Studio / Style Dictionary)
@@ -1130,5 +1130,15 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     expect(parsed.color.light?.primary).toBe("oklch(1 0 0 / 10.1%)")
     expect(parsed.color.light?.accent).toBe("oklch(0.7 0.32 145)")
     expect(parsed.color.light?.border).toBe("oklch(0 0 0 / 0%)")
+  })
+
+  it("parses root data-ui-page attributes and warns on invalid values", () => {
+    const valid = parseThemeCss('<html data-ui-page="crosshairs"> :root {}')
+    expect(valid.framing.page).toBe("crosshairs")
+    expect(valid.warnings).toEqual([])
+
+    const invalid = parseThemeCss('<html data-ui-page="unknown"> :root {}')
+    expect(invalid.framing.page).toBeUndefined()
+    expect(invalid.warnings.join(" ")).toContain('data-ui-page="unknown"')
   })
 })

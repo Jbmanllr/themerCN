@@ -714,7 +714,7 @@ export function buildFamilyScopeRows(
 }
 
 function buildCardLikeRows(
-  compId: "section" | "card",
+  compId: "panel" | "card",
   componentOverrides: ThemeComponentOverrides,
   familyOverrides: ThemeFamilyOverrides,
   mode: ThemeMode,
@@ -1046,7 +1046,7 @@ export function buildComponentScopeRows(
   a: ScopeOverrideActions
 ): ScopeRowModel[] {
   switch (compId) {
-    case "section":
+    case "panel":
     case "card":
       return buildCardLikeRows(
         compId,

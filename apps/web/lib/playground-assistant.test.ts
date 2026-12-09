@@ -64,9 +64,11 @@ describe("Design System Assistant scripted model", () => {
 
     const primitives = answerDesignQuery("What Local Primitives exist?")
     expect(primitives.topic).toBe("primitives")
-    expect(primitives.text).toContain("7")
+    expect(primitives.text).toContain("8")
     expect(primitives.text).toContain("frameProps")
+    expect(primitives.text).toContain("<SectionRail>")
     expect(primitives.text).toContain("<Section>")
+    expect(primitives.text).toContain("<Panel>")
     expect(primitives.text).toContain("<AppSidebar>")
     expect(primitives.text).toContain("<ItemBody>")
 

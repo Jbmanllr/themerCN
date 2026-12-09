@@ -109,7 +109,7 @@ The consuming-side stylesheet layer that maps a **Theme**'s global and scoped to
 _Avoid_: override sheet (the Themer's internal shadow sheet), style patch
 
 **Local Primitive**:
-An opt-in consumer wrapper outside the vendored component set (`<Section>`, `<SectionSurface>`, `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<BentoGrid>`, `<Well>`) used when an **App Shell**, **Container Framing**, or sunken cavity requires structure stock components do not carry.
+An opt-in consumer wrapper outside the vendored component set (`frameProps`, `<SectionRail>`/`<Section>`, `<Panel>`/`<PanelSurface>`, `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<BentoGrid>`, `<Well>`) used when an **App Shell**, **Page Sections**, **Container Framing**, or sunken cavity requires structure stock components do not carry.
 _Avoid_: vendored component, widget
 
 **Guardrails**:
@@ -155,12 +155,16 @@ _Avoid_: skin, text theme
 ### Framing & geometry
 
 **Framing & Geometry**:
-The atomic **Theme** domain governing three-scale spatial architecture across **App Shell**, **Container Framing**, **Control Shape**, **Corner Shape**, radius, spacing, and density (compact `Framing`).
+The atomic **Theme** domain governing three-scale spatial architecture across **App Shell**, **Page Sections**, **Container Framing**, **Control Shape**, **Corner Shape**, radius, spacing, and density (compact `Framing`).
 _Avoid_: layout, shell
 
 **App Shell**:
-The Macro scale of **Framing & Geometry** (`auto`, `docked`, `floating`, or `inset`) governing the **Host app**'s viewport-level chrome, independent of both **Themer layout** and **Container Framing**.
+The Macro chrome scale of **Framing & Geometry** (`auto`, `docked`, `floating`, or `inset`) governing the **Host app**'s viewport-level sidebar chrome, independent of **Themer layout**, **Page Sections**, and **Container Framing**.
 _Avoid_: framing, Themer layout, shell (alone when ambiguous)
+
+**Page Sections**:
+The Macro page-band scale of **Framing & Geometry** (`open`, `rails`, `crosshairs`, `ruled`, or `boxed`, emitted conditionally via `data-ui-page`) governing editorial `<SectionRail>` and `<Section>` layout cadence independently of Meso **Container Framing**.
+_Avoid_: Card framing, section card, box framing
 
 **Component Anatomy**:
 The fixed semantic slot inventory inside a component (such as a card's header, content, and footer), unchanged across **Container Framings**.

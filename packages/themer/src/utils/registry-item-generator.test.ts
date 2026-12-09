@@ -284,7 +284,7 @@ describe("generateRegistryItem schema and contract invariants", () => {
     expect(propFile?.content).toContain("@property --_ui-bg")
   })
 
-  it("supports cssTargetDir options ('app', '', 'styles') and auto-enables all 7 Local Primitives for asymmetric framing, non-auto App Shell, or section overrides (while staying false on symmetric Classic)", () => {
+  it("supports cssTargetDir options ('app', '', 'styles') and auto-enables all 8 Local Primitives for asymmetric framing, non-auto App Shell, non-open Page Sections, or panel overrides (while staying false on symmetric Classic)", () => {
     expect(shouldDefaultIncludePrimitives(defaultThemeState)).toBe(false)
     // Classic symmetric nested + shell: auto -> false!
     expect(
@@ -333,10 +333,14 @@ describe("generateRegistryItem schema and contract invariants", () => {
         withState({ framing: { shell: "floating" } })
       )
     ).toBe(true)
-    // Active Tier 3 section overrides -> true
+    // Non-open Page Sections -> true
+    expect(
+      shouldDefaultIncludePrimitives(withState({ framing: { page: "rails" } }))
+    ).toBe(true)
+    // Active Tier 3 panel overrides -> true
     expect(
       shouldDefaultIncludePrimitives(
-        withState({ componentOverrides: { section: { pad: "16px" } } })
+        withState({ componentOverrides: { panel: { pad: "16px" } } })
       )
     ).toBe(true)
 
@@ -370,6 +374,7 @@ describe("generateRegistryItem schema and contract invariants", () => {
     ).toEqual([
       { type: "registry:lib", target: "@lib/frame-props.ts" },
       { type: "registry:component", target: "@components/themer/section.tsx" },
+      { type: "registry:component", target: "@components/themer/panel.tsx" },
       {
         type: "registry:component",
         target: "@components/themer/card-surface.tsx",
@@ -396,8 +401,10 @@ describe("generateRegistryItem schema and contract invariants", () => {
     const sectionFile = primitiveFiles.find((f) =>
       f.path.endsWith("section.tsx")
     )
-    expect(sectionFile?.content).toContain('from "@/lib/frame-props"')
     expect(sectionFile?.content).toContain('from "@/lib/utils"')
+    const panelFile = primitiveFiles.find((f) => f.path.endsWith("panel.tsx"))
+    expect(panelFile?.content).toContain('from "@/lib/frame-props"')
+    expect(panelFile?.content).toContain('from "@/lib/utils"')
     const sidebarFile = primitiveFiles.find((f) =>
       f.path.endsWith("app-sidebar.tsx")
     )
@@ -412,6 +419,7 @@ describe("generateRegistryItem schema and contract invariants", () => {
         header: "outboard",
         footer: "detached",
         shell: "inset",
+        page: "rails",
       },
       finish: { profile: "glazed" },
       typography: { darkFonts: { mono: '"Fira Code", monospace' } },
@@ -420,7 +428,7 @@ describe("generateRegistryItem schema and contract invariants", () => {
         buttons: { bevel: "machined" },
       },
       componentOverrides: {
-        section: { pad: "20px" },
+        panel: { pad: "20px" },
         card: { bg: { dark: "#111116" } },
       },
     })
@@ -433,6 +441,7 @@ describe("generateRegistryItem schema and contract invariants", () => {
     expect(parsed.warnings).toEqual([])
     expect(parsed.ignored).toEqual([])
     expect(parsed.framing.shell).toBe("inset")
+    expect(parsed.framing.page).toBe("rails")
     expect(parsed.framing.envelope).toBe("split")
     expect(parsed.framing.header).toBe("outboard")
     expect(parsed.framing.footer).toBe("detached")
@@ -440,7 +449,7 @@ describe("generateRegistryItem schema and contract invariants", () => {
     expect(parsed.familyOverrides.cards?.framing).toBe("sleeve")
     expect(parsed.familyOverrides.cards?.bg).toEqual({ light: "#fafafa" })
     expect(parsed.familyOverrides.buttons?.bevel).toBe("machined")
-    expect(parsed.componentOverrides.section?.pad).toBe("20px")
+    expect(parsed.componentOverrides.panel?.pad).toBe("20px")
     expect(parsed.componentOverrides.card?.bg).toEqual({ dark: "#111116" })
   })
 })
@@ -570,7 +579,7 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
     expect(rootCss["--data-cell-pad-y"]).toBe("red")
   })
 
-  it("emits registryDependencies ['sidebar'] when includePrimitives is true, resets one-mode extra colors, and keeps all 7 Local Primitives in normalized full-source parity with apps/web (S3-15, S3-19, S3-20, S3-22)", () => {
+  it("emits registryDependencies ['sidebar'] when includePrimitives is true, resets one-mode extra colors, and keeps all 8 Local Primitives in normalized full-source parity with apps/web (S3-15, S3-19, S3-20, S3-22)", () => {
     // S3-15: registryDependencies emitted iff includePrimitives is true, covering every @/components/ui/* import
     const withoutPrimitives = generateRegistryItem(defaultThemeState, {
       includePrimitives: false,
@@ -613,7 +622,7 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
     ).toBe("initial")
     expect(oneModeExtra.json).not.toContain("--constructor")
 
-    // S3-22 / Neon #8: All 7 Local Primitives in local-primitives-export.ts match apps/web/components/primitives/ verbatim after import-path normalization
+    // S3-22 / Neon #8: All 8 Local Primitives in local-primitives-export.ts match apps/web/components/primitives/ verbatim after import-path normalization
     const primitivesDir = path.resolve(
       pkgDir,
       "../../apps/web/components/primitives"
@@ -621,6 +630,7 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
     const expectedFiles = [
       { web: "frame-props.ts", exported: "frame-props.ts" },
       { web: "section.tsx", exported: "section.tsx" },
+      { web: "panel.tsx", exported: "panel.tsx" },
       { web: "card-surface.tsx", exported: "card-surface.tsx" },
       { web: "app-sidebar.tsx", exported: "app-sidebar.tsx" },
       { web: "item-body.tsx", exported: "item-body.tsx" },

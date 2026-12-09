@@ -9,7 +9,7 @@
 // - Appends a canonical `data-ui-families="..."` root attribute comment when a
 //   Tier 2 discrete family override (`cards.framing`, `buttons.bevel`,
 //   `overlays.material`) is active.
-// - Appends a matching `frameProps(...)` JSX snippet whenever `Section` or
+// - Appends a matching `frameProps(...)` JSX snippet whenever `Panel` or
 //   `Card` Container Framing is active (non-neutral global framing or active
 //   `cards.framing` override).
 // - Zero DOM, zero storage, zero `JSON.stringify`, zero `!important`.
@@ -113,15 +113,15 @@ function formatFramePropsSnippet(
   scope: "all" | ComponentOverrideId
 ): string | null {
   if (familyId !== "cards") return null
-  const isSection = scope === "section"
+  const isPanel = scope === "panel"
   const isCard = scope === "card"
   const isCardsAll = scope === "all"
-  if (!isSection && !isCard && !isCardsAll) return null
+  if (!isPanel && !isCard && !isCardsAll) return null
 
   const cardsFraming = themeState.familyOverrides.cards?.framing
-  const applyCardsFraming = !isSection && Boolean(cardsFraming)
+  const applyCardsFraming = !isPanel && Boolean(cardsFraming)
   const effectiveTuple: FrameComposition =
-    !isSection && cardsFraming
+    !isPanel && cardsFraming
       ? FRAMING_RECIPES[cardsFraming]
       : {
           envelope: themeState.framing.envelope,
@@ -138,7 +138,7 @@ function formatFramePropsSnippet(
     ? `frameProps("${matchedRecipe}")`
     : `frameProps({ envelope: "${effectiveTuple.envelope}", header: "${effectiveTuple.header}", footer: "${effectiveTuple.footer}" })`
 
-  const componentTag = isSection ? "Section" : "Card"
+  const componentTag = isPanel ? "Panel" : "Card"
   return [
     `/* Local Primitive framing helper (optional):`,
     ` * <${componentTag} {...${callExpr}}>...</${componentTag}>`,

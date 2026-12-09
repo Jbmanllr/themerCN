@@ -91,6 +91,18 @@ export const APP_SHELL_MODES = ["auto", "docked", "floating", "inset"] as const
 /** Macro application-chrome sidebar shell geometry (`"auto"` omits `data-ui-shell`). */
 export type AppShellMode = (typeof APP_SHELL_MODES)[number]
 
+/** Allowed values for Macro Page Sections layout architecture. */
+export const PAGE_SECTION_STYLES = [
+  "open",
+  "rails",
+  "crosshairs",
+  "ruled",
+  "boxed",
+] as const
+
+/** Macro editorial/app page-section rhythm and guide-rail geometry (`"open"` omits `data-ui-page`). */
+export type PageSectionStyle = (typeof PAGE_SECTION_STYLES)[number]
+
 /** Allowed values for Meso Container Framing outer envelopes. */
 export const FRAME_ENVELOPES = [
   "unified",
@@ -657,10 +669,11 @@ export const ALWAYS_DATA_UI_ATTRIBUTES = [
 const CONDITIONAL_DATA_UI_ATTRIBUTES = [
   "data-ui-region-polarity",
   "data-ui-shell",
+  "data-ui-page",
   "data-ui-families",
 ] as const
 
-/** All managed `data-ui-*` attributes written by `apply-theme` and the pre-paint head script (`<= 19 / 20`). */
+/** All managed `data-ui-*` attributes written by `apply-theme` and the pre-paint head script (`<= 20 / 20`). */
 export const KNOWN_DATA_UI_ATTRIBUTES = [
   ...ALWAYS_DATA_UI_ATTRIBUTES,
   ...CONDITIONAL_DATA_UI_ATTRIBUTES,

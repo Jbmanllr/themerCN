@@ -39,6 +39,7 @@ import type {
   Density,
   FrameCap,
   FrameEnvelope,
+  PageSectionStyle,
   RadiusMode,
 } from "../../types"
 import {
@@ -47,6 +48,7 @@ import {
   ENVELOPE_COMPATIBLE_CAPS,
   FRAME_CAPS,
   FRAME_ENVELOPES,
+  PAGE_SECTION_STYLES,
   coerceFrameEnvelopeSwitch,
   formatFramingAttr,
   matchFramingRecipe,
@@ -72,6 +74,7 @@ import {
 
 const isContainerFraming = isOneOf(CONTAINER_FRAMINGS)
 const isAppShellMode = isOneOf(APP_SHELL_MODES)
+const isPageSectionStyle = isOneOf(PAGE_SECTION_STYLES)
 const isFrameEnvelope = isOneOf(FRAME_ENVELOPES)
 const isFrameCap = isOneOf(FRAME_CAPS)
 
@@ -91,6 +94,14 @@ const APP_SHELL_OPTIONS: readonly ChipOption<AppShellMode>[] = [
   { value: "docked", label: "Docked" },
   { value: "floating", label: "Floating" },
   { value: "inset", label: "Inset" },
+]
+
+const PAGE_SECTION_OPTIONS: readonly ChipOption<PageSectionStyle>[] = [
+  { value: "open", label: "Open" },
+  { value: "rails", label: "Rails" },
+  { value: "crosshairs", label: "Marks" },
+  { value: "ruled", label: "Ruled" },
+  { value: "boxed", label: "Boxed" },
 ]
 
 const CORNER_SHAPE_OPTIONS: readonly ChipOption<CornerShape>[] = [
@@ -253,6 +264,113 @@ function ContainerFramingPicker({
           >
             <FramingGlyph framing={option} />
             <span className="text-2xs leading-none capitalize">{option}</span>
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
+  )
+}
+
+function PageSectionGlyph({ pageStyle }: { pageStyle: PageSectionStyle }) {
+  switch (pageStyle) {
+    case "open":
+      return (
+        <span
+          aria-hidden
+          className="flex h-4 w-7 flex-col justify-center gap-1 px-1"
+        >
+          <span className="h-0.5 w-3.5 rounded-xs bg-foreground/45" />
+          <span className="h-1 w-full rounded-xs bg-muted" />
+        </span>
+      )
+    case "rails":
+      return (
+        <span
+          aria-hidden
+          className="flex h-4 w-7 flex-col justify-between border-x border-border px-1 py-0.5"
+        >
+          <span className="h-0.5 w-3 rounded-xs bg-foreground/45" />
+          <span className="h-px w-full bg-border" />
+          <span className="h-0.5 w-4 rounded-xs bg-muted-foreground/40" />
+        </span>
+      )
+    case "crosshairs":
+      return (
+        <span
+          aria-hidden
+          className="relative flex h-4 w-7 flex-col justify-between border-x border-t border-border px-1 py-0.5"
+        >
+          <span className="absolute -top-0.5 -left-0.5 size-1 rounded-full bg-foreground/65" />
+          <span className="absolute -top-0.5 -right-0.5 size-1 rounded-full bg-foreground/65" />
+          <span className="h-0.5 w-3 rounded-xs bg-foreground/45" />
+          <span className="h-0.5 w-4 rounded-xs bg-muted-foreground/40" />
+        </span>
+      )
+    case "ruled":
+      return (
+        <span
+          aria-hidden
+          className="flex h-4 w-7 flex-col justify-between border-y border-border py-0.5"
+        >
+          <span className="h-0.5 w-3.5 rounded-xs bg-foreground/45" />
+          <span className="h-px w-full bg-border" />
+        </span>
+      )
+    case "boxed":
+      return (
+        <span aria-hidden className="flex h-4 w-7 flex-col gap-0.5 p-0.5">
+          <span className="flex-1 rounded-xs border border-border bg-background" />
+          <span className="flex-1 rounded-xs border border-border bg-muted/60" />
+        </span>
+      )
+  }
+}
+
+function PageSectionsPicker() {
+  const page = useEditorStore((state) => state.themeState.framing.page)
+  const updateFraming = useEditorStore((state) => state.updateFraming)
+
+  const handleChange = React.useCallback(
+    (next: PageSectionStyle) => updateFraming({ page: next }),
+    [updateFraming]
+  )
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-foreground">
+          Page Sections
+        </span>
+        <span
+          data-testid="themer-page-readout"
+          className="text-2xs text-muted-foreground capitalize"
+        >
+          {page}
+        </span>
+      </div>
+      <ToggleGroup
+        aria-label="Page Sections"
+        variant="outline"
+        size="lg"
+        spacing={1}
+        className="grid w-full grid-cols-5"
+        {...singleToggleProps({
+          value: page,
+          guard: isPageSectionStyle,
+          onValueChange: handleChange,
+        })}
+      >
+        {PAGE_SECTION_OPTIONS.map((option) => (
+          <ToggleGroupItem
+            key={option.value}
+            value={option.value}
+            data-testid={`themer-page-${option.value}`}
+            className="flex min-w-0 flex-col gap-0.5 px-1 py-1"
+          >
+            <PageSectionGlyph pageStyle={option.value} />
+            <span className="text-2xs truncate leading-none">
+              {option.label}
+            </span>
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -682,6 +800,7 @@ export function FramingPanel() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3">
         <ContainerFramingPicker onSelectRecipe={handleSelectRecipe} />
+        <PageSectionsPicker />
         <InlineFamilyChips families={FRAMING_FAMILIES} />
         <AxisChipGroup
           axis="controlShape"

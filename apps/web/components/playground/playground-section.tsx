@@ -6,25 +6,33 @@ import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import {
   FRAMING_PRESET_RECIPES,
   coerceFrameComposition,
-  formatFrameTuple,
   type FrameComposition,
 } from "@/components/primitives/frame-props"
+import { PanelSurface } from "@/components/primitives/panel"
 import {
   Section,
   SectionAction,
-  SectionBody,
+  SectionContainer,
+  SectionContent,
   SectionDescription,
+  SectionEyebrow,
   SectionFooter,
   SectionHeader,
-  SectionSurface,
   SectionTitle,
+  type SectionContainerSize,
+  type SectionContentFrame,
+  type SectionFooterFrame,
+  type SectionHeaderAlign,
+  type SectionLayout,
+  type SectionRhythm,
+  type SectionTone,
 } from "@/components/primitives/section"
 import {
-  SECTION_FRAMING_SELECT_ITEMS,
-  isSectionFramingSelectValue,
-  type SectionFramingControl,
-  type SectionFramingOverride,
-  type SectionFramingSelectValue,
+  PANEL_FRAMING_SELECT_ITEMS,
+  isPanelFramingSelectValue,
+  type PanelFramingControl,
+  type PanelFramingOverride,
+  type PanelFramingSelectValue,
 } from "@/lib/canvas-layout"
 import { CONTAINER_FRAMINGS } from "@/lib/design-system"
 import {
@@ -48,21 +56,39 @@ import {
 export interface PlaygroundSectionProps {
   /** Anchor ID matching `section#<id>` navigation and E2E selectors. */
   id: string
-  /** Visible section heading rendered as `<h2>`. */
+  /** Visible editorial section heading rendered as `<h2>`. */
   title: string
-  /** Concise one-sentence section explanation. */
+  /** Concise lead copy constrained to editorial measure. */
   description: string
+  /** Optional technical eyebrow displayed above the section title. */
+  eyebrow?: string
   /** Optional heading id for `aria-labelledby` (defaults to `${id}-heading`). */
   headingId?: string
+  /** Optional tonal wash for alternating editorial bands. */
+  tone?: SectionTone
+  /** Whether the band sits within the guide rail (`contained`) or spans full bleed. */
+  layout?: SectionLayout
+  /** Optional per-band vertical rhythm override (defaults to Studio Bar rhythm). */
+  rhythm?: SectionRhythm
+  /** Opt-in `9x9px` `+` corner crosshairs at the top band corners. */
+  marks?: boolean
+  /** Optional `<SectionContainer>` width constraint override. */
+  containerSize?: SectionContainerSize
+  /** Header alignment (`start` editorial left or `center`). */
+  align?: SectionHeaderAlign
+  /** Optional content framing (`open`, `ruled`, or `surface`). */
+  contentFrame?: SectionContentFrame
+  /** Optional footer framing (`open` or `ruled`). */
+  footerFrame?: SectionFooterFrame
   /** Optional count badge label (e.g. `"8 components"` or `"5 Domains"`). */
   badge?: string
-  /** Optional extra action node rendered beside the per-section framing control. */
+  /** Optional extra action node rendered in `<SectionAction>`. */
   headerAction?: ReactNode
-  /** Optional footer left caption (defaults to active framing & grid spacing readout). */
-  footerNote?: string
+  /** Optional footer left caption. */
+  footerNote?: ReactNode
   /** Optional right-side footer badge text. */
   footerBadge?: string
-  /** Hide the footer strip when a compact layout is preferred. */
+  /** Show an editorial footer strip beneath `<SectionContent>`. */
   showFooter?: boolean
   children: ReactNode
 }
@@ -86,28 +112,26 @@ function resolveLiveComposition(
 }
 
 /**
- * Resolves a section's effective Container Framing composition from its
- * optional per-section override and the Studio Bar's section framing control:
+ * Resolves a Meso `<Panel>` container's effective Container Framing composition
+ * from its optional per-panel override and the Studio Bar's Panel Framing control:
  * - `"global"` override forces global `<html>` inheritance (`undefined`),
- *   even when the Studio Bar overrides other sections.
- * - Recipe override applies that recipe locally to this section only.
+ *   even when the Studio Bar overrides other panels.
+ * - Recipe override applies that recipe locally to this panel only.
  * - No override (`undefined`) follows the Studio Bar (inheriting `<html>`
  *   when Studio is `"global"`).
  */
-export function resolveEffectiveSectionFraming(
-  sectionFraming: SectionFramingControl,
-  override: SectionFramingOverride | undefined
+export function resolveEffectivePanelFraming(
+  panelFraming: PanelFramingControl,
+  override: PanelFramingOverride | undefined
 ): FrameComposition | undefined {
   if (override === "global") return undefined
   if (override !== undefined) return FRAMING_PRESET_RECIPES[override]
-  return sectionFraming === "global" ? undefined : sectionFraming
+  return panelFraming === "global" ? undefined : panelFraming
 }
 
-function formatStudioFollowLabel(
-  sectionFraming: SectionFramingControl
-): string {
-  if (sectionFraming === "global") return "Inherit global"
-  const recipe = matchCanonicalRecipe(sectionFraming)
+function formatStudioFollowLabel(panelFraming: PanelFramingControl): string {
+  if (panelFraming === "global") return "Inherit global"
+  const recipe = matchCanonicalRecipe(panelFraming)
   if (recipe !== null) {
     const label =
       CONTAINER_FRAMINGS.find((item) => item.id === recipe)?.label ?? recipe
@@ -117,26 +141,25 @@ function formatStudioFollowLabel(
 }
 
 /**
- * Reusable per-section framing override Select wired to `CanvasLayoutContext`.
- * Shared by `<PlaygroundSection>` bands and standalone inner `<Section>`
- * showcases (`playground-section-table`, `playground-section-items`).
+ * Reusable per-panel framing override Select wired to `CanvasLayoutContext`.
+ * Used on Meso `<Panel>` containers (`playground-panel-table`,
+ * `playground-panel-items`) without touching Macro page `<Section>` bands.
  */
-export function SectionFramingSelect({
-  sectionId,
+export function PanelFramingSelect({
+  panelId,
   label,
 }: {
-  sectionId: string
+  panelId: string
   label: string
 }) {
-  const { sectionFraming, sectionOverrides, setSectionOverride } =
-    useCanvasLayout()
-  const override = Object.hasOwn(sectionOverrides, sectionId)
-    ? sectionOverrides[sectionId]
+  const { panelFraming, panelOverrides, setPanelOverride } = useCanvasLayout()
+  const override = Object.hasOwn(panelOverrides, panelId)
+    ? panelOverrides[panelId]
     : undefined
-  const selectValue: SectionFramingSelectValue = override ?? "follow"
-  const followLabel = formatStudioFollowLabel(sectionFraming)
+  const selectValue: PanelFramingSelectValue = override ?? "follow"
+  const followLabel = formatStudioFollowLabel(panelFraming)
 
-  const items = SECTION_FRAMING_SELECT_ITEMS.map((item) =>
+  const items = PANEL_FRAMING_SELECT_ITEMS.map((item) =>
     item.value === "follow" ? { ...item, label: followLabel } : item
   )
 
@@ -145,15 +168,15 @@ export function SectionFramingSelect({
       items={items}
       value={selectValue}
       onValueChange={(next) => {
-        if (isSectionFramingSelectValue(next)) {
-          setSectionOverride(sectionId, next)
+        if (isPanelFramingSelectValue(next)) {
+          setPanelOverride(panelId, next)
         }
       }}
     >
       <SelectTrigger
         size="sm"
-        aria-label={`${label} section framing`}
-        data-testid={`section-framing-select-${sectionId}`}
+        aria-label={`${label} panel framing`}
+        data-testid={`panel-framing-select-${panelId}`}
         className="w-38"
       >
         <SelectValue />
@@ -172,15 +195,15 @@ export function SectionFramingSelect({
 }
 
 /**
- * Partitions `<SectionHeader>`, `<SectionBody>`, and optional `<SectionFooter>`
- * cleanly around `<SectionSurface>` for every legal `(Envelope × Caps)` tuple:
- * - Wraps contiguous `integrated` slots in `<SectionSurface>` under `nested`
+ * Partitions `<PanelHeader>`, `<PanelBody>`, and optional `<PanelFooter>`
+ * cleanly around `<PanelSurface>` for every legal `(Envelope × Caps)` tuple:
+ * - Wraps contiguous `integrated` slots in `<PanelSurface>` under `nested`
  *   and surface-backed `split` (`detached`, `sleeve`, or integrated-cap) tuples.
  * - Renders direct sibling slots under `segmented`, `outboard`, `unified`,
  *   `open`, and `immersive` so split tiles, open borders, and outboard caps
  *   behave faithfully.
  */
-export function AdaptiveSectionSlots({
+export function AdaptivePanelSlots({
   composition,
   header,
   body,
@@ -210,122 +233,85 @@ export function AdaptiveSectionSlots({
   return (
     <>
       {!headerIntegrated && header}
-      <SectionSurface>
+      <PanelSurface>
         {headerIntegrated && header}
         {body}
         {footer && footerIntegrated ? footer : null}
-      </SectionSurface>
+      </PanelSurface>
       {footer && !footerIntegrated ? footer : null}
     </>
   )
 }
 
 /**
- * Full-screen Playground `<Section>` band backed by the real `<Section>` +
- * `<SectionSurface>` Local Primitives. Inherits live Section Framing and Size
- * from the Canvas Studio Bar (or global `html[data-ui-framing]`) while letting
- * the user override any individual section's framing inline without leaking to
- * descendant `<Card>` components.
+ * Macro editorial Playground band built from `<Section>`, `<SectionContainer>`,
+ * `<SectionHeader>`, `<SectionContent>`, and optional `<SectionFooter>`.
+ * Renders open by default and responds cleanly to `data-ui-page` (`open`,
+ * `rails`, `crosshairs`, `ruled`, `boxed`) without ever taking on Meso
+ * `<Card>` / `<Panel>` container framing chrome.
  */
 export function PlaygroundSection({
   id,
   title,
   description,
+  eyebrow,
   headingId,
+  tone = "default",
+  layout = "contained",
+  rhythm,
+  marks = false,
+  containerSize = "default",
+  align = "start",
+  contentFrame = "open",
+  footerFrame = "ruled",
   badge,
   headerAction,
   footerNote,
   footerBadge,
-  showFooter = true,
+  showFooter = false,
   children,
 }: PlaygroundSectionProps) {
-  const {
-    sectionFraming,
-    sectionOverrides,
-    sectionSize,
-    gridGap,
-    gridVariant,
-  } = useCanvasLayout()
-
-  const override = Object.hasOwn(sectionOverrides, id)
-    ? sectionOverrides[id]
-    : undefined
-  const effectiveComposition = resolveEffectiveSectionFraming(
-    sectionFraming,
-    override
-  )
-
-  const activeTupleLabel =
-    effectiveComposition !== undefined
-      ? formatFrameTuple(effectiveComposition)
-      : "Inheriting global framing"
-
+  const { sectionRhythm, gridGap, gridVariant } = useCanvasLayout()
   const resolvedHeadingId = headingId ?? `${id}-heading`
-
-  const sectionHeader = (
-    <SectionHeader>
-      <SectionTitle>
-        <h2
-          id={resolvedHeadingId}
-          className="font-heading text-xl font-medium tracking-tight sm:text-2xl"
-        >
-          {title}
-        </h2>
-      </SectionTitle>
-      <SectionDescription className="max-w-3xl">
-        {description}
-      </SectionDescription>
-      <SectionAction>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {badge && <Badge variant="outline">{badge}</Badge>}
-          {headerAction}
-          <SectionFramingSelect sectionId={id} label={title} />
-        </div>
-      </SectionAction>
-    </SectionHeader>
-  )
-
-  const sectionBody = (
-    <SectionBody className="flex flex-col gap-6">{children}</SectionBody>
-  )
-
-  const sectionFooter = showFooter ? (
-    <SectionFooter className="flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-      <span>
-        {footerNote ?? (
-          <>
-            Section framing:{" "}
-            <code className="font-mono text-foreground">
-              {activeTupleLabel}
-            </code>
-          </>
-        )}
-      </span>
-      <span className="font-mono">
-        {footerBadge ?? `grid: ${gridVariant} · spacing: ${gridGap}`}
-      </span>
-    </SectionFooter>
-  ) : undefined
+  const hasActions = Boolean(badge || headerAction)
 
   return (
     <Section
       as="section"
       id={id}
       aria-label={title}
-      size={sectionSize}
-      framing={
-        effectiveComposition !== undefined
-          ? { base: effectiveComposition }
-          : undefined
-      }
-      className="scroll-mt-20"
+      tone={tone}
+      layout={layout}
+      rhythm={rhythm ?? sectionRhythm}
+      marks={marks}
+      className="scroll-mt-14"
     >
-      <AdaptiveSectionSlots
-        composition={effectiveComposition}
-        header={sectionHeader}
-        body={sectionBody}
-        footer={sectionFooter}
-      />
+      <SectionContainer size={containerSize}>
+        <SectionHeader align={align}>
+          {eyebrow && <SectionEyebrow>{eyebrow}</SectionEyebrow>}
+          <SectionTitle as="h2" id={resolvedHeadingId}>
+            {title}
+          </SectionTitle>
+          <SectionDescription>{description}</SectionDescription>
+          {hasActions && (
+            <SectionAction>
+              {badge && <Badge variant="outline">{badge}</Badge>}
+              {headerAction}
+            </SectionAction>
+          )}
+        </SectionHeader>
+
+        <SectionContent frame={contentFrame}>{children}</SectionContent>
+
+        {showFooter && (
+          <SectionFooter frame={footerFrame} className="text-xs">
+            <span>{footerNote}</span>
+            <span className="font-mono">
+              {footerBadge ?? `grid: ${gridVariant} · spacing: ${gridGap}`}
+            </span>
+          </SectionFooter>
+        )}
+      </SectionContainer>
     </Section>
   )
 }

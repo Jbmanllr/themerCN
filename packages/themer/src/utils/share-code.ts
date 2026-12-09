@@ -66,6 +66,7 @@ import type {
   HSLAdjustments,
   ModeScopedValue,
   NeutralTint,
+  PageSectionStyle,
   ResolvedSurfacePhysics,
   ThemeColorDomain,
   ThemeColorTokens,
@@ -101,6 +102,7 @@ import {
   LIGHT_ANGLES,
   MATERIALS,
   NEUTRAL_TINTS,
+  PAGE_SECTION_STYLES,
   RADIUS_MODES,
   SHADOW_TINTS,
   SPECULAR_RIMS,
@@ -391,6 +393,7 @@ interface ShareCodeDelta {
   tdf?: Partial<ThemeFontSlots>
   tdfc?: FontSlotKey[]
   tl?: string
+  gp?: PageSectionStyle
   gr?: string
   gs?: string
   sh?: ShareCodeShadowsDelta | null
@@ -1108,7 +1111,11 @@ function computeDelta(
     typographyCount += 1
   }
 
-  // 4. Framing non-step radius & spacing
+  // 4. Framing page section style & non-step radius & spacing
+  if (themeState.framing.page !== unpacked.framing.page) {
+    delta.gp = themeState.framing.page
+    framingCount += 1
+  }
   if (themeState.framing.radius !== unpacked.framing.radius) {
     delta.gr = themeState.framing.radius
     framingCount += 1
@@ -1285,6 +1292,7 @@ type DiscretePinKey = Exclude<
 type ClearablePinKey = DiscretePinKey | ContinuousOverrideKey
 
 const isValidCornerShape = isOneOfSet(CORNER_SHAPES)
+const isValidPageSectionStyle = isOneOfSet(PAGE_SECTION_STYLES)
 const isValidBorderStyle = isOneOfSet(BORDER_STYLES)
 const isValidRadiusMode = isOneOfSet(RADIUS_MODES)
 const isValidMaterial = isOneOfSet(MATERIALS)
@@ -1879,7 +1887,16 @@ export function decodeShareCode(
     typography.letterSpacing = parsed.tl
   }
 
-  // 4. Framing non-step radius & spacing: gr, gs
+  // 4. Framing page section style & non-step radius & spacing: gp, gr, gs
+  if (parsed.gp !== undefined) {
+    if (!isValidPageSectionStyle(parsed.gp)) {
+      return {
+        ok: false,
+        reason: "Invalid page section style in share code delta.",
+      }
+    }
+    framing.page = parsed.gp
+  }
   if (parsed.gr !== undefined) {
     if (typeof parsed.gr !== "string" || !isSafeCssValue(parsed.gr)) {
       return { ok: false, reason: "Invalid radius in share code delta." }

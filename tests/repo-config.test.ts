@@ -1033,7 +1033,7 @@ describe("the CI gate", () => {
     expect(readme).not.toContain(
       "Allow GitHub Actions to create and approve pull requests"
     )
-    expect(readme).toContain("7 Local Primitives")
+    expect(readme).toContain("8 Local Primitives")
     expect(readme).not.toContain("Split L/D specimens")
     expect(read("../docs/adr/0001-in-place-themer-layouts.md")).not.toContain(
       "`/app` AppShell"

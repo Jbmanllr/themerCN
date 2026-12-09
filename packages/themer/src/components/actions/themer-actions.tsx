@@ -47,9 +47,15 @@ import {
   TooltipTrigger,
 } from "@workspace/ui/components/tooltip"
 import { SHORTCUTS } from "../../config/constants"
+import { getPresetLabel } from "../../config/presets"
 import { useGuardrailsSummary } from "../../hooks/use-guardrails-summary"
 import { useIsOnPreset } from "../../hooks/use-editor-selectors"
-import { selectCanRedo, selectCanUndo } from "../../selectors/editor-selectors"
+import {
+  selectAppliedMix,
+  selectCanRedo,
+  selectCanUndo,
+  selectPresetId,
+} from "../../selectors/editor-selectors"
 import { useEditorStore } from "../../stores/editor-store"
 import { usePreferencesStore } from "../../stores/preferences-store"
 import { useThemerUIStore } from "../../stores/themer-ui-store"
@@ -399,10 +405,17 @@ function HistoryAction({
 
 function ResetAction({ variant }: { variant: ActionVariant }) {
   const canReset = !useIsOnPreset()
+  const presetId = useEditorStore(selectPresetId)
+  const appliedMix = useEditorStore(selectAppliedMix)
   const reset = useEditorStore((state) => state.resetToCurrentPreset)
+  const presetLabel = presetId ? getPresetLabel(presetId) : "Default"
+  const isMix = appliedMix !== undefined && Object.keys(appliedMix).length > 0
+  const label = isMix
+    ? `Reset to ${presetLabel} (full theme)`
+    : `Reset to ${presetLabel}`
   return (
     <ActionRenderer
-      meta={THEMER_ACTIONS.reset}
+      meta={{ ...THEMER_ACTIONS.reset, label }}
       onSelect={reset}
       disabled={!canReset}
       variant={variant}

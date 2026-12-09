@@ -11,6 +11,7 @@
 import { ColorControls } from "../editor/color-controls"
 import { ControlSection } from "../editor/control-section"
 import { HSLAdjustments } from "../editor/hsl-adjustments"
+import { ColorPaletteGrid } from "./color-palette-grid"
 import type {
   AccentChroma,
   ComponentFamilyId,
@@ -64,6 +65,8 @@ const COLOR_FAMILIES: readonly ComponentFamilyId[] = [
 export function ColorsPanel() {
   return (
     <div className="flex flex-col gap-4">
+      <ColorPaletteGrid />
+
       <div className="flex flex-col gap-3">
         <AxisChipGroup
           axis="neutralTint"

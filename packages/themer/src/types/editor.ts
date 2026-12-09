@@ -363,13 +363,20 @@ interface EditorStoreActions {
   ) => void
   /** Clear custom shadow scale override (`finish.shadows` omitted). */
   clearCustomShadows: () => void
+  /**
+   * Sync mode-divergent shadow geometry keys (`blur`, `spread`, `offsetX`,
+   * `offsetY`) from the active Color mode across both light and dark modes in
+   * one non-debounced undo entry.
+   */
+  syncShadowGeometryModes: () => void
   /** Update Motion & Interaction domain fields/pins (passing `undefined` clears an Explicit Pin). */
   updateInteraction: (patch: Partial<ThemeInteractionDomain>) => void
   /**
    * Reset all Explicit Pins back to `undefined` (recipe defaults) across one
-   * domain or the entire Theme in a single non-debounced undo entry.
+   * domain, a list of domains, or the entire Theme in a single non-debounced
+   * undo entry.
    */
-  resetRecipeDefaults: (domain?: ThemeDomain) => void
+  resetRecipeDefaults: (domain?: ThemeDomain | readonly ThemeDomain[]) => void
   /**
    * Reset to the anchored Preset's resolved 5-domain state (or the Host's
    * default Preset when stale/null), clearing `appliedMix` in a single
@@ -428,6 +435,11 @@ interface EditorStoreActions {
   ) => void
   /** Clear every scoped override on one Component Family. */
   resetFamilyOverrides: (family: ComponentFamilyId) => void
+  /**
+   * Clear every curated Tier 3 Component Override belonging to `family` in a
+   * single non-debounced undo entry without touching Tier 2 family defaults.
+   */
+  resetFamilyChildOverrides: (family: ComponentFamilyId) => void
   /** Clear every scoped override across all Component Families. */
   resetAllFamilyOverrides: () => void
   /**

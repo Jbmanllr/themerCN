@@ -9,12 +9,17 @@
 
 import * as React from "react"
 import { Badge } from "@workspace/ui/components/badge"
+import { Button } from "@workspace/ui/components/button"
 import { SliderWithInput } from "./slider-with-input"
 import { ColorPicker } from "./color-picker"
 import { selectCurrentMode } from "../../selectors/editor-selectors"
 import { useEditorStore } from "../../stores/editor-store"
 import { CONTROL_RANGES } from "../../config/constants"
-import { getModeShadowMap, getShadowParams } from "../../utils/shadows"
+import {
+  getModeShadowMap,
+  getShadowParams,
+  resolveModeShadowInputs,
+} from "../../utils/shadows"
 
 type ShadowLengthKey =
   "shadow-blur" | "shadow-spread" | "shadow-offset-x" | "shadow-offset-y"
@@ -40,6 +45,9 @@ export function ShadowControl() {
     [shadows, currentMode]
   )
   const updateShadowParam = useEditorStore((state) => state.updateShadowParam)
+  const syncShadowGeometryModes = useEditorStore(
+    (state) => state.syncShadowGeometryModes
+  )
 
   const handleColorChange = React.useCallback(
     (value: string) => updateShadowParam("shadow-color", value),
@@ -47,6 +55,11 @@ export function ShadowControl() {
   )
 
   const params = getShadowParams(shadows, currentMode)
+  const lightResolved = resolveModeShadowInputs(shadows, "light")
+  const darkResolved = resolveModeShadowInputs(shadows, "dark")
+  const divergedGeometryKeys = SHADOW_LENGTH_CONTROLS.filter(
+    ({ param }) => lightResolved[param].trim() !== darkResolved[param].trim()
+  )
   const opacityRange = CONTROL_RANGES["shadow-opacity"]
 
   return (
@@ -59,6 +72,29 @@ export function ShadowControl() {
           {currentMode === "dark" ? "Dark" : "Light"}
         </Badge>
       </div>
+
+      {divergedGeometryKeys.length > 0 ? (
+        <div
+          data-testid="themer-shadow-mode-diverged"
+          className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-2.5 py-1.5 text-xs"
+        >
+          <span className="text-muted-foreground">
+            <Badge variant="outline" className="me-1.5">
+              Mode override
+            </Badge>
+            {divergedGeometryKeys.map((k) => k.label).join(", ")} differs
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            data-testid="themer-shadow-sync-modes"
+            onClick={syncShadowGeometryModes}
+          >
+            Sync modes
+          </Button>
+        </div>
+      ) : null}
 
       <ColorPicker
         name="shadow-color"

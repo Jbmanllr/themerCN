@@ -14,6 +14,7 @@
 // stored format is kept unless the user picks from the native input.
 
 import * as React from "react"
+import { Badge } from "@workspace/ui/components/badge"
 import { Label } from "@workspace/ui/components/label"
 import { Input } from "@workspace/ui/components/input"
 import { cn } from "@workspace/ui/lib/utils"
@@ -31,6 +32,8 @@ interface ColorPickerProps {
   /** Must be stable across renders (the debounce is built from it). */
   onChange: (color: string, name: string) => void
   disabled?: boolean
+  /** Optional compact status badge shown beside the label (e.g. `"Synced"`). */
+  badge?: string
 }
 
 export const ColorPicker = React.memo(function ColorPicker({
@@ -39,6 +42,7 @@ export const ColorPicker = React.memo(function ColorPicker({
   color,
   onChange,
   disabled = false,
+  badge,
 }: ColorPickerProps) {
   // Draft text for immediate feedback, replaced by the stored colour on every
   // change of it (commit, undo, preset, reset). Tracked against the previous
@@ -103,9 +107,12 @@ export const ColorPicker = React.memo(function ColorPicker({
           "-m-1.5 mb-1.5 rounded-sm bg-border/50 p-1.5 ring-2 ring-primary"
       )}
     >
-      <Label htmlFor={textId} className="text-xs font-medium">
-        {label}
-      </Label>
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor={textId} className="text-xs font-medium">
+          {label}
+        </Label>
+        {badge ? <Badge variant="secondary">{badge}</Badge> : null}
+      </div>
 
       <div className="relative flex items-center gap-1">
         <div

@@ -89,6 +89,7 @@ import {
   isFullApplyScope,
   normalizeApplyScope,
 } from "../types/design-axes"
+import { COMPONENT_OVERRIDE_REGISTRY } from "../types/slot-registry"
 import {
   applyColorTransforms,
   applyNeutralTintToMode,
@@ -439,14 +440,26 @@ function applySingleColorEdit(
   }
 }
 
-function clearDomainPins(state: ThemeState, domain?: ThemeDomain): ThemeState {
+function clearDomainPins(
+  state: ThemeState,
+  domain?: ThemeDomain | readonly ThemeDomain[]
+): ThemeState {
   const clearAll = domain === undefined
+  const domainSet =
+    typeof domain === "string"
+      ? new Set<ThemeDomain>([domain])
+      : domain !== undefined
+        ? new Set<ThemeDomain>(domain)
+        : null
+  const includes = (target: ThemeDomain) =>
+    clearAll || (domainSet !== null && domainSet.has(target))
+
   let nextTypography = state.typography
   let nextFraming = state.framing
   let nextFinish = state.finish
   let nextInteraction = state.interaction
 
-  if (clearAll || domain === "typography") {
+  if (includes("typography")) {
     if (
       state.typography.typeScale !== undefined ||
       state.typography.headingWeight !== undefined ||
@@ -460,7 +473,7 @@ function clearDomainPins(state: ThemeState, domain?: ThemeDomain): ThemeState {
     }
   }
 
-  if (clearAll || domain === "framing") {
+  if (includes("framing")) {
     if (
       state.framing.cornerShape !== undefined ||
       state.framing.framePad !== undefined ||
@@ -478,7 +491,7 @@ function clearDomainPins(state: ThemeState, domain?: ThemeDomain): ThemeState {
     }
   }
 
-  if (clearAll || domain === "finish") {
+  if (includes("finish")) {
     const kept: ThemeFinishDomain = omitUndefinedKeys({
       profile: state.finish.profile,
       fieldFill: state.finish.fieldFill,
@@ -489,7 +502,7 @@ function clearDomainPins(state: ThemeState, domain?: ThemeDomain): ThemeState {
     }
   }
 
-  if (clearAll || domain === "interaction") {
+  if (includes("interaction")) {
     if (
       state.interaction.stateResponse !== undefined ||
       state.interaction.focusRing !== undefined
@@ -1092,6 +1105,40 @@ export const useEditorStore = create<EditorStore>()(
           commitDebounced({ ...current, finish: rest })
         },
 
+        syncShadowGeometryModes: () => {
+          const current = get().themeState
+          const shadows = current.finish.shadows
+          if (!shadows) return
+          const activeSpec = shadows[current.currentMode]
+          const nextBlur = activeSpec.blur ?? shadows.blur
+          const nextSpread = activeSpec.spread ?? shadows.spread
+          const nextOffsetX = activeSpec.offsetX ?? shadows.offsetX
+          const nextOffsetY = activeSpec.offsetY ?? shadows.offsetY
+          const cleanLight = {
+            color: shadows.light.color,
+            opacity: shadows.light.opacity,
+          }
+          const cleanDark = {
+            color: shadows.dark.color,
+            opacity: shadows.dark.opacity,
+          }
+          const nextShadows: CustomShadowScale = {
+            blur: nextBlur,
+            spread: nextSpread,
+            offsetX: nextOffsetX,
+            offsetY: nextOffsetY,
+            light: cleanLight,
+            dark: cleanDark,
+          }
+          commitAtomic({
+            ...current,
+            finish: pruneFinishDomain({
+              ...current.finish,
+              shadows: nextShadows,
+            }),
+          })
+        },
+
         updateInteraction: (patch) => {
           const current = get().themeState
           const nextInteraction = pruneInteractionDomain({
@@ -1292,7 +1339,21 @@ export const useEditorStore = create<EditorStore>()(
           if (!current.familyOverrides[family]) return
           const next = { ...current.familyOverrides }
           delete next[family]
-          commitDebounced({ ...current, familyOverrides: next })
+          commitAtomic({ ...current, familyOverrides: next })
+        },
+
+        resetFamilyChildOverrides: (family) => {
+          const current = get().themeState
+          const next = { ...current.componentOverrides }
+          let changed = false
+          for (const compId of Object.keys(next) as ComponentOverrideId[]) {
+            if (COMPONENT_OVERRIDE_REGISTRY[compId]?.family === family) {
+              delete next[compId]
+              changed = true
+            }
+          }
+          if (!changed) return
+          commitAtomic({ ...current, componentOverrides: next })
         },
 
         resetAllFamilyOverrides: () => {

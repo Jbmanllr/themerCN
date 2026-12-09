@@ -252,7 +252,7 @@ describe("Themer layout", () => {
         "Code",
         "Import CSS",
         "Guardrails",
-        "Reset to preset",
+        "Reset to Default",
         "Settings",
         "Theme override",
         "Themer layout: Toolbar",
@@ -297,7 +297,7 @@ describe("Themer layout", () => {
           "Code",
           "Import CSS",
           "Guardrails",
-          "Reset to preset",
+          "Reset to Default",
           "Settings",
           "Theme override",
         ])
@@ -813,7 +813,7 @@ describe("Themer layout", () => {
         "Code",
         "Import CSS",
         "Guardrails",
-        "Reset to preset",
+        "Reset to Default",
         "Settings",
         "Theme override",
       ])

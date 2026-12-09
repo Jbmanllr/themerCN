@@ -34,7 +34,6 @@ import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   Card,
-  CardAction,
   CardContent,
   CardDescription,
   CardFooter,
@@ -119,13 +118,13 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
               const isSelected = activeRecipe === framing.id
               const header = (
                 <CardHeader>
-                  <CardTitle>{framing.label}</CardTitle>
-                  <CardDescription>{framing.summary}</CardDescription>
-                  <CardAction>
+                  <CardTitle className="flex items-center justify-between gap-2">
+                    <span>{framing.label}</span>
                     <Badge variant={isSelected ? "default" : "secondary"}>
                       {framing.usesCardSurface ? "CardSurface" : "Universal"}
                     </Badge>
-                  </CardAction>
+                  </CardTitle>
+                  <CardDescription>{framing.summary}</CardDescription>
                 </CardHeader>
               )
               const body = (

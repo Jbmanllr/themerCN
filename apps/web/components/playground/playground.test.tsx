@@ -21,7 +21,13 @@ describe("Curated Canvas Playground SSR render & completeness", () => {
     const html = renderToStaticMarkup(<CuratedPlayground />)
 
     expect(html).toContain('id="main"')
-    expect(html).toContain("Curated Canvas Playground")
+    expect(html).toContain("themerCN Playground")
+    expect(html).toContain('id="overview"')
+    expect(html).toContain('id="sec-layers"')
+    expect(html).toContain('id="sec-scopes"')
+    expect(html).toContain('data-testid="framing-composer"')
+    expect(html).toContain('data-testid="surface-optics-lab"')
+    expect(html).toContain('data-testid="bento-grid-controls"')
     expect(html).toContain("7 Local Primitives")
     expect(html).not.toMatch(/data-mode="(light|dark)"/)
 

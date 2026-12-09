@@ -33,7 +33,7 @@ const screens: {
     fullPage: false,
     show: async (page) => {
       await page.goto("/")
-      await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
+      await expect(heading(page, "themerCN Playground")).toBeVisible()
     },
   },
   {
@@ -42,7 +42,7 @@ const screens: {
     fullPage: false,
     show: async (page) => {
       await page.goto("/")
-      await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
+      await expect(heading(page, "themerCN Playground")).toBeVisible()
       await page.locator("section#sec-ai").scrollIntoViewIfNeeded()
       await expect(page.locator("section#sec-ai")).toBeVisible()
     },
@@ -53,7 +53,7 @@ const screens: {
     fullPage: false,
     show: async (page) => {
       await page.goto("/")
-      await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
+      await expect(heading(page, "themerCN Playground")).toBeVisible()
       await hydrated(page)
       const island = page.getByTestId("playground-live-theme-island")
       await island.scrollIntoViewIfNeeded()
@@ -69,7 +69,7 @@ const screens: {
     fullPage: false,
     show: async (page) => {
       await page.goto("/")
-      await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
+      await expect(heading(page, "themerCN Playground")).toBeVisible()
       await hydrated(page)
       await page
         .getByTestId("playground-topbar")
@@ -97,7 +97,7 @@ const screens: {
     fullPage: false,
     show: async (page) => {
       await page.goto("/")
-      await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
+      await expect(heading(page, "themerCN Playground")).toBeVisible()
       await hydrated(page)
       await openLayout(page, "Workspace")
       await expect(page.getByTestId("themer-preview")).toBeVisible()
@@ -108,7 +108,7 @@ const screens: {
     fullPage: false,
     show: async (page) => {
       await page.goto("/")
-      await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
+      await expect(heading(page, "themerCN Playground")).toBeVisible()
       await hydrated(page)
       await openLayout(page, "Overlay")
     },
@@ -118,7 +118,7 @@ const screens: {
     fullPage: false,
     show: async (page) => {
       await page.goto("/")
-      await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
+      await expect(heading(page, "themerCN Playground")).toBeVisible()
       await hydrated(page)
       await openLayout(page, "Push")
     },
@@ -128,7 +128,7 @@ const screens: {
     fullPage: false,
     show: async (page) => {
       await page.goto("/")
-      await expect(heading(page, "Curated Canvas Playground")).toBeVisible()
+      await expect(heading(page, "themerCN Playground")).toBeVisible()
       await hydrated(page)
       const colors = await openToolbarPanel(page, "Colors")
       await expect(

@@ -10,7 +10,7 @@ import {
 
 const pagePrimary = (page: Page) => resolveColor(page, "var(--primary)")
 const home = (page: Page) =>
-  page.getByRole("heading", { level: 1, name: "Curated Canvas Playground" })
+  page.getByRole("heading", { level: 1, name: "themerCN Playground" })
 
 test("the page starts on Clean, and the Themer applying it changes nothing", async ({
   page,

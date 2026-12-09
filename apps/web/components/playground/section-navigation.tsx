@@ -143,8 +143,8 @@ export function SectionNavigation({
       : `data-ui-shell: ${activeShell}`
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Card>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-2">
+      <Card className="min-w-0">
         <CardHeader>
           <CardTitle>Navigation Controls</CardTitle>
           <CardDescription>

@@ -32,9 +32,12 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       await expect(
         page.getByRole("heading", {
           level: 1,
-          name: "Curated Canvas Playground",
+          name: "themerCN Playground",
         })
       ).toBeVisible()
+      await expect(page.locator("section#overview")).toBeVisible()
+      await expect(page.locator("section#sec-layers")).toBeVisible()
+      await expect(page.locator("section#sec-scopes")).toBeVisible()
 
       for (const section of playgroundSections) {
         await expect(page.locator(`section#${section.id}`)).toBeVisible()
@@ -199,6 +202,107 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       hasFrame: false,
       hasGrid: false,
     })
+  })
+
+  test("exercises interactive Layers & Cascade, Scopes, 5x7 Framing Composer, Local Surface Optics, and BentoGrid controls", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await hydrated(page)
+
+    // Hero live telemetry strip reflects Clean defaults and Open Theme Editor opens Themer.
+    const telemetry = page.getByTestId("hero-live-telemetry")
+    await expect(telemetry).toBeVisible()
+    await expect(telemetry).toContainText("hairline")
+    await expect(telemetry).toContainText("unified")
+
+    await page.getByTestId("hero-open-themer").click()
+    await expect(
+      page.getByRole("button", { name: "Close Themer" })
+    ).toBeVisible()
+    await page.getByRole("button", { name: "Close Themer" }).click()
+
+    // Layers & Cascade interactive tabs switch between Domains, Design Axes, and 7-Layer CSS Cascade.
+    const layers = page.locator("section#sec-layers")
+    await layers.scrollIntoViewIfNeeded()
+    await layers.getByRole("tab", { name: /Layer 2/i }).click()
+    await expect(layers).toContainText("data-ui-finish")
+    await layers.getByRole("tab", { name: /Layer 3/i }).click()
+    await expect(layers).toContainText("themer-shadow-variants")
+
+    // Scopes interactive 4-Tier Cascade picker switches component scopes cleanly.
+    const scopes = page.locator("section#sec-scopes")
+    await scopes.scrollIntoViewIfNeeded()
+    await scopes
+      .getByRole("group", { name: "Inspect component scope cascade" })
+      .getByRole("button", { name: "Section", exact: true })
+      .click()
+    await expect(scopes).toContainText("--section-radius")
+
+    // Interactive 5x7 Container Framing Composer composes asymmetric legal tuples across Card, Section, and Item.
+    const composer = page.getByTestId("framing-composer")
+    await composer.scrollIntoViewIfNeeded()
+    await expect(page.getByTestId("framing-composer-tuple")).toHaveText(
+      "e-unified h-integrated f-integrated"
+    )
+    await composer
+      .getByRole("group", { name: "Outer Framing Envelope" })
+      .getByRole("button", { name: "Split", exact: true })
+      .click()
+    await composer
+      .getByRole("group", { name: "Header Cap" })
+      .getByRole("button", { name: "Outboard", exact: true })
+      .click()
+    await composer
+      .getByRole("group", { name: "Footer Cap" })
+      .getByRole("button", { name: "Detached", exact: true })
+      .click()
+    await expect(page.getByTestId("framing-composer-tuple")).toHaveText(
+      "e-split h-outboard f-detached"
+    )
+
+    // Clicking a recipe card below loads it straight into the composer.
+    const sleeveCard = page.locator('[data-framing-demo="sleeve"]')
+    await sleeveCard.scrollIntoViewIfNeeded()
+    await sleeveCard.getByRole("button", { name: "Load" }).click()
+    await expect(page.getByTestId("framing-composer-tuple")).toHaveText(
+      "e-split h-integrated f-sleeve"
+    )
+
+    // Local Surface Optics Lab mutates strictly local attributes without touching <html>.
+    const opticsLab = page.getByTestId("surface-optics-lab")
+    await opticsLab.scrollIntoViewIfNeeded()
+    await opticsLab
+      .getByRole("group", { name: "Local Material" })
+      .getByRole("button", { name: "Frosted", exact: true })
+      .click()
+    await opticsLab
+      .getByRole("group", { name: "Local Control Bevel" })
+      .getByRole("button", { name: "Machined", exact: true })
+      .click()
+    await expect(page.getByTestId("surface-optics-stage")).toContainText(
+      'data-ui-material="frosted"'
+    )
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-ui-material",
+      "opaque"
+    )
+
+    // Interactive BentoGrid toggles seamless/gapped and corner registration marks live.
+    const bentoControls = page.getByTestId("bento-grid-controls")
+    await bentoControls.scrollIntoViewIfNeeded()
+    await bentoControls
+      .getByRole("group", { name: "BentoGrid layout variant" })
+      .getByRole("button", { name: "Gapped", exact: true })
+      .click()
+    await expect(page.locator('[data-grid="gapped"]')).toBeVisible()
+    await expect(page.locator("[data-grid-mark]")).toHaveCount(0)
+    await bentoControls
+      .getByRole("group", { name: "BentoGrid layout variant" })
+      .getByRole("button", { name: "Seamless", exact: true })
+      .click()
+    await expect(page.locator('[data-grid="seamless"]')).toBeVisible()
+    await expect(page.locator("[data-grid-mark]")).toHaveCount(4)
   })
 
   test("exercises all 8 AI & Agent Workspace primitives interactively", async ({

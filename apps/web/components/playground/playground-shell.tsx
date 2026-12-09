@@ -8,7 +8,9 @@ import {
   LayersIcon,
   LayoutGridIcon,
   MoonIcon,
+  PaintbrushIcon,
   PanelTopIcon,
+  ScanEyeIcon,
   SearchIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
@@ -23,29 +25,34 @@ import {
   type MouseEvent,
 } from "react"
 
-import { LiveThemeIsland } from "@/components/playground/live-theme-island"
 import { SectionActions } from "@/components/playground/section-actions"
 import { SectionAi } from "@/components/playground/section-ai"
 import { SectionData } from "@/components/playground/section-data"
 import { SectionForms } from "@/components/playground/section-forms"
 import { SectionFraming } from "@/components/playground/section-framing"
+import { SectionHero } from "@/components/playground/section-hero"
+import { SectionLayers } from "@/components/playground/section-layers"
 import {
   SectionFeedback,
   SectionMedia,
 } from "@/components/playground/section-media-feedback"
 import { SectionNavigation } from "@/components/playground/section-navigation"
 import { SectionOverlays } from "@/components/playground/section-overlays"
+import { SectionScopes } from "@/components/playground/section-scopes"
 import { AppSidebar } from "@/components/primitives/app-sidebar"
 import {
+  ARCHITECTURE_SECTIONS,
   filterPlaygroundCatalog,
   isShellSidebarVariant,
   playgroundSections,
+  type ArchitectureSectionId,
   type PlaygroundFilterResult,
   type PlaygroundSectionId,
   type PlaygroundSectionMeta,
   type ShellSidebarCollapsible,
   type ShellSidebarVariant,
 } from "@/lib/design-system"
+import { openMountedThemer } from "@/lib/live-theme-attrs"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { DirectionProvider } from "@workspace/ui/components/direction"
@@ -83,8 +90,14 @@ import {
   ToggleGroupItem,
 } from "@workspace/ui/components/toggle-group"
 
+const ARCHITECTURE_ICONS: Record<ArchitectureSectionId, ComponentType> = {
+  overview: CompassIcon,
+  "sec-layers": LayersIcon,
+  "sec-scopes": ScanEyeIcon,
+}
+
 const SECTION_ICONS: Record<PlaygroundSectionId, ComponentType> = {
-  "sec-framing": LayersIcon,
+  "sec-framing": LayoutGridIcon,
   "sec-ai": SparklesIcon,
   "sec-actions": SlidersHorizontalIcon,
   "sec-forms": FormInputIcon,
@@ -99,9 +112,6 @@ function SectionHeading({ section }: { section: PlaygroundSectionMeta }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
       <div className="flex flex-col gap-1">
-        <span className="font-mono text-xs tracking-wide text-muted-foreground uppercase">
-          {section.eyebrow}
-        </span>
         <h2 className="font-heading text-xl font-medium tracking-tight">
           {section.title}
         </h2>
@@ -116,8 +126,11 @@ function SectionHeading({ section }: { section: PlaygroundSectionMeta }) {
   )
 }
 
+export type PlaygroundActiveSectionId =
+  ArchitectureSectionId | PlaygroundSectionId
+
 export type PlaygroundNavigationTarget =
-  PlaygroundSectionId | "live-theme-island"
+  PlaygroundActiveSectionId | "live-theme-island"
 
 /**
  * Syncs the Playground RTL toggle onto `document.documentElement` so portalled
@@ -148,15 +161,23 @@ export function isTargetFilteredOut(
   filter: PlaygroundFilterResult
 ): boolean {
   if (!filter.isFiltering) return false
-  if (targetId === "live-theme-island") return true
+  if (
+    targetId === "live-theme-island" ||
+    targetId === "overview" ||
+    targetId === "sec-layers" ||
+    targetId === "sec-scopes"
+  ) {
+    return true
+  }
   return !filter.matchedSectionIds.has(targetId)
 }
 
 /**
- * Navigates reliably to any Playground section or Live Theme Island from
- * sidebar links, topbar quick links, or the Command Palette: clears an active
- * component filter when the destination is unmounted, updates `activeSection`,
- * dismisses the mobile sidebar Sheet, and scrolls the mounted target into view.
+ * Navigates reliably to any Playground architecture section, component section,
+ * or Live Theme Island from sidebar links, topbar quick links, or the Command
+ * Palette: clears an active component filter when the destination is unmounted,
+ * updates `activeSection`, dismisses the mobile sidebar Sheet, and scrolls the
+ * mounted target into view.
  */
 export function navigateToPlaygroundTarget({
   targetId,
@@ -168,7 +189,7 @@ export function navigateToPlaygroundTarget({
   targetId: PlaygroundNavigationTarget
   filter: PlaygroundFilterResult
   clearFilter: () => void
-  setActiveSection: (sectionId: PlaygroundSectionId) => void
+  setActiveSection: (sectionId: PlaygroundActiveSectionId) => void
   closeMobileSidebar: () => void
 }): boolean {
   const filteredOut = isTargetFilteredOut(targetId, filter)
@@ -215,8 +236,8 @@ function PlaygroundWorkspace({
   setDirection: (next: "ltr" | "rtl") => void
   query: string
   setQuery: (next: string) => void
-  activeSection: PlaygroundSectionId
-  setActiveSection: (next: PlaygroundSectionId) => void
+  activeSection: PlaygroundActiveSectionId
+  setActiveSection: (next: PlaygroundActiveSectionId) => void
   filter: PlaygroundFilterResult
 }) {
   const { setOpenMobile } = useSidebar()
@@ -238,6 +259,13 @@ function PlaygroundWorkspace({
       })
     },
     [filter, setActiveSection, setOpenMobile, setQuery]
+  )
+
+  const framingSection = playgroundSections.find(
+    (section) => section.id === "sec-framing"
+  )
+  const componentSections = playgroundSections.filter(
+    (section) => section.id !== "sec-framing"
   )
 
   const renderSectionBody = (id: PlaygroundSectionId) => {
@@ -289,8 +317,8 @@ function PlaygroundWorkspace({
             <SidebarMenuItem>
               <SidebarMenuButton
                 size="lg"
-                render={<a href="#sec-framing" />}
-                onClick={(event) => handleNavigate("sec-framing", event)}
+                render={<a href="#overview" />}
+                onClick={(event) => handleNavigate("overview", event)}
               >
                 <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary font-mono text-xs font-semibold text-sidebar-primary-foreground">
                   tC
@@ -300,7 +328,7 @@ function PlaygroundWorkspace({
                     themerCN
                   </span>
                   <span className="truncate text-xs text-muted-foreground">
-                    Curated Canvas · 62/62
+                    Theme Engine · 62 UI
                   </span>
                 </div>
               </SidebarMenuButton>
@@ -332,10 +360,69 @@ function PlaygroundWorkspace({
 
         <SidebarContent>
           <SidebarGroup>
-            <SidebarGroupLabel>9 Showcase Sections</SidebarGroupLabel>
+            <SidebarGroupLabel>Architecture</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {playgroundSections.map((section) => {
+                {ARCHITECTURE_SECTIONS.map((section) => {
+                  const Icon = ARCHITECTURE_ICONS[section.id]
+                  return (
+                    <SidebarMenuItem key={section.id}>
+                      <SidebarMenuButton
+                        tooltip={section.shortLabel}
+                        isActive={
+                          !filter.isFiltering && activeSection === section.id
+                        }
+                        render={<a href={`#${section.id}`} />}
+                        onClick={(event) => handleNavigate(section.id, event)}
+                      >
+                        <Icon />
+                        <span
+                          className={
+                            filter.isFiltering
+                              ? "text-muted-foreground"
+                              : undefined
+                          }
+                        >
+                          {section.shortLabel}
+                        </span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  )
+                })}
+                {framingSection && (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      tooltip={framingSection.shortLabel}
+                      isActive={activeSection === framingSection.id}
+                      render={<a href={`#${framingSection.id}`} />}
+                      onClick={(event) =>
+                        handleNavigate(framingSection.id, event)
+                      }
+                    >
+                      <LayoutGridIcon />
+                      <span
+                        className={
+                          filter.isFiltering &&
+                          !filter.matchedSectionIds.has(framingSection.id)
+                            ? "text-muted-foreground"
+                            : undefined
+                        }
+                      >
+                        {framingSection.shortLabel}
+                      </span>
+                    </SidebarMenuButton>
+                    <SidebarMenuBadge>{framingSection.count}</SidebarMenuBadge>
+                  </SidebarMenuItem>
+                )}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+
+          <SidebarGroup>
+            <SidebarGroupLabel>Component Showcase</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {componentSections.map((section) => {
                   const Icon = SECTION_ICONS[section.id]
                   const dimmed =
                     filter.isFiltering &&
@@ -378,6 +465,15 @@ function PlaygroundWorkspace({
                 <span>Live Theme Island</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                tooltip="Open Theme Editor"
+                onClick={() => openMountedThemer()}
+              >
+                <PaintbrushIcon />
+                <span>Open Theme Editor</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>
         <SidebarRail />
@@ -395,6 +491,27 @@ function PlaygroundWorkspace({
               aria-label="Quick section links"
               className="hidden items-center gap-3 text-sm sm:flex"
             >
+              <a
+                href="#sec-layers"
+                onClick={(event) => handleNavigate("sec-layers", event)}
+                className="hidden text-muted-foreground transition-colors hover:text-foreground md:inline"
+              >
+                Layers
+              </a>
+              <a
+                href="#sec-scopes"
+                onClick={(event) => handleNavigate("sec-scopes", event)}
+                className="hidden text-muted-foreground transition-colors hover:text-foreground md:inline"
+              >
+                Scopes
+              </a>
+              <a
+                href="#sec-framing"
+                onClick={(event) => handleNavigate("sec-framing", event)}
+                className="hidden text-muted-foreground transition-colors hover:text-foreground md:inline"
+              >
+                Framing
+              </a>
               <a
                 href="#sec-forms"
                 onClick={(event) => handleNavigate("sec-forms", event)}
@@ -454,59 +571,32 @@ function PlaygroundWorkspace({
           </div>
         </header>
 
-        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-12 px-4 py-8 sm:px-6 lg:px-8">
-          <section
-            aria-labelledby="playground-hero-title"
-            className="flex flex-col gap-4"
-          >
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div className="flex flex-col gap-1.5">
-                <span className="font-mono text-xs tracking-wide text-muted-foreground uppercase">
-                  All-in-One Curated Canvas · Clean Flagship Default
-                </span>
-                <h1
-                  id="playground-hero-title"
-                  className="font-heading text-3xl font-medium tracking-tight text-balance sm:text-4xl"
-                >
-                  Curated Canvas Playground
-                </h1>
-                <p className="max-w-3xl text-sm text-muted-foreground sm:text-base">
-                  Boots on built-in Clean tokens and{" "}
-                  <code className="font-mono">&lt;= 19 data-ui-*</code>{" "}
-                  attributes. Inspect all 62 visual vendored components, all 8
-                  Container Framings, 7 Local Primitives, Family &amp; Component
-                  Overrides, and live App Shell chrome on one continuous canvas.
-                </p>
-              </div>
+        <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-14 px-4 py-10 sm:px-6 lg:px-8">
+          {!filter.isFiltering && (
+            <>
+              <SectionHero
+                direction={direction}
+                sidebarVariant={sidebarVariant}
+                onNavigate={handleNavigate}
+              />
+              <SectionLayers />
+              <SectionScopes />
+            </>
+          )}
 
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge>
-                  <LayoutGridIcon data-icon="inline-start" />
-                  62 / 62 visual
-                </Badge>
-                <Badge variant="secondary">
-                  direction ({direction.toUpperCase()})
-                </Badge>
-                <Badge variant="outline">7 Local Primitives</Badge>
-              </div>
+          {filter.isFiltering && (
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-border bg-muted px-4 py-2.5 text-xs">
+              <span>
+                Showing{" "}
+                <strong className="tabular-nums">{filter.matchCount}</strong>{" "}
+                matching components for{" "}
+                <code className="font-mono">{filter.query}</code>
+              </span>
+              <Button size="xs" variant="ghost" onClick={() => setQuery("")}>
+                Clear filter
+              </Button>
             </div>
-
-            {filter.isFiltering && (
-              <div className="flex items-center justify-between gap-2 rounded-2xl border border-border bg-muted px-4 py-2 text-xs">
-                <span>
-                  Showing{" "}
-                  <strong className="tabular-nums">{filter.matchCount}</strong>{" "}
-                  matching components for{" "}
-                  <code className="font-mono">{filter.query}</code>
-                </span>
-                <Button size="xs" variant="ghost" onClick={() => setQuery("")}>
-                  Clear filter
-                </Button>
-              </div>
-            )}
-
-            {!filter.isFiltering && <LiveThemeIsland />}
-          </section>
+          )}
 
           {filter.isFiltering && filter.matchCount === 0 ? (
             <Empty>
@@ -531,25 +621,62 @@ function PlaygroundWorkspace({
               </EmptyContent>
             </Empty>
           ) : (
-            playgroundSections.map((section) => {
-              if (
-                filter.isFiltering &&
-                !filter.matchedSectionIds.has(section.id)
-              ) {
-                return null
-              }
-              return (
-                <section
-                  key={section.id}
-                  id={section.id}
-                  aria-label={section.title}
-                  className="flex scroll-mt-20 flex-col gap-5"
+            <>
+              {framingSection &&
+                (!filter.isFiltering ||
+                  filter.matchedSectionIds.has(framingSection.id)) && (
+                  <section
+                    key={framingSection.id}
+                    id={framingSection.id}
+                    aria-label={framingSection.title}
+                    className="flex scroll-mt-20 flex-col gap-6"
+                  >
+                    <SectionHeading section={framingSection} />
+                    {renderSectionBody(framingSection.id)}
+                  </section>
+                )}
+
+              {!filter.isFiltering && (
+                <div
+                  data-testid="component-showcase-divider"
+                  className="flex flex-wrap items-end justify-between gap-3 border-t border-border pt-10"
                 >
-                  <SectionHeading section={section} />
-                  {renderSectionBody(section.id)}
-                </section>
-              )
-            })
+                  <div className="flex flex-col gap-1">
+                    <h2 className="font-heading text-2xl font-medium tracking-tight">
+                      Component Showcase
+                    </h2>
+                    <p className="max-w-3xl text-sm text-muted-foreground">
+                      Every untouched shadcn/ui component grouped by role and
+                      styled live by the active Theme.
+                    </p>
+                  </div>
+                  <Badge variant="secondary">
+                    <span className="tabular-nums">62</span> components · 7
+                    Local Primitives
+                  </Badge>
+                </div>
+              )}
+
+              {componentSections.map((section) => {
+                if (
+                  filter.isFiltering &&
+                  !filter.matchedSectionIds.has(section.id)
+                ) {
+                  return null
+                }
+                return (
+                  <section
+                    key={section.id}
+                    id={section.id}
+                    aria-label={section.title}
+                    className="flex scroll-mt-20 flex-col gap-5"
+                  >
+                    <SectionHeading section={section} />
+                    {renderSectionBody(section.id)}
+                  </section>
+                )
+              })}
+            </>
           )}
         </div>
       </SidebarInset>
@@ -565,7 +692,7 @@ export function CuratedPlayground() {
   const [direction, setDirection] = useState<"ltr" | "rtl">("ltr")
   const [query, setQuery] = useState("")
   const [activeSection, setActiveSection] =
-    useState<PlaygroundSectionId>("sec-framing")
+    useState<PlaygroundActiveSectionId>("overview")
 
   useEffect(() => syncDocumentDirection(direction), [direction])
 

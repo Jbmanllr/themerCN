@@ -334,18 +334,20 @@ export function SectionLayers() {
         </Button>
       </div>
 
-      <Tabs defaultValue="domains" className="gap-5">
-        <TabsList>
-          <TabsTrigger value="domains" data-testid="layers-tab-domains">
-            Layer 1 · 5 Orthogonal Domains
-          </TabsTrigger>
-          <TabsTrigger value="axes" data-testid="layers-tab-axes">
-            Layer 2 · Design Axes
-          </TabsTrigger>
-          <TabsTrigger value="cascade" data-testid="layers-tab-cascade">
-            Layer 3 · 7-Layer CSS Cascade
-          </TabsTrigger>
-        </TabsList>
+      <Tabs defaultValue="domains" className="min-w-0 gap-5">
+        <div className="max-w-full overflow-x-auto pb-1">
+          <TabsList>
+            <TabsTrigger value="domains" data-testid="layers-tab-domains">
+              Layer 1 · 5 Orthogonal Domains
+            </TabsTrigger>
+            <TabsTrigger value="axes" data-testid="layers-tab-axes">
+              Layer 2 · Design Axes
+            </TabsTrigger>
+            <TabsTrigger value="cascade" data-testid="layers-tab-cascade">
+              Layer 3 · 7-Layer CSS Cascade
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
         <TabsContent value="domains" className="flex flex-col gap-5">
           <div className="flex flex-wrap items-center justify-between gap-3">

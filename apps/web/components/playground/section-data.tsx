@@ -133,10 +133,10 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
       <ComponentSlot slug="table" filter={filter}>
         <Section data-testid="playground-section-table">
           <SectionHeader>
-            <SectionTitle>Token Contrast Audit Table</SectionTitle>
+            <SectionTitle>Contrast Audit Table</SectionTitle>
             <SectionDescription>
-              Sortable WCAG 2.2 ratios and advisory APCA Lc values inside a
-              semantic &lt;Section&gt; container with tabular numerals.
+              Sortable WCAG 2.2 contrast ratios and advisory APCA lightness
+              values with tabular numerals.
             </SectionDescription>
           </SectionHeader>
           <SectionBody>
@@ -148,7 +148,7 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
                 <TableRow>
                   <TableHead>Token Pair</TableHead>
                   <TableHead>Role</TableHead>
-                  <TableHead className="text-right">
+                  <TableHead className="text-end">
                     <Button
                       size="xs"
                       variant="ghost"
@@ -158,8 +158,8 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
                       <ArrowUpDownIcon data-icon="inline-end" />
                     </Button>
                   </TableHead>
-                  <TableHead className="text-right">APCA (Beta)</TableHead>
-                  <TableHead className="text-right">Grade</TableHead>
+                  <TableHead className="text-end">APCA (Beta)</TableHead>
+                  <TableHead className="text-end">Grade</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -169,13 +169,13 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
                       {row.pair}
                     </TableCell>
                     <TableCell>{row.role}</TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
+                    <TableCell className="text-end font-mono tabular-nums">
                       {row.wcag.toFixed(1)}:1
                     </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
+                    <TableCell className="text-end font-mono tabular-nums">
                       {row.apca}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-end">
                       <Badge
                         variant={row.status === "AAA" ? "default" : "secondary"}
                       >
@@ -188,19 +188,19 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
               <TableFooter>
                 <TableRow>
                   <TableCell colSpan={2}>Summary (5 audited pairs)</TableCell>
-                  <TableCell className="text-right font-mono tabular-nums">
+                  <TableCell className="text-end font-mono tabular-nums">
                     min 5.3:1
                   </TableCell>
-                  <TableCell className="text-right font-mono tabular-nums">
+                  <TableCell className="text-end font-mono tabular-nums">
                     min 61 Lc
                   </TableCell>
-                  <TableCell className="text-right">5 / 5 pass</TableCell>
+                  <TableCell className="text-end">5 / 5 pass</TableCell>
                 </TableRow>
               </TableFooter>
             </Table>
           </SectionBody>
           <SectionFooter className="justify-between text-xs text-muted-foreground">
-            <span>Wrapped in &lt;Section&gt; (ADR 0004 Namespace 4)</span>
+            <span>Rendered inside a semantic Section container</span>
             <Badge variant="outline">5 / 5 AA &amp; AAA</Badge>
           </SectionFooter>
         </Section>
@@ -210,10 +210,10 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
         <ComponentSlot slug="chart" filter={filter}>
           <Card>
             <CardHeader>
-              <CardTitle>Flagship Telemetry Chart</CardTitle>
+              <CardTitle>Preset Telemetry</CardTitle>
               <CardDescription>
-                Multi-series Recharts BarChart bound directly to --chart-1,
-                --chart-2, and --chart-3.
+                Multi-series bar chart mapped directly to the active Theme chart
+                color tokens.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -246,9 +246,9 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
         <ComponentSlot slug="calendar" filter={filter}>
           <Card>
             <CardHeader>
-              <CardTitle>Release Window Calendar</CardTitle>
+              <CardTitle>Release Schedule</CardTitle>
               <CardDescription>
-                Interactive date-range Calendar with pinned locale labels.
+                Interactive date-range calendar with consistent locale labels.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex justify-center">

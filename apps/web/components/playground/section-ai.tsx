@@ -122,6 +122,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@workspace/ui/components/trace"
+import { cn } from "@workspace/ui/lib/utils"
 
 const BUBBLE_VARIANTS = [
   "default",
@@ -192,14 +193,13 @@ export function SectionAi({ filter }: { filter: PlaygroundFilterResult }) {
       <Card>
         <CardSurface>
           <CardHeader>
-            <CardTitle>Design System Assistant · Live Thread</CardTitle>
+            <CardTitle>Design System Assistant</CardTitle>
             <CardDescription>
-              Scroll up for the spring MessageScrollerButton, expand Trace
-              steps, retry the failed Attachment, copy the diff CodeBlock, or
-              send a prompt below.
+              Live conversation thread exercising scroller controls, collapsible
+              traces, retryable attachments, code diffs, and scripted replies.
             </CardDescription>
             <CardAction>
-              <Badge variant="secondary">8/8 AI primitives</Badge>
+              <Badge variant="secondary">8 AI primitives</Badge>
             </CardAction>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
@@ -215,13 +215,13 @@ export function SectionAi({ filter }: { filter: PlaygroundFilterResult }) {
               filter={filter}
             >
               <MessageScrollerProvider defaultScrollPosition="end">
-                <div className="relative h-96 overflow-hidden rounded-2xl border border-border">
+                <div className="relative h-[28rem] overflow-hidden rounded-2xl border border-border">
                   <MessageScroller>
                     <MessageScrollerViewport
                       aria-label="Design System Assistant conversation"
                       tabIndex={0}
                     >
-                      <MessageScrollerContent className="gap-4 p-4">
+                      <MessageScrollerContent className="gap-5 px-4 py-5">
                         <MessageScrollerItem>
                           <ComponentSlot slug="marker" filter={filter}>
                             <Marker variant="separator">
@@ -243,7 +243,7 @@ export function SectionAi({ filter }: { filter: PlaygroundFilterResult }) {
                             ]}
                             filter={filter}
                           >
-                            <MessageGroup>
+                            <MessageGroup className="gap-3">
                               {messages.map((entry) => (
                                 <Message
                                   key={entry.id}
@@ -366,30 +366,39 @@ export function SectionAi({ filter }: { filter: PlaygroundFilterResult }) {
                                       </ComponentSlot>
                                     )}
 
-                                    <Bubble
-                                      align={
-                                        entry.role === "user" ? "end" : "start"
-                                      }
-                                      variant={
-                                        entry.role === "user"
-                                          ? "default"
-                                          : "muted"
-                                      }
-                                    >
-                                      <BubbleContent>
-                                        {entry.text}
-                                      </BubbleContent>
-                                      {entry.reaction && (
-                                        <BubbleReactions>
-                                          <span>
-                                            {entry.reaction.label}{" "}
-                                            <span className="tabular-nums">
-                                              {entry.reaction.count}
-                                            </span>
-                                          </span>
-                                        </BubbleReactions>
+                                    <div
+                                      className={cn(
+                                        "flex flex-col",
+                                        entry.reaction && "pb-3"
                                       )}
-                                    </Bubble>
+                                    >
+                                      <Bubble
+                                        align={
+                                          entry.role === "user"
+                                            ? "end"
+                                            : "start"
+                                        }
+                                        variant={
+                                          entry.role === "user"
+                                            ? "default"
+                                            : "muted"
+                                        }
+                                      >
+                                        <BubbleContent>
+                                          {entry.text}
+                                        </BubbleContent>
+                                        {entry.reaction && (
+                                          <BubbleReactions>
+                                            <span>
+                                              {entry.reaction.label}{" "}
+                                              <span className="tabular-nums">
+                                                {entry.reaction.count}
+                                              </span>
+                                            </span>
+                                          </BubbleReactions>
+                                        )}
+                                      </Bubble>
+                                    </div>
 
                                     {entry.showCodeDiff && (
                                       <ComponentSlot
@@ -477,10 +486,10 @@ export function SectionAi({ filter }: { filter: PlaygroundFilterResult }) {
           <Card>
             <CardSurface>
               <CardHeader>
-                <CardTitle>Agent Clarification · Questionnaire</CardTitle>
+                <CardTitle>Rollout Questionnaire</CardTitle>
                 <CardDescription>
-                  3-step interactive Questionnaire with radio, checkbox,
-                  shortcut keys, and validated input.
+                  Three-step clarification flow with radio choices, multi-select
+                  checkboxes, keyboard shortcuts, and validated input.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -560,9 +569,9 @@ export function SectionAi({ filter }: { filter: PlaygroundFilterResult }) {
             </CardSurface>
             <CardFooter className="justify-between">
               <span className="text-xs text-muted-foreground">
-                Keyboard shortcuts active (A/B/C · 1/2/3)
+                Shortcuts: A–C, 1–3
               </span>
-              <Badge variant="outline">Agent ready</Badge>
+              <Badge variant="outline">Interactive</Badge>
             </CardFooter>
           </Card>
         </ComponentSlot>
@@ -570,19 +579,17 @@ export function SectionAi({ filter }: { filter: PlaygroundFilterResult }) {
         <Card>
           <CardSurface>
             <CardHeader>
-              <CardTitle>
-                Bubble Variants, Marker &amp; Destructive CodeBlock
-              </CardTitle>
+              <CardTitle>Bubbles, Markers &amp; Diagnostics</CardTitle>
               <CardDescription>
-                Proves all 7 Bubble CVA variants and Law 2 contradiction
-                diagnostics across conversation and data families.
+                All seven conversation bubble variants alongside bordered
+                timeline markers and destructive diagnostic blocks.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               <ComponentSlot slug="bubble" filter={filter}>
                 <div className="flex flex-col gap-2">
                   <p className="text-xs font-medium text-muted-foreground">
-                    All 7 Bubble CVA variants
+                    Bubble variants
                   </p>
                   <BubbleGroup className="flex-row flex-wrap items-center">
                     {BUBBLE_VARIANTS.map((variant) => (
@@ -598,16 +605,14 @@ export function SectionAi({ filter }: { filter: PlaygroundFilterResult }) {
                 <MarkerIcon>
                   <SparklesIcon />
                 </MarkerIcon>
-                <MarkerContent>
-                  Guardrails Law 2 audit trace (variant=&quot;border&quot;)
-                </MarkerContent>
+                <MarkerContent>Guardrails diagnostic marker</MarkerContent>
               </Marker>
 
               <CodeBlock variant="destructive" size="sm">
                 <CodeBlockHeader>
                   <CodeBlockTitle>
                     <CircleAlertIcon />
-                    Law 2 Check · graphic + liquid-glass
+                    Guardrails · Surface conflict
                   </CodeBlockTitle>
                   <Badge variant="outline">Blocked</Badge>
                 </CodeBlockHeader>

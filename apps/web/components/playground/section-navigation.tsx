@@ -68,6 +68,7 @@ import {
   ResizablePanelGroup,
 } from "@workspace/ui/components/resizable"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
+import { Separator } from "@workspace/ui/components/separator"
 import {
   SidebarContent,
   SidebarGroup,
@@ -145,12 +146,10 @@ export function SectionNavigation({
     <div className="grid gap-6 lg:grid-cols-2">
       <Card>
         <CardHeader>
-          <CardTitle>
-            Tabs, Breadcrumb, Menubar, NavigationMenu &amp; Pagination
-          </CardTitle>
+          <CardTitle>Navigation Controls</CardTitle>
           <CardDescription>
-            Every navigation primitive reading active radius, inset-shadow tab
-            indicator, and overlay flyout tokens.
+            Tabs, breadcrumbs, command menubar, flyout navigation menu, and
+            interactive pagination.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
@@ -158,7 +157,7 @@ export function SectionNavigation({
             <div className="flex flex-col gap-4">
               <Tabs defaultValue="layers">
                 <TabsList>
-                  <TabsTrigger value="layers">3-Layer Model</TabsTrigger>
+                  <TabsTrigger value="layers">Three-Layer Model</TabsTrigger>
                   <TabsTrigger value="bridge">CSS Bridge</TabsTrigger>
                   <TabsTrigger value="locked" disabled>
                     Legacy v3
@@ -166,16 +165,14 @@ export function SectionNavigation({
                 </TabsList>
                 <TabsContent value="layers">
                   <p className="text-sm text-muted-foreground">
-                    Layer 1 tokens, Layer 2 Design Axes, and Layer 3 sparse
-                    Family Overrides derive via pure CSS variables.
+                    Base tokens, orthogonal Design Axes, and scoped overrides
+                    derive automatically through CSS variables.
                   </p>
                 </TabsContent>
                 <TabsContent value="bridge">
                   <p className="text-sm text-muted-foreground">
-                    Zero-<code>[class*=]</code>{" "}
-                    <code>@layer themer-bridge</code> and Tier A variable
-                    cascades let consumer utilities override stock rules
-                    naturally.
+                    Layered bridge rules style untouched stock components while
+                    letting your own Tailwind utilities win naturally.
                   </p>
                 </TabsContent>
               </Tabs>
@@ -187,17 +184,21 @@ export function SectionNavigation({
                 </TabsList>
                 <TabsContent value="aa">
                   <p className="text-sm text-muted-foreground">
-                    Normative 4.5:1 text and 3:1 SC 1.4.11 non-text enforcement.
+                    Checks text contrast at 4.5:1 and non-text UI boundaries at
+                    3:1 across light and dark modes.
                   </p>
                 </TabsContent>
                 <TabsContent value="apca">
                   <p className="text-sm text-muted-foreground">
-                    Signed Lc perceptual polarity shown beside WCAG ratios.
+                    Displays perceptual lightness contrast alongside standard
+                    WCAG ratios.
                   </p>
                 </TabsContent>
               </Tabs>
             </div>
           </ComponentSlot>
+
+          <Separator />
 
           <ComponentSlot slug="breadcrumb" filter={filter}>
             <Breadcrumb>
@@ -217,11 +218,13 @@ export function SectionNavigation({
                 </BreadcrumbItem>
                 <BreadcrumbSeparator />
                 <BreadcrumbItem>
-                  <BreadcrumbPage>Curated Canvas</BreadcrumbPage>
+                  <BreadcrumbPage>Components</BreadcrumbPage>
                 </BreadcrumbItem>
               </BreadcrumbList>
             </Breadcrumb>
           </ComponentSlot>
+
+          <Separator />
 
           <div className="flex flex-wrap items-center gap-4">
             <ComponentSlot slug="menubar" filter={filter}>
@@ -262,9 +265,11 @@ export function SectionNavigation({
                       <ul className="grid w-64 gap-1 p-1">
                         <li>
                           <NavigationMenuLink href="#sec-framing">
-                            <span className="font-medium">CSS Bridge</span>
+                            <span className="font-medium">
+                              Container Framing
+                            </span>
                             <span className="text-muted-foreground">
-                              Zero edits to packages/ui
+                              Interactive composer and recipes
                             </span>
                           </NavigationMenuLink>
                         </li>
@@ -272,7 +277,7 @@ export function SectionNavigation({
                           <NavigationMenuLink href="#sec-ai">
                             <span className="font-medium">AI Workspace</span>
                             <span className="text-muted-foreground">
-                              8 conversational primitives
+                              Eight conversational primitives
                             </span>
                           </NavigationMenuLink>
                         </li>
@@ -291,6 +296,8 @@ export function SectionNavigation({
               </NavigationMenu>
             </ComponentSlot>
           </div>
+
+          <Separator />
 
           <ComponentSlot slug="pagination" filter={filter}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -343,73 +350,81 @@ export function SectionNavigation({
 
       <Card>
         <CardHeader>
-          <CardTitle>
-            App Shell Sidebar, Resizable Split &amp; ScrollArea
-          </CardTitle>
+          <CardTitle>App Shell, Resizable Split &amp; Scroll Area</CardTitle>
           <CardDescription>
-            Live controls drive the real Sidebar wrapping this page alongside an
-            embedded static specimen, draggable Resizable split pane, and
-            ScrollArea.
+            Control the live Macro App Shell wrapping this page and preview how
+            docked, floating, and inset chrome behave in sync.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
           <ComponentSlot slug="sidebar" filter={filter}>
             <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="flex flex-col gap-1">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    Live Shell Variant
-                  </span>
-                  <ToggleGroup
-                    variant="outline"
-                    spacing={0}
-                    value={[sidebarVariant]}
-                    onValueChange={(next) => {
-                      const picked = next[0]
-                      if (isShellSidebarVariant(picked)) {
-                        onSidebarVariantChange(picked)
-                      }
-                    }}
-                    aria-label="Live shell sidebar variant"
-                  >
-                    <ToggleGroupItem value="sidebar">Sidebar</ToggleGroupItem>
-                    <ToggleGroupItem value="floating">Floating</ToggleGroupItem>
-                    <ToggleGroupItem value="inset">Inset</ToggleGroupItem>
-                  </ToggleGroup>
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    Collapse Behavior (⌘B)
-                  </span>
-                  <ToggleGroup
-                    variant="outline"
-                    spacing={0}
-                    value={[sidebarCollapsible]}
-                    onValueChange={(next) => {
-                      const picked = next[0]
-                      if (isShellSidebarCollapsible(picked)) {
-                        onSidebarCollapsibleChange(picked)
-                      }
-                    }}
-                    aria-label="Live shell sidebar collapse mode"
-                  >
-                    <ToggleGroupItem value="icon">Icon rail</ToggleGroupItem>
-                    <ToggleGroupItem value="offcanvas">
-                      Offcanvas
-                    </ToggleGroupItem>
-                  </ToggleGroup>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    Active App Shell
-                  </span>
+              <div className="flex flex-col gap-3 rounded-2xl border border-border bg-muted/40 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-sm font-medium">
+                      Macro App Shell Switcher
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      Drives both the page sidebar and the embedded preview
+                      below. Setting App Shell in the Themer overrides Auto.
+                    </span>
+                  </div>
                   <Badge
                     variant="outline"
                     data-testid="section-nav-shell-badge"
                   >
                     {shellReadout}
                   </Badge>
+                </div>
+
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Host shell variant
+                    </span>
+                    <ToggleGroup
+                      variant="outline"
+                      spacing={0}
+                      value={[sidebarVariant]}
+                      onValueChange={(next) => {
+                        const picked = next[0]
+                        if (isShellSidebarVariant(picked)) {
+                          onSidebarVariantChange(picked)
+                        }
+                      }}
+                      aria-label="Live shell sidebar variant"
+                    >
+                      <ToggleGroupItem value="sidebar">Sidebar</ToggleGroupItem>
+                      <ToggleGroupItem value="floating">
+                        Floating
+                      </ToggleGroupItem>
+                      <ToggleGroupItem value="inset">Inset</ToggleGroupItem>
+                    </ToggleGroup>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Collapse mode (⌘B)
+                    </span>
+                    <ToggleGroup
+                      variant="outline"
+                      spacing={0}
+                      value={[sidebarCollapsible]}
+                      onValueChange={(next) => {
+                        const picked = next[0]
+                        if (isShellSidebarCollapsible(picked)) {
+                          onSidebarCollapsibleChange(picked)
+                        }
+                      }}
+                      aria-label="Live shell sidebar collapse mode"
+                    >
+                      <ToggleGroupItem value="icon">Icon rail</ToggleGroupItem>
+                      <ToggleGroupItem value="offcanvas">
+                        Offcanvas
+                      </ToggleGroupItem>
+                    </ToggleGroup>
+                  </div>
                 </div>
               </div>
 
@@ -424,7 +439,7 @@ export function SectionNavigation({
                     <SidebarContent>
                       <SidebarGroup>
                         <SidebarGroupLabel>
-                          Shell Specimen ({shellReadout})
+                          App Shell Preview ({shellReadout})
                         </SidebarGroupLabel>
                         <SidebarGroupContent>
                           <SidebarMenu>
@@ -450,6 +465,8 @@ export function SectionNavigation({
               </SidebarProvider>
             </div>
           </ComponentSlot>
+
+          <Separator />
 
           <div className="grid gap-4 sm:grid-cols-2">
             <ComponentSlot slug="resizable" filter={filter}>

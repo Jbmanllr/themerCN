@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     template: "%s | themerCN Playground",
   },
   description:
-    "All-in-one Curated Canvas Playground exercising all 62 vendored shadcn components, 8 Container Framings, Local Primitives, and the live themercn Theme editor.",
+    "Interactive Playground for themerCN — explore orthogonal Theme domains, Container Framing, scoped overrides, and all 62 shadcn components live.",
 }
 
 export default function RootLayout({

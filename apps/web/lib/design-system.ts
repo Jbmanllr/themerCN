@@ -18,6 +18,40 @@ export function isShellSidebarCollapsible(
   return value === "icon" || value === "offcanvas"
 }
 
+export type ArchitectureSectionId = "overview" | "sec-layers" | "sec-scopes"
+
+export interface ArchitectureSectionMeta {
+  readonly id: ArchitectureSectionId
+  readonly title: string
+  readonly shortLabel: string
+  readonly description: string
+}
+
+/** Clean Architecture navigation group for the Playground sidebar. */
+export const ARCHITECTURE_SECTIONS: readonly ArchitectureSectionMeta[] = [
+  {
+    id: "overview",
+    title: "Overview",
+    shortLabel: "Overview",
+    description:
+      "Live snapshot of the active Theme across all five orthogonal domains.",
+  },
+  {
+    id: "sec-layers",
+    title: "Layers & Cascade",
+    shortLabel: "Layers & Cascade",
+    description:
+      "How tokens, Design Axes, and CSS layers compose without touching stock components.",
+  },
+  {
+    id: "sec-scopes",
+    title: "Scopes & Mode Islands",
+    shortLabel: "Scopes & Mode Islands",
+    description:
+      "Family and Component Overrides, self-only framing isolation, live light/dark islands, and native CSS escape hatches.",
+  },
+] as const
+
 export type PlaygroundSectionId =
   | "sec-framing"
   | "sec-ai"
@@ -156,9 +190,9 @@ const RAW_SECTIONS: readonly RawSection[] = [
     number: "01",
     title: "Framing & Surface Primitives",
     shortLabel: "Framing & Surfaces",
-    eyebrow: "Section 01 · Cards & Local Primitives",
+    eyebrow: "Cards & Local Primitives",
     description:
-      "All 8 Container Framings via frameProps, global <Section>/<SectionSurface> Tier 3 probes, asymmetric CardSurface, open Section scoping isolation, Utility & Token Escape Hatches, BentoGrid, Well, AspectRatio, Accordion, Collapsible, Empty, and Separator.",
+      "Interactive Container Framing composer, all eight canonical recipes, local surface optics, and structural layout primitives.",
     entries: [
       [
         "card",
@@ -177,9 +211,9 @@ const RAW_SECTIONS: readonly RawSection[] = [
     number: "02",
     title: "AI & Agent Workspace",
     shortLabel: "AI & Agent Workspace",
-    eyebrow: "Section 02 · Conversational & Agentic Primitives",
+    eyebrow: "Conversational & Agentic Primitives",
     description:
-      "Interactive Design System Assistant exercising all 8 AI/Agent elements together: Message, MessageScroller, Bubble, Trace, Attachment, Questionnaire, CodeBlock, and Marker.",
+      "Live Design System Assistant thread showcasing messages, traces, attachments, code diffs, bubbles, markers, and multi-step questionnaires.",
     entries: [
       [
         "message",
@@ -224,9 +258,9 @@ const RAW_SECTIONS: readonly RawSection[] = [
     number: "03",
     title: "Actions & Toggles",
     shortLabel: "Actions & Toggles",
-    eyebrow: "Section 03 · Buttons, Toggles & State Strip",
+    eyebrow: "Buttons, Toggles & Shortcuts",
     description:
-      "All 6 Button variants, sizes, loading/disabled states, joined ButtonGroups, Toggle/ToggleGroup, Kbd shortcut chords, and a static interactive state strip.",
+      "Button variants, sizes, interactive states, joined button groups, segmented toggles, and keyboard shortcut badges.",
     entries: [
       [
         "button",
@@ -252,9 +286,9 @@ const RAW_SECTIONS: readonly RawSection[] = [
     number: "04",
     title: "Forms & Inputs",
     shortLabel: "Forms & Inputs",
-    eyebrow: "Section 04 · All 13 Fields Components",
+    eyebrow: "Form Fields & Selection Controls",
     description:
-      "All 4 Field Fill treatments (outlined, filled, underlined, ghost), Law 3 Textarea 16px pill cap, OTP, Combobox, Select, NativeSelect, validation errors, and static state strip.",
+      "Four field fill treatments, live validation, pickers, autocomplete, OTP inputs, and selection controls.",
     entries: [
       [
         "field",
@@ -281,7 +315,7 @@ const RAW_SECTIONS: readonly RawSection[] = [
       [
         "textarea",
         "fields",
-        "Multi-line text input obeying Law 3 16px pill cap.",
+        "Multi-line text input that caps corner radius under pill control shapes.",
       ],
       ["select", "fields", "Base UI popup select with groups and validation."],
       ["native-select", "fields", "Styled native browser select control."],
@@ -301,9 +335,9 @@ const RAW_SECTIONS: readonly RawSection[] = [
     number: "05",
     title: "Navigation & App Shell Chrome",
     shortLabel: "Navigation & Chrome",
-    eyebrow: "Section 05 · Navigation & Shell",
+    eyebrow: "Navigation & App Shell",
     description:
-      "Live App Shell <AppSidebar> controls alongside Tabs, Breadcrumb, NavigationMenu flyout, Menubar, interactive Pagination, draggable Resizable split pane, and ScrollArea.",
+      "Live App Shell sidebar controls paired with tabs, breadcrumbs, menus, pagination, resizable panes, and scroll areas.",
     entries: [
       [
         "tabs",
@@ -340,9 +374,9 @@ const RAW_SECTIONS: readonly RawSection[] = [
     number: "06",
     title: "Data & Schedules",
     shortLabel: "Data & Schedules",
-    eyebrow: "Section 06 · Tables, Charts & Calendars",
+    eyebrow: "Tables, Charts & Calendars",
     description:
-      "Sortable Token Contrast Audit Table with tabular numerals, Recharts multi-series Chart reading --chart-1..--chart-5, and interactive date-range Calendar.",
+      "Sortable contrast audit table with tabular numerals, themed multi-series bar chart, and interactive date-range calendar.",
     entries: [
       ["table", "data", "Sortable contrast audit table with tabular numerals."],
       [
@@ -362,9 +396,9 @@ const RAW_SECTIONS: readonly RawSection[] = [
     number: "07",
     title: "Overlays & Portals",
     shortLabel: "Overlays & Portals",
-    eyebrow: "Section 07 · Floating Surfaces (Z = +2)",
+    eyebrow: "Floating Surfaces & Command",
     description:
-      "Launchpad for all 11 floating portals proving --surface-floating, --shadow-floating, frosted backdrop blur, and Law 2 sunken-portal blocking.",
+      "Interactive launchpad for dialogs, drawers, sheets, popovers, contextual menus, toasts, and a searchable command palette.",
     entries: [
       ["dialog", "overlays", "Modal dialog with form input and close actions."],
       [
@@ -404,9 +438,9 @@ const RAW_SECTIONS: readonly RawSection[] = [
     number: "08",
     title: "Media & Lists",
     shortLabel: "Media & Lists",
-    eyebrow: "Section 08 · Carousel & Dense Rows",
+    eyebrow: "Carousel & Structured Lists",
     description:
-      "Interactive Flagship showcase Carousel and <Section>-wrapped ItemGroup release-activity list with an opted-in segmented <Item> + <ItemBody>.",
+      "Direction-aware preset carousel and structured release activity list with an opted-in segmented item.",
     entries: [
       [
         "carousel",
@@ -421,9 +455,9 @@ const RAW_SECTIONS: readonly RawSection[] = [
     number: "09",
     title: "Feedback & Indicators",
     shortLabel: "Feedback & Indicators",
-    eyebrow: "Section 09 · Alerts, Status & Loading",
+    eyebrow: "Alerts, Status & Loading",
     description:
-      "Default and destructive tint-contrast Alerts, Badges, Avatar groups, interactive Progress bar, motion-aware Skeleton, and Spinner.",
+      "Inline alerts, status badges, avatar stacks, interactive progress tracking, motion-aware skeletons, and activity spinners.",
     entries: [
       ["alert", "feedback", "Default and destructive inline callout banners."],
       ["badge", "badges", "All stock Badge variants, icons, and counters."],

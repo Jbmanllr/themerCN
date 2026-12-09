@@ -19,6 +19,7 @@ import { Label } from "@workspace/ui/components/label"
 import { Input } from "@workspace/ui/components/input"
 import { cn } from "@workspace/ui/lib/utils"
 import { useColorFocus } from "../../hooks/use-color-focus"
+import { getHydrationGeneration } from "../../stores/hydrate"
 import { debounce } from "../../utils/debounce"
 import { isValidColor, toColorInputValue } from "../../utils/color-converter"
 import { COLOR_INPUT_DEBOUNCE_MS } from "../../config/constants"
@@ -63,18 +64,32 @@ export const ColorPicker = React.memo(function ColorPicker({
   const swatchId = `${id}-swatch`
   const textId = `${id}-text`
 
+  const originGenerationRef = React.useRef(getHydrationGeneration())
+
   const debouncedOnChange = React.useMemo(
     () =>
-      debounce(
-        (value: string) => onChange(value, name),
-        COLOR_INPUT_DEBOUNCE_MS
-      ),
+      debounce((value: string) => {
+        if (getHydrationGeneration() !== originGenerationRef.current) return
+        onChange(value, name)
+      }, COLOR_INPUT_DEBOUNCE_MS),
     [name, onChange]
   )
 
-  // A picker that unmounts mid-debounce (tab switch, search, editor close)
-  // still commits the last valid value rather than dropping it.
-  React.useEffect(() => () => debouncedOnChange.flush(), [debouncedOnChange])
+  // A picker that unmounts mid-debounce within the same namespace (tab switch,
+  // search, editor close) flushes the last valid value; when `storageNamespace`
+  // switched, `ThemerApp`'s layout effect has already advanced
+  // `hydrationGeneration`, so passive cleanup cancels instead of leaking an
+  // outgoing edit into the incoming namespace.
+  React.useEffect(
+    () => () => {
+      if (getHydrationGeneration() !== originGenerationRef.current) {
+        debouncedOnChange.cancel()
+      } else {
+        debouncedOnChange.flush()
+      }
+    },
+    [debouncedOnChange]
+  )
 
   const handleNativeChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const value = event.target.value

@@ -185,6 +185,211 @@ describe("useFontSearch", () => {
     await vi.waitFor(() => expect(seen500.current?.isError).toBe(true))
     expect(fetch500).toHaveBeenCalledTimes(2)
   })
+
+  it("wires AbortSignal to fetch and aborts stale in-flight requests on unmount without retry (N08)", async () => {
+    let capturedSignal: AbortSignal | undefined
+    const fetchSpy = vi.fn<
+      (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+    >((_input, init) => {
+      capturedSignal = init?.signal ?? undefined
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(new DOMException("The operation was aborted.", "AbortError"))
+        })
+      })
+    })
+    vi.stubGlobal("fetch", fetchSpy)
+
+    const client = new QueryClient({
+      defaultOptions: { queries: { retryDelay: 0 } },
+    })
+    function Probe() {
+      useFontSearch({ endpoint: "/fonts-abort", query: "inter" })
+      return null
+    }
+    const root = createRoot(document.createElement("div"))
+    roots.push(root)
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <Probe />
+        </QueryClientProvider>
+      )
+    )
+    expect(capturedSignal).toBeInstanceOf(AbortSignal)
+    expect(capturedSignal?.aborted).toBe(false)
+
+    await act(async () => root.unmount())
+    expect(capturedSignal?.aborted).toBe(true)
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it("preserves existing query params and strips fragments on relative and absolute endpoints (F20)", async () => {
+    const emptyPage: PaginatedFontsResponse = {
+      fonts: [],
+      total: 0,
+      offset: 0,
+      limit: 20,
+      hasMore: false,
+    }
+    const fetchSpy = vi.fn<(url: string) => Promise<Response>>(async () =>
+      Response.json(emptyPage)
+    )
+    vi.stubGlobal("fetch", fetchSpy)
+
+    await search({
+      endpoint: "/api/fonts?tenant=acme#v1",
+      query: "inter",
+      category: "sans-serif",
+      limit: 20,
+    })
+    const relativeUrl = String(fetchSpy.mock.calls[0]?.[0])
+    expect(relativeUrl.startsWith("/api/fonts?")).toBe(true)
+    expect(relativeUrl).not.toContain("#")
+    expect(relativeUrl.split("?")).toHaveLength(2)
+    const parsedRel = new URL(relativeUrl, "http://host")
+    expect(Object.fromEntries(parsedRel.searchParams)).toEqual({
+      tenant: "acme",
+      q: "inter",
+      limit: "20",
+      offset: "0",
+      category: "sans-serif",
+    })
+
+    await search({
+      endpoint: "https://cdn.example/fonts?locale=fr#top",
+      query: "lora",
+      limit: 10,
+    })
+    const absoluteUrl = String(fetchSpy.mock.calls[1]?.[0])
+    expect(absoluteUrl.startsWith("https://cdn.example/fonts?")).toBe(true)
+    expect(absoluteUrl).not.toContain("#")
+    const parsedAbs = new URL(absoluteUrl)
+    expect(Object.fromEntries(parsedAbs.searchParams)).toEqual({
+      locale: "fr",
+      q: "lora",
+      limit: "10",
+      offset: "0",
+    })
+  })
+
+  it("rejects malformed HTTP 200 payloads without retrying or throwing in useCatalogLacksFamily (F19)", async () => {
+    const malformedBodies: Array<() => Response> = [
+      () => Response.json({ error: "unauthorized" }),
+      () =>
+        Response.json({
+          fonts: [{}],
+          total: 1,
+          offset: 0,
+          limit: 20,
+          hasMore: false,
+        }),
+      () => new Response("<html>not json</html>", { status: 200 }),
+      () =>
+        Response.json({
+          fonts: [],
+          total: 10,
+          offset: 0,
+          limit: 0,
+          hasMore: true,
+        }),
+    ]
+
+    for (const [index, makeResponse] of malformedBodies.entries()) {
+      const fetchSpy = vi.fn(async () => makeResponse())
+      vi.stubGlobal("fetch", fetchSpy)
+      const seen = await mountSearch(
+        { endpoint: `/fonts-bad-${index}`, query: "inter" },
+        { retry: true }
+      )
+      await vi.waitFor(() => expect(seen.current?.isError).toBe(true))
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+    }
+
+    // useCatalogLacksFamily returns false without throwing on malformed 200.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "bad" }))
+    )
+    const seenBadge = { current: null as boolean | null }
+    function BadgeProbe() {
+      seenBadge.current = useCatalogLacksFamily("/fonts-bad-badge", "Inter")
+      return null
+    }
+    const client = new QueryClient({
+      defaultOptions: { queries: { retryDelay: 0 } },
+    })
+    const root = createRoot(document.createElement("div"))
+    roots.push(root)
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <BadgeProbe />
+        </QueryClientProvider>
+      )
+    )
+    await vi.waitFor(() =>
+      expect(
+        client
+          .getQueryCache()
+          .getAll()
+          .some((q) => q.state.status === "error")
+      ).toBe(true)
+    )
+    expect(seenBadge.current).toBe(false)
+  })
+
+  it("caches terminal 4xx errors across remounts while allowing explicit refetch (F18)", async () => {
+    const fetch404 = vi.fn(
+      async () => new Response("disabled", { status: 404 })
+    )
+    vi.stubGlobal("fetch", fetch404)
+    const client = new QueryClient({
+      defaultOptions: { queries: { retryDelay: 0 } },
+    })
+
+    const seen: { current: Search | null } = { current: null }
+    function Probe() {
+      seen.current = useFontSearch({
+        endpoint: "/fonts-404-cache",
+        query: "inter",
+      })
+      return null
+    }
+
+    const mountOnce = async () => {
+      const root = createRoot(document.createElement("div"))
+      roots.push(root)
+      await act(async () =>
+        root.render(
+          <QueryClientProvider client={client}>
+            <Probe />
+          </QueryClientProvider>
+        )
+      )
+      return root
+    }
+
+    const firstRoot = await mountOnce()
+    await vi.waitFor(() => expect(seen.current?.isError).toBe(true))
+    expect(fetch404).toHaveBeenCalledTimes(1)
+
+    await act(async () => firstRoot.unmount())
+
+    // Remounting on the same QueryClient must issue 0 repeat requests.
+    await mountOnce()
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(seen.current?.isError).toBe(true)
+    expect(fetch404).toHaveBeenCalledTimes(1)
+
+    // Explicit Retry button (`refetch()`) still triggers a fresh request.
+    await act(async () => {
+      await seen.current?.refetch()
+    })
+    expect(fetch404).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe("useCatalogLacksFamily", () => {
@@ -200,5 +405,48 @@ describe("useCatalogLacksFamily", () => {
 
   it("asks nothing and reports nothing without a family", async () => {
     expect(await lacks(null)).toBe(false)
+  })
+
+  it("treats absence on page 0 as inconclusive when hasMore is true (F26)", async () => {
+    const pageWithMore: PaginatedFontsResponse = {
+      fonts: Array.from({ length: 50 }, (_, index) => ({
+        family: `Noto Sans Sub ${index}`,
+        category: "sans-serif",
+        variants: ["400"],
+        variable: false,
+      })),
+      total: 60,
+      offset: 0,
+      limit: 50,
+      hasMore: true,
+    }
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(pageWithMore))
+    )
+
+    const seen = { current: null as boolean | null, answered: false }
+    function Probe() {
+      seen.current = useCatalogLacksFamily("/fonts-many", "Noto Sans")
+      seen.answered = useQueryClient()
+        .getQueryCache()
+        .getAll()
+        .some((query) => query.state.status === "success")
+      return null
+    }
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const root = createRoot(document.createElement("div"))
+    roots.push(root)
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <Probe />
+        </QueryClientProvider>
+      )
+    )
+    await vi.waitFor(() => expect(seen.answered).toBe(true))
+    expect(seen.current).toBe(false)
   })
 })

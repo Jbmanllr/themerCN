@@ -26,6 +26,7 @@ import { usePreferencesStore } from "./preferences-store"
 import { useThemerUIStore } from "./themer-ui-store"
 
 let hydratedNamespace: string | null = null
+let hydrationGeneration = 0
 const listeners = new Set<() => void>()
 
 function clearStoreKey(
@@ -58,6 +59,7 @@ function clearStoreKey(
 export function hydrateThemerStores(namespace: string, mode: ThemeMode): void {
   if (hydratedNamespace === namespace) return
   hydratedNamespace = namespace
+  hydrationGeneration += 1
   const keys = getStorageKeys(namespace)
   usePreferencesStore.persist.setOptions({ name: keys.preferences })
   useEditorStore.persist.setOptions({ name: keys.editor })
@@ -78,6 +80,16 @@ export function hydrateThemerStores(namespace: string, mode: ThemeMode): void {
  */
 export function getHydratedNamespace(): string | null {
   return hydratedNamespace
+}
+
+/**
+ * Monotonic counter incremented each time `hydrateThemerStores` switches to a
+ * new namespace, so unmounting debounced controls (e.g. `ColorPicker`) cancel
+ * pending writes from the outgoing namespace instead of flushing them into the
+ * incoming one.
+ */
+export function getHydrationGeneration(): number {
+  return hydrationGeneration
 }
 
 /** Calls `listener` after the stores hydrate from another namespace. */

@@ -176,8 +176,12 @@ export type ColorSelectorTab = (typeof COLOR_SELECTOR_TABS)[number]
 export interface HistoryEntry {
   /** The complete 5-domain Theme (including any conditional `color.checkpoint`) BEFORE the change. */
   state: ThemeState
-  /** `Date.now()` when recorded; `setThemeState` batches against the last one. */
+  /** The `presetBaseline` paired with `state` so `undo`/`redo` restore untouched-Preset tracking accurately. */
+  presetBaseline: PresetBaseline | null
+  /** `Date.now()` when recorded; `setThemeState` batches against the last non-atomic entry. */
   timestamp: number
+  /** When true, recorded by an atomic action and never coalesced by a subsequent debounced edit. */
+  atomic?: boolean
 }
 
 /**
@@ -238,8 +242,8 @@ export interface ImportedThemePayload {
 
 export interface ImportThemeStylesOptions {
   /**
-   * Start from the default preset's resolved state instead of the current
-   * state so keys the import omits are reset.
+   * Start from the neutral built-in `"default"` baseline instead of the current
+   * state so keys the import omits are reset without leaking Host defaultPreset pins.
    */
   replace?: boolean
 }
@@ -257,7 +261,9 @@ export interface HarmonizePatch {
   familyOverrides?: {
     [F in ComponentFamilyId]?: ThemeFamilyOverrides[F] | undefined
   }
-  componentOverrides?: ThemeComponentOverrides
+  componentOverrides?: {
+    [C in ComponentOverrideId]?: ThemeComponentOverrides[C] | undefined
+  }
 }
 
 /** One human-readable before -> after entry inside a Guardrails Harmonize preview. */
@@ -424,6 +430,12 @@ interface EditorStoreActions {
     payload: ImportedThemePayload,
     options?: ImportThemeStylesOptions
   ) => void
+  /**
+   * Replace the active Theme atomically with a complete decoded snapshot
+   * (preserving `currentMode` and omitting absent optional fields cleanly):
+   * one non-debounced undo entry.
+   */
+  applyThemeSnapshot: (nextState: ThemeState) => void
   /**
    * Start a fresh store (nothing restored from storage, nothing edited) on
    * the Host app's default preset, without an undo entry. No-op otherwise.

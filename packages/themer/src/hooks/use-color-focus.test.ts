@@ -274,29 +274,49 @@ describe("colour search lifetime", () => {
   })
 
   it("exits native fullscreen directly on close and focusColor without useFullscreenSync mounted", async () => {
-    let fullscreenEl: Element | null = document.documentElement
+    let fullscreenEl: Element | null = null
+    const requestSpy = vi.fn(async () => {
+      fullscreenEl = document.documentElement
+    })
     const exitSpy = vi.fn(async () => {
       fullscreenEl = null
+    })
+    Object.defineProperty(document, "fullscreenEnabled", {
+      configurable: true,
+      value: true,
     })
     Object.defineProperty(document, "fullscreenElement", {
       configurable: true,
       get: () => fullscreenEl,
     })
+    Object.defineProperty(document.documentElement, "requestFullscreen", {
+      configurable: true,
+      value: requestSpy,
+    })
     Object.defineProperty(document, "exitFullscreen", {
       configurable: true,
       value: exitSpy,
     })
+    cleanups.push(() => {
+      fullscreenEl = null
+    })
 
-    // focusColor leaves native fullscreen directly
-    useThemerUIStore.setState({ isOpen: true, fullscreenPreview: true })
+    // focusColor leaves Themer-owned native fullscreen directly
+    useThemerUIStore.setState({ isOpen: true, fullscreenPreview: false })
+    useThemerUIStore.getState().toggleFullscreen()
+    await Promise.resolve()
+    expect(useThemerUIStore.getState().fullscreenPreview).toBe(true)
+    expect(document.fullscreenElement).toBe(document.documentElement)
     cleanups.push(focusColor("primary"))
     expect(useThemerUIStore.getState().fullscreenPreview).toBe(false)
     expect(exitSpy).toHaveBeenCalledTimes(1)
     expect(document.fullscreenElement).toBeNull()
 
-    // close() leaves native fullscreen directly when fullscreenPreview is active
-    fullscreenEl = document.documentElement
-    useThemerUIStore.setState({ isOpen: true, fullscreenPreview: true })
+    // close() leaves Themer-owned native fullscreen directly when fullscreenPreview is active
+    useThemerUIStore.setState({ isOpen: true, fullscreenPreview: false })
+    useThemerUIStore.getState().toggleFullscreen()
+    await Promise.resolve()
+    expect(document.fullscreenElement).toBe(document.documentElement)
     useThemerUIStore.getState().close()
     expect(useThemerUIStore.getState().fullscreenPreview).toBe(false)
     expect(exitSpy).toHaveBeenCalledTimes(2)
@@ -306,6 +326,16 @@ describe("colour search lifetime", () => {
     fullscreenEl = document.documentElement
     useThemerUIStore.setState({ isOpen: true, fullscreenPreview: false })
     useThemerUIStore.getState().close()
+    expect(exitSpy).toHaveBeenCalledTimes(2)
+    expect(document.fullscreenElement).toBe(document.documentElement)
+
+    // close() also preserves Host-owned native fullscreen even when CSS fallback preview is active
+    useThemerUIStore.setState({ isOpen: true, fullscreenPreview: false })
+    useThemerUIStore.getState().toggleFullscreen()
+    await Promise.resolve()
+    expect(useThemerUIStore.getState().fullscreenPreview).toBe(true)
+    useThemerUIStore.getState().close()
+    expect(useThemerUIStore.getState().fullscreenPreview).toBe(false)
     expect(exitSpy).toHaveBeenCalledTimes(2)
     expect(document.fullscreenElement).toBe(document.documentElement)
   })

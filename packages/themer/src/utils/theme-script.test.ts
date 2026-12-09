@@ -393,12 +393,96 @@ describe("generateThemeScript", () => {
         .filter((name) => name.startsWith("data-ui-"))
     ).toEqual([])
   })
+
+  it("escapes hostile storageNamespace characters so inline <script> cannot break out", () => {
+    const hostileNamespace = "x</script><!--&a\u2028b\u2029"
+    const script = generateThemeScript({ storageNamespace: hostileNamespace })
+
+    expect(script).not.toContain("</script")
+    expect(script).not.toContain("<!--")
+    expect(script).not.toContain("\u2028")
+    expect(script).not.toContain("\u2029")
+
+    const keys = getStorageKeys(hostileNamespace)
+    localStorage.setItem(
+      keys.editor,
+      JSON.stringify({
+        state: {
+          resolvedRestore: {
+            attrs: {},
+            common: {},
+            light: { primary: "#123456" },
+            dark: {},
+            fonts: { light: [], dark: [] },
+          },
+        },
+        version: EDITOR_STATE_VERSION,
+      })
+    )
+
+    new Function(script)()
+    expect(primary()).toBe("#123456")
+  })
+
+  it("skips non-primitive resolvedRestore entries without aborting pre-paint restore", () => {
+    saveEditorByHand({
+      attrs: {},
+      common: {},
+      light: {
+        primary: { toString: null, valueOf: null },
+        secondary: {},
+        muted: ["#000"],
+        accent: "#123456",
+      },
+      dark: {},
+      fonts: { light: ["Inter"], dark: [] },
+    })
+
+    expect(runScript).not.toThrow()
+    expect(primary()).toBe("")
+    expect(rootVar("--secondary")).toBe("")
+    expect(rootVar("--muted")).toBe("")
+    expect(rootVar("--accent")).toBe("#123456")
+    expect(fontLinks()).toEqual([
+      "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap",
+    ])
+  })
+
+  it("drops unbalanced delimiters, url(), and @import in resolvedRestore values", () => {
+    saveEditorByHand({
+      attrs: {},
+      common: {
+        "bad-paren": "color-mix(in oklab, red",
+        "bad-bracket": "foo[bar",
+        "bad-quote": '"unclosed',
+        "bad-url": "url(https://evil.example/x.png)",
+        "bad-import": "@import 'https://evil.example/x.css'",
+        "good-mix": "color-mix(in oklab, var(--card) 72%, transparent)",
+      },
+      light: { primary: "#123456" },
+      dark: {},
+      fonts: { light: [], dark: [] },
+    })
+
+    runScript()
+    const css = document.getElementById("themercn-restore")?.textContent ?? ""
+    expect(css).not.toContain("bad-paren")
+    expect(css).not.toContain("bad-bracket")
+    expect(css).not.toContain("bad-quote")
+    expect(css).not.toContain("bad-url")
+    expect(css).not.toContain("bad-import")
+    expect(css).toContain(
+      "--good-mix: color-mix(in oklab, var(--card) 72%, transparent);"
+    )
+    expect(primary()).toBe("#123456")
+  })
 })
 
-// The head script keeps its own ES5 family extractor (it cannot import Themer
-// code), so each row runs the real script on a saved Theme and the Theme fonts
-// module over the same font values: both must name the row's families, and
-// the script must link the URLs the font link registry builds, which the
+// The head script links the pre-extracted Google font families persisted in
+// `resolvedRestore.fonts` (built once by `buildResolvedRestore` via
+// `utils/font-names.ts`), so each row runs the real script on a saved Theme
+// and compares against `getThemeFonts`: both must name the row's families,
+// and the script must link the URLs the font link registry builds, which the
 // registry then adopts (one link per family). Each row saves its fonts in
 // light through the editor store, which keeps the dark fonts equal to them
 // and fills the unset slots with the default Preset's system families.

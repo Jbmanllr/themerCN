@@ -212,4 +212,79 @@ describe("fullscreen state machine", () => {
     unsubscribe()
     expect(removeSpy).toHaveBeenCalledTimes(2)
   })
+
+  it("does not adopt or exit a Host-initiated fullscreen session on <html> (F23)", async () => {
+    const { setFullscreenElement } = stubFullscreenApi()
+    const exitSpy = vi.fn(async () => {
+      setFullscreenElement(null)
+    })
+    Object.defineProperty(document, "exitFullscreen", {
+      configurable: true,
+      value: exitSpy,
+    })
+
+    const flag = createFlag()
+    const unsubscribe = subscribeFullscreen(flag.get, flag.set)
+
+    // Host puts <html> into fullscreen while Themer is subscribed.
+    setFullscreenElement(document.documentElement)
+    document.dispatchEvent(new Event("fullscreenchange"))
+    expect(flag.get()).toBe(false)
+
+    // Closing Themer (or calling exitFullscreen) must NOT exit Host fullscreen.
+    await exitFullscreen(flag.set)
+    expect(exitSpy).not.toHaveBeenCalled()
+    expect(document.fullscreenElement).toBe(document.documentElement)
+
+    // Entering preview fullscreen while Host already owns native fullscreen uses CSS fallback
+    // and later exiting does not touch Host native fullscreen.
+    await expect(enterFullscreen(flag.set)).resolves.toBe("fallback")
+    expect(flag.get()).toBe(true)
+    await exitFullscreen(flag.set)
+    expect(flag.get()).toBe(false)
+    expect(exitSpy).not.toHaveBeenCalled()
+    unsubscribe()
+  })
+
+  it("cancels and exits native fullscreen if exitFullscreen runs while requestFullscreen is still pending", async () => {
+    const { setFullscreenElement } = stubFullscreenApi()
+    let resolveRequest!: () => void
+    const exitSpy = vi.fn(async () => {
+      setFullscreenElement(null)
+    })
+    Object.defineProperty(document.documentElement, "requestFullscreen", {
+      configurable: true,
+      value: () =>
+        new Promise<void>((resolve) => {
+          resolveRequest = () => {
+            setFullscreenElement(document.documentElement)
+            document.dispatchEvent(new Event("fullscreenchange"))
+            resolve()
+          }
+        }),
+    })
+    Object.defineProperty(document, "exitFullscreen", {
+      configurable: true,
+      value: exitSpy,
+    })
+
+    const flag = createFlag()
+    const unsubscribe = subscribeFullscreen(flag.get, flag.set)
+
+    const entering = enterFullscreen(flag.set)
+    expect(flag.get()).toBe(true)
+
+    // Exit before requestFullscreen resolves.
+    await exitFullscreen(flag.set)
+    expect(flag.get()).toBe(false)
+
+    // Now the browser fulfills the earlier request: it must not reactivate the
+    // flag and must immediately release native fullscreen.
+    resolveRequest()
+    await expect(entering).resolves.toBe("fallback")
+    expect(flag.get()).toBe(false)
+    expect(exitSpy).toHaveBeenCalledTimes(1)
+    expect(document.fullscreenElement).toBeNull()
+    unsubscribe()
+  })
 })

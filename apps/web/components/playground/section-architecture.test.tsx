@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import { AdaptiveSectionSlots } from "@/components/playground/playground-section"
+import {
+  AdaptiveSectionSlots,
+  resolveEffectiveSectionFraming,
+} from "@/components/playground/playground-section"
 import { SectionActions } from "@/components/playground/section-actions"
 import { SectionAi } from "@/components/playground/section-ai"
 import { SectionData } from "@/components/playground/section-data"
@@ -270,6 +273,20 @@ describe("Playground architecture labs SSR render & contracts", () => {
     expect(segmentedSlotsHtml).toContain('data-frame-part="header"')
     expect(segmentedSlotsHtml).toContain('data-frame-part="body"')
 
+    expect(
+      resolveEffectiveSectionFraming(FRAMING_PRESET_RECIPES.nested, "global")
+    ).toBeUndefined()
+    expect(
+      resolveEffectiveSectionFraming(FRAMING_PRESET_RECIPES.nested, undefined)
+    ).toEqual(FRAMING_PRESET_RECIPES.nested)
+    expect(resolveEffectiveSectionFraming("global", "segmented")).toEqual(
+      FRAMING_PRESET_RECIPES.segmented
+    )
+
+    const scopesHtml = renderToStaticMarkup(<SectionScopes />)
+    expect(scopesHtml).toContain('data-testid="playground-sidebar-self-scope"')
+    expect(scopesHtml).toContain('data-testid="playground-item-self-scope"')
+
     const feedbackHtml = renderToStaticMarkup(
       <SectionFeedback filter={emptyFilter} />
     )
@@ -281,6 +298,7 @@ describe("Playground architecture labs SSR render & contracts", () => {
     const webDir = join(playgroundDir, "../..")
     const files = [
       "lib/live-theme-attrs.ts",
+      "lib/architecture-catalog.ts",
       "components/playground/section-hero.tsx",
       "components/playground/section-layers.tsx",
       "components/playground/section-scopes.tsx",

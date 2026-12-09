@@ -131,17 +131,6 @@ export const FRAME_CAP_BY_ID = {
   },
 } as const satisfies Record<CatalogFrameCap, FrameCapMeta>
 
-/** Ordered metadata list for all 7 Container Framing header and footer caps. */
-export const FRAME_CAP_CATALOG: readonly FrameCapMeta[] = [
-  FRAME_CAP_BY_ID.integrated,
-  FRAME_CAP_BY_ID.nested,
-  FRAME_CAP_BY_ID.segmented,
-  FRAME_CAP_BY_ID.outboard,
-  FRAME_CAP_BY_ID.detached,
-  FRAME_CAP_BY_ID.sleeve,
-  FRAME_CAP_BY_ID.immersive,
-] as const
-
 const CANONICAL_RECIPE_ORDER: readonly ContainerFramingId[] = [
   "unified",
   "nested",
@@ -274,19 +263,21 @@ export function getLegalCompositionIndex(
 }
 
 /**
- * Returns `true` when the composition benefits from `<CardSurface>` / `<SectionSurface>`
- * to form a seamless shared plane (`nested` envelope, `detached`/`sleeve` caps, or
- * `split` compositions combining an `integrated` cap with the body).
+ * Returns `true` when the composition uses `<CardSurface>` / `<SectionSurface>`
+ * to form a seamless elevated inner plane: `nested` envelopes, or `split`
+ * envelopes with `integrated`, `detached`, or `sleeve` caps. `open` envelopes
+ * always use direct slots (unboxed border-inline-start wrapper).
  */
 export function usesSurfaceWrapper(comp: CatalogFrameComposition): boolean {
+  if (comp.envelope === "nested") return true
+  if (comp.envelope !== "split") return false
   return (
-    comp.envelope === "nested" ||
+    comp.header === "integrated" ||
+    comp.footer === "integrated" ||
     comp.header === "detached" ||
     comp.footer === "detached" ||
     comp.header === "sleeve" ||
-    comp.footer === "sleeve" ||
-    (comp.envelope === "split" &&
-      (comp.header === "integrated" || comp.footer === "integrated"))
+    comp.footer === "sleeve"
   )
 }
 

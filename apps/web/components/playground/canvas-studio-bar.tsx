@@ -9,10 +9,10 @@ import {
 import { useState } from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
+import { FramingTupleControls } from "@/components/playground/framing-tuple-controls"
 import {
   ENVELOPE_COMPATIBLE_CAPS,
   FRAME_CAPS,
-  FRAME_ENVELOPES,
   FRAMING_PRESET_RECIPES,
   coerceFrameComposition,
   formatFrameTuple,
@@ -31,11 +31,7 @@ import {
 } from "@/lib/canvas-layout"
 import { CONTAINER_FRAMINGS } from "@/lib/design-system"
 import {
-  FRAME_CAP_BY_ID,
-  FRAME_ENVELOPE_BY_ID,
   getLegalCompositionIndex,
-  isCatalogFrameCap,
-  isCatalogFrameEnvelope,
   isContainerFramingRecipeId,
   matchCanonicalRecipe,
 } from "@/lib/framing-catalog"
@@ -92,111 +88,15 @@ export function CustomSectionFramingPanel({
         </span>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-3">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">
-            Envelope
-          </span>
-          <ToggleGroup
-            aria-label="Custom section envelope"
-            variant="outline"
-            size="sm"
-            spacing={1}
-            className="flex max-w-full flex-wrap"
-            value={[composition.envelope]}
-            onValueChange={(next) => {
-              const picked = next[0]
-              if (isCatalogFrameEnvelope(picked)) {
-                onCompositionChange(
-                  coerceFrameComposition({
-                    envelope: picked,
-                    header: composition.header,
-                    footer: composition.footer,
-                  })
-                )
-              }
-            }}
-          >
-            {FRAME_ENVELOPES.map((envelope) => (
-              <ToggleGroupItem key={envelope} value={envelope}>
-                {FRAME_ENVELOPE_BY_ID[envelope].label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">
-            Header Cap
-          </span>
-          <ToggleGroup
-            aria-label="Custom section header cap"
-            variant="outline"
-            size="sm"
-            spacing={1}
-            className="flex max-w-full flex-wrap"
-            value={[composition.header]}
-            onValueChange={(next) => {
-              const picked = next[0]
-              if (isCatalogFrameCap(picked)) {
-                onCompositionChange(
-                  coerceFrameComposition({
-                    envelope: composition.envelope,
-                    header: picked,
-                    footer: composition.footer,
-                  })
-                )
-              }
-            }}
-          >
-            {FRAME_CAPS.map((cap) => (
-              <ToggleGroupItem
-                key={cap}
-                value={cap}
-                disabled={!compatibleCaps.includes(cap)}
-              >
-                {FRAME_CAP_BY_ID[cap].label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">
-            Footer Cap
-          </span>
-          <ToggleGroup
-            aria-label="Custom section footer cap"
-            variant="outline"
-            size="sm"
-            spacing={1}
-            className="flex max-w-full flex-wrap"
-            value={[composition.footer]}
-            onValueChange={(next) => {
-              const picked = next[0]
-              if (isCatalogFrameCap(picked)) {
-                onCompositionChange(
-                  coerceFrameComposition({
-                    envelope: composition.envelope,
-                    header: composition.header,
-                    footer: picked,
-                  })
-                )
-              }
-            }}
-          >
-            {FRAME_CAPS.map((cap) => (
-              <ToggleGroupItem
-                key={cap}
-                value={cap}
-                disabled={!compatibleCaps.includes(cap)}
-              >
-                {FRAME_CAP_BY_ID[cap].label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
-      </div>
+      <FramingTupleControls
+        composition={composition}
+        onCompositionChange={onCompositionChange}
+        ariaLabels={{
+          envelope: "Custom section envelope",
+          header: "Custom section header cap",
+          footer: "Custom section footer cap",
+        }}
+      />
     </div>
   )
 }

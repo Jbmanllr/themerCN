@@ -6,7 +6,7 @@ import {
   CORNER_SHAPE_OPTIONS,
   DEFAULT_SURFACE_OPTICS,
   FIELD_FILL_OPTIONS,
-  FRAME_CAP_CATALOG,
+  FRAME_CAP_BY_ID,
   FRAME_ENVELOPE_CATALOG,
   LEGAL_FRAMING_COMPOSITIONS,
   MATERIAL_OPTIONS,
@@ -24,7 +24,7 @@ import {
 describe("framing-catalog", () => {
   it("enumerates all 5 envelopes, 7 caps, and 50 unique legal compositions", () => {
     expect(FRAME_ENVELOPE_CATALOG).toHaveLength(5)
-    expect(FRAME_CAP_CATALOG).toHaveLength(7)
+    expect(Object.keys(FRAME_CAP_BY_ID)).toHaveLength(7)
 
     const countsByEnvelope = Object.fromEntries(
       FRAME_ENVELOPE_CATALOG.map((env) => [env.id, env.legalCount])
@@ -193,6 +193,20 @@ describe("framing-catalog", () => {
         envelope: "open",
         header: "integrated",
         footer: "integrated",
+      })
+    ).toBe(false)
+    expect(
+      usesSurfaceWrapper({
+        envelope: "open",
+        header: "integrated",
+        footer: "detached",
+      })
+    ).toBe(false)
+    expect(
+      usesSurfaceWrapper({
+        envelope: "open",
+        header: "detached",
+        footer: "detached",
       })
     ).toBe(false)
 

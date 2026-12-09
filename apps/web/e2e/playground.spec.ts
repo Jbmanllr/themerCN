@@ -295,19 +295,23 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await opticsLab.scrollIntoViewIfNeeded()
     await opticsLab
       .getByRole("group", { name: "Specimen optical transmission" })
-      .getByRole("button", { name: "Frosted", exact: true })
+      .getByRole("button", { name: "Liquid Glass", exact: true })
       .click()
     await opticsLab
       .getByRole("group", { name: "Specimen control bevel" })
       .getByRole("button", { name: "Machined", exact: true })
       .click()
     await expect(page.getByTestId("surface-optics-stage")).toContainText(
-      'data-ui-material="frosted"'
+      'data-ui-material="liquid-glass"'
+    )
+    await expect(page.getByTestId("surface-optics-stage")).toContainText(
+      'data-ui-bevel="machined"'
     )
     await expect(page.locator("html")).toHaveAttribute(
       "data-ui-material",
       "opaque"
     )
+    await expect(page.locator("html")).toHaveAttribute("data-ui-bevel", "none")
 
     // Interactive BentoGrid toggles seamless/gapped and corner registration marks live.
     const bentoControls = page.getByTestId("bento-grid-controls")

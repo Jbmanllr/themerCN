@@ -244,7 +244,9 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
             variant={gridVariant}
             marks={gridVariant === "seamless" && gridMarks}
             className={cn(
-              "grid-cols-[minmax(0,1fr)] md:grid-cols-2 xl:grid-cols-3",
+              resolveCols(
+                "grid-cols-[minmax(0,1fr)] md:grid-cols-2 xl:grid-cols-3"
+              ),
               gridVariant === "gapped" && gridGapClass
             )}
           >
@@ -258,7 +260,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                 <p className="mt-1 text-xs text-muted-foreground">
                   Creates a recessed surface plane inside a raised card while
                   adapting its hairline and contrast automatically in both light
-                  and dark themes.
+                  and dark Color modes.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Badge variant="secondary">Sunken depth</Badge>

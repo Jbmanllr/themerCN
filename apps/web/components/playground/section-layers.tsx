@@ -10,11 +10,13 @@ import {
   CSS_CASCADE_LAYERS,
   DESIGN_AXIS_CATALOG,
   THEME_DOMAINS,
-  openMountedThemer,
-  useLiveDocumentTheme,
   type CssCascadeBandId,
-  type LiveDocumentTheme,
   type ThemeDomainId,
+} from "@/lib/architecture-catalog"
+import {
+  toggleMountedThemer,
+  useLiveDocumentTheme,
+  type LiveDocumentTheme,
 } from "@/lib/live-theme-attrs"
 import {
   Alert,
@@ -330,7 +332,7 @@ export function SectionLayers() {
             size="sm"
             variant="outline"
             type="button"
-            onClick={() => openMountedThemer()}
+            onClick={() => toggleMountedThemer()}
           >
             <SlidersHorizontalIcon data-icon="inline-start" />
             Edit Live

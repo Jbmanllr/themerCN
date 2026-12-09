@@ -6,9 +6,14 @@ import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
-import { AdaptiveSectionSlots } from "@/components/playground/playground-section"
+import {
+  AdaptiveSectionSlots,
+  SectionFramingSelect,
+  resolveEffectiveSectionFraming,
+} from "@/components/playground/playground-section"
 import {
   Section,
+  SectionAction,
   SectionBody,
   SectionDescription,
   SectionFooter,
@@ -119,8 +124,19 @@ const TELEMETRY_CONFIG = {
 const AUDIT_MONTH = new Date(2026, 9, 1)
 
 export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
-  const { gridGapClass, resolveCols, sectionFraming, sectionSize } =
-    useCanvasLayout()
+  const {
+    gridGapClass,
+    resolveCols,
+    sectionFraming,
+    sectionOverrides,
+    sectionSize,
+  } = useCanvasLayout()
+  const effectiveTableFraming = resolveEffectiveSectionFraming(
+    sectionFraming,
+    Object.hasOwn(sectionOverrides, "sec-data")
+      ? sectionOverrides["sec-data"]
+      : undefined
+  )
   const [sortDesc, setSortDesc] = useState(true)
   const [range, setRange] = useState<
     { from: Date | undefined; to?: Date | undefined } | undefined
@@ -140,14 +156,14 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
           data-testid="playground-section-table"
           size={sectionSize}
           framing={
-            sectionFraming === "global" ? undefined : { base: sectionFraming }
+            effectiveTableFraming !== undefined
+              ? { base: effectiveTableFraming }
+              : undefined
           }
           className="min-w-0"
         >
           <AdaptiveSectionSlots
-            composition={
-              sectionFraming === "global" ? undefined : sectionFraming
-            }
+            composition={effectiveTableFraming}
             header={
               <SectionHeader>
                 <SectionTitle>Contrast Audit Table</SectionTitle>
@@ -155,6 +171,12 @@ export function SectionData({ filter }: { filter: PlaygroundFilterResult }) {
                   Sortable WCAG 2.2 contrast ratios and advisory APCA lightness
                   values with tabular numerals.
                 </SectionDescription>
+                <SectionAction>
+                  <SectionFramingSelect
+                    sectionId="sec-data"
+                    label="Data & Schedules"
+                  />
+                </SectionAction>
               </SectionHeader>
             }
             body={

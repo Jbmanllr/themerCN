@@ -9,7 +9,7 @@ import {
   matchCanonicalRecipe,
 } from "@/lib/framing-catalog"
 import {
-  openMountedThemer,
+  toggleMountedThemer,
   useLiveDocumentTheme,
   type FramingTuple,
 } from "@/lib/live-theme-attrs"
@@ -148,7 +148,7 @@ export function SectionHero({
             <Button
               type="button"
               data-testid="hero-open-themer"
-              onClick={() => openMountedThemer()}
+              onClick={() => toggleMountedThemer()}
             >
               <SlidersHorizontalIcon data-icon="inline-start" />
               Open Theme Editor

@@ -10,9 +10,9 @@ import {
 } from "react"
 
 import {
-  CANVAS_GRID_GAP_CLASS,
-  CANVAS_WIDTH_CLASS,
   DEFAULT_CANVAS_LAYOUT,
+  getCanvasGridGapClass,
+  getCanvasWidthClass,
   isCanvasLayoutCustomized,
   resolveGridColsClass,
   type CanvasGridColumns,
@@ -21,6 +21,7 @@ import {
   type CanvasLayoutState,
   type CanvasWidthOption,
   type SectionFramingControl,
+  type SectionFramingSelectValue,
   type SectionSizeOption,
 } from "@/lib/canvas-layout"
 
@@ -30,6 +31,10 @@ export interface CanvasLayoutContextValue extends CanvasLayoutState {
   readonly isCustomized: boolean
   readonly resolveCols: (autoClass: string) => string
   readonly setSectionFraming: (next: SectionFramingControl) => void
+  readonly setSectionOverride: (
+    sectionId: string,
+    next: SectionFramingSelectValue
+  ) => void
   readonly setSectionSize: (next: SectionSizeOption) => void
   readonly setGridVariant: (next: CanvasGridMode) => void
   readonly setGridMarks: (next: boolean) => void
@@ -43,12 +48,13 @@ const noop = () => {}
 
 const DEFAULT_CONTEXT_VALUE: CanvasLayoutContextValue = {
   ...DEFAULT_CANVAS_LAYOUT,
-  gridGapClass: CANVAS_GRID_GAP_CLASS[DEFAULT_CANVAS_LAYOUT.gridGap],
-  canvasWidthClass: CANVAS_WIDTH_CLASS[DEFAULT_CANVAS_LAYOUT.canvasWidth],
+  gridGapClass: getCanvasGridGapClass(DEFAULT_CANVAS_LAYOUT.gridGap),
+  canvasWidthClass: getCanvasWidthClass(DEFAULT_CANVAS_LAYOUT.canvasWidth),
   isCustomized: false,
   resolveCols: (autoClass) =>
     resolveGridColsClass(DEFAULT_CANVAS_LAYOUT.gridCols, autoClass),
   setSectionFraming: noop,
+  setSectionOverride: noop,
   setSectionSize: noop,
   setGridVariant: noop,
   setGridMarks: noop,
@@ -64,8 +70,8 @@ const CanvasLayoutContext = createContext<CanvasLayoutContextValue>(
 
 /**
  * Provides live full-screen Canvas & Section Studio layout state (Section
- * Framing, Section Size, BentoGrid mode/marks, Grid Spacing, Column density,
- * and Canvas Width) across every Playground section.
+ * Framing, per-section overrides, Section Size, BentoGrid mode/marks, Grid
+ * Spacing, Column density, and Canvas Width) across every Playground section.
  */
 export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<CanvasLayoutState>(DEFAULT_CANVAS_LAYOUT)
@@ -73,6 +79,24 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
   const setSectionFraming = useCallback(
     (sectionFraming: SectionFramingControl) => {
       setState((prev) => ({ ...prev, sectionFraming }))
+    },
+    []
+  )
+
+  const setSectionOverride = useCallback(
+    (sectionId: string, next: SectionFramingSelectValue) => {
+      setState((prev) => {
+        if (next === "follow") {
+          if (!Object.hasOwn(prev.sectionOverrides, sectionId)) return prev
+          const updated = { ...prev.sectionOverrides }
+          delete updated[sectionId]
+          return { ...prev, sectionOverrides: updated }
+        }
+        return {
+          ...prev,
+          sectionOverrides: { ...prev.sectionOverrides, [sectionId]: next },
+        }
+      })
     },
     []
   )
@@ -108,12 +132,13 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
   const value = useMemo<CanvasLayoutContextValue>(
     () => ({
       ...state,
-      gridGapClass: CANVAS_GRID_GAP_CLASS[state.gridGap],
-      canvasWidthClass: CANVAS_WIDTH_CLASS[state.canvasWidth],
+      gridGapClass: getCanvasGridGapClass(state.gridGap),
+      canvasWidthClass: getCanvasWidthClass(state.canvasWidth),
       isCustomized: isCanvasLayoutCustomized(state),
       resolveCols: (autoClass: string) =>
         resolveGridColsClass(state.gridCols, autoClass),
       setSectionFraming,
+      setSectionOverride,
       setSectionSize,
       setGridVariant,
       setGridMarks,
@@ -125,6 +150,7 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
     [
       state,
       setSectionFraming,
+      setSectionOverride,
       setSectionSize,
       setGridVariant,
       setGridMarks,

@@ -86,8 +86,8 @@ export function LiveThemeIsland() {
             <code className="font-mono text-foreground">
               [data-ui-mode=&quot;light&quot;]
             </code>{" "}
-            panel. Both light and dark tokens update simultaneously as you edit
-            in the Themer.
+            Surface. Both light and dark tokens update simultaneously as you
+            edit in the Themer.
           </p>
         </div>
         <Badge variant="outline">

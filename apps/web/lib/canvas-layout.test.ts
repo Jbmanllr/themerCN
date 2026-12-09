@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import {
-  CANVAS_GRID_GAP_CLASS,
-  CANVAS_WIDTH_CLASS,
+  CANVAS_GRID_GAP_OPTIONS,
   DEFAULT_CANVAS_LAYOUT,
+  getCanvasGridGapClass,
+  getCanvasWidthClass,
   isCanvasGridColumns,
   isCanvasGridGap,
   isCanvasGridMode,
@@ -12,13 +13,13 @@ import {
   isSectionFramingSelectValue,
   isSectionSizeOption,
   resolveGridColsClass,
-  resolveStackGapClass,
 } from "./canvas-layout"
 
 describe("canvas-layout pure model", () => {
   it("starts full-screen with seamless marks, global section framing, and relaxed spacing", () => {
     expect(DEFAULT_CANVAS_LAYOUT).toEqual({
       sectionFraming: "global",
+      sectionOverrides: {},
       sectionSize: "default",
       gridVariant: "seamless",
       gridMarks: true,
@@ -27,10 +28,10 @@ describe("canvas-layout pure model", () => {
       canvasWidth: "full",
     })
     expect(isCanvasLayoutCustomized(DEFAULT_CANVAS_LAYOUT)).toBe(false)
-    expect(CANVAS_WIDTH_CLASS.full).toBe("w-full")
+    expect(getCanvasWidthClass("full")).toBe("w-full")
   })
 
-  it("detects customization across every canvas control field", () => {
+  it("detects customization across every canvas control field and per-section overrides", () => {
     expect(
       isCanvasLayoutCustomized({
         ...DEFAULT_CANVAS_LAYOUT,
@@ -39,6 +40,12 @@ describe("canvas-layout pure model", () => {
           header: "outboard",
           footer: "detached",
         },
+      })
+    ).toBe(true)
+    expect(
+      isCanvasLayoutCustomized({
+        ...DEFAULT_CANVAS_LAYOUT,
+        sectionOverrides: { "sec-forms": "nested" },
       })
     ).toBe(true)
     expect(
@@ -56,14 +63,20 @@ describe("canvas-layout pure model", () => {
   })
 
   it("maps grid spacing and column overrides to static responsive Tailwind classes", () => {
-    expect(CANVAS_GRID_GAP_CLASS).toEqual({
+    expect(
+      Object.fromEntries(
+        CANVAS_GRID_GAP_OPTIONS.map((opt) => [
+          opt.value,
+          getCanvasGridGapClass(opt.value),
+        ])
+      )
+    ).toEqual({
       tight: "gap-2",
       normal: "gap-4",
       relaxed: "gap-6",
       wide: "gap-8",
       airy: "gap-12",
     })
-    expect(resolveStackGapClass("wide")).toBe("gap-8")
     expect(resolveGridColsClass("auto", "lg:grid-cols-2")).toBe(
       "lg:grid-cols-2"
     )
@@ -100,6 +113,7 @@ describe("canvas-layout pure model", () => {
     expect(isCanvasWidthOption("focused")).toBe(true)
     expect(isCanvasWidthOption("narrow")).toBe(false)
 
+    expect(isSectionFramingSelectValue("follow")).toBe(true)
     expect(isSectionFramingSelectValue("global")).toBe(true)
     expect(isSectionFramingSelectValue("sleeve")).toBe(true)
     expect(isSectionFramingSelectValue("floating")).toBe(false)

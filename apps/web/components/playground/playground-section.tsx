@@ -1,10 +1,11 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import type { ReactNode } from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import {
   FRAMING_PRESET_RECIPES,
+  coerceFrameComposition,
   formatFrameTuple,
   type FrameComposition,
 } from "@/components/primitives/frame-props"
@@ -21,8 +22,11 @@ import {
 import {
   SECTION_FRAMING_SELECT_ITEMS,
   isSectionFramingSelectValue,
+  type SectionFramingControl,
+  type SectionFramingOverride,
   type SectionFramingSelectValue,
 } from "@/lib/canvas-layout"
+import { CONTAINER_FRAMINGS } from "@/lib/design-system"
 import {
   isCatalogFrameCap,
   isCatalogFrameEnvelope,
@@ -63,19 +67,12 @@ export interface PlaygroundSectionProps {
   children: ReactNode
 }
 
-/**
- * Full-screen Playground `<Section>` band backed by the real `<Section>` +
- * `<SectionSurface>` Local Primitives. Inherits live Section Framing and Size
- * from the Canvas Studio Bar (or global `html[data-ui-framing]`) while letting
- * the user override any individual section's framing inline without leaking to
- * descendant `<Card>` components.
- */
 function resolveLiveComposition(
   explicit: FrameComposition | undefined,
   liveTuple: { envelope: string; header: string; footer: string }
 ): CatalogFrameComposition {
   if (explicit !== undefined) return explicit
-  return {
+  return coerceFrameComposition({
     envelope: isCatalogFrameEnvelope(liveTuple.envelope)
       ? liveTuple.envelope
       : "unified",
@@ -85,16 +82,103 @@ function resolveLiveComposition(
     footer: isCatalogFrameCap(liveTuple.footer)
       ? liveTuple.footer
       : "integrated",
+  })
+}
+
+/**
+ * Resolves a section's effective Container Framing composition from its
+ * optional per-section override and the Studio Bar's section framing control:
+ * - `"global"` override forces global `<html>` inheritance (`undefined`),
+ *   even when the Studio Bar overrides other sections.
+ * - Recipe override applies that recipe locally to this section only.
+ * - No override (`undefined`) follows the Studio Bar (inheriting `<html>`
+ *   when Studio is `"global"`).
+ */
+export function resolveEffectiveSectionFraming(
+  sectionFraming: SectionFramingControl,
+  override: SectionFramingOverride | undefined
+): FrameComposition | undefined {
+  if (override === "global") return undefined
+  if (override !== undefined) return FRAMING_PRESET_RECIPES[override]
+  return sectionFraming === "global" ? undefined : sectionFraming
+}
+
+function formatStudioFollowLabel(
+  sectionFraming: SectionFramingControl
+): string {
+  if (sectionFraming === "global") return "Inherit global"
+  const recipe = matchCanonicalRecipe(sectionFraming)
+  if (recipe !== null) {
+    const label =
+      CONTAINER_FRAMINGS.find((item) => item.id === recipe)?.label ?? recipe
+    return `Studio: ${label}`
   }
+  return "Studio: Custom"
+}
+
+/**
+ * Reusable per-section framing override Select wired to `CanvasLayoutContext`.
+ * Shared by `<PlaygroundSection>` bands and standalone inner `<Section>`
+ * showcases (`playground-section-table`, `playground-section-items`).
+ */
+export function SectionFramingSelect({
+  sectionId,
+  label,
+}: {
+  sectionId: string
+  label: string
+}) {
+  const { sectionFraming, sectionOverrides, setSectionOverride } =
+    useCanvasLayout()
+  const override = Object.hasOwn(sectionOverrides, sectionId)
+    ? sectionOverrides[sectionId]
+    : undefined
+  const selectValue: SectionFramingSelectValue = override ?? "follow"
+  const followLabel = formatStudioFollowLabel(sectionFraming)
+
+  const items = SECTION_FRAMING_SELECT_ITEMS.map((item) =>
+    item.value === "follow" ? { ...item, label: followLabel } : item
+  )
+
+  return (
+    <Select
+      items={items}
+      value={selectValue}
+      onValueChange={(next) => {
+        if (isSectionFramingSelectValue(next)) {
+          setSectionOverride(sectionId, next)
+        }
+      }}
+    >
+      <SelectTrigger
+        size="sm"
+        aria-label={`${label} section framing`}
+        data-testid={`section-framing-select-${sectionId}`}
+        className="w-38"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          {items.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  )
 }
 
 /**
  * Partitions `<SectionHeader>`, `<SectionBody>`, and optional `<SectionFooter>`
  * cleanly around `<SectionSurface>` for every legal `(Envelope × Caps)` tuple:
- * - Wraps contiguous `integrated` slots in `<SectionSurface>` under `nested`,
- *   `detached`, and `sleeve` tuples.
+ * - Wraps contiguous `integrated` slots in `<SectionSurface>` under `nested`
+ *   and surface-backed `split` (`detached`, `sleeve`, or integrated-cap) tuples.
  * - Renders direct sibling slots under `segmented`, `outboard`, `unified`,
- *   `open`, and `immersive` so split tiles and outboard caps separate cleanly.
+ *   `open`, and `immersive` so split tiles, open borders, and outboard caps
+ *   behave faithfully.
  */
 export function AdaptiveSectionSlots({
   composition,
@@ -136,6 +220,13 @@ export function AdaptiveSectionSlots({
   )
 }
 
+/**
+ * Full-screen Playground `<Section>` band backed by the real `<Section>` +
+ * `<SectionSurface>` Local Primitives. Inherits live Section Framing and Size
+ * from the Canvas Studio Bar (or global `html[data-ui-framing]`) while letting
+ * the user override any individual section's framing inline without leaking to
+ * descendant `<Card>` components.
+ */
 export function PlaygroundSection({
   id,
   title,
@@ -148,25 +239,21 @@ export function PlaygroundSection({
   showFooter = true,
   children,
 }: PlaygroundSectionProps) {
-  const { sectionFraming, sectionSize, gridGap, gridVariant } =
-    useCanvasLayout()
-  const [localOverride, setLocalOverride] =
-    useState<SectionFramingSelectValue | null>(null)
+  const {
+    sectionFraming,
+    sectionOverrides,
+    sectionSize,
+    gridGap,
+    gridVariant,
+  } = useCanvasLayout()
 
-  const effectiveComposition: FrameComposition | undefined =
-    localOverride === "global"
-      ? undefined
-      : localOverride !== null
-        ? FRAMING_PRESET_RECIPES[localOverride]
-        : sectionFraming === "global"
-          ? undefined
-          : sectionFraming
-
-  const selectValue: SectionFramingSelectValue =
-    localOverride ??
-    (sectionFraming === "global"
-      ? "global"
-      : (matchCanonicalRecipe(sectionFraming) ?? "global"))
+  const override = Object.hasOwn(sectionOverrides, id)
+    ? sectionOverrides[id]
+    : undefined
+  const effectiveComposition = resolveEffectiveSectionFraming(
+    sectionFraming,
+    override
+  )
 
   const activeTupleLabel =
     effectiveComposition !== undefined
@@ -192,33 +279,7 @@ export function PlaygroundSection({
         <div className="flex flex-wrap items-center justify-end gap-2">
           {badge && <Badge variant="outline">{badge}</Badge>}
           {headerAction}
-          <Select
-            items={SECTION_FRAMING_SELECT_ITEMS}
-            value={selectValue}
-            onValueChange={(next) => {
-              if (isSectionFramingSelectValue(next)) {
-                setLocalOverride(next === "global" ? null : next)
-              }
-            }}
-          >
-            <SelectTrigger
-              size="sm"
-              aria-label={`${title} section framing`}
-              data-testid={`section-framing-select-${id}`}
-              className="w-36"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {SECTION_FRAMING_SELECT_ITEMS.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          <SectionFramingSelect sectionId={id} label={title} />
         </div>
       </SectionAction>
     </SectionHeader>

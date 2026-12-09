@@ -59,8 +59,11 @@ export function SurfaceOpticsLab() {
             Local Surface Optics
           </h3>
           <p className="max-w-3xl text-sm text-muted-foreground">
-            Exercise the five local Class B surface opt-ins directly on an
-            isolated specimen without changing global page tokens.
+            Exercise four local Class B surface opt-ins (Material, Contour,
+            Bevel, Corner Shape) plus scoped Field Fill directly on an isolated
+            specimen without changing global page tokens — the fifth Class B
+            opt-in (<code className="font-mono">data-ui-mode</code>) lives in
+            Live Mode Islands below.
           </p>
         </div>
         <Button

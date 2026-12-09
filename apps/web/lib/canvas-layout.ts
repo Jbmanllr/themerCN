@@ -1,13 +1,16 @@
 /**
  * Pure `lib`-layer state model and Tailwind layout class mappings for the
  * full-screen Playground's live Section Framing, Grid Mode, Grid Spacing,
- * Grid Columns, and Canvas Width controls.
+ * Grid Columns, Canvas Width, and per-section override controls.
  *
  * Imports ZERO modules from `@/components` or `themercn`.
  */
 
 import type { ContainerFramingId } from "@/lib/design-system"
-import type { CatalogFrameComposition } from "@/lib/framing-catalog"
+import {
+  isContainerFramingRecipeId,
+  type CatalogFrameComposition,
+} from "@/lib/framing-catalog"
 
 export type SectionFramingControl = "global" | CatalogFrameComposition
 export type SectionSizeOption = "default" | "sm"
@@ -16,8 +19,12 @@ export type CanvasGridGap = "tight" | "normal" | "relaxed" | "wide" | "airy"
 export type CanvasGridColumns = "auto" | "2" | "3" | "4"
 export type CanvasWidthOption = "full" | "wide" | "focused"
 
+export type SectionFramingOverride = "global" | ContainerFramingId
+export type SectionFramingSelectValue = "follow" | SectionFramingOverride
+
 export interface CanvasLayoutState {
   readonly sectionFraming: SectionFramingControl
+  readonly sectionOverrides: Readonly<Record<string, SectionFramingOverride>>
   readonly sectionSize: SectionSizeOption
   readonly gridVariant: CanvasGridMode
   readonly gridMarks: boolean
@@ -28,6 +35,7 @@ export interface CanvasLayoutState {
 
 export const DEFAULT_CANVAS_LAYOUT: CanvasLayoutState = {
   sectionFraming: "global",
+  sectionOverrides: {},
   sectionSize: "default",
   gridVariant: "seamless",
   gridMarks: true,
@@ -43,20 +51,34 @@ export interface GridGapOptionMeta {
   readonly className: string
 }
 
+const GRID_GAP_BY_VALUE = {
+  tight: { value: "tight", label: "Tight", token: "8px", className: "gap-2" },
+  normal: {
+    value: "normal",
+    label: "Normal",
+    token: "16px",
+    className: "gap-4",
+  },
+  relaxed: {
+    value: "relaxed",
+    label: "Relaxed",
+    token: "24px",
+    className: "gap-6",
+  },
+  wide: { value: "wide", label: "Wide", token: "32px", className: "gap-8" },
+  airy: { value: "airy", label: "Airy", token: "48px", className: "gap-12" },
+} as const satisfies Record<CanvasGridGap, GridGapOptionMeta>
+
 export const CANVAS_GRID_GAP_OPTIONS: readonly GridGapOptionMeta[] = [
-  { value: "tight", label: "Tight", token: "8px", className: "gap-2" },
-  { value: "normal", label: "Normal", token: "16px", className: "gap-4" },
-  { value: "relaxed", label: "Relaxed", token: "24px", className: "gap-6" },
-  { value: "wide", label: "Wide", token: "32px", className: "gap-8" },
-  { value: "airy", label: "Airy", token: "48px", className: "gap-12" },
+  GRID_GAP_BY_VALUE.tight,
+  GRID_GAP_BY_VALUE.normal,
+  GRID_GAP_BY_VALUE.relaxed,
+  GRID_GAP_BY_VALUE.wide,
+  GRID_GAP_BY_VALUE.airy,
 ] as const
 
-export const CANVAS_GRID_GAP_CLASS: Readonly<Record<CanvasGridGap, string>> = {
-  tight: "gap-2",
-  normal: "gap-4",
-  relaxed: "gap-6",
-  wide: "gap-8",
-  airy: "gap-12",
+export function getCanvasGridGapClass(gap: CanvasGridGap): string {
+  return GRID_GAP_BY_VALUE[gap].className
 }
 
 export interface GridColumnsOptionMeta {
@@ -77,29 +99,36 @@ export interface CanvasWidthOptionMeta {
   readonly className: string
 }
 
-export const CANVAS_WIDTH_OPTIONS: readonly CanvasWidthOptionMeta[] = [
-  { value: "full", label: "Full Screen", className: "w-full" },
-  {
+const CANVAS_WIDTH_BY_VALUE = {
+  full: { value: "full", label: "Full Screen", className: "w-full" },
+  wide: {
     value: "wide",
     label: "1440px",
     className: "mx-auto w-full max-w-[1440px]",
   },
-  { value: "focused", label: "1120px", className: "mx-auto w-full max-w-6xl" },
+  focused: {
+    value: "focused",
+    label: "1120px",
+    className: "mx-auto w-full max-w-6xl",
+  },
+} as const satisfies Record<CanvasWidthOption, CanvasWidthOptionMeta>
+
+export const CANVAS_WIDTH_OPTIONS: readonly CanvasWidthOptionMeta[] = [
+  CANVAS_WIDTH_BY_VALUE.full,
+  CANVAS_WIDTH_BY_VALUE.wide,
+  CANVAS_WIDTH_BY_VALUE.focused,
 ] as const
 
-export const CANVAS_WIDTH_CLASS: Readonly<Record<CanvasWidthOption, string>> = {
-  full: "w-full",
-  wide: "mx-auto w-full max-w-[1440px]",
-  focused: "mx-auto w-full max-w-6xl",
+export function getCanvasWidthClass(width: CanvasWidthOption): string {
+  return CANVAS_WIDTH_BY_VALUE[width].className
 }
-
-export type SectionFramingSelectValue = "global" | ContainerFramingId
 
 export const SECTION_FRAMING_SELECT_ITEMS: readonly {
   readonly value: SectionFramingSelectValue
   readonly label: string
 }[] = [
-  { value: "global", label: "Inherit global" },
+  { value: "follow", label: "Follow Studio" },
+  { value: "global", label: "Global (<html>)" },
   { value: "unified", label: "Unified" },
   { value: "nested", label: "Nested" },
   { value: "segmented", label: "Segmented" },
@@ -146,15 +175,9 @@ export function isSectionFramingSelectValue(
   value: unknown
 ): value is SectionFramingSelectValue {
   return (
+    value === "follow" ||
     value === "global" ||
-    value === "unified" ||
-    value === "nested" ||
-    value === "segmented" ||
-    value === "outboard" ||
-    value === "detached" ||
-    value === "open" ||
-    value === "sleeve" ||
-    value === "immersive"
+    isContainerFramingRecipeId(value)
   )
 }
 
@@ -183,18 +206,11 @@ export function resolveGridColsClass(
   }
 }
 
-/**
- * Returns the vertical stack spacing class matching the selected Grid Spacing
- * scale so sibling blocks and rows breathe together proportionally.
- */
-export function resolveStackGapClass(gridGap: CanvasGridGap): string {
-  return CANVAS_GRID_GAP_CLASS[gridGap]
-}
-
-/** True when any Canvas Studio layout setting diverges from defaults. */
+/** True when any Canvas Studio layout setting or per-section override diverges from defaults. */
 export function isCanvasLayoutCustomized(state: CanvasLayoutState): boolean {
   return (
     state.sectionFraming !== DEFAULT_CANVAS_LAYOUT.sectionFraming ||
+    Object.keys(state.sectionOverrides).length > 0 ||
     state.sectionSize !== DEFAULT_CANVAS_LAYOUT.sectionSize ||
     state.gridVariant !== DEFAULT_CANVAS_LAYOUT.gridVariant ||
     state.gridMarks !== DEFAULT_CANVAS_LAYOUT.gridMarks ||

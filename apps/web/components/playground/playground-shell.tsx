@@ -58,7 +58,7 @@ import {
   type ShellSidebarCollapsible,
   type ShellSidebarVariant,
 } from "@/lib/design-system"
-import { openMountedThemer } from "@/lib/live-theme-attrs"
+import { toggleMountedThemer } from "@/lib/live-theme-attrs"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import { DirectionProvider } from "@workspace/ui/components/direction"
@@ -515,7 +515,7 @@ function PlaygroundWorkspace({
             <SidebarMenuItem>
               <SidebarMenuButton
                 tooltip="Open Theme Editor"
-                onClick={() => openMountedThemer()}
+                onClick={() => toggleMountedThemer()}
               >
                 <PaintbrushIcon />
                 <span>Open Theme Editor</span>
@@ -658,7 +658,7 @@ function PlaygroundWorkspace({
               type="button"
               size="sm"
               data-testid="topbar-open-themer"
-              onClick={() => openMountedThemer()}
+              onClick={() => toggleMountedThemer()}
             >
               <SlidersHorizontalIcon data-icon="inline-start" />
               Theme Editor

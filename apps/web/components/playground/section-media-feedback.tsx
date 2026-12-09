@@ -12,11 +12,16 @@ import { useState } from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
-import { AdaptiveSectionSlots } from "@/components/playground/playground-section"
+import {
+  AdaptiveSectionSlots,
+  SectionFramingSelect,
+  resolveEffectiveSectionFraming,
+} from "@/components/playground/playground-section"
 import { frameProps } from "@/components/primitives/frame-props"
 import { ItemBody } from "@/components/primitives/item-body"
 import {
   Section,
+  SectionAction,
   SectionBody,
   SectionDescription,
   SectionHeader,
@@ -126,8 +131,19 @@ export function SectionMedia({
   filter: PlaygroundFilterResult
   direction?: "ltr" | "rtl"
 }) {
-  const { gridGapClass, resolveCols, sectionFraming, sectionSize } =
-    useCanvasLayout()
+  const {
+    gridGapClass,
+    resolveCols,
+    sectionFraming,
+    sectionOverrides,
+    sectionSize,
+  } = useCanvasLayout()
+  const effectiveMediaFraming = resolveEffectiveSectionFraming(
+    sectionFraming,
+    Object.hasOwn(sectionOverrides, "sec-media")
+      ? sectionOverrides["sec-media"]
+      : undefined
+  )
 
   return (
     <div
@@ -180,14 +196,14 @@ export function SectionMedia({
           data-testid="playground-section-items"
           size={sectionSize}
           framing={
-            sectionFraming === "global" ? undefined : { base: sectionFraming }
+            effectiveMediaFraming !== undefined
+              ? { base: effectiveMediaFraming }
+              : undefined
           }
           className="min-w-0"
         >
           <AdaptiveSectionSlots
-            composition={
-              sectionFraming === "global" ? undefined : sectionFraming
-            }
+            composition={effectiveMediaFraming}
             header={
               <SectionHeader>
                 <SectionTitle>Release Activity</SectionTitle>
@@ -195,6 +211,12 @@ export function SectionMedia({
                   Structured list rows alongside an opted-in segmented item
                   using ItemBody to preserve horizontal alignment.
                 </SectionDescription>
+                <SectionAction>
+                  <SectionFramingSelect
+                    sectionId="sec-media"
+                    label="Media & Lists"
+                  />
+                </SectionAction>
               </SectionHeader>
             }
             body={

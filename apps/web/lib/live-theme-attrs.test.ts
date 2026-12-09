@@ -5,20 +5,21 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import { cleanHtmlAttributes } from "@/lib/brand/clean"
 import {
   CSS_CASCADE_LAYERS,
   DESIGN_AXIS_CATALOG,
-  DESIGN_LAYERS,
-  OBSERVED_THEME_ATTRIBUTES,
   SCOPE_CASCADE_COMPONENTS,
   THEME_DOMAINS,
   TIER2_FAMILY_PREFIXES,
   TIER3_COMPONENT_PREFIXES,
+} from "@/lib/architecture-catalog"
+import { cleanHtmlAttributes } from "@/lib/brand/clean"
+import {
+  OBSERVED_THEME_ATTRIBUTES,
   getLiveDocumentThemeSnapshot,
-  openMountedThemer,
   parseFramingTuple,
   subscribeLiveDocumentTheme,
+  toggleMountedThemer,
   useLiveDocumentTheme,
 } from "@/lib/live-theme-attrs"
 
@@ -204,39 +205,10 @@ describe("live-theme-attrs", () => {
     }
   })
 
-  it("opens the mounted Themer via external [data-themer-trigger] or falls back to Ctrl+Shift+E on window", () => {
+  it("toggles the mounted Themer via the documented Ctrl+Shift+E shortcut without querying data-themer*", () => {
     // SSR no-op
-    expect(openMountedThemer()).toBe(false)
+    expect(toggleMountedThemer()).toBe(false)
 
-    // Prefers [data-themer-trigger] outside [data-themer-ui]
-    const innerClick = vi.fn()
-    const outerClick = vi.fn()
-    const dispatchEvent = vi.fn()
-    vi.stubGlobal("document", {
-      querySelectorAll: () => [
-        {
-          closest: (selector: string) =>
-            selector === "[data-themer-ui]" ? {} : null,
-          click: innerClick,
-        },
-        {
-          closest: () => null,
-          click: outerClick,
-        },
-      ],
-    })
-    vi.stubGlobal("window", { dispatchEvent })
-
-    try {
-      expect(openMountedThemer()).toBe(true)
-      expect(innerClick).not.toHaveBeenCalled()
-      expect(outerClick).toHaveBeenCalledTimes(1)
-      expect(dispatchEvent).not.toHaveBeenCalled()
-    } finally {
-      vi.unstubAllGlobals()
-    }
-
-    // Falls back to Ctrl+Shift+E keydown event on window when no external trigger exists
     const dispatched: Array<Record<string, unknown>> = []
     class FakeKeyboardEvent {
       readonly type: string
@@ -252,7 +224,6 @@ describe("live-theme-attrs", () => {
         this.shiftKey = Boolean(init.shiftKey)
       }
     }
-    vi.stubGlobal("document", { querySelectorAll: () => [] })
     vi.stubGlobal("KeyboardEvent", FakeKeyboardEvent)
     vi.stubGlobal("window", {
       dispatchEvent: (event: Record<string, unknown>) => {
@@ -262,7 +233,7 @@ describe("live-theme-attrs", () => {
     })
 
     try {
-      expect(openMountedThemer()).toBe(true)
+      expect(toggleMountedThemer()).toBe(true)
       expect(dispatched).toHaveLength(1)
       expect(dispatched[0]).toMatchObject({
         type: "keydown",
@@ -276,7 +247,7 @@ describe("live-theme-attrs", () => {
     }
   })
 
-  it("exports complete architecture catalogs with zero runtime themercn imports", () => {
+  it("exports complete architecture catalogs with zero runtime themercn imports or data-themer* queries", () => {
     expect(THEME_DOMAINS.map((domain) => domain.id)).toEqual([
       "color",
       "typography",
@@ -284,7 +255,6 @@ describe("live-theme-attrs", () => {
       "finish",
       "interaction",
     ])
-    expect(DESIGN_LAYERS).toHaveLength(3)
     expect(DESIGN_AXIS_CATALOG.length).toBeGreaterThanOrEqual(18)
 
     // 7 named CSS @layer bands + Unlayered Author CSS = 8 cascade bands in priority order
@@ -312,11 +282,14 @@ describe("live-theme-attrs", () => {
       "dialog",
     ])
 
-    const source = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "live-theme-attrs.ts"),
-      "utf8"
-    )
-    expect(source).not.toMatch(/from\s+["']themercn/)
-    expect(source).not.toMatch(/import\(\s*["']themercn/)
+    for (const file of ["live-theme-attrs.ts", "architecture-catalog.ts"]) {
+      const source = readFileSync(
+        join(dirname(fileURLToPath(import.meta.url)), file),
+        "utf8"
+      )
+      expect(source).not.toMatch(/from\s+["']themercn/)
+      expect(source).not.toMatch(/import\(\s*["']themercn/)
+      expect(source).not.toContain("data-themer")
+    }
   })
 })

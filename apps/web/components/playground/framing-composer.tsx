@@ -4,13 +4,10 @@ import { CheckIcon, CopyIcon, LayersIcon, MonitorIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
+import { FramingTupleControls } from "@/components/playground/framing-tuple-controls"
 import { CardSurface } from "@/components/primitives/card-surface"
 import {
-  ENVELOPE_COMPATIBLE_CAPS,
-  FRAME_CAPS,
-  FRAME_ENVELOPES,
   FRAMING_PRESET_RECIPES,
-  coerceFrameComposition,
   formatFrameTuple,
   frameProps,
   type FrameComposition,
@@ -28,12 +25,8 @@ import {
 } from "@/components/primitives/section"
 import { CONTAINER_FRAMINGS } from "@/lib/design-system"
 import {
-  FRAME_CAP_BY_ID,
-  FRAME_ENVELOPE_BY_ID,
   formatFramePropsSnippet,
   getLegalCompositionIndex,
-  isCatalogFrameCap,
-  isCatalogFrameEnvelope,
   isContainerFramingRecipeId,
   matchCanonicalRecipe,
   usesSurfaceWrapper,
@@ -131,27 +124,17 @@ export function FramingComposer({
     }
   }, [])
 
-  const compatibleCaps: readonly string[] =
-    ENVELOPE_COMPATIBLE_CAPS[composition.envelope]
   const activeRecipe = matchCanonicalRecipe(composition)
   const compositionIndex = getLegalCompositionIndex(composition)
   const needsSurface = usesSurfaceWrapper(composition)
-  const shouldWrapSurface =
-    needsSurface &&
-    (composition.envelope === "nested" || composition.envelope === "split")
   const tuple = formatFrameTuple(composition)
   const isAppliedToSections =
     sectionFraming !== "global" && formatFrameTuple(sectionFraming) === tuple
   const snippet = formatFramePropsSnippet(composition)
   const spreadSnippet = `{...${snippet}}`
-  const activeEnvelopeMeta = FRAME_ENVELOPE_BY_ID[composition.envelope]
-  const activeHeaderMeta = FRAME_CAP_BY_ID[composition.header]
-  const activeFooterMeta = FRAME_CAP_BY_ID[composition.footer]
 
-  const headerIntegrated =
-    shouldWrapSurface && composition.header === "integrated"
-  const footerIntegrated =
-    shouldWrapSurface && composition.footer === "integrated"
+  const headerIntegrated = needsSurface && composition.header === "integrated"
+  const footerIntegrated = needsSurface && composition.footer === "integrated"
 
   function handleApplyToPageSections() {
     setSectionFraming(composition)
@@ -295,7 +278,7 @@ export function FramingComposer({
             8 Named Recipes
           </span>
           <span className="text-xs text-muted-foreground">
-            One-click presets or compose any custom tuple below
+            One-click recipes or compose any custom tuple below
           </span>
         </div>
         <ToggleGroup
@@ -323,136 +306,16 @@ export function FramingComposer({
       <Separator />
 
       {/* 3-Slot Composer: Envelope, Header Cap, Footer Cap */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-3">
-        <div className="flex min-w-0 flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-foreground">
-              1. Envelope
-            </span>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {activeEnvelopeMeta.legalCount}{" "}
-              {activeEnvelopeMeta.legalCount === 1 ? "tuple" : "tuples"}
-            </span>
-          </div>
-          <ToggleGroup
-            aria-label="Outer Framing Envelope"
-            variant="outline"
-            size="sm"
-            spacing={1}
-            className="flex w-full flex-wrap"
-            value={[composition.envelope]}
-            onValueChange={(next) => {
-              const picked = next[0]
-              if (isCatalogFrameEnvelope(picked)) {
-                onCompositionChange(
-                  coerceFrameComposition({
-                    envelope: picked,
-                    header: composition.header,
-                    footer: composition.footer,
-                  })
-                )
-              }
-            }}
-          >
-            {FRAME_ENVELOPES.map((env) => (
-              <ToggleGroupItem key={env} value={env}>
-                {FRAME_ENVELOPE_BY_ID[env].label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          <p className="text-xs text-muted-foreground">
-            {activeEnvelopeMeta.description}
-          </p>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-foreground">
-              2. Header Cap
-            </span>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {compatibleCaps.length} / {FRAME_CAPS.length} compatible
-            </span>
-          </div>
-          <ToggleGroup
-            aria-label="Header Cap"
-            variant="outline"
-            size="sm"
-            spacing={1}
-            className="flex w-full flex-wrap"
-            value={[composition.header]}
-            onValueChange={(next) => {
-              const picked = next[0]
-              if (isCatalogFrameCap(picked)) {
-                onCompositionChange(
-                  coerceFrameComposition({
-                    envelope: composition.envelope,
-                    header: picked,
-                    footer: composition.footer,
-                  })
-                )
-              }
-            }}
-          >
-            {FRAME_CAPS.map((cap) => (
-              <ToggleGroupItem
-                key={cap}
-                value={cap}
-                disabled={!compatibleCaps.includes(cap)}
-              >
-                {FRAME_CAP_BY_ID[cap].label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          <p className="text-xs text-muted-foreground">
-            {activeHeaderMeta.description}
-          </p>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-foreground">
-              3. Footer Cap
-            </span>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {compatibleCaps.length} / {FRAME_CAPS.length} compatible
-            </span>
-          </div>
-          <ToggleGroup
-            aria-label="Footer Cap"
-            variant="outline"
-            size="sm"
-            spacing={1}
-            className="flex w-full flex-wrap"
-            value={[composition.footer]}
-            onValueChange={(next) => {
-              const picked = next[0]
-              if (isCatalogFrameCap(picked)) {
-                onCompositionChange(
-                  coerceFrameComposition({
-                    envelope: composition.envelope,
-                    header: composition.header,
-                    footer: picked,
-                  })
-                )
-              }
-            }}
-          >
-            {FRAME_CAPS.map((cap) => (
-              <ToggleGroupItem
-                key={cap}
-                value={cap}
-                disabled={!compatibleCaps.includes(cap)}
-              >
-                {FRAME_CAP_BY_ID[cap].label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-          <p className="text-xs text-muted-foreground">
-            {activeFooterMeta.description}
-          </p>
-        </div>
-      </div>
+      <FramingTupleControls
+        composition={composition}
+        onCompositionChange={onCompositionChange}
+        ariaLabels={{
+          envelope: "Outer Framing Envelope",
+          header: "Header Cap",
+          footer: "Footer Cap",
+        }}
+        detailed
+      />
 
       {/* Container Width Switcher + Live Wire Output Bar */}
       <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted/40 p-3.5">
@@ -564,7 +427,7 @@ export function FramingComposer({
             {...frameProps({ base: composition })}
           >
             <Card size="sm">
-              {shouldWrapSurface ? (
+              {needsSurface ? (
                 <>
                   {!headerIntegrated && cardHeader}
                   <CardSurface>
@@ -596,7 +459,7 @@ export function FramingComposer({
             </span>
           </div>
           <Section size="sm" framing={{ base: composition }}>
-            {shouldWrapSurface ? (
+            {needsSurface ? (
               <>
                 {!headerIntegrated && sectionHeader}
                 <SectionSurface>

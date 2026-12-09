@@ -1,6 +1,11 @@
 "use client"
 
-import { ChevronsUpDownIcon, InfoIcon } from "lucide-react"
+import {
+  ChevronsUpDownIcon,
+  InfoIcon,
+  LayersIcon,
+  PanelLeftIcon,
+} from "lucide-react"
 import { useState } from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
@@ -8,6 +13,7 @@ import { EscapeHatchesCard } from "@/components/playground/escape-hatches-card"
 import { LiveThemeIsland } from "@/components/playground/live-theme-island"
 import { CardSurface } from "@/components/primitives/card-surface"
 import { frameProps } from "@/components/primitives/frame-props"
+import { ItemBody } from "@/components/primitives/item-body"
 import {
   Section,
   SectionAction,
@@ -22,9 +28,9 @@ import {
   SCOPE_CASCADE_COMPONENTS,
   TIER2_FAMILY_PREFIXES,
   TIER3_COMPONENT_PREFIXES,
-  useLiveDocumentTheme,
   type ScopeCascadeComponentId,
-} from "@/lib/live-theme-attrs"
+} from "@/lib/architecture-catalog"
+import { useLiveDocumentTheme } from "@/lib/live-theme-attrs"
 import {
   Alert,
   AlertDescription,
@@ -57,7 +63,27 @@ import {
   DialogTrigger,
 } from "@workspace/ui/components/dialog"
 import { Input } from "@workspace/ui/components/input"
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemHeader,
+  ItemMedia,
+  ItemTitle,
+} from "@workspace/ui/components/item"
 import { Kbd, KbdGroup } from "@workspace/ui/components/kbd"
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+} from "@workspace/ui/components/sidebar"
 import {
   ToggleGroup,
   ToggleGroupItem,
@@ -80,9 +106,12 @@ function isScopeCascadeComponentId(
 
 export function SectionScopes() {
   const theme = useLiveDocumentTheme()
-  const { gridGapClass } = useCanvasLayout()
+  const { gridGapClass, resolveCols } = useCanvasLayout()
   const [selectedScopeId, setSelectedScopeId] =
     useState<ScopeCascadeComponentId>("card")
+  const [sidebarScopeRecipe, setSidebarScopeRecipe] = useState<
+    "nested" | "open"
+  >("nested")
 
   const activeScope =
     SCOPE_CASCADE_COMPONENTS.find((item) => item.id === selectedScopeId) ??
@@ -398,7 +427,8 @@ export function SectionScopes() {
       {/* Sub-section B: Self-Only Isolation & Asymmetric Framing */}
       <div
         className={cn(
-          "grid grid-cols-[minmax(0,1fr)] items-start lg:grid-cols-2",
+          "grid items-start",
+          resolveCols("grid-cols-[minmax(0,1fr)] lg:grid-cols-2"),
           gridGapClass
         )}
       >
@@ -493,6 +523,116 @@ export function SectionScopes() {
           </CardFooter>
         </Card>
       </div>
+
+      <Card size="sm" className="min-w-0">
+        <CardHeader>
+          <CardTitle>Self-Only Sidebar &amp; Item Isolation</CardTitle>
+          <CardDescription>
+            Local{" "}
+            <code className="font-mono">
+              frameProps(&quot;{sidebarScopeRecipe}&quot;)
+            </code>{" "}
+            on <code className="font-mono">&lt;Sidebar&gt;</code> and{" "}
+            <code className="font-mono">frameProps(&quot;segmented&quot;)</code>{" "}
+            on <code className="font-mono">&lt;Item&gt;</code> match strictly{" "}
+            <code className="font-mono">:where(:scope)</code> without leaking to
+            nested items or sibling cards.
+          </CardDescription>
+          <CardAction>
+            <ToggleGroup
+              aria-label="Self-scoped sidebar framing"
+              variant="outline"
+              size="sm"
+              spacing={0}
+              value={[sidebarScopeRecipe]}
+              onValueChange={(next) => {
+                const picked = next[0]
+                if (picked === "nested" || picked === "open") {
+                  setSidebarScopeRecipe(picked)
+                }
+              }}
+            >
+              <ToggleGroupItem value="nested">Nested</ToggleGroupItem>
+              <ToggleGroupItem value="open">Open</ToggleGroupItem>
+            </ToggleGroup>
+          </CardAction>
+        </CardHeader>
+        <CardContent>
+          <div
+            className={cn(
+              "grid items-start",
+              resolveCols("grid-cols-[minmax(0,1fr)] md:grid-cols-2"),
+              gridGapClass
+            )}
+          >
+            <div className="min-w-0 overflow-hidden rounded-xl border border-border">
+              <SidebarProvider defaultOpen className="min-h-0 w-full">
+                <Sidebar
+                  collapsible="none"
+                  data-testid="playground-sidebar-self-scope"
+                  className="w-full"
+                  {...frameProps(sidebarScopeRecipe)}
+                >
+                  <SidebarHeader>
+                    <div className="flex items-center justify-between gap-2 px-1 text-xs font-medium">
+                      <span className="inline-flex items-center gap-1.5">
+                        <PanelLeftIcon className="size-3.5" />
+                        Self-Scoped Sidebar
+                      </span>
+                      <Badge variant="outline">{sidebarScopeRecipe}</Badge>
+                    </div>
+                  </SidebarHeader>
+                  <SidebarContent>
+                    <SidebarGroup>
+                      <SidebarGroupLabel>Self-only scope</SidebarGroupLabel>
+                      <SidebarGroupContent>
+                        <SidebarMenu>
+                          <SidebarMenuItem>
+                            <SidebarMenuButton isActive size="sm">
+                              <span>Tokens &amp; Axes</span>
+                            </SidebarMenuButton>
+                          </SidebarMenuItem>
+                          <SidebarMenuItem>
+                            <SidebarMenuButton size="sm">
+                              <span>Export Registry</span>
+                            </SidebarMenuButton>
+                          </SidebarMenuItem>
+                        </SidebarMenu>
+                      </SidebarGroupContent>
+                    </SidebarGroup>
+                  </SidebarContent>
+                </Sidebar>
+              </SidebarProvider>
+            </div>
+
+            <Item
+              size="sm"
+              data-testid="playground-item-self-scope"
+              className="min-w-0"
+              {...frameProps("segmented")}
+            >
+              <ItemHeader>
+                <span className="text-xs font-medium text-muted-foreground">
+                  Self-Scoped Item
+                </span>
+                <Badge variant="secondary">ItemBody</Badge>
+              </ItemHeader>
+              <ItemBody>
+                <ItemMedia variant="icon">
+                  <LayersIcon />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>Horizontal Row Preserved</ItemTitle>
+                  <ItemDescription>
+                    Opt-in framing stays strictly on this row without altering
+                    sibling cards or the global frame tuple.
+                  </ItemDescription>
+                </ItemContent>
+              </ItemBody>
+            </Item>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Sub-section C: Live Theme Island */}
       <LiveThemeIsland />

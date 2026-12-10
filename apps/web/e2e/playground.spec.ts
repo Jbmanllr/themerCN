@@ -447,7 +447,8 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
 
     await selectOption(breakSection, page, "Section break variant", "Gap")
     const gapBreak = await measureBreak()
-    expect(gapBreak.height).toBe("48px")
+    // Clean preset boots with data-ui-density="compact", so default SectionBreak adapts to 2rem (32px).
+    expect(gapBreak.height).toBe("32px")
     expect(gapBreak.backgroundImage).toBe("none")
     expect(gapBreak.borderInlineStartWidth).toBe("0px")
     expect(gapBreak.upperBorderBlockEndWidth).toBeGreaterThan(0)
@@ -1346,12 +1347,12 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
           '[data-framing-demo="nested"] [data-slot="button"].border-border'
         ),
         outlineBadge: bc(
-          'section#sec-framing [data-slot="badge"].border-border'
+          'section#sec-bento-grid [data-slot="badge"].border-border'
         ),
         separator: alphaOf(
           getComputedStyle(
             document.querySelector(
-              'section#sec-framing [data-slot="separator"]'
+              'section#sec-bento-grid [data-slot="separator"]'
             )!
           ).backgroundColor
         ),

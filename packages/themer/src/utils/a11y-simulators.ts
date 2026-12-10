@@ -78,9 +78,9 @@ const REDUCED_TRANSPARENCY_VISUAL = `
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-  [data-slot="card"] {
-    background-color: var(--card);
-    border: 1px solid var(--border);
+  :is([data-ui-material="frosted"], [data-ui-material="liquid-glass"]) [data-slot="card"],
+  :is([data-ui-material="frosted"], [data-ui-material="liquid-glass"]) [data-frame="panel"] {
+    --_ui-bg: var(--_ui-override-bg, var(--card));
   }
   [data-slot="popover-content"],
   [data-slot="dialog-content"],
@@ -104,6 +104,8 @@ const MORE_CONTRAST_LIGHT_VARS = `
   --input: oklch(0.42 0 0);
   --ring: oklch(0.14 0 0);
   --border-width: max(1px, var(--ui-border-width-base, 1px));
+  --contrast-ring-border-width: var(--border-width, 1px);
+  --contrast-ring-shadow: 0 0 #0000;
   color: var(--foreground);
 `
 
@@ -116,6 +118,8 @@ const MORE_CONTRAST_DARK_VARS = `
   --input: oklch(0.68 0 0);
   --ring: oklch(0.95 0 0);
   --border-width: max(1px, var(--ui-border-width-base, 1px));
+  --contrast-ring-border-width: var(--border-width, 1px);
+  --contrast-ring-shadow: 0 0 #0000;
   color: var(--foreground);
 `
 
@@ -219,18 +223,18 @@ const DOCUMENT_SIM_CSS = /* css */ `
 
 /* Host page visual simulator rules (exact dual of ThemerScope @scope). */
 @scope (:root) to ([data-themer]) {
-  :root[${RM}] {${REDUCED_MOTION_VISUAL}}
-  :root[${RT}] {${REDUCED_TRANSPARENCY_VISUAL}}
-  :root[${MC}] {${MORE_CONTRAST_VISUAL}}
-  :root[${FC}]:not(.dark) body {
+  :scope[${RM}] {${REDUCED_MOTION_VISUAL}}
+  :scope[${RT}] {${REDUCED_TRANSPARENCY_VISUAL}}
+  :scope[${MC}] {${MORE_CONTRAST_VISUAL}}
+  :scope[${FC}]:not(.dark) body {
     background-color: #ffffff;
     color: #000000;
   }
-  :root.dark[${FC}] body {
+  :scope.dark[${FC}] body {
     background-color: #000000;
     color: #ffffff;
   }
-  :root[${FC}] {${FORCED_COLORS_VISUAL}}
+  :scope[${FC}] {${FORCED_COLORS_VISUAL}}
 }
 
 /* Workspace Preview canvas and preview portals custom-property overrides. */

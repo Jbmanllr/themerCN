@@ -744,7 +744,7 @@ describe("Visual Weight Budget (W) & deterministic 2-phase idempotent harmonizeT
     expect(afterReport.summary.physicsErrorCount).toBe(0)
     expect(harmonizeTheme(next, "light")).toBe(next)
 
-    // Law 1 opaque flat merged card: enables hairline-ring and nudges invisible light --border.
+    // Law 1 opaque flat merged card: enables ring border and nudges invisible light --border.
     const flatMerged: ThemeState = {
       ...base,
       framing: { ...base.framing, ...FRAMING_RECIPES.unified },
@@ -766,7 +766,7 @@ describe("Visual Weight Budget (W) & deterministic 2-phase idempotent harmonizeT
       },
     }
     const sepHarmonized = harmonizeTheme(flatMerged, "light")
-    expect(sepHarmonized.finish.borderStyle).toBe("hairline-ring")
+    expect(sepHarmonized.finish.borderStyle).toBe("ring")
     expect(sepHarmonized.color.light.border).not.toBe("#ffffff")
     expect(
       evaluateGuardrails(sepHarmonized, "light").summary.physicsErrorCount

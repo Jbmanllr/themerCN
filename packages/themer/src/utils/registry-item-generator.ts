@@ -21,8 +21,8 @@
 //   - Optional Local Primitive files (8 files: `frame-props.ts`, `<Section>`,
 //     `<Panel>`, `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<BentoGrid>`,
 //     `<Well>`) emit under `@components/themer/` when asymmetric framing,
-//     non-`"auto"` Macro App Shell, non-`"open"` Macro Page Sections, or
-//     Tier 3 `panel` overrides are active (or toggled on).
+//     non-`"auto"` Macro App Shell, or Tier 3 `panel` overrides are active
+//     (or toggled on).
 // - Zero `!important`, zero `data-themer*` strings (ADR 0004).
 //
 // See: packages/themer/ARCHITECTURE.md ("Export and import").
@@ -167,8 +167,8 @@ function framingNeedsSharedSurface(
  * `<Panel>`, `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<BentoGrid>`,
  * `<Well>`) should be bundled by default: `true` when global or `cards`
  * framing requires a shared surface (asymmetric `split` or asymmetric
- * `nested`), Macro App Shell is non-`"auto"`, Macro Page Sections is
- * non-`"open"`, or Tier 3 `panel` overrides are active.
+ * `nested`), Macro App Shell is non-`"auto"`, or Tier 3 `panel` overrides are
+ * active.
  */
 export function shouldDefaultIncludePrimitives(
   themeState: ThemeState
@@ -179,7 +179,6 @@ export function shouldDefaultIncludePrimitives(
     return true
   }
   if (themeState.framing.shell !== "auto") return true
-  if (themeState.framing.page !== "open") return true
   const panelOverrides = themeState.componentOverrides.panel
   if (
     panelOverrides &&

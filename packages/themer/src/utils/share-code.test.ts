@@ -464,24 +464,6 @@ describe('encodeShareCode / decodeShareCode v"b" compact & extended round-trips'
     expect(decoded.componentOverrides).toEqual(custom.componentOverrides)
   })
 
-  it("round-trips non-default framing.page via extended delta while keeping open exact b0", () => {
-    const defaultEncoded = encodeShareCode(defaultThemeState)
-    expect(defaultEncoded.compact).toBe("b0")
-    expect(defaultEncoded.fidelity).toBe("exact")
-
-    const railsState: ThemeState = {
-      ...defaultThemeState,
-      framing: { ...defaultThemeState.framing, page: "crosshairs" },
-    }
-    const encoded = encodeShareCode(railsState)
-    expect(encoded.fidelity).toBe("extended")
-    expect(encoded.full).not.toBeNull()
-    const decoded = decodeShareCode(encoded.full!)
-    expect(decoded.ok).toBe(true)
-    if (!decoded.ok) return
-    expect(decoded.framing.page).toBe("crosshairs")
-  })
-
   it("supports clearing preset shadows (sh: null) and clearing preset darkFonts (tdfc)", () => {
     const doom = presetState("doom-64")
     const finishWithoutShadows = { ...doom.finish }
@@ -708,7 +690,7 @@ describe('encodeShareCode / decodeShareCode v"b" compact & extended round-trips'
       finish: {
         ...defaultThemeState.finish,
         borderWidth: "2px",
-        borderStyle: "hairline-ring",
+        borderStyle: "ring",
         material: "frosted",
         elevation: "diffused",
         darkElevation: "border-rim",
@@ -749,7 +731,7 @@ describe('encodeShareCode / decodeShareCode v"b" compact & extended round-trips'
     expect(decoded.framing.radiusInnerPx).toBe(8)
     expect(decoded.framing.segmentedGapPx).toBe(4)
     expect(decoded.finish.borderWidth).toBe("2px")
-    expect(decoded.finish.borderStyle).toBe("hairline-ring")
+    expect(decoded.finish.borderStyle).toBe("ring")
     expect(decoded.finish.material).toBe("frosted")
     expect(decoded.finish.elevation).toBe("diffused")
     expect(decoded.finish.darkElevation).toBe("border-rim")
@@ -1126,7 +1108,6 @@ describe('encodeShareCode / decodeShareCode v"b" compact & extended round-trips'
     // S3-02: Reject CSS-breaking / url() / unbalanced-delimiter payloads across delta fields.
     for (const unsafePayload of [
       { l: { primary: "red; } body { display: none" } },
-      { gp: "bogus" },
       { tf: { sans: "Inter; } body { color: red" } },
       { tdf: { mono: 'Fira Code", url(https://evil.test)' } },
       { gr: "1rem; } body { display: none" },

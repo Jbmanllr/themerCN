@@ -123,7 +123,7 @@ const W_ELEVATION: Readonly<
   Record<ResolvedSurfacePhysics["elevation"], number>
 > = {
   none: 0,
-  hairline: 1.0,
+  subtle: 1.0,
   soft: 1.0,
   diffused: 1.5,
   stepped: 1.5,
@@ -167,12 +167,10 @@ function computeVisualWeight(
 ): number {
   const borderWidthPx = parseLength(physics.borderWidth, "px", 0)
   const wBorder =
-    physics.borderStyle === "hairline-ring" && borderWidthPx === 0
-      ? physics.elevation === "hairline"
+    borderWidthPx === 0
+      ? 0
+      : borderWidthPx < 1
         ? 0.5
-        : 1.0
-      : borderWidthPx === 0
-        ? 0
         : borderWidthPx >= 2 && theme.color.contrastLevel === "high"
           ? 2.0
           : 1.0
@@ -606,7 +604,7 @@ describe("Flagship Presets mathematical verification (WCAG 2.2, sRGB gamut, Laws
               ? 0.04
               : 0.035
         const borderVis =
-          (borderWidthPx > 0 || physics.borderStyle === "hairline-ring") &&
+          borderWidthPx > 0 &&
           Math.max(
             contrastRatio(s.border, s.card),
             contrastRatio(s.border, s.background)

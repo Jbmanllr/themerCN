@@ -706,9 +706,9 @@ restarts it when the frame loads a new document.
   surface, concentric-radius, elevation, specular, motion, focus-ring,
   state-layer, plural Component Family (`--cards-*`..`--conversation-*`), and
   singular curated Tier 3 (`--card-*`, `--panel-*`, `--button-*`, …) custom
-  properties plus up to 20 `data-ui-*` attributes (`16` always, including the
+  properties plus up to 19 `data-ui-*` attributes (`16` always, including the
   3-token `data-ui-framing="e-<envelope> h-<header> f-<footer>"`, plus up to
-  `4` conditional: `data-ui-shell`, `data-ui-page`, `data-ui-region-polarity`,
+  `3` conditional: `data-ui-shell`, `data-ui-region-polarity`,
   `data-ui-families` per [ADR 0004](../../docs/adr/0004-dom-attribute-namespaces.md)).
   It is pure, `WeakMap`-memoized on `ThemeState`, uses CSS `color-mix()` and
   `calc()` with zero `culori` parses and zero `JSON.stringify` calls, and emits

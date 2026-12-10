@@ -456,7 +456,7 @@ function evaluatePhysicsLaws(
       severity: "warn",
       title: `Visual Weight Budget W = ${visualWeight.total.toFixed(2)} is very low`,
       message:
-        "With W < 0.5 and low tonal step between cards and background, add subtle tonal separation or a hairline border.",
+        "With W < 0.5 and low tonal step between cards and background, add subtle tonal separation or a subtle border.",
       autoFixable: false,
     })
   }

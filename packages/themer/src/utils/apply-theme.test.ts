@@ -1161,7 +1161,7 @@ describe("diffed data-ui-* attributes and restore reconciliation", () => {
     html.setAttribute("data-ui-custom-host", "keep")
     html.setAttribute("data-ui-isolate", "")
     doc.view[RESTORE_ATTRS_RECORD] = {
-      "data-ui-finish": "hairline",
+      "data-ui-finish": "minimal",
       "data-ui-framing": null,
       "data-ui-shell": null,
     }
@@ -1171,21 +1171,21 @@ describe("diffed data-ui-* attributes and restore reconciliation", () => {
     expect(html.getAttribute("lang")).toBe("en")
     expect(html.getAttribute("data-ui-isolate")).toBe("")
     expect(html.getAttribute("data-ui-custom-host")).toBe("keep")
-    expect(html.getAttribute("data-ui-finish")).toBe("hairline")
+    expect(html.getAttribute("data-ui-finish")).toBe("minimal")
     expect(html.getAttribute("data-ui-framing")).toBeNull()
     expect(html.getAttribute("data-ui-shell")).toBeNull()
     expect(doc.view[RESTORE_ATTRS_RECORD]).toBeUndefined()
 
     // Calling clearRestoreAttributes again with no recorded pre-paint mutations leaves static Host attrs untouched.
     clearRestoreAttributes(html)
-    expect(html.getAttribute("data-ui-finish")).toBe("hairline")
+    expect(html.getAttribute("data-ui-finish")).toBe("minimal")
     expect(html.getAttribute("data-ui-custom-host")).toBe("keep")
   })
 
   it("snapshots preexisting Host data-ui-* baseline before first live apply (or from pre-paint record) and restores it on removeThemeFromElement", () => {
     const doc = new FakeDocument()
     const html = root(doc)
-    html.setAttribute("data-ui-finish", "hairline")
+    html.setAttribute("data-ui-finish", "minimal")
     html.setAttribute("data-ui-framing", "e-unified h-integrated f-integrated")
     html.setAttribute("data-ui-shell", "inset")
     html.setAttribute("data-ui-custom-host", "keep")
@@ -1206,7 +1206,7 @@ describe("diffed data-ui-* attributes and restore reconciliation", () => {
 
     // Disabling / unmounting restores exact original Host attributes and strips Themer-added ones.
     removeThemeFromElement(html)
-    expect(html.getAttribute("data-ui-finish")).toBe("hairline")
+    expect(html.getAttribute("data-ui-finish")).toBe("minimal")
     expect(html.getAttribute("data-ui-framing")).toBe(
       "e-unified h-integrated f-integrated"
     )
@@ -1218,12 +1218,12 @@ describe("diffed data-ui-* attributes and restore reconciliation", () => {
   it("adopts pre-paint RESTORE_ATTRS_RECORD baseline on first live apply so subsequent teardown restores original Host values rather than pre-paint values", () => {
     const doc = new FakeDocument()
     const html = root(doc)
-    // Simulate head script having already mutated data-ui-finish from "hairline" -> "molded"
+    // Simulate head script having already mutated data-ui-finish from "minimal" -> "molded"
     // and added data-ui-shell="floating" (originally null).
     html.setAttribute("data-ui-finish", "molded")
     html.setAttribute("data-ui-shell", "floating")
     doc.view[RESTORE_ATTRS_RECORD] = {
-      "data-ui-finish": "hairline",
+      "data-ui-finish": "minimal",
       "data-ui-shell": null,
     }
 
@@ -1232,7 +1232,7 @@ describe("diffed data-ui-* attributes and restore reconciliation", () => {
     expect(html.getAttribute("data-ui-shell")).toBeNull()
 
     removeThemeFromElement(html)
-    expect(html.getAttribute("data-ui-finish")).toBe("hairline")
+    expect(html.getAttribute("data-ui-finish")).toBe("minimal")
     expect(html.getAttribute("data-ui-shell")).toBeNull()
   })
 })

@@ -401,7 +401,7 @@ describe("generateThemeScript", () => {
   })
 
   it("snapshots preexisting Host data-ui-* attributes into window memory before mutating <html> and preserves the original baseline across reruns", () => {
-    document.documentElement.setAttribute("data-ui-finish", "hairline")
+    document.documentElement.setAttribute("data-ui-finish", "minimal")
     document.documentElement.setAttribute(
       "data-ui-framing",
       "e-unified h-integrated f-integrated"
@@ -426,7 +426,7 @@ describe("generateThemeScript", () => {
       "floating"
     )
     expect((window as RestoreAttrsRecordHost)[RESTORE_ATTRS_RECORD]).toEqual({
-      "data-ui-finish": "hairline",
+      "data-ui-finish": "minimal",
       "data-ui-framing": "e-unified h-integrated f-integrated",
       "data-ui-shell": null,
     })
@@ -444,7 +444,7 @@ describe("generateThemeScript", () => {
     })
     runScript()
     expect((window as RestoreAttrsRecordHost)[RESTORE_ATTRS_RECORD]).toEqual({
-      "data-ui-finish": "hairline",
+      "data-ui-finish": "minimal",
       "data-ui-framing": "e-unified h-integrated f-integrated",
       "data-ui-shell": null,
     })

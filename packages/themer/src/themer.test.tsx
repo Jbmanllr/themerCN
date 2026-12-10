@@ -263,7 +263,7 @@ describe("Themer", () => {
         "e-nested h-nested f-nested"
       )
       ;(window as RestoreAttrsRecordHost)[RESTORE_ATTRS_RECORD] = {
-        "data-ui-finish": "hairline",
+        "data-ui-finish": "minimal",
         "data-ui-framing": null,
       }
       const headFont = document.createElement("link")
@@ -292,7 +292,7 @@ describe("Themer", () => {
 
         expect(document.getElementById("themercn-restore")).toBeNull()
         expect(document.documentElement.getAttribute("data-ui-finish")).toBe(
-          "hairline"
+          "minimal"
         )
         expect(
           document.documentElement.getAttribute("data-ui-framing")
@@ -308,7 +308,7 @@ describe("Themer", () => {
     })
 
     it("preserves static Host data-ui-* attributes on disabled mount and restores them when toggling override off", async () => {
-      document.documentElement.setAttribute("data-ui-finish", "hairline")
+      document.documentElement.setAttribute("data-ui-finish", "minimal")
       document.documentElement.setAttribute(
         "data-ui-framing",
         "e-unified h-integrated f-integrated"
@@ -323,7 +323,7 @@ describe("Themer", () => {
 
       await mount({ storageNamespace: "static-host-off" })
       expect(document.documentElement.getAttribute("data-ui-finish")).toBe(
-        "hairline"
+        "minimal"
       )
       expect(document.documentElement.getAttribute("data-ui-framing")).toBe(
         "e-unified h-integrated f-integrated"
@@ -342,7 +342,7 @@ describe("Themer", () => {
         usePreferencesStore.getState().setThemeOverrideEnabled(false)
       })
       expect(document.documentElement.getAttribute("data-ui-finish")).toBe(
-        "hairline"
+        "minimal"
       )
       expect(document.documentElement.getAttribute("data-ui-framing")).toBe(
         "e-unified h-integrated f-integrated"

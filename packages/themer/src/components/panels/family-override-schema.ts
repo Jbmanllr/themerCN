@@ -663,7 +663,7 @@ export type EffectiveRadiusFramingSlice = Pick<
 export function resolveEffectiveGlobalRadius(
   inheritsFrom: string,
   framing: EffectiveRadiusFramingSlice,
-  finish: Pick<ThemeFinishDomain, "profile" | "borderWidth">
+  finish: Pick<ThemeFinishDomain, "profile" | "borderWidth" | "borderStyle">
 ): { readonly token: string; readonly value: string } {
   const rawRadius = framing.radius.trim()
   const outerDisplay =
@@ -680,7 +680,8 @@ export function resolveEffectiveGlobalRadius(
   const physics = resolveFramingPhysics(
     framing,
     finish.profile,
-    finish.borderWidth
+    finish.borderWidth,
+    finish.borderStyle
   )
 
   if (inheritsFrom === "--radius-inner") {

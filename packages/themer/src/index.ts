@@ -15,7 +15,6 @@ export type {
   FrameComposition,
   FrameEnvelope,
   ModeScopedValue,
-  PageSectionStyle,
   PartialCustomShadowScale,
   PartialThemeColorDomain,
   PartialThemeColorTokens,

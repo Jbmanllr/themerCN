@@ -22,7 +22,7 @@
   --color-surface-tray: var(--surface-tray);
   --color-surface-well: var(--surface-well);
   --color-surface-floating: var(--surface-floating);
-  --color-surface-hairline: var(--surface-hairline);
+  --color-border-subtle: var(--border-subtle);
 
   --radius-sm: var(--_ui-r-sm, calc(var(--radius) * 0.6));
   --radius-md: var(--_ui-r-md, calc(var(--radius) * 0.8));

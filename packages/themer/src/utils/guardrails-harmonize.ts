@@ -552,12 +552,12 @@ export function harmonizeTheme(
         setFinishPin("specularRim", "subtle")
         delFinishPin("specularIntensityPct")
       }
-      setFinishPin("borderStyle", "hairline-ring")
-      setFinishPin("borderWidth", "0px")
+      setFinishPin("borderStyle", "ring")
+      setFinishPin("borderWidth", "0.5px")
       delFinishPin("borderOpacityPct")
     } else if (law1Broken) {
-      setFinishPin("borderStyle", "hairline-ring")
-      setFinishPin("borderWidth", "0px")
+      setFinishPin("borderStyle", "ring")
+      setFinishPin("borderWidth", "0.5px")
       delFinishPin("borderOpacityPct")
     }
 

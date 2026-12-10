@@ -34,7 +34,6 @@ export type {
   Motion,
   NeutralTint,
   OpticalTracking,
-  PageSectionStyle,
   RadiusMode,
   RegionPolarity,
   ResolvedRestoreCache,

@@ -40,7 +40,7 @@ const SIMULATOR_ROWS: ReadonlyArray<{
     title: "More Contrast",
     mediaQuery: "prefers-contrast: more",
     description:
-      "Strengthens borders, hairline strokes, and focus rings for high-contrast OS preferences.",
+      "Strengthens borders, thin strokes, and focus rings for high-contrast OS preferences.",
   },
   {
     key: "forcedColors",

@@ -66,9 +66,10 @@ describe("Playground Curated Canvas catalog", () => {
     ).toEqual(["nested", "detached", "sleeve"])
   })
 
-  it("exposes the 3 Architecture sidebar sections with plain-English metadata", () => {
+  it("exposes the 4 Architecture sidebar sections with plain-English metadata", () => {
     expect(ARCHITECTURE_SECTIONS.map((item) => item.id)).toEqual([
       "overview",
+      "sec-layout-atlas",
       "sec-layers",
       "sec-scopes",
     ])

@@ -20,18 +20,18 @@ import {
   type CanvasGridMode,
   type CanvasLayoutState,
   type PageRailWidthOption,
-  type PageSectionControl,
   type PageSectionRhythmOption,
   type PanelFramingControl,
   type PanelFramingSelectValue,
   type PanelSizeOption,
+  type SectionGuideOption,
 } from "@/lib/canvas-layout"
 
 export interface CanvasLayoutContextValue extends CanvasLayoutState {
   readonly gridGapClass: string
   readonly isCustomized: boolean
   readonly resolveCols: (autoClass: string) => string
-  readonly setPageStyle: (next: PageSectionControl) => void
+  readonly setRailGuide: (next: SectionGuideOption) => void
   readonly setRailWidth: (next: PageRailWidthOption) => void
   readonly setSectionRhythm: (next: PageSectionRhythmOption) => void
   readonly setPanelFraming: (next: PanelFramingControl) => void
@@ -41,6 +41,7 @@ export interface CanvasLayoutContextValue extends CanvasLayoutState {
   ) => void
   readonly setPanelSize: (next: PanelSizeOption) => void
   readonly setGridVariant: (next: CanvasGridMode) => void
+  readonly setGridFlush: (next: boolean) => void
   readonly setGridMarks: (next: boolean) => void
   readonly setGridGap: (next: CanvasGridGap) => void
   readonly setGridCols: (next: CanvasGridColumns) => void
@@ -55,13 +56,14 @@ const DEFAULT_CONTEXT_VALUE: CanvasLayoutContextValue = {
   isCustomized: false,
   resolveCols: (autoClass) =>
     resolveGridColsClass(DEFAULT_CANVAS_LAYOUT.gridCols, autoClass),
-  setPageStyle: noop,
+  setRailGuide: noop,
   setRailWidth: noop,
   setSectionRhythm: noop,
   setPanelFraming: noop,
   setPanelOverride: noop,
   setPanelSize: noop,
   setGridVariant: noop,
+  setGridFlush: noop,
   setGridMarks: noop,
   setGridGap: noop,
   setGridCols: noop,
@@ -80,8 +82,8 @@ const CanvasLayoutContext = createContext<CanvasLayoutContextValue>(
 export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<CanvasLayoutState>(DEFAULT_CANVAS_LAYOUT)
 
-  const setPageStyle = useCallback((pageStyle: PageSectionControl) => {
-    setState((prev) => ({ ...prev, pageStyle }))
+  const setRailGuide = useCallback((railGuide: SectionGuideOption) => {
+    setState((prev) => ({ ...prev, railGuide }))
   }, [])
 
   const setRailWidth = useCallback((railWidth: PageRailWidthOption) => {
@@ -117,6 +119,10 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({ ...prev, gridVariant }))
   }, [])
 
+  const setGridFlush = useCallback((gridFlush: boolean) => {
+    setState((prev) => ({ ...prev, gridFlush }))
+  }, [])
+
   const setGridMarks = useCallback((gridMarks: boolean) => {
     setState((prev) => ({ ...prev, gridMarks }))
   }, [])
@@ -140,13 +146,14 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
       isCustomized: isCanvasLayoutCustomized(state),
       resolveCols: (autoClass: string) =>
         resolveGridColsClass(state.gridCols, autoClass),
-      setPageStyle,
+      setRailGuide,
       setRailWidth,
       setSectionRhythm,
       setPanelFraming,
       setPanelOverride,
       setPanelSize,
       setGridVariant,
+      setGridFlush,
       setGridMarks,
       setGridGap,
       setGridCols,
@@ -154,13 +161,14 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
     }),
     [
       state,
-      setPageStyle,
+      setRailGuide,
       setRailWidth,
       setSectionRhythm,
       setPanelFraming,
       setPanelOverride,
       setPanelSize,
       setGridVariant,
+      setGridFlush,
       setGridMarks,
       setGridGap,
       setGridCols,

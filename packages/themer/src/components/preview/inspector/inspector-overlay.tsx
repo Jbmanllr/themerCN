@@ -109,6 +109,9 @@ function InspectorScopeJumpSection({
   const finishBorderWidth = useEditorStore(
     (state) => state.themeState.finish.borderWidth
   )
+  const finishBorderStyle = useEditorStore(
+    (state) => state.themeState.finish.borderStyle
+  )
 
   const familyOverrideCount = familyEntry ? Object.keys(familyEntry).length : 0
   const compOverrideCount = componentEntry
@@ -122,7 +125,11 @@ function InspectorScopeJumpSection({
   const globalRadius = resolveEffectiveGlobalRadius(
     getFamilyRadiusInheritsFrom(family),
     framing,
-    { profile: finishProfile, borderWidth: finishBorderWidth }
+    {
+      profile: finishProfile,
+      borderWidth: finishBorderWidth,
+      borderStyle: finishBorderStyle,
+    }
   )
 
   const configuredSource =

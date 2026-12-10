@@ -72,7 +72,7 @@ const FIELD_FILLS = [
 ] as const
 
 const PRESET_ITEMS = [
-  { label: "Clean (Hairline)", value: "clean" },
+  { label: "Clean (Minimal)", value: "clean" },
   { label: "Classic (Nested)", value: "classic" },
   { label: "Editorial (Outboard)", value: "editorial" },
   { label: "Cockpit (Technical)", value: "cockpit" },

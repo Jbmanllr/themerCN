@@ -74,12 +74,12 @@ export interface DerivedSurfaceOutput {
 /**
  * Canonical surface shadow elevation depth defaults (px) shared across
  * `deriveSurfaceShadow`, Guardrails physics (`isShadowActive` / visual weight),
- * and `FinishPanel`. `hairline` keeps `2` because it renders a subtle
+ * and `FinishPanel`. `subtle` keeps `2` because it renders a subtle
  * `0 1px 2px` drop shadow.
  */
 export const DEFAULT_ELEVATION_DEPTH_PX: Readonly<Record<Elevation, number>> = {
   none: 0,
-  hairline: 2,
+  subtle: 2,
   soft: 1,
   diffused: 8,
   stepped: 3,
@@ -120,15 +120,15 @@ export const FINISH_PROFILES: Readonly<Record<Finish, FinishProfile>> = {
     iconStroke: "1.75",
     framePadPx: 6,
   },
-  hairline: {
+  minimal: {
     material: "opaque",
-    elevation: "hairline",
+    elevation: "subtle",
     darkElevation: "border-rim",
     surfaceContour: "flat",
     controlBevel: "none",
     specularRim: "off",
-    borderWidth: "0px",
-    borderStyle: "hairline-ring",
+    borderWidth: "0.5px",
+    borderStyle: "ring",
     cornerShape: "round",
     lightAngle: "overhead",
     shadowTint: "neutral",
@@ -143,8 +143,8 @@ export const FINISH_PROFILES: Readonly<Record<Finish, FinishProfile>> = {
     surfaceContour: "flat",
     controlBevel: "machined",
     specularRim: "subtle",
-    borderWidth: "0px",
-    borderStyle: "hairline-ring",
+    borderWidth: "1px",
+    borderStyle: "ring",
     cornerShape: "round",
     lightAngle: "overhead",
     shadowTint: "neutral",
@@ -175,8 +175,8 @@ export const FINISH_PROFILES: Readonly<Record<Finish, FinishProfile>> = {
     surfaceContour: "flat",
     controlBevel: "subtle",
     specularRim: "crisp",
-    borderWidth: "0px",
-    borderStyle: "hairline-ring",
+    borderWidth: "1px",
+    borderStyle: "ring",
     cornerShape: "squircle",
     lightAngle: "overhead",
     shadowTint: "surface-tinted",
@@ -296,7 +296,7 @@ export const KNOWN_DERIVED_GLOBAL_PROPERTIES: readonly string[] = [
   "--surface-tray",
   "--surface-well",
   "--surface-floating",
-  "--surface-hairline",
+  "--border-subtle",
   "--ui-surface-current",
   "--ui-stroke-transparent",
   "--radius-outer",
@@ -312,7 +312,6 @@ export const KNOWN_DERIVED_GLOBAL_PROPERTIES: readonly string[] = [
   "--border-width",
   "--ui-border-width-base",
   "--ui-control-border-width",
-  "--hairline-width",
   "--shadow-surface",
   "--shadow-floating",
   "--inset-shadow-specular",
@@ -706,10 +705,11 @@ export function resolveFramingPhysics(
     "radiusMode" | "cornerShape" | "framePad" | "density"
   >,
   finishProfile: Finish,
-  finishBorderWidth: string | undefined
+  finishBorderWidth: string | undefined,
+  finishBorderStyle?: ResolvedSurfacePhysics["borderStyle"]
 ): Pick<
   ResolvedSurfacePhysics,
-  "radiusMode" | "cornerShape" | "framePad" | "borderWidth"
+  "radiusMode" | "cornerShape" | "framePad" | "borderWidth" | "borderStyle"
 > {
   const profile = FINISH_PROFILES[finishProfile]
   return {
@@ -719,6 +719,7 @@ export function resolveFramingPhysics(
       framing.framePad ??
       densityAdjustedPad(profile.framePadPx, framing.density),
     borderWidth: finishBorderWidth ?? profile.borderWidth,
+    borderStyle: finishBorderStyle ?? profile.borderStyle,
   }
 }
 
@@ -796,7 +797,7 @@ function deriveSurfaceShadow(
   switch (physics.elevation) {
     case "none":
       return `0 1px 2px ${sc(mode === "dark" ? 0.3 : 0.06)}`
-    case "hairline": {
+    case "subtle": {
       if (mode === "dark") {
         const drop = `0 1px 2px ${sc(0.4)}`
         if (borderScale === 0) return drop
@@ -811,7 +812,7 @@ function deriveSurfaceShadow(
       const blur = Math.max(2, y * 2)
       const drop = `0 ${formatCssNumber(y)}px ${formatCssNumber(blur)}px ${sc(mode === "dark" ? 0.3 : 0.04)}`
       if (borderScale === 0) return drop
-      return `0 0 0 1px var(--surface-hairline), ${drop}`
+      return `0 0 0 1px var(--border-subtle), ${drop}`
     }
     case "diffused": {
       const depth =
@@ -824,7 +825,7 @@ function deriveSurfaceShadow(
       } else if (mode === "dark" && physics.darkElevation === "border-rim") {
         rim = `0 0 0 0.5px oklch(1 0 0 / ${scaledRimAlpha(0.12, borderScale)}), `
       } else {
-        rim = "0 0 0 0.5px var(--surface-hairline), "
+        rim = "0 0 0 0.5px var(--border-subtle), "
       }
       return `${rim}0 ${formatCssNumber(depth)}px ${formatCssNumber(blur)}px ${formatCssNumber(spread)}px ${sc(mode === "dark" ? 0.42 : 0.09)}`
     }
@@ -884,7 +885,7 @@ function deriveFloatingShadow(
   const darkRim =
     mode === "dark" && physics.darkElevation === "border-rim"
       ? `0 0 0 1px oklch(1 0 0 / ${scaledRimAlpha(0.12, borderScale)})`
-      : "0 0 0 1px var(--surface-hairline)"
+      : "0 0 0 1px var(--border-subtle)"
   return `${darkRim}, ${drop}`
 }
 
@@ -1041,9 +1042,6 @@ export function computeThemeAttributes(
   if (framing.shell !== "auto") {
     attrs["data-ui-shell"] = framing.shell
   }
-  if (framing.page !== "open") {
-    attrs["data-ui-page"] = framing.page
-  }
   const familyTokens = formatFamilyAttrTokens(familyOverrides)
   if (familyTokens.length > 0) {
     attrs["data-ui-families"] = familyTokens.join(" ")
@@ -1084,7 +1082,7 @@ export function computeInnerRadiusPx(args: {
   physics: Pick<
     ResolvedSurfacePhysics,
     "radiusMode" | "cornerShape" | "framePad" | "borderWidth"
-  >
+  > & { readonly borderStyle?: ResolvedSurfacePhysics["borderStyle"] }
   framing?: Pick<ThemeFramingDomain, "radiusOuterPx" | "radiusInnerPx">
   ignoreInnerOverride?: boolean
 }): number {
@@ -1096,7 +1094,12 @@ export function computeInnerRadiusPx(args: {
   if (outerPx <= 0) return 0
   if (physics.radiusMode === "uniform") return outerPx
   const padPx = Math.max(0, parseLength(physics.framePad, "px", 6))
-  const borderPx = Math.max(0, parseLength(physics.borderWidth, "px", 1))
+  // Ring borders render as external box-shadows (`border-width: 0px`), so they
+  // occupy 0px of inner border inset when computing concentric inner radii.
+  const borderPx =
+    physics.borderStyle === "ring"
+      ? 0
+      : Math.max(0, parseLength(physics.borderWidth, "px", 1))
   const effectiveInset = Math.min(
     padPx + borderPx,
     INSET_OUTER_MULTIPLIER * outerPx
@@ -1170,13 +1173,13 @@ function buildDerivedSurface(
 
   const borderOpacityPct = clampBorderOpacityPct(finish.borderOpacityPct)
   if (borderOpacityPct !== null) {
-    properties["--surface-hairline"] =
+    properties["--border-subtle"] =
       borderOpacityPct >= 100
         ? "var(--border)"
         : `color-mix(in oklab, var(--border) ${formatCssNumber(borderOpacityPct, 1)}%, transparent)`
   } else {
-    properties["--surface-hairline"] =
-      finish.profile === "hairline"
+    properties["--border-subtle"] =
+      finish.profile === "minimal"
         ? "color-mix(in oklab, var(--border) 75%, transparent)"
         : "var(--border)"
   }
@@ -1209,7 +1212,9 @@ function buildDerivedSurface(
   } else if (physics.radiusMode === "uniform") {
     properties["--radius-inner"] = "var(--radius-outer)"
   } else {
-    const insetExpr = `min(var(--frame-pad) + var(--border-width), ${INSET_OUTER_MULTIPLIER} * var(--radius-outer))`
+    const insetBorderExpr =
+      physics.borderStyle === "ring" ? "0px" : "var(--border-width)"
+    const insetExpr = `min(var(--frame-pad) + ${insetBorderExpr}, ${INSET_OUTER_MULTIPLIER} * var(--radius-outer))`
     const subtracted =
       physics.cornerShape === "chamfer"
         ? `${CHAMFER_INSET_FACTOR} * ${insetExpr}`
@@ -1228,7 +1233,7 @@ function buildDerivedSurface(
   properties["--radius-segment"] =
     "max(min(2px, var(--radius-outer)), calc(var(--radius-inner) * 0.35))"
 
-  // 12-15. Frame padding, segmented reveal gap (CSS calc()), borders, hairlines.
+  // 12-14. Frame padding, segmented reveal gap (CSS calc()), and borders.
   properties["--frame-pad"] = physics.framePad
   if (framing.segmentedGapPx !== undefined) {
     const pinnedGap = `${formatCssNumber(Math.max(0, framing.segmentedGapPx))}px`
@@ -1243,15 +1248,9 @@ function buildDerivedSurface(
   properties["--ui-control-border-width"] =
     finish.borderWidth !== undefined
       ? physics.borderWidth
-      : physics.borderStyle === "hairline-ring"
+      : physics.borderStyle === "ring" && physics.borderWidth === "0.5px"
         ? "1px"
         : physics.borderWidth
-  properties["--hairline-width"] =
-    finish.profile === "hairline"
-      ? "0.5px"
-      : finish.profile === "graphic"
-        ? "2px"
-        : "1px"
 
   // 16-19. Surface elevation, floating shadow, specular rim, and sunken well.
   properties["--shadow-surface"] = deriveSurfaceShadow(
@@ -1274,7 +1273,7 @@ function buildDerivedSurface(
 
   if (mode === "light") {
     properties["--inset-shadow-well"] =
-      "inset 0 1px 2px oklch(0 0 0 / 0.06), inset 0 0 0 0.5px var(--surface-hairline)"
+      "inset 0 1px 2px oklch(0 0 0 / 0.06), inset 0 0 0 0.5px var(--border-subtle)"
   } else {
     const blackFloor = isDarkBlackFloor(color.dark.background)
     properties["--inset-shadow-well"] =
@@ -1441,7 +1440,7 @@ const MODE_BOUND_FIXED_KEYS: ReadonlySet<string> = new Set([
   "surface-tray",
   "surface-well",
   "surface-floating",
-  "surface-hairline",
+  "border-subtle",
   "ui-surface-current",
   "ui-state-hover",
   "ui-state-active",

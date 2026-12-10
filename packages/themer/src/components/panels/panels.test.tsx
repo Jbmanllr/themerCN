@@ -326,23 +326,15 @@ describe("Panel 2 — FramingPanel", () => {
     expect(container.textContent).not.toContain("Border Style")
     expect(container.textContent).not.toContain("Border Opacity")
 
-    // App Shell updates framing.shell.
+    // App Shell updates framing.shell; Macro page sections stay consumer-composed (no Theme axis).
     const floatingBtn = container.querySelector<HTMLButtonElement>(
       '[data-testid="themer-shell-floating"]'
     )!
     await act(async () => floatingBtn.click())
     expect(useEditorStore.getState().themeState.framing.shell).toBe("floating")
-
-    // Page Sections updates framing.page independently of Container Framing.
-    const crosshairsBtn = container.querySelector<HTMLButtonElement>(
-      '[data-testid="themer-page-crosshairs"]'
-    )!
-    await act(async () => crosshairsBtn.click())
-    expect(useEditorStore.getState().themeState.framing.page).toBe("crosshairs")
     expect(
       container.querySelector('[data-testid="themer-page-readout"]')
-        ?.textContent
-    ).toBe("crosshairs")
+    ).toBeNull()
 
     // Envelope switch to split + asymmetric cap composition -> Custom readout.
     const splitBtn = container.querySelector<HTMLButtonElement>(
@@ -487,11 +479,11 @@ describe("Panel 3 — FinishPanel", () => {
 
     const expected: ReadonlyArray<
       readonly [
-        "hairline" | "soft" | "diffused" | "stepped" | "hard" | "none",
+        "subtle" | "soft" | "diffused" | "stepped" | "hard" | "none",
         number,
       ]
     > = [
-      ["hairline", 2],
+      ["subtle", 2],
       ["soft", 1],
       ["diffused", 8],
       ["stepped", 3],
@@ -878,7 +870,7 @@ describe("Axis & precision pin controls", () => {
           label="Border Style"
           options={[
             { value: "solid", label: "Solid" },
-            { value: "hairline-ring", label: "Hairline" },
+            { value: "ring", label: "Ring" },
           ]}
         />
       </div>
@@ -902,7 +894,7 @@ describe("Axis & precision pin controls", () => {
       ["Specular Rim", "Crisp"],
       ["Light Angle", "Top Left"],
       ["Shadow Tint", "Surface"],
-      ["Border Style", "Hairline"],
+      ["Border Style", "Ring"],
     ]
 
     for (const [label, option] of cases) {

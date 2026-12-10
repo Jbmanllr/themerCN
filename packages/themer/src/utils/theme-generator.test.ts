@@ -774,8 +774,8 @@ describe("generateLayoutCode", () => {
       expect(darkBlock, `${mode}: --surface-floating`).toContain(
         "--surface-floating: var(--popover);"
       )
-      expect(darkBlock, `${mode}: --surface-hairline`).toContain(
-        "--surface-hairline:"
+      expect(darkBlock, `${mode}: --border-subtle`).toContain(
+        "--border-subtle:"
       )
       expect(darkBlock, `${mode}: --ui-surface-current`).toContain(
         "--ui-surface-current: var(--background);"

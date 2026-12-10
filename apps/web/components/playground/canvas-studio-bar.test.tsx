@@ -41,8 +41,8 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     )
 
     expect(html).toContain('data-testid="canvas-studio-bar"')
-    expect(html).toContain('data-testid="canvas-studio-page-style"')
-    expect(html).toContain("page: open")
+    expect(html).toContain('data-testid="canvas-studio-rail-guide"')
+    expect(html).toContain("rail: open")
     expect(html).toContain('data-testid="canvas-studio-framing-tuple"')
     expect(html).toContain("e-unified h-integrated f-integrated")
     expect(html).toContain('data-testid="canvas-studio-custom-toggle"')
@@ -51,7 +51,7 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
 
     // All 8 primary studio control groups.
     for (const groupLabel of [
-      "Playground page section style",
+      "Playground section rail guide",
       "Page rail width",
       "Page section rhythm",
       "Playground panel framing",
@@ -65,14 +65,12 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
       )
     }
 
-    // Macro Page Sections + Rail Width + Rhythm options.
+    // Consumer Section Guides + Rail Width + Rhythm options.
     for (const label of [
-      "Global",
       "Open",
-      "Rails",
-      "Marks",
       "Ruled",
-      "Boxed",
+      "Rails",
+      "Crosshairs",
       "1200px",
       "1440px",
       "Full",
@@ -83,6 +81,7 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
 
     // Meso Panel Framing quick options (Global + 8 named recipes).
     for (const label of [
+      "Global",
       "Unified",
       "Nested",
       "Segmented",
@@ -94,12 +93,13 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
       expect(html, `framing option ${label}`).toContain(label)
     }
 
-    // Panel Size, Grid Mode & Corner Marks, Grid Spacing, Columns options.
+    // Panel Size, Grid Mode & Flush / Corner Marks, Grid Spacing, Columns options.
     for (const label of [
       "Default",
       "Compact",
       "Seamless",
       "Gapped",
+      "Flush to rails",
       "Corner marks",
       "Tight (8px)",
       "Normal (16px)",
@@ -164,7 +164,7 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     expect(source).not.toContain("style={{")
   })
 
-  it("renders open editorial SectionHero with Swiss telemetry matrix, Page Sections readout, 6 live surface chips, and 4 quick links", () => {
+  it("renders open editorial SectionHero with Swiss telemetry matrix, 6 live surface chips, and 4 quick links", () => {
     const html = renderToStaticMarkup(
       <SectionHero
         direction="ltr"
@@ -179,10 +179,11 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     expect(html).toContain('id="playground-hero-title"')
     expect(html).toContain('data-testid="hero-open-themer"')
     expect(html).toContain('data-testid="hero-live-telemetry"')
-    expect(html).toContain('data-page-style="open"')
+    expect(html).not.toContain("data-page-style=")
 
     for (const label of [
       "Framing &amp; Surfaces",
+      "Sections &amp; Grids",
       "Layers &amp; Cascade",
       "Scopes &amp; Islands",
       "62 Components",
@@ -222,6 +223,7 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     // Editorial <Section> bands live inside <SectionRail> with zero Meso data-ui-framing on outer bands.
     for (const id of [
       "sec-framing",
+      "sec-layout-atlas",
       "sec-layers",
       "sec-scopes",
       "sec-ai",

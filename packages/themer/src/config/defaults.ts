@@ -187,7 +187,6 @@ export const DEFAULT_TYPOGRAPHY_DOMAIN: Readonly<ThemeTypographyDomain> = {
 /** Neutral default Framing & Geometry domain baseline. */
 export const DEFAULT_FRAMING_DOMAIN: Readonly<ThemeFramingDomain> = {
   shell: "auto",
-  page: "open",
   envelope: "unified",
   header: "integrated",
   footer: "integrated",

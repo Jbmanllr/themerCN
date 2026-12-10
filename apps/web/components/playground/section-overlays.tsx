@@ -301,7 +301,7 @@ export function SectionOverlays({
                   <HoverCardContent>
                     <p className="text-sm font-medium">Clean Flagship Preset</p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Hairline finish, unified framing, and compact geometric
+                      Minimal finish, unified framing, and compact geometric
                       typography.
                     </p>
                   </HoverCardContent>
@@ -445,7 +445,7 @@ export function SectionOverlays({
                       <CommandGroup heading="Flagship Presets">
                         <CommandItem>
                           <SparklesIcon />
-                          Clean (Hairline default)
+                          Clean (Minimal default)
                         </CommandItem>
                         <CommandItem>
                           <LayersIcon />

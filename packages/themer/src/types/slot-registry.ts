@@ -2345,7 +2345,7 @@ const GLOBAL_DERIVED_TOKEN_PREFIXES = [
   "frame-",
   "segment-",
   "border-width",
-  "hairline-",
+  "border-subtle",
   "shadow-",
   "inset-shadow-",
   "material-",

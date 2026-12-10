@@ -52,7 +52,7 @@ export const flagshipThemePresets: Readonly<
     id: "clean",
     label: "Clean",
     description:
-      "Borderless 0.5px hairline elevation with compact geometric typography and restrained neutral surfaces",
+      "0.5px ring elevation with compact geometric typography and restrained neutral surfaces",
     source: "BUILT_IN",
     color: {
       paletteId: "clean",
@@ -151,7 +151,7 @@ export const flagshipThemePresets: Readonly<
       framePad: "4px",
     },
     finish: {
-      profile: "hairline",
+      profile: "minimal",
       fieldFill: "outlined",
       shadows: {
         blur: "2px",
@@ -671,6 +671,7 @@ export const flagshipThemePresets: Readonly<
         },
       },
       controlBevel: "none",
+      borderWidth: "0px",
       borderStyle: "solid",
     },
     interaction: {
@@ -1161,7 +1162,7 @@ export const flagshipThemePresets: Readonly<
       framePad: "4px",
     },
     finish: {
-      profile: "hairline",
+      profile: "minimal",
       fieldFill: "outlined",
       shadows: {
         blur: "2px",

@@ -58,13 +58,13 @@ describe("v2 5-domain and Framing contracts", () => {
     ])
   })
 
-  it("declares all 20 ADR 0004 data-ui-* attributes (16 always + 4 conditional)", () => {
-    expect(KNOWN_DATA_UI_ATTRIBUTES).toHaveLength(20)
-    expect(KNOWN_DATA_UI_ATTRIBUTES).toContain("data-ui-page")
+  it("declares all 19 ADR 0004 data-ui-* attributes (16 always + 3 conditional)", () => {
+    expect(KNOWN_DATA_UI_ATTRIBUTES).toHaveLength(19)
+    expect(KNOWN_DATA_UI_ATTRIBUTES).not.toContain("data-ui-page")
     for (const attr of KNOWN_DATA_UI_ATTRIBUTES) {
       expect(attr).toMatch(/^data-ui-[a-z0-9-]+$/)
     }
-    expect(new Set(KNOWN_DATA_UI_ATTRIBUTES).size).toBe(20)
+    expect(new Set(KNOWN_DATA_UI_ATTRIBUTES).size).toBe(19)
   })
 })
 

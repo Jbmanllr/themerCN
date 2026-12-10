@@ -297,7 +297,7 @@ describe("Tier 3 derivation, store actions, local geometry tokens, and Inspector
       {
         ...defaultThemeState,
         framing: { ...defaultThemeState.framing, radiusMode: "uniform" },
-        finish: { ...defaultThemeState.finish, profile: "hairline" },
+        finish: { ...defaultThemeState.finish, profile: "minimal" },
       },
       "light"
     ).properties

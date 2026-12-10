@@ -36,6 +36,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
         })
       ).toBeVisible()
       await expect(page.locator("section#overview")).toBeVisible()
+      await expect(page.locator("section#sec-layout-atlas")).toBeVisible()
       await expect(page.locator("section#sec-layers")).toBeVisible()
       await expect(page.locator("section#sec-scopes")).toBeVisible()
 
@@ -198,7 +199,9 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     })
 
     // <BentoGrid variant="seamless" marks> renders 4 out-of-flow corner marks.
-    const bento = page.locator('[data-grid="seamless"][data-grid-marks="true"]')
+    const bento = page.locator(
+      'section#sec-bento-grid-padded [data-grid="seamless"][data-grid-marks="true"]'
+    )
     await expect(bento).toBeVisible()
     await expect(bento.locator("[data-grid-mark]")).toHaveCount(4)
 
@@ -225,7 +228,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     // Hero live telemetry strip reflects Clean defaults and Open Theme Editor opens Themer.
     const telemetry = page.getByTestId("hero-live-telemetry")
     await expect(telemetry).toBeVisible()
-    await expect(telemetry).toContainText("hairline")
+    await expect(telemetry).toContainText("minimal")
     await expect(telemetry).toContainText("unified")
 
     await page.getByTestId("hero-open-themer").click()
@@ -234,17 +237,178 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     ).toBeVisible()
     await page.getByRole("button", { name: "Close Themer" }).click()
 
-    // Live Page & Container Studio Bar controls Macro Page Sections independently of Meso Panel Framing & BentoGrid.
+    // Live Page & Container Studio Bar controls style-agnostic consumer SectionRail guides independently of Meso Panel Framing & BentoGrid (including flush zero-double-border mode).
     const studioBar = page.getByTestId("canvas-studio-bar")
     await studioBar.scrollIntoViewIfNeeded()
     await studioBar
-      .getByRole("group", { name: "Playground page section style" })
+      .getByRole("group", { name: "Playground section rail guide" })
       .getByRole("button", { name: "Rails", exact: true })
       .click()
     await expect(page.getByTestId("playground-section-rail")).toHaveAttribute(
-      "data-ui-page",
+      "data-rail-guide",
       "rails"
     )
+    await expect(page.locator("html")).not.toHaveAttribute("data-ui-page")
+    const railsBorderWidth = await page
+      .locator('section#sec-framing > [data-frame-part="section-container"]')
+      .evaluate((el) => Number.parseFloat(getComputedStyle(el).borderLeftWidth))
+    expect(railsBorderWidth).toBeGreaterThan(0)
+
+    const flushContent = page.locator(
+      'section#sec-bento-grid [data-frame-part="section-content"]'
+    )
+    await expect(flushContent).toHaveAttribute("data-content-frame", "flush")
+    const flushContentMargins = await flushContent.evaluate((el) => {
+      const cs = getComputedStyle(el)
+      return {
+        left: Number.parseFloat(cs.marginLeft),
+        right: Number.parseFloat(cs.marginRight),
+      }
+    })
+    expect(flushContentMargins).toEqual({ left: 0, right: 0 })
+    const flushGrid = page.locator(
+      'section#sec-bento-grid [data-grid="seamless"]'
+    )
+    await expect(flushGrid).toHaveAttribute("data-grid-flush", "true")
+    const flushGridOuterBorder = await flushGrid.evaluate((el) =>
+      Number.parseFloat(getComputedStyle(el).borderLeftWidth)
+    )
+    expect(flushGridOuterBorder).toBe(0)
+
+    // Verify every Section guide mode on sec-bento-grid produces a visually distinct border/crosshair state.
+    const bentoGuideGroup = page
+      .locator("section#sec-bento-grid")
+      .getByRole("group", { name: "This section guide override" })
+    const measureBentoGuide = () =>
+      page.locator("section#sec-bento-grid").evaluate((sec) => {
+        const container = sec.querySelector(
+          ':scope > [data-frame-part="section-container"]'
+        )!
+        const secCs = getComputedStyle(sec)
+        const cCs = getComputedStyle(container)
+        const beforeCs = getComputedStyle(container, "::before")
+        return {
+          secTop: Number.parseFloat(secCs.borderTopWidth),
+          secBottom: Number.parseFloat(secCs.borderBottomWidth),
+          railLeft: Number.parseFloat(cCs.borderLeftWidth),
+          hasCrosshairs: beforeCs.content !== "none" && beforeCs.content !== "",
+        }
+      })
+    expect(await measureBentoGuide()).toEqual({
+      secTop: 0,
+      secBottom: 0,
+      railLeft: 1,
+      hasCrosshairs: true,
+    })
+    await bentoGuideGroup
+      .getByRole("button", { name: "Rails", exact: true })
+      .click()
+    expect(await measureBentoGuide()).toEqual({
+      secTop: 0,
+      secBottom: 0,
+      railLeft: 1,
+      hasCrosshairs: false,
+    })
+    await bentoGuideGroup
+      .getByRole("button", { name: "Ruled", exact: true })
+      .click()
+    expect(await measureBentoGuide()).toEqual({
+      secTop: 1,
+      secBottom: 1,
+      railLeft: 0,
+      hasCrosshairs: false,
+    })
+    await bentoGuideGroup
+      .getByRole("button", { name: "Open", exact: true })
+      .click()
+    expect(await measureBentoGuide()).toEqual({
+      secTop: 0,
+      secBottom: 0,
+      railLeft: 0,
+      hasCrosshairs: false,
+    })
+    await bentoGuideGroup
+      .getByRole("button", { name: "Crosshairs", exact: true })
+      .click()
+
+    await studioBar.getByRole("switch", { name: "Flush to rails" }).click()
+    await expect(flushContent).toHaveAttribute("data-content-frame", "open")
+    await expect(flushGrid).not.toHaveAttribute("data-grid-flush")
+
+    // Section & Grid Layout Atlas proves orphan-cell transparency, nested degradation, and live scoped border token cascade.
+    const atlas = page.locator("section#sec-layout-atlas")
+    await atlas.scrollIntoViewIfNeeded()
+    const orphanMetrics = await atlas
+      .getByTestId("atlas-orphan-proof")
+      .evaluate((root) => {
+        const grid = root.querySelector('[data-grid="seamless"]')!
+        const cell1 = root.querySelector('[data-atlas-orphan-cell="1"]')!
+        const gridCs = getComputedStyle(grid)
+        const cellCs = getComputedStyle(cell1)
+        return {
+          bg: gridCs.backgroundColor,
+          rowGap: gridCs.rowGap,
+          colGap: gridCs.columnGap,
+          cellRightBorder: Number.parseFloat(cellCs.borderRightWidth),
+        }
+      })
+    expect(orphanMetrics.bg).toBe("rgba(0, 0, 0, 0)")
+    expect(orphanMetrics.rowGap).toBe("0px")
+    expect(orphanMetrics.colGap).toBe("0px")
+    expect(orphanMetrics.cellRightBorder).toBeGreaterThan(0)
+
+    const nestedGap = await atlas
+      .getByTestId("atlas-nested-guard")
+      .evaluate((root) => {
+        const inner = root.querySelector(
+          '[data-grid="seamless"] [data-grid="seamless"]'
+        )!
+        return Number.parseFloat(getComputedStyle(inner).rowGap)
+      })
+    expect(nestedGap).toBeGreaterThan(0)
+
+    await atlas
+      .getByRole("group", { name: "Atlas scoped border width" })
+      .getByRole("button", { name: "2px", exact: true })
+      .click()
+    const atlasCascadedWidths = await atlas.evaluate((root) => {
+      const railsContainer = root.querySelector(
+        '[data-atlas-guide="rails"] [data-frame-part="section-container"]'
+      )!
+      const cell1 = root.querySelector(
+        '[data-testid="atlas-orphan-proof"] [data-atlas-orphan-cell="1"]'
+      )!
+      return {
+        sectionRailWidth: Number.parseFloat(
+          getComputedStyle(railsContainer).borderLeftWidth
+        ),
+        gridCellWidth: Number.parseFloat(
+          getComputedStyle(cell1).borderRightWidth
+        ),
+      }
+    })
+    expect(atlasCascadedWidths).toEqual({
+      sectionRailWidth: 2,
+      gridCellWidth: 2,
+    })
+    await atlas
+      .getByRole("group", { name: "Atlas scoped border width" })
+      .getByRole("button", { name: "Follow Theme", exact: true })
+      .click()
+
+    await studioBar
+      .getByRole("group", { name: "Playground section rail guide" })
+      .getByRole("button", { name: "Ruled", exact: true })
+      .click()
+    await expect(page.getByTestId("playground-section-rail")).toHaveAttribute(
+      "data-rail-guide",
+      "ruled"
+    )
+    const ruledTopBorder = await page
+      .locator("section#sec-framing")
+      .evaluate((el) => Number.parseFloat(getComputedStyle(el).borderTopWidth))
+    expect(ruledTopBorder).toBeGreaterThan(0)
+
     await studioBar
       .getByRole("group", { name: "Playground panel framing" })
       .getByRole("button", { name: "Segmented", exact: true })
@@ -263,7 +427,8 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await studioBar.getByRole("button", { name: "Reset", exact: true }).click()
     await expect(
       page.getByTestId("playground-section-rail")
-    ).not.toHaveAttribute("data-ui-page")
+    ).not.toHaveAttribute("data-rail-guide")
+    await expect(flushGrid).toHaveAttribute("data-grid-flush", "true")
     await expect(
       page.getByTestId("playground-panel-table")
     ).not.toHaveAttribute("data-ui-framing")
@@ -272,7 +437,8 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     const layers = page.locator("section#sec-layers")
     await layers.scrollIntoViewIfNeeded()
     await layers.getByRole("tab", { name: /Layer 2/i }).click()
-    await expect(layers).toContainText("data-ui-page")
+    await expect(layers).toContainText("data-ui-framing")
+    await expect(layers).not.toContainText("data-ui-page")
     await layers.getByRole("tab", { name: /Layer 3/i }).click()
     await expect(layers).toContainText("themer-shadow-variants")
 
@@ -338,21 +504,27 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     )
     await expect(page.locator("html")).toHaveAttribute("data-ui-bevel", "none")
 
-    // Interactive BentoGrid toggles seamless/gapped and corner registration marks live.
+    // Interactive BentoGrid toggles seamless/gapped, flush, and standalone corner registration marks live.
+    const bentoSection = page.locator("section#sec-bento-grid")
     const bentoControls = page.getByTestId("bento-grid-controls")
     await bentoControls.scrollIntoViewIfNeeded()
     await bentoControls
       .getByRole("group", { name: "BentoGrid layout variant" })
       .getByRole("button", { name: "Gapped", exact: true })
       .click()
-    await expect(page.locator('[data-grid="gapped"]')).toBeVisible()
-    await expect(page.locator("[data-grid-mark]")).toHaveCount(0)
+    await expect(bentoSection.locator('[data-grid="gapped"]')).toBeVisible()
+    await expect(bentoSection.locator("[data-grid-mark]")).toHaveCount(0)
     await bentoControls
       .getByRole("group", { name: "BentoGrid layout variant" })
       .getByRole("button", { name: "Seamless", exact: true })
       .click()
-    await expect(page.locator('[data-grid="seamless"]')).toBeVisible()
-    await expect(page.locator("[data-grid-mark]")).toHaveCount(4)
+    await expect(bentoSection.locator('[data-grid="seamless"]')).toBeVisible()
+    await expect(bentoSection.locator("[data-grid-mark]")).toHaveCount(0)
+    await bentoControls.getByRole("switch", { name: "Flush to rails" }).click()
+    await bentoControls
+      .getByRole("switch", { name: "Grid corner marks" })
+      .click()
+    await expect(bentoSection.locator("[data-grid-mark]")).toHaveCount(4)
   })
 
   test("exercises all 8 AI & Agent Workspace primitives interactively", async ({
@@ -718,7 +890,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     expect(lineActive.bg).toBe("rgba(0, 0, 0, 0)")
     expect(lineActive.shadow).toBe("none")
 
-    // 3. Global Container Framing x Clean (density=compact, border-style=hairline-ring) x pillow contour x CardSurface.
+    // 3. Global Container Framing x Clean (density=compact, border-style=ring) x pillow contour x CardSurface.
     await page.evaluate(() => {
       document.documentElement.setAttribute("data-ui-contour", "pillow")
     })
@@ -1082,20 +1254,20 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
         ),
       })
 
-      html.style.setProperty("--surface-hairline", "var(--border)")
+      html.style.setProperty("--border-subtle", "var(--border)")
       html.style.setProperty("--ui-border-opacity", "100%")
       const fullOpacity = measure()
 
       html.style.setProperty(
-        "--surface-hairline",
+        "--border-subtle",
         "color-mix(in oklab, var(--border) 0%, transparent)"
       )
       html.style.setProperty("--ui-border-opacity", "0%")
       const zeroOpacity = measure()
 
-      html.setAttribute("data-ui-border-style", "hairline-ring")
+      html.setAttribute("data-ui-border-style", "ring")
       html.style.removeProperty("--border-width")
-      html.style.removeProperty("--surface-hairline")
+      html.style.removeProperty("--border-subtle")
       html.style.removeProperty("--ui-border-opacity")
       return { fullOpacity, zeroOpacity }
     })

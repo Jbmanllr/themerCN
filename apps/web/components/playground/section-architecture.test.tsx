@@ -56,11 +56,12 @@ describe("Playground architecture labs SSR render & contracts", () => {
       'data-framing-tuple="e-unified h-integrated f-integrated"'
     )
     expect(html).toContain("auto (floating)")
-    expect(html).toContain("hairline")
+    expect(html).toContain("minimal")
     expect(html).toContain("opaque · round")
     expect(html).toContain("RTL")
 
     for (const href of [
+      "#sec-layout-atlas",
       "#sec-layers",
       "#sec-scopes",
       "#sec-framing",

@@ -428,7 +428,7 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
       (el) => getComputedStyle(el).boxShadow
     )
     expect(nestedPanelStyles.outerRadius).toBe("12px")
-    // e-nested strips Panel's drop shadow (leaving only Clean's 0.5px hairline tray ring, matching global nested <Card>).
+    // e-nested strips Panel's drop shadow (leaving only Clean's 0.5px subtle tray ring, matching global nested <Card>).
     expect(nestedPanelStyles.outerShadow).not.toBe(beforeNestedPanelShadow)
     expect(nestedPanelStyles.outerShadow).toBe(globalNestedCardShadow)
     if (!nestedPanelStyles.surfaceBg) {
@@ -444,24 +444,15 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     }
     expect(isZeroBoxShadow(nestedPanelStyles.surfaceShadow)).toBe(false)
 
-    // Macro editorial <Section> stays unboxed under Meso Container Framing, and responds strictly to Page Sections (`data-ui-page`).
+    // Style-agnostic editorial <Section> stays unboxed under Meso Container Framing (no Theme `data-ui-page` coupling).
     const editorialBand = page.locator("section#sec-framing")
     const editorialContainer = editorialBand.locator(
       '> [data-frame-part="section-container"]'
     )
-    const beforeRailsBorderLeft = await editorialContainer.evaluate((el) =>
+    const sectionBorderLeft = await editorialContainer.evaluate((el) =>
       Number.parseFloat(getComputedStyle(el).borderLeftWidth)
     )
-    expect(beforeRailsBorderLeft).toBe(0)
-
-    await framing.getByTestId("themer-page-rails").click()
-    await expect(page.locator("html")).toHaveAttribute("data-ui-page", "rails")
-    const afterRailsBorderLeft = await editorialContainer.evaluate((el) =>
-      Number.parseFloat(getComputedStyle(el).borderLeftWidth)
-    )
-    expect(afterRailsBorderLeft).toBeGreaterThan(0)
-
-    await framing.getByTestId("themer-page-open").click()
+    expect(sectionBorderLeft).toBe(0)
     await expect(page.locator("html")).not.toHaveAttribute("data-ui-page")
 
     await themerToolbar(page)
@@ -1009,7 +1000,7 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
     )
     await expect(page.locator("html")).toHaveAttribute(
       "data-ui-finish",
-      "hairline"
+      "minimal"
     )
     await page.keyboard.press("Control+z")
     await expect.poll(() => pageColor(page, "--primary")).toBe(mixedPrimary)

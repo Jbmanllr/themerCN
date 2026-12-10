@@ -239,7 +239,7 @@ function DomainLiveSpecimen({
                   Recessed Surface Cavity
                 </span>
                 <p className="text-xs text-muted-foreground">
-                  Adapts automatically to dark mode, hairline rings, and border
+                  Adapts automatically to dark mode, ring borders, and border
                   style changes.
                 </p>
               </div>

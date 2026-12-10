@@ -26,6 +26,7 @@ import { cn } from "@workspace/ui/lib/utils"
 
 export type SectionHeroNavigationTarget =
   | "overview"
+  | "sec-layout-atlas"
   | "sec-layers"
   | "sec-scopes"
   | "sec-framing"
@@ -59,6 +60,11 @@ const HERO_QUICK_LINKS: readonly HeroQuickLink[] = [
     label: "Framing & Surfaces",
     targetId: "sec-framing",
     href: "#sec-framing",
+  },
+  {
+    label: "Sections & Grids",
+    targetId: "sec-layout-atlas",
+    href: "#sec-layout-atlas",
   },
   {
     label: "Layers & Cascade",
@@ -113,7 +119,7 @@ export function SectionHero({
   const telemetryItems = [
     { label: "Mode", value: theme.colorMode },
     { label: "Finish", value: theme.finish },
-    { label: "Page Sections", value: theme.pageStyle },
+    { label: "Density", value: theme.density },
     {
       label: "Container Framing",
       value: framingLabel,
@@ -194,7 +200,6 @@ export function SectionHero({
             <dl
               data-testid="hero-live-telemetry"
               data-framing-tuple={theme.framing}
-              data-page-style={theme.pageStyle}
               className="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-3"
             >
               {telemetryItems.map((item) => (

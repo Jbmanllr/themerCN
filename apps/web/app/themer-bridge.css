@@ -679,11 +679,13 @@
       display: block;
       width: 100%;
       background-color: var(--frame-section-band-bg, transparent);
+      background-clip: padding-box;
       color: var(--frame-section-band-fg, inherit);
       --_section-bw: var(
         --section-border-width,
         var(--ui-control-border-width, var(--border-width, 1px))
       );
+      --_section-outer-bc: var(--section-border-color, var(--border));
       --_section-bc: var(--section-border-color, var(--border));
       --frame-section-py: 3.5rem;
       --frame-section-px: 1.25rem;
@@ -764,6 +766,7 @@
       margin-inline: auto;
       padding-block: var(--frame-section-py, 3.5rem);
       padding-inline: 0px;
+      background-clip: padding-box;
     }
     :not(html)[data-frame="section"]
       > [data-frame-part="section-container"]:has(
@@ -830,8 +833,8 @@
         var(--_section-container-max, var(--frame-rail-width, 75rem)),
         calc(100% - 1.5rem)
       );
-      border-inline: var(--_section-bw) solid var(--_section-bc);
-      border-block-start: var(--_section-bw) solid var(--_section-bc);
+      border-inline: var(--_section-bw) solid var(--_section-outer-bc);
+      border-block-start: var(--_section-bw) solid var(--_section-outer-bc);
     }
     :not(html)[data-frame="rail"]:is(
         [data-rail-guide="rails"],
@@ -868,7 +871,7 @@
         [data-section-guide="crosshairs"]
       )
       > [data-frame-part="section-container"] {
-      border-block-end: var(--_section-bw) solid var(--_section-bc);
+      border-block-end: var(--_section-bw) solid var(--_section-outer-bc);
     }
     :not(html)[data-frame="rail"]:is(
         [data-rail-guide="rails"],
@@ -877,7 +880,7 @@
       > [data-frame="section"][data-section-layout="bleed"]:not(
         [data-section-guide="none"]
       ) {
-      border-block: var(--_section-bw) solid var(--_section-bc);
+      border-block: var(--_section-bw) solid var(--_section-outer-bc);
     }
     :not(html)[data-frame="rail"]:is(
         [data-rail-guide="rails"],
@@ -895,7 +898,7 @@
         [data-section-guide="rails"]
       ):not([data-section-guide="crosshairs"]),
     :not(html)[data-frame="section"][data-section-guide="ruled"] {
-      border-block-start: var(--_section-bw) solid var(--_section-bc);
+      border-block-start: var(--_section-bw) solid var(--_section-outer-bc);
     }
     :not(html)[data-frame="rail"][data-rail-guide="ruled"]
       > [data-frame="section"]:not([data-section-guide="none"]):not(
@@ -915,7 +918,7 @@
       > [data-frame="section"][data-section-guide="ruled"]:not(
         :has(+ [data-frame="section"][data-section-guide="ruled"])
       ) {
-      border-block-end: var(--_section-bw) solid var(--_section-bc);
+      border-block-end: var(--_section-bw) solid var(--_section-outer-bc);
     }
     :not(html)[data-frame="section"][data-section-marks="true"]
       > [data-frame-part="section-container"]::before,

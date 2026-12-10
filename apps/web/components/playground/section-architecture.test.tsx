@@ -231,6 +231,9 @@ describe("Playground architecture labs SSR render & contracts", () => {
     expect(navHtml).toContain('data-testid="section-nav-app-sidebar"')
     expect(navHtml).toContain('data-testid="section-nav-shell-badge"')
     expect(navHtml).toContain('data-testid="section-nav-toggle-app-shell"')
+    expect(navHtml).toContain('aria-label="Host shell variant"')
+    expect(navHtml).toContain('aria-label="Collapse mode (⌘B)"')
+    expect(navHtml).not.toContain('data-slot="toggle-group"')
     expect(navHtml).toContain("Toggle Page App Shell (⌘B)")
     expect(navHtml).not.toContain('data-slot="card"')
 

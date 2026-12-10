@@ -454,7 +454,7 @@ export function CanvasStudioBar() {
               ariaLabel="Page grid spacing"
               value={gridGap}
               items={GRID_GAP_SELECT_ITEMS}
-              widthClass="w-38"
+              widthClass="w-40"
               onValueChange={(next) => {
                 if (isCanvasGridGap(next)) {
                   setGridGap(next)

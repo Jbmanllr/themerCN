@@ -618,7 +618,10 @@ function SectionBreaksDemo() {
           </code>
         </div>
 
-        <div className="rounded-lg bg-muted/25 p-4">
+        <div
+          data-testid="atlas-section-breaks-stage"
+          className="rounded-lg bg-muted/25 p-4"
+        >
           <SectionRail guide={railGuide} width="full">
             <MiniBand tone="default">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -671,6 +674,27 @@ function SectionBreaksDemo() {
           </SpecimenBlock>
         ))}
       </div>
+
+      <SpecimenBlock
+        data-testid="atlas-section-break-custom-tokens"
+        title="Custom token override"
+        snippet="[--section-break-size:2.25rem] [--section-break-pattern-size:14px] [--section-break-pattern-angle:45deg]"
+        summary="Override height, hatch pitch, or stripe angle on any single <SectionBreak /> via CSS custom properties."
+        stage
+      >
+        <SectionRail guide="rails" width="full">
+          <MiniBand tone="default">
+            <span className="text-xs font-medium text-foreground">Above</span>
+          </MiniBand>
+          <SectionBreak
+            variant="hatched"
+            className="[--section-break-pattern-angle:45deg] [--section-break-pattern-size:14px] [--section-break-size:2.25rem]"
+          />
+          <MiniBand tone="muted">
+            <span className="text-xs font-medium text-foreground">Below</span>
+          </MiniBand>
+        </SectionRail>
+      </SpecimenBlock>
     </div>
   )
 }
@@ -1095,7 +1119,7 @@ export function SectionLayoutAtlas() {
                 ariaLabel="Atlas scoped border color"
                 value={borderColorOverride}
                 items={BORDER_COLOR_OPTIONS}
-                widthClass="w-48"
+                widthClass="w-52"
                 onValueChange={(next) => {
                   if (isAtlasBorderColorOverride(next)) {
                     setBorderColorOverride(next)

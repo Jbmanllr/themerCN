@@ -658,7 +658,12 @@
       );
       --_ui-local-segment-gap: var(
         --segment-gap-pin,
-        max(3px, calc(2 * var(--_ui-local-bw) + 1px))
+        max(
+          3px,
+          calc(
+            2 * var(--_ui-override-border-width, var(--border-width, 1px)) + 1px
+          )
+        )
       );
     }
 
@@ -2333,10 +2338,6 @@
       --_ui-ring-shadow: 0 0 #0000;
       --_ui-shadow: 0 0 #0000;
       --_ui-card-spacing: 0px;
-      --_ui-local-bw: var(
-        --_ui-override-border-width,
-        var(--border-width, 1px)
-      );
       --_ui-card-gap: var(--_ui-local-segment-gap, var(--segment-gap, 3px));
       --_ui-border-w: 0px;
       background-image: none;
@@ -2504,10 +2505,6 @@
       --_ui-ring-shadow: 0 0 #0000;
       --_ui-shadow: 0 0 #0000;
       --_ui-card-spacing: 0px;
-      --_ui-local-bw: var(
-        --_ui-override-border-width,
-        var(--border-width, 1px)
-      );
       --_ui-card-gap: var(--_ui-local-segment-gap, var(--segment-gap, 3px));
       --_ui-border-w: 0px;
       background-image: none;
@@ -2558,10 +2555,6 @@
       --_ui-ring-shadow: 0 0 #0000;
       --_ui-shadow: 0 0 #0000;
       --_ui-card-spacing: 0px;
-      --_ui-local-bw: var(
-        --_ui-override-border-width,
-        var(--border-width, 1px)
-      );
       --_ui-card-gap: var(--_ui-local-segment-gap, var(--segment-gap, 3px));
       --_ui-border-w: 0px;
       background-image: none;

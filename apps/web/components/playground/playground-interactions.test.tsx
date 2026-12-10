@@ -416,7 +416,7 @@ describe("Playground interactive controls & state transitions", () => {
     )
 
     const recipeSelect = capturedSelects.find(
-      (s) => s.ariaLabel === "Named framing recipes"
+      (s) => s.ariaLabel === "Named Recipe"
     )
     expect(recipeSelect?.items?.map((i) => i.label)).toEqual([
       "Unified",
@@ -432,7 +432,7 @@ describe("Playground interactive controls & state transitions", () => {
     expect(picked).toEqual([FRAMING_PRESET_RECIPES.detached])
 
     const widthSelect = capturedSelects.find(
-      (s) => s.ariaLabel === "Container Width Preview"
+      (s) => s.ariaLabel === "Preview Width"
     )
     expect(widthSelect?.items?.map((i) => i.label)).toEqual([
       "Full",
@@ -579,23 +579,19 @@ describe("Playground interactive controls & state transitions", () => {
     ])
     for (const [label, expectedLabels, next] of [
       [
-        "Specimen optical transmission",
+        "Specimen material",
         ["Opaque", "Frosted", "Liquid Glass"],
         "liquid-glass",
       ],
-      ["Specimen face curvature", ["Flat", "Pillow"], "pillow"],
+      ["Specimen surface contour", ["Flat", "Pillow"], "pillow"],
       [
         "Specimen control bevel",
         ["None", "Subtle", "Machined", "Press"],
         "machined",
       ],
+      ["Specimen corner shape", ["Round", "Squircle", "Chamfer"], "squircle"],
       [
-        "Specimen corner geometry",
-        ["Round", "Squircle", "Chamfer"],
-        "squircle",
-      ],
-      [
-        "Specimen field treatment",
+        "Specimen field fill",
         ["Outlined", "Filled", "Underlined", "Ghost"],
         "filled",
       ],
@@ -668,7 +664,7 @@ describe("Playground interactive controls & state transitions", () => {
     domainSelect?.onValueChange?.(null)
 
     const axisFilterSelect = capturedSelects.find(
-      (s) => s.ariaLabel === "Filter Design Axes by domain"
+      (s) => s.ariaLabel === "Filter by domain"
     )
     expect(axisFilterSelect).toBeDefined()
     expect(axisFilterSelect?.items?.map((i) => i.label)).toEqual([
@@ -821,13 +817,27 @@ describe("Playground interactive controls & state transitions", () => {
       btn.onClick?.()
     }
 
-    // SectionNavigation shell variant & collapsible toggles
-    for (const group of capturedToggleGroups) {
-      if (group.ariaLabel.toLowerCase().includes("shell")) {
-        group.onValueChange?.(["inset"])
-        group.onValueChange?.(["icon"])
-      }
-    }
+    // SectionNavigation shell variant & collapse mode Selects
+    const shellVariantSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Host shell variant"
+    )
+    expect(shellVariantSelect?.items?.map((i) => i.label)).toEqual([
+      "Sidebar",
+      "Floating",
+      "Inset",
+    ])
+    shellVariantSelect?.onValueChange?.("inset")
+    shellVariantSelect?.onValueChange?.(null)
+
+    const shellCollapseSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Collapse mode (⌘B)"
+    )
+    expect(shellCollapseSelect?.items?.map((i) => i.label)).toEqual([
+      "Icon rail",
+      "Offcanvas",
+    ])
+    shellCollapseSelect?.onValueChange?.("icon")
+    shellCollapseSelect?.onValueChange?.(null)
 
     expect(dispatched.length).toBeGreaterThanOrEqual(2)
   })

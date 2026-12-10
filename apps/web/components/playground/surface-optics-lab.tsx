@@ -123,7 +123,7 @@ export function SurfaceOpticsLab() {
           <OpticSelectField
             id={`${idPrefix}-material`}
             label="Material"
-            ariaLabel="Specimen optical transmission"
+            ariaLabel="Specimen material"
             value={optics.material}
             options={MATERIAL_OPTIONS}
             onValueChange={(next) => {
@@ -136,7 +136,7 @@ export function SurfaceOpticsLab() {
           <OpticSelectField
             id={`${idPrefix}-contour`}
             label="Surface Contour"
-            ariaLabel="Specimen face curvature"
+            ariaLabel="Specimen surface contour"
             value={optics.contour}
             options={CONTOUR_OPTIONS}
             onValueChange={(next) => {
@@ -162,7 +162,7 @@ export function SurfaceOpticsLab() {
           <OpticSelectField
             id={`${idPrefix}-corner-shape`}
             label="Corner Shape"
-            ariaLabel="Specimen corner geometry"
+            ariaLabel="Specimen corner shape"
             value={optics.cornerShape}
             options={CORNER_SHAPE_OPTIONS}
             onValueChange={(next) => {
@@ -175,7 +175,7 @@ export function SurfaceOpticsLab() {
           <OpticSelectField
             id={`${idPrefix}-field-fill`}
             label="Field Fill"
-            ariaLabel="Specimen field treatment"
+            ariaLabel="Specimen field fill"
             value={optics.fieldFill}
             options={FIELD_FILL_OPTIONS}
             onValueChange={(next) => {

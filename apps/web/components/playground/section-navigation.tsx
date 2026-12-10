@@ -7,7 +7,7 @@ import {
   SlidersHorizontalIcon,
   SparklesIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useId, useState } from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
@@ -31,6 +31,7 @@ import {
   BreadcrumbSeparator,
 } from "@workspace/ui/components/breadcrumb"
 import { Button } from "@workspace/ui/components/button"
+import { Label } from "@workspace/ui/components/label"
 import {
   Menubar,
   MenubarCheckboxItem,
@@ -65,6 +66,14 @@ import {
   ResizablePanelGroup,
 } from "@workspace/ui/components/resizable"
 import { ScrollArea } from "@workspace/ui/components/scroll-area"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select"
 import { Separator } from "@workspace/ui/components/separator"
 import {
   SidebarContent,
@@ -84,10 +93,6 @@ import {
   TabsList,
   TabsTrigger,
 } from "@workspace/ui/components/tabs"
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@workspace/ui/components/toggle-group"
 import { cn } from "@workspace/ui/lib/utils"
 
 const SCROLL_TOKENS = [
@@ -108,6 +113,23 @@ const SCROLL_TOKENS = [
   "--radius-outer",
   "--radius-inner",
 ] as const
+
+const SHELL_VARIANT_OPTIONS: readonly {
+  readonly value: ShellSidebarVariant
+  readonly label: string
+}[] = [
+  { value: "sidebar", label: "Sidebar" },
+  { value: "floating", label: "Floating" },
+  { value: "inset", label: "Inset" },
+]
+
+const SHELL_COLLAPSIBLE_OPTIONS: readonly {
+  readonly value: ShellSidebarCollapsible
+  readonly label: string
+}[] = [
+  { value: "icon", label: "Icon rail" },
+  { value: "offcanvas", label: "Offcanvas" },
+]
 
 const EMBEDDED_SIDEBAR_ITEMS: readonly {
   label: string
@@ -137,6 +159,9 @@ export function SectionNavigation({
   const { gridGapClass, resolveCols } = useCanvasLayout()
   const { toggleSidebar } = useSidebar()
   const [pageNumber, setPageNumber] = useState(2)
+  const idPrefix = useId()
+  const variantSelectId = `${idPrefix}-shell-variant`
+  const collapsibleSelectId = `${idPrefix}-shell-collapsible`
   const activeShell = useAppShell()
   const shellReadout =
     activeShell === "auto"
@@ -369,56 +394,76 @@ export function SectionNavigation({
               </div>
 
               <div className="flex flex-wrap items-end gap-3">
-                <div className="flex flex-col gap-1">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    Host shell variant
-                  </span>
-                  <ToggleGroup
-                    variant="outline"
-                    spacing={0}
-                    value={[sidebarVariant]}
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <Label htmlFor={variantSelectId}>Host shell variant</Label>
+                  <Select
+                    items={SHELL_VARIANT_OPTIONS}
+                    value={sidebarVariant}
                     onValueChange={(next) => {
-                      const picked = next[0]
-                      if (isShellSidebarVariant(picked)) {
-                        onSidebarVariantChange(picked)
+                      if (isShellSidebarVariant(next)) {
+                        onSidebarVariantChange(next)
                       }
                     }}
-                    aria-label="Live shell sidebar variant"
                   >
-                    <ToggleGroupItem value="sidebar">Sidebar</ToggleGroupItem>
-                    <ToggleGroupItem value="floating">Floating</ToggleGroupItem>
-                    <ToggleGroupItem value="inset">Inset</ToggleGroupItem>
-                  </ToggleGroup>
+                    <SelectTrigger
+                      id={variantSelectId}
+                      size="sm"
+                      aria-label="Host shell variant"
+                      className="w-32"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent alignItemWithTrigger={false}>
+                      <SelectGroup>
+                        {SHELL_VARIANT_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
                 </div>
 
-                <div className="flex flex-col gap-1">
-                  <span className="text-xs font-medium text-muted-foreground">
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <Label htmlFor={collapsibleSelectId}>
                     Collapse mode (⌘B)
-                  </span>
-                  <ToggleGroup
-                    variant="outline"
-                    spacing={0}
-                    value={[sidebarCollapsible]}
+                  </Label>
+                  <Select
+                    items={SHELL_COLLAPSIBLE_OPTIONS}
+                    value={sidebarCollapsible}
                     onValueChange={(next) => {
-                      const picked = next[0]
-                      if (isShellSidebarCollapsible(picked)) {
-                        onSidebarCollapsibleChange(picked)
+                      if (isShellSidebarCollapsible(next)) {
+                        onSidebarCollapsibleChange(next)
                       }
                     }}
-                    aria-label="Live shell sidebar collapse mode"
                   >
-                    <ToggleGroupItem value="icon">Icon rail</ToggleGroupItem>
-                    <ToggleGroupItem value="offcanvas">
-                      Offcanvas
-                    </ToggleGroupItem>
-                  </ToggleGroup>
+                    <SelectTrigger
+                      id={collapsibleSelectId}
+                      size="sm"
+                      aria-label="Collapse mode (⌘B)"
+                      className="w-32"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent alignItemWithTrigger={false}>
+                      <SelectGroup>
+                        {SHELL_COLLAPSIBLE_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
                 </div>
 
-                <div className="flex flex-col gap-1">
+                <div className="flex flex-col gap-1.5">
                   <span className="text-xs font-medium text-muted-foreground">
                     Page sidebar
                   </span>
                   <Button
+                    size="sm"
                     variant="outline"
                     type="button"
                     data-testid="section-nav-toggle-app-shell"

@@ -21,13 +21,17 @@ async function selectOption(
   label: string,
   optionName: string | RegExp
 ) {
-  await container.getByRole("combobox", { name: label, exact: true }).click()
+  const trigger = container.getByRole("combobox", { name: label, exact: true })
+  await trigger.click()
   const option =
     typeof optionName === "string"
       ? page.getByRole("option", { name: optionName, exact: true })
       : page.getByRole("option", { name: optionName })
   await option.click()
-  await expect(page.locator('[data-slot="select-content"]')).toHaveCount(0)
+  await expect(
+    page.locator('[data-slot="select-content"][data-open]')
+  ).toHaveCount(0)
+  await expect(trigger).toHaveAttribute("aria-expanded", "false")
 }
 
 test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
@@ -417,6 +421,91 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     })
     await selectOption(atlas, page, "Atlas scoped border width", "Follow Theme")
 
+    // Section Breaks sandbox verifies Gap, Rails, Hatched, sizes, rail guides, and custom token overrides.
+    const breakSection = atlas.getByTestId("atlas-section-breaks")
+    await breakSection.scrollIntoViewIfNeeded()
+    const breakStage = breakSection.getByTestId("atlas-section-breaks-stage")
+    const breakRail = breakStage.locator('[data-frame="rail"]')
+    const breakEl = breakStage.locator('[data-frame-part="section-break"]')
+    const measureBreak = () =>
+      breakStage.evaluate((stage) => {
+        const el = stage.querySelector('[data-frame-part="section-break"]')!
+        const upperContainer = stage.querySelector(
+          '[data-frame="section"] > [data-frame-part="section-container"]'
+        )!
+        const cs = getComputedStyle(el)
+        return {
+          height: cs.height,
+          backgroundImage: cs.backgroundImage,
+          backgroundSize: cs.backgroundSize,
+          borderInlineStartWidth: cs.borderInlineStartWidth,
+          upperBorderBlockEndWidth: Number.parseFloat(
+            getComputedStyle(upperContainer).borderBlockEndWidth
+          ),
+        }
+      })
+
+    await selectOption(breakSection, page, "Section break variant", "Gap")
+    const gapBreak = await measureBreak()
+    expect(gapBreak.height).toBe("48px")
+    expect(gapBreak.backgroundImage).toBe("none")
+    expect(gapBreak.borderInlineStartWidth).toBe("0px")
+    expect(gapBreak.upperBorderBlockEndWidth).toBeGreaterThan(0)
+
+    await selectOption(breakSection, page, "Section break variant", "Rails")
+    const railsBreak = await measureBreak()
+    expect(
+      Number.parseFloat(railsBreak.borderInlineStartWidth)
+    ).toBeGreaterThan(0)
+    expect(railsBreak.backgroundImage).toBe("none")
+
+    await selectOption(breakSection, page, "Section break variant", "Hatched")
+    const hatchedBreak = await measureBreak()
+    expect(hatchedBreak.backgroundImage).toContain("repeating-linear-gradient")
+    expect(hatchedBreak.backgroundSize).toBe("10px 10px")
+
+    await selectOption(
+      breakSection,
+      page,
+      "Section break size",
+      "Small (1.5rem)"
+    )
+    expect((await measureBreak()).height).toBe("24px")
+    await selectOption(breakSection, page, "Section break size", "Large (5rem)")
+    expect((await measureBreak()).height).toBe("80px")
+    await selectOption(
+      breakSection,
+      page,
+      "Section break size",
+      "Default (3rem)"
+    )
+
+    await selectOption(breakSection, page, "Section break rail guide", "Rails")
+    await expect(breakRail).toHaveAttribute("data-rail-guide", "rails")
+    await selectOption(
+      breakSection,
+      page,
+      "Section break rail guide",
+      "Crosshairs"
+    )
+    await expect(breakRail).toHaveAttribute("data-rail-guide", "crosshairs")
+    await expect(breakEl).toHaveAttribute("data-section-break", "hatched")
+
+    const customBreakMetrics = await breakSection
+      .getByTestId("atlas-section-break-custom-tokens")
+      .locator('[data-frame-part="section-break"]')
+      .evaluate((el) => {
+        const cs = getComputedStyle(el)
+        return {
+          height: cs.height,
+          backgroundSize: cs.backgroundSize,
+        }
+      })
+    expect(customBreakMetrics).toEqual({
+      height: "36px",
+      backgroundSize: "14px 14px",
+    })
+
     await selectOption(
       studioBar,
       page,
@@ -463,19 +552,9 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await layers.getByRole("tab", { name: /Layer 2/i }).click()
     await expect(layers).toContainText("data-ui-framing")
     await expect(layers).not.toContainText("data-ui-page")
-    await selectOption(
-      layers,
-      page,
-      "Filter Design Axes by domain",
-      "Finish & Depth"
-    )
+    await selectOption(layers, page, "Filter by domain", "Finish & Depth")
     await expect(layers).toContainText("data-ui-finish")
-    await selectOption(
-      layers,
-      page,
-      "Filter Design Axes by domain",
-      "All domains"
-    )
+    await selectOption(layers, page, "Filter by domain", "All domains")
     await layers.getByRole("tab", { name: /Layer 3/i }).click()
     await expect(layers).toContainText("themer-shadow-variants")
 
@@ -520,12 +599,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     // Local Surface Optics Lab mutates strictly local attributes without touching <html>.
     const opticsLab = page.getByTestId("surface-optics-lab")
     await opticsLab.scrollIntoViewIfNeeded()
-    await selectOption(
-      opticsLab,
-      page,
-      "Specimen optical transmission",
-      "Liquid Glass"
-    )
+    await selectOption(opticsLab, page, "Specimen material", "Liquid Glass")
     await selectOption(opticsLab, page, "Specimen control bevel", "Machined")
     await expect(page.getByTestId("surface-optics-stage")).toContainText(
       'data-ui-material="liquid-glass"'

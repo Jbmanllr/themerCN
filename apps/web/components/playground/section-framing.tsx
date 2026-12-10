@@ -243,7 +243,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
   const [paddedGridVariant, setPaddedGridVariant] =
     useState<CanvasGridMode>("seamless")
   const [paddedGridMarks, setPaddedGridMarks] = useState(true)
-  const [showAnatomyTags, setShowAnatomyTags] = useState(true)
+  const [showAnatomyTags, setShowAnatomyTags] = useState(false)
   const {
     railGuide,
     sectionRhythm,

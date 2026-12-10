@@ -291,7 +291,7 @@ export function FramingComposer({
               <SelectTrigger
                 id={recipeSelectId}
                 size="sm"
-                aria-label="Named framing recipes"
+                aria-label="Named Recipe"
                 className="w-40"
               >
                 <SelectValue />
@@ -327,7 +327,7 @@ export function FramingComposer({
               <SelectTrigger
                 id={widthSelectId}
                 size="sm"
-                aria-label="Container Width Preview"
+                aria-label="Preview Width"
                 className="w-40"
               >
                 <SelectValue />

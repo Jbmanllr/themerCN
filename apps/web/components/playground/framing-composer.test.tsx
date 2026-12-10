@@ -109,8 +109,8 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
 
     expect(html).toContain("e-split h-outboard f-detached")
     expect(html).toContain("Asymmetric")
-    expect(html).toContain('aria-label="Named framing recipes"')
-    expect(html).toContain('aria-label="Container Width Preview"')
+    expect(html).toContain('aria-label="Named Recipe"')
+    expect(html).toContain('aria-label="Preview Width"')
     expect(html).toContain('aria-label="Outer Framing Envelope"')
     expect(html).toContain('aria-label="Header Cap"')
     expect(html).toContain('aria-label="Footer Cap"')

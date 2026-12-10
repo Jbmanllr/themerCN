@@ -526,7 +526,7 @@ export function SectionLayers() {
           <div className={cn("flex min-w-0 flex-col", gridGapClass)}>
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="flex min-w-0 flex-col gap-1.5">
-                <Label htmlFor={axisFilterSelectId}>Domain filter</Label>
+                <Label htmlFor={axisFilterSelectId}>Filter by domain</Label>
                 <Select
                   items={AXIS_FILTER_SELECT_ITEMS}
                   value={axisFilter}
@@ -539,7 +539,7 @@ export function SectionLayers() {
                   <SelectTrigger
                     id={axisFilterSelectId}
                     size="sm"
-                    aria-label="Filter Design Axes by domain"
+                    aria-label="Filter by domain"
                     className="w-52"
                   >
                     <SelectValue />

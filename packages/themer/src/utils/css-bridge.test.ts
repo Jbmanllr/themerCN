@@ -1706,4 +1706,39 @@ describe("CSS Bridge stylesheet invariants", () => {
       ':where(:not(html)[data-frame-part="section-break"]:not([data-section-break-size]))'
     )
   })
+
+  it("never traps ::before or ::after pseudo-elements inside :where(...) in WORKSPACE_PREVIEW_BRIDGE_CSS", () => {
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).not.toMatch(
+      /:where\([^)]*::(?:before|after)\b/i
+    )
+
+    const invalidSelectors: string[] = []
+    previewRootTop.walkRules((rule: Rule) => {
+      for (const selector of rule.selectors) {
+        let index = 0
+        while (index < selector.length) {
+          const whereStart = selector.indexOf(":where(", index)
+          if (whereStart === -1) break
+          let depth = 1
+          let cursor = whereStart + ":where(".length
+          while (cursor < selector.length && depth > 0) {
+            if (selector[cursor] === "(") depth += 1
+            else if (selector[cursor] === ")") depth -= 1
+            cursor += 1
+          }
+          const insideWhere = selector.slice(
+            whereStart + ":where(".length,
+            cursor - 1
+          )
+          if (/::(?:before|after)\b/i.test(insideWhere)) {
+            invalidSelectors.push(selector)
+            break
+          }
+          index = cursor
+        }
+      }
+    })
+
+    expect(invalidSelectors).toEqual([])
+  })
 })

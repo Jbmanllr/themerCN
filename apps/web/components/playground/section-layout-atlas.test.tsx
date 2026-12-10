@@ -117,6 +117,10 @@ describe("SectionLayoutAtlas SSR contracts", () => {
       )
     }
     expect(html).toContain("--section-break-size")
+    expect(html).toContain('data-testid="atlas-section-breaks-stage"')
+    expect(html).toContain('data-testid="atlas-section-break-custom-tokens"')
+    expect(html).toContain("[--section-break-pattern-size:14px]")
+    expect(html).toContain("[--section-break-pattern-angle:45deg]")
     expect(html).toContain("&lt;SectionBreak")
   })
 

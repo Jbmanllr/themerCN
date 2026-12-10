@@ -79,7 +79,8 @@ const REDUCED_TRANSPARENCY_VISUAL = `
     -webkit-backdrop-filter: none !important;
   }
   :is([data-ui-material="frosted"], [data-ui-material="liquid-glass"]) [data-slot="card"],
-  :is([data-ui-material="frosted"], [data-ui-material="liquid-glass"]) [data-frame="panel"] {
+  :is([data-ui-material="frosted"], [data-ui-material="liquid-glass"]) [data-frame="panel"],
+  :is([data-ui-material="frosted"], [data-ui-material="liquid-glass"]):is([data-slot="card"], [data-frame="panel"]) {
     --_ui-bg: var(--_ui-override-bg, var(--card));
   }
   [data-slot="popover-content"],

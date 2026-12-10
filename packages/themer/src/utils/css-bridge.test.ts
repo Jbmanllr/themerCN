@@ -1741,4 +1741,45 @@ describe("CSS Bridge stylesheet invariants", () => {
 
     expect(invalidSelectors).toEqual([])
   })
+
+  it("gives local Class B data-ui-material opt-ins (0,1,1) specificity so translucent --_ui-bg beats [data-slot=card] (0,1,0)", () => {
+    const hostRoot = postcss.parse(HOST_BRIDGE_CSS)
+    const matched = new Map<string, string[]>()
+    hostRoot.walkAtRules("scope", (atRule) => {
+      for (const material of ["frosted", "liquid-glass", "opaque"] as const) {
+        if (
+          !atRule.params.startsWith(
+            `(:not(html)[data-ui-material="${material}"]`
+          )
+        ) {
+          continue
+        }
+        const decls: string[] = []
+        atRule.walkRules((rule) => {
+          expect(rule.selector).toBe(
+            `:where(:scope):not(html)[data-ui-material="${material}"]`
+          )
+          rule.walkDecls((d) => {
+            decls.push(`${d.prop}:${d.value}`)
+          })
+        })
+        matched.set(material, decls)
+      }
+    })
+    expect(
+      matched
+        .get("frosted")
+        ?.some((d) => d.startsWith("--_ui-bg:") && d.includes("transparent"))
+    ).toBe(true)
+    expect(
+      matched
+        .get("liquid-glass")
+        ?.some((d) => d.startsWith("--_ui-bg:") && d.includes("transparent"))
+    ).toBe(true)
+    expect(
+      matched
+        .get("opaque")
+        ?.some((d) => d.startsWith("--_ui-bg:") && d.includes("var(--card)"))
+    ).toBe(true)
+  })
 })

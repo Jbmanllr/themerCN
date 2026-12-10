@@ -94,16 +94,34 @@ function subscribeDocumentDir(listener: () => void): () => void {
   }
 }
 
+function roundSubpixel(value: number): number {
+  return Math.round(value * 64) / 64
+}
+
 function snapAxis(values: readonly number[]): Map<number, number> {
   const sorted = Array.from(new Set(values)).sort((a, b) => a - b)
   const map = new Map<number, number>()
-  let anchor: number | undefined
-  for (const v of sorted) {
-    if (anchor === undefined || v - anchor > SNAP_TOLERANCE_PX) {
-      anchor = v
-    }
-    map.set(v, anchor)
+  let clusterStart: number | undefined
+  let cluster: number[] = []
+
+  const flush = () => {
+    if (cluster.length === 0) return
+    const avg = roundSubpixel(
+      cluster.reduce((acc, v) => acc + v, 0) / cluster.length
+    )
+    for (const v of cluster) map.set(v, avg)
   }
+
+  for (const v of sorted) {
+    if (clusterStart === undefined || v - clusterStart > SNAP_TOLERANCE_PX) {
+      flush()
+      clusterStart = v
+      cluster = [v]
+    } else {
+      cluster.push(v)
+    }
+  }
+  flush()
   return map
 }
 
@@ -244,6 +262,26 @@ function verticesEqual(
 }
 
 function measureGridVertices(grid: HTMLDivElement): readonly BentoGridVertex[] {
+  const gridRect = grid.getBoundingClientRect()
+  const useRect = gridRect.width > 0 && gridRect.height > 0
+  const style = useRect ? getComputedStyle(grid) : null
+  const borderLeft = style !== null ? parseFloat(style.borderLeftWidth) || 0 : 0
+  const borderTop = style !== null ? parseFloat(style.borderTopWidth) || 0 : 0
+  const scaleX =
+    useRect &&
+    grid.offsetWidth > 0 &&
+    Math.abs(gridRect.width - grid.offsetWidth) > 1
+      ? gridRect.width / grid.offsetWidth
+      : 1
+  const scaleY =
+    useRect &&
+    grid.offsetHeight > 0 &&
+    Math.abs(gridRect.height - grid.offsetHeight) > 1
+      ? gridRect.height / grid.offsetHeight
+      : 1
+  const originX = gridRect.left + borderLeft * scaleX
+  const originY = gridRect.top + borderTop * scaleY
+
   const boxes: BentoCellBox[] = []
   for (const child of Array.from(grid.children)) {
     if (
@@ -252,15 +290,113 @@ function measureGridVertices(grid: HTMLDivElement): readonly BentoGridVertex[] {
     ) {
       continue
     }
-    if (child.offsetWidth === 0 || child.offsetHeight === 0) continue
-    boxes.push({
-      left: child.offsetLeft,
-      top: child.offsetTop,
-      right: child.offsetLeft + child.offsetWidth,
-      bottom: child.offsetTop + child.offsetHeight,
-    })
+    if (useRect) {
+      const rect = child.getBoundingClientRect()
+      if (rect.width === 0 || rect.height === 0) continue
+      boxes.push({
+        left: roundSubpixel((rect.left - originX) / scaleX),
+        top: roundSubpixel((rect.top - originY) / scaleY),
+        right: roundSubpixel((rect.right - originX) / scaleX),
+        bottom: roundSubpixel((rect.bottom - originY) / scaleY),
+      })
+    } else {
+      if (child.offsetWidth === 0 || child.offsetHeight === 0) continue
+      boxes.push({
+        left: child.offsetLeft,
+        top: child.offsetTop,
+        right: child.offsetLeft + child.offsetWidth,
+        bottom: child.offsetTop + child.offsetHeight,
+      })
+    }
   }
   return computeBentoVertices(boxes)
+}
+
+/**
+ * Attaches `ResizeObserver`, `MutationObserver`, and a shared ref-counted
+ * `documentElement[dir]` observer to a seamless `BentoGrid` element, invoking
+ * `onChange` whenever measured subpixel vertices change. Returns a teardown
+ * callback that disconnects observers and resets state to `null`.
+ */
+export function observeBentoGridVertices(
+  grid: HTMLDivElement,
+  onChange: (vertices: readonly BentoGridVertex[] | null) => void
+): () => void {
+  // 1-level nesting guard: nested seamless grids degrade to gapped with hidden marks.
+  if (grid.parentElement?.closest('[data-grid="seamless"]') !== null) {
+    return () => {}
+  }
+
+  let prev: readonly BentoGridVertex[] | null = null
+  const update = () => {
+    const next = measureGridVertices(grid)
+    if (!verticesEqual(prev, next)) {
+      prev = next
+      onChange(next)
+    }
+  }
+
+  update()
+
+  const ro =
+    typeof ResizeObserver === "function" ? new ResizeObserver(update) : null
+  if (ro !== null) {
+    ro.observe(grid)
+    for (const child of Array.from(grid.children)) {
+      if (
+        child instanceof HTMLElement &&
+        !child.hasAttribute("data-grid-mark")
+      ) {
+        ro.observe(child)
+      }
+    }
+  }
+
+  const mo =
+    typeof MutationObserver === "function"
+      ? new MutationObserver((records) => {
+          let needsUpdate = false
+          for (const record of records) {
+            if (record.type === "attributes") {
+              needsUpdate = true
+              continue
+            }
+            for (const node of Array.from(record.addedNodes)) {
+              if (
+                node instanceof HTMLElement &&
+                !node.hasAttribute("data-grid-mark")
+              ) {
+                needsUpdate = true
+                ro?.observe(node)
+              }
+            }
+            for (const node of Array.from(record.removedNodes)) {
+              if (
+                node instanceof HTMLElement &&
+                !node.hasAttribute("data-grid-mark")
+              ) {
+                needsUpdate = true
+                ro?.unobserve(node)
+              }
+            }
+          }
+          if (needsUpdate) update()
+        })
+      : null
+  mo?.observe(grid, {
+    childList: true,
+    attributes: true,
+    attributeFilter: ["dir"],
+  })
+
+  const unsubDir = subscribeDocumentDir(update)
+
+  return () => {
+    ro?.disconnect()
+    mo?.disconnect()
+    unsubDir()
+    onChange(null)
+  }
 }
 
 /**
@@ -309,75 +445,7 @@ export function BentoGrid({
     if (!observeIntersections) return
     const grid = gridElRef.current
     if (grid === null) return
-    // 1-level nesting guard: nested seamless grids degrade to gapped with hidden marks.
-    if (grid.parentElement?.closest('[data-grid="seamless"]') !== null) return
-
-    const update = () => {
-      const next = measureGridVertices(grid)
-      setMeasuredVertices((prev) => (verticesEqual(prev, next) ? prev : next))
-    }
-
-    update()
-
-    const ro =
-      typeof ResizeObserver === "function" ? new ResizeObserver(update) : null
-    if (ro !== null) {
-      ro.observe(grid)
-      for (const child of Array.from(grid.children)) {
-        if (
-          child instanceof HTMLElement &&
-          !child.hasAttribute("data-grid-mark")
-        ) {
-          ro.observe(child)
-        }
-      }
-    }
-
-    const mo =
-      typeof MutationObserver === "function"
-        ? new MutationObserver((records) => {
-            let needsUpdate = false
-            for (const record of records) {
-              if (record.type === "attributes") {
-                needsUpdate = true
-                continue
-              }
-              for (const node of Array.from(record.addedNodes)) {
-                if (
-                  node instanceof HTMLElement &&
-                  !node.hasAttribute("data-grid-mark")
-                ) {
-                  needsUpdate = true
-                  ro?.observe(node)
-                }
-              }
-              for (const node of Array.from(record.removedNodes)) {
-                if (
-                  node instanceof HTMLElement &&
-                  !node.hasAttribute("data-grid-mark")
-                ) {
-                  needsUpdate = true
-                  ro?.unobserve(node)
-                }
-              }
-            }
-            if (needsUpdate) update()
-          })
-        : null
-    mo?.observe(grid, {
-      childList: true,
-      attributes: true,
-      attributeFilter: ["dir"],
-    })
-
-    const unsubDir = subscribeDocumentDir(update)
-
-    return () => {
-      ro?.disconnect()
-      mo?.disconnect()
-      unsubDir()
-      setMeasuredVertices(null)
-    }
+    return observeBentoGridVertices(grid, setMeasuredVertices)
   }, [observeIntersections])
 
   const activeVertices = observeIntersections ? measuredVertices : null

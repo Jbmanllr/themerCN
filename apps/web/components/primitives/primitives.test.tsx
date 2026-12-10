@@ -23,7 +23,11 @@ import {
   stripMobileFramingProps,
   subscribeAppShell,
 } from "./app-sidebar"
-import { BentoGrid, computeBentoVertices } from "./bento-grid"
+import {
+  BentoGrid,
+  computeBentoVertices,
+  observeBentoGridVertices,
+} from "./bento-grid"
 import { CardSurface } from "./card-surface"
 import {
   ENVELOPE_COMPATIBLE_CAPS,
@@ -325,19 +329,205 @@ describe("Local Primitives", () => {
       outer: "br",
     })
 
-    // 1px subpixel rounding snaps cleanly without duplicate vertices
+    // Subpixel seams in fractional 3-column grids stay exact (no integer drift)
+    const fractional = computeBentoVertices([
+      { left: 0, top: 0, right: 372.328125, bottom: 171 },
+      { left: 372.328125, top: 0, right: 744.65625, bottom: 171 },
+      { left: 744.65625, top: 0, right: 1117, bottom: 171 },
+    ])
+    expect(fractional.filter((v) => v.role === "b").map((v) => v.x)).toEqual([
+      372.328125, 744.65625,
+    ])
+
+    // 1px jitter snaps cleanly to the cluster midpoint without duplicate vertices
     const snapped = computeBentoVertices([
       { left: 0, top: 0, right: 100, bottom: 100 },
       { left: 101, top: 0, right: 200, bottom: 100 },
     ])
     expect(snapped.map((v) => `${v.key}:${v.role}`)).toEqual([
       "0:0:tl",
-      "100:0:t",
+      "100.5:0:t",
       "200:0:tr",
       "0:100:bl",
-      "100:100:b",
+      "100.5:100:b",
       "200:100:br",
     ])
+  })
+
+  it("observes seamless BentoGrid vertices with subpixel rect measurement, scale normalization, offset fallback, ResizeObserver/MutationObserver/dir updates, and nesting guard", () => {
+    class FakeHTMLElement {
+      readonly children: FakeHTMLElement[] = []
+      readonly attrs = new Map<string, string>()
+      parentElement: { closest: (sel: string) => unknown } | null = {
+        closest: () => null,
+      }
+      offsetLeft = 0
+      offsetTop = 0
+      offsetWidth = 0
+      offsetHeight = 0
+      private rect = {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+      }
+
+      setRect(left: number, top: number, right: number, bottom: number) {
+        this.rect = {
+          left,
+          top,
+          right,
+          bottom,
+          width: right - left,
+          height: bottom - top,
+        }
+      }
+      getBoundingClientRect() {
+        return this.rect
+      }
+      hasAttribute(name: string) {
+        return this.attrs.has(name)
+      }
+    }
+
+    const resizeCbs: Array<() => void> = []
+    const roObserved: unknown[] = []
+    const roUnobserved: unknown[] = []
+    let roDisconnects = 0
+    class FakeResizeObserver {
+      constructor(cb: () => void) {
+        resizeCbs.push(cb)
+      }
+      observe(el: unknown) {
+        roObserved.push(el)
+      }
+      unobserve(el: unknown) {
+        roUnobserved.push(el)
+      }
+      disconnect() {
+        roDisconnects += 1
+      }
+    }
+
+    const moCbs: Array<(records: unknown[]) => void> = []
+    let moDisconnects = 0
+    class FakeMutationObserver {
+      constructor(cb: (records: unknown[]) => void) {
+        moCbs.push(cb)
+      }
+      observe() {}
+      disconnect() {
+        moDisconnects += 1
+      }
+    }
+
+    vi.stubGlobal("HTMLElement", FakeHTMLElement)
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver)
+    vi.stubGlobal("MutationObserver", FakeMutationObserver)
+    vi.stubGlobal("document", { documentElement: {} })
+    vi.stubGlobal("getComputedStyle", () => ({
+      borderLeftWidth: "1px",
+      borderTopWidth: "1px",
+    }))
+
+    try {
+      // 1. Nested seamless grid short-circuits with zero observers
+      const nestedGrid = new FakeHTMLElement()
+      nestedGrid.parentElement = { closest: () => ({}) }
+      const nestedCb = vi.fn()
+      const nestedCleanup = observeBentoGridVertices(
+        nestedGrid as unknown as HTMLDivElement,
+        nestedCb
+      )
+      expect(nestedCb).not.toHaveBeenCalled()
+      nestedCleanup()
+
+      // 2. Subpixel 3-column grid with getBoundingClientRect + mark skip + dedupe + observers
+      const grid = new FakeHTMLElement()
+      grid.offsetWidth = 1118
+      grid.offsetHeight = 172
+      grid.setRect(10, 20, 1128, 192)
+
+      const cellA = new FakeHTMLElement()
+      cellA.setRect(11, 21, 383.328125, 192)
+      const cellB = new FakeHTMLElement()
+      cellB.setRect(383.328125, 21, 755.65625, 192)
+      const cellC = new FakeHTMLElement()
+      cellC.setRect(755.65625, 21, 1128, 192)
+      const markEl = new FakeHTMLElement()
+      markEl.attrs.set("data-grid-mark", "tl")
+      grid.children.push(cellA, cellB, cellC, markEl)
+
+      const snapshots: Array<readonly { x: number; role: string }[] | null> = []
+      const teardown = observeBentoGridVertices(
+        grid as unknown as HTMLDivElement,
+        (next) => snapshots.push(next)
+      )
+
+      expect(snapshots).toHaveLength(1)
+      expect(snapshots[0]).toHaveLength(8)
+      expect(
+        snapshots[0]?.filter((v) => v.role === "b").map((v) => v.x)
+      ).toEqual([372.328125, 744.65625])
+      // Grid + 3 real cells observed (mark span excluded)
+      expect(roObserved).toHaveLength(4)
+
+      // Unchanged resize does not emit a duplicate snapshot
+      resizeCbs[0]?.()
+      expect(snapshots).toHaveLength(1)
+
+      // CSS scale(2) normalization preserves local CSS coordinates
+      grid.setRect(10, 20, 10 + 1118 * 2, 20 + 172 * 2)
+      cellA.setRect(12, 22, 12 + 372 * 2, 22 + 171 * 2)
+      cellB.setRect(12 + 372 * 2, 22, 12 + 744 * 2, 22 + 171 * 2)
+      cellC.setRect(12 + 744 * 2, 22, 12 + 1117 * 2, 22 + 171 * 2)
+      // Trigger via documentElement[dir] observer (moCbs[1])
+      moCbs[1]?.([])
+      expect(snapshots).toHaveLength(2)
+      expect(
+        snapshots[1]?.filter((v) => v.role === "b").map((v) => v.x)
+      ).toEqual([372, 744])
+
+      // MutationObserver handles attributes, addedNodes, and removedNodes
+      const extra = new FakeHTMLElement()
+      extra.setRect(12, 22 + 171 * 2, 12 + 1117 * 2, 22 + 271 * 2)
+      grid.children.push(extra)
+      moCbs[0]?.([
+        { type: "attributes", addedNodes: [], removedNodes: [] },
+        { type: "childList", addedNodes: [extra, markEl], removedNodes: [] },
+      ])
+      expect(roObserved.includes(extra)).toBe(true)
+      expect(snapshots).toHaveLength(3)
+
+      grid.children.pop()
+      moCbs[0]?.([{ type: "childList", addedNodes: [], removedNodes: [extra] }])
+      expect(roUnobserved.includes(extra)).toBe(true)
+      expect(snapshots).toHaveLength(4)
+
+      // Offset fallback when getBoundingClientRect is zero (e.g. JSDOM)
+      grid.setRect(0, 0, 0, 0)
+      cellA.offsetLeft = 0
+      cellA.offsetTop = 0
+      cellA.offsetWidth = 100
+      cellA.offsetHeight = 50
+      cellB.offsetLeft = 100
+      cellB.offsetTop = 0
+      cellB.offsetWidth = 100
+      cellB.offsetHeight = 50
+      cellC.offsetWidth = 0
+      resizeCbs[0]?.()
+      expect(snapshots).toHaveLength(5)
+      expect(snapshots[4]).toHaveLength(6)
+
+      teardown()
+      expect(roDisconnects).toBe(1)
+      expect(moDisconnects).toBe(2)
+      expect(snapshots.at(-1)).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it("wraps standalone rounded seamless BentoGrid in data-grid-frame='rounded' (forwarding style & frameClassName) and supports flush edge-to-edge mode without wrapper", () => {

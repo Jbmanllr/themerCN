@@ -180,9 +180,9 @@ describe("Local Primitives", () => {
     expect(html).toContain("<span>Body</span>")
   })
 
-  it("renders BentoGrid as gapped by default and omits registration marks unless seamless", () => {
+  it("renders BentoGrid as gapped by default and omits corner marks unless seamless", () => {
     const gapped = renderToStaticMarkup(
-      <BentoGrid marks>
+      <BentoGrid marks="crosshair">
         <div>Cell</div>
       </BentoGrid>
     )
@@ -192,22 +192,31 @@ describe("Local Primitives", () => {
     expect(gapped).not.toContain("data-grid-mark=")
   })
 
-  it("renders BentoGrid seamless with 4 out-of-flow registration marks when marks=true and omits the rounded frame wrapper", () => {
-    const seamless = renderToStaticMarkup(
-      <BentoGrid variant="seamless" marks className="grid-cols-2">
-        <div>Cell A</div>
-        <div>Cell B</div>
-      </BentoGrid>
-    )
+  it("renders BentoGrid seamless with 4 out-of-flow corner marks for every finish and omits the rounded frame wrapper", () => {
+    for (const finish of [
+      "extend",
+      "crosshair",
+      "brackets",
+      "crop",
+      "dots",
+    ] as const) {
+      const seamless = renderToStaticMarkup(
+        <BentoGrid variant="seamless" marks={finish} className="grid-cols-2">
+          <div>Cell A</div>
+          <div>Cell B</div>
+        </BentoGrid>
+      )
 
-    expect(seamless).toContain('data-grid="seamless"')
-    expect(seamless).toContain('data-grid-marks="true"')
-    expect(seamless).not.toContain('data-grid-frame="rounded"')
-    for (const corner of ["tl", "tr", "bl", "br"]) {
-      expect(seamless).toContain(`data-grid-mark="${corner}"`)
+      expect(seamless).toContain('data-grid="seamless"')
+      expect(seamless).toContain(`data-grid-marks="${finish}"`)
+      expect(seamless).not.toContain('data-grid-frame="rounded"')
+      for (const corner of ["tl", "tr", "bl", "br"]) {
+        expect(seamless).toContain(`data-grid-mark="${corner}"`)
+      }
+      expect(seamless.match(/aria-hidden="true"/g)).toHaveLength(4)
+      expect(seamless).not.toContain("size-2.5")
+      expect(seamless).toContain("grid-cols-2")
     }
-    expect(seamless.match(/aria-hidden="true"/g)).toHaveLength(4)
-    expect(seamless).toContain("grid-cols-2")
   })
 
   it("wraps standalone rounded seamless BentoGrid in data-grid-frame='rounded' (forwarding style & frameClassName) and supports flush edge-to-edge mode without wrapper", () => {
@@ -330,16 +339,16 @@ describe("Local Primitives", () => {
     expect(noContainer).not.toContain("data-ui-framing")
   })
 
-  it("renders style-agnostic SectionRail and Section compound family with per-section guide, tri-state marks, flush content, and zero Theme data-ui-* coupling", () => {
+  it("renders style-agnostic SectionRail and Section compound family with orthogonal 2x2 guide, corner marks, flush content, and zero Theme data-ui-* coupling", () => {
     const html = renderToStaticMarkup(
-      <SectionRail guide="crosshairs" width="wide">
+      <SectionRail guide="grid" marks="extend" width="wide">
         <Section
           id="sec-editorial"
           tone="muted"
           layout="contained"
           rhythm="lg"
           guide="rails"
-          marks={false}
+          marks="none"
           className="custom-band"
         >
           <SectionContainer size="narrow">
@@ -363,7 +372,7 @@ describe("Local Primitives", () => {
             </SectionFooter>
           </SectionContainer>
         </Section>
-        <Section id="sec-forced-marks" marks>
+        <Section id="sec-forced-marks" marks="brackets">
           <SectionContainer>
             <SectionContent frame="ruled">
               <p>Forced marks</p>
@@ -375,7 +384,8 @@ describe("Local Primitives", () => {
 
     expect(html).toContain('data-frame="rail"')
     expect(html).toContain('data-rail-width="wide"')
-    expect(html).toContain('data-rail-guide="crosshairs"')
+    expect(html).toContain('data-rail-guide="grid"')
+    expect(html).toContain('data-rail-marks="extend"')
     expect(html).not.toContain("data-ui-page")
     expect(html).not.toContain("data-ui-framing")
     expect(html).toContain('data-frame="section"')
@@ -383,8 +393,8 @@ describe("Local Primitives", () => {
     expect(html).toContain('data-section-layout="contained"')
     expect(html).toContain('data-section-rhythm="lg"')
     expect(html).toContain('data-section-guide="rails"')
-    expect(html).toContain('data-section-marks="false"')
-    expect(html).toContain('data-section-marks="true"')
+    expect(html).toContain('data-section-marks="none"')
+    expect(html).toContain('data-section-marks="brackets"')
     expect(html).toContain("custom-band")
     expect(html).toContain('data-frame-part="section-container"')
     expect(html).toContain('data-container-size="narrow"')
@@ -412,6 +422,7 @@ describe("Local Primitives", () => {
       </SectionRail>
     )
     expect(defaults).not.toContain("data-rail-guide=")
+    expect(defaults).not.toContain("data-rail-marks=")
     expect(defaults).not.toContain("data-section-guide=")
     expect(defaults).not.toContain("data-section-marks=")
     expect(defaults).not.toContain("data-ui-page=")

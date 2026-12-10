@@ -9,6 +9,7 @@ import {
   isCanvasGridGap,
   isCanvasGridMode,
   isCanvasLayoutCustomized,
+  isCornerMarksOption,
   isPageRailWidthOption,
   isPageSectionRhythmOption,
   isPanelFramingSelectValue,
@@ -21,6 +22,7 @@ describe("canvas-layout pure model", () => {
   it("starts on open consumer section rail, 1200px default rail, global Meso panel framing, and flush seamless grid", () => {
     expect(DEFAULT_CANVAS_LAYOUT).toEqual({
       railGuide: "none",
+      railMarks: "none",
       railWidth: "default",
       sectionRhythm: "default",
       panelFraming: "global",
@@ -28,7 +30,7 @@ describe("canvas-layout pure model", () => {
       panelSize: "default",
       gridVariant: "seamless",
       gridFlush: true,
-      gridMarks: false,
+      gridMarks: "none",
       gridGap: "relaxed",
       gridCols: "auto",
     })
@@ -37,7 +39,19 @@ describe("canvas-layout pure model", () => {
 
   it("detects customization across section rail guides, Meso panel controls, and BentoGrid settings", () => {
     expect(
-      isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, railGuide: "rails" })
+      isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, railGuide: "grid" })
+    ).toBe(true)
+    expect(
+      isCanvasLayoutCustomized({
+        ...DEFAULT_CANVAS_LAYOUT,
+        railMarks: "extend",
+      })
+    ).toBe(true)
+    expect(
+      isCanvasLayoutCustomized({
+        ...DEFAULT_CANVAS_LAYOUT,
+        gridMarks: "brackets",
+      })
     ).toBe(true)
     expect(
       isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, gridFlush: false })
@@ -118,11 +132,20 @@ describe("canvas-layout pure model", () => {
 
   it("validates all control unions with strict type guards", () => {
     expect(isSectionGuideOption("none")).toBe(true)
-    expect(isSectionGuideOption("rails")).toBe(true)
-    expect(isSectionGuideOption("crosshairs")).toBe(true)
     expect(isSectionGuideOption("ruled")).toBe(true)
+    expect(isSectionGuideOption("rails")).toBe(true)
+    expect(isSectionGuideOption("grid")).toBe(true)
+    expect(isSectionGuideOption("crosshairs")).toBe(false)
     expect(isSectionGuideOption("boxed")).toBe(false)
     expect(isSectionGuideOption("global")).toBe(false)
+
+    expect(isCornerMarksOption("none")).toBe(true)
+    expect(isCornerMarksOption("extend")).toBe(true)
+    expect(isCornerMarksOption("crosshair")).toBe(true)
+    expect(isCornerMarksOption("brackets")).toBe(true)
+    expect(isCornerMarksOption("crop")).toBe(true)
+    expect(isCornerMarksOption("dots")).toBe(true)
+    expect(isCornerMarksOption("crosshairs")).toBe(false)
 
     expect(isPageRailWidthOption("default")).toBe(true)
     expect(isPageRailWidthOption("wide")).toBe(true)

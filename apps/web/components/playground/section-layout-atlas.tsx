@@ -20,12 +20,16 @@ import {
   type SectionContentFrame,
   type SectionFooterFrame,
   type SectionGuide,
+  type SectionMarks,
   type SectionTone,
 } from "@/components/primitives/section"
 import { Well } from "@/components/primitives/well"
 import {
+  CORNER_MARKS_OPTIONS,
   SECTION_GUIDE_OPTIONS,
+  isCornerMarksOption,
   isSectionGuideOption,
+  type CornerMarksOption,
 } from "@/lib/canvas-layout"
 import {
   Card,
@@ -61,6 +65,8 @@ interface SelectOption<T extends string> {
 
 type AtlasBorderWidthOverride = "theme" | "0px" | "0.5px" | "1px" | "2px"
 type AtlasBorderColorOverride = "default" | "subtle" | "primary"
+type AtlasMarkColorOverride = "cascade" | "border" | "strong" | "primary"
+type AtlasMarkSizeOverride = "8px" | "10px" | "14px"
 
 const BORDER_WIDTH_OPTIONS = [
   { value: "theme", label: "Follow Theme", className: "" },
@@ -111,6 +117,52 @@ const BORDER_COLOR_OPTIONS = [
   },
 ] as const
 
+const DEFAULT_MARK_COLOR_OPTION = {
+  value: "cascade",
+  label: "Default cascade",
+  className: "",
+  tokenLabel: "auto (border / 36% fg)",
+} as const
+
+const MARK_COLOR_OPTIONS = [
+  DEFAULT_MARK_COLOR_OPTION,
+  {
+    value: "border",
+    label: "Exact border",
+    className: "[--mark-color:var(--border)]",
+    tokenLabel: "var(--border)",
+  },
+  {
+    value: "strong",
+    label: "Strong foreground",
+    className:
+      "[--mark-color:color-mix(in_oklab,var(--foreground)_60%,transparent)]",
+    tokenLabel: "foreground 60%",
+  },
+  {
+    value: "primary",
+    label: "Primary accent",
+    className: "[--mark-color:var(--primary)]",
+    tokenLabel: "var(--primary)",
+  },
+] as const
+
+const DEFAULT_MARK_SIZE_OPTION = {
+  value: "10px",
+  label: "Default (10px)",
+  className: "",
+} as const
+
+const MARK_SIZE_OPTIONS: readonly {
+  readonly value: AtlasMarkSizeOverride
+  readonly label: string
+  readonly className: string
+}[] = [
+  { value: "8px", label: "Compact (8px)", className: "[--mark-size:8px]" },
+  DEFAULT_MARK_SIZE_OPTION,
+  { value: "14px", label: "Large (14px)", className: "[--mark-size:14px]" },
+]
+
 const BREAK_VARIANT_OPTIONS: readonly SelectOption<SectionBreakVariant>[] = [
   { value: "gap", label: "Gap" },
   { value: "rails", label: "Rails" },
@@ -139,6 +191,23 @@ function isAtlasBorderColorOverride(
   value: string | null
 ): value is AtlasBorderColorOverride {
   return value === "default" || value === "subtle" || value === "primary"
+}
+
+function isAtlasMarkColorOverride(
+  value: string | null
+): value is AtlasMarkColorOverride {
+  return (
+    value === "cascade" ||
+    value === "border" ||
+    value === "strong" ||
+    value === "primary"
+  )
+}
+
+function isAtlasMarkSizeOverride(
+  value: string | null
+): value is AtlasMarkSizeOverride {
+  return value === "8px" || value === "10px" || value === "14px"
 }
 
 function isSectionBreakVariant(
@@ -172,21 +241,85 @@ const GUIDE_SPECIMENS: readonly {
     title: "Ruled",
     snippet: '<SectionRail guide="ruled">',
     summary:
-      "Adds a full-width horizontal divider between stacked bands without vertical rails.",
+      "Full-width horizontal dividers between stacked bands without vertical rails.",
   },
   {
     guide: "rails",
     title: "Rails",
     snippet: '<SectionRail guide="rails">',
     summary:
-      "Frames the centered page measure with continuous vertical rails and closing rules.",
+      "Continuous vertical side rails only — no horizontal dividers between bands.",
   },
   {
-    guide: "crosshairs",
-    title: "Crosshairs",
-    snippet: '<SectionRail guide="crosshairs">',
+    guide: "grid",
+    title: "Grid",
+    snippet: '<SectionRail guide="grid">',
     summary:
-      "Adds + registration marks at rail intersections (suppress per band with marks={false}).",
+      "Full architectural grid combining vertical side rails and horizontal dividers.",
+  },
+]
+
+const MARK_SPECIMENS: readonly {
+  readonly id: string
+  readonly guide: SectionGuide
+  readonly marks: SectionMarks
+  readonly title: string
+  readonly snippet: string
+  readonly summary: string
+}[] = [
+  {
+    id: "extend",
+    guide: "grid",
+    marks: "extend",
+    title: "Extend (Overshoot)",
+    snippet: '<SectionRail guide="grid" marks="extend">',
+    summary:
+      "Extends border lines cleanly past outer corners with identical width, color, and opacity — zero alpha overlap.",
+  },
+  {
+    id: "crosshair",
+    guide: "grid",
+    marks: "crosshair",
+    title: "Crosshair",
+    snippet: '<SectionRail guide="grid" marks="crosshair">',
+    summary:
+      "Centered + registration marks aligned to the active border thickness at every intersection.",
+  },
+  {
+    id: "brackets-grid",
+    guide: "grid",
+    marks: "brackets",
+    title: "Brackets on Grid",
+    snippet: '<SectionRail guide="grid" marks="brackets">',
+    summary:
+      "Crisp L-shaped corner brackets anchoring outer corners along the active grid.",
+  },
+  {
+    id: "brackets-open",
+    guide: "none",
+    marks: "brackets",
+    title: "Viewfinder (Open + Brackets)",
+    snippet: '<SectionRail guide="none" marks="brackets">',
+    summary:
+      "Frames an open band at its four corners without enclosing the surface in full borders.",
+  },
+  {
+    id: "crop",
+    guide: "grid",
+    marks: "crop",
+    title: "Crop Marks",
+    snippet: '<SectionRail guide="grid" marks="crop">',
+    summary:
+      "Detached outer print crop ticks separated by --mark-offset using the exact border token.",
+  },
+  {
+    id: "dots",
+    guide: "grid",
+    marks: "dots",
+    title: "Nodal Dots",
+    snippet: '<SectionRail guide="grid" marks="dots">',
+    summary:
+      "Centered micro nodes at each intersection scaling smoothly with --border-width.",
   },
 ]
 
@@ -222,7 +355,7 @@ const BREAK_COMPARISON_ITEMS: readonly {
 const TONE_SPECIMENS: readonly {
   readonly tone: SectionTone
   readonly layout: "contained" | "bleed"
-  readonly marks?: boolean
+  readonly marks?: SectionMarks
   readonly snippet: string
   readonly summary: string
 }[] = [
@@ -241,9 +374,9 @@ const TONE_SPECIMENS: readonly {
   {
     tone: "accent",
     layout: "contained",
-    marks: false,
-    snippet: '<Section tone="accent" marks={false}>',
-    summary: "Gentle primary tint with corner marks turned off on this band.",
+    marks: "none",
+    snippet: '<Section tone="accent" marks="none">',
+    summary: "Gentle primary tint with corner marks suppressed on this band.",
   },
   {
     tone: "inverted",
@@ -304,19 +437,20 @@ const ORPHAN_PROOF_CELLS = [
 const REFERENCE_ROWS = [
   {
     element: "<SectionRail>",
-    props: 'guide="none | ruled | rails | crosshairs" · width',
+    props:
+      'guide="none | ruled | rails | grid" · marks="none | extend | crosshair | brackets | crop | dots" · width',
     tokens:
-      "--frame-rail-width, --section-border-width, --section-border-color",
+      "--frame-rail-width, --section-border-width, --section-border-color, --mark-*",
     ownership:
-      "Sets page-level guide cadence and rail measure for child bands.",
+      "Sets page-level 2×2 line geometry, orthogonal corner marks, and rail measure for child bands.",
   },
   {
     element: "<Section>",
     props: 'tone · layout="contained | bleed" · rhythm · guide · marks',
     tokens:
-      "--section-border-width (--border-width), --border / --border-subtle",
+      "--section-border-width (--border-width), --border / --border-subtle, --mark-*",
     ownership:
-      "Owns band tone, full-bleed breakout, horizontal rules, and marks overrides.",
+      "Owns band tone, full-bleed breakout, horizontal rules, and per-band guide/marks overrides.",
   },
   {
     element: "<SectionBreak />",
@@ -332,7 +466,7 @@ const REFERENCE_ROWS = [
     props: 'size="narrow | default | wide | full" · container',
     tokens: "--frame-section-px, --frame-section-py, --frame-section-gap",
     ownership:
-      "Owns vertical rails and applies inline gutters to non-flush children.",
+      "Owns vertical rails, corner mark pseudo-elements, and inline gutters for non-flush children.",
   },
   {
     element: "<SectionContent>",
@@ -349,10 +483,12 @@ const REFERENCE_ROWS = [
   },
   {
     element: "<BentoGrid>",
-    props: 'variant="gapped | seamless" · marks · flush',
-    tokens: "--grid-border-width (--border-width), --grid-border-color",
+    props:
+      'variant="gapped | seamless" · marks="none | extend | crosshair | brackets | crop | dots" · flush',
+    tokens:
+      "--grid-border-width (--border-width), --grid-border-color, --mark-width, --mark-color, --mark-size, --mark-offset",
     ownership:
-      "Arranges spaced cards or orphan-safe shared-seam cells with 1-level nesting guard.",
+      "Arranges spaced cards or orphan-safe shared-seam cells with 1-level nesting guard and corner marks.",
   },
 ] as const
 
@@ -460,7 +596,7 @@ function MiniBand({
 }: {
   readonly tone?: SectionTone
   readonly layout?: "contained" | "bleed"
-  readonly marks?: boolean
+  readonly marks?: SectionMarks
   readonly children: ReactNode
 }) {
   return (
@@ -518,8 +654,8 @@ function SectionGuidesDemo() {
       className="flex min-w-0 flex-col gap-6"
     >
       <SubsectionHeader
-        title="1. Section Guides"
-        description="Choose how stacked bands separate at the page level. Set guide once on <SectionRail> or override individual sections."
+        title="1. Section Guides (2×2 Line Geometry)"
+        description="Choose purely which structural lines are drawn — none, horizontal rules, vertical rails only, or a full grid. Corner finishes compose independently below."
       />
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
         {GUIDE_SPECIMENS.map((specimen) => (
@@ -558,11 +694,153 @@ function SectionGuidesDemo() {
   )
 }
 
+function CornerMarksDemo() {
+  const idPrefix = useId()
+  const [guide, setGuide] = useState<SectionGuide>("grid")
+  const [marks, setMarks] = useState<CornerMarksOption>("extend")
+  const [markSize, setMarkSize] = useState<AtlasMarkSizeOverride>("10px")
+
+  const activeSizeOption =
+    MARK_SIZE_OPTIONS.find((item) => item.value === markSize) ??
+    DEFAULT_MARK_SIZE_OPTION
+
+  const liveSnippet = `<SectionRail guide="${guide}"${marks === "none" ? "" : ` marks="${marks}"`}>`
+
+  return (
+    <div
+      data-testid="atlas-corner-marks"
+      className="flex min-w-0 flex-col gap-6"
+    >
+      <SubsectionHeader
+        title="2. Corner Marks & Finishes"
+        description="Pair any guide with orthogonal corner finishes. Every finish cascades from scoped border width and color tokens (--mark-width, --mark-color, --mark-size, --mark-offset)."
+      />
+
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 rounded-xl bg-muted/35 p-4">
+          <div className="flex flex-wrap items-end gap-4">
+            <AtlasSelectField
+              id={`${idPrefix}-marks-guide`}
+              label="Rail guide"
+              ariaLabel="Corner marks sandbox rail guide"
+              value={guide}
+              items={SECTION_GUIDE_OPTIONS}
+              widthClass="w-32"
+              onValueChange={(next) => {
+                if (isSectionGuideOption(next)) setGuide(next)
+              }}
+            />
+            <AtlasSelectField
+              id={`${idPrefix}-marks-finish`}
+              label="Corner finish"
+              ariaLabel="Corner marks sandbox corner finish"
+              value={marks}
+              items={CORNER_MARKS_OPTIONS}
+              widthClass="w-36"
+              onValueChange={(next) => {
+                if (isCornerMarksOption(next)) setMarks(next)
+              }}
+            />
+            <AtlasSelectField
+              id={`${idPrefix}-marks-size`}
+              label="Mark size"
+              ariaLabel="Corner marks sandbox mark size"
+              value={markSize}
+              items={MARK_SIZE_OPTIONS}
+              widthClass="w-36"
+              onValueChange={(next) => {
+                if (isAtlasMarkSizeOverride(next)) setMarkSize(next)
+              }}
+            />
+          </div>
+          <code className="font-mono text-xs text-muted-foreground">
+            {liveSnippet}
+          </code>
+        </div>
+
+        <div
+          data-testid="atlas-corner-marks-stage"
+          className={cn(
+            "rounded-lg bg-muted/25 p-6",
+            activeSizeOption.className
+          )}
+        >
+          <SectionRail guide={guide} marks={marks} width="full">
+            <MiniBand tone="default">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-medium text-foreground">
+                  Upper section
+                </span>
+                <code className="font-mono text-muted-foreground">
+                  guide=&quot;{guide}&quot; · marks=&quot;{marks}&quot;
+                </code>
+              </div>
+            </MiniBand>
+            <MiniBand tone="muted">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-medium text-foreground">
+                  Lower section
+                </span>
+                <code className="font-mono text-muted-foreground">
+                  --mark-width · --mark-color
+                </code>
+              </div>
+            </MiniBand>
+          </SectionRail>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+        {MARK_SPECIMENS.map((specimen) => (
+          <SpecimenBlock
+            key={specimen.id}
+            data-atlas-mark={specimen.id}
+            title={specimen.title}
+            snippet={specimen.snippet}
+            summary={specimen.summary}
+            stage
+          >
+            <div className="p-2">
+              <SectionRail
+                guide={specimen.guide}
+                marks={specimen.marks}
+                width="full"
+              >
+                <MiniBand tone="default">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-foreground">
+                      Band 1 · default
+                    </span>
+                    <code className="font-mono text-muted-foreground">
+                      marks=&quot;{specimen.marks}&quot;
+                    </code>
+                  </div>
+                </MiniBand>
+                <MiniBand tone="muted">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-foreground">
+                      Band 2 · muted
+                    </span>
+                    <span className="text-muted-foreground">
+                      guide=&quot;{specimen.guide}&quot;
+                    </span>
+                  </div>
+                </MiniBand>
+              </SectionRail>
+            </div>
+          </SpecimenBlock>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function SectionBreaksDemo() {
   const idPrefix = useId()
   const [variant, setVariant] = useState<SectionBreakVariant>("hatched")
   const [size, setSize] = useState<SectionBreakSize>("default")
-  const [railGuide, setRailGuide] = useState<SectionGuide>("crosshairs")
+  const [railGuide, setRailGuide] = useState<SectionGuide>("grid")
+  const [railMarks, setRailMarks] = useState<CornerMarksOption>("extend")
 
   const liveSnippet = `<SectionBreak variant="${variant}"${size === "default" ? "" : ` size="${size}"`} />`
 
@@ -572,7 +850,7 @@ function SectionBreaksDemo() {
       className="flex min-w-0 flex-col gap-6"
     >
       <SubsectionHeader
-        title="2. Section Breaks"
+        title="3. Section Breaks"
         description="Place <SectionBreak /> between two bands to pause vertical flow with an open gap, continuous guide rails, or a diagonal hatch."
       />
 
@@ -607,9 +885,20 @@ function SectionBreaksDemo() {
               ariaLabel="Section break rail guide"
               value={railGuide}
               items={SECTION_GUIDE_OPTIONS}
-              widthClass="w-36"
+              widthClass="w-32"
               onValueChange={(next) => {
                 if (isSectionGuideOption(next)) setRailGuide(next)
+              }}
+            />
+            <AtlasSelectField
+              id={`${idPrefix}-rail-marks`}
+              label="Corner marks"
+              ariaLabel="Section break corner marks"
+              value={railMarks}
+              items={CORNER_MARKS_OPTIONS}
+              widthClass="w-32"
+              onValueChange={(next) => {
+                if (isCornerMarksOption(next)) setRailMarks(next)
               }}
             />
           </div>
@@ -620,9 +909,9 @@ function SectionBreaksDemo() {
 
         <div
           data-testid="atlas-section-breaks-stage"
-          className="rounded-lg bg-muted/25 p-4"
+          className="rounded-lg bg-muted/25 p-5"
         >
-          <SectionRail guide={railGuide} width="full">
+          <SectionRail guide={railGuide} marks={railMarks} width="full">
             <MiniBand tone="default">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-medium text-foreground">
@@ -658,7 +947,7 @@ function SectionBreaksDemo() {
             summary={item.summary}
             stage
           >
-            <SectionRail guide="rails" width="full">
+            <SectionRail guide="grid" width="full">
               <MiniBand tone="default">
                 <span className="text-xs font-medium text-foreground">
                   Above
@@ -682,7 +971,7 @@ function SectionBreaksDemo() {
         summary="Override height, hatch pitch, or stripe angle on any single <SectionBreak /> via CSS custom properties."
         stage
       >
-        <SectionRail guide="rails" width="full">
+        <SectionRail guide="grid" width="full">
           <MiniBand tone="default">
             <span className="text-xs font-medium text-foreground">Above</span>
           </MiniBand>
@@ -706,11 +995,15 @@ function SectionTonesDemo() {
       className="flex min-w-0 flex-col gap-6"
     >
       <SubsectionHeader
-        title="3. Band Tones & Full Bleed"
-        description='Shift visual emphasis with tone, break edge-to-edge past the rails with layout="bleed", or hide corner marks on a single band with marks={false}.'
+        title="4. Band Tones & Full Bleed"
+        description='Shift visual emphasis with tone, break edge-to-edge past the rails with layout="bleed", or suppress corner marks on a single band with marks="none".'
       />
-      <div className="rounded-lg bg-muted/25 p-4">
-        <SectionRail guide="crosshairs" className="[--frame-rail-width:36rem]">
+      <div className="rounded-lg bg-muted/25 p-5">
+        <SectionRail
+          guide="grid"
+          marks="crosshair"
+          className="[--frame-rail-width:36rem]"
+        >
           {TONE_SPECIMENS.map((item) => (
             <MiniBand
               key={item.tone}
@@ -739,7 +1032,7 @@ function ContentFramesDemo() {
       className="flex min-w-0 flex-col gap-6"
     >
       <SubsectionHeader
-        title="4. Content & Footer Frames"
+        title="5. Content & Footer Frames"
         description="Control how <SectionContent> and <SectionFooter> align inside <SectionContainer> — padded gutters, top dividers, edge-to-edge flush contact, or an inset surface."
       />
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
@@ -752,7 +1045,7 @@ function ContentFramesDemo() {
             summary={specimen.summary}
             stage
           >
-            <SectionRail guide="rails" width="full">
+            <SectionRail guide="grid" width="full">
               <Section
                 as="div"
                 tone="default"
@@ -797,14 +1090,17 @@ function ContentFramesDemo() {
 }
 
 function BentoGridsDemo() {
+  const idPrefix = useId()
+  const [bentoMarks, setBentoMarks] = useState<CornerMarksOption>("brackets")
+
   return (
     <div
       data-testid="atlas-bento-grids"
       className="flex min-w-0 flex-col gap-6"
     >
       <SubsectionHeader
-        title="5. BentoGrid Arrangements"
-        description="Choose spaced cards or shared-seam cells. Seamless grids keep trailing empty slots transparent and automatically stop nested grids from stacking borders."
+        title="6. BentoGrid Arrangements"
+        description="Choose spaced cards or shared-seam cells. Seamless grids share the exact same corner mark finishes, keep trailing empty slots transparent, and stop nested grids from stacking borders."
       />
       <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
         <SpecimenBlock
@@ -845,25 +1141,47 @@ function BentoGridsDemo() {
         </SpecimenBlock>
 
         <SpecimenBlock
+          data-testid="atlas-bento-marks-specimen"
           title="Seamless + corner marks"
-          snippet='<BentoGrid variant="seamless" marks>'
-          summary="Square vertices with unclipped + registration marks at all four corners."
+          snippet={
+            bentoMarks === "none"
+              ? '<BentoGrid variant="seamless">'
+              : `<BentoGrid variant="seamless" marks="${bentoMarks}">`
+          }
+          summary="Square vertices with token-cascaded corner finishes aligned to --grid-border-width."
         >
-          <div className="p-2">
-            <BentoGrid
-              variant="seamless"
-              marks
-              className="grid-cols-1 sm:grid-cols-3"
-            >
-              {["Vertex 1", "Vertex 2", "Vertex 3"].map((title) => (
-                <SeamlessCell
-                  key={title}
-                  title={title}
-                  detail="Unclipped + marks"
-                  className="p-3.5"
-                />
-              ))}
-            </BentoGrid>
+          <div className="flex flex-col gap-3">
+            <AtlasSelectField
+              id={`${idPrefix}-bento-marks`}
+              label="Corner finish"
+              ariaLabel="Atlas BentoGrid corner finish"
+              value={bentoMarks}
+              items={CORNER_MARKS_OPTIONS}
+              widthClass="w-36"
+              onValueChange={(next) => {
+                if (isCornerMarksOption(next)) setBentoMarks(next)
+              }}
+            />
+            <div className="p-3">
+              <BentoGrid
+                variant="seamless"
+                marks={bentoMarks}
+                className="grid-cols-1 sm:grid-cols-3"
+              >
+                {["Vertex 1", "Vertex 2", "Vertex 3"].map((title) => (
+                  <SeamlessCell
+                    key={title}
+                    title={title}
+                    detail={
+                      bentoMarks === "none"
+                        ? "Rounded outer clip"
+                        : `marks="${bentoMarks}"`
+                    }
+                    className="p-3.5"
+                  />
+                ))}
+              </BentoGrid>
+            </div>
           </div>
         </SpecimenBlock>
 
@@ -873,7 +1191,7 @@ function BentoGridsDemo() {
           summary='Drops the outer grid border inside frame="flush" so seams join the rails cleanly.'
           stage
         >
-          <SectionRail guide="crosshairs" width="full">
+          <SectionRail guide="grid" marks="extend" width="full">
             <Section
               as="div"
               tone="muted"
@@ -983,7 +1301,7 @@ function AtlasReferenceMatrix() {
       className="flex min-w-0 flex-col gap-4"
     >
       <SubsectionHeader
-        title="6. Quick Reference"
+        title="7. Quick Reference"
         description="Single-owner map of every layout primitive, its key props, and the CSS tokens it reads."
       />
       <div className="rounded-xl border border-border bg-card">
@@ -1059,6 +1377,8 @@ export function SectionLayoutAtlas() {
     useState<AtlasBorderWidthOverride>("theme")
   const [borderColorOverride, setBorderColorOverride] =
     useState<AtlasBorderColorOverride>("default")
+  const [markColorOverride, setMarkColorOverride] =
+    useState<AtlasMarkColorOverride>("cascade")
 
   const activeWidthOption =
     BORDER_WIDTH_OPTIONS.find((item) => item.value === borderWidthOverride) ??
@@ -1066,10 +1386,14 @@ export function SectionLayoutAtlas() {
   const activeColorOption =
     BORDER_COLOR_OPTIONS.find((item) => item.value === borderColorOverride) ??
     DEFAULT_BORDER_COLOR_OPTION
+  const activeMarkColorOption =
+    MARK_COLOR_OPTIONS.find((item) => item.value === markColorOverride) ??
+    DEFAULT_MARK_COLOR_OPTION
 
   const cascadeClassName = cn(
     activeWidthOption.className,
-    activeColorOption.className
+    activeColorOption.className,
+    activeMarkColorOption.className
   )
 
   return (
@@ -1088,9 +1412,9 @@ export function SectionLayoutAtlas() {
             Section &amp; Grid Layout Atlas
           </SectionTitle>
           <SectionDescription>
-            A live visual guide to every page-band, structural break, content
-            frame, and grid primitive. Every line inherits your active Theme
-            border tokens automatically.
+            A live visual guide to every page-band guide, corner mark finish,
+            structural break, content frame, and grid primitive. Every line and
+            mark cascades from your active Theme border tokens.
           </SectionDescription>
         </SectionHeader>
 
@@ -1126,16 +1450,29 @@ export function SectionLayoutAtlas() {
                   }
                 }}
               />
+              <AtlasSelectField
+                id={`${idPrefix}-mark-color`}
+                label="Mark color"
+                ariaLabel="Atlas scoped mark color"
+                value={markColorOverride}
+                items={MARK_COLOR_OPTIONS}
+                widthClass="w-44"
+                onValueChange={(next) => {
+                  if (isAtlasMarkColorOverride(next)) {
+                    setMarkColorOverride(next)
+                  }
+                }}
+              />
             </div>
 
             <p className="font-mono text-xs text-muted-foreground">
-              <span className="text-foreground">--section-border-width</span>{" "}
-              &amp; <span className="text-foreground">--grid-border-width</span>
-              :{" "}
+              <span className="text-foreground">--section-border-width</span>:{" "}
               {borderWidthOverride === "theme"
                 ? "Theme (--border-width)"
                 : borderWidthOverride}{" "}
-              · {activeColorOption.tokenLabel}
+              · {activeColorOption.tokenLabel} ·{" "}
+              <span className="text-foreground">--mark-color</span>:{" "}
+              {activeMarkColorOption.tokenLabel}
             </p>
           </div>
 
@@ -1144,6 +1481,8 @@ export function SectionLayoutAtlas() {
             className={cn("flex min-w-0 flex-col gap-12", cascadeClassName)}
           >
             <SectionGuidesDemo />
+            <Separator />
+            <CornerMarksDemo />
             <Separator />
             <SectionBreaksDemo />
             <Separator />

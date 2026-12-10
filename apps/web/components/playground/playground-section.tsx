@@ -25,6 +25,7 @@ import {
   type SectionGuide,
   type SectionHeaderAlign,
   type SectionLayout,
+  type SectionMarks,
   type SectionRhythm,
   type SectionTone,
 } from "@/components/primitives/section"
@@ -72,10 +73,10 @@ export interface PlaygroundSectionProps {
   layout?: SectionLayout
   /** Optional per-band vertical rhythm override (defaults to Studio Bar rhythm). */
   rhythm?: SectionRhythm
-  /** Optional per-section guide override (`none`, `rails`, `crosshairs`, or `ruled`). */
+  /** Optional per-section guide override (`none`, `ruled`, `rails`, or `grid`). */
   guide?: SectionGuide
-  /** Tri-state `9x9px` `+` corner crosshairs (`undefined` inherits rail/section `guide`). */
-  marks?: boolean
+  /** Optional per-section corner mark override (`none`, `extend`, `crosshair`, `brackets`, `crop`, or `dots`). */
+  marks?: SectionMarks
   /** Optional `<SectionContainer>` width constraint override. */
   containerSize?: SectionContainerSize
   /** Header alignment (`start` editorial left or `center`). */

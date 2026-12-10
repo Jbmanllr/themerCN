@@ -480,16 +480,24 @@ describe("Two-Column RTL Logical Properties & :dir(rtl) Joined Controls (#266)",
     }
 
     // Editorial <Section> stays style-agnostic from Theme `data-ui-page` and Meso `data-ui-framing`:
-    // consumer-composed `data-rail-guide`, `data-section-guide`, tri-state `data-section-marks`,
+    // consumer-composed 2x2 `data-rail-guide` / `data-section-guide` (`none`, `ruled`, `rails`, `grid`),
+    // orthogonal `data-rail-marks` / `data-section-marks` (`extend`, `crosshair`, `brackets`, `crop`, `dots`),
     // `data-content-frame="flush"`, and `data-grid-flush="true"` live in Namespace 4.
     expect(HOST_BRIDGE_CSS).not.toContain("data-ui-page")
     expect(HOST_BRIDGE_CSS).toContain('[data-rail-guide="rails"]')
-    expect(HOST_BRIDGE_CSS).toContain('[data-rail-guide="crosshairs"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-rail-guide="grid"]')
     expect(HOST_BRIDGE_CSS).toContain('[data-rail-guide="ruled"]')
     expect(HOST_BRIDGE_CSS).toContain('[data-section-guide="rails"]')
-    expect(HOST_BRIDGE_CSS).toContain('[data-section-guide="crosshairs"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-section-guide="grid"]')
     expect(HOST_BRIDGE_CSS).toContain('[data-section-guide="ruled"]')
-    expect(HOST_BRIDGE_CSS).toContain('[data-section-marks="false"]')
+    expect(HOST_BRIDGE_CSS).not.toContain('data-rail-guide="crosshairs"')
+    expect(HOST_BRIDGE_CSS).not.toContain('data-section-guide="crosshairs"')
+    expect(HOST_BRIDGE_CSS).toContain('[data-rail-marks="extend"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-rail-marks="crosshair"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-rail-marks="brackets"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-rail-marks="crop"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-rail-marks="dots"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-section-marks="none"]')
     expect(HOST_BRIDGE_CSS).toContain('[data-content-frame="flush"]')
     expect(HOST_BRIDGE_CSS).toContain(
       '[data-grid="seamless"][data-grid-flush="true"]'

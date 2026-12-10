@@ -49,9 +49,10 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     expect(html).toContain("Custom 5×7")
     expect(html).toContain('data-testid="canvas-studio-reset"')
 
-    // All 8 primary studio Select triggers render with unique aria-labels.
+    // All 10 primary studio Select triggers render with unique aria-labels.
     for (const controlLabel of [
       "Playground section rail guide",
+      "Page corner marks",
       "Page rail width",
       "Page section rhythm",
       "Playground panel framing",
@@ -59,6 +60,7 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
       "Page grid layout mode",
       "Page grid spacing",
       "Page grid columns",
+      "Studio grid marks",
     ]) {
       expect(html, `select ${controlLabel}`).toContain(
         `aria-label="${controlLabel}"`
@@ -72,6 +74,7 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     )
     expect(activeSelectValues).toEqual([
       "Open",
+      "None",
       "1200px",
       "Default",
       "Global",
@@ -79,15 +82,14 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
       "Seamless",
       "Relaxed (24px)",
       "Auto",
+      "None",
     ])
     for (const rawValue of ["none", "sm", "relaxed", "auto", "global"]) {
       expect(activeSelectValues).not.toContain(rawValue)
     }
 
-    // Inline Grid switches stay labeled beside the dropdown controls.
-    for (const label of ["Flush to rails", "Corner marks"]) {
-      expect(html, `switch ${label}`).toContain(label)
-    }
+    // Inline Grid switch stays labeled beside the dropdown controls.
+    expect(html, "switch Flush to rails").toContain("Flush to rails")
 
     const labels = extractAriaLabels(html)
     expect(new Set(labels).size).toBe(labels.length)

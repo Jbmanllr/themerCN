@@ -732,29 +732,24 @@
       );
       --_section-outer-bc: var(--section-border-color, var(--border));
       --_section-bc: var(--section-border-color, var(--border));
+      --_mark-bw: var(--mark-width, var(--_section-bw));
+      --_mark-size: var(--mark-size, 10px);
+      --_mark-offset: var(--mark-offset, 4px);
+      --_mark-up-h: var(--_mark-size);
+      --_mark-dn-h: var(--_mark-size);
+      --_bracket-up-h: 0px;
+      --_mark-dot: var(
+        --mark-dot-size,
+        clamp(4px, calc(var(--_mark-bw) * 3 + 2px), 7px)
+      );
+      --_mark-border-color: var(--mark-color, var(--_section-outer-bc));
+      --_mark-accent-color: var(
+        --mark-color,
+        color-mix(in oklab, var(--foreground) 36%, transparent)
+      );
       --frame-section-py: 3.5rem;
       --frame-section-px: 1.25rem;
       --frame-section-gap: 1.75rem;
-      --frame-section-mark-color: color-mix(
-        in oklab,
-        var(--foreground) 60%,
-        transparent
-      );
-      --frame-section-mark-bg:
-        linear-gradient(
-          to right,
-          transparent 5px,
-          var(--frame-section-mark-color) 5px,
-          var(--frame-section-mark-color) 6px,
-          transparent 6px
-        ),
-        linear-gradient(
-          to bottom,
-          transparent 5px,
-          var(--frame-section-mark-color) 5px,
-          var(--frame-section-mark-color) 6px,
-          transparent 6px
-        );
     }
     :not(html)[data-frame="section"][data-section-rhythm="sm"] {
       --frame-section-py: 2.25rem;
@@ -790,10 +785,9 @@
         --section-border-color,
         color-mix(in oklab, var(--background) 20%, transparent)
       );
-      --frame-section-mark-color: color-mix(
-        in oklab,
-        var(--background) 75%,
-        transparent
+      --_mark-accent-color: var(
+        --mark-color,
+        color-mix(in oklab, var(--background) 65%, transparent)
       );
     }
     :not(html)[data-frame-part="section-eyebrow"],
@@ -812,6 +806,9 @@
       padding-block: var(--frame-section-py, 3.5rem);
       padding-inline: 0px;
       background-clip: padding-box;
+      --_section-has-x-bw: 0px;
+      --_section-has-t-bw: 0px;
+      --_section-has-b-bw: 0px;
     }
     :not(html)[data-frame="section"]
       > [data-frame-part="section-container"]:has(
@@ -845,24 +842,25 @@
       --_section-container-max: 100%;
       max-width: var(--_section-container-max);
     }
-    /* Consumer-composed Section guides (`rails`, `crosshairs`, `ruled`, `none`) & tri-state marks. */
+    /* Consumer-composed Section guides (`none`, `ruled`, `rails`, `grid`) & orthogonal corner marks (`extend`, `crosshair`, `brackets`, `crop`, `dots`). */
+    /* Vertical rails (`rails` = vertical only; `grid` = vertical + horizontal). */
     :not(html)[data-frame="rail"]:is(
         [data-rail-guide="rails"],
-        [data-rail-guide="crosshairs"]
+        [data-rail-guide="grid"]
       )
       > [data-frame="section"]:not([data-section-layout="bleed"]):not(
         [data-section-guide="none"]
       ):not([data-section-guide="ruled"]),
     :not(html)[data-frame="section"]:not([data-section-layout="bleed"]):is(
         [data-section-guide="rails"],
-        [data-section-guide="crosshairs"]
+        [data-section-guide="grid"]
       ) {
       background-color: transparent;
       color: inherit;
     }
     :not(html)[data-frame="rail"]:is(
         [data-rail-guide="rails"],
-        [data-rail-guide="crosshairs"]
+        [data-rail-guide="grid"]
       )
       > [data-frame="section"]:not([data-section-layout="bleed"]):not(
         [data-section-guide="none"]
@@ -870,9 +868,10 @@
       > [data-frame-part="section-container"],
     :not(html)[data-frame="section"]:not([data-section-layout="bleed"]):is(
         [data-section-guide="rails"],
-        [data-section-guide="crosshairs"]
+        [data-section-guide="grid"]
       )
       > [data-frame-part="section-container"] {
+      --_section-has-x-bw: var(--_section-bw);
       background-color: var(--frame-section-band-bg, transparent);
       color: var(--frame-section-band-fg, inherit);
       max-width: min(
@@ -880,80 +879,98 @@
         calc(100% - 1.5rem)
       );
       border-inline: var(--_section-bw) solid var(--_section-outer-bc);
-      border-block-start: var(--_section-bw) solid var(--_section-outer-bc);
     }
-    :not(html)[data-frame="rail"]:is(
-        [data-rail-guide="rails"],
-        [data-rail-guide="crosshairs"]
-      )
+    /* Horizontal rules inside `grid` (`grid` = vertical rails + horizontal rules). */
+    :not(html)[data-frame="rail"][data-rail-guide="grid"]
       > [data-frame="section"]:not([data-section-layout="bleed"]):not(
         [data-section-guide="none"]
-      ):not([data-section-guide="ruled"]):not(
+      ):not([data-section-guide="ruled"]):not([data-section-guide="rails"])
+      > [data-frame-part="section-container"],
+    :not(html)[data-frame="section"]:not(
+        [data-section-layout="bleed"]
+      )[data-section-guide="grid"]
+      > [data-frame-part="section-container"] {
+      --_section-has-t-bw: var(--_section-bw);
+      border-block-start: var(--_section-bw) solid var(--_section-outer-bc);
+    }
+    :not(html)[data-frame="rail"][data-rail-guide="grid"]
+      > [data-frame="section"]:not([data-section-layout="bleed"]):not(
+        [data-section-guide="none"]
+      ):not([data-section-guide="ruled"]):not([data-section-guide="rails"]):not(
         :has(
           + [data-frame="section"]:not([data-section-guide="none"]):not(
               [data-section-guide="ruled"]
-            )
+            ):not([data-section-guide="rails"])
         )
       )
       > [data-frame-part="section-container"],
-    :not(html)[data-frame="rail"]:not([data-rail-guide="rails"]):not(
-        [data-rail-guide="crosshairs"]
-      )
-      > [data-frame="section"]:not([data-section-layout="bleed"]):is(
-        [data-section-guide="rails"],
-        [data-section-guide="crosshairs"]
-      ):not(
+    :not(html)[data-frame="rail"]:not([data-rail-guide="grid"])
+      > [data-frame="section"]:not(
+        [data-section-layout="bleed"]
+      )[data-section-guide="grid"]:not(
         :has(
-          + [data-frame="section"]:not([data-section-layout="bleed"]):is(
-              [data-section-guide="rails"],
-              [data-section-guide="crosshairs"]
-            )
+          + [data-frame="section"]:not(
+              [data-section-layout="bleed"]
+            )[data-section-guide="grid"]
         )
       )
       > [data-frame-part="section-container"],
     :not([data-frame="rail"])
-      > [data-frame="section"]:not([data-section-layout="bleed"]):is(
-        [data-section-guide="rails"],
-        [data-section-guide="crosshairs"]
+      > [data-frame="section"]:not(
+        [data-section-layout="bleed"]
+      )[data-section-guide="grid"]:not(
+        :has(
+          + [data-frame="section"]:not(
+              [data-section-layout="bleed"]
+            )[data-section-guide="grid"]
+        )
       )
       > [data-frame-part="section-container"] {
+      --_section-has-b-bw: var(--_section-bw);
       border-block-end: var(--_section-bw) solid var(--_section-outer-bc);
     }
-    :not(html)[data-frame="rail"]:is(
-        [data-rail-guide="rails"],
-        [data-rail-guide="crosshairs"]
-      )
+    :not(html)[data-frame="rail"][data-rail-guide="grid"]
       > [data-frame="section"][data-section-layout="bleed"]:not(
         [data-section-guide="none"]
-      ) {
+      ):not([data-section-guide="rails"]) {
       border-block: var(--_section-bw) solid var(--_section-outer-bc);
     }
-    :not(html)[data-frame="rail"]:is(
-        [data-rail-guide="rails"],
-        [data-rail-guide="crosshairs"]
-      )
+    :not(html)[data-frame="rail"][data-rail-guide="grid"]
       > [data-frame="section"][data-section-layout="bleed"]:not(
         [data-section-guide="none"]
-      )
-      + [data-frame="section"]:not([data-section-layout="bleed"])
+      ):not([data-section-guide="rails"])
+      + [data-frame="section"]:not([data-section-layout="bleed"]):not(
+        [data-section-guide="none"]
+      ):not([data-section-guide="ruled"]):not([data-section-guide="rails"])
       > [data-frame-part="section-container"] {
+      --_section-has-t-bw: 0px;
       border-block-start-width: 0px;
     }
+    /* Horizontal full-width rules (`ruled` = horizontal only). */
     :not(html)[data-frame="rail"][data-rail-guide="ruled"]
       > [data-frame="section"]:not([data-section-guide="none"]):not(
         [data-section-guide="rails"]
-      ):not([data-section-guide="crosshairs"]),
+      ):not([data-section-guide="grid"]),
     :not(html)[data-frame="section"][data-section-guide="ruled"] {
       border-block-start: var(--_section-bw) solid var(--_section-outer-bc);
     }
     :not(html)[data-frame="rail"][data-rail-guide="ruled"]
       > [data-frame="section"]:not([data-section-guide="none"]):not(
         [data-section-guide="rails"]
-      ):not([data-section-guide="crosshairs"]):not(
+      ):not([data-section-guide="grid"])
+      > [data-frame-part="section-container"],
+    :not(html)[data-frame="section"][data-section-guide="ruled"]
+      > [data-frame-part="section-container"] {
+      --_section-has-t-bw: var(--_section-bw);
+    }
+    :not(html)[data-frame="rail"][data-rail-guide="ruled"]
+      > [data-frame="section"]:not([data-section-guide="none"]):not(
+        [data-section-guide="rails"]
+      ):not([data-section-guide="grid"]):not(
         :has(
           + [data-frame="section"]:not([data-section-guide="none"]):not(
               [data-section-guide="rails"]
-            ):not([data-section-guide="crosshairs"])
+            ):not([data-section-guide="grid"])
         )
       ),
     :not(html)[data-frame="rail"]:not([data-rail-guide="ruled"])
@@ -966,200 +983,543 @@
       ) {
       border-block-end: var(--_section-bw) solid var(--_section-outer-bc);
     }
-    :not(html)[data-frame="section"][data-section-marks="true"]
-      > [data-frame-part="section-container"]::before,
-    :not(html)[data-frame="section"][data-section-marks="true"]
-      > [data-frame-part="section-container"]::after,
+    :not(html)[data-frame="rail"][data-rail-guide="ruled"]
+      > [data-frame="section"]:not([data-section-guide="none"]):not(
+        [data-section-guide="rails"]
+      ):not([data-section-guide="grid"]):not(
+        :has(
+          + [data-frame="section"]:not([data-section-guide="none"]):not(
+              [data-section-guide="rails"]
+            ):not([data-section-guide="grid"])
+        )
+      )
+      > [data-frame-part="section-container"],
+    :not(html)[data-frame="rail"]:not([data-rail-guide="ruled"])
+      > [data-frame="section"][data-section-guide="ruled"]:not(
+        :has(+ [data-frame="section"][data-section-guide="ruled"])
+      )
+      > [data-frame-part="section-container"],
+    :not([data-frame="rail"])
+      > [data-frame="section"][data-section-guide="ruled"]:not(
+        :has(+ [data-frame="section"][data-section-guide="ruled"])
+      )
+      > [data-frame-part="section-container"] {
+      --_section-has-b-bw: var(--_section-bw);
+    }
+    /* Reserve outer breathing room on non-bleed marked sections so outward marks never clip against rail overflow. */
     :not(html)[data-frame="section"]:not(
         [data-section-layout="bleed"]
-      )[data-section-guide="crosshairs"]:not([data-section-marks="false"])
-      > [data-frame-part="section-container"]::before,
+      )[data-section-marks]:not([data-section-marks="none"])
+      > [data-frame-part="section-container"],
+    :not(html)[data-frame="rail"][data-rail-marks]:not([data-rail-marks="none"])
+      > [data-frame="section"]:not([data-section-layout="bleed"]):not(
+        [data-section-marks="none"]
+      )
+      > [data-frame-part="section-container"] {
+      max-width: min(
+        var(--_section-container-max, var(--frame-rail-width, 75rem)),
+        calc(100% - 1.5rem)
+      );
+    }
+    /* Crop marks extend `--_mark-size + --_mark-offset` (14px default) outside the rail, so reserve 16px/side. */
     :not(html)[data-frame="section"]:not(
         [data-section-layout="bleed"]
-      )[data-section-guide="crosshairs"]:not([data-section-marks="false"])
-      > [data-frame-part="section-container"]::after,
-    :not(html)[data-frame="rail"][data-rail-guide="crosshairs"]
+      )[data-section-marks="crop"]
+      > [data-frame-part="section-container"],
+    :not(html)[data-frame="rail"][data-rail-marks="crop"]
+      > [data-frame="section"]:not([data-section-layout="bleed"]):not(
+        [data-section-marks]
+      )
+      > [data-frame-part="section-container"] {
+      max-width: min(
+        var(--_section-container-max, var(--frame-rail-width, 75rem)),
+        calc(100% - 2rem)
+      );
+    }
+    /* Suppress upward/downward vertical mark extensions whenever an adjacent sibling owns a continuous vertical rail (zero alpha overlap). */
+    :not(html)[data-frame="rail"]:is(
+        [data-rail-guide="rails"],
+        [data-rail-guide="grid"]
+      )
       > [data-frame="section"]:not([data-section-layout="bleed"]):not(
         [data-section-guide="none"]
-      ):not([data-section-guide="ruled"]):not([data-section-guide="rails"]):not(
-        [data-section-marks="false"]
+      ):not([data-section-guide="ruled"])
+      + [data-frame="section"],
+    :not(html)[data-frame="section"]:not([data-section-layout="bleed"]):is(
+        [data-section-guide="rails"],
+        [data-section-guide="grid"]
+      )
+      + [data-frame="section"],
+    :not(html)[data-frame-part="section-break"][data-section-break="rails"]
+      + [data-frame="section"],
+    :not(html)[data-frame="rail"]:is(
+        [data-rail-guide="rails"],
+        [data-rail-guide="grid"]
+      )
+      > [data-frame-part="section-break"][data-section-break="hatched"]
+      + [data-frame="section"] {
+      --_mark-up-h: 0px;
+    }
+    :not(html)[data-frame="rail"]:is(
+        [data-rail-guide="rails"],
+        [data-rail-guide="grid"]
+      )
+      > [data-frame="section"]:has(
+        + [data-frame="section"]:not([data-section-layout="bleed"]):not(
+            [data-section-guide="none"]
+          ):not([data-section-guide="ruled"])
+      ),
+    :not(html)[data-frame="section"]:has(
+        + [data-frame="section"]:not([data-section-layout="bleed"]):is(
+            [data-section-guide="rails"],
+            [data-section-guide="grid"]
+          )
+      ),
+    :not(html)[data-frame="section"]:has(
+        + [data-frame-part="section-break"][data-section-break="rails"]
+      ),
+    :not(html)[data-frame="rail"]:is(
+        [data-rail-guide="rails"],
+        [data-rail-guide="grid"]
+      )
+      > [data-frame="section"]:has(
+        + [data-frame-part="section-break"][data-section-break="hatched"]
+      ) {
+      --_mark-dn-h: 0px;
+    }
+    /* Middle-junction T-brackets (`├` / `┤`): add upward third arm when immediately preceded by a marked section. */
+    :not(html)[data-frame="rail"][data-rail-marks]:not([data-rail-marks="none"])
+      > [data-frame="section"]:is(
+        [data-section-marks]:not([data-section-marks="none"]),
+        :not([data-section-layout="bleed"]):not([data-section-marks="none"])
+      )
+      + [data-frame="section"],
+    :not(html)[data-frame="rail"]:not(
+        [data-rail-marks]:not([data-rail-marks="none"])
+      )
+      > [data-frame="section"][data-section-marks]:not(
+        [data-section-marks="none"]
+      )
+      + [data-frame="section"],
+    :not([data-frame="rail"])
+      > [data-frame="section"][data-section-marks]:not(
+        [data-section-marks="none"]
+      )
+      + [data-frame="section"] {
+      --_bracket-up-h: calc(var(--_mark-size) - var(--_mark-bw));
+    }
+    /* Per-finish corner mark recipes (`extend`, `crosshair`, `brackets`, `crop`, `dots`), resolved on section-container so `--_section-has-*-bw` resolves on the same element. */
+    :not(html)[data-frame="rail"][data-rail-marks="extend"]
+      > [data-frame="section"]:not([data-section-layout="bleed"]):not(
+        [data-section-marks]
+      )
+      > [data-frame-part="section-container"],
+    :not(html)[data-frame="section"][data-section-marks="extend"]
+      > [data-frame-part="section-container"] {
+      --_mark-w: calc(var(--_mark-size) + var(--_mark-bw));
+      --_mark-inset-x: calc(
+        -1 * var(--_section-has-x-bw, 0px) - var(--_mark-size)
+      );
+      --_mark-inset-t: calc(
+        -1 * var(--_section-has-t-bw, 0px) - var(--_mark-size)
+      );
+      --_mark-inset-b: calc(
+        -1 * var(--_section-has-b-bw, 0px) - var(--_mark-size)
+      );
+      --_mark-l-top-img:
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color)),
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color));
+      --_mark-l-top-size:
+        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bw) var(--_mark-up-h, var(--_mark-size));
+      --_mark-l-top-pos: 0 var(--_mark-size), var(--_mark-size) 0;
+      --_mark-l-bot-img:
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color)),
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color));
+      --_mark-l-bot-size:
+        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bw) var(--_mark-dn-h, var(--_mark-size));
+      --_mark-l-bot-pos:
+        0 calc(100% - var(--_mark-size)), var(--_mark-size) 100%;
+      --_mark-r-top-img:
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color)),
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color));
+      --_mark-r-top-size:
+        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bw) var(--_mark-up-h, var(--_mark-size));
+      --_mark-r-top-pos: var(--_mark-bw) var(--_mark-size), 0 0;
+      --_mark-r-bot-img:
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color)),
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color));
+      --_mark-r-bot-size:
+        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bw) var(--_mark-dn-h, var(--_mark-size));
+      --_mark-r-bot-pos: var(--_mark-bw) calc(100% - var(--_mark-size)), 0 100%;
+    }
+    :not(html)[data-frame="rail"][data-rail-marks="crosshair"]
+      > [data-frame="section"]:not([data-section-layout="bleed"]):not(
+        [data-section-marks]
+      )
+      > [data-frame-part="section-container"],
+    :not(html)[data-frame="section"][data-section-marks="crosshair"]
+      > [data-frame-part="section-container"] {
+      --_mark-w: calc(var(--_mark-size) + var(--_mark-bw));
+      --_mark-inset-x: calc(
+        -1 * var(--_section-has-x-bw, 0px) / 2 -
+          (var(--_mark-size) + var(--_mark-bw)) / 2
+      );
+      --_mark-inset-t: calc(
+        -1 * var(--_section-has-t-bw, 0px) / 2 -
+          (var(--_mark-size) + var(--_mark-bw)) / 2
+      );
+      --_mark-inset-b: calc(
+        -1 * var(--_section-has-b-bw, 0px) / 2 -
+          (var(--_mark-size) + var(--_mark-bw)) / 2
+      );
+      --_mark-l-top-img:
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color));
+      --_mark-l-top-size:
+        calc(var(--_mark-size) + var(--_mark-bw)) var(--_mark-bw),
+        var(--_mark-bw) calc(var(--_mark-size) / 2),
+        var(--_mark-bw) calc(var(--_mark-size) / 2);
+      --_mark-l-top-pos:
+        0 calc(var(--_mark-size) / 2), calc(var(--_mark-size) / 2) 0,
+        calc(var(--_mark-size) / 2)
+          calc(var(--_mark-size) / 2 + var(--_mark-bw));
+      --_mark-l-bot-img:
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color));
+      --_mark-l-bot-size:
+        calc(var(--_mark-size) + var(--_mark-bw)) var(--_mark-bw),
+        var(--_mark-bw) calc(var(--_mark-size) / 2),
+        var(--_mark-bw) calc(var(--_mark-size) / 2);
+      --_mark-l-bot-pos:
+        0 calc(100% - var(--_mark-size) / 2),
+        calc(var(--_mark-size) / 2)
+          calc(100% - var(--_mark-size) / 2 - var(--_mark-bw)),
+        calc(var(--_mark-size) / 2) 100%;
+      --_mark-r-top-img: var(--_mark-l-top-img);
+      --_mark-r-top-size: var(--_mark-l-top-size);
+      --_mark-r-top-pos: var(--_mark-l-top-pos);
+      --_mark-r-bot-img: var(--_mark-l-bot-img);
+      --_mark-r-bot-size: var(--_mark-l-bot-size);
+      --_mark-r-bot-pos: var(--_mark-l-bot-pos);
+    }
+    :not(html)[data-frame="rail"][data-rail-marks="brackets"]
+      > [data-frame="section"]:not([data-section-layout="bleed"]):not(
+        [data-section-marks]
+      )
+      > [data-frame-part="section-container"],
+    :not(html)[data-frame="section"][data-section-marks="brackets"]
+      > [data-frame-part="section-container"] {
+      --_mark-w: var(--_mark-size);
+      --_mark-inset-x: calc(-1 * var(--_section-has-x-bw, 0px));
+      --_mark-inset-t: calc(
+        -1 * var(--_section-has-t-bw, 0px) - var(--_bracket-up-h, 0px)
+      );
+      --_mark-inset-b: calc(-1 * var(--_section-has-b-bw, 0px));
+      --_mark-l-top-img:
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color));
+      --_mark-l-top-size:
+        var(--_mark-bw) var(--_bracket-up-h, 0px),
+        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bw) calc(var(--_mark-size) - var(--_mark-bw));
+      --_mark-l-top-pos:
+        0 0, 0 var(--_bracket-up-h, 0px),
+        0 calc(var(--_bracket-up-h, 0px) + var(--_mark-bw));
+      --_mark-l-bot-img:
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color));
+      --_mark-l-bot-size:
+        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bw) calc(var(--_mark-size) - var(--_mark-bw));
+      --_mark-l-bot-pos: 0 100%, 0 calc(100% - var(--_mark-bw));
+      --_mark-r-top-img:
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color));
+      --_mark-r-top-size:
+        var(--_mark-bw) var(--_bracket-up-h, 0px),
+        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bw) calc(var(--_mark-size) - var(--_mark-bw));
+      --_mark-r-top-pos:
+        100% 0, 0 var(--_bracket-up-h, 0px),
+        100% calc(var(--_bracket-up-h, 0px) + var(--_mark-bw));
+      --_mark-r-bot-img:
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color));
+      --_mark-r-bot-size:
+        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bw) calc(var(--_mark-size) - var(--_mark-bw));
+      --_mark-r-bot-pos: 0 100%, 100% calc(100% - var(--_mark-bw));
+    }
+    :not(html)[data-frame="rail"][data-rail-marks="crop"]
+      > [data-frame="section"]:not([data-section-layout="bleed"]):not(
+        [data-section-marks]
+      )
+      > [data-frame-part="section-container"],
+    :not(html)[data-frame="section"][data-section-marks="crop"]
+      > [data-frame-part="section-container"] {
+      --_mark-w: calc(
+        var(--_mark-size) + var(--_mark-offset) + var(--_mark-bw)
+      );
+      --_mark-inset-x: calc(
+        -1 * var(--_section-has-x-bw, 0px) - var(--_mark-offset) -
+          var(--_mark-size)
+      );
+      --_mark-inset-t: calc(
+        -1 * var(--_section-has-t-bw, 0px) - var(--_mark-offset) -
+          var(--_mark-size)
+      );
+      --_mark-inset-b: calc(
+        -1 * var(--_section-has-b-bw, 0px) - var(--_mark-offset) -
+          var(--_mark-size)
+      );
+      --_mark-l-top-img:
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color)),
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color));
+      --_mark-l-top-size:
+        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bw) var(--_mark-up-h, var(--_mark-size));
+      --_mark-l-top-pos:
+        0 calc(var(--_mark-size) + var(--_mark-offset)),
+        calc(var(--_mark-size) + var(--_mark-offset)) 0;
+      --_mark-l-bot-img:
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color)),
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color));
+      --_mark-l-bot-size:
+        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bw) var(--_mark-dn-h, var(--_mark-size));
+      --_mark-l-bot-pos:
+        0 calc(100% - var(--_mark-size) - var(--_mark-offset)),
+        calc(var(--_mark-size) + var(--_mark-offset)) 100%;
+      --_mark-r-top-img:
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color)),
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color));
+      --_mark-r-top-size:
+        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bw) var(--_mark-up-h, var(--_mark-size));
+      --_mark-r-top-pos:
+        calc(var(--_mark-bw) + var(--_mark-offset))
+          calc(var(--_mark-size) + var(--_mark-offset)),
+        0 0;
+      --_mark-r-bot-img:
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color)),
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color));
+      --_mark-r-bot-size:
+        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bw) var(--_mark-dn-h, var(--_mark-size));
+      --_mark-r-bot-pos:
+        calc(var(--_mark-bw) + var(--_mark-offset))
+          calc(100% - var(--_mark-size) - var(--_mark-offset)),
+        0 100%;
+    }
+    :not(html)[data-frame="rail"][data-rail-marks="dots"]
+      > [data-frame="section"]:not([data-section-layout="bleed"]):not(
+        [data-section-marks]
+      )
+      > [data-frame-part="section-container"],
+    :not(html)[data-frame="section"][data-section-marks="dots"]
+      > [data-frame-part="section-container"] {
+      --_mark-w: var(--_mark-dot);
+      --_mark-inset-x: calc(
+        -1 * var(--_section-has-x-bw, 0px) / 2 - var(--_mark-dot) / 2
+      );
+      --_mark-inset-t: calc(
+        -1 * var(--_section-has-t-bw, 0px) / 2 - var(--_mark-dot) / 2
+      );
+      --_mark-inset-b: calc(
+        -1 * var(--_section-has-b-bw, 0px) / 2 - var(--_mark-dot) / 2
+      );
+      --_mark-l-top-img: radial-gradient(
+        circle closest-side,
+        var(--_mark-accent-color) 0,
+        var(--_mark-accent-color) 86%,
+        transparent 100%
+      );
+      --_mark-l-top-size: var(--_mark-dot) var(--_mark-dot);
+      --_mark-l-top-pos: 0 0;
+      --_mark-l-bot-img: var(--_mark-l-top-img);
+      --_mark-l-bot-size: var(--_mark-dot) var(--_mark-dot);
+      --_mark-l-bot-pos: 0 100%;
+      --_mark-r-top-img: var(--_mark-l-top-img);
+      --_mark-r-top-size: var(--_mark-dot) var(--_mark-dot);
+      --_mark-r-top-pos: 0 0;
+      --_mark-r-bot-img: var(--_mark-l-top-img);
+      --_mark-r-bot-size: var(--_mark-dot) var(--_mark-dot);
+      --_mark-r-bot-pos: 0 100%;
+    }
+    /* Shared pseudo-element activation & O(1) negative-continuity closing marks. */
+    :not(html)[data-frame="section"][data-section-marks]:not(
+        [data-section-marks="none"]
       )
       > [data-frame-part="section-container"]::before,
-    :not(html)[data-frame="rail"][data-rail-guide="crosshairs"]
+    :not(html)[data-frame="section"][data-section-marks]:not(
+        [data-section-marks="none"]
+      )
+      > [data-frame-part="section-container"]::after,
+    :not(html)[data-frame="rail"][data-rail-marks]:not([data-rail-marks="none"])
       > [data-frame="section"]:not([data-section-layout="bleed"]):not(
-        [data-section-guide="none"]
-      ):not([data-section-guide="ruled"]):not([data-section-guide="rails"]):not(
-        [data-section-marks="false"]
+        [data-section-marks="none"]
+      )
+      > [data-frame-part="section-container"]::before,
+    :not(html)[data-frame="rail"][data-rail-marks]:not([data-rail-marks="none"])
+      > [data-frame="section"]:not([data-section-layout="bleed"]):not(
+        [data-section-marks="none"]
       )
       > [data-frame-part="section-container"]::after {
       content: "";
       position: absolute;
-      inset-block: calc(-5.5px - var(--_section-bw) / 2);
-      width: 11px;
+      inset-block-start: var(--_mark-inset-t);
+      inset-block-end: var(--_mark-inset-b);
+      width: var(--_mark-w);
       pointer-events: none;
       z-index: 2;
-      background-image: var(--frame-section-mark-bg);
-      background-size: 11px 11px;
-      background-position:
-        0 0,
-        0 0;
       background-repeat: no-repeat;
     }
-    :not(html)[data-frame="rail"][data-rail-guide="crosshairs"]
-      > [data-frame="section"]:is(
-        [data-section-marks="true"],
-        :not([data-section-layout="bleed"]):not(
-            [data-section-guide="none"]
-          ):not([data-section-guide="ruled"]):not(
-            [data-section-guide="rails"]
-          ):not([data-section-marks="false"])
-      ):not(
-        :has(
-          + [data-frame="section"]:is(
-              [data-section-marks="true"],
-              :not([data-section-layout="bleed"]):not(
-                  [data-section-guide="none"]
-                ):not([data-section-guide="ruled"]):not(
-                  [data-section-guide="rails"]
-                ):not([data-section-marks="false"])
-            )
-        )
+    :not(html)[data-frame="section"][data-section-marks]:not(
+        [data-section-marks="none"]
       )
       > [data-frame-part="section-container"]::before,
-    :not(html)[data-frame="rail"][data-rail-guide="crosshairs"]
-      > [data-frame="section"]:is(
-        [data-section-marks="true"],
-        :not([data-section-layout="bleed"]):not(
-            [data-section-guide="none"]
-          ):not([data-section-guide="ruled"]):not(
-            [data-section-guide="rails"]
-          ):not([data-section-marks="false"])
-      ):not(
-        :has(
-          + [data-frame="section"]:is(
-              [data-section-marks="true"],
-              :not([data-section-layout="bleed"]):not(
-                  [data-section-guide="none"]
-                ):not([data-section-guide="ruled"]):not(
-                  [data-section-guide="rails"]
-                ):not([data-section-marks="false"])
-            )
-        )
-      )
-      > [data-frame-part="section-container"]::after,
-    :not(html)[data-frame="rail"]:not([data-rail-guide="crosshairs"])
-      > [data-frame="section"]:is(
-        [data-section-marks="true"],
-        :not(
-            [data-section-layout="bleed"]
-          )[data-section-guide="crosshairs"]:not([data-section-marks="false"])
-      ):not(
-        :has(
-          + [data-frame="section"]:is(
-              [data-section-marks="true"],
-              :not(
-                  [data-section-layout="bleed"]
-                )[data-section-guide="crosshairs"]:not(
-                  [data-section-marks="false"]
-                )
-            )
-        )
-      )
-      > [data-frame-part="section-container"]::before,
-    :not(html)[data-frame="rail"]:not([data-rail-guide="crosshairs"])
-      > [data-frame="section"]:is(
-        [data-section-marks="true"],
-        :not(
-            [data-section-layout="bleed"]
-          )[data-section-guide="crosshairs"]:not([data-section-marks="false"])
-      ):not(
-        :has(
-          + [data-frame="section"]:is(
-              [data-section-marks="true"],
-              :not(
-                  [data-section-layout="bleed"]
-                )[data-section-guide="crosshairs"]:not(
-                  [data-section-marks="false"]
-                )
-            )
-        )
-      )
-      > [data-frame-part="section-container"]::after,
-    :not([data-frame="rail"])
-      > [data-frame="section"]:is(
-        [data-section-marks="true"],
-        :not(
-            [data-section-layout="bleed"]
-          )[data-section-guide="crosshairs"]:not([data-section-marks="false"])
-      ):not(
-        :has(
-          + [data-frame="section"]:is(
-              [data-section-marks="true"],
-              :not(
-                  [data-section-layout="bleed"]
-                )[data-section-guide="crosshairs"]:not(
-                  [data-section-marks="false"]
-                )
-            )
-        )
-      )
-      > [data-frame-part="section-container"]::before,
-    :not([data-frame="rail"])
-      > [data-frame="section"]:is(
-        [data-section-marks="true"],
-        :not(
-            [data-section-layout="bleed"]
-          )[data-section-guide="crosshairs"]:not([data-section-marks="false"])
-      ):not(
-        :has(
-          + [data-frame="section"]:is(
-              [data-section-marks="true"],
-              :not(
-                  [data-section-layout="bleed"]
-                )[data-section-guide="crosshairs"]:not(
-                  [data-section-marks="false"]
-                )
-            )
-        )
-      )
-      > [data-frame-part="section-container"]::after {
-      background-image:
-        var(--frame-section-mark-bg), var(--frame-section-mark-bg);
-      background-position:
-        0 0,
-        0 0,
-        0 100%,
-        0 100%;
-    }
-    :not(html)[data-frame="section"][data-section-marks="true"]
-      > [data-frame-part="section-container"]::before,
-    :not(html)[data-frame="section"]:not(
-        [data-section-layout="bleed"]
-      )[data-section-guide="crosshairs"]:not([data-section-marks="false"])
-      > [data-frame-part="section-container"]::before,
-    :not(html)[data-frame="rail"][data-rail-guide="crosshairs"]
+    :not(html)[data-frame="rail"][data-rail-marks]:not([data-rail-marks="none"])
       > [data-frame="section"]:not([data-section-layout="bleed"]):not(
-        [data-section-guide="none"]
-      ):not([data-section-guide="ruled"]):not([data-section-guide="rails"]):not(
-        [data-section-marks="false"]
+        [data-section-marks="none"]
       )
       > [data-frame-part="section-container"]::before {
-      inset-inline-start: calc(-5.5px - var(--_section-bw) / 2);
+      inset-inline-start: var(--_mark-inset-x);
+      background-image: var(--_mark-l-top-img);
+      background-size: var(--_mark-l-top-size);
+      background-position: var(--_mark-l-top-pos);
     }
-    :not(html)[data-frame="section"][data-section-marks="true"]
+    :not(html)[data-frame="section"][data-section-marks]:not(
+        [data-section-marks="none"]
+      )
       > [data-frame-part="section-container"]::after,
-    :not(html)[data-frame="section"]:not(
-        [data-section-layout="bleed"]
-      )[data-section-guide="crosshairs"]:not([data-section-marks="false"])
-      > [data-frame-part="section-container"]::after,
-    :not(html)[data-frame="rail"][data-rail-guide="crosshairs"]
+    :not(html)[data-frame="rail"][data-rail-marks]:not([data-rail-marks="none"])
       > [data-frame="section"]:not([data-section-layout="bleed"]):not(
-        [data-section-guide="none"]
-      ):not([data-section-guide="ruled"]):not([data-section-guide="rails"]):not(
-        [data-section-marks="false"]
+        [data-section-marks="none"]
       )
       > [data-frame-part="section-container"]::after {
-      inset-inline-end: calc(-5.5px - var(--_section-bw) / 2);
+      inset-inline-end: var(--_mark-inset-x);
+      background-image: var(--_mark-r-top-img);
+      background-size: var(--_mark-r-top-size);
+      background-position: var(--_mark-r-top-pos);
+    }
+    :not(html)[data-frame="rail"][data-rail-marks]:not([data-rail-marks="none"])
+      > [data-frame="section"]:is(
+        [data-section-marks]:not([data-section-marks="none"]),
+        :not([data-section-layout="bleed"]):not([data-section-marks="none"])
+      ):not(
+        :has(
+          + [data-frame="section"]:is(
+              [data-section-marks]:not([data-section-marks="none"]),
+              :not([data-section-layout="bleed"]):not(
+                [data-section-marks="none"]
+              )
+            )
+        )
+      )
+      > [data-frame-part="section-container"]::before,
+    :not(html)[data-frame="rail"]:not(
+        [data-rail-marks]:not([data-rail-marks="none"])
+      )
+      > [data-frame="section"][data-section-marks]:not(
+        [data-section-marks="none"]
+      ):not(
+        :has(
+          + [data-frame="section"][data-section-marks]:not(
+              [data-section-marks="none"]
+            )
+        )
+      )
+      > [data-frame-part="section-container"]::before,
+    :not([data-frame="rail"])
+      > [data-frame="section"][data-section-marks]:not(
+        [data-section-marks="none"]
+      ):not(
+        :has(
+          + [data-frame="section"][data-section-marks]:not(
+              [data-section-marks="none"]
+            )
+        )
+      )
+      > [data-frame-part="section-container"]::before {
+      background-image: var(--_mark-l-top-img), var(--_mark-l-bot-img);
+      background-size: var(--_mark-l-top-size), var(--_mark-l-bot-size);
+      background-position: var(--_mark-l-top-pos), var(--_mark-l-bot-pos);
+    }
+    :not(html)[data-frame="rail"][data-rail-marks]:not([data-rail-marks="none"])
+      > [data-frame="section"]:is(
+        [data-section-marks]:not([data-section-marks="none"]),
+        :not([data-section-layout="bleed"]):not([data-section-marks="none"])
+      ):not(
+        :has(
+          + [data-frame="section"]:is(
+              [data-section-marks]:not([data-section-marks="none"]),
+              :not([data-section-layout="bleed"]):not(
+                [data-section-marks="none"]
+              )
+            )
+        )
+      )
+      > [data-frame-part="section-container"]::after,
+    :not(html)[data-frame="rail"]:not(
+        [data-rail-marks]:not([data-rail-marks="none"])
+      )
+      > [data-frame="section"][data-section-marks]:not(
+        [data-section-marks="none"]
+      ):not(
+        :has(
+          + [data-frame="section"][data-section-marks]:not(
+              [data-section-marks="none"]
+            )
+        )
+      )
+      > [data-frame-part="section-container"]::after,
+    :not([data-frame="rail"])
+      > [data-frame="section"][data-section-marks]:not(
+        [data-section-marks="none"]
+      ):not(
+        :has(
+          + [data-frame="section"][data-section-marks]:not(
+              [data-section-marks="none"]
+            )
+        )
+      )
+      > [data-frame-part="section-container"]::after {
+      background-image: var(--_mark-r-top-img), var(--_mark-r-bot-img);
+      background-size: var(--_mark-r-top-size), var(--_mark-r-bot-size);
+      background-position: var(--_mark-r-top-pos), var(--_mark-r-bot-pos);
+    }
+    /* Mirror asymmetric horizontal mark gradients in RTL so logical inset-inline-* stays outward. */
+    :not(html)[data-frame="section"][data-section-marks]:not(
+        [data-section-marks="none"]
+      ):dir(rtl)
+      > [data-frame-part="section-container"]::before,
+    :not(html)[data-frame="section"][data-section-marks]:not(
+        [data-section-marks="none"]
+      ):dir(rtl)
+      > [data-frame-part="section-container"]::after,
+    :not(html)[data-frame="rail"][data-rail-marks]:not(
+        [data-rail-marks="none"]
+      ):dir(rtl)
+      > [data-frame="section"]:not([data-section-layout="bleed"]):not(
+        [data-section-marks="none"]
+      )
+      > [data-frame-part="section-container"]::before,
+    :not(html)[data-frame="rail"][data-rail-marks]:not(
+        [data-rail-marks="none"]
+      ):dir(rtl)
+      > [data-frame="section"]:not([data-section-layout="bleed"]):not(
+        [data-section-marks="none"]
+      )
+      > [data-frame-part="section-container"]::after {
+      transform: scaleX(-1);
     }
     :not(html)[data-frame-part="section-break"] {
       position: relative;
@@ -1183,7 +1543,7 @@
     :not(html)[data-frame-part="section-break"][data-section-break="rails"],
     :not(html)[data-frame="rail"]:is(
         [data-rail-guide="rails"],
-        [data-rail-guide="crosshairs"]
+        [data-rail-guide="grid"]
       )
       > [data-frame-part="section-break"][data-section-break="hatched"] {
       max-width: min(
@@ -1206,48 +1566,57 @@
         var(--section-break-pattern-size, 10px);
       border-block: var(--_section-bw) solid var(--_section-bc);
     }
-    /* Suppress duplicate top/bottom seams ONLY when the adjacent sibling owns that edge. */
-    :not(html)[data-frame="rail"]:is(
-        [data-rail-guide="rails"],
-        [data-rail-guide="crosshairs"]
+    /* Suppress duplicate top/bottom seams ONLY when the adjacent sibling owns that horizontal edge (`grid` or `ruled`, never vertical-only `rails`). */
+    :not(html)[data-frame="rail"][data-rail-guide="grid"]
+      > [data-frame="section"]:not([data-section-guide="none"]):not(
+        [data-section-guide="rails"]
       )
-      > [data-frame="section"]:not([data-section-guide="none"])
       + [data-frame-part="section-break"][data-section-break="hatched"],
     :not(html)[data-frame="rail"][data-rail-guide="ruled"]
       > [data-frame="section"]:not([data-section-guide="none"]):not(
         [data-section-guide="rails"]
-      ):not([data-section-guide="crosshairs"])
+      ):not([data-section-guide="grid"])
       + [data-frame-part="section-break"][data-section-break="hatched"],
     :not(html)[data-frame="section"][data-section-guide="ruled"]
+      + [data-frame-part="section-break"][data-section-break="hatched"],
+    :not(html)[data-frame="section"]:not(
+        [data-section-layout="bleed"]
+      )[data-section-guide="grid"]
       + [data-frame-part="section-break"][data-section-break="hatched"],
     :not(html)[data-frame-part="section-break"][data-section-break="hatched"]
       + [data-frame-part="section-break"][data-section-break="hatched"] {
       border-block-start-width: 0px;
     }
-    :not(html)[data-frame="rail"]:is(
-        [data-rail-guide="rails"],
-        [data-rail-guide="crosshairs"]
-      )
+    :not(html)[data-frame="rail"][data-rail-guide="grid"]
       > [data-frame-part="section-break"][data-section-break="hatched"]:has(
-        + [data-frame="section"]:not([data-section-guide="none"])
+        + [data-frame="section"]:not([data-section-guide="none"]):not(
+            [data-section-guide="rails"]
+          )
       ),
     :not(html)[data-frame="rail"][data-rail-guide="ruled"]
       > [data-frame-part="section-break"][data-section-break="hatched"]:has(
         + [data-frame="section"]:not([data-section-guide="none"]):not(
             [data-section-guide="rails"]
-          ):not([data-section-guide="crosshairs"])
+          ):not([data-section-guide="grid"])
       ),
     :not(
         html
       )[data-frame-part="section-break"][data-section-break="hatched"]:has(
         + [data-frame="section"][data-section-guide="ruled"]
+      ),
+    :not(
+        html
+      )[data-frame-part="section-break"][data-section-break="hatched"]:has(
+        + [data-frame="section"]:not(
+            [data-section-layout="bleed"]
+          )[data-section-guide="grid"]
       ) {
       border-block-end-width: 0px;
     }
     @media (width < 40rem) {
       :not(html)[data-frame="rail"]:is(
           [data-rail-guide="rails"],
-          [data-rail-guide="crosshairs"]
+          [data-rail-guide="grid"]
         )
         > [data-frame="section"]:not([data-section-layout="bleed"]):not(
           [data-section-guide="none"]
@@ -1255,43 +1624,52 @@
         > [data-frame-part="section-container"],
       :not(html)[data-frame="section"]:not([data-section-layout="bleed"]):is(
           [data-section-guide="rails"],
-          [data-section-guide="crosshairs"]
+          [data-section-guide="grid"]
         )
         > [data-frame-part="section-container"],
       :not(html)[data-frame-part="section-break"][data-section-break="rails"],
       :not(html)[data-frame="rail"]:is(
           [data-rail-guide="rails"],
-          [data-rail-guide="crosshairs"]
+          [data-rail-guide="grid"]
         )
         > [data-frame-part="section-break"][data-section-break="hatched"] {
         max-width: 100%;
         border-inline: 0px;
       }
-      :not(html)[data-frame="section"][data-section-marks="true"]
-        > [data-frame-part="section-container"]::before,
-      :not(html)[data-frame="section"][data-section-marks="true"]
-        > [data-frame-part="section-container"]::after,
       :not(html)[data-frame="section"]:not(
           [data-section-layout="bleed"]
-        )[data-section-guide="crosshairs"]:not([data-section-marks="false"])
+        )[data-section-marks]:not([data-section-marks="none"])
+        > [data-frame-part="section-container"],
+      :not(html)[data-frame="rail"][data-rail-marks]:not(
+          [data-rail-marks="none"]
+        )
+        > [data-frame="section"]:not([data-section-layout="bleed"]):not(
+          [data-section-marks="none"]
+        )
+        > [data-frame-part="section-container"] {
+        max-width: 100%;
+      }
+      :not(html)[data-frame="section"][data-section-marks]:not(
+          [data-section-marks="none"]
+        )
         > [data-frame-part="section-container"]::before,
-      :not(html)[data-frame="section"]:not(
-          [data-section-layout="bleed"]
-        )[data-section-guide="crosshairs"]:not([data-section-marks="false"])
+      :not(html)[data-frame="section"][data-section-marks]:not(
+          [data-section-marks="none"]
+        )
         > [data-frame-part="section-container"]::after,
-      :not(html)[data-frame="rail"][data-rail-guide="crosshairs"]
+      :not(html)[data-frame="rail"][data-rail-marks]:not(
+          [data-rail-marks="none"]
+        )
         > [data-frame="section"]:not([data-section-layout="bleed"]):not(
-          [data-section-guide="none"]
-        ):not([data-section-guide="ruled"]):not(
-          [data-section-guide="rails"]
-        ):not([data-section-marks="false"])
+          [data-section-marks="none"]
+        )
         > [data-frame-part="section-container"]::before,
-      :not(html)[data-frame="rail"][data-rail-guide="crosshairs"]
+      :not(html)[data-frame="rail"][data-rail-marks]:not(
+          [data-rail-marks="none"]
+        )
         > [data-frame="section"]:not([data-section-layout="bleed"]):not(
-          [data-section-guide="none"]
-        ):not([data-section-guide="ruled"]):not(
-          [data-section-guide="rails"]
-        ):not([data-section-marks="false"])
+          [data-section-marks="none"]
+        )
         > [data-frame-part="section-container"]::after {
         display: none;
       }
@@ -1596,6 +1974,20 @@
         var(--ui-control-border-width, var(--border-width, 1px))
       );
       --_grid-bc: var(--grid-border-color, var(--border));
+      --_mark-bw: var(--mark-width, var(--_grid-bw));
+      --_mark-size: var(--mark-size, 10px);
+      --_mark-offset: var(--mark-offset, 4px);
+      --_mark-dot: var(
+        --mark-dot-size,
+        clamp(4px, calc(var(--_mark-bw) * 3 + 2px), 7px)
+      );
+      --_mark-border-color: var(--mark-color, var(--_grid-bc));
+      --_mark-accent-color: var(
+        --mark-color,
+        color-mix(in oklab, var(--foreground) 36%, transparent)
+      );
+      --_grid-has-start-bw: var(--_grid-bw);
+      --_grid-end-inset: 0px;
       position: relative;
       gap: 0px;
       background-color: transparent;
@@ -1611,7 +2003,11 @@
       margin-inline-end: calc(var(--_grid-bw) * -1);
       margin-block-end: calc(var(--_grid-bw) * -1);
     }
-    :where([data-grid="seamless"][data-grid-marks="true"]:not(html)) {
+    :where(
+      [data-grid="seamless"][data-grid-marks]:not([data-grid-marks="none"]):not(
+          html
+        )
+    ) {
       border-radius: 0px;
       overflow: visible;
     }
@@ -1627,6 +2023,8 @@
         --grid-border-color,
         var(--_section-bc, var(--section-border-color, var(--border)))
       );
+      --_grid-has-start-bw: 0px;
+      --_grid-end-inset: var(--_grid-bw);
       border-width: 0px;
       border-radius: 0px;
       margin-inline-end: calc(var(--_grid-bw) * -1);
@@ -1650,52 +2048,260 @@
     :where([data-grid="seamless"] [data-grid="seamless"] [data-grid-mark]) {
       display: none;
     }
-    :where([data-grid-marks="true"] > [data-grid-mark]) {
+    :where([data-grid-marks]:not([data-grid-marks="none"]) > [data-grid-mark]) {
+      background-repeat: no-repeat;
+    }
+    :where(
+      [data-grid-marks]:not([data-grid-marks="none"]):dir(rtl)
+        > [data-grid-mark]
+    ) {
+      transform: scaleX(-1);
+    }
+    /* BentoGrid corner mark finishes: `extend`, `crosshair`, `brackets`, `crop`, `dots`. */
+    :where([data-grid-marks="extend"] > [data-grid-mark]) {
+      width: calc(var(--_mark-size) + var(--_mark-bw));
+      height: calc(var(--_mark-size) + var(--_mark-bw));
       background-image:
-        linear-gradient(
-          to right,
-          transparent calc(50% - 0.5px),
-          color-mix(in oklab, var(--foreground) 45%, transparent)
-            calc(50% - 0.5px),
-          color-mix(in oklab, var(--foreground) 45%, transparent)
-            calc(50% + 0.5px),
-          transparent calc(50% + 0.5px)
-        ),
-        linear-gradient(
-          to bottom,
-          transparent calc(50% - 0.5px),
-          color-mix(in oklab, var(--foreground) 45%, transparent)
-            calc(50% - 0.5px),
-          color-mix(in oklab, var(--foreground) 45%, transparent)
-            calc(50% + 0.5px),
-          transparent calc(50% + 0.5px)
-        );
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color)),
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color));
+      background-size:
+        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bw) var(--_mark-size);
     }
-    :where([data-grid-mark="tl"]) {
-      top: -5px;
-      left: -5px;
+    :where([data-grid-marks="extend"] > [data-grid-mark="tl"]) {
+      inset-block-start: calc(
+        -1 * var(--_grid-has-start-bw) - var(--_mark-size)
+      );
+      inset-inline-start: calc(
+        -1 * var(--_grid-has-start-bw) - var(--_mark-size)
+      );
+      background-position:
+        0 var(--_mark-size),
+        var(--_mark-size) 0;
     }
-    :where([data-grid-mark="tr"]) {
-      top: -5px;
-      right: -5px;
+    :where([data-grid-marks="extend"] > [data-grid-mark="tr"]) {
+      inset-block-start: calc(
+        -1 * var(--_grid-has-start-bw) - var(--_mark-size)
+      );
+      inset-inline-end: calc(var(--_grid-end-inset) - var(--_mark-size));
+      background-position:
+        var(--_mark-bw) var(--_mark-size),
+        0 0;
     }
-    :where([data-grid-mark="bl"]) {
-      bottom: -5px;
-      left: -5px;
+    :where([data-grid-marks="extend"] > [data-grid-mark="bl"]) {
+      inset-block-end: calc(var(--_grid-end-inset) - var(--_mark-size));
+      inset-inline-start: calc(
+        -1 * var(--_grid-has-start-bw) - var(--_mark-size)
+      );
+      background-position:
+        0 0,
+        var(--_mark-size) var(--_mark-bw);
     }
-    :where([data-grid-mark="br"]) {
-      bottom: -5px;
-      right: -5px;
+    :where([data-grid-marks="extend"] > [data-grid-mark="br"]) {
+      inset-block-end: calc(var(--_grid-end-inset) - var(--_mark-size));
+      inset-inline-end: calc(var(--_grid-end-inset) - var(--_mark-size));
+      background-position:
+        var(--_mark-bw) 0,
+        0 var(--_mark-bw);
     }
-    :where([data-grid-flush="true"] > [data-grid-mark="tr"]) {
-      right: calc(-5px + var(--_grid-bw, 1px));
+    :where([data-grid-marks="crosshair"] > [data-grid-mark]) {
+      width: calc(var(--_mark-size) + var(--_mark-bw));
+      height: calc(var(--_mark-size) + var(--_mark-bw));
+      background-image:
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color));
+      background-size:
+        calc(var(--_mark-size) + var(--_mark-bw)) var(--_mark-bw),
+        var(--_mark-bw) calc(var(--_mark-size) / 2),
+        var(--_mark-bw) calc(var(--_mark-size) / 2);
+      background-position:
+        0 calc(var(--_mark-size) / 2),
+        calc(var(--_mark-size) / 2) 0,
+        calc(var(--_mark-size) / 2)
+          calc(var(--_mark-size) / 2 + var(--_mark-bw));
     }
-    :where([data-grid-flush="true"] > [data-grid-mark="bl"]) {
-      bottom: calc(-5px + var(--_grid-bw, 1px));
+    :where([data-grid-marks="crosshair"] > [data-grid-mark="tl"]) {
+      inset-block-start: calc(
+        -1 * var(--_grid-has-start-bw) / 2 -
+          (var(--_mark-size) + var(--_mark-bw)) / 2
+      );
+      inset-inline-start: calc(
+        -1 * var(--_grid-has-start-bw) / 2 -
+          (var(--_mark-size) + var(--_mark-bw)) / 2
+      );
     }
-    :where([data-grid-flush="true"] > [data-grid-mark="br"]) {
-      right: calc(-5px + var(--_grid-bw, 1px));
-      bottom: calc(-5px + var(--_grid-bw, 1px));
+    :where([data-grid-marks="crosshair"] > [data-grid-mark="tr"]) {
+      inset-block-start: calc(
+        -1 * var(--_grid-has-start-bw) / 2 -
+          (var(--_mark-size) + var(--_mark-bw)) / 2
+      );
+      inset-inline-end: calc(
+        var(--_grid-end-inset) + var(--_grid-has-start-bw) / 2 -
+          (var(--_mark-size) + var(--_mark-bw)) / 2
+      );
+    }
+    :where([data-grid-marks="crosshair"] > [data-grid-mark="bl"]) {
+      inset-block-end: calc(
+        var(--_grid-end-inset) + var(--_grid-has-start-bw) / 2 -
+          (var(--_mark-size) + var(--_mark-bw)) / 2
+      );
+      inset-inline-start: calc(
+        -1 * var(--_grid-has-start-bw) / 2 -
+          (var(--_mark-size) + var(--_mark-bw)) / 2
+      );
+    }
+    :where([data-grid-marks="crosshair"] > [data-grid-mark="br"]) {
+      inset-block-end: calc(
+        var(--_grid-end-inset) + var(--_grid-has-start-bw) / 2 -
+          (var(--_mark-size) + var(--_mark-bw)) / 2
+      );
+      inset-inline-end: calc(
+        var(--_grid-end-inset) + var(--_grid-has-start-bw) / 2 -
+          (var(--_mark-size) + var(--_mark-bw)) / 2
+      );
+    }
+    :where([data-grid-marks="brackets"] > [data-grid-mark]) {
+      width: var(--_mark-size);
+      height: var(--_mark-size);
+      background-image:
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color));
+      background-size:
+        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bw) calc(var(--_mark-size) - var(--_mark-bw));
+    }
+    :where([data-grid-marks="brackets"] > [data-grid-mark="tl"]) {
+      inset-block-start: calc(-1 * var(--_grid-has-start-bw));
+      inset-inline-start: calc(-1 * var(--_grid-has-start-bw));
+      background-position:
+        0 0,
+        0 var(--_mark-bw);
+    }
+    :where([data-grid-marks="brackets"] > [data-grid-mark="tr"]) {
+      inset-block-start: calc(-1 * var(--_grid-has-start-bw));
+      inset-inline-end: var(--_grid-end-inset);
+      background-position:
+        0 0,
+        100% var(--_mark-bw);
+    }
+    :where([data-grid-marks="brackets"] > [data-grid-mark="bl"]) {
+      inset-block-end: var(--_grid-end-inset);
+      inset-inline-start: calc(-1 * var(--_grid-has-start-bw));
+      background-position:
+        0 100%,
+        0 0;
+    }
+    :where([data-grid-marks="brackets"] > [data-grid-mark="br"]) {
+      inset-block-end: var(--_grid-end-inset);
+      inset-inline-end: var(--_grid-end-inset);
+      background-position:
+        0 100%,
+        100% 0;
+    }
+    :where([data-grid-marks="crop"] > [data-grid-mark]) {
+      width: calc(var(--_mark-size) + var(--_mark-offset) + var(--_mark-bw));
+      height: calc(var(--_mark-size) + var(--_mark-offset) + var(--_mark-bw));
+      background-image:
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color)),
+        linear-gradient(var(--_mark-border-color), var(--_mark-border-color));
+      background-size:
+        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bw) var(--_mark-size);
+    }
+    :where([data-grid-marks="crop"] > [data-grid-mark="tl"]) {
+      inset-block-start: calc(
+        -1 * var(--_grid-has-start-bw) - var(--_mark-offset) - var(--_mark-size)
+      );
+      inset-inline-start: calc(
+        -1 * var(--_grid-has-start-bw) - var(--_mark-offset) - var(--_mark-size)
+      );
+      background-position:
+        0 calc(var(--_mark-size) + var(--_mark-offset)),
+        calc(var(--_mark-size) + var(--_mark-offset)) 0;
+    }
+    :where([data-grid-marks="crop"] > [data-grid-mark="tr"]) {
+      inset-block-start: calc(
+        -1 * var(--_grid-has-start-bw) - var(--_mark-offset) - var(--_mark-size)
+      );
+      inset-inline-end: calc(
+        var(--_grid-end-inset) - var(--_mark-offset) - var(--_mark-size)
+      );
+      background-position:
+        calc(var(--_mark-bw) + var(--_mark-offset))
+          calc(var(--_mark-size) + var(--_mark-offset)),
+        0 0;
+    }
+    :where([data-grid-marks="crop"] > [data-grid-mark="bl"]) {
+      inset-block-end: calc(
+        var(--_grid-end-inset) - var(--_mark-offset) - var(--_mark-size)
+      );
+      inset-inline-start: calc(
+        -1 * var(--_grid-has-start-bw) - var(--_mark-offset) - var(--_mark-size)
+      );
+      background-position:
+        0 0,
+        calc(var(--_mark-size) + var(--_mark-offset))
+          calc(var(--_mark-bw) + var(--_mark-offset));
+    }
+    :where([data-grid-marks="crop"] > [data-grid-mark="br"]) {
+      inset-block-end: calc(
+        var(--_grid-end-inset) - var(--_mark-offset) - var(--_mark-size)
+      );
+      inset-inline-end: calc(
+        var(--_grid-end-inset) - var(--_mark-offset) - var(--_mark-size)
+      );
+      background-position:
+        calc(var(--_mark-bw) + var(--_mark-offset)) 0,
+        0 calc(var(--_mark-bw) + var(--_mark-offset));
+    }
+    :where([data-grid-marks="dots"] > [data-grid-mark]) {
+      width: var(--_mark-dot);
+      height: var(--_mark-dot);
+      background-image: radial-gradient(
+        circle closest-side,
+        var(--_mark-accent-color) 0,
+        var(--_mark-accent-color) 86%,
+        transparent 100%
+      );
+      background-size: var(--_mark-dot) var(--_mark-dot);
+      background-position: 0 0;
+    }
+    :where([data-grid-marks="dots"] > [data-grid-mark="tl"]) {
+      inset-block-start: calc(
+        -1 * var(--_grid-has-start-bw) / 2 - var(--_mark-dot) / 2
+      );
+      inset-inline-start: calc(
+        -1 * var(--_grid-has-start-bw) / 2 - var(--_mark-dot) / 2
+      );
+    }
+    :where([data-grid-marks="dots"] > [data-grid-mark="tr"]) {
+      inset-block-start: calc(
+        -1 * var(--_grid-has-start-bw) / 2 - var(--_mark-dot) / 2
+      );
+      inset-inline-end: calc(
+        var(--_grid-end-inset) + var(--_grid-has-start-bw) / 2 -
+          var(--_mark-dot) / 2
+      );
+    }
+    :where([data-grid-marks="dots"] > [data-grid-mark="bl"]) {
+      inset-block-end: calc(
+        var(--_grid-end-inset) + var(--_grid-has-start-bw) / 2 -
+          var(--_mark-dot) / 2
+      );
+      inset-inline-start: calc(
+        -1 * var(--_grid-has-start-bw) / 2 - var(--_mark-dot) / 2
+      );
+    }
+    :where([data-grid-marks="dots"] > [data-grid-mark="br"]) {
+      inset-block-end: calc(
+        var(--_grid-end-inset) + var(--_grid-has-start-bw) / 2 -
+          var(--_mark-dot) / 2
+      );
+      inset-inline-end: calc(
+        var(--_grid-end-inset) + var(--_grid-has-start-bw) / 2 -
+          var(--_mark-dot) / 2
+      );
     }
     [data-slot="trace-collapsible-content-inner"] {
       background-color: var(--conversation-trace-bg, transparent);

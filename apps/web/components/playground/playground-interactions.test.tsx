@@ -333,7 +333,8 @@ describe("Playground interactive controls & state transitions", () => {
     )
     expect(ctx).not.toBeNull()
     const captured = ctx as unknown as CanvasLayoutContextValue
-    captured.setRailGuide("rails")
+    captured.setRailGuide("grid")
+    captured.setRailMarks("extend")
     captured.setRailWidth("wide")
     captured.setSectionRhythm("lg")
     captured.setPanelFraming(FRAMING_PRESET_RECIPES.segmented)
@@ -341,7 +342,7 @@ describe("Playground interactive controls & state transitions", () => {
     captured.setPanelSize("sm")
     captured.setGridVariant("gapped")
     captured.setGridFlush(true)
-    captured.setGridMarks(false)
+    captured.setGridMarks("brackets")
     captured.setGridGap("wide")
     captured.setGridCols("3")
     captured.resetCanvasLayout()
@@ -462,8 +463,12 @@ describe("Playground interactive controls & state transitions", () => {
       { readonly labels: readonly string[]; readonly sample: string }
     > = {
       "Playground section rail guide": {
-        labels: ["Open", "Ruled", "Rails", "Crosshairs"],
-        sample: "rails",
+        labels: ["Open", "Ruled", "Rails", "Grid"],
+        sample: "grid",
+      },
+      "Page corner marks": {
+        labels: ["None", "Extend", "Crosshair", "Brackets", "Crop", "Dots"],
+        sample: "extend",
       },
       "Page rail width": {
         labels: ["1200px", "1440px", "Full"],
@@ -509,6 +514,10 @@ describe("Playground interactive controls & state transitions", () => {
         labels: ["Auto", "2 Cols", "3 Cols", "4 Cols"],
         sample: "3",
       },
+      "Studio grid marks": {
+        labels: ["None", "Extend", "Crosshair", "Brackets", "Crop", "Dots"],
+        sample: "brackets",
+      },
     }
     for (const [label, spec] of Object.entries(expectedOptions)) {
       const select = capturedSelects.find((s) => s.ariaLabel === label)
@@ -530,9 +539,6 @@ describe("Playground interactive controls & state transitions", () => {
     capturedSwitches
       .find((s) => s.id === "studio-grid-flush")
       ?.onCheckedChange?.(true)
-    capturedSwitches
-      .find((s) => s.id === "studio-grid-marks")
-      ?.onCheckedChange?.(false)
     capturedButtons
       .find((b) => b.testId === "canvas-studio-custom-toggle")
       ?.onClick?.()
@@ -618,9 +624,13 @@ describe("Playground interactive controls & state transitions", () => {
     capturedButtons.find((b) => b.label === "Load")?.onClick?.()
     for (const [label, sample] of [
       ["This section guide override", "rails"],
+      ["This section marks override", "brackets"],
       ["BentoGrid layout variant", "gapped"],
+      ["BentoGrid corner marks", "crop"],
       ["Padded section guide override", "ruled"],
+      ["Padded section marks override", "dots"],
       ["Padded BentoGrid layout variant", "gapped"],
+      ["Padded BentoGrid corner marks", "extend"],
     ] as const) {
       const select = capturedSelects.find((s) => s.ariaLabel === label)
       expect(select, `section-framing select ${label}`).toBeDefined()
@@ -628,12 +638,6 @@ describe("Playground interactive controls & state transitions", () => {
     }
     capturedSwitches
       .find((s) => s.id === "bento-flush-rails")
-      ?.onCheckedChange?.(false)
-    capturedSwitches
-      .find((s) => s.id === "bento-corner-marks")
-      ?.onCheckedChange?.(false)
-    capturedSwitches
-      .find((s) => s.id === "bento-padded-corner-marks")
       ?.onCheckedChange?.(false)
 
     clearCaptures()

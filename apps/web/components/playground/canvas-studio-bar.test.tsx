@@ -33,7 +33,7 @@ function extractAriaLabels(html: string): string[] {
 }
 
 describe("CanvasStudioBar SSR render & accessibility contracts", () => {
-  it("renders Macro Page Section, Meso Panel Framing, and BentoGrid controls with unique non-colliding labels", () => {
+  it("renders Macro Page, Meso Panel Framing, and local Grid controls with unique non-colliding labels", () => {
     const html = renderToStaticMarkup(
       <CanvasLayoutProvider>
         <CanvasStudioBar />
@@ -41,6 +41,9 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     )
 
     expect(html).toContain('data-testid="canvas-studio-bar"')
+    expect(html).toContain('data-section=""')
+    expect(html).toContain('data-bare=""')
+    expect(html).toContain('data-section-space="none"')
     expect(html).toContain('data-testid="canvas-studio-rail-guide"')
     expect(html).toContain("rail: open")
     expect(html).toContain('data-testid="canvas-studio-framing-tuple"')
@@ -49,7 +52,7 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     expect(html).toContain("Custom 5×7")
     expect(html).toContain('data-testid="canvas-studio-reset"')
 
-    // All 10 primary studio Select triggers render with unique aria-labels.
+    // All 11 primary studio Select triggers render with unique aria-labels.
     for (const controlLabel of [
       "Playground section rail guide",
       "Page corner marks",
@@ -57,7 +60,8 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
       "Page section rhythm",
       "Playground panel framing",
       "Panel spacing density",
-      "Page grid layout mode",
+      "Page grid rules",
+      "Page grid edges",
       "Page grid spacing",
       "Page grid columns",
       "Studio grid marks",
@@ -79,17 +83,27 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
       "Default",
       "Global",
       "Default",
-      "Seamless",
+      "Grid (rows + cols)",
+      "Flush",
       "Relaxed (24px)",
       "Auto",
       "None",
     ])
-    for (const rawValue of ["none", "sm", "relaxed", "auto", "global"]) {
+    for (const rawValue of [
+      "none",
+      "sm",
+      "relaxed",
+      "auto",
+      "global",
+      "flush",
+      "rows cols",
+    ]) {
       expect(activeSelectValues).not.toContain(rawValue)
     }
 
-    // Inline Grid switch stays labeled beside the dropdown controls.
-    expect(html, "switch Flush to rails").toContain("Flush to rails")
+    // Inline Grid opt-in switch stays labeled beside the dropdown controls.
+    expect(html, "switch Exact vertices").toContain("Exact vertices")
+    expect(html).toContain('id="studio-grid-exact-vertices"')
 
     const labels = extractAriaLabels(html)
     expect(new Set(labels).size).toBe(labels.length)
@@ -154,8 +168,10 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     )
 
     expect(html).toContain('id="overview"')
-    expect(html).toContain('data-frame="section"')
-    expect(html).toContain('data-frame-part="section-container"')
+    expect(html).toContain('data-section=""')
+    expect(html).toContain('data-bare=""')
+    expect(html).toContain("10 Local Primitives")
+    expect(html).not.toContain('data-frame-part="section-container"')
     expect(html).toContain('id="playground-hero-title"')
     expect(html).toContain('data-testid="hero-open-themer"')
     expect(html).toContain('data-testid="hero-live-telemetry"')
@@ -183,13 +199,14 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     }
   })
 
-  it("boots CuratedPlayground full-screen with collapsed offcanvas sidebar, Studio Bar, editorial SectionRail bands, and Meso Panel showcases", () => {
+  it("boots CuratedPlayground full-screen with collapsed offcanvas sidebar, Studio Bar, editorial Page subgrid bands, and Meso Panel showcases", () => {
     const html = renderToStaticMarkup(<CuratedPlayground />)
 
     expect(html).toContain('data-testid="canvas-studio-bar"')
     expect(html).toContain('data-testid="playground-canvas"')
-    expect(html).toContain('data-testid="playground-section-rail"')
-    expect(html).toContain('data-frame="rail"')
+    expect(html).toContain('data-testid="playground-page"')
+    expect(html).toContain('data-page=""')
+    expect(html).toContain('data-page-width="default"')
     expect(html).toMatch(
       /data-state="collapsed"[^>]*data-collapsible="offcanvas"/
     )
@@ -200,7 +217,7 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
       html.match(/aria-label="Filter components in sidebar"/g)
     ).toHaveLength(1)
 
-    // Editorial <Section> bands live inside <SectionRail> with zero Meso data-ui-framing on outer bands.
+    // Editorial <Section> bands live inside <Page> with zero Meso data-ui-framing on outer bands.
     for (const id of [
       "sec-framing",
       "sec-layout-atlas",

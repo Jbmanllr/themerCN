@@ -378,7 +378,7 @@ describe("Four-Container Narrow @container Collapse Contract (#266)", () => {
       const effectiveSelector = rule.selector.replaceAll(":not(html)", "")
       expect(
         effectiveSelector.includes('[data-frame="panel"]') ||
-          effectiveSelector.includes('[data-frame-part="section-header"]'),
+          effectiveSelector.includes('[data-section-part="header"]'),
         `unexpected inline-size containment target: ${rule.selector}`
       ).toBe(true)
       for (const forbidden of forbiddenContainmentTargets) {
@@ -479,52 +479,46 @@ describe("Two-Column RTL Logical Properties & :dir(rtl) Joined Controls (#266)",
       ).toBe(true)
     }
 
-    // Editorial <Section> stays style-agnostic from Theme `data-ui-page` and Meso `data-ui-framing`:
-    // consumer-composed 2x2 `data-rail-guide` / `data-section-guide` (`none`, `ruled`, `rails`, `grid`),
-    // orthogonal `data-rail-marks` / `data-section-marks` (`extend`, `crosshair`, `brackets`, `crop`, `dots`),
-    // `data-content-frame="flush"`, and `data-grid-flush="true"` live in Namespace 4.
+    // Partition Architecture <Page> / <Section> stays style-agnostic from Theme `data-ui-page` and Meso `data-ui-framing`:
+    // orthogonal `[data-rails]`, `[data-breaks]`, unified 5-finish `[data-marks]` (`extend`, `crosshair`, `brackets`, `crop`, `dots`),
+    // `[data-marks-frame]`, `[data-grid-frame]`, and `[data-grid-clip]` live in Namespace 4.
     expect(HOST_BRIDGE_CSS).not.toContain("data-ui-page")
-    expect(HOST_BRIDGE_CSS).toContain('[data-rail-guide="rails"]')
-    expect(HOST_BRIDGE_CSS).toContain('[data-rail-guide="grid"]')
-    expect(HOST_BRIDGE_CSS).toContain('[data-rail-guide="ruled"]')
-    expect(HOST_BRIDGE_CSS).toContain('[data-section-guide="rails"]')
-    expect(HOST_BRIDGE_CSS).toContain('[data-section-guide="grid"]')
-    expect(HOST_BRIDGE_CSS).toContain('[data-section-guide="ruled"]')
-    expect(HOST_BRIDGE_CSS).not.toContain('data-rail-guide="crosshairs"')
-    expect(HOST_BRIDGE_CSS).not.toContain('data-section-guide="crosshairs"')
-    expect(HOST_BRIDGE_CSS).toContain('[data-rail-marks="extend"]')
-    expect(HOST_BRIDGE_CSS).toContain('[data-rail-marks="crosshair"]')
-    expect(HOST_BRIDGE_CSS).toContain('[data-rail-marks="brackets"]')
-    expect(HOST_BRIDGE_CSS).toContain('[data-rail-marks="crop"]')
-    expect(HOST_BRIDGE_CSS).toContain('[data-rail-marks="dots"]')
-    expect(HOST_BRIDGE_CSS).toContain('[data-section-marks="none"]')
-    expect(HOST_BRIDGE_CSS).toContain('[data-content-frame="flush"]')
-    expect(HOST_BRIDGE_CSS).toContain(
-      '[data-grid="seamless"][data-grid-flush="true"]'
-    )
+    expect(HOST_BRIDGE_CSS).toContain("[data-page]")
+    expect(HOST_BRIDGE_CSS).toContain("[data-rails]")
+    expect(HOST_BRIDGE_CSS).toContain("[data-breaks]")
+    expect(HOST_BRIDGE_CSS).toContain("[data-section]")
+    expect(HOST_BRIDGE_CSS).toContain("[data-bare]")
+    expect(HOST_BRIDGE_CSS).toContain("[data-bleed]")
+    expect(HOST_BRIDGE_CSS).not.toContain("data-rail-guide")
+    expect(HOST_BRIDGE_CSS).not.toContain("data-section-guide")
+    expect(HOST_BRIDGE_CSS).toContain('[data-marks="extend"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-marks="crosshair"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-marks="brackets"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-marks="crop"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-marks="dots"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-marks="none"]')
+    expect(HOST_BRIDGE_CSS).toContain("[data-marks-frame]")
+    expect(HOST_BRIDGE_CSS).toContain("[data-grid-clip]")
     const anyFramingTargetsEditorialSection = allScopes.some(
       (s) =>
         s.params.includes("data-ui-framing") &&
-        s.toString().includes('[data-frame="section"]')
+        s.toString().includes("[data-section]")
     )
     expect(anyFramingTargetsEditorialSection).toBe(false)
 
-    // Density compact/comfortable scopes match `:not(html)[data-frame="section"]` at equal
-    // specificity (0,1,1) to beat base section rhythm while explicit `sm`/`lg` (0,2,1) wins.
+    // Density compact/comfortable scopes match `[data-section]:not(html)` while guarding explicit `none`/`sm`/`lg`.
     for (const density of ["compact", "comfortable"] as const) {
       const densityScope = allScopes.find((s) =>
         s.params.includes(`data-ui-density="${density}"`)
       )
       expect(densityScope, `density scope ${density}`).toBeDefined()
-      expect(densityScope?.toString()).toContain(
-        ':not(html)[data-frame="section"]'
-      )
-      expect(densityScope?.toString()).toContain("--frame-section-py:")
+      expect(densityScope?.toString()).toContain("[data-section]:not(html)")
+      expect(densityScope?.toString()).toContain("--section-space")
     }
     // Section header uses ADR 0004 `data-section-align` (never Namespace 2 `data-align`) and `inline-size`.
     expect(HOST_BRIDGE_CSS).toContain('[data-section-align="center"]')
     expect(HOST_BRIDGE_CSS).not.toContain(
-      '[data-frame-part="section-header"][data-align='
+      '[data-section-part="header"][data-align='
     )
     expect(HOST_BRIDGE_CSS).toContain(
       "@container section-header (inline-size >= 44rem)"

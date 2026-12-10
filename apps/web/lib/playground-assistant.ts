@@ -258,13 +258,13 @@ const TOPIC_RULES: readonly {
   {
     topic: "export",
     pattern: /\b(export|registry|dtcg|share|base62|tailwind|css|import)\b/i,
-    text: "Open Code in the Themer to export Tailwind v4 globals.css (Full or Minimal Diff), PostCSS-idempotent registry-item.json with the 8 Local Primitives, Next.js layout.tsx, dual-contract W3C DTCG 2025.10 tokens, or a 64-bit Share Code v2.",
+    text: "Open Code in the Themer to export Tailwind v4 globals.css (Full or Minimal Diff), PostCSS-idempotent registry-item.json with the 10 Local Primitives, Next.js layout.tsx, dual-contract W3C DTCG 2025.10 tokens, or a 64-bit Share Code v2.",
   },
   {
     topic: "primitives",
     pattern:
-      /\b(bento|well|sunken|primitives?|marks|grid|section|panel|rail|sidebar|itembody)\b/i,
-    text: "The 8 consumer-side Local Primitives—frameProps, <SectionRail>/<Section>, <Panel>/<PanelSurface>, <CardSurface>, <AppSidebar>, <ItemBody>, <BentoGrid>, and <Well>—live in apps/web/components/primitives/ with zero themercn runtime imports and stay off <html> per ADR 0004.",
+      /\b(bento|well|sunken|primitives?|marks|grid|vertices|cell|page|section|panel|rail|sidebar|itembody|partition)\b/i,
+    text: "The 10 consumer-side Local Primitives—frameProps, <Page>/<Section>, <Grid>/<Cell>, <GridVertices>, <Marks>, <Panel>/<PanelSurface>, <CardSurface>, <AppSidebar>, <ItemBody>, and <Well>—live in apps/web/components/primitives/ with zero themercn runtime imports and stay off <html> per ADR 0004.",
   },
 ]
 
@@ -278,7 +278,7 @@ export function answerDesignQuery(rawPrompt: string): AssistantReply {
   }
   return {
     topic: "fallback",
-    text: "Try asking about WCAG contrast, frameProps/CardSurface framing, Law 4 Live Theme Island dark mode, the 8 Local Primitives, or Tailwind v4, DTCG 2025.10 & registry-item.json export.",
+    text: "Try asking about WCAG contrast, frameProps/CardSurface framing, Law 4 Live Theme Island dark mode, the 10 Local Primitives, or Tailwind v4, DTCG 2025.10 & registry-item.json export.",
   }
 }
 

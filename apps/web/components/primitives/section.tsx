@@ -2,56 +2,52 @@ import type { ComponentProps, HTMLAttributes } from "react"
 
 import { cn } from "@workspace/ui/lib/utils"
 
-export type SectionGuide = "none" | "ruled" | "rails" | "grid"
-export type SectionMarks =
+export type MarkFinish =
   "none" | "extend" | "crosshair" | "brackets" | "crop" | "dots"
 
-export type SectionRailElement = "div" | "main"
-export type SectionRailWidth = "default" | "wide" | "full"
+export type PageElement = "div" | "main"
+export type PageWidth = "default" | "wide" | "full"
 
-export interface SectionRailProps extends HTMLAttributes<HTMLElement> {
+export interface PageProps extends HTMLAttributes<HTMLElement> {
   /** Semantic wrapper tag (defaults to `"div"`). */
-  as?: SectionRailElement
+  as?: PageElement
+  /** Render continuous vertical guide rails flanking the content column. */
+  rails?: boolean
+  /** Render horizontal structural breaks between sibling `<Section>` bands. */
+  breaks?: boolean
   /**
-   * Consumer-composed editorial guide geometry across direct `<Section>`
-   * children (`"none"` open bands, `"ruled"` full-width horizontal dividers,
-   * `"rails"` vertical guide rails only, or `"grid"` vertical rails plus
-   * horizontal dividers). Individual `<Section>` children may override `guide`.
+   * Orthogonal corner/intersection finish across `<Section>` children
+   * (`"none"`, `"extend"`, `"crosshair"`, `"brackets"`, `"crop"`, or `"dots"`).
+   * Individual `<Section>` children may override `marks` (including `"none"`).
    */
-  guide?: SectionGuide
-  /**
-   * Orthogonal corner/intersection finish across non-bleed `<Section>`
-   * children (`"none"`, `"extend"`, `"crosshair"`, `"brackets"`, `"crop"`, or
-   * `"dots"`). Inherits scoped border width/color tokens and can be overridden
-   * per `<Section>` (including `"none"` to suppress locally).
-   */
-  marks?: SectionMarks
-  /** Maximum rail measure (`default` = 75rem, `wide` = 90rem, `full` = 100%). */
-  width?: SectionRailWidth
+  marks?: MarkFinish
+  /** Maximum content track measure (`default` = 75rem, `wide` = 90rem, `full` = 100%). */
+  width?: PageWidth
 }
 
 /**
- * Style-agnostic editorial/app page-band rail (`data-frame="rail"`, ADR 0004
- * Namespace 4). Coordinates optional guide geometry (`ruled`, `rails`, `grid`)
- * and orthogonal corner marks across sibling `<Section>` children without
- * coupling page layout to the global Theme (`data-ui-*`) or Meso `<Card>` /
- * `<Panel>` box chrome.
+ * Style-agnostic editorial/app subgrid page wrapper (`data-page`, ADR 0004
+ * Namespace 4). Coordinates optional vertical rails, horizontal breaks, and
+ * orthogonal corner marks across direct `<Section>` children without coupling
+ * page layout to Theme `data-ui-*` axes or Meso `<Card>` / `<Panel>` chrome.
  */
-export function SectionRail({
+export function Page({
   as: Tag = "div",
-  guide = "none",
+  rails = false,
+  breaks = false,
   marks = "none",
   width = "default",
   className,
   ...props
-}: SectionRailProps) {
+}: PageProps) {
   return (
     <Tag
-      data-frame="rail"
-      data-rail-width={width}
-      data-rail-guide={guide === "none" ? undefined : guide}
-      data-rail-marks={marks === "none" ? undefined : marks}
-      className={cn("group/rail relative flex w-full flex-col", className)}
+      data-page=""
+      data-page-width={width}
+      data-rails={rails ? "" : undefined}
+      data-breaks={breaks ? "" : undefined}
+      data-marks={marks === "none" ? undefined : marks}
+      className={cn("group/page relative w-full", className)}
       {...props}
     />
   )
@@ -60,94 +56,48 @@ export function SectionRail({
 export type SectionElement =
   "section" | "div" | "article" | "aside" | "header" | "footer"
 
-export type SectionTone = "default" | "muted" | "inverted" | "accent"
-export type SectionLayout = "contained" | "bleed"
-export type SectionRhythm = "sm" | "default" | "lg"
+export type SectionTone = "default" | "muted" | "accent" | "inverted"
+export type SectionSpace = "none" | "sm" | "default" | "lg"
 
 export interface SectionProps extends HTMLAttributes<HTMLElement> {
   /** Semantic landmark tag (defaults to `"section"`). */
   as?: SectionElement
-  /** Editorial band tone (`default`, `muted`, `inverted`, or `accent`). */
+  /** Editorial band tone (`default`, `muted`, `accent`, or `inverted`). */
   tone?: SectionTone
-  /** Whether the band stays rail-aligned (`contained`) or breaks edge-to-edge (`bleed`). */
-  layout?: SectionLayout
-  /** Vertical padding & header-to-content spacing cadence (`sm`, `default`, `lg`). */
-  rhythm?: SectionRhythm
-  /**
-   * Optional per-section guide override (`"none"`, `"ruled"`, `"rails"`, or
-   * `"grid"`). When omitted, inherits the parent `<SectionRail guide>`.
-   */
-  guide?: SectionGuide
+  /** Vertical padding & inter-child spacing cadence (`none`, `sm`, `default`, `lg`). */
+  space?: SectionSpace
+  /** Opt out of page rails and breaks for an open, unframed band. */
+  bare?: boolean
   /**
    * Optional per-section corner mark override (`"none"`, `"extend"`,
    * `"crosshair"`, `"brackets"`, `"crop"`, or `"dots"`). Omit to inherit the
-   * parent `<SectionRail marks>`, pass `"none"` to suppress inside a marked
-   * rail, or pick any finish independently of `guide`.
+   * parent `<Page marks>`, or pass `"none"` to suppress locally.
    */
-  marks?: SectionMarks
+  marks?: MarkFinish
 }
 
 /**
- * Style-agnostic editorial/app page band (`data-frame="section"`, ADR 0004
- * Namespace 4). Stays open on the canvas by default and composes per-section
- * tone, bleed, rhythm, guide, and corner marks cleanly — reading only Theme
- * color and border tokens, never Meso Container Framing.
+ * Style-agnostic editorial/app page band (`data-section`, ADR 0004 Namespace 4).
+ * Direct children land automatically on the `content` subgrid track (or span
+ * `full` with `data-bleed=""`) with zero wrapper nesting.
  */
 export function Section({
   as: Tag = "section",
   tone = "default",
-  layout = "contained",
-  rhythm = "default",
-  guide,
+  space = "default",
+  bare = false,
   marks,
   className,
   ...props
 }: SectionProps) {
   return (
     <Tag
-      data-frame="section"
+      data-section=""
       data-section-tone={tone}
-      data-section-layout={layout}
-      data-section-rhythm={rhythm}
-      data-section-guide={guide}
-      data-section-marks={marks}
-      className={cn("group/section relative block w-full", className)}
-      {...props}
-    />
-  )
-}
-
-export type SectionContainerSize = "default" | "narrow" | "wide" | "full"
-
-export interface SectionContainerProps extends ComponentProps<"div"> {
-  /** Inner content measure bounded by the active rail width. */
-  size?: SectionContainerSize
-  /**
-   * Enables `@container/section` on the rail-aligned measure (default `true`).
-   * Pass `false` when descendants rely on viewport-fixed positioning.
-   */
-  container?: boolean
-}
-
-/**
- * Rail-aligned inner measure (`data-frame-part="section-container"`) providing
- * `@container/section`, responsive editorial gutters, and optional corner marks.
- */
-export function SectionContainer({
-  size = "default",
-  container = true,
-  className,
-  ...props
-}: SectionContainerProps) {
-  return (
-    <div
-      data-frame-part="section-container"
-      data-container-size={size}
-      className={cn(
-        "group/section-container relative mx-auto flex w-full flex-col",
-        container && "@container/section",
-        className
-      )}
+      data-section-space={space}
+      data-bare={bare ? "" : undefined}
+      data-marks={marks}
+      className={cn("group/section relative", className)}
       {...props}
     />
   )
@@ -160,7 +110,7 @@ export interface SectionHeaderProps extends ComponentProps<"header"> {
   align?: SectionHeaderAlign
 }
 
-/** Editorial section header (`data-frame-part="section-header"`) with `@container/section-header` action placement. */
+/** Editorial section header (`data-section-part="header"`) with inline-size container layout. */
 export function SectionHeader({
   align = "start",
   className,
@@ -168,7 +118,7 @@ export function SectionHeader({
 }: SectionHeaderProps) {
   return (
     <header
-      data-frame-part="section-header"
+      data-section-part="header"
       data-section-align={align}
       className={cn("group/section-header", className)}
       {...props}
@@ -178,11 +128,11 @@ export function SectionHeader({
 
 export type SectionEyebrowProps = ComponentProps<"p">
 
-/** Uppercase technical eyebrow label (`data-frame-part="section-eyebrow"`). */
+/** Uppercase technical eyebrow label (`data-section-part="eyebrow"`). */
 export function SectionEyebrow({ className, ...props }: SectionEyebrowProps) {
   return (
     <p
-      data-frame-part="section-eyebrow"
+      data-section-part="eyebrow"
       className={cn(
         "font-mono text-xs font-medium tracking-widest uppercase",
         className
@@ -199,7 +149,7 @@ export interface SectionTitleProps extends HTMLAttributes<HTMLHeadingElement> {
   as?: SectionTitleHeading
 }
 
-/** Editorial section heading (`data-frame-part="section-title"`). */
+/** Editorial section heading (`data-section-part="title"`). */
 export function SectionTitle({
   as: Tag = "h2",
   className,
@@ -207,7 +157,7 @@ export function SectionTitle({
 }: SectionTitleProps) {
   return (
     <Tag
-      data-frame-part="section-title"
+      data-section-part="title"
       className={cn(
         "font-heading text-2xl font-semibold tracking-tight sm:text-3xl",
         className
@@ -219,14 +169,14 @@ export function SectionTitle({
 
 export type SectionDescriptionProps = ComponentProps<"p">
 
-/** Constrained-measure editorial lead copy (`data-frame-part="section-description"`). */
+/** Constrained-measure editorial lead copy (`data-section-part="description"`). */
 export function SectionDescription({
   className,
   ...props
 }: SectionDescriptionProps) {
   return (
     <p
-      data-frame-part="section-description"
+      data-section-part="description"
       className={cn(
         "max-w-2xl text-sm leading-relaxed sm:text-base",
         className
@@ -238,115 +188,34 @@ export function SectionDescription({
 
 export type SectionActionProps = ComponentProps<"div">
 
-/** Inline-end header action cluster (`data-frame-part="section-action"`). */
+/** Inline-end header action cluster (`data-section-part="action"`). */
 export function SectionAction({ className, ...props }: SectionActionProps) {
   return (
     <div
-      data-frame-part="section-action"
+      data-section-part="action"
       className={cn("flex flex-wrap items-center gap-2", className)}
       {...props}
     />
   )
 }
 
-export type SectionContentFrame = "open" | "ruled" | "flush" | "surface"
-
-export interface SectionContentProps extends ComponentProps<"div"> {
-  /**
-   * Optional content framing (`open` canvas default, `ruled` top border
-   * divider, `flush` edge-to-edge against section rails for zero-double-border
-   * grids, or `surface` contained inset stage).
-   */
-  frame?: SectionContentFrame
-}
-
-/** Main editorial section body (`data-frame-part="section-content"`). */
-export function SectionContent({
-  frame = "open",
-  className,
-  ...props
-}: SectionContentProps) {
-  return (
-    <div
-      data-frame-part="section-content"
-      data-content-frame={frame}
-      className={cn("flex flex-col gap-6", className)}
-      {...props}
-    />
-  )
-}
-
-export type SectionFooterFrame = "open" | "ruled"
-
 export interface SectionFooterProps extends ComponentProps<"footer"> {
-  /** Whether the footer sits flush (`open`) or beneath a horizontal border (`ruled`). */
-  frame?: SectionFooterFrame
+  /** Render a top rule above the section footer. */
+  ruled?: boolean
 }
 
-/** Editorial section footer (`data-frame-part="section-footer"`). */
+/** Editorial section footer (`data-section-part="footer"`). */
 export function SectionFooter({
-  frame = "open",
+  ruled = false,
   className,
   ...props
 }: SectionFooterProps) {
   return (
     <footer
-      data-frame-part="section-footer"
-      data-footer-frame={frame}
+      data-section-part="footer"
+      data-footer-ruled={ruled ? "" : undefined}
       className={cn(
         "flex flex-wrap items-center justify-between gap-3 text-sm",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
-export type SectionBreakVariant = "gap" | "rails" | "hatched"
-export type SectionBreakSize = "sm" | "default" | "lg"
-
-export interface SectionBreakProps extends Omit<
-  ComponentProps<"div">,
-  "children"
-> {
-  /**
-   * Inter-section transition geometry:
-   * - `"gap"` (default): open canvas break closing upper and reopening lower rails/rules.
-   * - `"rails"`: continuous vertical guide rails aligned to `--section-break-width` / `--frame-rail-width`.
-   * - `"hatched"`: integer-tile diagonal hatch band aligned to the active rail (or full-width standalone).
-   */
-  variant?: SectionBreakVariant
-  /** Vertical cadence (`sm` = 1.5rem, `default` = 3rem, `lg` = 5rem; overridable via `--section-break-size` or `h-*`). */
-  size?: SectionBreakSize
-  /**
-   * Purely visual cadence by default (`aria-hidden="true"`). Pass `false` to expose
-   * a horizontal `role="separator"` to assistive technology.
-   */
-  decorative?: boolean
-}
-
-/**
- * Strictly void inter-section structural break (`data-frame-part="section-break"`,
- * ADR 0004 Namespace 4). Closes preceding rail/rule/crosshair continuity and
- * reopens the next `<Section>` cleanly with optional rails or diagonal hatch.
- */
-export function SectionBreak({
-  variant = "gap",
-  size = "default",
-  decorative = true,
-  className,
-  ...props
-}: SectionBreakProps) {
-  return (
-    <div
-      data-frame-part="section-break"
-      data-section-break={variant}
-      data-section-break-size={size === "default" ? undefined : size}
-      aria-hidden={decorative ? "true" : undefined}
-      role={decorative ? undefined : "separator"}
-      aria-orientation={decorative ? undefined : "horizontal"}
-      className={cn(
-        "group/section-break relative block w-full shrink-0",
         className
       )}
       {...props}

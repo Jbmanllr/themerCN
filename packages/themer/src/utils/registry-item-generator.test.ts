@@ -284,7 +284,7 @@ describe("generateRegistryItem schema and contract invariants", () => {
     expect(propFile?.content).toContain("@property --_ui-bg")
   })
 
-  it("supports cssTargetDir options ('app', '', 'styles') and auto-enables all 8 Local Primitives for asymmetric framing, non-auto App Shell, non-open Page Sections, or panel overrides (while staying false on symmetric Classic)", () => {
+  it("supports cssTargetDir options ('app', '', 'styles') and auto-enables all 10 Local Primitives for asymmetric framing, non-auto App Shell, non-open Page Sections, or panel overrides (while staying false on symmetric Classic)", () => {
     expect(shouldDefaultIncludePrimitives(defaultThemeState)).toBe(false)
     // Classic symmetric nested + shell: auto -> false!
     expect(
@@ -383,10 +383,12 @@ describe("generateRegistryItem schema and contract invariants", () => {
         type: "registry:component",
         target: "@components/themer/item-body.tsx",
       },
+      { type: "registry:component", target: "@components/themer/grid.tsx" },
       {
         type: "registry:component",
-        target: "@components/themer/bento-grid.tsx",
+        target: "@components/themer/grid-vertices.tsx",
       },
+      { type: "registry:component", target: "@components/themer/marks.tsx" },
       { type: "registry:component", target: "@components/themer/well.tsx" },
     ])
     for (const file of primitiveFiles) {
@@ -398,6 +400,7 @@ describe("generateRegistryItem schema and contract invariants", () => {
       f.path.endsWith("section.tsx")
     )
     expect(sectionFile?.content).toContain('from "@/lib/utils"')
+    expect(sectionFile?.content).not.toContain('"use client"')
     const panelFile = primitiveFiles.find((f) => f.path.endsWith("panel.tsx"))
     expect(panelFile?.content).toContain('from "@/lib/frame-props"')
     expect(panelFile?.content).toContain('from "@/lib/utils"')
@@ -405,6 +408,18 @@ describe("generateRegistryItem schema and contract invariants", () => {
       f.path.endsWith("app-sidebar.tsx")
     )
     expect(sidebarFile?.content).toContain('from "@/components/ui/sidebar"')
+    const gridFile = primitiveFiles.find((f) => f.path.endsWith("grid.tsx"))
+    expect(gridFile?.content).toContain('from "@/lib/utils"')
+    expect(gridFile?.content).toContain('from "./section"')
+    expect(gridFile?.content).not.toContain('"use client"')
+    const gridVerticesFile = primitiveFiles.find((f) =>
+      f.path.endsWith("grid-vertices.tsx")
+    )
+    expect(gridVerticesFile?.content).toContain('"use client"')
+    const marksFile = primitiveFiles.find((f) => f.path.endsWith("marks.tsx"))
+    expect(marksFile?.content).toContain('from "@/lib/utils"')
+    expect(marksFile?.content).toContain('from "./section"')
+    expect(marksFile?.content).not.toContain('"use client"')
   })
 
   it("round-trips losslessly through parseImportInput with zero warnings and zero ignored tokens", () => {
@@ -573,7 +588,7 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
     expect(rootCss["--data-cell-pad-y"]).toBe("red")
   })
 
-  it("emits registryDependencies ['sidebar'] when includePrimitives is true, resets one-mode extra colors, and keeps all 8 Local Primitives in normalized full-source parity with apps/web (S3-15, S3-19, S3-20, S3-22)", () => {
+  it("emits registryDependencies ['sidebar'] when includePrimitives is true, resets one-mode extra colors, and keeps all 10 Local Primitives in normalized full-source parity with apps/web (S3-15, S3-19, S3-20, S3-22)", () => {
     // S3-15: registryDependencies emitted iff includePrimitives is true, covering every @/components/ui/* import
     const withoutPrimitives = generateRegistryItem(defaultThemeState, {
       includePrimitives: false,
@@ -616,7 +631,7 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
     ).toBe("initial")
     expect(oneModeExtra.json).not.toContain("--constructor")
 
-    // S3-22 / Neon #8: All 8 Local Primitives in local-primitives-export.ts match apps/web/components/primitives/ verbatim after import-path normalization
+    // S3-22 / Neon #8: All 10 Local Primitives in local-primitives-export.ts match apps/web/components/primitives/ verbatim after import-path normalization
     const primitivesDir = path.resolve(
       pkgDir,
       "../../apps/web/components/primitives"
@@ -628,7 +643,9 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
       { web: "card-surface.tsx", exported: "card-surface.tsx" },
       { web: "app-sidebar.tsx", exported: "app-sidebar.tsx" },
       { web: "item-body.tsx", exported: "item-body.tsx" },
-      { web: "bento-grid.tsx", exported: "bento-grid.tsx" },
+      { web: "grid.tsx", exported: "grid.tsx" },
+      { web: "grid-vertices.tsx", exported: "grid-vertices.tsx" },
+      { web: "marks.tsx", exported: "marks.tsx" },
       { web: "well.tsx", exported: "well.tsx" },
     ] as const
     const exportedMap = new Map(

@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import {
   AdaptivePanelSlots,
+  PlaygroundSection,
   resolveEffectivePanelFraming,
 } from "@/components/playground/playground-section"
 import { SectionActions } from "@/components/playground/section-actions"
@@ -42,6 +43,10 @@ describe("Playground architecture labs SSR render & contracts", () => {
     )
 
     expect(html).toContain('id="overview"')
+    expect(html).toContain('data-section=""')
+    expect(html).toContain('data-bare=""')
+    expect(html).toContain("10 Local Primitives")
+    expect(html).not.toContain('data-frame-part="section-container"')
     expect(html).toMatch(
       /<h1[^>]*id="playground-hero-title"[^>]*>themerCN Playground<\/h1>/
     )
@@ -104,7 +109,10 @@ describe("Playground architecture labs SSR render & contracts", () => {
     ]) {
       expect(html, `band ${sectionId}`).toContain(`id="${sectionId}"`)
     }
-    expect(html.match(/<section[^>]*data-frame="section"/g)).toHaveLength(4)
+    expect(html.match(/<section[^>]*data-section=""/g)).toHaveLength(4)
+    expect(html).toContain('aria-labelledby="sec-scopes-heading"')
+    expect(html).not.toContain('data-frame-part="section-container"')
+    expect(html).not.toContain('data-frame-part="section-content"')
     expect(html).not.toContain("rounded-2xl border border-border bg-card p-5")
     expect(html).toContain('data-testid="scope-cascade-ladder"')
 
@@ -178,7 +186,10 @@ describe("Playground architecture labs SSR render & contracts", () => {
       /<section[^>]*data-testid="playground-escape-hatches"[^>]*>/
     )
     expect(escapeBandTag).not.toBeNull()
-    expect(escapeBandTag?.[0]).toContain('data-frame="section"')
+    expect(escapeBandTag?.[0]).toContain('data-section=""')
+    expect(escapeBandTag?.[0]).toContain(
+      'aria-labelledby="sec-escape-hatches-heading"'
+    )
     for (const escapeTestId of [
       "playground-escape-hatches",
       "escape-hatch-lane-1",
@@ -316,6 +327,29 @@ describe("Playground architecture labs SSR render & contracts", () => {
     )
     expect(feedbackHtml).toContain("grid-cols-[minmax(0,1fr)]")
     expect(feedbackHtml).not.toContain('data-slot="card"')
+
+    // PlaygroundSection flushBody collapses section vertical padding (`space="none"`) while keeping header padded and footer ruled.
+    const flushSectionHtml = renderToStaticMarkup(
+      <PlaygroundSection
+        id="sec-flush-demo"
+        title="Flush Demo"
+        description="Rail-to-rail body"
+        flushBody
+        showFooter
+        footerNote="Flush note"
+      >
+        <div data-testid="flush-body-child">Edge to edge</div>
+      </PlaygroundSection>
+    )
+    expect(flushSectionHtml).toContain('data-section=""')
+    expect(flushSectionHtml).toContain('data-section-space="none"')
+    expect(flushSectionHtml).toContain(
+      'aria-labelledby="sec-flush-demo-heading"'
+    )
+    expect(flushSectionHtml).toContain('data-section-part="header"')
+    expect(flushSectionHtml).toContain('data-testid="flush-body-child"')
+    expect(flushSectionHtml).toContain('data-footer-ruled=""')
+    expect(flushSectionHtml).toContain("rules: rows cols · edges: flush")
   })
 
   it("keeps all architecture lab runtime modules free of themercn imports and legacy data-mode attributes", () => {

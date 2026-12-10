@@ -48,16 +48,16 @@ import { SectionOverlays } from "@/components/playground/section-overlays"
 import { SectionScopes } from "@/components/playground/section-scopes"
 import { AppSidebar } from "@/components/primitives/app-sidebar"
 import {
+  Page,
   Section,
   SectionAction,
-  SectionContainer,
   SectionDescription,
   SectionEyebrow,
   SectionHeader,
-  SectionRail,
   SectionTitle,
   type SectionTone,
 } from "@/components/primitives/section"
+import { pageGuideToProps } from "@/lib/canvas-layout"
 import {
   ARCHITECTURE_SECTIONS,
   filterPlaygroundCatalog,
@@ -263,6 +263,8 @@ function PlaygroundWorkspace({
 }) {
   const { setOpenMobile } = useSidebar()
   const { railGuide, railMarks, railWidth } = useCanvasLayout()
+  const pageGuide = pageGuideToProps(railGuide)
+  const railInsetClass = pageGuide.rails ? "px-5 sm:px-6" : undefined
 
   const handleNavigate = useCallback(
     (
@@ -336,7 +338,6 @@ function PlaygroundWorkspace({
       description={section.description}
       badge={`${section.count} components`}
       tone={SHOWCASE_SECTION_TONES[section.id]}
-      contentFrame={section.id === "sec-feedback" ? "ruled" : "open"}
     >
       {renderSectionBody(section.id)}
     </PlaygroundSection>
@@ -670,7 +671,13 @@ function PlaygroundWorkspace({
           className="flex min-w-0 flex-1 flex-col"
         >
           {!filter.isFiltering && (
-            <>
+            <Page
+              data-testid="playground-page"
+              rails={pageGuide.rails}
+              breaks={pageGuide.breaks}
+              marks={railMarks}
+              width={railWidth}
+            >
               <SectionHero
                 direction={direction}
                 sidebarVariant={sidebarVariant}
@@ -679,98 +686,94 @@ function PlaygroundWorkspace({
 
               <CanvasStudioBar />
 
-              <SectionRail
-                data-testid="playground-section-rail"
-                guide={railGuide}
-                marks={railMarks}
-                width={railWidth}
+              <SectionFraming filter={filter} />
+
+              <SectionLayoutAtlas />
+
+              <PlaygroundSection
+                id="sec-layers"
+                eyebrow="Architecture 05 · Layers & Cascade"
+                title="Layers, Domains & CSS Cascade"
+                description="Explore how five independent Theme domains, live document Design Axes, and seven CSS layers coordinate untouched components."
+                badge="3 Layers · 5 Domains"
+                tone="default"
               >
-                <SectionFraming filter={filter} />
+                <SectionLayers />
+              </PlaygroundSection>
 
-                <SectionLayoutAtlas />
+              <SectionScopes />
 
-                <PlaygroundSection
-                  id="sec-layers"
-                  eyebrow="Architecture 05 · Layers & Cascade"
-                  title="Layers, Domains & CSS Cascade"
-                  description="Explore how five independent Theme domains, live document Design Axes, and seven CSS layers coordinate untouched components."
-                  badge="3 Layers · 5 Domains"
-                  tone="default"
-                >
-                  <SectionLayers />
-                </PlaygroundSection>
+              <Section
+                as="section"
+                tone="inverted"
+                space="sm"
+                marks="crosshair"
+                aria-label="Component Showcase"
+                data-testid="component-showcase-divider"
+              >
+                <SectionHeader className={railInsetClass}>
+                  <SectionEyebrow>Component Catalog</SectionEyebrow>
+                  <SectionTitle as="h2">Component Showcase</SectionTitle>
+                  <SectionDescription>
+                    Every untouched shadcn/ui component grouped by role and
+                    styled live by the active Theme, with Meso Panels and Cards
+                    living inside editorial page bands.
+                  </SectionDescription>
+                  <SectionAction>
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-current/25 px-3 py-1 font-mono text-xs">
+                      <span className="tabular-nums">62</span> components · 10
+                      Local Primitives
+                    </span>
+                  </SectionAction>
+                </SectionHeader>
+              </Section>
 
-                <SectionScopes />
-
-                <Section
-                  as="section"
-                  tone="inverted"
-                  rhythm="sm"
-                  marks="crosshair"
-                  aria-label="Component Showcase"
-                  data-testid="component-showcase-divider"
-                >
-                  <SectionContainer>
-                    <SectionHeader>
-                      <SectionEyebrow>Component Catalog</SectionEyebrow>
-                      <SectionTitle as="h2">Component Showcase</SectionTitle>
-                      <SectionDescription>
-                        Every untouched shadcn/ui component grouped by role and
-                        styled live by the active Theme, with Meso Panels and
-                        Cards living inside editorial page bands.
-                      </SectionDescription>
-                      <SectionAction>
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-current/25 px-3 py-1 font-mono text-xs">
-                          <span className="tabular-nums">62</span> components ·
-                          8 Local Primitives
-                        </span>
-                      </SectionAction>
-                    </SectionHeader>
-                  </SectionContainer>
-                </Section>
-
-                {componentSections.map((section, index) =>
-                  renderShowcaseSection(
-                    section,
-                    `Catalog ${String(index + 1).padStart(2, "0")}`
-                  )
-                )}
-              </SectionRail>
-            </>
+              {componentSections.map((section, index) =>
+                renderShowcaseSection(
+                  section,
+                  `Catalog ${String(index + 1).padStart(2, "0")}`
+                )
+              )}
+            </Page>
           )}
 
           {filter.isFiltering && (
-            <SectionRail
-              data-testid="playground-section-rail"
-              guide={railGuide}
+            <Page
+              data-testid="playground-page"
+              rails={pageGuide.rails}
+              breaks={pageGuide.breaks}
               marks={railMarks}
               width={railWidth}
             >
-              <Section as="section" rhythm="sm" tone="muted">
-                <SectionContainer>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span>
-                      Showing{" "}
-                      <strong className="tabular-nums">
-                        {filter.matchCount}
-                      </strong>{" "}
-                      matching components for{" "}
-                      <code className="font-mono">{filter.query}</code>
-                    </span>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => setQuery("")}
-                    >
-                      Clear filter
-                    </Button>
-                  </div>
-                </SectionContainer>
+              <Section as="section" space="sm" tone="muted">
+                <div
+                  className={
+                    railInsetClass
+                      ? `flex flex-wrap items-center justify-between gap-2 text-xs ${railInsetClass}`
+                      : "flex flex-wrap items-center justify-between gap-2 text-xs"
+                  }
+                >
+                  <span>
+                    Showing{" "}
+                    <strong className="tabular-nums">
+                      {filter.matchCount}
+                    </strong>{" "}
+                    matching components for{" "}
+                    <code className="font-mono">{filter.query}</code>
+                  </span>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => setQuery("")}
+                  >
+                    Clear filter
+                  </Button>
+                </div>
               </Section>
 
               {filter.matchCount === 0 ? (
-                <Section as="section" rhythm="default">
-                  <SectionContainer>
+                <Section as="section" space="default">
+                  <div className={railInsetClass}>
                     <Empty>
                       <EmptyHeader>
                         <EmptyMedia variant="icon">
@@ -795,7 +798,7 @@ function PlaygroundWorkspace({
                         </Button>
                       </EmptyContent>
                     </Empty>
-                  </SectionContainer>
+                  </div>
                 </Section>
               ) : (
                 <>
@@ -816,7 +819,7 @@ function PlaygroundWorkspace({
                     )}
                 </>
               )}
-            </SectionRail>
+            </Page>
           )}
         </div>
       </SidebarInset>

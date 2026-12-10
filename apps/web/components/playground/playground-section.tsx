@@ -12,26 +12,20 @@ import { PanelSurface } from "@/components/primitives/panel"
 import {
   Section,
   SectionAction,
-  SectionContainer,
-  SectionContent,
   SectionDescription,
   SectionEyebrow,
   SectionFooter,
   SectionHeader,
   SectionTitle,
-  type SectionContainerSize,
-  type SectionContentFrame,
-  type SectionFooterFrame,
-  type SectionGuide,
+  type MarkFinish,
   type SectionHeaderAlign,
-  type SectionLayout,
-  type SectionMarks,
-  type SectionRhythm,
+  type SectionSpace,
   type SectionTone,
 } from "@/components/primitives/section"
 import {
   PANEL_FRAMING_SELECT_ITEMS,
   isPanelFramingSelectValue,
+  pageGuideToProps,
   type PanelFramingControl,
   type PanelFramingOverride,
   type PanelFramingSelectValue,
@@ -69,22 +63,22 @@ export interface PlaygroundSectionProps {
   headingId?: string
   /** Optional tonal wash for alternating editorial bands. */
   tone?: SectionTone
-  /** Whether the band sits within the guide rail (`contained`) or spans full bleed. */
-  layout?: SectionLayout
-  /** Optional per-band vertical rhythm override (defaults to Studio Bar rhythm). */
-  rhythm?: SectionRhythm
-  /** Optional per-section guide override (`none`, `ruled`, `rails`, or `grid`). */
-  guide?: SectionGuide
+  /** Optional per-band vertical spacing override (defaults to Studio Bar space). */
+  space?: SectionSpace
+  /** Opt out of page rails and breaks for an open, unframed band. */
+  bare?: boolean
   /** Optional per-section corner mark override (`none`, `extend`, `crosshair`, `brackets`, `crop`, or `dots`). */
-  marks?: SectionMarks
-  /** Optional `<SectionContainer>` width constraint override. */
-  containerSize?: SectionContainerSize
+  marks?: MarkFinish
   /** Header alignment (`start` editorial left or `center`). */
   align?: SectionHeaderAlign
-  /** Optional content framing (`open`, `ruled`, `flush`, or `surface`). */
-  contentFrame?: SectionContentFrame
-  /** Optional footer framing (`open` or `ruled`). */
-  footerFrame?: SectionFooterFrame
+  /**
+   * Collapse section vertical padding (`space="none"`) and place the body
+   * directly on the `content` subgrid track beneath a padded header so flush
+   * `<Grid edges="flush">`, `<ItemGroup>`, or `<Table>` reach rail-to-rail.
+   */
+  flushBody?: boolean
+  /** Render a top rule above `<SectionFooter>` when `showFooter` is enabled. */
+  footerRuled?: boolean
   /** Optional test identifier forwarded to the root `<Section>` element. */
   testId?: string
   /** Optional count badge label (e.g. `"8 components"` or `"5 Domains"`). */
@@ -95,7 +89,7 @@ export interface PlaygroundSectionProps {
   footerNote?: ReactNode
   /** Optional right-side footer badge text. */
   footerBadge?: string
-  /** Show an editorial footer strip beneath `<SectionContent>`. */
+  /** Show an editorial footer strip beneath the section body. */
   showFooter?: boolean
   children: ReactNode
 }
@@ -251,11 +245,11 @@ export function AdaptivePanelSlots({
 }
 
 /**
- * Style-agnostic editorial Playground band built from `<Section>`,
- * `<SectionContainer>`, `<SectionHeader>`, `<SectionContent>`, and optional
- * `<SectionFooter>`. Renders open by default and composes per-section guides,
- * marks, and flush grids cleanly without ever taking on Meso `<Card>` /
- * `<Panel>` container framing chrome.
+ * Style-agnostic editorial Playground band built directly on the 3-track
+ * subgrid `<Section>` (`<SectionHeader>`, body on `content`, and optional
+ * `<SectionFooter>`). Supports padded sections as well as `flushBody` bands
+ * where flush `<Grid edges="flush">`, `<ItemGroup>`, or `<Table>` reach
+ * rail-to-rail without ever taking on Meso `<Card>` / `<Panel>` chrome.
  */
 export function PlaygroundSection({
   id,
@@ -264,14 +258,12 @@ export function PlaygroundSection({
   eyebrow,
   headingId,
   tone = "default",
-  layout = "contained",
-  rhythm,
-  guide,
+  space,
+  bare = false,
   marks,
-  containerSize = "default",
   align = "start",
-  contentFrame = "open",
-  footerFrame = "ruled",
+  flushBody = false,
+  footerRuled = true,
   testId,
   badge,
   headerAction,
@@ -280,8 +272,15 @@ export function PlaygroundSection({
   showFooter = false,
   children,
 }: PlaygroundSectionProps) {
-  const { sectionRhythm, gridGap, gridVariant } = useCanvasLayout()
+  const { railGuide, sectionRhythm, gridGap, gridRules, gridEdges } =
+    useCanvasLayout()
   const resolvedHeadingId = headingId ?? `${id}-heading`
+  const resolvedSpace: SectionSpace = flushBody
+    ? "none"
+    : (space ?? sectionRhythm)
+  const isFlush = flushBody || resolvedSpace === "none"
+  const { rails: pageHasRails } = pageGuideToProps(railGuide)
+  const insetClass = pageHasRails && !bare ? "px-5 sm:px-6" : undefined
   const hasActions = Boolean(badge || headerAction)
 
   return (
@@ -289,50 +288,61 @@ export function PlaygroundSection({
       as="section"
       id={id}
       data-testid={testId}
-      aria-label={title}
+      aria-labelledby={resolvedHeadingId}
       tone={tone}
-      layout={layout}
-      rhythm={rhythm ?? sectionRhythm}
-      guide={guide}
+      space={resolvedSpace}
+      bare={bare}
       marks={marks}
-      className="scroll-mt-14"
+      className={cn("scroll-mt-14", !isFlush && "gap-y-8")}
     >
-      <SectionContainer size={containerSize}>
-        <SectionHeader align={align}>
-          {eyebrow && <SectionEyebrow>{eyebrow}</SectionEyebrow>}
-          <SectionTitle as="h2" id={resolvedHeadingId}>
-            {title}
-          </SectionTitle>
-          <SectionDescription>{description}</SectionDescription>
-          {hasActions && (
-            <SectionAction>
-              {badge && <Badge variant="outline">{badge}</Badge>}
-              {headerAction}
-            </SectionAction>
-          )}
-        </SectionHeader>
-
-        <SectionContent frame={contentFrame}>{children}</SectionContent>
-
-        {showFooter && (
-          <SectionFooter frame={footerFrame} className="text-xs">
-            <span>{footerNote}</span>
-            <span className="font-mono">
-              {footerBadge ?? `grid: ${gridVariant} · spacing: ${gridGap}`}
-            </span>
-          </SectionFooter>
+      <SectionHeader
+        align={align}
+        className={cn(
+          insetClass,
+          isFlush && "border-b border-border pt-8 pb-6"
         )}
-      </SectionContainer>
+      >
+        {eyebrow && <SectionEyebrow>{eyebrow}</SectionEyebrow>}
+        <SectionTitle as="h2" id={resolvedHeadingId}>
+          {title}
+        </SectionTitle>
+        <SectionDescription>{description}</SectionDescription>
+        {hasActions && (
+          <SectionAction>
+            {badge && <Badge variant="outline">{badge}</Badge>}
+            {headerAction}
+          </SectionAction>
+        )}
+      </SectionHeader>
+
+      {isFlush ? (
+        children
+      ) : (
+        <div className={cn("min-w-0", insetClass)}>{children}</div>
+      )}
+
+      {showFooter && (
+        <SectionFooter
+          ruled={footerRuled}
+          className={cn("text-xs", insetClass, isFlush && "py-5")}
+        >
+          <span>{footerNote}</span>
+          <span className="font-mono">
+            {footerBadge ??
+              `rules: ${gridRules} · edges: ${gridEdges} · spacing: ${gridGap}`}
+          </span>
+        </SectionFooter>
+      )}
     </Section>
   )
 }
 
 /**
- * Open editorial column rendered directly inside a Catalog `<SectionContent>`
- * grid (no wrapper `<Card>`). When `divided` is true, renders a leading subtle border
- * divider only when a preceding sibling is mounted (`not-first:`) and aligns
- * its breakpoint to the Studio Bar's active column override (`auto` activates at
- * `lg`, explicit multi-column overrides activate at `md`).
+ * Open editorial column rendered directly inside a Catalog `<Section>` body
+ * grid (no wrapper `<Card>`). When `divided` is true, renders a leading subtle
+ * border divider only when a preceding sibling is mounted (`not-first:`) and
+ * aligns its breakpoint to the Studio Bar's active column override (`auto`
+ * activates at `lg`, explicit multi-column overrides activate at `md`).
  */
 export function ShowcaseColumn({
   title,

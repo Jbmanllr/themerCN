@@ -33,7 +33,7 @@ links them together.
 | [ThemerUIStore](#themeruistore)                                                                                   | Transient open/panel/applyScope/Scope Drawer/dialog/simulator/focus state and `close()`                 | 627–657 |
 | [Data Flow](#data-flow)                                                                                           | Runtime apply, export/import, and font catalog pipelines                                                | 658–659 |
 | [Applying a theme](#applying-a-theme)                                                                             | Managed `<style data-themer-tokens>`, 7-layer shadows, CSS Bridge, `derive-surface`, diffed attrs       | 660–722 |
-| [Export and import](#export-and-import)                                                                           | Tier A `globals.css`, `layout.tsx`, 8-primitive `registry-item.json`, DTCG 2025.10, Share Code v`"b"`   | 723–765 |
+| [Export and import](#export-and-import)                                                                           | Tier A `globals.css`, `layout.tsx`, 10-primitive `registry-item.json`, DTCG 2025.10, Share Code v`"b"`  | 723–765 |
 | [Font Catalog Flow](#font-catalog-flow)                                                                           | `useFontSearch`, `createFontCatalog`, link registry, font picker scroll ownership                       | 766–830 |
 | [Preview System](#preview-system)                                                                                 | Built-in + Host preview tabs, `LivePreview`, dual-jump `InspectorOverlay`, fullscreen sync              | 831–850 |
 | [Color System](#color-system)                                                                                     | 32 shadcn colour tokens + Host extra colours, `culori` conversion                                       | 851–858 |
@@ -746,11 +746,11 @@ restarts it when the frame loads a new document.
   (`"type": "registry:theme"`) for every Theme, splitting standard colors +
   `radius` into `cssVars`, derived/`color-mix()`/family/component vars + flat
   bridge rules + A11y `@media` into `css`, companion `themer-properties.css`
-  (`registry:file`) with selectable `cssTargetDir`, and optional 8 consumer
+  (`registry:file`) with selectable `cssTargetDir`, and optional 10 consumer
   **Local Primitives** (`frame-props.ts`, `section.tsx`, `panel.tsx`,
-  `card-surface.tsx`, `app-sidebar.tsx`, `item-body.tsx`, `bento-grid.tsx`,
-  `well.tsx` as `registry:component` TSX/TS files carrying zero runtime
-  `themercn` imports).
+  `card-surface.tsx`, `app-sidebar.tsx`, `item-body.tsx`, `grid.tsx`,
+  `grid-vertices.tsx`, `marks.tsx`, `well.tsx` as `registry:lib` /
+  `registry:component` TSX/TS files carrying zero runtime `themercn` imports).
 - [utils/dtcg-generator.ts](src/utils/dtcg-generator.ts) builds dual W3C DTCG
   2025.10 `tokens.json` (structured OKLCH + gamut-clamped `#hex`, `px`/`rem`
   dimensions, `ms`/`s` durations, composite shadows/borders/transitions, zero

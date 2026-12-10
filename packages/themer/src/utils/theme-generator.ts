@@ -15,7 +15,7 @@
 // - Emits `"0 0 #0000"` shadow sentinels (never `"none"`) when shadow opacity
 //   is `<= 0` so Tailwind v4 `--tw-shadow` composition stays intact.
 // - Never emits `!important`, `data-themer*`, or local-primitive attrs
-//   (`data-depth`, `data-grid`, `data-grid-marks`) on `<html>` (ADR 0004).
+//   (`data-depth`, `data-page`, `data-section`, `data-grid`, `data-marks`) on `<html>` (ADR 0004).
 // - `A11Y_MEDIA_BLOCKS` is the single source of truth shared with
 //   `registry-item-generator.ts`.
 //
@@ -291,13 +291,6 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
           "box-shadow": "0 0 0 2px var(--background)",
         },
       },
-      {
-        selector:
-          ':where([data-frame-part="section-break"][data-section-break="hatched"])',
-        declarations: {
-          "background-image": "none",
-        },
-      },
     ],
   },
   {
@@ -323,13 +316,6 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
         declarations: {
           outline: "2px solid Highlight",
           "outline-offset": "2px",
-        },
-      },
-      {
-        selector:
-          ':where([data-frame-part="section-break"][data-section-break="hatched"])',
-        declarations: {
-          "background-image": "none",
         },
       },
     ],

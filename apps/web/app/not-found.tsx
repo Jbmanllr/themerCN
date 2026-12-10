@@ -28,7 +28,7 @@ export default function NotFound() {
           </h1>
           <CardDescription>
             This Playground route does not exist. All 62 components, 8 Container
-            Framings, and 8 Local Primitives live together on the Curated
+            Framings, and 10 Local Primitives live together on the Curated
             Canvas.
           </CardDescription>
         </CardHeader>

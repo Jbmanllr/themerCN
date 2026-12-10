@@ -1,39 +1,52 @@
 "use client"
 
-import { useId, useState, type ComponentProps, type ReactNode } from "react"
+import {
+  useId,
+  useState,
+  type ComponentProps,
+  type CSSProperties,
+  type ReactNode,
+} from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
+import { Cell, Grid } from "@/components/primitives/grid"
+import { GridVertices } from "@/components/primitives/grid-vertices"
+import { Marks } from "@/components/primitives/marks"
 import {
-  BentoGrid,
-  type BentoGridMarkScope,
-} from "@/components/primitives/bento-grid"
-import {
+  Page,
   Section,
-  SectionBreak,
-  SectionContainer,
-  SectionContent,
   SectionDescription,
   SectionEyebrow,
   SectionFooter,
   SectionHeader,
-  SectionRail,
   SectionTitle,
-  type SectionBreakSize,
-  type SectionBreakVariant,
-  type SectionContentFrame,
-  type SectionFooterFrame,
-  type SectionGuide,
-  type SectionMarks,
+  type MarkFinish,
+  type SectionSpace,
   type SectionTone,
 } from "@/components/primitives/section"
 import { Well } from "@/components/primitives/well"
 import {
+  CANVAS_GRID_EDGES_OPTIONS,
+  CANVAS_GRID_RULES_OPTIONS,
   CORNER_MARKS_OPTIONS,
   SECTION_GUIDE_OPTIONS,
+  isCanvasGridEdges,
+  isCanvasGridRules,
   isCornerMarksOption,
   isSectionGuideOption,
+  pageGuideToProps,
+  type CanvasGridEdges,
+  type CanvasGridRules,
   type CornerMarksOption,
+  type SectionGuideOption,
 } from "@/lib/canvas-layout"
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@workspace/ui/components/accordion"
+import { Badge } from "@workspace/ui/components/badge"
 import {
   Card,
   CardContent,
@@ -41,6 +54,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from "@workspace/ui/components/item"
 import { Label } from "@workspace/ui/components/label"
 import {
   Select,
@@ -51,6 +72,7 @@ import {
   SelectValue,
 } from "@workspace/ui/components/select"
 import { Separator } from "@workspace/ui/components/separator"
+import { Switch } from "@workspace/ui/components/switch"
 import {
   Table,
   TableBody,
@@ -66,56 +88,40 @@ interface SelectOption<T extends string> {
   readonly label: string
 }
 
-type AtlasBorderWidthOverride = "theme" | "0px" | "0.5px" | "1px" | "2px"
-type AtlasBorderColorOverride = "default" | "subtle" | "primary"
+type AtlasRuleWidthOverride = "theme" | "0px" | "0.5px" | "1px" | "2px"
+type AtlasRuleColorOverride = "default" | "subtle" | "primary"
 type AtlasMarkColorOverride = "cascade" | "border" | "strong" | "primary"
 type AtlasMarkSizeOverride = "8px" | "10px" | "14px"
+type ItemGroupEdgeOption = "all" | "rounded" | "none"
 
-const BORDER_WIDTH_OPTIONS = [
+const RULE_WIDTH_OPTIONS = [
   { value: "theme", label: "Follow Theme", className: "" },
-  {
-    value: "0px",
-    label: "0px",
-    className: "[--section-border-width:0px] [--grid-border-width:0px]",
-  },
-  {
-    value: "0.5px",
-    label: "0.5px",
-    className: "[--section-border-width:0.5px] [--grid-border-width:0.5px]",
-  },
-  {
-    value: "1px",
-    label: "1px",
-    className: "[--section-border-width:1px] [--grid-border-width:1px]",
-  },
-  {
-    value: "2px",
-    label: "2px",
-    className: "[--section-border-width:2px] [--grid-border-width:2px]",
-  },
+  { value: "0px", label: "0px", className: "[--rule-width:0px]" },
+  { value: "0.5px", label: "0.5px", className: "[--rule-width:0.5px]" },
+  { value: "1px", label: "1px", className: "[--rule-width:1px]" },
+  { value: "2px", label: "2px", className: "[--rule-width:2px]" },
 ] as const
 
-const DEFAULT_BORDER_COLOR_OPTION = {
+const DEFAULT_RULE_COLOR_OPTION = {
   value: "default",
   label: "Default (--border)",
   className: "",
   tokenLabel: "var(--border)",
 } as const
 
-const BORDER_COLOR_OPTIONS = [
-  DEFAULT_BORDER_COLOR_OPTION,
+const RULE_COLOR_OPTIONS = [
+  DEFAULT_RULE_COLOR_OPTION,
   {
     value: "subtle",
     label: "Subtle (--border-subtle)",
-    className:
-      "[--section-border-color:var(--border-subtle)] [--grid-border-color:var(--border-subtle)]",
+    className: "[--rule-color:var(--border-subtle)]",
     tokenLabel: "var(--border-subtle)",
   },
   {
     value: "primary",
     label: "Accent tint",
     className:
-      "[--section-border-color:color-mix(in_oklab,var(--primary)_45%,transparent)] [--grid-border-color:color-mix(in_oklab,var(--primary)_45%,transparent)]",
+      "[--rule-color:color-mix(in_oklab,var(--primary)_45%,transparent)]",
     tokenLabel: "color-mix(primary 45%)",
   },
 ] as const
@@ -166,32 +172,29 @@ const MARK_SIZE_OPTIONS: readonly {
   { value: "14px", label: "Large (14px)", className: "[--mark-size:14px]" },
 ]
 
-const MARK_SCOPE_OPTIONS: readonly SelectOption<BentoGridMarkScope>[] = [
-  { value: "all", label: "All intersections" },
-  { value: "corners", label: "Outer corners" },
+const ITEM_GROUP_EDGE_OPTIONS: readonly SelectOption<ItemGroupEdgeOption>[] = [
+  { value: "all", label: "All edges" },
+  { value: "rounded", label: "Rounded" },
+  { value: "none", label: "Inner only" },
 ]
 
-function isBentoGridMarkScope(
+const TABLE_RULES_OPTIONS: readonly SelectOption<CanvasGridRules>[] = [
+  { value: "rows cols", label: "Rows + cols" },
+  { value: "rows", label: "Rows only" },
+  { value: "cols", label: "Cols only" },
+  { value: "none", label: "No rules" },
+]
+
+const TABLE_EDGES_OPTIONS: readonly SelectOption<CanvasGridEdges>[] = [
+  { value: "all", label: "All edges" },
+  { value: "rounded", label: "Rounded" },
+  { value: "flush", label: "Flush" },
+  { value: "none", label: "Inner only" },
+]
+
+function isAtlasRuleWidthOverride(
   value: string | null
-): value is BentoGridMarkScope {
-  return value === "all" || value === "corners"
-}
-
-const BREAK_VARIANT_OPTIONS: readonly SelectOption<SectionBreakVariant>[] = [
-  { value: "gap", label: "Gap" },
-  { value: "rails", label: "Rails" },
-  { value: "hatched", label: "Hatched" },
-]
-
-const BREAK_SIZE_OPTIONS: readonly SelectOption<SectionBreakSize>[] = [
-  { value: "sm", label: "Small (1.5rem)" },
-  { value: "default", label: "Default (3rem)" },
-  { value: "lg", label: "Large (5rem)" },
-]
-
-function isAtlasBorderWidthOverride(
-  value: string | null
-): value is AtlasBorderWidthOverride {
+): value is AtlasRuleWidthOverride {
   return (
     value === "theme" ||
     value === "0px" ||
@@ -201,9 +204,9 @@ function isAtlasBorderWidthOverride(
   )
 }
 
-function isAtlasBorderColorOverride(
+function isAtlasRuleColorOverride(
   value: string | null
-): value is AtlasBorderColorOverride {
+): value is AtlasRuleColorOverride {
   return value === "default" || value === "subtle" || value === "primary"
 }
 
@@ -224,21 +227,14 @@ function isAtlasMarkSizeOverride(
   return value === "8px" || value === "10px" || value === "14px"
 }
 
-function isSectionBreakVariant(
+function isItemGroupEdgeOption(
   value: string | null
-): value is SectionBreakVariant {
-  return value === "gap" || value === "rails" || value === "hatched"
+): value is ItemGroupEdgeOption {
+  return value === "all" || value === "rounded" || value === "none"
 }
-
-function isSectionBreakSize(value: string | null): value is SectionBreakSize {
-  return value === "sm" || value === "default" || value === "lg"
-}
-
-const MINI_SECTION_CLASSES =
-  "[--frame-section-py:0.875rem] [--frame-section-px:1rem] [--frame-section-gap:0.5rem]"
 
 const GUIDE_SPECIMENS: readonly {
-  readonly guide: SectionGuide
+  readonly guide: SectionGuideOption
   readonly title: string
   readonly snippet: string
   readonly summary: string
@@ -246,37 +242,98 @@ const GUIDE_SPECIMENS: readonly {
   {
     guide: "none",
     title: "Open",
-    snippet: '<SectionRail guide="none">',
+    snippet: "<Page>",
     summary:
-      "Calm default. Bands separate through tone and vertical rhythm alone.",
+      "Calm default. Subgrid sections separate through band tone and vertical space alone.",
   },
   {
     guide: "ruled",
     title: "Ruled",
-    snippet: '<SectionRail guide="ruled">',
+    snippet: "<Page breaks>",
     summary:
-      "Full-width horizontal dividers between stacked bands without vertical rails.",
+      "Full-width horizontal breaks between stacked sections without vertical rails.",
   },
   {
     guide: "rails",
     title: "Rails",
-    snippet: '<SectionRail guide="rails">',
+    snippet: "<Page rails>",
     summary:
-      "Continuous vertical side rails only — no horizontal dividers between bands.",
+      "Continuous vertical content rails only — no horizontal breaks between bands.",
   },
   {
     guide: "grid",
     title: "Grid",
-    snippet: '<SectionRail guide="grid">',
+    snippet: "<Page rails breaks>",
     summary:
-      "Full architectural grid combining vertical side rails and horizontal dividers.",
+      "Full architectural grid combining vertical content rails and horizontal section breaks.",
   },
+]
+
+const TONE_SPECIMENS: readonly {
+  readonly id: string
+  readonly tone: SectionTone
+  readonly bare?: boolean
+  readonly bleed?: boolean
+  readonly marks?: MarkFinish
+  readonly snippet: string
+  readonly summary: string
+}[] = [
+  {
+    id: "default",
+    tone: "default",
+    snippet: '<Section tone="default">',
+    summary: "Transparent canvas inheriting --background.",
+  },
+  {
+    id: "muted",
+    tone: "muted",
+    snippet: '<Section tone="muted">',
+    summary: "Soft muted wash for alternating editorial rhythm.",
+  },
+  {
+    id: "accent",
+    tone: "accent",
+    marks: "none",
+    snippet: '<Section tone="accent" marks="none">',
+    summary: "Subtle primary wash suppressing inherited page marks locally.",
+  },
+  {
+    id: "bare",
+    tone: "default",
+    bare: true,
+    snippet: "<Section bare>",
+    summary:
+      "Opts out of page rails, breaks, and marks — creates an open visual breath.",
+  },
+  {
+    id: "inverted",
+    tone: "inverted",
+    bleed: true,
+    snippet: '<Section tone="inverted"> + data-bleed',
+    summary:
+      "High-contrast inverted band with a direct data-bleed child spanning grid-column: full.",
+  },
+]
+
+const SPACE_SPECIMENS: readonly {
+  readonly space: SectionSpace
+  readonly tokenValue: string
+  readonly summary: string
+}[] = [
+  { space: "none", tokenValue: "0px", summary: "Flush media & zero-gap bands" },
+  { space: "sm", tokenValue: "2.25rem", summary: "Compact utility strips" },
+  {
+    space: "default",
+    tokenValue: "3.5rem",
+    summary: "Standard editorial band",
+  },
+  { space: "lg", tokenValue: "5rem", summary: "Airy hero & milestone bands" },
 ]
 
 const MARK_SPECIMENS: readonly {
   readonly id: string
-  readonly guide: SectionGuide
-  readonly marks: SectionMarks
+  readonly guide: SectionGuideOption
+  readonly marks: MarkFinish
   readonly title: string
   readonly snippet: string
   readonly summary: string
@@ -286,223 +343,212 @@ const MARK_SPECIMENS: readonly {
     guide: "grid",
     marks: "extend",
     title: "Extend (Overshoot)",
-    snippet: '<SectionRail guide="grid" marks="extend">',
+    snippet: '<Page rails breaks marks="extend">',
     summary:
-      "Extends border lines cleanly past outer corners with identical width, color, and opacity — zero alpha overlap.",
+      "Extends border lines past outer corners with identical width and color — zero alpha overlap.",
   },
   {
     id: "crosshair",
     guide: "grid",
     marks: "crosshair",
     title: "Crosshair",
-    snippet: '<SectionRail guide="grid" marks="crosshair">',
+    snippet: '<Page rails breaks marks="crosshair">',
     summary:
-      "Centered + registration marks aligned to the active border thickness at every intersection.",
+      "Centered + registration marks aligned to --rule-width at every corner intersection.",
   },
   {
     id: "brackets-grid",
     guide: "grid",
     marks: "brackets",
     title: "Brackets on Grid",
-    snippet: '<SectionRail guide="grid" marks="brackets">',
+    snippet: '<Page rails breaks marks="brackets">',
     summary:
-      "Crisp L-shaped corner brackets anchoring outer corners along the active grid.",
+      "Crisp L-shaped corner brackets anchoring outer corners along active rails and breaks.",
   },
   {
     id: "brackets-open",
     guide: "none",
     marks: "brackets",
     title: "Viewfinder (Open + Brackets)",
-    snippet: '<SectionRail guide="none" marks="brackets">',
+    snippet: '<Page marks="brackets">',
     summary:
-      "Frames an open band at its four corners without enclosing the surface in full borders.",
+      "Frames an open band at its four corners without enclosing the band in full borders.",
   },
   {
     id: "crop",
     guide: "grid",
     marks: "crop",
     title: "Crop Marks",
-    snippet: '<SectionRail guide="grid" marks="crop">',
+    snippet: '<Page rails breaks marks="crop">',
     summary:
-      "Detached outer print crop ticks separated by --mark-offset using the exact border token.",
+      "Detached print crop ticks separated by --mark-offset matching the active rule token.",
   },
   {
     id: "dots",
     guide: "grid",
     marks: "dots",
     title: "Nodal Dots",
-    snippet: '<SectionRail guide="grid" marks="dots">',
+    snippet: '<Page rails breaks marks="dots">',
     summary:
-      "Centered micro nodes at each intersection scaling smoothly with --border-width.",
-  },
-]
-
-const BREAK_COMPARISON_ITEMS: readonly {
-  readonly variant: SectionBreakVariant
-  readonly title: string
-  readonly snippet: string
-  readonly summary: string
-}[] = [
-  {
-    variant: "gap",
-    title: "Gap",
-    snippet: '<SectionBreak variant="gap" />',
-    summary:
-      "Closes upper borders and reopens the next band across open canvas space.",
-  },
-  {
-    variant: "rails",
-    title: "Rails",
-    snippet: '<SectionBreak variant="rails" />',
-    summary:
-      "Keeps vertical guide rails running continuously between separated bands.",
-  },
-  {
-    variant: "hatched",
-    title: "Hatched",
-    snippet: '<SectionBreak variant="hatched" />',
-    summary:
-      "Fills the pause with a crisp diagonal hatch aligned to the active rail width.",
-  },
-]
-
-const TONE_SPECIMENS: readonly {
-  readonly tone: SectionTone
-  readonly layout: "contained" | "bleed"
-  readonly marks?: SectionMarks
-  readonly snippet: string
-  readonly summary: string
-}[] = [
-  {
-    tone: "default",
-    layout: "contained",
-    snippet: '<Section tone="default">',
-    summary: "Transparent canvas inheriting --background.",
-  },
-  {
-    tone: "muted",
-    layout: "contained",
-    snippet: '<Section tone="muted">',
-    summary: "Soft muted band tint for alternating visual rhythm.",
-  },
-  {
-    tone: "accent",
-    layout: "contained",
-    marks: "none",
-    snippet: '<Section tone="accent" marks="none">',
-    summary: "Gentle primary tint with corner marks suppressed on this band.",
-  },
-  {
-    tone: "inverted",
-    layout: "bleed",
-    snippet: '<Section tone="inverted" layout="bleed">',
-    summary: "High-contrast inverted band breaking edge-to-edge.",
-  },
-]
-
-const CONTENT_FRAME_SPECIMENS: readonly {
-  readonly frame: SectionContentFrame
-  readonly footerFrame: SectionFooterFrame
-  readonly title: string
-  readonly snippet: string
-  readonly summary: string
-}[] = [
-  {
-    frame: "open",
-    footerFrame: "open",
-    title: "Open (default)",
-    snippet: '<SectionContent frame="open">',
-    summary: "Standard padded slot for prose, forms, and spaced card grids.",
-  },
-  {
-    frame: "ruled",
-    footerFrame: "ruled",
-    title: "Ruled",
-    snippet: '<SectionContent frame="ruled">',
-    summary:
-      'Draws a divider under the header; pairs with <SectionFooter frame="ruled">.',
-  },
-  {
-    frame: "flush",
-    footerFrame: "open",
-    title: "Flush",
-    snippet: '<SectionContent frame="flush">',
-    summary:
-      "Spans rail-to-rail with zero horizontal padding or negative margins.",
-  },
-  {
-    frame: "surface",
-    footerFrame: "open",
-    title: "Surface",
-    snippet: '<SectionContent frame="surface">',
-    summary:
-      "Inset rounded stage for flat prose, tables, or wells — keep bordered cards outside.",
+      "Centered micro nodes at each corner scaling smoothly with --mark-width.",
   },
 ]
 
 const ORPHAN_PROOF_CELLS = [
-  { index: 1, title: "Cell 1 of 5", detail: "Right + bottom seams" },
-  { index: 2, title: "Cell 2 of 5", detail: "Single-width shared seams" },
-  { index: 3, title: "Cell 3 of 5", detail: "Outer frame clips edge" },
+  { index: 1, title: "Cell 1 of 5", detail: "Right + bottom rules" },
+  { index: 2, title: "Cell 2 of 5", detail: "Single-width interior seams" },
+  { index: 3, title: "Cell 3 of 5", detail: "Outer perimeter frame" },
   { index: 4, title: "Cell 4 of 5", detail: "Transparent grid backing" },
   { index: 5, title: "Cell 5 of 5", detail: "Slot 6 stays transparent" },
 ] as const
 
+const VENDORED_ITEMS_1D = [
+  {
+    id: "tokens",
+    title: "Single-Owner Rule Tokens",
+    description:
+      "ItemGroup reads --rule-width, --rule-style, and --rule-color directly via CSS Bridge.",
+    badge: "0 edits",
+  },
+  {
+    id: "list-a11y",
+    title: "Preserves List Semantics",
+    description:
+      'Keeps native role="list" on ItemGroup and role="listitem" on direct Item rows.',
+    badge: "WCAG AA",
+  },
+  {
+    id: "radius",
+    title: "Automatic Corner Flattening",
+    description:
+      "Inner Item radii drop to 0px while outer edges follow data-edges.",
+    badge: "CSS only",
+  },
+] as const
+
+const VENDORED_ITEMS_2D = [
+  {
+    id: "grid-1",
+    title: "Page Subgrid",
+    description: "3-track [full] / [content] layout",
+    badge: "0 JS",
+  },
+  {
+    id: "grid-2",
+    title: "Grid Partitions",
+    description: "rules × edges orthogonal matrix",
+    badge: "0 JS",
+  },
+  {
+    id: "grid-3",
+    title: "Unified Marks",
+    description: "5 finishes across Page, Grid & Marks",
+    badge: "0 JS",
+  },
+  {
+    id: "grid-4",
+    title: "Opt-in Vertices",
+    description: "9 measured roles on demand",
+    badge: "Client",
+  },
+] as const
+
+const VENDORED_TABLE_ROWS = [
+  {
+    primitive: "ItemGroup",
+    attrs: 'data-rules="rows cols" data-cols=""',
+    scope: "1D list & 2D grid list",
+  },
+  {
+    primitive: "Table",
+    attrs: 'data-rules="rows cols" data-edges="all"',
+    scope: "Cell & outer frame rules",
+  },
+  {
+    primitive: "Accordion",
+    attrs: 'data-rules="rows" data-edges="flush"',
+    scope: "Rail-to-rail or sharp frame",
+  },
+] as const
+
+const TOKEN_SUMMARY = [
+  {
+    name: "--rule-width",
+    fallback: "var(--ui-control-border-width, var(--border-width, 1px))",
+  },
+  { name: "--rule-style", fallback: "solid" },
+  { name: "--rule-color", fallback: "var(--border)" },
+  { name: "--mark-width", fallback: "var(--rule-width)" },
+  { name: "--mark-color", fallback: "border (extend/crop) · 36% fg (accents)" },
+  { name: "--mark-size", fallback: "10px" },
+  { name: "--mark-offset", fallback: "4px" },
+  {
+    name: "--edge-radius",
+    fallback: "var(--cards-radius, var(--radius-outer))",
+  },
+] as const
+
 const REFERENCE_ROWS = [
   {
-    element: "<SectionRail>",
+    element: "<Page>",
     props:
-      'guide="none | ruled | rails | grid" · marks="none | extend | crosshair | brackets | crop | dots" · width',
-    tokens:
-      "--frame-rail-width, --section-border-width, --section-border-color, --mark-*",
+      'as="div | main" · rails · breaks · marks="none | extend | crosshair | brackets | crop | dots" · width="default | wide | full"',
+    tokens: "--page-gutter, --page-content, --rule-*, --mark-*",
     ownership:
-      "Sets page-level 2×2 line geometry, orthogonal corner marks, and rail measure for child bands.",
+      "Pure RSC 3-track CSS subgrid coordinating page rails, full-width or rail-clipped breaks, and section marks.",
   },
   {
     element: "<Section>",
-    props: 'tone · layout="contained | bleed" · rhythm · guide · marks',
-    tokens:
-      "--section-border-width (--border-width), --border / --border-subtle, --mark-*",
-    ownership:
-      "Owns band tone, full-bleed breakout, horizontal rules, and per-band guide/marks overrides.",
-  },
-  {
-    element: "<SectionBreak />",
     props:
-      'variant="gap | rails | hatched" · size="sm | default | lg" · decorative',
-    tokens:
-      "--section-break-size, --section-break-width, --section-break-pattern-*",
+      'as · tone="default | muted | accent | inverted" · space="none | sm | default | lg" · bare · marks',
+    tokens: "--section-space, --rule-width, --rule-color, --mark-*",
     ownership:
-      "Closes preceding band rules and inserts an open gap, continuous rails, or hatch.",
+      "Pure RSC subgrid band placing direct children on [content] (or [full] via data-bleed) with zero wrapper nesting.",
   },
   {
-    element: "<SectionContainer>",
-    props: 'size="narrow | default | wide | full" · container',
-    tokens: "--frame-section-px, --frame-section-py, --frame-section-gap",
+    element: "<SectionHeader> / <SectionFooter>",
+    props: 'align="start | center" · ruled (on SectionFooter)',
+    tokens: "--rule-width, --rule-style, --rule-color",
     ownership:
-      "Owns vertical rails, corner mark pseudo-elements, and inline gutters for non-flush children.",
+      "Semantic editorial header (inline-size container action grid) and optional top-ruled footer.",
   },
   {
-    element: "<SectionContent>",
-    props: 'frame="open | ruled | flush | surface"',
-    tokens: "--section-border-width, --section-border-color, --radius-outer",
-    ownership:
-      "Controls padded body, top rule, rail-to-rail flush contact, or inset stage.",
-  },
-  {
-    element: "<SectionFooter>",
-    props: 'frame="open | ruled"',
-    tokens: "--section-border-width, --frame-section-muted-fg",
-    ownership: "Optional closing band divider and padded footer action row.",
-  },
-  {
-    element: "<BentoGrid>",
+    element: "<Grid>",
     props:
-      'variant="gapped | seamless" · marks="none | extend | crosshair | brackets | crop | dots" · markScope="all | corners" · flush',
-    tokens:
-      "--grid-border-width (--border-width), --grid-border-color, --mark-width, --mark-color, --mark-size, --mark-offset",
+      'columns · min · rules="none | rows | cols | rows cols" · edges="none | all | rounded | flush" · marks · markOverlay',
+    tokens: "--cols, --cell-min, --rule-*, --edge-radius, --mark-*",
     ownership:
-      "Arranges spaced cards or orphan-safe shared-seam cells with 1-level nesting guard and outer/inner intersection marks.",
+      "Pure RSC local partition grid with 0-JS 4-corner marks, orphan-safe seams, and @scope-isolated nesting.",
+  },
+  {
+    element: "<Cell>",
+    props: "span · rowSpan · padded (default true)",
+    tokens: "--span, --row-span, --cell-pad",
+    ownership:
+      "Grid cell with safe min(--span, --cols) clamping, row spanning, and opt-out padded={false} for nested grids.",
+  },
+  {
+    element: "<Marks>",
+    props:
+      'finish="none | extend | crosshair | brackets | crop | dots" · as="div | section | figure"',
+    tokens:
+      "--mark-width, --mark-color, --mark-size, --mark-offset, --mark-dot-size",
+    ownership:
+      "Pure RSC standalone 4-corner marks frame wrapping any surface or vendored component with zero JS.",
+  },
+  {
+    element: "<GridVertices />",
+    props: "Passed via <Grid markOverlay={<GridVertices />} />",
+    tokens: "--_gv-x, --_gv-y, --rule-width, --mark-*",
+    ownership:
+      "Standalone opt-in client overlay painting all 9 subpixel topological vertex roles (tl/tr/bl/br/t/b/l/r/x).",
+  },
+  {
+    element: "ItemGroup / Table / Accordion",
+    props: "data-rules · data-edges · data-cols (0 edits to packages/ui)",
+    tokens: "--rule-width, --rule-style, --rule-color, --edge-radius, --cols",
+    ownership:
+      "Transversal CSS Bridge attributes enabling crisp partition rules and outer edges on untouched vendored UI.",
   },
 ] as const
 
@@ -604,46 +650,48 @@ function SpecimenBlock({
 
 function MiniBand({
   tone = "default",
-  layout = "contained",
+  bare = false,
   marks,
   children,
 }: {
   readonly tone?: SectionTone
-  readonly layout?: "contained" | "bleed"
-  readonly marks?: SectionMarks
+  readonly bare?: boolean
+  readonly marks?: MarkFinish
   readonly children: ReactNode
 }) {
   return (
     <Section
       as="div"
       tone={tone}
-      layout={layout}
+      bare={bare}
       marks={marks}
-      rhythm="sm"
-      className={MINI_SECTION_CLASSES}
+      space="sm"
+      className="[--section-space:0.875rem]"
     >
-      <SectionContainer container={false}>
-        <SectionContent frame="open">{children}</SectionContent>
-      </SectionContainer>
+      <div className="px-3">{children}</div>
     </Section>
   )
 }
 
-function SeamlessCell({
+function PartitionCell({
   title,
   detail,
+  span,
+  rowSpan,
   monoTitle = false,
   className,
   ...props
-}: Omit<ComponentProps<"div">, "title"> & {
+}: Omit<ComponentProps<typeof Cell>, "title"> & {
   readonly title: string
   readonly detail: string
   readonly monoTitle?: boolean
 }) {
   return (
-    <div
+    <Cell
+      span={span}
+      rowSpan={rowSpan}
       className={cn(
-        "flex min-w-0 flex-col gap-0.5 bg-background p-3",
+        "flex flex-col gap-0.5 bg-background [--cell-pad:0.875rem]",
         className
       )}
       {...props}
@@ -657,52 +705,183 @@ function SeamlessCell({
         {title}
       </span>
       <span className="text-xs text-muted-foreground">{detail}</span>
-    </div>
+    </Cell>
   )
 }
 
-function SectionGuidesDemo() {
+function PageAndSectionDemo() {
   return (
     <div
       data-testid="atlas-section-guides"
-      className="flex min-w-0 flex-col gap-6"
+      className="flex min-w-0 flex-col gap-8"
     >
       <SubsectionHeader
-        title="1. Section Guides (2×2 Line Geometry)"
-        description="Choose purely which structural lines are drawn — none, horizontal rules, vertical rails only, or a full grid. Corner finishes compose independently below."
+        title="1. Page & Section (2×2 Subgrid Geometry, Tones, Bare & Bleed)"
+        description="Compose <Page rails breaks> across four orthogonal line geometries with zero wrapper elements. Every direct <Section> joins the 3-track subgrid automatically."
       />
+
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-        {GUIDE_SPECIMENS.map((specimen) => (
-          <SpecimenBlock
-            key={specimen.guide}
-            data-atlas-guide={specimen.guide}
-            title={specimen.title}
-            snippet={specimen.snippet}
-            summary={specimen.summary}
-            stage
+        {GUIDE_SPECIMENS.map((specimen) => {
+          const { rails, breaks } = pageGuideToProps(specimen.guide)
+          return (
+            <SpecimenBlock
+              key={specimen.guide}
+              data-atlas-guide={specimen.guide}
+              title={specimen.title}
+              snippet={specimen.snippet}
+              summary={specimen.summary}
+              stage
+            >
+              <Page
+                rails={rails}
+                breaks={breaks}
+                width="full"
+                className="[--page-gutter:1rem]"
+              >
+                <MiniBand tone="default">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-foreground">
+                      Band 1 · default
+                    </span>
+                    <code className="font-mono text-muted-foreground">
+                      grid-column: content
+                    </code>
+                  </div>
+                </MiniBand>
+                <MiniBand tone="muted">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-foreground">
+                      Band 2 · muted
+                    </span>
+                    <span className="text-muted-foreground">
+                      Subgrid sibling
+                    </span>
+                  </div>
+                </MiniBand>
+              </Page>
+            </SpecimenBlock>
+          )
+        })}
+      </div>
+
+      <div
+        data-testid="atlas-section-tones-layouts"
+        className="flex min-w-0 flex-col gap-4"
+      >
+        <div className="flex flex-col gap-1">
+          <h4 className="text-sm font-medium text-foreground">
+            Tones, &lt;Section bare&gt;, data-bleed &amp; Local Mark Override
+          </h4>
+          <p className="text-xs text-muted-foreground">
+            Shift emphasis with{" "}
+            <code className="font-mono text-foreground">tone</code>, opt a band
+            out of rails and breaks with{" "}
+            <code className="font-mono text-foreground">bare</code>, suppress
+            marks with{" "}
+            <code className="font-mono text-foreground">
+              marks=&quot;none&quot;
+            </code>
+            , or let any direct child span full width via{" "}
+            <code className="font-mono text-foreground">data-bleed</code>.
+          </p>
+        </div>
+
+        <div className="rounded-lg bg-muted/25 p-5">
+          <Page
+            rails
+            breaks
+            marks="crosshair"
+            className="[--page-content:38rem] [--page-gutter:1.25rem]"
           >
-            <SectionRail guide={specimen.guide} width="full">
-              <MiniBand tone="default">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-medium text-foreground">
-                    Band 1 · default
-                  </span>
-                  <code className="font-mono text-muted-foreground">
-                    &lt;SectionContainer&gt;
-                  </code>
-                </div>
-              </MiniBand>
-              <MiniBand tone="muted">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-medium text-foreground">
-                    Band 2 · muted
-                  </span>
-                  <span className="text-muted-foreground">Adjacent band</span>
-                </div>
-              </MiniBand>
-            </SectionRail>
-          </SpecimenBlock>
-        ))}
+            {TONE_SPECIMENS.map((item) => (
+              <Section
+                key={item.id}
+                as="div"
+                tone={item.tone}
+                bare={item.bare}
+                marks={item.marks}
+                space="sm"
+                className="gap-y-2 [--section-space:0.875rem]"
+              >
+                {item.bleed ? (
+                  <div
+                    data-bleed=""
+                    className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 text-xs"
+                  >
+                    <code className="font-mono font-medium">
+                      {item.snippet}
+                    </code>
+                    <span className="opacity-80">{item.summary}</span>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-3 text-xs">
+                    <code className="font-mono font-medium">
+                      {item.snippet}
+                    </code>
+                    <span className="text-muted-foreground">
+                      {item.summary}
+                    </span>
+                  </div>
+                )}
+                {item.id === "muted" && (
+                  <SectionFooter ruled className="px-3 text-xs">
+                    <code className="font-mono">
+                      &lt;SectionFooter ruled&gt;
+                    </code>
+                    <span>Single rule token</span>
+                  </SectionFooter>
+                )}
+              </Section>
+            ))}
+          </Page>
+        </div>
+      </div>
+
+      <div
+        data-testid="atlas-section-space"
+        className="flex min-w-0 flex-col gap-3"
+      >
+        <div className="flex flex-col gap-1">
+          <h4 className="text-sm font-medium text-foreground">
+            Section Vertical Space Cadence
+          </h4>
+          <p className="text-xs text-muted-foreground">
+            Control band padding directly via{" "}
+            <code className="font-mono text-foreground">
+              space=&quot;none | sm | default | lg&quot;
+            </code>
+            ; default adapts automatically to Theme density.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {SPACE_SPECIMENS.map((item) => (
+            <div
+              key={item.space}
+              className="flex min-w-0 flex-col justify-between gap-2 rounded-lg bg-muted/25 p-3"
+            >
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <code className="font-mono font-medium text-foreground">
+                  space=&quot;{item.space}&quot;
+                </code>
+                <span className="font-mono text-muted-foreground">
+                  {item.tokenValue}
+                </span>
+              </div>
+              <Page
+                rails
+                breaks
+                width="full"
+                className="[--page-gutter:0.5rem]"
+              >
+                <Section as="div" tone="muted" space={item.space}>
+                  <div className="bg-background px-2.5 py-1.5 text-xs text-muted-foreground">
+                    {item.summary}
+                  </div>
+                </Section>
+              </Page>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   )
@@ -710,16 +889,18 @@ function SectionGuidesDemo() {
 
 function CornerMarksDemo() {
   const idPrefix = useId()
-  const [guide, setGuide] = useState<SectionGuide>("grid")
+  const [guide, setGuide] = useState<SectionGuideOption>("grid")
   const [marks, setMarks] = useState<CornerMarksOption>("brackets")
-  const [markScope, setMarkScope] = useState<BentoGridMarkScope>("all")
   const [markSize, setMarkSize] = useState<AtlasMarkSizeOverride>("10px")
+  const [exactVertices, setExactVertices] = useState(false)
 
   const activeSizeOption =
     MARK_SIZE_OPTIONS.find((item) => item.value === markSize) ??
     DEFAULT_MARK_SIZE_OPTION
+  const guideProps = pageGuideToProps(guide)
 
-  const liveSnippet = `<BentoGrid variant="seamless"${marks === "none" ? "" : ` marks="${marks}"`}${markScope === "all" ? "" : ' markScope="corners"'}>`
+  const activeExactVertices = marks !== "none" && exactVertices
+  const liveSnippet = `<Grid rules="rows cols" edges="all"${marks === "none" ? "" : ` marks="${marks}"`}${activeExactVertices ? " markOverlay={<GridVertices />}" : ""}>`
 
   return (
     <div
@@ -727,8 +908,8 @@ function CornerMarksDemo() {
       className="flex min-w-0 flex-col gap-6"
     >
       <SubsectionHeader
-        title="2. Corner Marks & Finishes"
-        description="Pair any section guide or complex multi-span BentoGrid with orthogonal finishes. Every outer corner, T-junction (┬ ┴ ├ ┤), and interior cross (┼) cascades from scoped border tokens."
+        title="2. Unified 5-Finish Marks & Standalone <Marks>"
+        description="One CSS mark engine powers <Page>, <Section>, <Grid>, and standalone <Marks> with zero JavaScript by default. Toggle Exact vertices to opt into <GridVertices /> for all 9 interior topologies."
       />
 
       <div className="flex min-w-0 flex-col gap-4">
@@ -736,8 +917,8 @@ function CornerMarksDemo() {
           <div className="flex flex-wrap items-end gap-4">
             <AtlasSelectField
               id={`${idPrefix}-marks-guide`}
-              label="Rail guide"
-              ariaLabel="Corner marks sandbox rail guide"
+              label="Page guide"
+              ariaLabel="Corner marks sandbox page guide"
               value={guide}
               items={SECTION_GUIDE_OPTIONS}
               widthClass="w-32"
@@ -747,24 +928,13 @@ function CornerMarksDemo() {
             />
             <AtlasSelectField
               id={`${idPrefix}-marks-finish`}
-              label="Corner finish"
-              ariaLabel="Corner marks sandbox corner finish"
+              label="Mark finish"
+              ariaLabel="Corner marks sandbox mark finish"
               value={marks}
               items={CORNER_MARKS_OPTIONS}
               widthClass="w-36"
               onValueChange={(next) => {
                 if (isCornerMarksOption(next)) setMarks(next)
-              }}
-            />
-            <AtlasSelectField
-              id={`${idPrefix}-marks-scope`}
-              label="Grid vertices"
-              ariaLabel="Corner marks sandbox grid vertices"
-              value={markScope}
-              items={MARK_SCOPE_OPTIONS}
-              widthClass="w-44"
-              onValueChange={(next) => {
-                if (isBentoGridMarkScope(next)) setMarkScope(next)
               }}
             />
             <AtlasSelectField
@@ -778,6 +948,18 @@ function CornerMarksDemo() {
                 if (isAtlasMarkSizeOverride(next)) setMarkSize(next)
               }}
             />
+            <div className="flex h-8 items-center gap-2 ps-1">
+              <Switch
+                id="atlas-marks-exact-vertices"
+                size="sm"
+                checked={activeExactVertices}
+                disabled={marks === "none"}
+                onCheckedChange={setExactVertices}
+              />
+              <Label htmlFor="atlas-marks-exact-vertices">
+                Exact vertices (&lt;GridVertices /&gt;)
+              </Label>
+            </div>
           </div>
           <code className="font-mono text-xs text-muted-foreground">
             {liveSnippet}
@@ -791,14 +973,21 @@ function CornerMarksDemo() {
             activeSizeOption.className
           )}
         >
-          <SectionRail guide={guide} marks={marks} width="full">
+          <Page
+            rails={guideProps.rails}
+            breaks={guideProps.breaks}
+            marks={marks}
+            width="full"
+            className="[--page-gutter:1.25rem]"
+          >
             <MiniBand tone="default">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-medium text-foreground">
                   Upper section
                 </span>
                 <code className="font-mono text-muted-foreground">
-                  guide=&quot;{guide}&quot; · marks=&quot;{marks}&quot;
+                  rails={String(guideProps.rails)} · breaks=
+                  {String(guideProps.breaks)} · marks=&quot;{marks}&quot;
                 </code>
               </div>
             </MiniBand>
@@ -808,11 +997,11 @@ function CornerMarksDemo() {
                   Lower section
                 </span>
                 <code className="font-mono text-muted-foreground">
-                  --mark-width · --mark-color
+                  0-JS ::after corner marks
                 </code>
               </div>
             </MiniBand>
-          </SectionRail>
+          </Page>
 
           <div
             data-testid="atlas-corner-marks-grid-stage"
@@ -820,365 +1009,193 @@ function CornerMarksDemo() {
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               <span className="font-medium text-foreground">
-                Complex asymmetric BentoGrid (all 9 vertex topologies: ┌ ┐ └ ┘ ┬
-                ┴ ├ ┤ ┼)
+                Complex multi-span &lt;Grid&gt; (
+                {activeExactVertices
+                  ? "Opt-in <GridVertices /> · all 9 roles: ┌ ┐ └ ┘ ┬ ┴ ├ ┤ ┼"
+                  : "0-JS CSS default · 4 outer corners, 0 observers"}
+                )
               </span>
               <code className="font-mono">
-                grid-cols-4 · col-span-2 · row-span-2 · col-span-3
+                --cols: 4 · span=2 rowSpan=2 · span=3
               </code>
             </div>
             <div className="p-3">
-              <BentoGrid
-                variant="seamless"
+              <Grid
+                rules="rows cols"
+                edges="all"
                 marks={marks}
-                markScope={markScope}
-                className="grid-cols-1 md:grid-cols-4"
+                markOverlay={activeExactVertices ? <GridVertices /> : undefined}
+                className="[--cols:1] md:[--cols:4]"
               >
-                <SeamlessCell
+                <PartitionCell
+                  span={2}
+                  rowSpan={2}
                   title="Hero Span (2×2)"
-                  detail="Outer ┌ + interior ├ & ┴ against right & bottom seams"
-                  className="min-h-32 justify-between p-4 md:col-span-2 md:row-span-2"
+                  detail="Outer ┌ + interior ├ & ┴ seams"
+                  className="min-h-32 justify-between [--cell-pad:1rem]"
                 />
-                <SeamlessCell
+                <PartitionCell
                   title="Top Mid (1×1)"
                   detail="Top ┬ + interior ┼"
-                  className="p-4"
+                  className="[--cell-pad:1rem]"
                 />
-                <SeamlessCell
+                <PartitionCell
                   title="Top End (1×1)"
                   detail="Outer ┐ + right ┤"
-                  className="p-4"
+                  className="[--cell-pad:1rem]"
                 />
-                <SeamlessCell
+                <PartitionCell
                   title="Center (1×1)"
                   detail="Interior ├, ┼, ┴"
-                  className="p-4"
+                  className="[--cell-pad:1rem]"
                 />
-                <SeamlessCell
+                <PartitionCell
                   title="Mid End (1×1)"
                   detail="Right ┤ + interior ┴"
-                  className="p-4"
+                  className="[--cell-pad:1rem]"
                 />
-                <SeamlessCell
+                <PartitionCell
                   title="Footer Lead (1×1)"
                   detail="Left ├ + bottom ┴"
-                  className="p-4"
+                  className="[--cell-pad:1rem]"
                 />
-                <SeamlessCell
+                <PartitionCell
+                  span={3}
                   title="Footer Wide (3×1)"
                   detail="Interior ┬ & ┴ + outer ┘"
-                  className="p-4 md:col-span-3"
+                  className="[--cell-pad:1rem]"
                 />
-              </BentoGrid>
+              </Grid>
             </div>
           </div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-        {MARK_SPECIMENS.map((specimen) => (
-          <SpecimenBlock
-            key={specimen.id}
-            data-atlas-mark={specimen.id}
-            title={specimen.title}
-            snippet={specimen.snippet}
-            summary={specimen.summary}
-            stage
-          >
-            <div className="p-2">
-              <SectionRail
-                guide={specimen.guide}
-                marks={specimen.marks}
-                width="full"
-              >
-                <MiniBand tone="default">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-medium text-foreground">
-                      Band 1 · default
-                    </span>
-                    <code className="font-mono text-muted-foreground">
-                      marks=&quot;{specimen.marks}&quot;
-                    </code>
-                  </div>
-                </MiniBand>
-                <MiniBand tone="muted">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-medium text-foreground">
-                      Band 2 · muted
-                    </span>
-                    <span className="text-muted-foreground">
-                      guide=&quot;{specimen.guide}&quot;
-                    </span>
-                  </div>
-                </MiniBand>
-              </SectionRail>
-            </div>
-          </SpecimenBlock>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function SectionBreaksDemo() {
-  const idPrefix = useId()
-  const [variant, setVariant] = useState<SectionBreakVariant>("hatched")
-  const [size, setSize] = useState<SectionBreakSize>("default")
-  const [railGuide, setRailGuide] = useState<SectionGuide>("grid")
-  const [railMarks, setRailMarks] = useState<CornerMarksOption>("extend")
-
-  const liveSnippet = `<SectionBreak variant="${variant}"${size === "default" ? "" : ` size="${size}"`} />`
-
-  return (
-    <div
-      data-testid="atlas-section-breaks"
-      className="flex min-w-0 flex-col gap-6"
-    >
-      <SubsectionHeader
-        title="3. Section Breaks"
-        description="Place <SectionBreak /> between two bands to pause vertical flow with an open gap, continuous guide rails, or a diagonal hatch."
-      />
-
-      <div className="flex min-w-0 flex-col gap-4">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 rounded-xl bg-muted/35 p-4">
-          <div className="flex flex-wrap items-end gap-4">
-            <AtlasSelectField
-              id={`${idPrefix}-variant`}
-              label="Break variant"
-              ariaLabel="Section break variant"
-              value={variant}
-              items={BREAK_VARIANT_OPTIONS}
-              widthClass="w-32"
-              onValueChange={(next) => {
-                if (isSectionBreakVariant(next)) setVariant(next)
-              }}
-            />
-            <AtlasSelectField
-              id={`${idPrefix}-size`}
-              label="Break size"
-              ariaLabel="Section break size"
-              value={size}
-              items={BREAK_SIZE_OPTIONS}
-              widthClass="w-40"
-              onValueChange={(next) => {
-                if (isSectionBreakSize(next)) setSize(next)
-              }}
-            />
-            <AtlasSelectField
-              id={`${idPrefix}-rail-guide`}
-              label="Rail guide"
-              ariaLabel="Section break rail guide"
-              value={railGuide}
-              items={SECTION_GUIDE_OPTIONS}
-              widthClass="w-32"
-              onValueChange={(next) => {
-                if (isSectionGuideOption(next)) setRailGuide(next)
-              }}
-            />
-            <AtlasSelectField
-              id={`${idPrefix}-rail-marks`}
-              label="Corner marks"
-              ariaLabel="Section break corner marks"
-              value={railMarks}
-              items={CORNER_MARKS_OPTIONS}
-              widthClass="w-32"
-              onValueChange={(next) => {
-                if (isCornerMarksOption(next)) setRailMarks(next)
-              }}
-            />
-          </div>
-          <code className="font-mono text-xs text-muted-foreground">
-            {liveSnippet}
-          </code>
-        </div>
-
-        <div
-          data-testid="atlas-section-breaks-stage"
-          className="rounded-lg bg-muted/25 p-5"
+        <SpecimenBlock
+          data-testid="atlas-standalone-marks"
+          title="Standalone <Marks> Wrapper (0 JS)"
+          snippet='<Marks finish="crosshair"><Card /></Marks>'
+          summary="Frames any untouched vendored component with 4-corner marks and sharpens its outer radius automatically."
+          stage
         >
-          <SectionRail guide={railGuide} marks={railMarks} width="full">
-            <MiniBand tone="default">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-foreground">
-                  Upper section
-                </span>
-                <code className="font-mono text-muted-foreground">
-                  guide=&quot;{railGuide}&quot;
-                </code>
-              </div>
-            </MiniBand>
-            <SectionBreak variant={variant} size={size} />
-            <MiniBand tone="muted">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-foreground">
-                  Lower section
-                </span>
-                <code className="font-mono text-muted-foreground">
-                  --section-break-size
-                </code>
-              </div>
-            </MiniBand>
-          </SectionRail>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-        {BREAK_COMPARISON_ITEMS.map((item) => (
-          <SpecimenBlock
-            key={item.variant}
-            data-atlas-break-variant={item.variant}
-            title={item.title}
-            snippet={item.snippet}
-            summary={item.summary}
-            stage
-          >
-            <SectionRail guide="grid" width="full">
-              <MiniBand tone="default">
-                <span className="text-xs font-medium text-foreground">
-                  Above
-                </span>
-              </MiniBand>
-              <SectionBreak variant={item.variant} size="sm" />
-              <MiniBand tone="muted">
-                <span className="text-xs font-medium text-foreground">
-                  Below
-                </span>
-              </MiniBand>
-            </SectionRail>
-          </SpecimenBlock>
-        ))}
-      </div>
-
-      <SpecimenBlock
-        data-testid="atlas-section-break-custom-tokens"
-        title="Custom token override"
-        snippet="[--section-break-size:2.25rem] [--section-break-pattern-size:14px] [--section-break-pattern-angle:45deg]"
-        summary="Override height, hatch pitch, or stripe angle on any single <SectionBreak /> via CSS custom properties."
-        stage
-      >
-        <SectionRail guide="grid" width="full">
-          <MiniBand tone="default">
-            <span className="text-xs font-medium text-foreground">Above</span>
-          </MiniBand>
-          <SectionBreak
-            variant="hatched"
-            className="[--section-break-pattern-angle:45deg] [--section-break-pattern-size:14px] [--section-break-size:2.25rem]"
-          />
-          <MiniBand tone="muted">
-            <span className="text-xs font-medium text-foreground">Below</span>
-          </MiniBand>
-        </SectionRail>
-      </SpecimenBlock>
-    </div>
-  )
-}
-
-function SectionTonesDemo() {
-  return (
-    <div
-      data-testid="atlas-section-tones-layouts"
-      className="flex min-w-0 flex-col gap-6"
-    >
-      <SubsectionHeader
-        title="4. Band Tones & Full Bleed"
-        description='Shift visual emphasis with tone, break edge-to-edge past the rails with layout="bleed", or suppress corner marks on a single band with marks="none".'
-      />
-      <div className="rounded-lg bg-muted/25 p-5">
-        <SectionRail
-          guide="grid"
-          marks="crosshair"
-          className="[--frame-rail-width:36rem]"
-        >
-          {TONE_SPECIMENS.map((item) => (
-            <MiniBand
-              key={item.tone}
-              tone={item.tone}
-              layout={item.layout}
-              marks={item.marks}
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs">
-                <code className="font-mono font-medium">{item.snippet}</code>
-                <span className="text-(--frame-section-muted-fg,var(--muted-foreground))">
-                  {item.summary}
-                </span>
-              </div>
-            </MiniBand>
-          ))}
-        </SectionRail>
-      </div>
-    </div>
-  )
-}
-
-function ContentFramesDemo() {
-  return (
-    <div
-      data-testid="atlas-content-frames"
-      className="flex min-w-0 flex-col gap-6"
-    >
-      <SubsectionHeader
-        title="5. Content & Footer Frames"
-        description="Control how <SectionContent> and <SectionFooter> align inside <SectionContainer> — padded gutters, top dividers, edge-to-edge flush contact, or an inset surface."
-      />
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-        {CONTENT_FRAME_SPECIMENS.map((specimen) => (
-          <SpecimenBlock
-            key={specimen.frame}
-            data-atlas-content-frame={specimen.frame}
-            title={specimen.title}
-            snippet={specimen.snippet}
-            summary={specimen.summary}
-            stage
-          >
-            <SectionRail guide="grid" width="full">
-              <Section
-                as="div"
-                tone="default"
-                rhythm="sm"
-                className={MINI_SECTION_CLASSES}
-              >
-                <SectionContainer container={false}>
-                  <SectionHeader>
-                    <p className="font-heading text-sm font-semibold text-foreground">
-                      Band Header
-                    </p>
-                  </SectionHeader>
-                  <SectionContent frame={specimen.frame}>
-                    {specimen.frame === "flush" ? (
-                      <div className="bg-muted/50 px-4 py-3 text-xs text-foreground">
-                        Touches both section rails edge to edge.
-                      </div>
-                    ) : specimen.frame === "surface" ? (
-                      <p className="text-xs text-muted-foreground">
-                        Flat prose, tables, or recessed wells belong here —
-                        never nested cards.
-                      </p>
-                    ) : (
-                      <div className="rounded-md bg-muted/45 px-3 py-2.5 text-xs text-foreground">
-                        Padded content aligned to section gutters.
-                      </div>
-                    )}
-                  </SectionContent>
-                  <SectionFooter frame={specimen.footerFrame}>
+          <div className="p-3">
+            <Marks finish="crosshair">
+              <Card size="sm">
+                <CardHeader>
+                  <CardTitle className="flex items-center justify-between gap-2">
+                    <span>Framed Vendored Card</span>
+                    <Badge variant="outline">0 JS</Badge>
+                  </CardTitle>
+                  <CardDescription>
+                    Wrapped directly in{" "}
                     <code className="font-mono text-xs">
-                      {`<SectionFooter frame="${specimen.footerFrame}">`}
-                    </code>
-                  </SectionFooter>
-                </SectionContainer>
-              </Section>
-            </SectionRail>
-          </SpecimenBlock>
-        ))}
+                      &lt;Marks finish=&quot;crosshair&quot;&gt;
+                    </code>{" "}
+                    with zero observers or modifications to{" "}
+                    <code className="font-mono text-xs">packages/ui</code>.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Well size="sm">
+                    <span className="font-mono text-xs text-muted-foreground">
+                      data-marks-frame + data-marks=&quot;crosshair&quot;
+                    </span>
+                  </Well>
+                </CardContent>
+              </Card>
+            </Marks>
+          </div>
+        </SpecimenBlock>
+
+        <SpecimenBlock
+          data-testid="atlas-opt-in-vertices-specimen"
+          title="Opt-in <GridVertices /> Overlay"
+          snippet='<Grid rules="rows cols" edges="all" marks="crosshair" markOverlay={<GridVertices />}>'
+          summary="Mounts a sibling vertex layer outside clip bounds and atomically suppresses static ::after corners once measured."
+          stage
+        >
+          <div className="p-3">
+            <Grid
+              rules="rows cols"
+              edges="all"
+              marks="crosshair"
+              markOverlay={<GridVertices />}
+              className="[--cols:1] sm:[--cols:3]"
+            >
+              <PartitionCell
+                rowSpan={2}
+                title="Lead Span (1×2)"
+                detail="Row span · interior ├"
+                className="justify-between"
+              />
+              <PartitionCell title="Cell B" detail="Top ┬ + interior ┼" />
+              <PartitionCell title="Cell C" detail="Outer ┐ + right ┤" />
+              <PartitionCell title="Cell D" detail="Interior ┼ + bottom ┴" />
+              <PartitionCell title="Cell E" detail="Outer ┘ vertex" />
+            </Grid>
+          </div>
+        </SpecimenBlock>
+      </div>
+
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+        {MARK_SPECIMENS.map((specimen) => {
+          const { rails, breaks } = pageGuideToProps(specimen.guide)
+          return (
+            <SpecimenBlock
+              key={specimen.id}
+              data-atlas-mark={specimen.id}
+              title={specimen.title}
+              snippet={specimen.snippet}
+              summary={specimen.summary}
+              stage
+            >
+              <div className="p-2">
+                <Page
+                  rails={rails}
+                  breaks={breaks}
+                  marks={specimen.marks}
+                  width="full"
+                  className="[--page-gutter:1rem]"
+                >
+                  <MiniBand tone="default">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-foreground">
+                        Band 1 · default
+                      </span>
+                      <code className="font-mono text-muted-foreground">
+                        marks=&quot;{specimen.marks}&quot;
+                      </code>
+                    </div>
+                  </MiniBand>
+                  <MiniBand tone="muted">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-medium text-foreground">
+                        Band 2 · muted
+                      </span>
+                      <span className="text-muted-foreground">
+                        {specimen.guide}
+                      </span>
+                    </div>
+                  </MiniBand>
+                </Page>
+              </div>
+            </SpecimenBlock>
+          )
+        })}
       </div>
     </div>
   )
 }
 
-function BentoGridsDemo() {
+function GridPartitionsDemo() {
   const idPrefix = useId()
-  const [bentoMarks, setBentoMarks] = useState<CornerMarksOption>("brackets")
-  const [bentoMarkScope, setBentoMarkScope] =
-    useState<BentoGridMarkScope>("all")
+  const [sandboxRules, setSandboxRules] = useState<CanvasGridRules>("rows cols")
+  const [sandboxEdges, setSandboxEdges] = useState<CanvasGridEdges>("all")
+
+  const isSandboxPartitioned =
+    sandboxRules !== "none" || sandboxEdges !== "none"
+  const sandboxSnippet = `<Grid${sandboxRules !== "none" ? ` rules="${sandboxRules}"` : ""}${sandboxEdges !== "none" ? ` edges="${sandboxEdges}"` : ""}>`
 
   return (
     <div
@@ -1186,19 +1203,88 @@ function BentoGridsDemo() {
       className="flex min-w-0 flex-col gap-6"
     >
       <SubsectionHeader
-        title="6. BentoGrid Arrangements"
-        description="Choose spaced cards or shared-seam cells. Seamless grids share the exact same corner mark finishes, keep trailing empty slots transparent, and stop nested grids from stacking borders."
+        title="3. <Grid> & <Cell> Partitions"
+        description="Pair interior rules (none, rows, cols, rows cols) independently with outer edges (none, all, rounded, flush). Orphan slots stay transparent, spans clamp to --cols, and nested grids stay isolated."
       />
+
+      <div
+        data-testid="atlas-grid-partition-sandbox"
+        className="flex min-w-0 flex-col gap-4"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 rounded-xl bg-muted/35 p-4">
+          <div className="flex flex-wrap items-end gap-4">
+            <AtlasSelectField
+              id={`${idPrefix}-grid-rules`}
+              label="Grid rules"
+              ariaLabel="Atlas grid sandbox rules"
+              value={sandboxRules}
+              items={CANVAS_GRID_RULES_OPTIONS}
+              widthClass="w-40"
+              onValueChange={(next) => {
+                if (isCanvasGridRules(next)) setSandboxRules(next)
+              }}
+            />
+            <AtlasSelectField
+              id={`${idPrefix}-grid-edges`}
+              label="Grid edges"
+              ariaLabel="Atlas grid sandbox edges"
+              value={sandboxEdges}
+              items={CANVAS_GRID_EDGES_OPTIONS}
+              widthClass="w-36"
+              onValueChange={(next) => {
+                if (isCanvasGridEdges(next)) setSandboxEdges(next)
+              }}
+            />
+          </div>
+          <code className="font-mono text-xs text-muted-foreground">
+            {sandboxSnippet}
+          </code>
+        </div>
+
+        <div className="rounded-lg bg-muted/25 p-4">
+          <Grid
+            rules={sandboxRules}
+            edges={sandboxEdges}
+            className={cn(
+              "[--cols:1] sm:[--cols:3]",
+              !isSandboxPartitioned && "gap-3"
+            )}
+          >
+            <PartitionCell
+              title="Cell 1"
+              detail={`rules="${sandboxRules}"`}
+              className={cn(
+                !isSandboxPartitioned && "rounded-xl border border-border"
+              )}
+            />
+            <PartitionCell
+              title="Cell 2"
+              detail={`edges="${sandboxEdges}"`}
+              className={cn(
+                !isSandboxPartitioned && "rounded-xl border border-border"
+              )}
+            />
+            <Card size="sm" className="min-w-0">
+              <CardHeader>
+                <CardTitle>Untouched &lt;Card&gt;</CardTitle>
+                <CardDescription>
+                  {isSandboxPartitioned
+                    ? "Auto-flattened inside partition"
+                    : "Owns active Theme framing"}
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          </Grid>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
         <SpecimenBlock
-          title="Gapped"
-          snippet='<BentoGrid variant="gapped">'
-          summary="Spaced layout where every Card keeps its active Theme border, radius, and shadow."
+          title="Gapped (Unpartitioned)"
+          snippet="<Grid>"
+          summary="Plain grid with zero frame wrapper — every Card keeps its active Theme border, radius, and shadow."
         >
-          <BentoGrid
-            variant="gapped"
-            className="grid-cols-1 gap-3 sm:grid-cols-3"
-          >
+          <Grid className="grid-cols-1 gap-3 sm:grid-cols-3">
             {["Card 1", "Card 2", "Card 3"].map((title) => (
               <Card key={title} size="sm" className="min-w-0">
                 <CardHeader>
@@ -1207,155 +1293,75 @@ function BentoGridsDemo() {
                 </CardHeader>
               </Card>
             ))}
-          </BentoGrid>
+          </Grid>
         </SpecimenBlock>
 
         <SpecimenBlock
-          title="Seamless (rounded frame)"
-          snippet='<BentoGrid variant="seamless">'
-          summary="Single-width inner seams clipped cleanly to outer theme radius."
+          title="Rounded Outer Clip"
+          snippet='<Grid rules="rows cols" edges="rounded">'
+          summary="Interior seams clipped cleanly to --edge-radius (defaults to Theme outer radius)."
         >
-          <BentoGrid variant="seamless" className="grid-cols-1 sm:grid-cols-3">
+          <Grid
+            rules="rows cols"
+            edges="rounded"
+            className="[--cols:1] sm:[--cols:3]"
+          >
             {["Cell A", "Cell B", "Cell C"].map((title) => (
-              <SeamlessCell
+              <PartitionCell
                 key={title}
                 title={title}
-                detail="Shared inner seam"
-                className="p-3.5"
+                detail="Clipped to --edge-radius"
               />
             ))}
-          </BentoGrid>
+          </Grid>
         </SpecimenBlock>
 
         <SpecimenBlock
-          data-testid="atlas-bento-marks-specimen"
-          title="Seamless + intersection marks"
-          snippet={
-            bentoMarks === "none"
-              ? '<BentoGrid variant="seamless">'
-              : `<BentoGrid variant="seamless" marks="${bentoMarks}"${bentoMarkScope === "all" ? "" : ' markScope="corners"'}>`
-          }
-          summary="Marks outer corners, T-junctions, and interior crosses aligned to --grid-border-width."
-        >
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-end gap-3">
-              <AtlasSelectField
-                id={`${idPrefix}-bento-marks`}
-                label="Corner finish"
-                ariaLabel="Atlas BentoGrid corner finish"
-                value={bentoMarks}
-                items={CORNER_MARKS_OPTIONS}
-                widthClass="w-36"
-                onValueChange={(next) => {
-                  if (isCornerMarksOption(next)) setBentoMarks(next)
-                }}
-              />
-              <AtlasSelectField
-                id={`${idPrefix}-bento-mark-scope`}
-                label="Grid vertices"
-                ariaLabel="Atlas BentoGrid grid vertices"
-                value={bentoMarkScope}
-                items={MARK_SCOPE_OPTIONS}
-                widthClass="w-44"
-                onValueChange={(next) => {
-                  if (isBentoGridMarkScope(next)) setBentoMarkScope(next)
-                }}
-              />
-            </div>
-            <div className="p-3">
-              <BentoGrid
-                variant="seamless"
-                marks={bentoMarks}
-                markScope={bentoMarkScope}
-                className="grid-cols-1 sm:grid-cols-3"
-              >
-                <SeamlessCell
-                  title="Lead Span (1×2)"
-                  detail="Row span · interior ├"
-                  className="justify-between p-3.5 sm:row-span-2"
-                />
-                <SeamlessCell
-                  title="Cell B"
-                  detail="Top ┬ + interior ┼"
-                  className="p-3.5"
-                />
-                <SeamlessCell
-                  title="Cell C"
-                  detail="Outer ┐ + right ┤"
-                  className="p-3.5"
-                />
-                <SeamlessCell
-                  title="Cell D"
-                  detail="Interior ┼ + bottom ┴"
-                  className="p-3.5"
-                />
-                <SeamlessCell
-                  title="Cell E"
-                  detail={
-                    bentoMarks === "none"
-                      ? "Rounded outer clip"
-                      : `marks="${bentoMarks}"`
-                  }
-                  className="p-3.5"
-                />
-              </BentoGrid>
-            </div>
-          </div>
-        </SpecimenBlock>
-
-        <SpecimenBlock
-          title="Flush to section rails"
-          snippet='<BentoGrid variant="seamless" flush>'
-          summary='Drops the outer grid border inside frame="flush" so seams join the rails cleanly.'
+          title="Flush to Page Rails"
+          snippet='<Grid rules="rows cols" edges="flush">'
+          summary="Drops the grid outer border inside a railed <Section> so inner rules meet page rails with zero double border."
           stage
         >
-          <SectionRail guide="grid" marks="extend" width="full">
-            <Section
-              as="div"
-              tone="muted"
-              rhythm="sm"
-              className={MINI_SECTION_CLASSES}
-            >
-              <SectionContainer container={false}>
-                <SectionHeader>
-                  <p className="font-heading text-xs font-semibold text-foreground">
-                    Header padded · Grid flush below
-                  </p>
-                </SectionHeader>
-                <SectionContent frame="flush">
-                  <BentoGrid
-                    variant="seamless"
-                    flush
-                    className="grid-cols-1 sm:grid-cols-3"
-                  >
-                    {["Flush 1", "Flush 2", "Flush 3"].map((cell) => (
-                      <SeamlessCell
-                        key={cell}
-                        title={cell}
-                        detail="Zero double border"
-                        className="bg-card"
-                      />
-                    ))}
-                  </BentoGrid>
-                </SectionContent>
-              </SectionContainer>
+          <Page
+            rails
+            breaks
+            marks="extend"
+            width="full"
+            className="[--page-gutter:1rem]"
+          >
+            <Section as="div" tone="muted" space="none">
+              <div className="px-3 py-2.5 text-xs font-semibold text-foreground">
+                Header padded · Grid flush rail-to-rail below
+              </div>
+              <Grid
+                rules="rows cols"
+                edges="flush"
+                frameClassName="border-t border-border"
+                className="[--cols:1] sm:[--cols:3]"
+              >
+                {["Flush 1", "Flush 2", "Flush 3"].map((cell) => (
+                  <PartitionCell
+                    key={cell}
+                    title={cell}
+                    detail="Zero double border"
+                    className="bg-card"
+                  />
+                ))}
+              </Grid>
             </Section>
-          </SectionRail>
+          </Page>
         </SpecimenBlock>
 
         <SpecimenBlock
           data-testid="atlas-orphan-proof"
-          title="Orphan-free proof (5 cells in 3 columns)"
-          snippet="grid-cols-3 · slot 6 transparent"
-          summary="Seams live on cell edges instead of a tinted grid gap, leaving empty slots transparent."
+          title="Orphan-Free Proof (5 Cells in 3 Columns)"
+          snippet='<Grid columns={3} rules="rows cols" edges="all">'
+          summary="Rules paint on cell edges over a transparent grid backing, leaving slot 6 completely clean."
         >
           <div className="rounded-lg bg-muted/35 p-2">
-            <BentoGrid
-              variant="seamless"
-              className="grid-cols-2 sm:grid-cols-3"
-            >
+            <Grid columns={3} rules="rows cols" edges="all">
               {ORPHAN_PROOF_CELLS.map((cell) => (
-                <SeamlessCell
+                <PartitionCell
                   key={cell.index}
                   data-atlas-orphan-cell={cell.index}
                   title={cell.title}
@@ -1363,20 +1369,65 @@ function BentoGridsDemo() {
                   monoTitle
                 />
               ))}
-            </BentoGrid>
+            </Grid>
+          </div>
+        </SpecimenBlock>
+
+        <SpecimenBlock
+          data-testid="atlas-span-clamp"
+          title="Responsive columns={3} Span Clamping & min Auto-fit"
+          snippet='<Grid columns={3}> + <Cell span={5}> · <Grid min="10rem">'
+          summary="Oversized spans clamp safely via min(--span, --cols) so layouts never overflow tracks; min enables CSS auto-fit."
+        >
+          <div className="flex flex-col gap-3">
+            <Grid columns={3} rules="rows cols" edges="all">
+              <PartitionCell
+                span={5}
+                title="span={5} → clamped to 3 cols"
+                detail="grid-column: span min(5, 3)"
+                monoTitle
+              />
+              <PartitionCell
+                span={2}
+                title="span={2}"
+                detail="Occupies 2 of 3 tracks"
+                monoTitle
+              />
+              <PartitionCell
+                title="span={1}"
+                detail="Remaining track"
+                monoTitle
+              />
+            </Grid>
+            <Grid min="10rem" rules="rows cols" edges="rounded">
+              <PartitionCell
+                title='min="10rem" · A'
+                detail="auto-fit track"
+                monoTitle
+              />
+              <PartitionCell
+                title='min="10rem" · B'
+                detail="auto-fit track"
+                monoTitle
+              />
+            </Grid>
           </div>
         </SpecimenBlock>
 
         <SpecimenBlock
           data-testid="atlas-nested-guard"
-          title="Nested seamless guard"
-          snippet="1-level seamless cap"
-          summary="A seamless grid nested inside another automatically degrades to spaced cells."
+          title="Independent Nested <Grid> inside <Cell padded={false}>"
+          snippet='<Cell padded={false}><Grid rules="rows" edges="none" /></Cell>'
+          summary="@scope stops outer cell flattening at any nested <Grid> boundary — mount gapped cards or flush sub-partitions cleanly."
         >
-          <BentoGrid variant="seamless" className="grid-cols-1 sm:grid-cols-2">
-            <div className="flex min-w-0 flex-col gap-2 bg-background p-3.5">
+          <Grid
+            rules="rows cols"
+            edges="all"
+            className="[--cols:1] sm:[--cols:2]"
+          >
+            <Cell className="flex flex-col gap-2.5 bg-background [--cell-pad:0.875rem]">
               <span className="text-xs font-medium text-foreground">
-                Outer cell 1
+                Outer cell 1 · Well + nested gapped Grid
               </span>
               <Well size="sm">
                 <p className="text-xs text-muted-foreground">
@@ -1384,15 +1435,10 @@ function BentoGridsDemo() {
                   <code className="font-mono text-foreground">
                     &lt;Well&gt;
                   </code>{" "}
-                  surface
+                  cavity
                 </p>
               </Well>
-            </div>
-            <div className="flex min-w-0 flex-col gap-2 bg-background p-3.5">
-              <span className="text-xs font-medium text-foreground">
-                Outer cell 2 · Nested grid
-              </span>
-              <BentoGrid variant="seamless" className="grid-cols-2">
+              <Grid className="grid-cols-2">
                 <Card size="sm" className="min-w-0">
                   <CardContent>
                     <span className="font-mono text-xs">Nested A</span>
@@ -1403,10 +1449,306 @@ function BentoGridsDemo() {
                     <span className="font-mono text-xs">Nested B</span>
                   </CardContent>
                 </Card>
-              </BentoGrid>
-            </div>
-          </BentoGrid>
+              </Grid>
+            </Cell>
+
+            <Cell padded={false} className="flex flex-col bg-background">
+              <div className="border-b border-border px-3.5 py-2 text-xs font-medium text-foreground">
+                Outer cell 2 · &lt;Cell padded=&#123;false&#125;&gt; + nested
+                rows Grid
+              </div>
+              <Grid rules="rows" edges="none">
+                <PartitionCell
+                  title="Sub-row 1"
+                  detail="Flush inner row rule (zero double border)"
+                />
+                <PartitionCell
+                  title="Sub-row 2"
+                  detail="Independent @scope boundary"
+                />
+                <PartitionCell
+                  title="Sub-row 3"
+                  detail="Outer edge clipped cleanly"
+                />
+              </Grid>
+            </Cell>
+          </Grid>
         </SpecimenBlock>
+      </div>
+    </div>
+  )
+}
+
+function VendoredPartitionsDemo() {
+  const idPrefix = useId()
+  const [itemEdges, setItemEdges] = useState<ItemGroupEdgeOption>("all")
+  const [tableRules, setTableRules] = useState<CanvasGridRules>("rows cols")
+  const [tableEdges, setTableEdges] = useState<CanvasGridEdges>("all")
+
+  const itemEdgeAttr = itemEdges === "none" ? undefined : itemEdges
+  const tableEdgeAttr = tableEdges === "none" ? undefined : tableEdges
+
+  return (
+    <div
+      data-testid="atlas-vendored-partitions"
+      className="flex min-w-0 flex-col gap-8"
+    >
+      <SubsectionHeader
+        title="4. Transversal Vendored packages/ui Partitions"
+        description="Apply data-rules, data-edges, and data-cols directly on untouched vendored ItemGroup, Table, and Accordion components — zero edits to packages/ui, full cascade from --rule-* tokens."
+      />
+
+      {/* ItemGroup 1D + 2D */}
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-4 rounded-xl bg-muted/35 p-4">
+          <div className="flex flex-col gap-0.5">
+            <h4 className="text-sm font-medium text-foreground">
+              &lt;ItemGroup&gt; (1D Joined List &amp; 2D Grid List)
+            </h4>
+            <p className="text-xs text-muted-foreground">
+              Preserves native{" "}
+              <code className="font-mono text-foreground">
+                role=&quot;list&quot;
+              </code>{" "}
+              and{" "}
+              <code className="font-mono text-foreground">
+                role=&quot;listitem&quot;
+              </code>{" "}
+              while switching between single-column rows and multi-column grids.
+            </p>
+          </div>
+          <AtlasSelectField
+            id={`${idPrefix}-item-edges`}
+            label="ItemGroup edges"
+            ariaLabel="Atlas ItemGroup outer edges"
+            value={itemEdges}
+            items={ITEM_GROUP_EDGE_OPTIONS}
+            widthClass="w-36"
+            onValueChange={(next) => {
+              if (isItemGroupEdgeOption(next)) setItemEdges(next)
+            }}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+          <SpecimenBlock
+            data-testid="atlas-item-group-1d"
+            title="1D Joined List"
+            snippet={`<ItemGroup data-rules="rows"${itemEdgeAttr ? ` data-edges="${itemEdgeAttr}"` : ""}>`}
+            summary="Collapses vertical gap and draws single-width --rule-width dividers between direct Item rows."
+          >
+            <ItemGroup data-rules="rows" data-edges={itemEdgeAttr}>
+              {VENDORED_ITEMS_1D.map((entry) => (
+                <Item key={entry.id} role="listitem" size="sm">
+                  <ItemContent>
+                    <ItemTitle>{entry.title}</ItemTitle>
+                    <ItemDescription>{entry.description}</ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <Badge variant="outline">{entry.badge}</Badge>
+                  </ItemActions>
+                </Item>
+              ))}
+            </ItemGroup>
+          </SpecimenBlock>
+
+          <SpecimenBlock
+            data-testid="atlas-item-group-2d"
+            title="2D Grid List (--cols: 2)"
+            snippet={`<ItemGroup data-rules="rows cols" data-cols="" style={{ "--cols": 2 }}>`}
+            summary="Switches ItemGroup to CSS Grid with row & column rules while keeping list accessibility intact."
+          >
+            <ItemGroup
+              data-rules="rows cols"
+              data-edges={itemEdgeAttr}
+              data-cols=""
+              style={{ "--cols": 2 } as CSSProperties}
+            >
+              {VENDORED_ITEMS_2D.map((entry) => (
+                <Item key={entry.id} role="listitem" size="sm">
+                  <ItemContent>
+                    <ItemTitle>{entry.title}</ItemTitle>
+                    <ItemDescription>{entry.description}</ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <Badge variant="secondary">{entry.badge}</Badge>
+                  </ItemActions>
+                </Item>
+              ))}
+            </ItemGroup>
+          </SpecimenBlock>
+        </div>
+      </div>
+
+      {/* Table interactive */}
+      <div
+        data-testid="atlas-table-partition"
+        className="flex min-w-0 flex-col gap-4"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 rounded-xl bg-muted/35 p-4">
+          <div className="flex flex-wrap items-end gap-4">
+            <AtlasSelectField
+              id={`${idPrefix}-table-rules`}
+              label="Table rules"
+              ariaLabel="Atlas table partition rules"
+              value={tableRules}
+              items={TABLE_RULES_OPTIONS}
+              widthClass="w-36"
+              onValueChange={(next) => {
+                if (isCanvasGridRules(next)) setTableRules(next)
+              }}
+            />
+            <AtlasSelectField
+              id={`${idPrefix}-table-edges`}
+              label="Table edges"
+              ariaLabel="Atlas table outer edges"
+              value={tableEdges}
+              items={TABLE_EDGES_OPTIONS}
+              widthClass="w-36"
+              onValueChange={(next) => {
+                if (isCanvasGridEdges(next)) setTableEdges(next)
+              }}
+            />
+          </div>
+          <code className="font-mono text-xs text-muted-foreground">
+            {`<Table data-rules="${tableRules}"${tableEdgeAttr ? ` data-edges="${tableEdgeAttr}"` : ""}>`}
+          </code>
+        </div>
+
+        <Table data-rules={tableRules} data-edges={tableEdgeAttr}>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="whitespace-normal">Component</TableHead>
+              <TableHead className="whitespace-normal">
+                Opt-in Attributes
+              </TableHead>
+              <TableHead className="whitespace-normal">
+                Partition Scope
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {VENDORED_TABLE_ROWS.map((row) => (
+              <TableRow key={row.primitive}>
+                <TableCell className="font-medium whitespace-normal">
+                  {row.primitive}
+                </TableCell>
+                <TableCell className="whitespace-normal">
+                  <code className="font-mono text-xs break-words text-muted-foreground">
+                    {row.attrs}
+                  </code>
+                </TableCell>
+                <TableCell className="whitespace-normal">
+                  <span className="text-muted-foreground">{row.scope}</span>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      {/* Accordion comparison */}
+      <div
+        data-testid="atlas-accordion-partition"
+        className="flex min-w-0 flex-col gap-4"
+      >
+        <div className="flex flex-col gap-1">
+          <h4 className="text-sm font-medium text-foreground">
+            &lt;Accordion&gt; (Flush vs Sharp vs Stock Rounded)
+          </h4>
+          <p className="text-xs text-muted-foreground">
+            Strip the stock outer box for rail-to-rail flush lists with{" "}
+            <code className="font-mono text-foreground">
+              data-rules=&quot;rows&quot;
+            </code>
+            , keep a sharp outer frame with{" "}
+            <code className="font-mono text-foreground">
+              data-edges=&quot;all&quot;
+            </code>
+            , or leave attributes off for stock rounded styling.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <SpecimenBlock
+            data-testid="atlas-accordion-flush"
+            title="Flush (Rail-to-Rail)"
+            snippet='<Accordion data-rules="rows">'
+            summary="Zero outer border or radius — interior row dividers only."
+            stage
+          >
+            <Accordion data-rules="rows" defaultValue={["flush-1"]}>
+              <AccordionItem value="flush-1">
+                <AccordionTrigger>Flush outer edges</AccordionTrigger>
+                <AccordionContent>
+                  Drops outer border and radius so items sit seamlessly against
+                  section rails or table panels.
+                </AccordionContent>
+              </AccordionItem>
+              <AccordionItem value="flush-2">
+                <AccordionTrigger>Shared --rule-width</AccordionTrigger>
+                <AccordionContent>
+                  Row dividers cascade automatically from the scoped rule width
+                  and color tokens.
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
+          </SpecimenBlock>
+
+          <SpecimenBlock
+            data-testid="atlas-accordion-sharp"
+            title="Sharp Frame"
+            snippet='<Accordion data-rules="rows" data-edges="all">'
+            summary="0px corners with full perimeter border and crisp row rules."
+            stage
+          >
+            <Accordion
+              data-rules="rows"
+              data-edges="all"
+              defaultValue={["sharp-1"]}
+            >
+              <AccordionItem value="sharp-1">
+                <AccordionTrigger>Sharp 0px perimeter</AccordionTrigger>
+                <AccordionContent>
+                  Matches adjacent partitioned grids and sharp tables with zero
+                  corner radius mismatch.
+                </AccordionContent>
+              </AccordionItem>
+              <AccordionItem value="sharp-2">
+                <AccordionTrigger>Zero packages/ui edits</AccordionTrigger>
+                <AccordionContent>
+                  Styled purely via CSS Bridge specificity over stock Base UI
+                  accordion slots.
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
+          </SpecimenBlock>
+
+          <SpecimenBlock
+            data-testid="atlas-accordion-stock"
+            title="Stock Rounded"
+            snippet="<Accordion>"
+            summary="Unmodified vendored Accordion keeping Theme outer radius."
+            stage
+          >
+            <Accordion defaultValue={["stock-1"]}>
+              <AccordionItem value="stock-1">
+                <AccordionTrigger>Stock rounded shell</AccordionTrigger>
+                <AccordionContent>
+                  Omitting data-rules and data-edges leaves stock shadcn/ui
+                  styling completely untouched.
+                </AccordionContent>
+              </AccordionItem>
+              <AccordionItem value="stock-2">
+                <AccordionTrigger>Coexists cleanly</AccordionTrigger>
+                <AccordionContent>
+                  Stock and partitioned accordions can appear side by side on
+                  the same page.
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
+          </SpecimenBlock>
+        </div>
       </div>
     </div>
   )
@@ -1416,103 +1758,125 @@ function AtlasReferenceMatrix() {
   return (
     <div
       data-testid="atlas-reference-matrix"
-      className="flex min-w-0 flex-col gap-4"
+      className="flex min-w-0 flex-col gap-6"
     >
       <SubsectionHeader
-        title="7. Quick Reference"
-        description="Single-owner map of every layout primitive, its key props, and the CSS tokens it reads."
+        title="5. Scoped Token Cascade & Primitive Reference"
+        description="Every rule, edge, and mark reads one unified token cascade (--rule-width, --rule-color, --mark-color, --mark-size) across all Partition primitives and vendored UI opt-ins."
       />
-      <div className="rounded-xl border border-border bg-card">
-        <div className="hidden md:block">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Element</TableHead>
-                <TableHead>Props</TableHead>
-                <TableHead>Tokens</TableHead>
-                <TableHead>Responsibility</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {REFERENCE_ROWS.map((row) => (
-                <TableRow key={row.element}>
-                  <TableCell>
-                    <code className="font-mono text-xs font-medium text-foreground">
-                      {row.element}
-                    </code>
-                  </TableCell>
-                  <TableCell className="whitespace-normal">
-                    <span className="font-mono text-xs text-muted-foreground">
-                      {row.props}
-                    </span>
-                  </TableCell>
-                  <TableCell className="whitespace-normal">
-                    <code className="font-mono text-xs text-foreground">
-                      {row.tokens}
-                    </code>
-                  </TableCell>
-                  <TableCell className="whitespace-normal">
-                    <span className="text-xs text-muted-foreground">
-                      {row.ownership}
-                    </span>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
 
-        <div className="flex flex-col divide-y divide-border md:hidden">
-          {REFERENCE_ROWS.map((row) => (
-            <div
-              key={row.element}
-              className="flex flex-col gap-1.5 p-3.5 text-xs"
-            >
-              <code className="font-mono font-medium text-foreground">
-                {row.element}
-              </code>
-              <p className="font-mono text-muted-foreground">{row.props}</p>
-              <code className="font-mono text-foreground">{row.tokens}</code>
-              <p className="text-muted-foreground">{row.ownership}</p>
-            </div>
-          ))}
-        </div>
+      <div className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-muted/25 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        {TOKEN_SUMMARY.map((token) => (
+          <div key={token.name} className="flex min-w-0 flex-col gap-0.5">
+            <code className="font-mono text-xs font-medium text-foreground">
+              {token.name}
+            </code>
+            <span className="truncate font-mono text-xs text-muted-foreground">
+              {token.fallback}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <div className="hidden md:block">
+        <Table data-rules="rows" data-edges="rounded">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Primitive / Target</TableHead>
+              <TableHead>Props / Attributes</TableHead>
+              <TableHead>CSS Tokens</TableHead>
+              <TableHead>Responsibility</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {REFERENCE_ROWS.map((row) => (
+              <TableRow key={row.element}>
+                <TableCell>
+                  <code className="font-mono text-xs font-medium text-foreground">
+                    {row.element}
+                  </code>
+                </TableCell>
+                <TableCell className="whitespace-normal">
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {row.props}
+                  </span>
+                </TableCell>
+                <TableCell className="whitespace-normal">
+                  <code className="font-mono text-xs text-foreground">
+                    {row.tokens}
+                  </code>
+                </TableCell>
+                <TableCell className="whitespace-normal">
+                  <span className="text-xs text-muted-foreground">
+                    {row.ownership}
+                  </span>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+
+      <div className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card md:hidden">
+        {REFERENCE_ROWS.map((row) => (
+          <div
+            key={row.element}
+            className="flex flex-col gap-1.5 p-3.5 text-xs"
+          >
+            <code className="font-mono font-medium text-foreground">
+              {row.element}
+            </code>
+            <p className="font-mono text-muted-foreground">{row.props}</p>
+            <code className="font-mono text-foreground">{row.tokens}</code>
+            <p className="text-muted-foreground">{row.ownership}</p>
+          </div>
+        ))}
       </div>
     </div>
   )
 }
 
 /**
- * Calm visual reference of every `<SectionRail>`, `<Section>`,
- * `<SectionBreak />`, `<SectionContainer>`, `<SectionContent>`,
- * `<SectionFooter>`, and `<BentoGrid>` arrangement, driven live by the active
- * Theme border tokens and optional local cascade overrides.
+ * Live visual atlas of the Partition Architecture: `<Page>`/`<Section>` 3-track
+ * subgrid geometry, unified 5-finish corner marks (`<Marks>` & opt-in
+ * `<GridVertices />`), `<Grid>`/`<Cell>` rules & edges, transversal vendored
+ * `packages/ui` partitions (`ItemGroup`, `Table`, `Accordion`), and unified
+ * `--rule-*` / `--mark-*` token cascade.
  */
 export function SectionLayoutAtlas() {
-  const { sectionRhythm } = useCanvasLayout()
+  const { sectionRhythm, railGuide } = useCanvasLayout()
   const idPrefix = useId()
-  const [borderWidthOverride, setBorderWidthOverride] =
-    useState<AtlasBorderWidthOverride>("theme")
-  const [borderColorOverride, setBorderColorOverride] =
-    useState<AtlasBorderColorOverride>("default")
+  const [ruleWidthOverride, setRuleWidthOverride] =
+    useState<AtlasRuleWidthOverride>("theme")
+  const [ruleColorOverride, setRuleColorOverride] =
+    useState<AtlasRuleColorOverride>("default")
   const [markColorOverride, setMarkColorOverride] =
     useState<AtlasMarkColorOverride>("cascade")
+  const [markSizeOverride, setMarkSizeOverride] =
+    useState<AtlasMarkSizeOverride>("10px")
 
   const activeWidthOption =
-    BORDER_WIDTH_OPTIONS.find((item) => item.value === borderWidthOverride) ??
-    BORDER_WIDTH_OPTIONS[0]
+    RULE_WIDTH_OPTIONS.find((item) => item.value === ruleWidthOverride) ??
+    RULE_WIDTH_OPTIONS[0]
   const activeColorOption =
-    BORDER_COLOR_OPTIONS.find((item) => item.value === borderColorOverride) ??
-    DEFAULT_BORDER_COLOR_OPTION
+    RULE_COLOR_OPTIONS.find((item) => item.value === ruleColorOverride) ??
+    DEFAULT_RULE_COLOR_OPTION
   const activeMarkColorOption =
     MARK_COLOR_OPTIONS.find((item) => item.value === markColorOverride) ??
     DEFAULT_MARK_COLOR_OPTION
+  const activeMarkSizeOption =
+    MARK_SIZE_OPTIONS.find((item) => item.value === markSizeOverride) ??
+    DEFAULT_MARK_SIZE_OPTION
 
   const cascadeClassName = cn(
     activeWidthOption.className,
     activeColorOption.className,
-    activeMarkColorOption.className
+    activeMarkColorOption.className,
+    activeMarkSizeOption.className
   )
+  const insetClass = pageGuideToProps(railGuide).rails
+    ? "px-5 sm:px-6"
+    : undefined
 
   return (
     <Section
@@ -1520,100 +1884,113 @@ export function SectionLayoutAtlas() {
       id="sec-layout-atlas"
       aria-labelledby="sec-layout-atlas-heading"
       tone="default"
-      rhythm={sectionRhythm}
-      className="scroll-mt-14"
+      space={sectionRhythm}
+      className="scroll-mt-14 gap-y-8"
     >
-      <SectionContainer>
-        <SectionHeader>
-          <SectionEyebrow>Architecture 04C · Layout Atlas</SectionEyebrow>
-          <SectionTitle as="h2" id="sec-layout-atlas-heading">
-            Section &amp; Grid Layout Atlas
-          </SectionTitle>
-          <SectionDescription>
-            A live visual guide to every page-band guide, corner mark finish,
-            structural break, content frame, and grid primitive. Every line and
-            mark cascades from your active Theme border tokens.
-          </SectionDescription>
-        </SectionHeader>
+      <SectionHeader className={insetClass}>
+        <SectionEyebrow>Architecture 04C · Partition Atlas</SectionEyebrow>
+        <SectionTitle as="h2" id="sec-layout-atlas-heading">
+          Partition Architecture Layout Atlas
+        </SectionTitle>
+        <SectionDescription>
+          A live visual guide to 0-JS subgrid pages and sections, unified
+          5-finish corner marks, opt-in topological grid vertices, local{" "}
+          <code className="font-mono text-xs">&lt;Grid&gt;</code> partitions,
+          and transversal <code className="font-mono text-xs">data-rules</code>{" "}
+          / <code className="font-mono text-xs">data-edges</code> on untouched
+          vendored components.
+        </SectionDescription>
+      </SectionHeader>
 
-        <SectionContent frame="open" className="flex flex-col gap-12">
-          <div
-            data-testid="atlas-token-cascade-bar"
-            className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 rounded-xl bg-muted/35 p-4"
-          >
-            <div className="flex flex-wrap items-end gap-4">
-              <AtlasSelectField
-                id={`${idPrefix}-border-width`}
-                label="Border width"
-                ariaLabel="Atlas scoped border width"
-                value={borderWidthOverride}
-                items={BORDER_WIDTH_OPTIONS}
-                widthClass="w-36"
-                onValueChange={(next) => {
-                  if (isAtlasBorderWidthOverride(next)) {
-                    setBorderWidthOverride(next)
-                  }
-                }}
-              />
-              <AtlasSelectField
-                id={`${idPrefix}-border-color`}
-                label="Border color"
-                ariaLabel="Atlas scoped border color"
-                value={borderColorOverride}
-                items={BORDER_COLOR_OPTIONS}
-                widthClass="w-52"
-                onValueChange={(next) => {
-                  if (isAtlasBorderColorOverride(next)) {
-                    setBorderColorOverride(next)
-                  }
-                }}
-              />
-              <AtlasSelectField
-                id={`${idPrefix}-mark-color`}
-                label="Mark color"
-                ariaLabel="Atlas scoped mark color"
-                value={markColorOverride}
-                items={MARK_COLOR_OPTIONS}
-                widthClass="w-44"
-                onValueChange={(next) => {
-                  if (isAtlasMarkColorOverride(next)) {
-                    setMarkColorOverride(next)
-                  }
-                }}
-              />
-            </div>
-
-            <p className="font-mono text-xs text-muted-foreground">
-              <span className="text-foreground">--section-border-width</span>:{" "}
-              {borderWidthOverride === "theme"
-                ? "Theme (--border-width)"
-                : borderWidthOverride}{" "}
-              · {activeColorOption.tokenLabel} ·{" "}
-              <span className="text-foreground">--mark-color</span>:{" "}
-              {activeMarkColorOption.tokenLabel}
-            </p>
+      <div className={cn("flex min-w-0 flex-col gap-12", insetClass)}>
+        <div
+          data-testid="atlas-token-cascade-bar"
+          className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 rounded-xl bg-muted/35 p-4"
+        >
+          <div className="flex flex-wrap items-end gap-4">
+            <AtlasSelectField
+              id={`${idPrefix}-rule-width`}
+              label="Rule width"
+              ariaLabel="Atlas scoped rule width"
+              value={ruleWidthOverride}
+              items={RULE_WIDTH_OPTIONS}
+              widthClass="w-36"
+              onValueChange={(next) => {
+                if (isAtlasRuleWidthOverride(next)) {
+                  setRuleWidthOverride(next)
+                }
+              }}
+            />
+            <AtlasSelectField
+              id={`${idPrefix}-rule-color`}
+              label="Rule color"
+              ariaLabel="Atlas scoped rule color"
+              value={ruleColorOverride}
+              items={RULE_COLOR_OPTIONS}
+              widthClass="w-52"
+              onValueChange={(next) => {
+                if (isAtlasRuleColorOverride(next)) {
+                  setRuleColorOverride(next)
+                }
+              }}
+            />
+            <AtlasSelectField
+              id={`${idPrefix}-mark-color`}
+              label="Mark color"
+              ariaLabel="Atlas scoped mark color"
+              value={markColorOverride}
+              items={MARK_COLOR_OPTIONS}
+              widthClass="w-44"
+              onValueChange={(next) => {
+                if (isAtlasMarkColorOverride(next)) {
+                  setMarkColorOverride(next)
+                }
+              }}
+            />
+            <AtlasSelectField
+              id={`${idPrefix}-mark-size`}
+              label="Mark size"
+              ariaLabel="Atlas scoped mark size"
+              value={markSizeOverride}
+              items={MARK_SIZE_OPTIONS}
+              widthClass="w-36"
+              onValueChange={(next) => {
+                if (isAtlasMarkSizeOverride(next)) {
+                  setMarkSizeOverride(next)
+                }
+              }}
+            />
           </div>
 
-          <div
-            data-testid="atlas-specimens"
-            className={cn("flex min-w-0 flex-col gap-12", cascadeClassName)}
-          >
-            <SectionGuidesDemo />
-            <Separator />
-            <CornerMarksDemo />
-            <Separator />
-            <SectionBreaksDemo />
-            <Separator />
-            <SectionTonesDemo />
-            <Separator />
-            <ContentFramesDemo />
-            <Separator />
-            <BentoGridsDemo />
-            <Separator />
-            <AtlasReferenceMatrix />
-          </div>
-        </SectionContent>
-      </SectionContainer>
+          <p className="font-mono text-xs text-muted-foreground">
+            <span className="text-foreground">--rule-width</span>:{" "}
+            {ruleWidthOverride === "theme"
+              ? "Theme (--border-width)"
+              : ruleWidthOverride}{" "}
+            · <span className="text-foreground">--rule-color</span>:{" "}
+            {activeColorOption.tokenLabel} ·{" "}
+            <span className="text-foreground">--mark-color</span>:{" "}
+            {activeMarkColorOption.tokenLabel} ·{" "}
+            <span className="text-foreground">--mark-size</span>:{" "}
+            {markSizeOverride}
+          </p>
+        </div>
+
+        <div
+          data-testid="atlas-specimens"
+          className={cn("flex min-w-0 flex-col gap-12", cascadeClassName)}
+        >
+          <PageAndSectionDemo />
+          <Separator />
+          <CornerMarksDemo />
+          <Separator />
+          <GridPartitionsDemo />
+          <Separator />
+          <VendoredPartitionsDemo />
+          <Separator />
+          <AtlasReferenceMatrix />
+        </div>
+      </div>
     </Section>
   )
 }

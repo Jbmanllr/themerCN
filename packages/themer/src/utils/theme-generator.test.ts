@@ -412,22 +412,23 @@ describe("generateThemeCss (full mode)", () => {
     for (const blockId of ["contrast-more", "forced-colors"] as const) {
       const a11yBlock = A11Y_MEDIA_BLOCKS.find((b) => b.id === blockId)
       expect(a11yBlock, `missing A11Y_MEDIA_BLOCKS ${blockId}`).toBeDefined()
-      const hatchedRule = a11yBlock!.rules.find(
-        (r) =>
-          r.selector ===
-          ':where([data-frame-part="section-break"][data-section-break="hatched"])'
+      const staleSectionBreakRule = a11yBlock!.rules.find((r) =>
+        r.selector.includes("section-break")
       )
       expect(
-        hatchedRule,
-        `missing hatched simplification in ${blockId}`
+        staleSectionBreakRule,
+        `stale section-break rule still present in ${blockId}`
+      ).toBeUndefined()
+      const focusRule = a11yBlock!.rules.find(
+        (r) => r.selector === ":where(:focus-visible)"
+      )
+      expect(
+        focusRule,
+        `missing focus-visible rule in ${blockId}`
       ).toBeDefined()
-      expect(hatchedRule!.declarations).toEqual({
-        "background-image": "none",
-      })
     }
-    expect(css).toContain(
-      ':where([data-frame-part="section-break"][data-section-break="hatched"]) {\n    background-image: none;\n  }'
-    )
+    expect(css).not.toContain("section-break")
+    expect(css).toContain("border-width: var(--border-width);")
   })
 
   it("exports Host extraColors only when set and passed via extraColorKeys", () => {

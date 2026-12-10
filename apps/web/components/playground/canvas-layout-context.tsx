@@ -16,8 +16,9 @@ import {
   isCanvasLayoutCustomized,
   resolveGridColsClass,
   type CanvasGridColumns,
+  type CanvasGridEdges,
   type CanvasGridGap,
-  type CanvasGridMode,
+  type CanvasGridRules,
   type CanvasLayoutState,
   type CornerMarksOption,
   type PageRailWidthOption,
@@ -42,9 +43,10 @@ export interface CanvasLayoutContextValue extends CanvasLayoutState {
     next: PanelFramingSelectValue
   ) => void
   readonly setPanelSize: (next: PanelSizeOption) => void
-  readonly setGridVariant: (next: CanvasGridMode) => void
-  readonly setGridFlush: (next: boolean) => void
+  readonly setGridRules: (next: CanvasGridRules) => void
+  readonly setGridEdges: (next: CanvasGridEdges) => void
   readonly setGridMarks: (next: CornerMarksOption) => void
+  readonly setGridExactVertices: (next: boolean) => void
   readonly setGridGap: (next: CanvasGridGap) => void
   readonly setGridCols: (next: CanvasGridColumns) => void
   readonly resetCanvasLayout: () => void
@@ -65,9 +67,10 @@ const DEFAULT_CONTEXT_VALUE: CanvasLayoutContextValue = {
   setPanelFraming: noop,
   setPanelOverride: noop,
   setPanelSize: noop,
-  setGridVariant: noop,
-  setGridFlush: noop,
+  setGridRules: noop,
+  setGridEdges: noop,
   setGridMarks: noop,
+  setGridExactVertices: noop,
   setGridGap: noop,
   setGridCols: noop,
   resetCanvasLayout: noop,
@@ -78,9 +81,10 @@ const CanvasLayoutContext = createContext<CanvasLayoutContextValue>(
 )
 
 /**
- * Provides live editorial Page Sections (`SectionRail` style, rail width,
- * vertical rhythm), Meso Panel Framing (`Panel` / `PanelSurface` overrides and
- * size), and BentoGrid controls across every Playground band.
+ * Provides live Partition Architecture (`Page` rails/breaks/width/marks,
+ * `Section` vertical space), Meso Panel Framing (`Panel` / `PanelSurface`
+ * overrides and size), and local `Grid` controls (`rules`, `edges`, `marks`,
+ * opt-in `exactVertices`, gap, columns) across every Playground band.
  */
 export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<CanvasLayoutState>(DEFAULT_CANVAS_LAYOUT)
@@ -122,16 +126,20 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({ ...prev, panelSize }))
   }, [])
 
-  const setGridVariant = useCallback((gridVariant: CanvasGridMode) => {
-    setState((prev) => ({ ...prev, gridVariant }))
+  const setGridRules = useCallback((gridRules: CanvasGridRules) => {
+    setState((prev) => ({ ...prev, gridRules }))
   }, [])
 
-  const setGridFlush = useCallback((gridFlush: boolean) => {
-    setState((prev) => ({ ...prev, gridFlush }))
+  const setGridEdges = useCallback((gridEdges: CanvasGridEdges) => {
+    setState((prev) => ({ ...prev, gridEdges }))
   }, [])
 
   const setGridMarks = useCallback((gridMarks: CornerMarksOption) => {
     setState((prev) => ({ ...prev, gridMarks }))
+  }, [])
+
+  const setGridExactVertices = useCallback((gridExactVertices: boolean) => {
+    setState((prev) => ({ ...prev, gridExactVertices }))
   }, [])
 
   const setGridGap = useCallback((gridGap: CanvasGridGap) => {
@@ -160,9 +168,10 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
       setPanelFraming,
       setPanelOverride,
       setPanelSize,
-      setGridVariant,
-      setGridFlush,
+      setGridRules,
+      setGridEdges,
       setGridMarks,
+      setGridExactVertices,
       setGridGap,
       setGridCols,
       resetCanvasLayout,
@@ -176,9 +185,10 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
       setPanelFraming,
       setPanelOverride,
       setPanelSize,
-      setGridVariant,
-      setGridFlush,
+      setGridRules,
+      setGridEdges,
       setGridMarks,
+      setGridExactVertices,
       setGridGap,
       setGridCols,
       resetCanvasLayout,
@@ -189,8 +199,8 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * Reads the active Playground Page Sections, Panel Framing, and BentoGrid
- * layout state. Safely returns defaults when rendered standalone in unit tests.
+ * Reads the active Playground Page, Panel Framing, and local Grid layout state.
+ * Safely returns defaults when rendered standalone in unit tests.
  */
 export function useCanvasLayout(): CanvasLayoutContextValue {
   return useContext(CanvasLayoutContext)

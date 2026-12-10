@@ -42,7 +42,7 @@ export const ARCHITECTURE_SECTIONS: readonly ArchitectureSectionMeta[] = [
     title: "Sections & Grids",
     shortLabel: "Sections & Grids",
     description:
-      "Complete atlas of SectionRail guides, SectionContent frames, and BentoGrid arrangements driven by token cascade and CSS @scope.",
+      "Complete atlas of Page rails and breaks, Section bands, local Grid rules and edges, Marks finishes, and transversal partition attributes driven by token cascade and CSS @scope.",
   },
   {
     id: "sec-layers",

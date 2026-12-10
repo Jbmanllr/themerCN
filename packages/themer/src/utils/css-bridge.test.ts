@@ -234,7 +234,7 @@ describe("CSS Bridge stylesheet invariants", () => {
       expect(params, `scope missing isolation stop: ${params}`).toContain(
         "[data-ui-isolate]"
       )
-      if (params.includes('data-grid="seamless"')) {
+      if (params.includes("[data-grid]:not(html):is(")) {
         expect(params).toContain("[data-grid]")
       }
     }
@@ -1099,22 +1099,31 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(hasOutlineBadgeBorderRule).toBe(true)
     expect(HOST_BRIDGE_CSS).toContain("var(--ui-border-opacity, 100%)")
 
-    // 5. Clean token vocabulary & modern cascade contract:
-    //    - Zero legacy `hairline` token/attribute names in Host or Preview bridge CSS.
-    //    - Section & BentoGrid borders cascade cleanly from `--section-border-*` / `--grid-border-*` -> `--border-width` / `--border-subtle`.
-    //    - Flush SectionContent uses zero negative margin hacks, and seamless BentoGrid uses orphan-cell-free single-edge borders (`gap: 0px`, transparent grid background).
+    // 5. Clean token vocabulary & modern Partition Architecture cascade contract:
+    //    - Zero legacy `hairline`, `section-border`, `grid-border`, `data-frame="rail"`, `data-frame="section"`, or `data-grid="seamless"` in Host or Preview bridge CSS.
+    //    - Unified Partition tokens (`--rule-*`, `--mark-*`, `--page-*`, `--section-space`, `--cell-pad`, `--edge-radius`) cascade cleanly across Page, Section, Grid, Marks, and vendored slots.
     for (const css of [HOST_BRIDGE_CSS, WORKSPACE_PREVIEW_BRIDGE_CSS]) {
       expect(css).not.toContain("--surface-hairline")
       expect(css).not.toContain("--hairline-width")
       expect(css).not.toContain("--frame-section-hairline")
       expect(css).not.toContain('data-ui-border-style="hairline-ring"')
       expect(css).not.toContain('data-ui-finish="hairline"')
+      expect(css).not.toContain("--section-border-width")
+      expect(css).not.toContain("--grid-border-width")
+      expect(css).not.toContain('data-frame="rail"')
+      expect(css).not.toContain('data-frame="section"')
+      expect(css).not.toContain('data-grid="seamless"')
     }
-    expect(HOST_BRIDGE_CSS).toContain("--section-border-width")
-    expect(HOST_BRIDGE_CSS).toContain("--section-border-color")
-    expect(HOST_BRIDGE_CSS).toContain("--grid-border-width")
-    expect(HOST_BRIDGE_CSS).toContain("--grid-border-color")
+    expect(HOST_BRIDGE_CSS).toContain("--rule-width")
+    expect(HOST_BRIDGE_CSS).toContain("--rule-style")
+    expect(HOST_BRIDGE_CSS).toContain("--rule-color")
+    expect(HOST_BRIDGE_CSS).toContain("--page-gutter")
+    expect(HOST_BRIDGE_CSS).toContain("--page-content")
+    expect(HOST_BRIDGE_CSS).toContain("--section-space")
+    expect(HOST_BRIDGE_CSS).toContain("--cell-pad")
+    expect(HOST_BRIDGE_CSS).toContain("--edge-radius")
     expect(HOST_BRIDGE_CSS).toContain('[data-grid-frame="rounded"]')
+    expect(HOST_BRIDGE_CSS).toContain("[data-grid-clip]")
     expect(HOST_BRIDGE_CSS).not.toContain("calc(var(--frame-section-px")
     expect(HOST_BRIDGE_CSS).not.toContain("calc(var(--frame-section-py")
   })
@@ -1509,7 +1518,7 @@ describe("CSS Bridge stylesheet invariants", () => {
     ).toBeGreaterThan(keys.indexOf("@scope (html) to ([data-ui-isolate])"))
   })
 
-  it("wires <SectionBreak /> variants, O(1) negative-continuity closing rules, merged mobile collapse, and Density cadence inside @layer components with Workspace Preview parity", () => {
+  it("wires Partition Architecture Page/Section 3-track subgrid, unified 5-finish marks, Grid/Cell clip frames, opt-in vertices, mobile collapse, and Density cadence with Workspace Preview parity", () => {
     let componentsLayer: AtRule | undefined
     hostRoot.walkAtRules("layer", (rule: AtRule) => {
       if (rule.params.trim() === "components" && rule.nodes) {
@@ -1518,22 +1527,20 @@ describe("CSS Bridge stylesheet invariants", () => {
     })
     expect(componentsLayer).toBeDefined()
 
-    // 1. No new `@scope` block for section-break; all rules live inside existing `:root` scope
-    //    (plus Density compact/comfortable scopes).
-    const sectionBreakScopes: string[] = []
+    // 1. Page/Section rules live inside the `:root` scope (plus Density compact/comfortable scopes);
+    //    zero legacy section-break rules remain.
+    const sectionScopes: string[] = []
     componentsLayer!.walkAtRules("scope", (scopeRule: AtRule) => {
-      if (scopeRule.toString().includes('data-frame-part="section-break"')) {
-        sectionBreakScopes.push(scopeRule.params.replace(/\s+/g, " ").trim())
+      if (scopeRule.toString().includes("[data-section]")) {
+        sectionScopes.push(scopeRule.params.replace(/\s+/g, " ").trim())
       }
     })
-    expect(sectionBreakScopes).toEqual([
+    expect(sectionScopes).toEqual([
       "(:root) to ([data-ui-isolate])",
       '([data-ui-density="compact"]) to (:scope [data-ui-density], [data-ui-isolate])',
       '([data-ui-density="comfortable"]) to (:scope [data-ui-density], [data-ui-isolate])',
     ])
 
-    // 2. O(1) negative-continuity closing rules on <Section> (grid, ruled, orthogonal marks)
-    //    and zero general-sibling `:has(~ ...)` on section or section-break rules.
     const rootScope = componentsLayer!.nodes!.find(
       (n): n is AtRule =>
         n.type === "atrule" &&
@@ -1544,19 +1551,43 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(rootScope).toBeDefined()
     const rootScopeCss = rootScope!.toString()
 
-    // Grid bottom border negative continuity (rails is vertical-only, grid owns horizontal rules).
-    expect(rootScopeCss).toContain(
-      ':not(:has(+ [data-frame="section"]:not([data-section-guide="none"]):not([data-section-guide="ruled"]):not([data-section-guide="rails"])))'
-    )
-    // Ruled bottom border negative continuity.
-    expect(rootScopeCss).toContain(
-      ':not(:has(+ [data-frame="section"]:not([data-section-guide="none"]):not([data-section-guide="rails"]):not([data-section-guide="grid"])))'
-    )
-    // Legacy conflated `crosshairs` guide value is completely removed.
-    expect(rootScopeCss).not.toContain('data-rail-guide="crosshairs"')
-    expect(rootScopeCss).not.toContain('data-section-guide="crosshairs"')
+    // 2. Page 3-track grid + Section subgrid + single ::before rails/breaks + O(1) closing rules.
+    for (const fragment of [
+      "[full-start]",
+      "[content-start]",
+      "[content-end]",
+      "[full-end]",
+      "grid-template-columns: subgrid",
+      "grid-column: full",
+      "grid-column: content",
+      '[data-page-width="wide"]',
+      '[data-page-width="full"]',
+      "[data-bleed]",
+      '[data-section-space="none"]',
+      '[data-section-space="sm"]',
+      '[data-section-space="lg"]',
+      '[data-section-tone="muted"]',
+      '[data-section-tone="accent"]',
+      '[data-section-tone="inverted"]',
+      ":not([data-bare])::before",
+      ":not(:has(+ [data-section]:not([data-bare])))::before",
+      '[data-section-part="header"]',
+      '[data-section-part="eyebrow"]',
+      '[data-section-part="description"]',
+      '[data-section-part="footer"]',
+      "[data-footer-ruled]",
+    ]) {
+      expect(rootScopeCss, `missing Page/Section rule ${fragment}`).toContain(
+        fragment
+      )
+    }
+    expect(rootScopeCss).not.toContain('data-frame-part="section-break"')
+    expect(rootScopeCss).not.toContain("data-section-break")
+    expect(rootScopeCss).not.toContain("data-rail-guide")
+    expect(rootScopeCss).not.toContain("data-section-guide")
 
-    // All 5 orthogonal corner mark finishes cascade from scoped border tokens on both Section & BentoGrid.
+    // 3. Unified 5-finish marks (`extend`, `crop`, `crosshair`, `brackets`, `dots`) share ONE
+    //    recipe across Page/Section, `[data-grid-frame]`, `[data-marks-frame]`, and opt-in vertices.
     for (const mark of [
       "extend",
       "crosshair",
@@ -1564,83 +1595,89 @@ describe("CSS Bridge stylesheet invariants", () => {
       "crop",
       "dots",
     ] as const) {
-      expect(rootScopeCss).toContain(`[data-rail-marks="${mark}"]`)
-      expect(rootScopeCss).toContain(`[data-section-marks="${mark}"]`)
-      expect(rootScopeCss).toContain(`[data-grid-marks="${mark}"]`)
+      expect(rootScopeCss).toContain(`[data-marks="${mark}"]`)
     }
     for (const token of [
       "--mark-width",
       "--mark-color",
       "--mark-size",
       "--mark-offset",
+      "--mark-dot-size",
+      "--_mark-gap: 0px",
+      "--_mark-gap: var(--_mark-offset)",
       "--_bracket-up-h",
-      "--_section-has-x-bw: 0px",
-      "--_mark-up-h: var(--_mark-size)",
-      "transform: scaleX(-1)",
-      'data-grid-vertex="true"',
-      'data-grid-mark="x"',
-      'data-grid-outer="t"',
+      "--_mark-up-h: 0px",
+      "--_mark-dn-h: 0px",
+      "[data-marks-frame]",
+      '[data-mark-layer="vertices"]',
+      '[data-measured="true"]',
+      "[data-mark-vertex]",
+      '[data-mark-vertex="x"]',
+      '[data-mark-outer="t"]',
+      ":dir(rtl)",
     ]) {
-      expect(rootScopeCss).toContain(token)
+      expect(rootScopeCss, `missing unified marks token ${token}`).toContain(
+        token
+      )
     }
 
-    // Orthogonal closing bottom marks: 2 rules (::before + ::after), each with 3 mutually exclusive
-    // O(1) negative-continuity groups (6 selectors total), zero double-painting.
+    // Closing bottom marks use ONE shared ::after rule (O(1) negative continuity, zero :last-child).
     const bottomMarkRules: Rule[] = []
     rootScope!.walkRules((rule: Rule) => {
       const hasBottomLayer = rule.some(
         (n) =>
           n.type === "decl" &&
           n.prop === "background-position" &&
-          (n.value.includes("--_mark-l-bot-pos") ||
-            n.value.includes("--_mark-r-bot-pos"))
+          n.value.includes("--_mark-bot-pos")
       )
       if (hasBottomLayer) bottomMarkRules.push(rule)
     })
-    expect(bottomMarkRules).toHaveLength(2)
+    expect(bottomMarkRules).toHaveLength(1)
     const bottomSelectors = bottomMarkRules.flatMap((r) =>
       r.selectors.map((s) => s.replace(/\s+/g, " ").trim())
     )
-    // 3 mutually exclusive groups × (::before + ::after) = 6 selectors.
-    expect(bottomSelectors).toHaveLength(6)
-    expect(
-      bottomSelectors.filter((s) =>
-        s.startsWith(
-          ':not(html)[data-frame="rail"][data-rail-marks]:not([data-rail-marks="none"]) >'
-        )
-      )
-    ).toHaveLength(2)
-    expect(
-      bottomSelectors.filter((s) =>
-        s.startsWith(
-          ':not(html)[data-frame="rail"]:not([data-rail-marks]:not([data-rail-marks="none"])) >'
-        )
-      )
-    ).toHaveLength(2)
-    expect(
-      bottomSelectors.filter((s) => s.startsWith(':not([data-frame="rail"]) >'))
-    ).toHaveLength(2)
+    // 3 mutually exclusive section closing groups + [data-grid-frame] + [data-marks-frame] = 5 selectors.
+    expect(bottomSelectors).toHaveLength(5)
     for (const sel of bottomSelectors) {
-      expect(sel).toContain(':not(:has(+ [data-frame="section"]')
-      expect(sel).not.toContain(":last-child")
+      if (sel.includes("[data-section]")) {
+        expect(sel).toContain(":not(:has(+ [data-section]")
+        expect(sel).not.toContain(":last-child")
+      }
     }
 
-    // Zero `:has(~ ...)` on any section or section-break rule, and zero `display: none` on section-break.
+    // Zero `:has(~ ...)` on any page or section rule.
     hostRoot.walkRules((rule: Rule) => {
       if (
-        rule.selector.includes('data-frame="section"') ||
-        rule.selector.includes('data-frame-part="section-break"')
+        rule.selector.includes("[data-page]") ||
+        rule.selector.includes("[data-section]")
       ) {
         expect(rule.selector).not.toMatch(/:has\(\s*~/i)
       }
-      if (rule.selector.includes('data-frame-part="section-break"')) {
-        rule.walkDecls("display", (decl) => {
-          expect(decl.value.trim()).not.toBe("none")
-        })
-      }
     })
 
-    // 3. Exact single `@media (width < 40rem)` block inside `:root` scope (merged mobile collapse).
+    // 4. Local <Grid> + <Cell> rules: `--cols`, `[data-min]`/`--cell-min`, `--span` clamped off `[data-min]`,
+    //    `--row-span`, `[data-cell-padded]`, `[data-grid-frame]` / `[data-grid-clip]`, and forbidden `html` guards.
+    for (const fragment of [
+      "repeat(var(--cols, 1), minmax(0, 1fr))",
+      "var(--cell-min, 16rem)",
+      "[data-grid]:not([data-min]) > [data-cell]",
+      "span min(var(--span), var(--cols, 999))",
+      "span var(--row-span)",
+      "[data-cell][data-cell-padded]",
+      "[data-grid-frame]",
+      "[data-grid-clip]",
+      '[data-grid-frame="rounded"] > [data-grid-clip]',
+      '[data-edges="all"]',
+    ]) {
+      expect(rootScopeCss, `missing Grid/Cell rule ${fragment}`).toContain(
+        fragment
+      )
+    }
+    expect(HOST_BRIDGE_CSS).toContain("html[data-grid]")
+    expect(HOST_BRIDGE_CSS).toContain("html[data-page]")
+    expect(HOST_BRIDGE_CSS).toContain("html[data-section]")
+
+    // 5. Exact single `@media (width < 40rem)` block inside `:root` scope (mobile collapse).
     const mobileMediaBlocks: AtRule[] = []
     rootScope!.walkAtRules("media", (atRule: AtRule) => {
       if (atRule.params.replace(/\s+/g, " ").trim() === "(width < 40rem)") {
@@ -1649,70 +1686,13 @@ describe("CSS Bridge stylesheet invariants", () => {
     })
     expect(mobileMediaBlocks).toHaveLength(1)
     const mobileCss = mobileMediaBlocks[0]!.toString()
-    expect(mobileCss).toContain(
-      '[data-frame-part="section-break"][data-section-break="rails"]'
-    )
-    expect(mobileCss).toContain(
-      '[data-frame-part="section-break"][data-section-break="hatched"]'
-    )
+    expect(mobileCss).toContain("border-inline-width: 0px")
+    expect(mobileCss).toContain("display: none")
 
-    // 4. <SectionBreak /> rules, tokens, integer-tile hatch math, seam suppression, and source order.
-    const breakBaseIdx = rootScopeCss.indexOf(
-      ':not(html)[data-frame-part="section-break"]{'
-    )
-    const breakSmIdx = rootScopeCss.indexOf(
-      ':not(html)[data-frame-part="section-break"][data-section-break-size="sm"]'
-    )
-    const breakLgIdx = rootScopeCss.indexOf(
-      ':not(html)[data-frame-part="section-break"][data-section-break-size="lg"]'
-    )
-    const breakRailsIdx = rootScopeCss.indexOf(
-      ':not(html)[data-frame-part="section-break"][data-section-break="rails"],',
-      breakBaseIdx
-    )
-    const breakHatchedIdx = rootScopeCss.indexOf(
-      ':not(html)[data-frame-part="section-break"][data-section-break="hatched"]{'
-    )
-    const breakSeamTopIdx = rootScopeCss.indexOf(
-      "border-block-start-width: 0px"
-    )
-    const breakSeamBottomIdx = rootScopeCss.indexOf(
-      "border-block-end-width: 0px"
-    )
-    const mobileIdx = rootScopeCss.indexOf("@media (width < 40rem)")
-
-    expect(breakBaseIdx).toBeGreaterThan(-1)
-    expect(breakSmIdx).toBeGreaterThan(breakBaseIdx)
-    expect(breakLgIdx).toBeGreaterThan(breakSmIdx)
-    expect(breakRailsIdx).toBeGreaterThan(breakLgIdx)
-    expect(breakHatchedIdx).toBeGreaterThan(breakRailsIdx)
-    expect(breakSeamBottomIdx).toBeGreaterThan(breakHatchedIdx)
-    expect(mobileIdx).toBeGreaterThan(breakSeamBottomIdx)
-    expect(breakSeamTopIdx).toBeGreaterThan(-1)
-
-    for (const token of [
-      "--_section-bw:",
-      "--_section-bc:",
-      "--_section-break-size: 3rem",
-      "--_section-break-size: 1.5rem",
-      "--_section-break-size: 5rem",
-      "height: var(--section-break-size, var(--_section-break-size))",
-      "var(--section-break-width, var(--frame-rail-width, 75rem))",
-      "var(--section-break-pattern-angle, 315deg)",
-      "var(--section-break-pattern-color, var(--_section-bc))",
-      "var(--section-break-pattern-stroke, 1px)",
-      "var(--section-break-pattern-size, 10px)",
-    ]) {
-      expect(rootScopeCss, `missing ${token}`).toContain(token)
-    }
-    expect(rootScopeCss).toContain(
-      '[data-frame-part="section-break"][data-section-break="hatched"] + [data-frame-part="section-break"][data-section-break="hatched"]'
-    )
-
-    // 5. Density adaptation guards explicit size via `:not([data-section-break-size])`.
-    for (const [density, expectedSize] of [
-      ["compact", "2rem"],
-      ["comfortable", "4rem"],
+    // 6. Density adaptation adjusts default `--section-space` while guarding explicit `none`/`sm`/`lg`.
+    for (const [density, expectedSpace] of [
+      ["compact", "2.5rem"],
+      ["comfortable", "4.75rem"],
     ] as const) {
       const densityScope = componentsLayer!.nodes!.find(
         (n): n is AtRule =>
@@ -1722,22 +1702,23 @@ describe("CSS Bridge stylesheet invariants", () => {
       )
       expect(densityScope).toBeDefined()
       const densityCss = densityScope!.toString()
+      expect(densityCss).toContain("[data-section]:not(html)")
       expect(densityCss).toContain(
-        ':not(html)[data-frame-part="section-break"]:not([data-section-break-size])'
+        `--_section-space: var(--section-space, ${expectedSpace})`
       )
-      expect(densityCss).toContain(`--_section-break-size: ${expectedSize}`)
     }
 
-    // 6. Workspace Preview mirrors SectionBreak rules at (0,0,0) via `:where(...)` in exact source order.
+    // 7. Workspace Preview mirrors Partition rules at (0,0,0) via `:where(...)`.
     expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
-      ':where(:not(html)[data-frame-part="section-break"])'
+      ":where([data-page]:not(html))"
     )
     expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
-      ':where(:not(html)[data-frame-part="section-break"][data-section-break="hatched"])'
+      ":where([data-section]:not(html))"
     )
     expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
-      ':where(:not(html)[data-frame-part="section-break"]:not([data-section-break-size]))'
+      ":where([data-marks-frame]:not(html))"
     )
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).not.toContain("section-break")
   })
 
   it("never traps ::before or ::after pseudo-elements inside :where(...) in WORKSPACE_PREVIEW_BRIDGE_CSS", () => {
@@ -1816,47 +1797,151 @@ describe("CSS Bridge stylesheet invariants", () => {
     ).toBe(true)
   })
 
-  it("clips section and section-container backgrounds to padding-box so semi-transparent dark-mode rails never step across muted/default seams", () => {
+  it("clips section backgrounds to padding-box and reserves a transparent block-start seam for adjacent breaks so dark-mode rails never step across muted/default seams", () => {
     const hostRoot = postcss.parse(HOST_BRIDGE_CSS)
     let sectionHasPaddingBox = false
-    let containerHasPaddingBox = false
+    let breakHasTransparentSeam = false
+    let breakBeforeShiftsUp = false
     hostRoot.walkRules((rule) => {
-      if (rule.selector === ':not(html)[data-frame="section"]') {
+      if (rule.selector === "[data-section]:not(html)") {
         rule.walkDecls("background-clip", (d) => {
           if (d.value === "padding-box") sectionHasPaddingBox = true
         })
       }
       if (
         rule.selector ===
-        ':not(html)[data-frame="section"] > [data-frame-part="section-container"]'
+        "[data-page][data-breaks]:not(html) > [data-section]:not([data-bare]) + [data-section]:not([data-bare])"
       ) {
-        rule.walkDecls("background-clip", (d) => {
-          if (d.value === "padding-box") containerHasPaddingBox = true
+        rule.walkDecls("border-block-start", (d) => {
+          if (d.value.includes("transparent")) breakHasTransparentSeam = true
+        })
+      }
+      if (
+        rule.selector ===
+        "[data-page][data-breaks]:not(html) > [data-section]:not([data-bare]) + [data-section]:not([data-bare])::before"
+      ) {
+        rule.walkDecls("inset-block-start", (d) => {
+          if (d.value === "calc(-1 * var(--_rule-bw))") {
+            breakBeforeShiftsUp = true
+          }
         })
       }
     })
     expect(sectionHasPaddingBox).toBe(true)
-    expect(containerHasPaddingBox).toBe(true)
+    expect(breakHasTransparentSeam).toBe(true)
+    expect(breakBeforeShiftsUp).toBe(true)
   })
 
-  it("strips --tw-inset-shadow, --_ui-contour-bg, and clips background to padding-box on direct BentoGrid seamless children so Cards match plain cells", () => {
+  it("strips --tw-inset-shadow, --_ui-contour-bg, --_ui-border-w, --_ui-r-xl, and clips background to padding-box inside @layer themer-bridge so direct partitioned Grid children beat utility borders/radii", () => {
     const hostRoot = postcss.parse(HOST_BRIDGE_CSS)
     let matched = false
+    let inBridgeLayer = false
+    let marksFrameInBridge = false
     const props = new Map<string, string>()
-    hostRoot.walkAtRules("scope", (atRule) => {
-      if (!atRule.params.includes('[data-grid="seamless"]')) return
-      atRule.walkRules((rule) => {
-        if (rule.selector.trim() === ":scope > :not([data-grid-mark])") {
-          matched = true
-          rule.walkDecls((d) => {
-            props.set(d.prop, d.value)
+    hostRoot.walkAtRules("layer", (layerRule) => {
+      if (layerRule.params.trim() !== "themer-bridge" || !layerRule.nodes)
+        return
+      layerRule.walkAtRules("scope", (atRule) => {
+        if (atRule.params.includes("[data-grid]:not(html):is(")) {
+          inBridgeLayer = true
+          atRule.walkRules((rule) => {
+            if (rule.selector.trim() === ":scope > :not([data-mark-layer])") {
+              matched = true
+              rule.walkDecls((d) => {
+                props.set(d.prop, d.value)
+              })
+            }
           })
+        }
+        if (
+          atRule.params.includes(
+            '[data-marks-frame]:not(html)[data-marks]:not([data-marks="none"])'
+          )
+        ) {
+          marksFrameInBridge = true
         }
       })
     })
+    expect(inBridgeLayer).toBe(true)
+    expect(marksFrameInBridge).toBe(true)
     expect(matched).toBe(true)
     expect(props.get("--tw-inset-shadow")).toBe("0 0 #0000")
     expect(props.get("--_ui-contour-bg")).toBe("none")
+    expect(props.get("--_ui-border-w")).toBe("0px")
+    expect(props.get("--_ui-r-xl")).toBe("0px")
     expect(props.get("background-clip")).toBe("padding-box")
+    expect(HOST_BRIDGE_CSS).toContain("var(--section-space, 2.25rem)")
+    expect(HOST_BRIDGE_CSS).toContain("var(--section-space, 5rem)")
+    expect(HOST_BRIDGE_CSS).toContain("var(--section-space, 0px)")
+  })
+
+  it("wires transversal data-rules, data-edges, and data-cols on vendored ItemGroup, Table, and Accordion inside @layer themer-bridge with Workspace Preview specificity parity", () => {
+    let bridgeLayer: AtRule | undefined
+    hostRoot.walkAtRules("layer", (rule: AtRule) => {
+      if (rule.params.trim() === "themer-bridge" && rule.nodes) {
+        bridgeLayer = rule
+      }
+    })
+    expect(bridgeLayer).toBeDefined()
+    const bridgeCss = bridgeLayer!.toString()
+
+    // 1. ItemGroup: 1D rows, 2D data-cols L-gutter via `> [data-slot="item"]::after` (never bare `> ::after`), and edges.
+    for (const fragment of [
+      '[data-slot="item-group"]',
+      '[data-slot="item-group"][data-rules]:not([data-rules="none"]):not(html)',
+      '[data-slot="item-group"][data-cols]:not(html)',
+      '> [data-slot="item-separator"]',
+      '> [data-slot="item"]',
+      "outline-offset: -2px",
+      '[data-slot="item-group"]:not([data-cols])[data-rules~="rows"] > [data-slot="item"]:not(:last-child)',
+      '[data-slot="item-group"][data-cols][data-rules~="cols"] > [data-slot="item"]::after',
+      '[data-slot="item-group"][data-cols][data-rules~="rows"] > [data-slot="item"]::after',
+      '[data-slot="item-group"][data-edges="all"]:not(html)',
+      '[data-slot="item-group"][data-edges="rounded"]:not(html)',
+    ]) {
+      expect(bridgeCss, `missing ItemGroup rule ${fragment}`).toContain(
+        fragment
+      )
+    }
+    expect(bridgeCss).not.toMatch(/>\s*::(?:before|after)\b/)
+
+    // 2. Table: border-collapse, rows/cols/none rules, flush vs non-flush last row, and table-container :has() edges.
+    for (const fragment of [
+      '[data-slot="table"][data-rules]:not(html)',
+      "border-collapse: collapse",
+      '[data-slot="table"]:is([data-rules="cols"], [data-rules="none"]):not(html)',
+      '[data-slot="table"][data-rules~="rows"]:not(html) [data-slot="table-row"]',
+      '[data-slot="table"][data-rules~="rows"]:not([data-edges="flush"]):not(html) [data-slot="table-body"] > [data-slot="table-row"]:last-child',
+      '[data-slot="table"][data-rules~="cols"]:not(html) :is([data-slot="table-head"], [data-slot="table-cell"]) + :is([data-slot="table-head"], [data-slot="table-cell"])',
+      '[data-slot="table-container"]:has(> [data-slot="table"]:is([data-edges="all"], [data-edges=""])):not(html)',
+      '[data-slot="table-container"]:has(> [data-slot="table"][data-edges="rounded"]):not(html)',
+    ]) {
+      expect(bridgeCss, `missing Table rule ${fragment}`).toContain(fragment)
+    }
+
+    // 3. Accordion: outer edges (`all`, `rounded`, `flush`, `none`, omitted) and item row dividers (`rows`, `none`).
+    for (const fragment of [
+      ':is([data-slot="item-group"], [data-slot="table"], [data-slot="accordion"]):is([data-rules], [data-edges]):not(html)',
+      '[data-slot="accordion"][data-rules]:not([data-edges]):not(html)',
+      '[data-slot="accordion"][data-edges="all"]:not(html)',
+      '[data-slot="accordion"][data-edges="rounded"]:not(html)',
+      '[data-slot="accordion"][data-rules~="rows"]:not(html) > [data-slot="accordion-item"]:not(:last-child)',
+      '[data-slot="accordion"][data-rules="none"]:not(html) > [data-slot="accordion-item"]:not(:last-child)',
+    ]) {
+      expect(bridgeCss, `missing Accordion rule ${fragment}`).toContain(
+        fragment
+      )
+    }
+
+    // 4. Workspace Preview keeps full specificity (unwrapped from `:where(...)`) so multi-part utilities are beaten cleanly.
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      '[data-slot="item-group"][data-rules]:not([data-rules="none"]):not(html){gap: 0px}'
+    )
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      '[data-slot="accordion"][data-rules="none"]:not(html) > [data-slot="accordion-item"]:not(:last-child){border-block-end-width: 0px}'
+    )
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      '[data-slot="table"][data-rules]:not(html){border-collapse: collapse}'
+    )
   })
 })

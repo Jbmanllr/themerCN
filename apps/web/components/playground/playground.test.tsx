@@ -17,7 +17,7 @@ import {
 } from "@/lib/design-system"
 
 describe("Curated Canvas Playground SSR render & completeness", () => {
-  it("renders all 62/62 visual components across 9 sections, canonical 3-token framings, all 8 Local Primitives, Live Theme Island, and Escape Hatches inside main#main", () => {
+  it("renders all 62/62 visual components across 9 sections, canonical 3-token framings, all 10 Local Primitives, Live Theme Island, and Escape Hatches inside main#main", () => {
     const html = renderToStaticMarkup(<CuratedPlayground />)
 
     expect(html).toContain('id="main"')
@@ -32,7 +32,7 @@ describe("Curated Canvas Playground SSR render & completeness", () => {
     expect(html).toContain('data-testid="framing-composer"')
     expect(html).toContain('data-testid="surface-optics-lab"')
     expect(html).toContain('data-testid="bento-grid-controls"')
-    expect(html).toContain("8 Local Primitives")
+    expect(html).toContain("10 Local Primitives")
     expect(html).not.toMatch(/data-mode="(light|dark)"/)
 
     for (const section of playgroundSections) {
@@ -70,10 +70,10 @@ describe("Curated Canvas Playground SSR render & completeness", () => {
     expect(html).toContain("data-island-portals")
     expect(html).not.toContain("Split L/D")
 
-    // Local Primitives: Macro <SectionRail>/<Section> + Meso <Panel>/<PanelSurface>, Scoping Composition, and Escape Hatches.
-    expect(html).toContain('data-testid="playground-section-rail"')
-    expect(html).toContain('data-frame="rail"')
-    expect(html).toContain('data-frame="section"')
+    // Local Primitives: Partition Architecture <Page>/<Section> + Meso <Panel>/<PanelSurface>, Scoping Composition, and Escape Hatches.
+    expect(html).toContain('data-testid="playground-page"')
+    expect(html).toContain('data-page=""')
+    expect(html).toContain('data-section=""')
     expect(html).toContain('data-testid="playground-panel-global"')
     expect(html).toContain('data-frame="panel"')
     expect(html).toContain('data-frame-part="surface"')
@@ -96,10 +96,14 @@ describe("Curated Canvas Playground SSR render & completeness", () => {
     expect(html).toContain('data-testid="playground-item-body-demo"')
     expect(html).toContain('data-frame-part="item-body"')
 
-    // Retained Local Primitives still mounted cleanly.
+    // Partition & retained Local Primitives mounted cleanly.
     expect(html).toContain('data-slot="card-surface"')
-    expect(html).toContain('data-grid="seamless"')
-    expect(html).toContain('data-grid-marks="crosshair"')
+    expect(html).toContain('data-grid=""')
+    expect(html).toContain('data-rules="rows cols"')
+    expect(html).toContain('data-cell=""')
+    expect(html).toContain('data-marks="crosshair"')
+    expect(html).toContain('data-marks-frame=""')
+    expect(html).toContain('data-mark-layer="vertices"')
     expect(html).toContain('data-depth="sunken"')
   })
 
@@ -167,13 +171,13 @@ describe("Curated Canvas Playground SSR render & completeness", () => {
     expect(isShellSidebarCollapsible(undefined)).toBe(false)
   })
 
-  it("renders themed 404 screen with main#main landmark, h1 heading, 8 Local Primitives copy, and link back to /", () => {
+  it("renders themed 404 screen with main#main landmark, h1 heading, 10 Local Primitives copy, and link back to /", () => {
     const html = renderToStaticMarkup(<NotFound />)
 
     expect(html).toContain('id="main"')
     expect(html).toContain("<h1")
     expect(html).toContain("Surface not found")
-    expect(html).toContain("8 Local Primitives")
+    expect(html).toContain("10 Local Primitives")
     expect(html).toContain('href="/"')
   })
 })

@@ -202,56 +202,52 @@ const SECTION_TSX = `import type { ComponentProps, HTMLAttributes } from "react"
 
 import { cn } from "@/lib/utils"
 
-export type SectionGuide = "none" | "ruled" | "rails" | "grid"
-export type SectionMarks =
+export type MarkFinish =
   "none" | "extend" | "crosshair" | "brackets" | "crop" | "dots"
 
-export type SectionRailElement = "div" | "main"
-export type SectionRailWidth = "default" | "wide" | "full"
+export type PageElement = "div" | "main"
+export type PageWidth = "default" | "wide" | "full"
 
-export interface SectionRailProps extends HTMLAttributes<HTMLElement> {
+export interface PageProps extends HTMLAttributes<HTMLElement> {
   /** Semantic wrapper tag (defaults to \`"div"\`). */
-  as?: SectionRailElement
+  as?: PageElement
+  /** Render continuous vertical guide rails flanking the content column. */
+  rails?: boolean
+  /** Render horizontal structural breaks between sibling \`<Section>\` bands. */
+  breaks?: boolean
   /**
-   * Consumer-composed editorial guide geometry across direct \`<Section>\`
-   * children (\`"none"\` open bands, \`"ruled"\` full-width horizontal dividers,
-   * \`"rails"\` vertical guide rails only, or \`"grid"\` vertical rails plus
-   * horizontal dividers). Individual \`<Section>\` children may override \`guide\`.
+   * Orthogonal corner/intersection finish across \`<Section>\` children
+   * (\`"none"\`, \`"extend"\`, \`"crosshair"\`, \`"brackets"\`, \`"crop"\`, or \`"dots"\`).
+   * Individual \`<Section>\` children may override \`marks\` (including \`"none"\`).
    */
-  guide?: SectionGuide
-  /**
-   * Orthogonal corner/intersection finish across non-bleed \`<Section>\`
-   * children (\`"none"\`, \`"extend"\`, \`"crosshair"\`, \`"brackets"\`, \`"crop"\`, or
-   * \`"dots"\`). Inherits scoped border width/color tokens and can be overridden
-   * per \`<Section>\` (including \`"none"\` to suppress locally).
-   */
-  marks?: SectionMarks
-  /** Maximum rail measure (\`default\` = 75rem, \`wide\` = 90rem, \`full\` = 100%). */
-  width?: SectionRailWidth
+  marks?: MarkFinish
+  /** Maximum content track measure (\`default\` = 75rem, \`wide\` = 90rem, \`full\` = 100%). */
+  width?: PageWidth
 }
 
 /**
- * Style-agnostic editorial/app page-band rail (\`data-frame="rail"\`, ADR 0004
- * Namespace 4). Coordinates optional guide geometry (\`ruled\`, \`rails\`, \`grid\`)
- * and orthogonal corner marks across sibling \`<Section>\` children without
- * coupling page layout to the global Theme (\`data-ui-*\`) or Meso \`<Card>\` /
- * \`<Panel>\` box chrome.
+ * Style-agnostic editorial/app subgrid page wrapper (\`data-page\`, ADR 0004
+ * Namespace 4). Coordinates optional vertical rails, horizontal breaks, and
+ * orthogonal corner marks across direct \`<Section>\` children without coupling
+ * page layout to Theme \`data-ui-*\` axes or Meso \`<Card>\` / \`<Panel>\` chrome.
  */
-export function SectionRail({
+export function Page({
   as: Tag = "div",
-  guide = "none",
+  rails = false,
+  breaks = false,
   marks = "none",
   width = "default",
   className,
   ...props
-}: SectionRailProps) {
+}: PageProps) {
   return (
     <Tag
-      data-frame="rail"
-      data-rail-width={width}
-      data-rail-guide={guide === "none" ? undefined : guide}
-      data-rail-marks={marks === "none" ? undefined : marks}
-      className={cn("group/rail relative flex w-full flex-col", className)}
+      data-page=""
+      data-page-width={width}
+      data-rails={rails ? "" : undefined}
+      data-breaks={breaks ? "" : undefined}
+      data-marks={marks === "none" ? undefined : marks}
+      className={cn("group/page relative w-full", className)}
       {...props}
     />
   )
@@ -260,94 +256,48 @@ export function SectionRail({
 export type SectionElement =
   "section" | "div" | "article" | "aside" | "header" | "footer"
 
-export type SectionTone = "default" | "muted" | "inverted" | "accent"
-export type SectionLayout = "contained" | "bleed"
-export type SectionRhythm = "sm" | "default" | "lg"
+export type SectionTone = "default" | "muted" | "accent" | "inverted"
+export type SectionSpace = "none" | "sm" | "default" | "lg"
 
 export interface SectionProps extends HTMLAttributes<HTMLElement> {
   /** Semantic landmark tag (defaults to \`"section"\`). */
   as?: SectionElement
-  /** Editorial band tone (\`default\`, \`muted\`, \`inverted\`, or \`accent\`). */
+  /** Editorial band tone (\`default\`, \`muted\`, \`accent\`, or \`inverted\`). */
   tone?: SectionTone
-  /** Whether the band stays rail-aligned (\`contained\`) or breaks edge-to-edge (\`bleed\`). */
-  layout?: SectionLayout
-  /** Vertical padding & header-to-content spacing cadence (\`sm\`, \`default\`, \`lg\`). */
-  rhythm?: SectionRhythm
-  /**
-   * Optional per-section guide override (\`"none"\`, \`"ruled"\`, \`"rails"\`, or
-   * \`"grid"\`). When omitted, inherits the parent \`<SectionRail guide>\`.
-   */
-  guide?: SectionGuide
+  /** Vertical padding & inter-child spacing cadence (\`none\`, \`sm\`, \`default\`, \`lg\`). */
+  space?: SectionSpace
+  /** Opt out of page rails and breaks for an open, unframed band. */
+  bare?: boolean
   /**
    * Optional per-section corner mark override (\`"none"\`, \`"extend"\`,
    * \`"crosshair"\`, \`"brackets"\`, \`"crop"\`, or \`"dots"\`). Omit to inherit the
-   * parent \`<SectionRail marks>\`, pass \`"none"\` to suppress inside a marked
-   * rail, or pick any finish independently of \`guide\`.
+   * parent \`<Page marks>\`, or pass \`"none"\` to suppress locally.
    */
-  marks?: SectionMarks
+  marks?: MarkFinish
 }
 
 /**
- * Style-agnostic editorial/app page band (\`data-frame="section"\`, ADR 0004
- * Namespace 4). Stays open on the canvas by default and composes per-section
- * tone, bleed, rhythm, guide, and corner marks cleanly — reading only Theme
- * color and border tokens, never Meso Container Framing.
+ * Style-agnostic editorial/app page band (\`data-section\`, ADR 0004 Namespace 4).
+ * Direct children land automatically on the \`content\` subgrid track (or span
+ * \`full\` with \`data-bleed=""\`) with zero wrapper nesting.
  */
 export function Section({
   as: Tag = "section",
   tone = "default",
-  layout = "contained",
-  rhythm = "default",
-  guide,
+  space = "default",
+  bare = false,
   marks,
   className,
   ...props
 }: SectionProps) {
   return (
     <Tag
-      data-frame="section"
+      data-section=""
       data-section-tone={tone}
-      data-section-layout={layout}
-      data-section-rhythm={rhythm}
-      data-section-guide={guide}
-      data-section-marks={marks}
-      className={cn("group/section relative block w-full", className)}
-      {...props}
-    />
-  )
-}
-
-export type SectionContainerSize = "default" | "narrow" | "wide" | "full"
-
-export interface SectionContainerProps extends ComponentProps<"div"> {
-  /** Inner content measure bounded by the active rail width. */
-  size?: SectionContainerSize
-  /**
-   * Enables \`@container/section\` on the rail-aligned measure (default \`true\`).
-   * Pass \`false\` when descendants rely on viewport-fixed positioning.
-   */
-  container?: boolean
-}
-
-/**
- * Rail-aligned inner measure (\`data-frame-part="section-container"\`) providing
- * \`@container/section\`, responsive editorial gutters, and optional corner marks.
- */
-export function SectionContainer({
-  size = "default",
-  container = true,
-  className,
-  ...props
-}: SectionContainerProps) {
-  return (
-    <div
-      data-frame-part="section-container"
-      data-container-size={size}
-      className={cn(
-        "group/section-container relative mx-auto flex w-full flex-col",
-        container && "@container/section",
-        className
-      )}
+      data-section-space={space}
+      data-bare={bare ? "" : undefined}
+      data-marks={marks}
+      className={cn("group/section relative", className)}
       {...props}
     />
   )
@@ -360,7 +310,7 @@ export interface SectionHeaderProps extends ComponentProps<"header"> {
   align?: SectionHeaderAlign
 }
 
-/** Editorial section header (\`data-frame-part="section-header"\`) with \`@container/section-header\` action placement. */
+/** Editorial section header (\`data-section-part="header"\`) with inline-size container layout. */
 export function SectionHeader({
   align = "start",
   className,
@@ -368,7 +318,7 @@ export function SectionHeader({
 }: SectionHeaderProps) {
   return (
     <header
-      data-frame-part="section-header"
+      data-section-part="header"
       data-section-align={align}
       className={cn("group/section-header", className)}
       {...props}
@@ -378,11 +328,11 @@ export function SectionHeader({
 
 export type SectionEyebrowProps = ComponentProps<"p">
 
-/** Uppercase technical eyebrow label (\`data-frame-part="section-eyebrow"\`). */
+/** Uppercase technical eyebrow label (\`data-section-part="eyebrow"\`). */
 export function SectionEyebrow({ className, ...props }: SectionEyebrowProps) {
   return (
     <p
-      data-frame-part="section-eyebrow"
+      data-section-part="eyebrow"
       className={cn(
         "font-mono text-xs font-medium tracking-widest uppercase",
         className
@@ -399,7 +349,7 @@ export interface SectionTitleProps extends HTMLAttributes<HTMLHeadingElement> {
   as?: SectionTitleHeading
 }
 
-/** Editorial section heading (\`data-frame-part="section-title"\`). */
+/** Editorial section heading (\`data-section-part="title"\`). */
 export function SectionTitle({
   as: Tag = "h2",
   className,
@@ -407,7 +357,7 @@ export function SectionTitle({
 }: SectionTitleProps) {
   return (
     <Tag
-      data-frame-part="section-title"
+      data-section-part="title"
       className={cn(
         "font-heading text-2xl font-semibold tracking-tight sm:text-3xl",
         className
@@ -419,14 +369,14 @@ export function SectionTitle({
 
 export type SectionDescriptionProps = ComponentProps<"p">
 
-/** Constrained-measure editorial lead copy (\`data-frame-part="section-description"\`). */
+/** Constrained-measure editorial lead copy (\`data-section-part="description"\`). */
 export function SectionDescription({
   className,
   ...props
 }: SectionDescriptionProps) {
   return (
     <p
-      data-frame-part="section-description"
+      data-section-part="description"
       className={cn(
         "max-w-2xl text-sm leading-relaxed sm:text-base",
         className
@@ -438,115 +388,34 @@ export function SectionDescription({
 
 export type SectionActionProps = ComponentProps<"div">
 
-/** Inline-end header action cluster (\`data-frame-part="section-action"\`). */
+/** Inline-end header action cluster (\`data-section-part="action"\`). */
 export function SectionAction({ className, ...props }: SectionActionProps) {
   return (
     <div
-      data-frame-part="section-action"
+      data-section-part="action"
       className={cn("flex flex-wrap items-center gap-2", className)}
       {...props}
     />
   )
 }
 
-export type SectionContentFrame = "open" | "ruled" | "flush" | "surface"
-
-export interface SectionContentProps extends ComponentProps<"div"> {
-  /**
-   * Optional content framing (\`open\` canvas default, \`ruled\` top border
-   * divider, \`flush\` edge-to-edge against section rails for zero-double-border
-   * grids, or \`surface\` contained inset stage).
-   */
-  frame?: SectionContentFrame
-}
-
-/** Main editorial section body (\`data-frame-part="section-content"\`). */
-export function SectionContent({
-  frame = "open",
-  className,
-  ...props
-}: SectionContentProps) {
-  return (
-    <div
-      data-frame-part="section-content"
-      data-content-frame={frame}
-      className={cn("flex flex-col gap-6", className)}
-      {...props}
-    />
-  )
-}
-
-export type SectionFooterFrame = "open" | "ruled"
-
 export interface SectionFooterProps extends ComponentProps<"footer"> {
-  /** Whether the footer sits flush (\`open\`) or beneath a horizontal border (\`ruled\`). */
-  frame?: SectionFooterFrame
+  /** Render a top rule above the section footer. */
+  ruled?: boolean
 }
 
-/** Editorial section footer (\`data-frame-part="section-footer"\`). */
+/** Editorial section footer (\`data-section-part="footer"\`). */
 export function SectionFooter({
-  frame = "open",
+  ruled = false,
   className,
   ...props
 }: SectionFooterProps) {
   return (
     <footer
-      data-frame-part="section-footer"
-      data-footer-frame={frame}
+      data-section-part="footer"
+      data-footer-ruled={ruled ? "" : undefined}
       className={cn(
         "flex flex-wrap items-center justify-between gap-3 text-sm",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
-export type SectionBreakVariant = "gap" | "rails" | "hatched"
-export type SectionBreakSize = "sm" | "default" | "lg"
-
-export interface SectionBreakProps extends Omit<
-  ComponentProps<"div">,
-  "children"
-> {
-  /**
-   * Inter-section transition geometry:
-   * - \`"gap"\` (default): open canvas break closing upper and reopening lower rails/rules.
-   * - \`"rails"\`: continuous vertical guide rails aligned to \`--section-break-width\` / \`--frame-rail-width\`.
-   * - \`"hatched"\`: integer-tile diagonal hatch band aligned to the active rail (or full-width standalone).
-   */
-  variant?: SectionBreakVariant
-  /** Vertical cadence (\`sm\` = 1.5rem, \`default\` = 3rem, \`lg\` = 5rem; overridable via \`--section-break-size\` or \`h-*\`). */
-  size?: SectionBreakSize
-  /**
-   * Purely visual cadence by default (\`aria-hidden="true"\`). Pass \`false\` to expose
-   * a horizontal \`role="separator"\` to assistive technology.
-   */
-  decorative?: boolean
-}
-
-/**
- * Strictly void inter-section structural break (\`data-frame-part="section-break"\`,
- * ADR 0004 Namespace 4). Closes preceding rail/rule/crosshair continuity and
- * reopens the next \`<Section>\` cleanly with optional rails or diagonal hatch.
- */
-export function SectionBreak({
-  variant = "gap",
-  size = "default",
-  decorative = true,
-  className,
-  ...props
-}: SectionBreakProps) {
-  return (
-    <div
-      data-frame-part="section-break"
-      data-section-break={variant}
-      data-section-break-size={size === "default" ? undefined : size}
-      aria-hidden={decorative ? "true" : undefined}
-      role={decorative ? undefined : "separator"}
-      aria-orientation={decorative ? undefined : "horizontal"}
-      className={cn(
-        "group/section-break relative block w-full shrink-0",
         className
       )}
       {...props}
@@ -1002,74 +871,207 @@ export function ItemBody({ className, ...props }: ItemBodyProps) {
 }
 `
 
-const BENTO_GRID_TSX = `"use client"
-
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type CSSProperties,
-} from "react"
+const GRID_TSX = `import type { ComponentProps, CSSProperties, ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 
-export type BentoGridVariant = "gapped" | "seamless"
-export type BentoGridMarks =
-  "none" | "extend" | "crosshair" | "brackets" | "crop" | "dots"
-export type BentoGridMarkScope = "all" | "corners"
-export type BentoGridVertexRole =
-  "tl" | "tr" | "bl" | "br" | "t" | "b" | "l" | "r" | "x"
-export type BentoGridOuterEdge =
-  "tl" | "tr" | "bl" | "br" | "t" | "b" | "l" | "r"
+import type { MarkFinish } from "./section"
 
-export interface BentoCellBox {
+export type GridRules = "none" | "rows" | "cols" | "rows cols"
+export type GridEdges = "none" | "all" | "rounded" | "flush"
+export type GridMarks = MarkFinish
+
+type GridFrameMode = "all" | "inner" | "rounded" | "flush"
+
+export interface GridProps extends ComponentProps<"div"> {
+  /** Fixed column track count; sets \`--cols\` for safe cell span clamping. */
+  columns?: number
+  /** Minimum track width for responsive \`auto-fit\` grids; sets \`data-min=""\` and \`--cell-min\`. */
+  min?: string
+  /** Interior cell partition rules (\`"none"\`, \`"rows"\`, \`"cols"\`, or \`"rows cols"\`). */
+  rules?: GridRules
+  /** Outer perimeter framing (\`"none"\`, \`"all"\`, \`"rounded"\`, or \`"flush"\`). */
+  edges?: GridEdges
+  /**
+   * Optional corner/intersection mark finish (\`"none"\`, \`"extend"\`,
+   * \`"crosshair"\`, \`"brackets"\`, \`"crop"\`, or \`"dots"\`).
+   */
+  marks?: GridMarks
+  /**
+   * Optional client overlay slot (e.g. \`<GridVertices />\`) mounted inside
+   * \`[data-grid-frame]\` beside \`[data-grid]\` / \`[data-grid-clip]\`.
+   */
+  markOverlay?: ReactNode
+  /**
+   * Optional classes applied to the outer \`[data-grid-frame]\` wrapper when
+   * clipping, corner marks, or \`markOverlay\` are active.
+   */
+  frameClassName?: string
+}
+
+/**
+ * Pure Server Component local grid primitive (\`data-grid\`, ADR 0004 Namespace 4)
+ * supporting orthogonal interior \`rules\`, outer \`edges\`, CSS 4-corner \`marks\`,
+ * and an opt-in \`markOverlay\` slot with zero client JavaScript by default.
+ */
+export function Grid({
+  columns,
+  min,
+  rules = "none",
+  edges = "none",
+  marks = "none",
+  markOverlay,
+  frameClassName,
+  className,
+  style,
+  children,
+  ...props
+}: GridProps) {
+  const activeMarks = marks !== "none" ? marks : undefined
+  const activeRules = rules !== "none" ? rules : undefined
+  const activeEdges = edges !== "none" ? edges : undefined
+  const isPartitioned = activeRules !== undefined || activeEdges !== undefined
+  const needsClip =
+    isPartitioned &&
+    (edges === "none" || edges === "rounded" || edges === "flush")
+  const needsFrame =
+    needsClip || activeMarks !== undefined || markOverlay !== undefined
+  const frameMode: GridFrameMode =
+    edges === "rounded"
+      ? "rounded"
+      : edges === "flush"
+        ? "flush"
+        : edges === "none" && isPartitioned
+          ? "inner"
+          : "all"
+
+  const hasCustomCols = style !== undefined && "--cols" in style
+  const hasCustomCellMin = style !== undefined && "--cell-min" in style
+  const effectiveCols = !hasCustomCols ? columns : undefined
+  const effectiveCellMin = !hasCustomCellMin ? min : undefined
+  const hasGridVars =
+    effectiveCols !== undefined || effectiveCellMin !== undefined
+  const gridVarStyle = hasGridVars
+    ? ({
+        "--cols": effectiveCols,
+        "--cell-min": effectiveCellMin,
+      } as CSSProperties)
+    : undefined
+  const mergedGridStyle =
+    columns !== undefined || min !== undefined
+      ? ({
+          "--cols": columns,
+          "--cell-min": min,
+          ...style,
+        } as CSSProperties)
+      : style
+
+  const grid = (
+    <div
+      key="grid"
+      data-grid=""
+      data-min={min !== undefined ? "" : undefined}
+      data-rules={activeRules}
+      data-edges={activeEdges}
+      className={cn("grid", className)}
+      style={needsFrame ? gridVarStyle : mergedGridStyle}
+      {...props}
+    >
+      {children}
+    </div>
+  )
+
+  if (!needsFrame) {
+    return grid
+  }
+
+  return (
+    <div
+      data-grid-frame={frameMode}
+      data-marks={activeMarks}
+      className={frameClassName}
+      style={style}
+    >
+      {needsClip ? (
+        <div key="clip" data-grid-clip="">
+          {grid}
+        </div>
+      ) : (
+        grid
+      )}
+      {markOverlay}
+    </div>
+  )
+}
+
+export interface CellProps extends ComponentProps<"div"> {
+  /** Column span (\`--span\`), clamped safely to \`--cols\` inside fixed-column \`[data-grid]\`. */
+  span?: number
+  /** Row span (\`--row-span\`). */
+  rowSpan?: number
+  /** Apply default cell padding (\`--cell-pad\`); defaults to \`true\`. */
+  padded?: boolean
+}
+
+/** Local grid cell primitive (\`data-cell\`, ADR 0004 Namespace 4). */
+export function Cell({
+  span,
+  rowSpan,
+  padded = true,
+  className,
+  style,
+  ...props
+}: CellProps) {
+  const hasCellVars = span !== undefined || rowSpan !== undefined
+  const cellStyle = hasCellVars
+    ? ({
+        "--span": span,
+        "--row-span": rowSpan,
+        ...style,
+      } as CSSProperties)
+    : style
+
+  return (
+    <div
+      data-cell=""
+      data-cell-padded={padded ? "" : undefined}
+      className={cn("min-w-0", className)}
+      style={cellStyle}
+      {...props}
+    />
+  )
+}
+`
+
+const GRID_VERTICES_TSX = `"use client"
+
+import { useEffect, useRef, useState, type CSSProperties } from "react"
+
+export type GridVertexRole =
+  "tl" | "tr" | "bl" | "br" | "t" | "b" | "l" | "r" | "x"
+
+export type GridOuterEdge = "tl" | "tr" | "bl" | "br" | "t" | "b" | "l" | "r"
+
+export interface GridCellBox {
   readonly left: number
   readonly top: number
   readonly right: number
   readonly bottom: number
 }
 
-export interface BentoGridVertex {
+export interface GridVertex {
   readonly key: string
   readonly x: number
   readonly y: number
-  readonly role: BentoGridVertexRole
-  readonly outer?: BentoGridOuterEdge
+  readonly role: GridVertexRole
+  readonly outer?: GridOuterEdge
 }
 
-export interface BentoGridProps extends ComponentProps<"div"> {
-  /** Shared single-seam (\`seamless\`) or spaced (\`gapped\`) layout. */
-  variant?: BentoGridVariant
-  /**
-   * Corner & intersection finish (\`seamless\` only): \`"none"\`, \`"extend"\`,
-   * \`"crosshair"\`, \`"brackets"\`, \`"crop"\`, or \`"dots"\`.
-   * Inherits scoped border width and color tokens (\`--mark-width\`,
-   * \`--mark-color\`, \`--mark-size\`, \`--mark-offset\`).
-   */
-  marks?: BentoGridMarks
-  /**
-   * Which vertices receive marks (\`seamless\` only, default \`"all"\`):
-   * - \`"all"\`: outer corners plus every inner T-junction (\`┬ ┴ ├ ┤\`) and 4-way
-   *   cross (\`┼\`), adapting automatically to responsive spans via \`ResizeObserver\`.
-   * - \`"corners"\`: four outer vertices only (pure CSS, zero observer).
-   */
-  markScope?: BentoGridMarkScope
-  /**
-   * Strip outer border & outer border-radius (\`seamless\` only) so the grid
-   * sits flush inside \`<SectionContent frame="flush">\` with zero double borders.
-   */
-  flush?: boolean
-  /**
-   * Optional classes applied to the outer \`[data-grid-frame="rounded"]\` wrapper
-   * rendered for standalone rounded seamless grids (\`mt-*\`, \`col-span-*\`, etc.).
-   */
-  frameClassName?: string
-}
-
-const STATIC_CORNERS = ["tl", "tr", "bl", "br"] as const
 const SNAP_TOLERANCE_PX = 1
+const NESTED_PARTITION_SELECTOR =
+  "[data-grid][data-rules], [data-grid][data-edges]"
+const GRID_TARGET_SELECTOR =
+  ":scope > [data-grid], :scope > [data-grid-clip] > [data-grid]"
 
 const dirListeners = new Set<() => void>()
 let dirObserver: MutationObserver | null = null
@@ -1096,6 +1098,12 @@ function subscribeDocumentDir(listener: () => void): () => void {
       dirObserver = null
     }
   }
+}
+
+function isMarkOverlayChild(el: HTMLElement): boolean {
+  return (
+    el.hasAttribute("data-mark-layer") || el.hasAttribute("data-mark-vertex")
+  )
 }
 
 function roundSubpixel(value: number): number {
@@ -1134,7 +1142,7 @@ function resolveVertexRole(
   right: boolean,
   down: boolean,
   left: boolean
-): BentoGridVertexRole | null {
+): GridVertexRole | null {
   if (up && right && down && left) return "x"
   if (left && right && down && !up) return "t"
   if (left && right && up && !down) return "b"
@@ -1153,9 +1161,9 @@ function resolveVertexRole(
  * every unique outer corner, perimeter T-junction, interior T-junction, and
  * interior 4-way cross with exact open-edge exposure for \`extend\` / \`crop\`.
  */
-export function computeBentoVertices(
-  rawBoxes: readonly BentoCellBox[]
-): readonly BentoGridVertex[] {
+export function computeGridVertices(
+  rawBoxes: readonly GridCellBox[]
+): readonly GridVertex[] {
   const validBoxes = rawBoxes.filter(
     (box) => box.right > box.left && box.bottom > box.top
   )
@@ -1170,7 +1178,7 @@ export function computeBentoVertices(
   const snapX = snapAxis(xs)
   const snapY = snapAxis(ys)
 
-  const boxes: BentoCellBox[] = validBoxes.map((box) => ({
+  const boxes: GridCellBox[] = validBoxes.map((box) => ({
     left: snapX.get(box.left) ?? box.left,
     right: snapX.get(box.right) ?? box.right,
     top: snapY.get(box.top) ?? box.top,
@@ -1192,7 +1200,7 @@ export function computeBentoVertices(
     }
   }
 
-  const vertices: BentoGridVertex[] = []
+  const vertices: GridVertex[] = []
   for (const [key, { x, y }] of pointMap) {
     let up = false
     let down = false
@@ -1225,7 +1233,7 @@ export function computeBentoVertices(
     const role = resolveVertexRole(up, right, down, left)
     if (role === null) continue
 
-    let outer: BentoGridOuterEdge | undefined
+    let outer: GridOuterEdge | undefined
     if (role === "tl" || role === "tr" || role === "bl" || role === "br") {
       outer = role
     } else if (role === "t" && !blockedUp) {
@@ -1245,8 +1253,8 @@ export function computeBentoVertices(
 }
 
 function verticesEqual(
-  prev: readonly BentoGridVertex[] | null,
-  next: readonly BentoGridVertex[]
+  prev: readonly GridVertex[] | null,
+  next: readonly GridVertex[]
 ): boolean {
   if (prev === null || prev.length !== next.length) return false
   for (let i = 0; i < prev.length; i++) {
@@ -1265,33 +1273,45 @@ function verticesEqual(
   return true
 }
 
-function measureGridVertices(grid: HTMLDivElement): readonly BentoGridVertex[] {
+function measureGridVertices(
+  grid: HTMLElement,
+  overlayHost: HTMLElement
+): readonly GridVertex[] {
   const gridRect = grid.getBoundingClientRect()
-  const useRect = gridRect.width > 0 && gridRect.height > 0
-  const style = useRect ? getComputedStyle(grid) : null
-  const borderLeft = style !== null ? parseFloat(style.borderLeftWidth) || 0 : 0
-  const borderTop = style !== null ? parseFloat(style.borderTopWidth) || 0 : 0
+  const hostRect =
+    overlayHost === grid ? gridRect : overlayHost.getBoundingClientRect()
+  const useRect =
+    gridRect.width > 0 &&
+    gridRect.height > 0 &&
+    hostRect.width > 0 &&
+    hostRect.height > 0
+  const hostStyle = useRect ? getComputedStyle(overlayHost) : null
+  const hostBorderLeft =
+    hostStyle !== null ? parseFloat(hostStyle.borderLeftWidth) || 0 : 0
+  const hostBorderTop =
+    hostStyle !== null ? parseFloat(hostStyle.borderTopWidth) || 0 : 0
+  const scaleSource =
+    overlayHost.offsetWidth > 0 && overlayHost.offsetHeight > 0
+      ? { el: overlayHost, rect: hostRect }
+      : { el: grid, rect: gridRect }
   const scaleX =
     useRect &&
-    grid.offsetWidth > 0 &&
-    Math.abs(gridRect.width - grid.offsetWidth) > 1
-      ? gridRect.width / grid.offsetWidth
+    scaleSource.el.offsetWidth > 0 &&
+    Math.abs(scaleSource.rect.width - scaleSource.el.offsetWidth) > 1
+      ? scaleSource.rect.width / scaleSource.el.offsetWidth
       : 1
   const scaleY =
     useRect &&
-    grid.offsetHeight > 0 &&
-    Math.abs(gridRect.height - grid.offsetHeight) > 1
-      ? gridRect.height / grid.offsetHeight
+    scaleSource.el.offsetHeight > 0 &&
+    Math.abs(scaleSource.rect.height - scaleSource.el.offsetHeight) > 1
+      ? scaleSource.rect.height / scaleSource.el.offsetHeight
       : 1
-  const originX = gridRect.left + borderLeft * scaleX
-  const originY = gridRect.top + borderTop * scaleY
+  const originX = hostRect.left + hostBorderLeft * scaleX
+  const originY = hostRect.top + hostBorderTop * scaleY
 
-  const boxes: BentoCellBox[] = []
+  const boxes: GridCellBox[] = []
   for (const child of Array.from(grid.children)) {
-    if (
-      !(child instanceof HTMLElement) ||
-      child.hasAttribute("data-grid-mark")
-    ) {
+    if (!(child instanceof HTMLElement) || isMarkOverlayChild(child)) {
       continue
     }
     if (useRect) {
@@ -1313,27 +1333,30 @@ function measureGridVertices(grid: HTMLDivElement): readonly BentoGridVertex[] {
       })
     }
   }
-  return computeBentoVertices(boxes)
+  return computeGridVertices(boxes)
 }
 
 /**
  * Attaches \`ResizeObserver\`, \`MutationObserver\`, and a shared ref-counted
- * \`documentElement[dir]\` observer to a seamless \`BentoGrid\` element, invoking
- * \`onChange\` whenever measured subpixel vertices change. Returns a teardown
- * callback that disconnects observers and resets state to \`null\`.
+ * \`documentElement[dir]\` observer to a partitioned grid element, invoking
+ * \`onChange\` whenever measured subpixel vertices change relative to
+ * \`overlayHost\`'s padding box. Returns a teardown callback that disconnects
+ * observers and resets state to \`null\`.
  */
-export function observeBentoGridVertices(
-  grid: HTMLDivElement,
-  onChange: (vertices: readonly BentoGridVertex[] | null) => void
+export function observeGridVertices(
+  grid: HTMLElement,
+  onChange: (vertices: readonly GridVertex[] | null) => void,
+  overlayHost: HTMLElement = grid
 ): () => void {
-  // 1-level nesting guard: nested seamless grids degrade to gapped with hidden marks.
-  if (grid.parentElement?.closest('[data-grid="seamless"]') !== null) {
+  // 1-level nesting guard: a partitioned grid inside another partitioned grid never mounts duplicate observers.
+  const outerPartition = grid.parentElement?.closest(NESTED_PARTITION_SELECTOR)
+  if (outerPartition !== null && outerPartition !== undefined) {
     return () => {}
   }
 
-  let prev: readonly BentoGridVertex[] | null = null
+  let prev: readonly GridVertex[] | null = null
   const update = () => {
-    const next = measureGridVertices(grid)
+    const next = measureGridVertices(grid, overlayHost)
     if (!verticesEqual(prev, next)) {
       prev = next
       onChange(next)
@@ -1346,11 +1369,11 @@ export function observeBentoGridVertices(
     typeof ResizeObserver === "function" ? new ResizeObserver(update) : null
   if (ro !== null) {
     ro.observe(grid)
+    if (overlayHost !== grid) {
+      ro.observe(overlayHost)
+    }
     for (const child of Array.from(grid.children)) {
-      if (
-        child instanceof HTMLElement &&
-        !child.hasAttribute("data-grid-mark")
-      ) {
+      if (child instanceof HTMLElement && !isMarkOverlayChild(child)) {
         ro.observe(child)
       }
     }
@@ -1366,19 +1389,13 @@ export function observeBentoGridVertices(
               continue
             }
             for (const node of Array.from(record.addedNodes)) {
-              if (
-                node instanceof HTMLElement &&
-                !node.hasAttribute("data-grid-mark")
-              ) {
+              if (node instanceof HTMLElement && !isMarkOverlayChild(node)) {
                 needsUpdate = true
                 ro?.observe(node)
               }
             }
             for (const node of Array.from(record.removedNodes)) {
-              if (
-                node instanceof HTMLElement &&
-                !node.hasAttribute("data-grid-mark")
-              ) {
+              if (node instanceof HTMLElement && !isMarkOverlayChild(node)) {
                 needsUpdate = true
                 ro?.unobserve(node)
               }
@@ -1404,105 +1421,115 @@ export function observeBentoGridVertices(
 }
 
 /**
- * Opt-in Local Primitive for shared-border grids (\`data-grid\`) and optional
- * corner / inner-intersection finishes (\`data-grid-marks\`). Never applied to
- * \`<html>\`.
+ * Standalone opt-in Client Component overlay (\`data-mark-layer="vertices"\`)
+ * passed via \`<Grid markOverlay={<GridVertices />} />\`. Discovers its sibling
+ * \`[data-grid]\` inside \`[data-grid-frame]\` and paints measured subpixel
+ * topological vertices across all outer corners, T-junctions, and 4-way crosses.
  */
-export function BentoGrid({
-  variant = "gapped",
-  marks = "none",
-  markScope = "all",
-  flush = false,
-  frameClassName,
-  className,
-  style,
-  ref,
-  children,
-  ...props
-}: BentoGridProps) {
-  const activeMarks =
-    variant === "seamless" && marks !== "none" ? marks : undefined
-  const isFlush = variant === "seamless" && flush
-  const isStandaloneRounded =
-    variant === "seamless" && activeMarks === undefined && !isFlush
-  const observeIntersections =
-    activeMarks !== undefined && markScope === "all" && !isFlush
-
-  const gridElRef = useRef<HTMLDivElement | null>(null)
-  const [measuredVertices, setMeasuredVertices] = useState<
-    readonly BentoGridVertex[] | null
-  >(null)
-
-  const setGridRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      gridElRef.current = node
-      if (typeof ref === "function") {
-        ref(node)
-      } else if (ref !== null && ref !== undefined) {
-        ref.current = node
-      }
-    },
-    [ref]
-  )
+export function GridVertices() {
+  const layerRef = useRef<HTMLDivElement | null>(null)
+  const [vertices, setVertices] = useState<readonly GridVertex[] | null>(null)
 
   useEffect(() => {
-    if (!observeIntersections) return
-    const grid = gridElRef.current
-    if (grid === null) return
-    return observeBentoGridVertices(grid, setMeasuredVertices)
-  }, [observeIntersections])
+    const layer = layerRef.current
+    const host = layer?.parentElement
+    if (!host) return
 
-  const activeVertices = observeIntersections ? measuredVertices : null
+    let observedGrid: HTMLElement | null = null
+    let teardownGrid: (() => void) | null = null
 
-  const grid = (
+    const bind = () => {
+      const next = host.querySelector(GRID_TARGET_SELECTOR)
+      const nextGrid = next instanceof HTMLElement ? next : null
+      if (nextGrid === observedGrid) return
+      teardownGrid?.()
+      teardownGrid = null
+      observedGrid = nextGrid
+      if (nextGrid !== null) {
+        teardownGrid = observeGridVertices(nextGrid, setVertices, host)
+      } else {
+        setVertices(null)
+      }
+    }
+
+    bind()
+
+    const hostObserver =
+      typeof MutationObserver === "function" ? new MutationObserver(bind) : null
+    hostObserver?.observe(host, { childList: true })
+
+    return () => {
+      hostObserver?.disconnect()
+      teardownGrid?.()
+      teardownGrid = null
+      observedGrid = null
+    }
+  }, [])
+
+  return (
     <div
-      ref={setGridRef}
-      data-grid={variant}
-      data-grid-marks={activeMarks}
-      data-grid-flush={isFlush ? "true" : undefined}
-      className={cn("grid", className)}
-      style={isStandaloneRounded ? undefined : style}
-      {...props}
+      ref={layerRef}
+      aria-hidden="true"
+      data-mark-layer="vertices"
+      data-measured={vertices !== null ? "true" : undefined}
+      className="pointer-events-none absolute inset-0 z-10"
     >
-      {children}
-      {activeMarks !== undefined &&
-        (activeVertices !== null
-          ? activeVertices.map((vertex) => (
-              <span
-                key={vertex.key}
-                aria-hidden="true"
-                data-grid-mark={vertex.role}
-                data-grid-vertex="true"
-                data-grid-outer={vertex.outer}
-                style={
-                  {
-                    "--_gv-x": \`\${vertex.x}px\`,
-                    "--_gv-y": \`\${vertex.y}px\`,
-                  } as CSSProperties
-                }
-                className="pointer-events-none absolute z-10"
-              />
-            ))
-          : STATIC_CORNERS.map((pos) => (
-              <span
-                key={pos}
-                aria-hidden="true"
-                data-grid-mark={pos}
-                className="pointer-events-none absolute z-10"
-              />
-            )))}
+      {vertices?.map((v) => (
+        <span
+          key={v.key}
+          data-mark-vertex={v.role}
+          data-mark-outer={v.outer}
+          style={
+            {
+              "--_gv-x": \`\${v.x}px\`,
+              "--_gv-y": \`\${v.y}px\`,
+            } as CSSProperties
+          }
+          className="pointer-events-none absolute"
+        />
+      ))}
     </div>
   )
+}
+`
 
-  if (isStandaloneRounded) {
-    return (
-      <div data-grid-frame="rounded" className={frameClassName} style={style}>
-        {grid}
-      </div>
-    )
-  }
+const MARKS_TSX = `import type { HTMLAttributes } from "react"
 
-  return grid
+import { cn } from "@/lib/utils"
+
+import type { MarkFinish } from "./section"
+
+export type MarksElement = "div" | "section" | "figure"
+
+export interface MarksProps extends HTMLAttributes<HTMLElement> {
+  /**
+   * Corner mark finish (\`"none"\`, \`"extend"\`, \`"crosshair"\`, \`"brackets"\`,
+   * \`"crop"\`, or \`"dots"\`). Defaults to \`"crosshair"\`.
+   */
+  finish?: MarkFinish
+  /** Semantic wrapper tag (defaults to \`"div"\`). */
+  as?: MarksElement
+}
+
+/**
+ * Pure Server Component standalone 4-corner marks wrapper (\`data-marks-frame\`,
+ * ADR 0004 Namespace 4). Paints corner marks via CSS around any wrapped surface
+ * with zero client JavaScript.
+ */
+export function Marks({
+  finish = "crosshair",
+  as: Tag = "div",
+  className,
+  ...props
+}: MarksProps) {
+  return (
+    <Tag
+      data-marks-frame=""
+      data-marks={finish === "none" ? undefined : finish}
+      className={cn("relative", className)}
+      {...props}
+    />
+  )
 }
 `
 
@@ -1573,10 +1600,22 @@ export const LOCAL_PRIMITIVE_FILES: readonly LocalPrimitiveTemplate[] = [
     content: ITEM_BODY_TSX,
   },
   {
-    path: "components/themer/bento-grid.tsx",
-    target: "@components/themer/bento-grid.tsx",
+    path: "components/themer/grid.tsx",
+    target: "@components/themer/grid.tsx",
     type: "registry:component",
-    content: BENTO_GRID_TSX,
+    content: GRID_TSX,
+  },
+  {
+    path: "components/themer/grid-vertices.tsx",
+    target: "@components/themer/grid-vertices.tsx",
+    type: "registry:component",
+    content: GRID_VERTICES_TSX,
+  },
+  {
+    path: "components/themer/marks.tsx",
+    target: "@components/themer/marks.tsx",
+    type: "registry:component",
+    content: MARKS_TSX,
   },
   {
     path: "components/themer/well.tsx",

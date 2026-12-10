@@ -23,7 +23,7 @@ import {
   stripMobileFramingProps,
   subscribeAppShell,
 } from "./app-sidebar"
-import { BentoGrid } from "./bento-grid"
+import { BentoGrid, computeBentoVertices } from "./bento-grid"
 import { CardSurface } from "./card-surface"
 import {
   ENVELOPE_COMPATIBLE_CAPS,
@@ -217,6 +217,127 @@ describe("Local Primitives", () => {
       expect(seamless).not.toContain("size-2.5")
       expect(seamless).toContain("grid-cols-2")
     }
+  })
+
+  it("computes exact 9-role topological vertices and open-edge exposure for complex asymmetric and orphan BentoGrid layouts", () => {
+    // 7-cell asymmetric 4-column bento grid:
+    // Row 0-1: A (col 0..2, row 0..2), B (col 2..3, row 0..1), C (col 3..4, row 0..1)
+    //          D (col 2..3, row 1..2), E (col 3..4, row 1..2)
+    // Row 2:   F (col 0..1, row 2..3), G (col 1..4, row 2..3)
+    const vertices = computeBentoVertices([
+      { left: 0, top: 0, right: 200, bottom: 200 }, // A
+      { left: 200, top: 0, right: 300, bottom: 100 }, // B
+      { left: 300, top: 0, right: 400, bottom: 100 }, // C
+      { left: 200, top: 100, right: 300, bottom: 200 }, // D
+      { left: 300, top: 100, right: 400, bottom: 200 }, // E
+      { left: 0, top: 200, right: 100, bottom: 300 }, // F
+      { left: 100, top: 200, right: 400, bottom: 300 }, // G
+    ])
+    const byKey = new Map(vertices.map((v) => [v.key, v]))
+
+    // Outer 4 corners
+    expect(byKey.get("0:0")).toMatchObject({ role: "tl", outer: "tl" })
+    expect(byKey.get("400:0")).toMatchObject({ role: "tr", outer: "tr" })
+    expect(byKey.get("0:300")).toMatchObject({ role: "bl", outer: "bl" })
+    expect(byKey.get("400:300")).toMatchObject({ role: "br", outer: "br" })
+
+    // Perimeter T-junctions have matching outer edge flags
+    expect(byKey.get("200:0")).toMatchObject({ role: "t", outer: "t" })
+    expect(byKey.get("300:0")).toMatchObject({ role: "t", outer: "t" })
+    expect(byKey.get("100:300")).toMatchObject({ role: "b", outer: "b" })
+    expect(byKey.get("0:200")).toMatchObject({ role: "l", outer: "l" })
+    expect(byKey.get("400:100")).toMatchObject({ role: "r", outer: "r" })
+    expect(byKey.get("400:200")).toMatchObject({ role: "r", outer: "r" })
+
+    // Interior T-junctions & 4-way cross have NO outer edge flag (so extend/crop never poke into cells)
+    expect(byKey.get("200:100")).toEqual({
+      key: "200:100",
+      x: 200,
+      y: 100,
+      role: "l",
+      outer: undefined,
+    })
+    expect(byKey.get("300:100")).toEqual({
+      key: "300:100",
+      x: 300,
+      y: 100,
+      role: "x",
+      outer: undefined,
+    })
+    expect(byKey.get("100:200")).toEqual({
+      key: "100:200",
+      x: 100,
+      y: 200,
+      role: "t",
+      outer: undefined,
+    })
+    expect(byKey.get("200:200")).toEqual({
+      key: "200:200",
+      x: 200,
+      y: 200,
+      role: "b",
+      outer: undefined,
+    })
+    expect(byKey.get("300:200")).toEqual({
+      key: "300:200",
+      x: 300,
+      y: 200,
+      role: "b",
+      outer: undefined,
+    })
+
+    // All 9 topological roles present
+    const roles = new Set(vertices.map((v) => v.role))
+    expect([...roles].sort()).toEqual([
+      "b",
+      "bl",
+      "br",
+      "l",
+      "r",
+      "t",
+      "tl",
+      "tr",
+      "x",
+    ])
+
+    // 5-cell 3-column orphan layout exposes Cell 3 bottom-right & Cell 5 bottom-right as outer `br`
+    const orphan = computeBentoVertices([
+      { left: 0, top: 0, right: 100, bottom: 100 },
+      { left: 100, top: 0, right: 200, bottom: 100 },
+      { left: 200, top: 0, right: 300, bottom: 100 },
+      { left: 0, top: 100, right: 100, bottom: 200 },
+      { left: 100, top: 100, right: 200, bottom: 200 },
+    ])
+    const orphanByKey = new Map(orphan.map((v) => [v.key, v]))
+    expect(orphanByKey.get("200:100")).toEqual({
+      key: "200:100",
+      x: 200,
+      y: 100,
+      role: "x",
+      outer: undefined,
+    })
+    expect(orphanByKey.get("300:100")).toMatchObject({
+      role: "br",
+      outer: "br",
+    })
+    expect(orphanByKey.get("200:200")).toMatchObject({
+      role: "br",
+      outer: "br",
+    })
+
+    // 1px subpixel rounding snaps cleanly without duplicate vertices
+    const snapped = computeBentoVertices([
+      { left: 0, top: 0, right: 100, bottom: 100 },
+      { left: 101, top: 0, right: 200, bottom: 100 },
+    ])
+    expect(snapped.map((v) => `${v.key}:${v.role}`)).toEqual([
+      "0:0:tl",
+      "100:0:t",
+      "200:0:tr",
+      "0:100:bl",
+      "100:100:b",
+      "200:100:br",
+    ])
   })
 
   it("wraps standalone rounded seamless BentoGrid in data-grid-frame='rounded' (forwarding style & frameClassName) and supports flush edge-to-edge mode without wrapper", () => {

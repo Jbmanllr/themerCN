@@ -1,12 +1,12 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useId, useState, type ComponentProps, type ReactNode } from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { BentoGrid } from "@/components/primitives/bento-grid"
 import {
   Section,
-  SectionAction,
+  SectionBreak,
   SectionContainer,
   SectionContent,
   SectionDescription,
@@ -15,13 +15,18 @@ import {
   SectionHeader,
   SectionRail,
   SectionTitle,
+  type SectionBreakSize,
+  type SectionBreakVariant,
   type SectionContentFrame,
   type SectionFooterFrame,
   type SectionGuide,
   type SectionTone,
 } from "@/components/primitives/section"
 import { Well } from "@/components/primitives/well"
-import { Badge } from "@workspace/ui/components/badge"
+import {
+  SECTION_GUIDE_OPTIONS,
+  isSectionGuideOption,
+} from "@/lib/canvas-layout"
 import {
   Card,
   CardContent,
@@ -29,6 +34,15 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
+import { Label } from "@workspace/ui/components/label"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select"
 import { Separator } from "@workspace/ui/components/separator"
 import {
   Table,
@@ -38,21 +52,17 @@ import {
   TableHeader,
   TableRow,
 } from "@workspace/ui/components/table"
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@workspace/ui/components/toggle-group"
-
 import { cn } from "@workspace/ui/lib/utils"
 
-type AtlasBorderWidthOverride = "theme" | "0px" | "0.5px" | "1px" | "2px"
-type AtlasBorderColorOverride = "subtle" | "default" | "primary"
-
-const BORDER_WIDTH_OPTIONS: readonly {
-  readonly value: AtlasBorderWidthOverride
+interface SelectOption<T extends string> {
+  readonly value: T
   readonly label: string
-  readonly className: string
-}[] = [
+}
+
+type AtlasBorderWidthOverride = "theme" | "0px" | "0.5px" | "1px" | "2px"
+type AtlasBorderColorOverride = "default" | "subtle" | "primary"
+
+const BORDER_WIDTH_OPTIONS = [
   { value: "theme", label: "Follow Theme", className: "" },
   {
     value: "0px",
@@ -83,12 +93,7 @@ const DEFAULT_BORDER_COLOR_OPTION = {
   tokenLabel: "var(--border)",
 } as const
 
-const BORDER_COLOR_OPTIONS: readonly {
-  readonly value: AtlasBorderColorOverride
-  readonly label: string
-  readonly className: string
-  readonly tokenLabel: string
-}[] = [
+const BORDER_COLOR_OPTIONS = [
   DEFAULT_BORDER_COLOR_OPTION,
   {
     value: "subtle",
@@ -106,8 +111,20 @@ const BORDER_COLOR_OPTIONS: readonly {
   },
 ] as const
 
+const BREAK_VARIANT_OPTIONS: readonly SelectOption<SectionBreakVariant>[] = [
+  { value: "gap", label: "Gap" },
+  { value: "rails", label: "Rails" },
+  { value: "hatched", label: "Hatched" },
+]
+
+const BREAK_SIZE_OPTIONS: readonly SelectOption<SectionBreakSize>[] = [
+  { value: "sm", label: "Small (1.5rem)" },
+  { value: "default", label: "Default (3rem)" },
+  { value: "lg", label: "Large (5rem)" },
+]
+
 function isAtlasBorderWidthOverride(
-  value: string | undefined
+  value: string | null
 ): value is AtlasBorderWidthOverride {
   return (
     value === "theme" ||
@@ -119,222 +136,901 @@ function isAtlasBorderWidthOverride(
 }
 
 function isAtlasBorderColorOverride(
-  value: string | undefined
+  value: string | null
 ): value is AtlasBorderColorOverride {
-  return value === "subtle" || value === "default" || value === "primary"
+  return value === "default" || value === "subtle" || value === "primary"
+}
+
+function isSectionBreakVariant(
+  value: string | null
+): value is SectionBreakVariant {
+  return value === "gap" || value === "rails" || value === "hatched"
+}
+
+function isSectionBreakSize(value: string | null): value is SectionBreakSize {
+  return value === "sm" || value === "default" || value === "lg"
 }
 
 const MINI_SECTION_CLASSES =
-  "[--frame-section-py:0.875rem] [--frame-section-px:1rem] [--frame-section-gap:0.625rem]"
+  "[--frame-section-py:0.875rem] [--frame-section-px:1rem] [--frame-section-gap:0.5rem]"
 
-interface GuideSpecimenMeta {
+const GUIDE_SPECIMENS: readonly {
   readonly guide: SectionGuide
-  readonly label: string
-  readonly propsBadge: string
-  readonly ownership: string
-  readonly description: string
-}
-
-const SECTION_GUIDE_SPECIMENS: readonly GuideSpecimenMeta[] = [
+  readonly title: string
+  readonly snippet: string
+  readonly summary: string
+}[] = [
   {
     guide: "none",
-    label: "Open (Whitespace + Tone)",
-    propsBadge: '<SectionRail guide="none">',
-    ownership: "No section borders — separation comes from rhythm & tone",
-    description:
-      "Calm default for SaaS and editorial pages. Bands alternate tone cleanly without drawing structural lines.",
+    title: "Open",
+    snippet: '<SectionRail guide="none">',
+    summary:
+      "Calm default. Bands separate through tone and vertical rhythm alone.",
   },
   {
     guide: "ruled",
-    label: "Ruled (Horizontal Dividers)",
-    propsBadge: '<SectionRail guide="ruled">',
-    ownership: "<Section> owns full-width top/bottom horizontal dividers",
-    description:
-      "Draws a single horizontal rule between bands via --section-border-width with zero vertical rail chrome.",
+    title: "Ruled",
+    snippet: '<SectionRail guide="ruled">',
+    summary:
+      "Adds a full-width horizontal divider between stacked bands without vertical rails.",
   },
   {
     guide: "rails",
-    label: "Rails (Vertical Measure Lines)",
-    propsBadge: '<SectionRail guide="rails">',
-    ownership:
-      "<SectionContainer> owns vertical rails + top/closing horizontal rules",
-    description:
-      "Frames the centered editorial measure from top to bottom. Collapses to horizontal bands below 40rem.",
+    title: "Rails",
+    snippet: '<SectionRail guide="rails">',
+    summary:
+      "Frames the centered page measure with continuous vertical rails and closing rules.",
   },
   {
     guide: "crosshairs",
-    label: "Crosshairs (Rails + Registration Marks)",
-    propsBadge: '<SectionRail guide="crosshairs">',
-    ownership:
-      "<SectionContainer> rails + crisp 11px + crosshairs at every corner",
-    description:
-      "Adds high-contrast 11px + crosshairs at top, band seams, and closing corners (see marks={false} opt-out in Tones below).",
+    title: "Crosshairs",
+    snippet: '<SectionRail guide="crosshairs">',
+    summary:
+      "Adds + registration marks at rail intersections (suppress per band with marks={false}).",
   },
-] as const
+]
 
-const SECTION_TONE_SPECIMENS: readonly {
+const BREAK_COMPARISON_ITEMS: readonly {
+  readonly variant: SectionBreakVariant
+  readonly title: string
+  readonly snippet: string
+  readonly summary: string
+}[] = [
+  {
+    variant: "gap",
+    title: "Gap",
+    snippet: '<SectionBreak variant="gap" />',
+    summary:
+      "Closes upper borders and reopens the next band across open canvas space.",
+  },
+  {
+    variant: "rails",
+    title: "Rails",
+    snippet: '<SectionBreak variant="rails" />',
+    summary:
+      "Keeps vertical guide rails running continuously between separated bands.",
+  },
+  {
+    variant: "hatched",
+    title: "Hatched",
+    snippet: '<SectionBreak variant="hatched" />',
+    summary:
+      "Fills the pause with a crisp diagonal hatch aligned to the active rail width.",
+  },
+]
+
+const TONE_SPECIMENS: readonly {
   readonly tone: SectionTone
-  readonly label: string
-  readonly note: string
+  readonly layout: "contained" | "bleed"
+  readonly marks?: boolean
+  readonly snippet: string
+  readonly summary: string
 }[] = [
   {
     tone: "default",
-    label: 'tone="default"',
-    note: "Transparent canvas inheriting --background.",
+    layout: "contained",
+    snippet: '<Section tone="default">',
+    summary: "Transparent canvas inheriting --background.",
   },
   {
     tone: "muted",
-    label: 'tone="muted"',
-    note: "Subtle muted band mix (42% --muted).",
+    layout: "contained",
+    snippet: '<Section tone="muted">',
+    summary: "Soft muted band tint for alternating visual rhythm.",
   },
   {
     tone: "accent",
-    label: 'tone="accent"',
-    note: "Soft primary tint (6% --primary).",
+    layout: "contained",
+    marks: false,
+    snippet: '<Section tone="accent" marks={false}>',
+    summary: "Gentle primary tint with corner marks turned off on this band.",
   },
   {
     tone: "inverted",
-    label: 'tone="inverted"',
-    note: "High-contrast --foreground band with inverted borders.",
+    layout: "bleed",
+    snippet: '<Section tone="inverted" layout="bleed">',
+    summary: "High-contrast inverted band breaking edge-to-edge.",
   },
-] as const
+]
 
-interface ContentFrameSpecimenMeta {
+const CONTENT_FRAME_SPECIMENS: readonly {
   readonly frame: SectionContentFrame
   readonly footerFrame: SectionFooterFrame
-  readonly label: string
-  readonly ownership: string
-  readonly description: string
-}
-
-const CONTENT_FRAME_SPECIMENS: readonly ContentFrameSpecimenMeta[] = [
+  readonly title: string
+  readonly snippet: string
+  readonly summary: string
+}[] = [
   {
     frame: "open",
     footerFrame: "open",
-    label: 'frame="open" (Default Padded)',
-    ownership: "@scope adds --frame-section-px padding directly to child",
-    description:
-      "Standard editorial slot. Keeps inline gutters for prose, forms, and gapped card grids.",
+    title: "Open (default)",
+    snippet: '<SectionContent frame="open">',
+    summary: "Standard padded slot for prose, forms, and spaced card grids.",
   },
   {
     frame: "ruled",
     footerFrame: "ruled",
-    label: 'frame="ruled" (Top Rule + Padded)',
-    ownership: "Top divider spans rail-to-rail; inner content stays padded",
-    description:
-      'Separates header from body with a single --_section-bw rule, paired with <SectionFooter frame="ruled">.',
+    title: "Ruled",
+    snippet: '<SectionContent frame="ruled">',
+    summary:
+      'Draws a divider under the header; pairs with <SectionFooter frame="ruled">.',
   },
   {
     frame: "flush",
     footerFrame: "open",
-    label: 'frame="flush" (Edge-to-Edge, Zero Negative Margins)',
-    ownership: "Zero inline padding; top rule joins rails cleanly",
-    description:
-      "Reaches full container width with zero negative margins. Designed for flush seamless grids or edge-to-edge media.",
+    title: "Flush",
+    snippet: '<SectionContent frame="flush">',
+    summary:
+      "Spans rail-to-rail with zero horizontal padding or negative margins.",
   },
   {
     frame: "surface",
     footerFrame: "open",
-    label: 'frame="surface" (Inset Stage — Flat Content Only)',
-    ownership:
-      "Inset rounded stage using --_section-bw (keep flat content inside)",
-    description:
-      "Hold borderless prose, tables, or recessed wells here — never bordered <Card>s, avoiding box-in-box double frames.",
+    title: "Surface",
+    snippet: '<SectionContent frame="surface">',
+    summary:
+      "Inset rounded stage for flat prose, tables, or wells — keep bordered cards outside.",
   },
-] as const
+]
 
 const ORPHAN_PROOF_CELLS = [
-  {
-    index: 1,
-    title: "Cell 1 of 5",
-    detail: "Draws inline-end + block-end seam",
-  },
-  {
-    index: 2,
-    title: "Cell 2 of 5",
-    detail: "Shares row 1 with single-width seams",
-  },
-  {
-    index: 3,
-    title: "Cell 3 of 5",
-    detail: "Outer frame clips trailing edge cleanly",
-  },
-  {
-    index: 4,
-    title: "Cell 4 of 5",
-    detail: "Row 2 cell 1 — transparent grid backing",
-  },
-  {
-    index: 5,
-    title: "Cell 5 of 5",
-    detail: "Slot 6 stays empty & transparent (no colored block)",
-  },
+  { index: 1, title: "Cell 1 of 5", detail: "Right + bottom seams" },
+  { index: 2, title: "Cell 2 of 5", detail: "Single-width shared seams" },
+  { index: 3, title: "Cell 3 of 5", detail: "Outer frame clips edge" },
+  { index: 4, title: "Cell 4 of 5", detail: "Transparent grid backing" },
+  { index: 5, title: "Cell 5 of 5", detail: "Slot 6 stays transparent" },
 ] as const
 
-const ATLAS_REFERENCE_ROWS = [
+const REFERENCE_ROWS = [
   {
     element: "<SectionRail>",
-    props:
-      'guide="none | ruled | rails | crosshairs" · width="default | wide | full"',
+    props: 'guide="none | ruled | rails | crosshairs" · width',
     tokens:
       "--frame-rail-width, --section-border-width, --section-border-color",
-    ownership: "Page-level guide & measure cascade for child <Section> bands",
+    ownership:
+      "Sets page-level guide cadence and rail measure for child bands.",
   },
   {
     element: "<Section>",
-    props:
-      'tone="default | muted | accent | inverted" · layout="contained | bleed" · guide · marks',
+    props: 'tone · layout="contained | bleed" · rhythm · guide · marks',
     tokens:
-      "--_section-bw → --section-border-width → --ui-control-border-width → --border-width → 1px, --_section-bc → --border",
+      "--section-border-width (--border-width), --border / --border-subtle",
     ownership:
-      "Band tone, horizontal rules (ruled/bleed), per-band guide & tri-state marks",
+      "Owns band tone, full-bleed breakout, horizontal rules, and marks overrides.",
+  },
+  {
+    element: "<SectionBreak />",
+    props:
+      'variant="gap | rails | hatched" · size="sm | default | lg" · decorative',
+    tokens:
+      "--section-break-size, --section-break-width, --section-break-pattern-*",
+    ownership:
+      "Closes preceding band rules and inserts an open gap, continuous rails, or hatch.",
   },
   {
     element: "<SectionContainer>",
-    props: 'size="narrow | default | wide | full" · container={boolean}',
+    props: 'size="narrow | default | wide | full" · container',
     tokens: "--frame-section-px, --frame-section-py, --frame-section-gap",
     ownership:
-      "Vertical rails (rails/crosshairs); @scope applies inline padding per child frame",
+      "Owns vertical rails and applies inline gutters to non-flush children.",
   },
   {
     element: "<SectionContent>",
     props: 'frame="open | ruled | flush | surface"',
-    tokens: "--_section-bw, --_section-bc, --radius-outer",
+    tokens: "--section-border-width, --section-border-color, --radius-outer",
     ownership:
-      "Zero negative margins: open/ruled pad, flush spans rail-to-rail, surface insets",
+      "Controls padded body, top rule, rail-to-rail flush contact, or inset stage.",
   },
   {
     element: "<SectionFooter>",
     props: 'frame="open | ruled"',
-    tokens: "--_section-bw, --_section-bc, --frame-section-muted-fg",
-    ownership: "Optional closing band rule and padded footer metadata/actions",
+    tokens: "--section-border-width, --frame-section-muted-fg",
+    ownership: "Optional closing band divider and padded footer action row.",
   },
   {
     element: "<BentoGrid>",
     props: 'variant="gapped | seamless" · marks · flush',
-    tokens:
-      "--_grid-bw → --grid-border-width → --ui-control-border-width → --border-width → 1px, --_grid-bc → --border",
+    tokens: "--grid-border-width (--border-width), --grid-border-color",
     ownership:
-      "Single-edge cell collapse (orphan-safe); rounded frame wrapper for standalone seamless",
+      "Arranges spaced cards or orphan-safe shared-seam cells with 1-level nesting guard.",
   },
 ] as const
 
-function ElementTag({ children }: { readonly children: ReactNode }) {
+function AtlasSelectField<T extends string>({
+  id,
+  label,
+  ariaLabel,
+  value,
+  items,
+  widthClass,
+  onValueChange,
+}: {
+  readonly id: string
+  readonly label: string
+  readonly ariaLabel: string
+  readonly value: T
+  readonly items: readonly SelectOption<T>[]
+  readonly widthClass: string
+  readonly onValueChange: (value: string | null) => void
+}) {
   return (
-    <code className="border-border-subtle inline-flex items-center rounded border bg-muted/70 px-1.5 py-0.5 font-mono text-xs leading-none text-foreground">
-      {children}
-    </code>
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Select items={items} value={value} onValueChange={onValueChange}>
+        <SelectTrigger
+          id={id}
+          size="sm"
+          aria-label={ariaLabel}
+          className={widthClass}
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent alignItemWithTrigger={false}>
+          <SelectGroup>
+            {items.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </div>
+  )
+}
+
+function SubsectionHeader({
+  title,
+  description,
+}: {
+  readonly title: string
+  readonly description: string
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <h3 className="font-heading text-base font-semibold tracking-tight text-foreground">
+        {title}
+      </h3>
+      <p className="max-w-2xl text-sm text-muted-foreground">{description}</p>
+    </div>
+  )
+}
+
+function SpecimenBlock({
+  title,
+  snippet,
+  summary,
+  stage = false,
+  className,
+  children,
+  ...props
+}: Omit<ComponentProps<"div">, "title"> & {
+  readonly title: string
+  readonly snippet: string
+  readonly summary: string
+  readonly stage?: boolean
+}) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-3", className)} {...props}>
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h4 className="text-sm font-medium text-foreground">{title}</h4>
+          <code className="font-mono text-xs text-muted-foreground">
+            {snippet}
+          </code>
+        </div>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {summary}
+        </p>
+      </div>
+      {stage ? (
+        <div className="rounded-lg bg-muted/25 p-3">{children}</div>
+      ) : (
+        children
+      )}
+    </div>
+  )
+}
+
+function MiniBand({
+  tone = "default",
+  layout = "contained",
+  marks,
+  children,
+}: {
+  readonly tone?: SectionTone
+  readonly layout?: "contained" | "bleed"
+  readonly marks?: boolean
+  readonly children: ReactNode
+}) {
+  return (
+    <Section
+      as="div"
+      tone={tone}
+      layout={layout}
+      marks={marks}
+      rhythm="sm"
+      className={MINI_SECTION_CLASSES}
+    >
+      <SectionContainer container={false}>
+        <SectionContent frame="open">{children}</SectionContent>
+      </SectionContainer>
+    </Section>
+  )
+}
+
+function SeamlessCell({
+  title,
+  detail,
+  monoTitle = false,
+  className,
+  ...props
+}: Omit<ComponentProps<"div">, "title"> & {
+  readonly title: string
+  readonly detail: string
+  readonly monoTitle?: boolean
+}) {
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 flex-col gap-0.5 bg-background p-3",
+        className
+      )}
+      {...props}
+    >
+      <span
+        className={cn(
+          "text-xs font-medium text-foreground",
+          monoTitle && "font-mono"
+        )}
+      >
+        {title}
+      </span>
+      <span className="text-xs text-muted-foreground">{detail}</span>
+    </div>
+  )
+}
+
+function SectionGuidesDemo() {
+  return (
+    <div
+      data-testid="atlas-section-guides"
+      className="flex min-w-0 flex-col gap-6"
+    >
+      <SubsectionHeader
+        title="1. Section Guides"
+        description="Choose how stacked bands separate at the page level. Set guide once on <SectionRail> or override individual sections."
+      />
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+        {GUIDE_SPECIMENS.map((specimen) => (
+          <SpecimenBlock
+            key={specimen.guide}
+            data-atlas-guide={specimen.guide}
+            title={specimen.title}
+            snippet={specimen.snippet}
+            summary={specimen.summary}
+            stage
+          >
+            <SectionRail guide={specimen.guide} width="full">
+              <MiniBand tone="default">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-medium text-foreground">
+                    Band 1 · default
+                  </span>
+                  <code className="font-mono text-muted-foreground">
+                    &lt;SectionContainer&gt;
+                  </code>
+                </div>
+              </MiniBand>
+              <MiniBand tone="muted">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-medium text-foreground">
+                    Band 2 · muted
+                  </span>
+                  <span className="text-muted-foreground">Adjacent band</span>
+                </div>
+              </MiniBand>
+            </SectionRail>
+          </SpecimenBlock>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function SectionBreaksDemo() {
+  const idPrefix = useId()
+  const [variant, setVariant] = useState<SectionBreakVariant>("hatched")
+  const [size, setSize] = useState<SectionBreakSize>("default")
+  const [railGuide, setRailGuide] = useState<SectionGuide>("crosshairs")
+
+  const liveSnippet = `<SectionBreak variant="${variant}"${size === "default" ? "" : ` size="${size}"`} />`
+
+  return (
+    <div
+      data-testid="atlas-section-breaks"
+      className="flex min-w-0 flex-col gap-6"
+    >
+      <SubsectionHeader
+        title="2. Section Breaks"
+        description="Place <SectionBreak /> between two bands to pause vertical flow with an open gap, continuous guide rails, or a diagonal hatch."
+      />
+
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 rounded-xl bg-muted/35 p-4">
+          <div className="flex flex-wrap items-end gap-4">
+            <AtlasSelectField
+              id={`${idPrefix}-variant`}
+              label="Break variant"
+              ariaLabel="Section break variant"
+              value={variant}
+              items={BREAK_VARIANT_OPTIONS}
+              widthClass="w-32"
+              onValueChange={(next) => {
+                if (isSectionBreakVariant(next)) setVariant(next)
+              }}
+            />
+            <AtlasSelectField
+              id={`${idPrefix}-size`}
+              label="Break size"
+              ariaLabel="Section break size"
+              value={size}
+              items={BREAK_SIZE_OPTIONS}
+              widthClass="w-40"
+              onValueChange={(next) => {
+                if (isSectionBreakSize(next)) setSize(next)
+              }}
+            />
+            <AtlasSelectField
+              id={`${idPrefix}-rail-guide`}
+              label="Rail guide"
+              ariaLabel="Section break rail guide"
+              value={railGuide}
+              items={SECTION_GUIDE_OPTIONS}
+              widthClass="w-36"
+              onValueChange={(next) => {
+                if (isSectionGuideOption(next)) setRailGuide(next)
+              }}
+            />
+          </div>
+          <code className="font-mono text-xs text-muted-foreground">
+            {liveSnippet}
+          </code>
+        </div>
+
+        <div className="rounded-lg bg-muted/25 p-4">
+          <SectionRail guide={railGuide} width="full">
+            <MiniBand tone="default">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-medium text-foreground">
+                  Upper section
+                </span>
+                <code className="font-mono text-muted-foreground">
+                  guide=&quot;{railGuide}&quot;
+                </code>
+              </div>
+            </MiniBand>
+            <SectionBreak variant={variant} size={size} />
+            <MiniBand tone="muted">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-medium text-foreground">
+                  Lower section
+                </span>
+                <code className="font-mono text-muted-foreground">
+                  --section-break-size
+                </code>
+              </div>
+            </MiniBand>
+          </SectionRail>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        {BREAK_COMPARISON_ITEMS.map((item) => (
+          <SpecimenBlock
+            key={item.variant}
+            data-atlas-break-variant={item.variant}
+            title={item.title}
+            snippet={item.snippet}
+            summary={item.summary}
+            stage
+          >
+            <SectionRail guide="rails" width="full">
+              <MiniBand tone="default">
+                <span className="text-xs font-medium text-foreground">
+                  Above
+                </span>
+              </MiniBand>
+              <SectionBreak variant={item.variant} size="sm" />
+              <MiniBand tone="muted">
+                <span className="text-xs font-medium text-foreground">
+                  Below
+                </span>
+              </MiniBand>
+            </SectionRail>
+          </SpecimenBlock>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function SectionTonesDemo() {
+  return (
+    <div
+      data-testid="atlas-section-tones-layouts"
+      className="flex min-w-0 flex-col gap-6"
+    >
+      <SubsectionHeader
+        title="3. Band Tones & Full Bleed"
+        description='Shift visual emphasis with tone, break edge-to-edge past the rails with layout="bleed", or hide corner marks on a single band with marks={false}.'
+      />
+      <div className="rounded-lg bg-muted/25 p-4">
+        <SectionRail guide="crosshairs" className="[--frame-rail-width:36rem]">
+          {TONE_SPECIMENS.map((item) => (
+            <MiniBand
+              key={item.tone}
+              tone={item.tone}
+              layout={item.layout}
+              marks={item.marks}
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs">
+                <code className="font-mono font-medium">{item.snippet}</code>
+                <span className="text-(--frame-section-muted-fg,var(--muted-foreground))">
+                  {item.summary}
+                </span>
+              </div>
+            </MiniBand>
+          ))}
+        </SectionRail>
+      </div>
+    </div>
+  )
+}
+
+function ContentFramesDemo() {
+  return (
+    <div
+      data-testid="atlas-content-frames"
+      className="flex min-w-0 flex-col gap-6"
+    >
+      <SubsectionHeader
+        title="4. Content & Footer Frames"
+        description="Control how <SectionContent> and <SectionFooter> align inside <SectionContainer> — padded gutters, top dividers, edge-to-edge flush contact, or an inset surface."
+      />
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+        {CONTENT_FRAME_SPECIMENS.map((specimen) => (
+          <SpecimenBlock
+            key={specimen.frame}
+            data-atlas-content-frame={specimen.frame}
+            title={specimen.title}
+            snippet={specimen.snippet}
+            summary={specimen.summary}
+            stage
+          >
+            <SectionRail guide="rails" width="full">
+              <Section
+                as="div"
+                tone="default"
+                rhythm="sm"
+                className={MINI_SECTION_CLASSES}
+              >
+                <SectionContainer container={false}>
+                  <SectionHeader>
+                    <p className="font-heading text-sm font-semibold text-foreground">
+                      Band Header
+                    </p>
+                  </SectionHeader>
+                  <SectionContent frame={specimen.frame}>
+                    {specimen.frame === "flush" ? (
+                      <div className="bg-muted/50 px-4 py-3 text-xs text-foreground">
+                        Touches both section rails edge to edge.
+                      </div>
+                    ) : specimen.frame === "surface" ? (
+                      <p className="text-xs text-muted-foreground">
+                        Flat prose, tables, or recessed wells belong here —
+                        never nested cards.
+                      </p>
+                    ) : (
+                      <div className="rounded-md bg-muted/45 px-3 py-2.5 text-xs text-foreground">
+                        Padded content aligned to section gutters.
+                      </div>
+                    )}
+                  </SectionContent>
+                  <SectionFooter frame={specimen.footerFrame}>
+                    <code className="font-mono text-xs">
+                      {`<SectionFooter frame="${specimen.footerFrame}">`}
+                    </code>
+                  </SectionFooter>
+                </SectionContainer>
+              </Section>
+            </SectionRail>
+          </SpecimenBlock>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function BentoGridsDemo() {
+  return (
+    <div
+      data-testid="atlas-bento-grids"
+      className="flex min-w-0 flex-col gap-6"
+    >
+      <SubsectionHeader
+        title="5. BentoGrid Arrangements"
+        description="Choose spaced cards or shared-seam cells. Seamless grids keep trailing empty slots transparent and automatically stop nested grids from stacking borders."
+      />
+      <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
+        <SpecimenBlock
+          title="Gapped"
+          snippet='<BentoGrid variant="gapped">'
+          summary="Spaced layout where every Card keeps its active Theme border, radius, and shadow."
+        >
+          <BentoGrid
+            variant="gapped"
+            className="grid-cols-1 gap-3 sm:grid-cols-3"
+          >
+            {["Card 1", "Card 2", "Card 3"].map((title) => (
+              <Card key={title} size="sm" className="min-w-0">
+                <CardHeader>
+                  <CardTitle>{title}</CardTitle>
+                  <CardDescription>Owns Theme border</CardDescription>
+                </CardHeader>
+              </Card>
+            ))}
+          </BentoGrid>
+        </SpecimenBlock>
+
+        <SpecimenBlock
+          title="Seamless (rounded frame)"
+          snippet='<BentoGrid variant="seamless">'
+          summary="Single-width inner seams clipped cleanly to outer theme radius."
+        >
+          <BentoGrid variant="seamless" className="grid-cols-1 sm:grid-cols-3">
+            {["Cell A", "Cell B", "Cell C"].map((title) => (
+              <SeamlessCell
+                key={title}
+                title={title}
+                detail="Shared inner seam"
+                className="p-3.5"
+              />
+            ))}
+          </BentoGrid>
+        </SpecimenBlock>
+
+        <SpecimenBlock
+          title="Seamless + corner marks"
+          snippet='<BentoGrid variant="seamless" marks>'
+          summary="Square vertices with unclipped + registration marks at all four corners."
+        >
+          <div className="p-2">
+            <BentoGrid
+              variant="seamless"
+              marks
+              className="grid-cols-1 sm:grid-cols-3"
+            >
+              {["Vertex 1", "Vertex 2", "Vertex 3"].map((title) => (
+                <SeamlessCell
+                  key={title}
+                  title={title}
+                  detail="Unclipped + marks"
+                  className="p-3.5"
+                />
+              ))}
+            </BentoGrid>
+          </div>
+        </SpecimenBlock>
+
+        <SpecimenBlock
+          title="Flush to section rails"
+          snippet='<BentoGrid variant="seamless" flush>'
+          summary='Drops the outer grid border inside frame="flush" so seams join the rails cleanly.'
+          stage
+        >
+          <SectionRail guide="crosshairs" width="full">
+            <Section
+              as="div"
+              tone="muted"
+              rhythm="sm"
+              className={MINI_SECTION_CLASSES}
+            >
+              <SectionContainer container={false}>
+                <SectionHeader>
+                  <p className="font-heading text-xs font-semibold text-foreground">
+                    Header padded · Grid flush below
+                  </p>
+                </SectionHeader>
+                <SectionContent frame="flush">
+                  <BentoGrid
+                    variant="seamless"
+                    flush
+                    className="grid-cols-1 sm:grid-cols-3"
+                  >
+                    {["Flush 1", "Flush 2", "Flush 3"].map((cell) => (
+                      <SeamlessCell
+                        key={cell}
+                        title={cell}
+                        detail="Zero double border"
+                        className="bg-card"
+                      />
+                    ))}
+                  </BentoGrid>
+                </SectionContent>
+              </SectionContainer>
+            </Section>
+          </SectionRail>
+        </SpecimenBlock>
+
+        <SpecimenBlock
+          data-testid="atlas-orphan-proof"
+          title="Orphan-free proof (5 cells in 3 columns)"
+          snippet="grid-cols-3 · slot 6 transparent"
+          summary="Seams live on cell edges instead of a tinted grid gap, leaving empty slots transparent."
+        >
+          <div className="rounded-lg bg-muted/35 p-2">
+            <BentoGrid
+              variant="seamless"
+              className="grid-cols-2 sm:grid-cols-3"
+            >
+              {ORPHAN_PROOF_CELLS.map((cell) => (
+                <SeamlessCell
+                  key={cell.index}
+                  data-atlas-orphan-cell={cell.index}
+                  title={cell.title}
+                  detail={cell.detail}
+                  monoTitle
+                />
+              ))}
+            </BentoGrid>
+          </div>
+        </SpecimenBlock>
+
+        <SpecimenBlock
+          data-testid="atlas-nested-guard"
+          title="Nested seamless guard"
+          snippet="1-level seamless cap"
+          summary="A seamless grid nested inside another automatically degrades to spaced cells."
+        >
+          <BentoGrid variant="seamless" className="grid-cols-1 sm:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-2 bg-background p-3.5">
+              <span className="text-xs font-medium text-foreground">
+                Outer cell 1
+              </span>
+              <Well size="sm">
+                <p className="text-xs text-muted-foreground">
+                  Recessed{" "}
+                  <code className="font-mono text-foreground">
+                    &lt;Well&gt;
+                  </code>{" "}
+                  surface
+                </p>
+              </Well>
+            </div>
+            <div className="flex min-w-0 flex-col gap-2 bg-background p-3.5">
+              <span className="text-xs font-medium text-foreground">
+                Outer cell 2 · Nested grid
+              </span>
+              <BentoGrid variant="seamless" className="grid-cols-2">
+                <Card size="sm" className="min-w-0">
+                  <CardContent>
+                    <span className="font-mono text-xs">Nested A</span>
+                  </CardContent>
+                </Card>
+                <Card size="sm" className="min-w-0">
+                  <CardContent>
+                    <span className="font-mono text-xs">Nested B</span>
+                  </CardContent>
+                </Card>
+              </BentoGrid>
+            </div>
+          </BentoGrid>
+        </SpecimenBlock>
+      </div>
+    </div>
+  )
+}
+
+function AtlasReferenceMatrix() {
+  return (
+    <div
+      data-testid="atlas-reference-matrix"
+      className="flex min-w-0 flex-col gap-4"
+    >
+      <SubsectionHeader
+        title="6. Quick Reference"
+        description="Single-owner map of every layout primitive, its key props, and the CSS tokens it reads."
+      />
+      <div className="rounded-xl border border-border bg-card">
+        <div className="hidden md:block">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Element</TableHead>
+                <TableHead>Props</TableHead>
+                <TableHead>Tokens</TableHead>
+                <TableHead>Responsibility</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {REFERENCE_ROWS.map((row) => (
+                <TableRow key={row.element}>
+                  <TableCell>
+                    <code className="font-mono text-xs font-medium text-foreground">
+                      {row.element}
+                    </code>
+                  </TableCell>
+                  <TableCell className="whitespace-normal">
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {row.props}
+                    </span>
+                  </TableCell>
+                  <TableCell className="whitespace-normal">
+                    <code className="font-mono text-xs text-foreground">
+                      {row.tokens}
+                    </code>
+                  </TableCell>
+                  <TableCell className="whitespace-normal">
+                    <span className="text-xs text-muted-foreground">
+                      {row.ownership}
+                    </span>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+
+        <div className="flex flex-col divide-y divide-border md:hidden">
+          {REFERENCE_ROWS.map((row) => (
+            <div
+              key={row.element}
+              className="flex flex-col gap-1.5 p-3.5 text-xs"
+            >
+              <code className="font-mono font-medium text-foreground">
+                {row.element}
+              </code>
+              <p className="font-mono text-muted-foreground">{row.props}</p>
+              <code className="font-mono text-foreground">{row.tokens}</code>
+              <p className="text-muted-foreground">{row.ownership}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
   )
 }
 
 /**
- * Exhaustive homepage reference of every `<SectionRail>`, `<Section>`,
- * `<SectionContainer>`, `<SectionContent>`, `<SectionFooter>`, and
- * `<BentoGrid>` arrangement, driven live by the active Theme tokens and
- * optional local `--section-border-*` / `--grid-border-*` cascade overrides.
+ * Calm visual reference of every `<SectionRail>`, `<Section>`,
+ * `<SectionBreak />`, `<SectionContainer>`, `<SectionContent>`,
+ * `<SectionFooter>`, and `<BentoGrid>` arrangement, driven live by the active
+ * Theme border tokens and optional local cascade overrides.
  */
 export function SectionLayoutAtlas() {
   const { sectionRhythm } = useCanvasLayout()
+  const idPrefix = useId()
   const [borderWidthOverride, setBorderWidthOverride] =
     useState<AtlasBorderWidthOverride>("theme")
   const [borderColorOverride, setBorderColorOverride] =
@@ -348,7 +1044,7 @@ export function SectionLayoutAtlas() {
     DEFAULT_BORDER_COLOR_OPTION
 
   const cascadeClassName = cn(
-    activeWidthOption?.className,
+    activeWidthOption.className,
     activeColorOption.className
   )
 
@@ -363,851 +1059,77 @@ export function SectionLayoutAtlas() {
     >
       <SectionContainer>
         <SectionHeader>
-          <SectionEyebrow>
-            Architecture 04C · Section &amp; Grid Atlas
-          </SectionEyebrow>
+          <SectionEyebrow>Architecture 04C · Layout Atlas</SectionEyebrow>
           <SectionTitle as="h2" id="sec-layout-atlas-heading">
-            Complete Section &amp; Grid Layout Atlas
+            Section &amp; Grid Layout Atlas
           </SectionTitle>
           <SectionDescription>
-            Every valid arrangement of{" "}
-            <code className="font-mono text-xs">&lt;SectionRail&gt;</code>,{" "}
-            <code className="font-mono text-xs">&lt;Section&gt;</code>,{" "}
-            <code className="font-mono text-xs">&lt;SectionContent&gt;</code>,{" "}
-            <code className="font-mono text-xs">&lt;SectionFooter&gt;</code>,
-            and <code className="font-mono text-xs">&lt;BentoGrid&gt;</code>{" "}
-            rendered live. All lines cascade through{" "}
-            <code className="font-mono text-xs">--ui-control-border-width</code>{" "}
-            / <code className="font-mono text-xs">--border-width</code> and{" "}
-            <code className="font-mono text-xs">--border</code> (with optional{" "}
-            <code className="font-mono text-xs">--border-subtle</code>) using
-            CSS <code className="font-mono text-xs">@scope</code> — zero
-            hardcoded 1px rules, zero negative margins, and zero orphan-cell
-            blocks.
+            A live visual guide to every page-band, structural break, content
+            frame, and grid primitive. Every line inherits your active Theme
+            border tokens automatically.
           </SectionDescription>
-          <SectionAction>
-            <Badge variant="outline">4 Guides · 4 Frames · 5 Grids</Badge>
-          </SectionAction>
         </SectionHeader>
 
-        <SectionContent frame="open" className="flex flex-col gap-10">
-          {/* Interactive Scoped Border Token Cascade Bar */}
+        <SectionContent frame="open" className="flex flex-col gap-12">
           <div
             data-testid="atlas-token-cascade-bar"
-            className="flex flex-col gap-4 rounded-xl border border-border bg-muted/35 p-4"
+            className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 rounded-xl bg-muted/35 p-4"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-heading text-sm font-medium text-foreground">
-                  Scoped Token Cascade Preview
-                </span>
-                <Badge variant="secondary">Tailwind v4 + @scope</Badge>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
-                <ElementTag>
-                  --section-border-width:{" "}
-                  {borderWidthOverride === "theme"
-                    ? "var(--ui-control-border-width, var(--border-width))"
-                    : borderWidthOverride}
-                </ElementTag>
-                <ElementTag>
-                  --grid-border-width:{" "}
-                  {borderWidthOverride === "theme"
-                    ? "var(--ui-control-border-width, var(--border-width))"
-                    : borderWidthOverride}
-                </ElementTag>
-                <ElementTag>color: {activeColorOption.tokenLabel}</ElementTag>
-              </div>
+            <div className="flex flex-wrap items-end gap-4">
+              <AtlasSelectField
+                id={`${idPrefix}-border-width`}
+                label="Border width"
+                ariaLabel="Atlas scoped border width"
+                value={borderWidthOverride}
+                items={BORDER_WIDTH_OPTIONS}
+                widthClass="w-36"
+                onValueChange={(next) => {
+                  if (isAtlasBorderWidthOverride(next)) {
+                    setBorderWidthOverride(next)
+                  }
+                }}
+              />
+              <AtlasSelectField
+                id={`${idPrefix}-border-color`}
+                label="Border color"
+                ariaLabel="Atlas scoped border color"
+                value={borderColorOverride}
+                items={BORDER_COLOR_OPTIONS}
+                widthClass="w-48"
+                onValueChange={(next) => {
+                  if (isAtlasBorderColorOverride(next)) {
+                    setBorderColorOverride(next)
+                  }
+                }}
+              />
             </div>
 
-            <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-              <div className="flex min-w-0 flex-col gap-1.5">
-                <span className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
-                  Local Border Width Override
-                </span>
-                <ToggleGroup
-                  aria-label="Atlas scoped border width"
-                  variant="outline"
-                  size="sm"
-                  spacing={0}
-                  className="flex max-w-full flex-wrap"
-                  value={[borderWidthOverride]}
-                  onValueChange={(next) => {
-                    const picked = next[0]
-                    if (isAtlasBorderWidthOverride(picked)) {
-                      setBorderWidthOverride(picked)
-                    }
-                  }}
-                >
-                  {BORDER_WIDTH_OPTIONS.map((option) => (
-                    <ToggleGroupItem key={option.value} value={option.value}>
-                      {option.label}
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
-              </div>
-
-              <div className="flex min-w-0 flex-col gap-1.5">
-                <span className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
-                  Local Border Color Token
-                </span>
-                <ToggleGroup
-                  aria-label="Atlas scoped border color"
-                  variant="outline"
-                  size="sm"
-                  spacing={0}
-                  className="flex max-w-full flex-wrap"
-                  value={[borderColorOverride]}
-                  onValueChange={(next) => {
-                    const picked = next[0]
-                    if (isAtlasBorderColorOverride(picked)) {
-                      setBorderColorOverride(picked)
-                    }
-                  }}
-                >
-                  {BORDER_COLOR_OPTIONS.map((option) => (
-                    <ToggleGroupItem key={option.value} value={option.value}>
-                      {option.label}
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
-              </div>
-            </div>
-
-            <p className="text-xs text-muted-foreground">
-              Cascade chain:{" "}
-              <code className="font-mono text-foreground">
-                --section-border-width → --ui-control-border-width →
-                --border-width → 1px
-              </code>{" "}
-              and{" "}
-              <code className="font-mono text-foreground">
-                --section-border-color → --border
-              </code>
-              . Leave on <strong>Follow Theme</strong> to watch the global
-              Themer Border Width control drive every specimen below.
+            <p className="font-mono text-xs text-muted-foreground">
+              <span className="text-foreground">--section-border-width</span>{" "}
+              &amp; <span className="text-foreground">--grid-border-width</span>
+              :{" "}
+              {borderWidthOverride === "theme"
+                ? "Theme (--border-width)"
+                : borderWidthOverride}{" "}
+              · {activeColorOption.tokenLabel}
             </p>
           </div>
 
-          {/* All Live Specimens Scope */}
           <div
             data-testid="atlas-specimens"
-            className={cn("flex min-w-0 flex-col gap-10", cascadeClassName)}
+            className={cn("flex min-w-0 flex-col gap-12", cascadeClassName)}
           >
-            {/* PART A: SectionRail & Section Guide Modes */}
-            <div
-              data-testid="atlas-section-guides"
-              className="flex min-w-0 flex-col gap-4"
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div className="flex flex-col gap-1">
-                  <h3 className="font-heading text-base font-semibold tracking-tight text-foreground">
-                    1. Page Section Guides &amp; Rail Modes
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Set once on{" "}
-                    <code className="font-mono text-foreground">
-                      &lt;SectionRail guide=&quot;...&quot;&gt;
-                    </code>{" "}
-                    or overridden per{" "}
-                    <code className="font-mono text-foreground">
-                      &lt;Section&gt;
-                    </code>
-                    . Each mini-stage below renders real stacked sections.
-                  </p>
-                </div>
-                <Badge variant="outline">4 Guide Modes</Badge>
-              </div>
-
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                {SECTION_GUIDE_SPECIMENS.map((specimen) => (
-                  <div
-                    key={specimen.guide}
-                    data-atlas-guide={specimen.guide}
-                    className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h4 className="text-sm font-medium text-foreground">
-                        {specimen.label}
-                      </h4>
-                      <ElementTag>{specimen.propsBadge}</ElementTag>
-                    </div>
-
-                    <p className="text-xs text-muted-foreground">
-                      {specimen.description}
-                    </p>
-
-                    <div className="border-border-subtle rounded-lg border border-dashed bg-background p-3">
-                      <SectionRail guide={specimen.guide} width="full">
-                        <Section
-                          as="div"
-                          tone="default"
-                          rhythm="sm"
-                          className={MINI_SECTION_CLASSES}
-                        >
-                          <SectionContainer container={false}>
-                            <SectionContent frame="open">
-                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <span className="font-mono font-medium text-foreground">
-                                  Band 1 · &lt;Section
-                                  tone=&quot;default&quot;&gt;
-                                </span>
-                                <span className="font-mono text-xs text-muted-foreground">
-                                  &lt;SectionContainer&gt;
-                                </span>
-                              </div>
-                            </SectionContent>
-                          </SectionContainer>
-                        </Section>
-
-                        <Section
-                          as="div"
-                          tone="muted"
-                          rhythm="sm"
-                          className={MINI_SECTION_CLASSES}
-                        >
-                          <SectionContainer container={false}>
-                            <SectionContent frame="open">
-                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <span className="font-mono font-medium text-foreground">
-                                  Band 2 · &lt;Section
-                                  tone=&quot;muted&quot;&gt;
-                                </span>
-                                <span className="font-mono text-xs text-muted-foreground">
-                                  Adjacent band
-                                </span>
-                              </div>
-                            </SectionContent>
-                          </SectionContainer>
-                        </Section>
-                      </SectionRail>
-                    </div>
-
-                    <p className="font-mono text-xs text-muted-foreground">
-                      Border ownership: {specimen.ownership}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              {/* Tones & Bleed vs Contained Layout Strip */}
-              <div
-                data-testid="atlas-section-tones-layouts"
-                className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-sm font-medium text-foreground">
-                    Section Tones,{" "}
-                    <code className="font-mono text-xs">
-                      marks=&#123;false&#125;
-                    </code>{" "}
-                    Opt-Out &amp; Full-Bleed Breakout
-                  </h4>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <ElementTag>
-                      tone=&quot;default | muted | accent | inverted&quot;
-                    </ElementTag>
-                    <ElementTag>
-                      layout=&quot;contained | bleed&quot;
-                    </ElementTag>
-                    <ElementTag>marks=&#123;false&#125;</ElementTag>
-                  </div>
-                </div>
-
-                <div className="border-border-subtle rounded-lg border border-dashed bg-background p-3">
-                  <SectionRail
-                    guide="crosshairs"
-                    className="[--frame-rail-width:36rem]"
-                  >
-                    {SECTION_TONE_SPECIMENS.map((item) => (
-                      <Section
-                        key={item.tone}
-                        as="div"
-                        tone={item.tone}
-                        layout={
-                          item.tone === "inverted" ? "bleed" : "contained"
-                        }
-                        marks={item.tone === "accent" ? false : undefined}
-                        rhythm="sm"
-                        className={MINI_SECTION_CLASSES}
-                      >
-                        <SectionContainer container={false}>
-                          <SectionContent frame="open">
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                              <span className="font-mono font-medium">
-                                &lt;Section {item.label}
-                                {item.tone === "inverted"
-                                  ? ' layout="bleed"'
-                                  : ' layout="contained"'}
-                                {item.tone === "accent" ? " marks={false}" : ""}
-                                &gt;
-                              </span>
-                              <span className="opacity-80">
-                                {item.tone === "accent"
-                                  ? `${item.note} Crosshairs suppressed on this band.`
-                                  : item.note}
-                              </span>
-                            </div>
-                          </SectionContent>
-                        </SectionContainer>
-                      </Section>
-                    ))}
-                  </SectionRail>
-                </div>
-              </div>
-            </div>
-
+            <SectionGuidesDemo />
             <Separator />
-
-            {/* PART B: SectionContent & SectionFooter Frame Modes */}
-            <div
-              data-testid="atlas-content-frames"
-              className="flex min-w-0 flex-col gap-4"
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div className="flex flex-col gap-1">
-                  <h3 className="font-heading text-base font-semibold tracking-tight text-foreground">
-                    2. SectionContent &amp; SectionFooter Frame Modes
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
-                    <code className="font-mono text-foreground">
-                      &lt;SectionContainer&gt;
-                    </code>{" "}
-                    uses{" "}
-                    <code className="font-mono text-foreground">
-                      padding-inline: 0
-                    </code>{" "}
-                    and lets CSS{" "}
-                    <code className="font-mono text-foreground">@scope</code>{" "}
-                    apply{" "}
-                    <code className="font-mono text-foreground">
-                      --frame-section-px
-                    </code>{" "}
-                    only to padded children — so{" "}
-                    <code className="font-mono text-foreground">
-                      frame=&quot;flush&quot;
-                    </code>{" "}
-                    needs zero negative margins.
-                  </p>
-                </div>
-                <Badge variant="outline">
-                  4 Content Frames · 2 Footer Frames
-                </Badge>
-              </div>
-
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                {CONTENT_FRAME_SPECIMENS.map((specimen) => (
-                  <div
-                    key={specimen.frame}
-                    data-atlas-content-frame={specimen.frame}
-                    className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h4 className="text-sm font-medium text-foreground">
-                        {specimen.label}
-                      </h4>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <ElementTag>
-                          {`<SectionContent frame="${specimen.frame}">`}
-                        </ElementTag>
-                        <ElementTag>
-                          {`<SectionFooter frame="${specimen.footerFrame}">`}
-                        </ElementTag>
-                      </div>
-                    </div>
-
-                    <p className="text-xs text-muted-foreground">
-                      {specimen.description}
-                    </p>
-
-                    <div className="border-border-subtle rounded-lg border border-dashed bg-background p-3">
-                      <SectionRail guide="rails" width="full">
-                        <Section
-                          as="div"
-                          tone="default"
-                          rhythm="sm"
-                          className={MINI_SECTION_CLASSES}
-                        >
-                          <SectionContainer container={false}>
-                            <SectionHeader>
-                              <SectionEyebrow>
-                                &lt;SectionHeader&gt;
-                              </SectionEyebrow>
-                              <p className="font-heading text-sm font-semibold text-foreground">
-                                Band Title inside &lt;SectionContainer&gt;
-                              </p>
-                            </SectionHeader>
-
-                            <SectionContent frame={specimen.frame}>
-                              {specimen.frame === "flush" ? (
-                                <div className="bg-muted/50 px-4 py-3 font-mono text-xs text-foreground">
-                                  &lt;SectionContent frame=&quot;flush&quot;&gt;
-                                  — edge-to-edge rail contact with 0px negative
-                                  margin
-                                </div>
-                              ) : specimen.frame === "surface" ? (
-                                <div className="flex flex-col gap-2">
-                                  <p className="font-mono text-xs font-medium text-foreground">
-                                    Flat content inside
-                                    frame=&quot;surface&quot;
-                                  </p>
-                                  <p className="text-xs text-muted-foreground">
-                                    Keep tables, prose, media, or flat rows here
-                                    — never bordered &lt;Card&gt; wrappers.
-                                  </p>
-                                </div>
-                              ) : (
-                                <div className="border-border-subtle rounded-lg border border-dashed bg-muted/30 px-3 py-2.5 font-mono text-xs text-foreground">
-                                  &lt;SectionContent frame=&quot;
-                                  {specimen.frame}&quot;&gt; — padded by
-                                  --frame-section-px
-                                </div>
-                              )}
-                            </SectionContent>
-
-                            <SectionFooter frame={specimen.footerFrame}>
-                              <span className="font-mono text-xs">
-                                &lt;SectionFooter frame=&quot;
-                                {specimen.footerFrame}&quot;&gt;
-                              </span>
-                            </SectionFooter>
-                          </SectionContainer>
-                        </Section>
-                      </SectionRail>
-                    </div>
-
-                    <p className="font-mono text-xs text-muted-foreground">
-                      {specimen.ownership}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
+            <SectionBreaksDemo />
             <Separator />
-
-            {/* PART C: BentoGrid Arrangements + Orphan-Cell & Nested Proofs */}
-            <div
-              data-testid="atlas-bento-grids"
-              className="flex min-w-0 flex-col gap-4"
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div className="flex flex-col gap-1">
-                  <h3 className="font-heading text-base font-semibold tracking-tight text-foreground">
-                    3. BentoGrid Modes, Orphan-Cell Proof &amp; Nesting Guard
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Seamless grids use{" "}
-                    <code className="font-mono text-foreground">
-                      gap: 0; background: transparent
-                    </code>{" "}
-                    with single-edge{" "}
-                    <code className="font-mono text-foreground">
-                      border-inline-end
-                    </code>{" "}
-                    and{" "}
-                    <code className="font-mono text-foreground">
-                      border-block-end
-                    </code>{" "}
-                    inside{" "}
-                    <code className="font-mono text-foreground">@scope</code> —
-                    eliminating orphan-cell blocks and double borders.
-                  </p>
-                </div>
-                <Badge variant="outline">5 Grid Arrangements + 2 Proofs</Badge>
-              </div>
-
-              <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-                {/* 3.1 Gapped */}
-                <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-sm font-medium text-foreground">
-                      A. Gapped Grid (Default)
-                    </h4>
-                    <ElementTag>
-                      &lt;BentoGrid variant=&quot;gapped&quot;&gt;
-                    </ElementTag>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Spaced grid where every untouched{" "}
-                    <code className="font-mono text-foreground">
-                      &lt;Card&gt;
-                    </code>{" "}
-                    keeps its active Theme Framing, radius, border, and shadow.
-                  </p>
-                  <BentoGrid
-                    variant="gapped"
-                    className="grid-cols-1 gap-3 sm:grid-cols-3"
-                  >
-                    {["Card 1", "Card 2", "Card 3"].map((title) => (
-                      <Card key={title} size="sm" className="min-w-0">
-                        <CardHeader>
-                          <CardTitle>{title}</CardTitle>
-                          <CardDescription>Owns Theme border</CardDescription>
-                        </CardHeader>
-                      </Card>
-                    ))}
-                  </BentoGrid>
-                </div>
-
-                {/* 3.2 Standalone Rounded Seamless */}
-                <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-sm font-medium text-foreground">
-                      B. Standalone Seamless (Rounded Frame)
-                    </h4>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <ElementTag>
-                        &lt;BentoGrid variant=&quot;seamless&quot;&gt;
-                      </ElementTag>
-                      <ElementTag>
-                        data-grid-frame=&quot;rounded&quot;
-                      </ElementTag>
-                    </div>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Wraps in{" "}
-                    <code className="font-mono text-foreground">
-                      data-grid-frame=&quot;rounded&quot;
-                    </code>{" "}
-                    (
-                    <code className="font-mono text-foreground">
-                      overflow: clip
-                    </code>
-                    ) so all 4 outer corners curve cleanly at{" "}
-                    <code className="font-mono text-foreground">
-                      --radius-outer
-                    </code>{" "}
-                    with single-width inner seams.
-                  </p>
-                  <BentoGrid
-                    variant="seamless"
-                    className="grid-cols-1 sm:grid-cols-3"
-                  >
-                    {["Cell A", "Cell B", "Cell C"].map((title) => (
-                      <div
-                        key={title}
-                        className="flex min-w-0 flex-col gap-1 bg-background p-3.5"
-                      >
-                        <span className="font-mono text-xs font-medium text-foreground">
-                          {title}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          border-inline-end + border-block-end
-                        </span>
-                      </div>
-                    ))}
-                  </BentoGrid>
-                </div>
-
-                {/* 3.3 Standalone Seamless + Marks */}
-                <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-sm font-medium text-foreground">
-                      C. Seamless + Corner Marks (Square)
-                    </h4>
-                    <ElementTag>
-                      &lt;BentoGrid variant=&quot;seamless&quot; marks&gt;
-                    </ElementTag>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Omits the clipped wrapper (
-                    <code className="font-mono text-foreground">
-                      overflow: visible
-                    </code>
-                    ) and draws{" "}
-                    <code className="font-mono text-foreground">
-                      border-inline-start
-                    </code>{" "}
-                    +{" "}
-                    <code className="font-mono text-foreground">
-                      border-block-start
-                    </code>{" "}
-                    so all four 9px{" "}
-                    <code className="font-mono text-foreground">+</code> marks
-                    sit unclipped on the outer vertices.
-                  </p>
-                  <div className="p-2">
-                    <BentoGrid
-                      variant="seamless"
-                      marks
-                      className="grid-cols-1 sm:grid-cols-3"
-                    >
-                      {["Vertex 1", "Vertex 2", "Vertex 3"].map((title) => (
-                        <div
-                          key={title}
-                          className="flex min-w-0 flex-col gap-1 bg-background p-3.5"
-                        >
-                          <span className="font-mono text-xs font-medium text-foreground">
-                            {title}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            Unclipped + corner marks
-                          </span>
-                        </div>
-                      ))}
-                    </BentoGrid>
-                  </div>
-                </div>
-
-                {/* 3.4 Flush Seamless inside SectionContent frame="flush" */}
-                <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-sm font-medium text-foreground">
-                      D. Flush Seamless Fused to Section Rails
-                    </h4>
-                    <ElementTag>
-                      frame=&quot;flush&quot; + &lt;BentoGrid
-                      variant=&quot;seamless&quot; flush&gt;
-                    </ElementTag>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Strips outer border &amp; radius on the grid so inner seams
-                    join directly into{" "}
-                    <code className="font-mono text-foreground">
-                      &lt;SectionContainer&gt;
-                    </code>{" "}
-                    rails with zero double borders.
-                  </p>
-                  <div className="border-border-subtle rounded-lg border border-dashed bg-background p-3">
-                    <SectionRail guide="crosshairs" width="full">
-                      <Section
-                        as="div"
-                        tone="muted"
-                        rhythm="sm"
-                        className={MINI_SECTION_CLASSES}
-                      >
-                        <SectionContainer container={false}>
-                          <SectionHeader>
-                            <SectionEyebrow>
-                              &lt;Section guide=&quot;crosshairs&quot;&gt;
-                            </SectionEyebrow>
-                            <p className="font-heading text-xs font-semibold text-foreground">
-                              Header padded · Grid flush below
-                            </p>
-                          </SectionHeader>
-                          <SectionContent frame="flush">
-                            <BentoGrid
-                              variant="seamless"
-                              flush
-                              className="grid-cols-1 sm:grid-cols-3"
-                            >
-                              {["Flush 1", "Flush 2", "Flush 3"].map((cell) => (
-                                <div
-                                  key={cell}
-                                  className="flex min-w-0 flex-col gap-0.5 bg-card p-3"
-                                >
-                                  <span className="font-mono text-xs font-medium text-foreground">
-                                    {cell}
-                                  </span>
-                                  <span className="text-xs text-muted-foreground">
-                                    0 double border
-                                  </span>
-                                </div>
-                              ))}
-                            </BentoGrid>
-                          </SectionContent>
-                        </SectionContainer>
-                      </Section>
-                    </SectionRail>
-                  </div>
-                </div>
-
-                {/* 3.5 Orphan-Cell Proof: 5 items in 3 columns */}
-                <div
-                  data-testid="atlas-orphan-proof"
-                  className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-sm font-medium text-foreground">
-                      E. Orphan-Cell Proof (5 Cells in 3 Columns)
-                    </h4>
-                    <Badge variant="secondary">Slot 6 stays transparent</Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Unlike{" "}
-                    <code className="font-mono text-foreground">gap: 1px</code>{" "}
-                    over a solid border background, single-edge cell collapse
-                    leaves trailing empty slots completely transparent on{" "}
-                    <code className="font-mono text-foreground">
-                      grid-cols-3
-                    </code>
-                    .
-                  </p>
-                  <div className="rounded-lg bg-muted/40 p-2">
-                    <BentoGrid
-                      variant="seamless"
-                      className="grid-cols-2 sm:grid-cols-3"
-                    >
-                      {ORPHAN_PROOF_CELLS.map((cell) => (
-                        <div
-                          key={cell.index}
-                          data-atlas-orphan-cell={cell.index}
-                          className="flex min-w-0 flex-col gap-1 bg-background p-3"
-                        >
-                          <span className="font-mono text-xs font-medium text-foreground">
-                            {cell.title}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {cell.detail}
-                          </span>
-                        </div>
-                      ))}
-                    </BentoGrid>
-                  </div>
-                </div>
-
-                {/* 3.6 Nested Seamless Guard Proof */}
-                <div
-                  data-testid="atlas-nested-guard"
-                  className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-sm font-medium text-foreground">
-                      F. Nested Seamless Auto-Degradation Guard
-                    </h4>
-                    <Badge variant="outline">1-Level @scope Cap</Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    A nested{" "}
-                    <code className="font-mono text-foreground">
-                      &lt;BentoGrid variant=&quot;seamless&quot;&gt;
-                    </code>{" "}
-                    inside another seamless grid is caught by{" "}
-                    <code className="font-mono text-foreground">
-                      :not([data-grid=&quot;seamless&quot;]
-                      [data-grid=&quot;seamless&quot;])
-                    </code>{" "}
-                    and degrades cleanly to gapped spacing.
-                  </p>
-                  <BentoGrid
-                    variant="seamless"
-                    className="grid-cols-1 sm:grid-cols-2"
-                  >
-                    <div className="flex min-w-0 flex-col gap-2 bg-background p-3.5">
-                      <span className="font-mono text-xs font-medium text-foreground">
-                        Outer Seamless Cell 1
-                      </span>
-                      <Well size="sm">
-                        <p className="text-xs text-muted-foreground">
-                          Standard cell with recessed{" "}
-                          <code className="font-mono text-foreground">
-                            &lt;Well&gt;
-                          </code>
-                        </p>
-                      </Well>
-                    </div>
-                    <div className="flex min-w-0 flex-col gap-2 bg-background p-3.5">
-                      <span className="font-mono text-xs font-medium text-foreground">
-                        Outer Cell 2 → Nested Seamless
-                      </span>
-                      <BentoGrid variant="seamless" className="grid-cols-2">
-                        <Card size="sm" className="min-w-0">
-                          <CardContent>
-                            <span className="font-mono text-xs">Nested A</span>
-                          </CardContent>
-                        </Card>
-                        <Card size="sm" className="min-w-0">
-                          <CardContent>
-                            <span className="font-mono text-xs">Nested B</span>
-                          </CardContent>
-                        </Card>
-                      </BentoGrid>
-                    </div>
-                  </BentoGrid>
-                </div>
-              </div>
-            </div>
-
+            <SectionTonesDemo />
             <Separator />
-
-            {/* PART D: Element & Token Ownership Quick Reference */}
-            <div
-              data-testid="atlas-reference-matrix"
-              className="flex min-w-0 flex-col gap-3"
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="font-heading text-base font-semibold tracking-tight text-foreground">
-                  4. Element &amp; Token Ownership Matrix
-                </h3>
-                <span className="font-mono text-xs text-muted-foreground">
-                  Single-owner borders · Zero overlap
-                </span>
-              </div>
-
-              <div className="rounded-xl border border-border bg-card">
-                <div className="hidden md:block">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>
-                          <span className="font-mono text-xs">Element</span>
-                        </TableHead>
-                        <TableHead>
-                          <span className="font-mono text-xs">Key Props</span>
-                        </TableHead>
-                        <TableHead>
-                          <span className="font-mono text-xs">
-                            Cascading Tokens
-                          </span>
-                        </TableHead>
-                        <TableHead>
-                          <span className="font-mono text-xs">
-                            Border &amp; Geometry Ownership
-                          </span>
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {ATLAS_REFERENCE_ROWS.map((row) => (
-                        <TableRow key={row.element}>
-                          <TableCell>
-                            <code className="font-mono text-xs font-medium text-foreground">
-                              {row.element}
-                            </code>
-                          </TableCell>
-                          <TableCell className="whitespace-normal">
-                            <span className="font-mono text-xs text-muted-foreground">
-                              {row.props}
-                            </span>
-                          </TableCell>
-                          <TableCell className="whitespace-normal">
-                            <code className="font-mono text-xs text-foreground">
-                              {row.tokens}
-                            </code>
-                          </TableCell>
-                          <TableCell className="whitespace-normal">
-                            <span className="text-xs text-muted-foreground">
-                              {row.ownership}
-                            </span>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-
-                <div className="flex flex-col divide-y divide-border md:hidden">
-                  {ATLAS_REFERENCE_ROWS.map((row) => (
-                    <div
-                      key={row.element}
-                      className="flex flex-col gap-1.5 p-3.5 text-xs"
-                    >
-                      <code className="font-mono font-medium text-foreground">
-                        {row.element}
-                      </code>
-                      <p className="font-mono text-muted-foreground">
-                        {row.props}
-                      </p>
-                      <code className="font-mono text-foreground">
-                        {row.tokens}
-                      </code>
-                      <p className="text-muted-foreground">{row.ownership}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <ContentFramesDemo />
+            <Separator />
+            <BentoGridsDemo />
+            <Separator />
+            <AtlasReferenceMatrix />
           </div>
         </SectionContent>
       </SectionContainer>

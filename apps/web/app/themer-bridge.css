@@ -5333,12 +5333,12 @@
       }
     }
     @scope (:not(html)[data-ui-corner-shape="squircle"]) to ([data-ui-isolate]) {
-      :where(:scope) {
+      :where(:scope):not(html)[data-ui-corner-shape="squircle"] {
         corner-shape: squircle;
       }
     }
     @scope (:not(html)[data-ui-corner-shape="round"]) to ([data-ui-isolate]) {
-      :where(:scope) {
+      :where(:scope):not(html)[data-ui-corner-shape="round"] {
         corner-shape: round;
       }
     }
@@ -5434,7 +5434,7 @@
       }
     }
     @scope (:not(html)[data-ui-corner-shape="chamfer"]) to ([data-ui-isolate]) {
-      :where(:scope) {
+      :where(:scope):not(html)[data-ui-corner-shape="chamfer"] {
         corner-shape: bevel;
       }
     }
@@ -5547,32 +5547,35 @@
     }
   }
   @scope (:not(html)[data-ui-material="frosted"]) to ([data-ui-isolate]) {
-    :where(:scope) {
+    :where(:scope):not(html)[data-ui-material="frosted"] {
       --_ui-bg: var(
         --_ui-override-bg,
-        color-mix(in oklab, var(--card) 84%, transparent)
+        color-mix(in oklab, var(--card) 74%, transparent)
       );
-      --tw-inset-shadow: var(--inset-shadow-specular, 0 0 #0000);
+      --tw-inset-shadow: inset 0 1px 0 oklch(1 0 0 / 0.28);
       backdrop-filter: blur(var(--_ui-override-blur, 12px)) saturate(180%);
     }
   }
   @scope (:not(html)[data-ui-material="liquid-glass"]) to ([data-ui-isolate]) {
-    :where(:scope) {
+    :where(:scope):not(html)[data-ui-material="liquid-glass"] {
       --_ui-bg: var(
         --_ui-override-bg,
-        color-mix(in oklab, var(--card) 68%, transparent)
+        color-mix(in oklab, var(--card) 52%, transparent)
       );
-      --tw-inset-shadow: var(--inset-shadow-specular, 0 0 #0000);
-      backdrop-filter: blur(var(--_ui-override-blur, 20px)) saturate(200%);
+      --tw-inset-shadow:
+        inset 0 1px 0 oklch(1 0 0 / 0.55), inset 0 -1px 0 oklch(1 0 0 / 0.16);
+      backdrop-filter: blur(var(--_ui-override-blur, 22px)) saturate(220%);
     }
   }
   @scope (:not(html)[data-ui-material="opaque"]) to ([data-ui-isolate]) {
-    :where(:scope) {
+    :where(:scope):not(html)[data-ui-material="opaque"] {
+      --_ui-bg: var(--_ui-override-bg, var(--card));
+      --tw-inset-shadow: var(--inset-shadow-specular, 0 0 #0000);
       backdrop-filter: none;
     }
   }
   @scope (:not(html)[data-ui-contour="pillow"]) to ([data-ui-isolate]) {
-    :where(:scope) {
+    :where(:scope):not(html)[data-ui-contour="pillow"] {
       --_ui-contour-bg: linear-gradient(
         to bottom,
         color-mix(
@@ -5591,13 +5594,13 @@
     }
   }
   @scope (:not(html)[data-ui-contour="flat"]) to ([data-ui-isolate]) {
-    :where(:scope) {
+    :where(:scope):not(html)[data-ui-contour="flat"] {
       --_ui-contour-bg: none;
       background-image: none;
     }
   }
   @scope (:not(html)[data-ui-bevel="subtle"]) to ([data-ui-isolate]) {
-    :where(:scope) {
+    :where(:scope):not(html)[data-ui-bevel="subtle"] {
       --tw-inset-shadow: var(
         --inset-shadow-specular,
         inset 0 1px 0
@@ -5628,7 +5631,7 @@
     }
   }
   @scope (:not(html)[data-ui-bevel="machined"]) to ([data-ui-isolate]) {
-    :where(:scope) {
+    :where(:scope):not(html)[data-ui-bevel="machined"] {
       --_ui-bevel-bg-image: linear-gradient(
         180deg,
         color-mix(
@@ -5667,7 +5670,7 @@
     }
   }
   @scope (:not(html)[data-ui-bevel="press"]) to ([data-ui-isolate]) {
-    :where(:scope) {
+    :where(:scope):not(html)[data-ui-bevel="press"] {
       --_ui-bevel-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
         0 3px 0
@@ -5688,7 +5691,7 @@
         );
       box-shadow: var(--_ui-bevel-shadow);
     }
-    :where(:scope):active {
+    :where(:scope):not(html)[data-ui-bevel="press"]:active {
       transform: translateY(2px);
       --_ui-bevel-shadow:
         var(--inset-shadow-specular, 0 0 #0000),
@@ -5703,7 +5706,7 @@
     }
   }
   @scope (:not(html)[data-ui-bevel="none"]) to ([data-ui-isolate]) {
-    :where(:scope) {
+    :where(:scope):not(html)[data-ui-bevel="none"] {
       --_ui-bevel-bg-image: none;
       --_ui-bevel-shadow: var(--_ui-override-shadow, none);
       background-image: var(--_ui-bevel-bg-image);

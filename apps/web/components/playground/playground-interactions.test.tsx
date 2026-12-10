@@ -558,6 +558,7 @@ describe("Playground interactive controls & state transitions", () => {
     })
     vi.stubGlobal("KeyboardEvent", FakeKeyboardEvent)
     vi.stubGlobal("window", {
+      location: { href: "http://localhost/" },
       dispatchEvent: (event: unknown) => {
         dispatched.push(event)
         return true
@@ -779,6 +780,7 @@ describe("Playground interactive controls & state transitions", () => {
     })
     vi.stubGlobal("KeyboardEvent", FakeKeyboardEvent)
     vi.stubGlobal("window", {
+      location: { href: "http://localhost/" },
       dispatchEvent: (event: unknown) => {
         dispatched.push(event)
         return true

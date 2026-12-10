@@ -597,17 +597,58 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       "e-split h-integrated f-sleeve"
     )
 
-    // Local Surface Optics Lab mutates strictly local attributes without touching <html>.
+    // Local Surface Optics Lab mutates strictly local attributes without touching <html>
+    // and genuinely applies translucent frosted / liquid-glass optics over the abstract backdrop.
     const opticsLab = page.getByTestId("surface-optics-lab")
+    const opticsStage = page.getByTestId("surface-optics-stage")
+    const opticsCard = opticsStage.locator('[data-slot="card"]')
     await opticsLab.scrollIntoViewIfNeeded()
+
+    // Abstract backdrop image loads with non-zero intrinsic dimensions.
+    await expect
+      .poll(() =>
+        opticsStage
+          .locator("img")
+          .evaluate((img: HTMLImageElement) => img.naturalWidth)
+      )
+      .toBeGreaterThan(0)
+
+    const measureOpticsMaterial = () =>
+      opticsCard.evaluate((el) => {
+        const cs = getComputedStyle(el)
+        const canvas = document.createElement("canvas")
+        canvas.width = 1
+        canvas.height = 1
+        const ctx = canvas.getContext("2d")!
+        ctx.fillStyle = cs.backgroundColor
+        ctx.fillRect(0, 0, 1, 1)
+        return {
+          alpha: ctx.getImageData(0, 0, 1, 1).data[3] ?? 0,
+          backdropFilter: cs.backdropFilter,
+        }
+      })
+
+    // Initial state boots with frosted translucency + blur(12px).
+    const frostedMetrics = await measureOpticsMaterial()
+    expect(frostedMetrics.alpha).toBeGreaterThan(0)
+    expect(frostedMetrics.alpha).toBeLessThan(255)
+    expect(frostedMetrics.backdropFilter).toContain("blur(12px)")
+
+    // Switching to Opaque restores full opacity and removes backdrop blur.
+    await selectOption(opticsLab, page, "Specimen material", "Opaque")
+    const opaqueMetrics = await measureOpticsMaterial()
+    expect(opaqueMetrics.alpha).toBe(255)
+    expect(opaqueMetrics.backdropFilter).toBe("none")
+
+    // Switching to Liquid Glass increases translucency + blur(22px).
     await selectOption(opticsLab, page, "Specimen material", "Liquid Glass")
     await selectOption(opticsLab, page, "Specimen control bevel", "Machined")
-    await expect(page.getByTestId("surface-optics-stage")).toContainText(
-      'data-ui-material="liquid-glass"'
-    )
-    await expect(page.getByTestId("surface-optics-stage")).toContainText(
-      'data-ui-bevel="machined"'
-    )
+    const liquidGlassMetrics = await measureOpticsMaterial()
+    expect(liquidGlassMetrics.alpha).toBeGreaterThan(0)
+    expect(liquidGlassMetrics.alpha).toBeLessThan(frostedMetrics.alpha)
+    expect(liquidGlassMetrics.backdropFilter).toContain("blur(22px)")
+    await expect(opticsStage).toContainText('data-ui-material="liquid-glass"')
+    await expect(opticsStage).toContainText('data-ui-bevel="machined"')
     await expect(page.locator("html")).toHaveAttribute(
       "data-ui-material",
       "opaque"

@@ -1,6 +1,7 @@
 "use client"
 
 import { RotateCcwIcon } from "lucide-react"
+import Image from "next/image"
 import { useId, useState } from "react"
 
 import { Well } from "@/components/primitives/well"
@@ -187,19 +188,19 @@ export function SurfaceOpticsLab() {
         </div>
       </div>
 
-      {/* Local Preview Stage with soft backdrop so frosted and liquid-glass read clearly */}
+      {/* Local Preview Stage over a crisp abstract glass artwork so opaque, frosted, and liquid-glass read clearly */}
       <div
         data-testid="surface-optics-stage"
         data-ui-field-fill={optics.fieldFill}
-        className="relative flex flex-col gap-4 overflow-hidden rounded-2xl border border-border bg-muted/50 p-5 sm:p-6"
+        className="relative flex flex-col gap-4 overflow-hidden rounded-2xl border border-border bg-muted p-6 sm:p-10"
       >
-        <div
+        <Image
+          src="/images/surface-optics-backdrop.jpg"
+          alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute start-6 -top-12 size-44 rounded-full bg-primary/15 blur-2xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute end-6 -bottom-12 size-48 rounded-full bg-accent/40 blur-2xl"
+          fill
+          sizes="(min-width: 1024px) 1100px, 100vw"
+          className="pointer-events-none object-cover"
         />
 
         <div className="relative z-10 flex flex-col gap-4">
@@ -280,7 +281,7 @@ export function SurfaceOpticsLab() {
           </Card>
 
           {/* Live readout of active local data-ui-* attributes */}
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-background/80 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-background/85 px-3 py-2 backdrop-blur-md">
             <span className="text-xs font-medium text-muted-foreground">
               Active local attrs:
             </span>

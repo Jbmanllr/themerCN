@@ -259,6 +259,8 @@ vi.mock("@workspace/ui/components/tabs", async () => {
       })
       return actual.Tabs(props)
     },
+    TabsContent: (props: React.ComponentProps<typeof actual.TabsContent>) =>
+      actual.TabsContent({ ...props, keepMounted: true }),
   }
 })
 
@@ -562,18 +564,47 @@ describe("Playground interactive controls & state transitions", () => {
       },
     })
 
-    // SurfaceOpticsLab: all 5 local optics controls + reset
-    renderToStaticMarkup(<SurfaceOpticsLab />)
-    for (const [label, next] of [
-      ["Specimen optical transmission", ["liquid-glass"]],
-      ["Specimen face curvature", ["pillow"]],
-      ["Specimen control bevel", ["machined"]],
-      ["Specimen corner geometry", ["squircle"]],
-      ["Specimen field treatment", ["filled"]],
+    // SurfaceOpticsLab: all 5 local optics Select controls + reset
+    const opticsHtml = renderToStaticMarkup(<SurfaceOpticsLab />)
+    const opticsActiveValues = Array.from(
+      opticsHtml.matchAll(/data-slot="select-value"[^>]*>([^<]+)</g),
+      (match) => match[1] ?? ""
+    )
+    expect(opticsActiveValues).toEqual([
+      "Frosted",
+      "Flat",
+      "Subtle",
+      "Round",
+      "Outlined",
+    ])
+    for (const [label, expectedLabels, next] of [
+      [
+        "Specimen optical transmission",
+        ["Opaque", "Frosted", "Liquid Glass"],
+        "liquid-glass",
+      ],
+      ["Specimen face curvature", ["Flat", "Pillow"], "pillow"],
+      [
+        "Specimen control bevel",
+        ["None", "Subtle", "Machined", "Press"],
+        "machined",
+      ],
+      [
+        "Specimen corner geometry",
+        ["Round", "Squircle", "Chamfer"],
+        "squircle",
+      ],
+      [
+        "Specimen field treatment",
+        ["Outlined", "Filled", "Underlined", "Ghost"],
+        "filled",
+      ],
     ] as const) {
-      const group = capturedToggleGroups.find((g) => g.ariaLabel === label)
-      expect(group, `optics ${label}`).toBeDefined()
-      group?.onValueChange?.([...next])
+      const select = capturedSelects.find((s) => s.ariaLabel === label)
+      expect(select, `optics ${label}`).toBeDefined()
+      expect(select?.items?.map((i) => i.label)).toEqual([...expectedLabels])
+      select?.onValueChange?.(next)
+      select?.onValueChange?.(null)
     }
     capturedButtons
       .find((b) => b.label.includes("Reset local optics"))
@@ -610,30 +641,84 @@ describe("Playground interactive controls & state transitions", () => {
 
     clearCaptures()
 
-    // SectionLayers: tabs, domains, axis domain filter, cascade band, Edit Live
-    renderToStaticMarkup(<SectionLayers />)
+    // SectionLayers: tabs, domain Select, axis domain filter Select, Edit Live
+    const layersHtml = renderToStaticMarkup(<SectionLayers />)
+    expect(
+      Array.from(
+        layersHtml.matchAll(/data-slot="select-value"[^>]*>([^<]+)</g),
+        (match) => match[1] ?? ""
+      )
+    ).toContain("Color")
     for (const tab of capturedTabs) {
       tab.onValueChange?.("axes")
       tab.onValueChange?.("cascade")
     }
-    capturedToggleGroups
-      .find((g) => g.ariaLabel === "Theme domains")
-      ?.onValueChange?.(["framing"])
-    capturedToggleGroups
-      .find((g) => g.ariaLabel === "Filter design axes by domain")
-      ?.onValueChange?.(["finish"])
+    const domainSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Inspect Theme domain"
+    )
+    expect(domainSelect).toBeDefined()
+    expect(domainSelect?.items?.map((i) => i.label)).toEqual([
+      "Color",
+      "Typography",
+      "Framing & Geometry",
+      "Finish & Depth",
+      "Motion & Interaction",
+    ])
+    domainSelect?.onValueChange?.("framing")
+    domainSelect?.onValueChange?.(null)
+
+    const axisFilterSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Filter Design Axes by domain"
+    )
+    expect(axisFilterSelect).toBeDefined()
+    expect(axisFilterSelect?.items?.map((i) => i.label)).toEqual([
+      "All domains",
+      "Color",
+      "Typography",
+      "Framing & Geometry",
+      "Finish & Depth",
+      "Motion & Interaction",
+    ])
+    axisFilterSelect?.onValueChange?.("finish")
+    axisFilterSelect?.onValueChange?.(null)
     capturedButtons.find((b) => b.label.includes("Edit Live"))?.onClick?.()
 
     clearCaptures()
 
-    // SectionScopes: scope cascade selector + self-scoped sidebar framing toggle
-    renderToStaticMarkup(<SectionScopes />)
-    capturedToggleGroups
-      .find((g) => g.ariaLabel === "Scope cascade component")
-      ?.onValueChange?.(["button"])
-    capturedToggleGroups
-      .find((g) => g.ariaLabel === "Self-scoped sidebar framing")
-      ?.onValueChange?.(["open"])
+    // SectionScopes: scope cascade Select + self-scoped sidebar framing Select
+    const scopesHtml = renderToStaticMarkup(<SectionScopes />)
+    const scopesActiveValues = Array.from(
+      scopesHtml.matchAll(/data-slot="select-value"[^>]*>([^<]+)</g),
+      (match) => match[1] ?? ""
+    )
+    expect(scopesActiveValues.slice(0, 2)).toEqual(["Card", "Nested"])
+
+    const scopeSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Inspect component scope cascade"
+    )
+    expect(scopeSelect).toBeDefined()
+    expect(scopeSelect?.items?.map((i) => i.label)).toEqual([
+      "Card",
+      "Panel",
+      "Button",
+      "Badge",
+      "Input",
+      "Alert",
+      "Dialog",
+    ])
+    scopeSelect?.onValueChange?.("button")
+    scopeSelect?.onValueChange?.(null)
+
+    const sidebarScopeSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Self-scoped sidebar framing"
+    )
+    expect(sidebarScopeSelect).toBeDefined()
+    expect(sidebarScopeSelect?.items?.map((i) => i.label)).toEqual([
+      "Nested",
+      "Open",
+    ])
+    sidebarScopeSelect?.onValueChange?.("open")
+    sidebarScopeSelect?.onValueChange?.(null)
 
     clearCaptures()
 

@@ -139,6 +139,12 @@ describe("a11y-simulators CSS and DOM contract", () => {
         "--border-width: max(1px, var(--ui-border-width-base, 1px));"
       )
       expect(css).toContain("color: var(--foreground);")
+      expect(css).toContain(
+        '[data-frame-part="section-break"][data-section-break="hatched"]'
+      )
+      expect(css).toMatch(
+        /\[data-frame-part="section-break"\]\[data-section-break="hatched"\]\s*\{\s*background-image:\s*none\s*!important;/
+      )
     }
   })
 

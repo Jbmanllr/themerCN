@@ -49,8 +49,8 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     expect(html).toContain("Custom 5×7")
     expect(html).toContain('data-testid="canvas-studio-reset"')
 
-    // All 8 primary studio control groups.
-    for (const groupLabel of [
+    // All 8 primary studio Select triggers render with unique aria-labels.
+    for (const controlLabel of [
       "Playground section rail guide",
       "Page rail width",
       "Page section rhythm",
@@ -60,58 +60,33 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
       "Page grid spacing",
       "Page grid columns",
     ]) {
-      expect(html, `group ${groupLabel}`).toContain(
-        `aria-label="${groupLabel}"`
+      expect(html, `select ${controlLabel}`).toContain(
+        `aria-label="${controlLabel}"`
       )
     }
 
-    // Consumer Section Guides + Rail Width + Rhythm options.
-    for (const label of [
+    // Base UI <Select> renders active human labels (never raw values) in SSR trigger markup.
+    const activeSelectValues = Array.from(
+      html.matchAll(/data-slot="select-value"[^>]*>([^<]+)</g),
+      (match) => match[1] ?? ""
+    )
+    expect(activeSelectValues).toEqual([
       "Open",
-      "Ruled",
-      "Rails",
-      "Crosshairs",
       "1200px",
-      "1440px",
-      "Full",
-      "Airy",
-    ]) {
-      expect(html, `macro option ${label}`).toContain(label)
-    }
-
-    // Meso Panel Framing quick options (Global + 8 named recipes).
-    for (const label of [
-      "Global",
-      "Unified",
-      "Nested",
-      "Segmented",
-      "Outboard",
-      "Detached",
-      "Sleeve",
-      "Immersive",
-    ]) {
-      expect(html, `framing option ${label}`).toContain(label)
-    }
-
-    // Panel Size, Grid Mode & Flush / Corner Marks, Grid Spacing, Columns options.
-    for (const label of [
       "Default",
-      "Compact",
+      "Global",
+      "Default",
       "Seamless",
-      "Gapped",
-      "Flush to rails",
-      "Corner marks",
-      "Tight (8px)",
-      "Normal (16px)",
       "Relaxed (24px)",
-      "Wide (32px)",
-      "Airy (48px)",
       "Auto",
-      "2 Cols",
-      "3 Cols",
-      "4 Cols",
-    ]) {
-      expect(html, `control option ${label}`).toContain(label)
+    ])
+    for (const rawValue of ["none", "sm", "relaxed", "auto", "global"]) {
+      expect(activeSelectValues).not.toContain(rawValue)
+    }
+
+    // Inline Grid switches stay labeled beside the dropdown controls.
+    for (const label of ["Flush to rails", "Corner marks"]) {
+      expect(html, `switch ${label}`).toContain(label)
     }
 
     const labels = extractAriaLabels(html)
@@ -138,11 +113,14 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     expect(html).toContain('aria-label="Custom panel header cap"')
     expect(html).toContain('aria-label="Custom panel footer cap"')
     expect(html).toContain("e-split h-outboard f-detached")
+    expect(html).toContain("5 / 7 compatible caps")
 
-    // Under `split` envelope, `nested` and `immersive` caps are incompatible (disabled)
-    // across both Header Cap and Footer Cap (4 disabled cap items total).
-    const disabledCount = (html.match(/\sdisabled=""/g) ?? []).length
-    expect(disabledCount).toBe(4)
+    // Active Select triggers show human labels (`Split`, `Outboard`, `Detached`) in SSR output.
+    const activeSelectValues = Array.from(
+      html.matchAll(/data-slot="select-value"[^>]*>([^<]+)</g),
+      (match) => match[1] ?? ""
+    )
+    expect(activeSelectValues).toEqual(["Split", "Outboard", "Detached"])
 
     const labels = extractAriaLabels(html)
     expect(new Set(labels).size).toBe(labels.length)

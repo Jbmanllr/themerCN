@@ -1,7 +1,7 @@
 "use client"
 
 import { ChevronsUpDownIcon, LayersIcon } from "lucide-react"
-import { useState } from "react"
+import { useId, useState } from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { ComponentSlot } from "@/components/playground/component-slot"
@@ -32,6 +32,7 @@ import {
   SECTION_GUIDE_OPTIONS,
   isCanvasGridMode,
   isSectionGuideOption,
+  type CanvasGridMode,
 } from "@/lib/canvas-layout"
 import {
   CONTAINER_FRAMINGS,
@@ -69,13 +70,17 @@ import {
   EmptyTitle,
 } from "@workspace/ui/components/empty"
 import { Label } from "@workspace/ui/components/label"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select"
 import { Separator } from "@workspace/ui/components/separator"
 import { Switch } from "@workspace/ui/components/switch"
 import { toast } from "@workspace/ui/components/toast"
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@workspace/ui/components/toggle-group"
 import { cn } from "@workspace/ui/lib/utils"
 
 const BENTO_SLOT_SLUGS = [
@@ -86,14 +91,22 @@ const BENTO_SLOT_SLUGS = [
   "empty",
 ] as const
 
+const GRID_VARIANT_OPTIONS: readonly {
+  readonly value: CanvasGridMode
+  readonly label: string
+}[] = [
+  { value: "seamless", label: "Seamless" },
+  { value: "gapped", label: "Gapped" },
+] as const
+
 interface BentoSectionControlsBarProps {
   readonly testId: string
   readonly guideAriaLabel: string
   readonly guide: SectionGuide
   readonly onGuideChange: (next: SectionGuide) => void
   readonly variantAriaLabel: string
-  readonly variant: "seamless" | "gapped"
-  readonly onVariantChange: (next: "seamless" | "gapped") => void
+  readonly variant: CanvasGridMode
+  readonly onVariantChange: (next: CanvasGridMode) => void
   readonly flushControl?: {
     readonly id: string
     readonly checked: boolean
@@ -120,78 +133,101 @@ function BentoSectionControlsBar({
   marksDisabled,
   onMarksCheckedChange,
 }: BentoSectionControlsBarProps) {
+  const idPrefix = useId()
+  const guideSelectId = `${idPrefix}-guide`
+  const variantSelectId = `${idPrefix}-variant`
+
   return (
     <div
       data-testid={testId}
-      className="flex flex-wrap items-center gap-x-5 gap-y-2.5"
+      className="flex flex-wrap items-end gap-x-4 gap-y-3"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-xs text-muted-foreground">
-          Section guide:
-        </span>
-        <ToggleGroup
-          aria-label={guideAriaLabel}
-          variant="outline"
-          size="sm"
-          spacing={0}
-          value={[guide]}
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <Label htmlFor={guideSelectId}>Section guide</Label>
+        <Select
+          items={SECTION_GUIDE_OPTIONS}
+          value={guide}
           onValueChange={(next) => {
-            const picked = next[0]
-            if (isSectionGuideOption(picked)) {
-              onGuideChange(picked)
+            if (isSectionGuideOption(next)) {
+              onGuideChange(next)
             }
           }}
         >
-          {SECTION_GUIDE_OPTIONS.map((opt) => (
-            <ToggleGroupItem key={opt.value} value={opt.value}>
-              {opt.label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+          <SelectTrigger
+            id={guideSelectId}
+            size="sm"
+            aria-label={guideAriaLabel}
+            className="w-32"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            <SelectGroup>
+              {SECTION_GUIDE_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-xs text-muted-foreground">Grid:</span>
-        <ToggleGroup
-          aria-label={variantAriaLabel}
-          variant="outline"
-          size="sm"
-          spacing={0}
-          value={[variant]}
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <Label htmlFor={variantSelectId}>Grid</Label>
+        <Select
+          items={GRID_VARIANT_OPTIONS}
+          value={variant}
           onValueChange={(next) => {
-            const picked = next[0]
-            if (isCanvasGridMode(picked)) {
-              onVariantChange(picked)
+            if (isCanvasGridMode(next)) {
+              onVariantChange(next)
             }
           }}
         >
-          <ToggleGroupItem value="seamless">Seamless</ToggleGroupItem>
-          <ToggleGroupItem value="gapped">Gapped</ToggleGroupItem>
-        </ToggleGroup>
+          <SelectTrigger
+            id={variantSelectId}
+            size="sm"
+            aria-label={variantAriaLabel}
+            className="w-32"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            <SelectGroup>
+              {GRID_VARIANT_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
       </div>
 
-      {flushControl && (
+      <div className="flex h-8 flex-wrap items-center gap-4 ps-1">
+        {flushControl && (
+          <div className="flex items-center gap-2">
+            <Switch
+              id={flushControl.id}
+              size="sm"
+              checked={flushControl.checked}
+              disabled={flushControl.disabled}
+              onCheckedChange={flushControl.onCheckedChange}
+            />
+            <Label htmlFor={flushControl.id}>Flush to rails</Label>
+          </div>
+        )}
+
         <div className="flex items-center gap-2">
           <Switch
-            id={flushControl.id}
+            id={marksId}
             size="sm"
-            checked={flushControl.checked}
-            disabled={flushControl.disabled}
-            onCheckedChange={flushControl.onCheckedChange}
+            checked={marksChecked}
+            disabled={marksDisabled}
+            onCheckedChange={onMarksCheckedChange}
           />
-          <Label htmlFor={flushControl.id}>Flush to rails</Label>
+          <Label htmlFor={marksId}>Grid corner marks</Label>
         </div>
-      )}
-
-      <div className="flex items-center gap-2">
-        <Switch
-          id={marksId}
-          size="sm"
-          checked={marksChecked}
-          disabled={marksDisabled}
-          onCheckedChange={onMarksCheckedChange}
-        />
-        <Label htmlFor={marksId}>Grid corner marks</Label>
       </div>
     </div>
   )
@@ -204,11 +240,10 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
     useState<SectionGuide>("crosshairs")
   const [paddedSectionGuide, setPaddedSectionGuide] =
     useState<SectionGuide>("rails")
-  const [paddedGridVariant, setPaddedGridVariant] = useState<
-    "seamless" | "gapped"
-  >("seamless")
+  const [paddedGridVariant, setPaddedGridVariant] =
+    useState<CanvasGridMode>("seamless")
   const [paddedGridMarks, setPaddedGridMarks] = useState(true)
-  const [showAnatomyTags, setShowAnatomyTags] = useState(true)
+  const [showAnatomyTags, setShowAnatomyTags] = useState(false)
   const {
     railGuide,
     sectionRhythm,
@@ -246,11 +281,11 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
   ].join("\n")
   const paddedJsxSnippet = [
     `<Section guide="${paddedSectionGuide}">`,
-    `  <SectionContainer> {/* keeps --frame-section-px / --frame-section-py padding */}`,
+    `  <SectionContainer>`,
     `    <SectionHeader>...</SectionHeader>`,
     `    <SectionContent frame="open">`,
     `      <BentoGrid variant="${paddedGridVariant}"${paddedGridVariant === "seamless" && paddedGridMarks ? " marks" : ""}>`,
-    `        {/* own outer border & radius inside container padding */}`,
+    `        {/* grid floats inside section padding with its own border */}`,
     `      </BentoGrid>`,
     `    </SectionContent>`,
     `  </SectionContainer>`,
@@ -264,7 +299,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
           id="sec-framing"
           eyebrow="Architecture 01 · Container Framing"
           title="Interactive Container Framing Composer"
-          description="Combine 5 outer envelopes and 7 header/footer caps across all 50 legal compositions and inspect how Card, Panel, and Item respond together without affecting Macro page Sections."
+          description="Pair 5 outer envelopes with 7 header and footer caps to preview how Card, Panel, and Item respond together without altering page sections."
           badge="50 Legal Tuples"
           tone="default"
         >
@@ -280,7 +315,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
           id="sec-framing-recipes"
           eyebrow="Architecture 02 · Named Recipes"
           title="All 8 Container Framing Recipes"
-          description="Compare every named one-click recipe side by side and load any card directly into the composer above."
+          description="Compare all 8 preset container layouts side by side, or load any recipe into the composer above."
           badge={
             activeRecipe !== null
               ? `Composer: ${activeRecipe}`
@@ -373,7 +408,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
           id="sec-surface-optics"
           eyebrow="Architecture 03 · Local Optics"
           title="Local Surface Optics"
-          description="Exercise four local Class B surface opt-ins (Material, Contour, Bevel, Corner Shape) plus scoped Field Fill directly on an isolated specimen without changing global page tokens."
+          description="Try local surface material, contour, bevel, corner shape, and field fill on an isolated specimen without changing global Theme tokens."
           badge="Class B Opt-Ins"
           tone="default"
         >
@@ -402,9 +437,9 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                 BentoGrid inside a Section (Live Anatomy)
               </SectionTitle>
               <SectionDescription>
-                Compose a per-section guide independently from the rest of the
-                page, and toggle flush alignment so a seamless grid snaps
-                edge-to-edge against the section rails with zero double borders.
+                Override this section&apos;s guide independently from the page,
+                or snap the seamless grid flush against the rails with no double
+                borders.
               </SectionDescription>
               <SectionAction>
                 <div className="flex items-center gap-2">
@@ -445,68 +480,49 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                 className="flex flex-col gap-3 rounded-xl border border-dashed border-border bg-background/80 p-4 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5 font-mono">
-                    <Badge variant="outline">
-                      1. &lt;SectionRail guide=&quot;{railGuide}&quot;&gt;
-                    </Badge>
-                    <span className="text-muted-foreground">→</span>
-                    <Badge variant="secondary">
-                      2. &lt;Section guide=&quot;{bentoSectionGuide}&quot;
-                      tone=&quot;muted&quot;&gt;
-                    </Badge>
-                    <span className="text-muted-foreground">→</span>
-                    <Badge variant="outline">3. &lt;SectionContainer&gt;</Badge>
-                    <span className="text-muted-foreground">→</span>
-                    <Badge variant="secondary">
-                      4. &lt;SectionContent frame=&quot;{contentFrame}&quot;&gt;
-                    </Badge>
-                    <span className="text-muted-foreground">→</span>
-                    <Badge variant="default">
-                      5. &lt;BentoGrid variant=&quot;{gridVariant}&quot;
-                      {isSeamlessFlush ? " flush" : ""}
-                      {showBentoGridMarks ? " marks" : ""}
-                      &gt;
-                    </Badge>
-                  </div>
-                  <span className="font-mono text-muted-foreground">
+                  <code className="font-mono text-foreground">
+                    SectionRail ({railGuide}) → Section ({bentoSectionGuide}) →
+                    SectionContent ({contentFrame}) → BentoGrid ({gridVariant}
+                    {isSeamlessFlush ? ", flush" : ""}
+                    {showBentoGridMarks ? ", marks" : ""})
+                  </code>
+                  <span className="text-muted-foreground">
                     {isSeamlessFlush
-                      ? "0 double borders: Section owns outer rails; BentoGrid draws inner --border-width seams only"
+                      ? "Section owns outer rails; grid draws inner seams only."
                       : gridVariant === "seamless"
-                        ? "Padded inside SectionContainer: BentoGrid owns its outer frame and inner --border-width seams"
-                        : "Gapped grid: spaced cells inside SectionContainer padding"}
+                        ? "Grid sits inside section padding with its own outer border."
+                        : "Spaced cells sit inside section padding."}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
-                  <div className="rounded-lg border border-border bg-card p-2.5">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                  <div className="flex flex-col gap-0.5">
                     <p className="font-mono font-medium text-foreground">
                       &lt;Section&gt; + &lt;SectionContainer&gt;
                     </p>
-                    <p className="mt-0.5 text-muted-foreground">
-                      Owns the page band tone, max-width rail, gutters
-                      (--frame-section-px/py), optional vertical rails, and
-                      corner + marks. Independent of the Theme&apos;s Card
-                      Framing.
+                    <p className="text-muted-foreground">
+                      Controls band tone, rail width, section padding, vertical
+                      rails, and corner marks—independent of Card framing.
                     </p>
                   </div>
-                  <div className="rounded-lg border border-border bg-card p-2.5">
+                  <div className="flex flex-col gap-0.5">
                     <p className="font-mono font-medium text-foreground">
                       &lt;SectionContent frame=&quot;{contentFrame}&quot;&gt;
                     </p>
-                    <p className="mt-0.5 text-muted-foreground">
+                    <p className="text-muted-foreground">
                       {isSeamlessFlush
-                        ? "Zero negative margins: @scope places --frame-section-px on padded children only, so flush spans rail-to-rail with a single top divider."
-                        : "Keeps normal editorial section padding around the grid so it floats cleanly inside the container."}
+                        ? "Spans rail-to-rail beneath a single divider without negative margins."
+                        : "Keeps normal section padding around the grid."}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-border bg-card p-2.5 md:col-span-2 xl:col-span-1">
+                  <div className="flex flex-col gap-0.5">
                     <p className="font-mono font-medium text-foreground">
                       &lt;BentoGrid&gt; + Cells
                     </p>
-                    <p className="mt-0.5 text-muted-foreground">
+                    <p className="text-muted-foreground">
                       {isSeamlessFlush
-                        ? "flush uses single-edge border-collapse (border-inline-end & border-block-end via --grid-border-width) so trailing orphan slots stay transparent and seams fuse with rails."
-                        : "Accepts plain <div> cells or untouched shadcn <Card> / <Panel> (seamless flattens card borders/radius automatically via @scope)."}
+                        ? "Draws shared inner seams so trailing empty slots stay transparent."
+                        : "Accepts plain cells or untouched Card and Panel components."}
                     </p>
                   </div>
                 </div>
@@ -535,8 +551,8 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
               >
                 <div className="flex min-w-0 flex-col gap-4 bg-card p-5">
                   {showAnatomyTags && (
-                    <span className="w-fit rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                      Cell 1 · &lt;div&gt; + &lt;Well&gt; inside BentoGrid
+                    <span className="font-mono text-xs text-muted-foreground">
+                      Cell 1 · &lt;div&gt; + &lt;Well&gt;
                     </span>
                   )}
                   <div className="flex items-center justify-between gap-2">
@@ -548,9 +564,8 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                       Sunken Telemetry Cavity
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Creates a recessed surface plane inside a raised card
-                      while adapting its border subtle tint and contrast
-                      automatically in both light and dark Color modes.
+                      Creates a recessed surface inside a raised container that
+                      adapts automatically in both light and dark Color modes.
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <Badge variant="secondary">Sunken depth</Badge>
@@ -596,8 +611,8 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
 
                 <div className="flex min-w-0 flex-col gap-4 bg-card p-5">
                   {showAnatomyTags && (
-                    <span className="w-fit rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                      Cell 2 · &lt;div&gt; + &lt;Accordion&gt; inside BentoGrid
+                    <span className="font-mono text-xs text-muted-foreground">
+                      Cell 2 · &lt;div&gt; + &lt;Accordion&gt;
                     </span>
                   )}
                   <ComponentSlot slug="accordion" filter={filter}>
@@ -620,8 +635,8 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                           </AccordionTrigger>
                           <AccordionContent>
                             Inner radii subtract frame padding and border width
-                            directly in CSS while preserving crisp sharp corners
-                            at zero radius.
+                            directly in CSS while preserving sharp corners at
+                            zero radius.
                           </AccordionContent>
                         </AccordionItem>
                         <AccordionItem value="guardrails">
@@ -677,7 +692,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                   <CardContent>
                     <div className="flex flex-col gap-4">
                       {showAnatomyTags && (
-                        <span className="w-fit rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+                        <span className="font-mono text-xs text-muted-foreground">
                           Cell 3 · &lt;Card&gt; (auto-flattened in seamless)
                         </span>
                       )}
@@ -742,14 +757,12 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                 Padded BentoGrid inside a Section
               </SectionTitle>
               <SectionDescription>
-                Compare with the flush section above: here{" "}
+                Unlike the flush grid above, keeping{" "}
                 <code className="font-mono text-xs">
-                  &lt;SectionContent frame=&quot;open&quot;&gt;
+                  frame=&quot;open&quot;
                 </code>{" "}
-                keeps the container padding around the grid, so{" "}
-                <code className="font-mono text-xs">&lt;BentoGrid&gt;</code>{" "}
-                floats inside with its own outer border, radius, or gapped card
-                spacing.
+                preserves section padding so the grid floats inside with its own
+                outer border or gapped cards.
               </SectionDescription>
               <SectionAction>
                 <Badge variant="outline">frame=&quot;open&quot; · Padded</Badge>
@@ -776,31 +789,18 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                 className="flex flex-col gap-3 rounded-xl border border-dashed border-border bg-muted/35 p-4 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5 font-mono">
-                    <Badge variant="outline">
-                      1. &lt;Section guide=&quot;{paddedSectionGuide}&quot;&gt;
-                    </Badge>
-                    <span className="text-muted-foreground">→</span>
-                    <Badge variant="secondary">
-                      2. &lt;SectionContainer&gt; (keeps px/py gutters)
-                    </Badge>
-                    <span className="text-muted-foreground">→</span>
-                    <Badge variant="outline">
-                      3. &lt;SectionContent frame=&quot;open&quot;&gt;
-                    </Badge>
-                    <span className="text-muted-foreground">→</span>
-                    <Badge variant="default">
-                      4. &lt;BentoGrid variant=&quot;{paddedGridVariant}&quot;
-                      {paddedGridVariant === "seamless" && paddedGridMarks
-                        ? " marks"
-                        : ""}
-                      &gt;
-                    </Badge>
-                  </div>
-                  <span className="font-mono text-muted-foreground">
+                  <code className="font-mono text-foreground">
+                    Section ({paddedSectionGuide}) → SectionContainer →
+                    SectionContent (open) → BentoGrid ({paddedGridVariant}
+                    {paddedGridVariant === "seamless" && paddedGridMarks
+                      ? ", marks"
+                      : ""}
+                    )
+                  </code>
+                  <span className="text-muted-foreground">
                     {paddedGridVariant === "seamless"
-                      ? "Grid floats inside container padding with its own --border-width outer frame & radius"
-                      : "Gapped cards breathe inside container padding using active Theme framing"}
+                      ? "Grid floats inside section padding with its own outer frame."
+                      : "Gapped cards breathe inside section padding using active Theme framing."}
                   </span>
                 </div>
 
@@ -828,37 +828,34 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                 <Card className="min-w-0">
                   <CardHeader>
                     {showAnatomyTags && (
-                      <span className="mb-1 w-fit rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                        Cell 1 · &lt;Card&gt; inside padded BentoGrid
+                      <span className="font-mono text-xs text-muted-foreground">
+                        Cell 1 · &lt;Card&gt; inside padded grid
                       </span>
                     )}
                     <CardTitle>Outer Grid Border</CardTitle>
                     <CardDescription>
-                      Because <code className="font-mono text-xs">flush</code>{" "}
-                      is off, the grid keeps breathing room from the section
-                      rails and draws its own outer frame.
+                      With <code className="font-mono text-xs">flush</code> off,
+                      the grid stays inset from the section rails and draws its
+                      own outer border.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="flex flex-wrap gap-2">
                     <Badge variant="secondary">frame=&quot;open&quot;</Badge>
-                    <Badge variant="outline">Container padding intact</Badge>
+                    <Badge variant="outline">Padded inset</Badge>
                   </CardContent>
                 </Card>
 
                 <Card className="min-w-0">
                   <CardHeader>
                     {showAnatomyTags && (
-                      <span className="mb-1 w-fit rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                        Cell 2 · &lt;Card&gt; (tracks Theme Framing in gapped)
+                      <span className="font-mono text-xs text-muted-foreground">
+                        Cell 2 · &lt;Card&gt; (follows Theme framing in gapped)
                       </span>
                     )}
                     <CardTitle>Seamless vs Gapped</CardTitle>
                     <CardDescription>
-                      Switch to <strong>Gapped</strong> above to watch every
-                      untouched{" "}
-                      <code className="font-mono text-xs">&lt;Card&gt;</code>{" "}
-                      immediately regain its active Theme Container Framing,
-                      radius, and elevation.
+                      Switch Grid to <strong>Gapped</strong> above so every Card
+                      regains its active Container Framing, radius, and shadow.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="flex flex-wrap gap-2">
@@ -874,18 +871,16 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                 <div className="flex min-w-0 flex-col justify-between gap-4 rounded-xl bg-card p-5 md:col-span-2 xl:col-span-1">
                   <div className="flex flex-col gap-2">
                     {showAnatomyTags && (
-                      <span className="w-fit rounded border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                        Cell 3 · &lt;div&gt; + &lt;Well&gt; inside padded
-                        BentoGrid
+                      <span className="font-mono text-xs text-muted-foreground">
+                        Cell 3 · &lt;div&gt; + &lt;Well&gt;
                       </span>
                     )}
                     <h3 className="text-sm font-medium">
-                      Clear Separation of Concerns
+                      Clean Separation from Rails
                     </h3>
                     <p className="text-xs text-muted-foreground">
-                      No double border here either: the section&apos;s outer
-                      rails are separated by intentional editorial gutters
-                      (--frame-section-px), not colliding borders.
+                      Section rails and the grid border stay separated by normal
+                      section padding—never stacked on top of each other.
                     </p>
                   </div>
                   <Well size="sm">

@@ -47,6 +47,7 @@ import {
 import {
   Section,
   SectionAction,
+  SectionBreak,
   SectionContainer,
   SectionContent,
   SectionDescription,
@@ -415,6 +416,53 @@ describe("Local Primitives", () => {
     expect(defaults).not.toContain("data-section-marks=")
     expect(defaults).not.toContain("data-ui-page=")
     expect(defaults).not.toContain("@container/section")
+  })
+
+  it("renders strictly void SectionBreak with ADR 0004 attributes, decorative/separator semantics, sizes, and variants (zero <hr> or inline style)", () => {
+    const defaultGap = renderToStaticMarkup(<SectionBreak />)
+    expect(defaultGap).toMatch(/^<div\b[^>]*><\/div>$/)
+    expect(defaultGap).not.toContain("<hr")
+    expect(defaultGap).not.toContain("style=")
+    expect(defaultGap).toContain('data-frame-part="section-break"')
+    expect(defaultGap).toContain('data-section-break="gap"')
+    expect(defaultGap).not.toContain("data-section-break-size=")
+    expect(defaultGap).toContain('aria-hidden="true"')
+    expect(defaultGap).not.toContain("role=")
+    expect(defaultGap).not.toContain("aria-orientation=")
+    expect(defaultGap).toContain("group/section-break")
+    expect(defaultGap).toContain("relative block w-full shrink-0")
+
+    const railsSm = renderToStaticMarkup(
+      <SectionBreak
+        variant="rails"
+        size="sm"
+        className="h-16"
+        data-testid="break-rails"
+      />
+    )
+    expect(railsSm).toContain('data-frame-part="section-break"')
+    expect(railsSm).toContain('data-section-break="rails"')
+    expect(railsSm).toContain('data-section-break-size="sm"')
+    expect(railsSm).toContain('aria-hidden="true"')
+    expect(railsSm).toContain('data-testid="break-rails"')
+    expect(railsSm).toContain("h-16")
+
+    const hatchedLgSeparator = renderToStaticMarkup(
+      <SectionBreak
+        variant="hatched"
+        size="lg"
+        decorative={false}
+        id="chapter-break"
+      />
+    )
+    expect(hatchedLgSeparator).toMatch(/^<div\b[^>]*><\/div>$/)
+    expect(hatchedLgSeparator).toContain('data-frame-part="section-break"')
+    expect(hatchedLgSeparator).toContain('data-section-break="hatched"')
+    expect(hatchedLgSeparator).toContain('data-section-break-size="lg"')
+    expect(hatchedLgSeparator).not.toContain("aria-hidden=")
+    expect(hatchedLgSeparator).toContain('role="separator"')
+    expect(hatchedLgSeparator).toContain('aria-orientation="horizontal"')
+    expect(hatchedLgSeparator).toContain('id="chapter-break"')
   })
 
   it("renders ItemBody with data-frame-part='item-body' preserving horizontal flex-wrap inside an opted-in framed Item", () => {

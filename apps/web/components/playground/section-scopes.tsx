@@ -6,7 +6,7 @@ import {
   LayersIcon,
   PanelLeftIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useId, useState } from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { EscapeHatches } from "@/components/playground/escape-hatches-card"
@@ -17,7 +17,6 @@ import { frameProps } from "@/components/primitives/frame-props"
 import { ItemBody } from "@/components/primitives/item-body"
 import {
   Panel,
-  PanelAction,
   PanelBody,
   PanelDescription,
   PanelFooter,
@@ -41,7 +40,6 @@ import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   Card,
-  CardAction,
   CardContent,
   CardDescription,
   CardFooter,
@@ -73,6 +71,15 @@ import {
   ItemTitle,
 } from "@workspace/ui/components/item"
 import { Kbd, KbdGroup } from "@workspace/ui/components/kbd"
+import { Label } from "@workspace/ui/components/label"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select"
 import {
   Sidebar,
   SidebarContent,
@@ -85,14 +92,28 @@ import {
   SidebarMenuItem,
   SidebarProvider,
 } from "@workspace/ui/components/sidebar"
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@workspace/ui/components/toggle-group"
 import { cn } from "@workspace/ui/lib/utils"
 
+type SidebarScopeRecipe = "nested" | "open"
+
+const SCOPE_COMPONENT_SELECT_ITEMS: readonly {
+  readonly value: ScopeCascadeComponentId
+  readonly label: string
+}[] = SCOPE_CASCADE_COMPONENTS.map((comp) => ({
+  value: comp.id,
+  label: comp.label,
+}))
+
+const SIDEBAR_SCOPE_OPTIONS: readonly {
+  readonly value: SidebarScopeRecipe
+  readonly label: string
+}[] = [
+  { value: "nested", label: "Nested" },
+  { value: "open", label: "Open" },
+] as const
+
 function isScopeCascadeComponentId(
-  value: string | undefined
+  value: unknown
 ): value is ScopeCascadeComponentId {
   return (
     value === "card" ||
@@ -105,14 +126,20 @@ function isScopeCascadeComponentId(
   )
 }
 
+function isSidebarScopeRecipe(value: unknown): value is SidebarScopeRecipe {
+  return value === "nested" || value === "open"
+}
+
 export function SectionScopes() {
   const theme = useLiveDocumentTheme()
   const { gridGapClass, resolveCols } = useCanvasLayout()
   const [selectedScopeId, setSelectedScopeId] =
     useState<ScopeCascadeComponentId>("card")
-  const [sidebarScopeRecipe, setSidebarScopeRecipe] = useState<
-    "nested" | "open"
-  >("nested")
+  const [sidebarScopeRecipe, setSidebarScopeRecipe] =
+    useState<SidebarScopeRecipe>("nested")
+  const idPrefix = useId()
+  const scopeSelectId = `${idPrefix}-scope-component`
+  const sidebarScopeSelectId = `${idPrefix}-sidebar-scope`
 
   const activeScope =
     SCOPE_CASCADE_COMPONENTS.find((item) => item.id === selectedScopeId) ??
@@ -125,7 +152,7 @@ export function SectionScopes() {
         id="sec-scopes"
         eyebrow="Architecture 06 · Scope Cascade"
         title="Four-Tier Scope Cascade"
-        description="Trace how Global, Family, Component, and Instance tokens inherit without leaking, then inspect live Tier 3 probes directly beside the ladder."
+        description="Trace how Global, Family, Component, and Instance tokens inherit without leaking, then inspect live probes beside the ladder."
         badge="10 Families · 17 Components"
         tone="muted"
         headerAction={
@@ -145,26 +172,43 @@ export function SectionScopes() {
           )}
         >
           <div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
-            <ToggleGroup
-              variant="outline"
-              size="sm"
-              spacing={0}
-              value={[selectedScopeId]}
-              onValueChange={(next) => {
-                const picked = next[0]
-                if (isScopeCascadeComponentId(picked)) {
-                  setSelectedScopeId(picked)
-                }
-              }}
-              aria-label="Inspect component scope cascade"
-              className="flex-wrap"
-            >
-              {SCOPE_CASCADE_COMPONENTS.map((comp) => (
-                <ToggleGroupItem key={comp.id} value={comp.id}>
-                  {comp.label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <Label htmlFor={scopeSelectId}>Component scope</Label>
+                <Select
+                  items={SCOPE_COMPONENT_SELECT_ITEMS}
+                  value={selectedScopeId}
+                  onValueChange={(next) => {
+                    if (isScopeCascadeComponentId(next)) {
+                      setSelectedScopeId(next)
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    id={scopeSelectId}
+                    size="sm"
+                    aria-label="Inspect component scope cascade"
+                    className="w-44"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false}>
+                    <SelectGroup>
+                      {SCOPE_COMPONENT_SELECT_ITEMS.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+              {activeScope && (
+                <span className="font-mono text-xs text-muted-foreground">
+                  {activeScope.familyPrefix} → {activeScope.componentPrefix}
+                </span>
+              )}
+            </div>
 
             {activeScope && (
               <div
@@ -181,7 +225,9 @@ export function SectionScopes() {
                       <span className="text-xs font-medium text-foreground">
                         1. Global Theme
                       </span>
-                      <Badge variant="outline">All components</Badge>
+                      <span className="text-xs text-muted-foreground">
+                        All components
+                      </span>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {activeScope.globalTokens.map((token) => (
@@ -198,7 +244,7 @@ export function SectionScopes() {
                   <li className="flex flex-col gap-1.5 py-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-foreground">
-                        2. Tier 2 Family · {activeScope.familyLabel}
+                        2. Family · {activeScope.familyLabel}
                       </span>
                       <code className="font-mono text-xs text-muted-foreground">
                         {activeScope.familyPrefix}
@@ -219,7 +265,7 @@ export function SectionScopes() {
                   <li className="flex flex-col gap-1.5 py-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-foreground">
-                        3. Tier 3 Component · {activeScope.label}
+                        3. Component · {activeScope.label}
                       </span>
                       <code className="font-mono text-xs font-medium text-foreground">
                         {activeScope.componentPrefix}
@@ -317,15 +363,12 @@ export function SectionScopes() {
           >
             <PanelSurface>
               <PanelHeader>
-                <PanelTitle>Live Scope &amp; Inspector Stage</PanelTitle>
+                <PanelTitle>Live Inspector Stage</PanelTitle>
                 <PanelDescription>
-                  Follows global Container Framing live. Activate Inspector (
-                  <code className="font-mono">Ctrl+I</code>) and click any probe
+                  Follows global framing live. Press{" "}
+                  <code className="font-mono">Ctrl+I</code> and click any probe
                   below to open its Scope Drawer.
                 </PanelDescription>
-                <PanelAction>
-                  <Badge variant="secondary">Tier 3</Badge>
-                </PanelAction>
               </PanelHeader>
               <PanelBody className="flex flex-col gap-3">
                 <Card size="sm" data-testid="tier3-probe-card">
@@ -356,9 +399,9 @@ export function SectionScopes() {
                         <DialogHeader className="pe-8">
                           <DialogTitle>Dialog Scope Probe</DialogTitle>
                           <DialogDescription>
-                            Scoped via singular{" "}
+                            Scoped via{" "}
                             <code className="font-mono">--dialog-*</code> tokens
-                            beneath{" "}
+                            under{" "}
                             <code className="font-mono">--overlays-*</code>{" "}
                             without affecting Sheets or Popovers.
                           </DialogDescription>
@@ -382,17 +425,15 @@ export function SectionScopes() {
                   <InfoIcon />
                   <AlertTitle>Alert Scope Probe</AlertTitle>
                   <AlertDescription>
-                    Click any control with the Inspector to inspect its live
-                    Component Override cascade.
+                    Click any probe with the Inspector to view its live token
+                    cascade.
                   </AlertDescription>
                 </Alert>
               </PanelBody>
             </PanelSurface>
             <PanelFooter className="justify-between text-xs text-muted-foreground">
-              <span>
-                <code className="font-mono">--panel-*</code> · 7 live scopes
-              </span>
-              <Badge variant="outline">Global framing</Badge>
+              <code className="font-mono">--panel-*</code>
+              <span>Global framing · 7 probes</span>
             </PanelFooter>
           </Panel>
         </div>
@@ -403,7 +444,7 @@ export function SectionScopes() {
         id="sec-isolation"
         eyebrow="Architecture 07 · Self-Only Isolation"
         title="Self-Only Isolation & Asymmetric Framing"
-        description="Local frameProps attributes stay strictly on the target container via :where(:scope) without leaking into child Cards, sibling Panels, Sidebars, or Items."
+        description="Local frameProps apply only to the target container via :where(:scope) without leaking into nested cards, sidebars, or sibling rows."
         badge="Zero Leakage"
         tone="default"
         marks
@@ -429,13 +470,9 @@ export function SectionScopes() {
                   <code className="font-mono">
                     frameProps(&quot;open&quot;)
                   </code>{" "}
-                  applies strictly to this outer Panel; child Cards keep
-                  inheriting global{" "}
-                  <code className="font-mono">{theme.framing}</code> live.
+                  stays on this outer Panel; child Cards keep inheriting global{" "}
+                  <code className="font-mono">{theme.framing}</code>.
                 </PanelDescription>
-                <PanelAction>
-                  <Badge variant="outline">open</Badge>
-                </PanelAction>
               </PanelHeader>
               <PanelBody className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
                 <Card
@@ -446,8 +483,8 @@ export function SectionScopes() {
                   <CardHeader>
                     <CardTitle>Inheriting Card A</CardTitle>
                     <CardDescription>
-                      Follows global Container Framing live with no leakage from
-                      the parent open Panel.
+                      Follows global framing with no leakage from the parent
+                      open Panel.
                     </CardDescription>
                   </CardHeader>
                 </Card>
@@ -459,8 +496,8 @@ export function SectionScopes() {
                   <CardHeader>
                     <CardTitle>Inheriting Card B</CardTitle>
                     <CardDescription>
-                      Switch global framing in the Themer to see both cards
-                      adapt while this Panel stays open.
+                      Change global framing in the Themer to see both cards
+                      adapt independently.
                     </CardDescription>
                   </CardHeader>
                 </Card>
@@ -481,23 +518,19 @@ export function SectionScopes() {
                 <CardHeader>
                   <CardTitle>Asymmetric CardSurface</CardTitle>
                   <CardDescription>
-                    Composes{" "}
+                    Pairs{" "}
                     <code className="font-mono">
                       e-nested h-integrated f-nested
                     </code>{" "}
-                    so the header and body share one seamless plane while the
-                    footer rests inside the recessed tray.
+                    so the header shares the inner plane while the footer sits
+                    in the recessed tray.
                   </CardDescription>
-                  <CardAction>
-                    <Badge variant="secondary">Asymmetric</Badge>
-                  </CardAction>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-2">
                   <p className="text-xs leading-relaxed text-muted-foreground">
-                    Wrapping contiguous integrated slots inside{" "}
+                    Wrapping contiguous integrated slots in{" "}
                     <code className="font-mono">&lt;CardSurface&gt;</code> keeps
-                    concentric inner radii, focus outlines, and shadows intact
-                    across every Finish profile.
+                    concentric radii, shadows, and focus rings aligned.
                   </p>
                 </CardContent>
               </CardSurface>
@@ -505,7 +538,9 @@ export function SectionScopes() {
                 <span className="text-xs text-muted-foreground">
                   Recessed tray footer
                 </span>
-                <Badge variant="outline">frameProps(base)</Badge>
+                <code className="font-mono text-xs text-muted-foreground">
+                  frameProps(base)
+                </code>
               </CardFooter>
             </Card>
           </div>
@@ -518,7 +553,7 @@ export function SectionScopes() {
             )}
           >
             <div className="flex min-w-0 flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-end justify-between gap-3">
                 <div className="flex flex-col gap-0.5">
                   <span className="text-sm font-medium text-foreground">
                     Self-Scoped Sidebar
@@ -528,25 +563,39 @@ export function SectionScopes() {
                     <code className="font-mono">
                       frameProps(&quot;{sidebarScopeRecipe}&quot;)
                     </code>{" "}
-                    matches strictly <code className="font-mono">:scope</code>.
+                    matches only <code className="font-mono">:scope</code>.
                   </span>
                 </div>
-                <ToggleGroup
-                  aria-label="Self-scoped sidebar framing"
-                  variant="outline"
-                  size="sm"
-                  spacing={0}
-                  value={[sidebarScopeRecipe]}
-                  onValueChange={(next) => {
-                    const picked = next[0]
-                    if (picked === "nested" || picked === "open") {
-                      setSidebarScopeRecipe(picked)
-                    }
-                  }}
-                >
-                  <ToggleGroupItem value="nested">Nested</ToggleGroupItem>
-                  <ToggleGroupItem value="open">Open</ToggleGroupItem>
-                </ToggleGroup>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <Label htmlFor={sidebarScopeSelectId}>Framing</Label>
+                  <Select
+                    items={SIDEBAR_SCOPE_OPTIONS}
+                    value={sidebarScopeRecipe}
+                    onValueChange={(next) => {
+                      if (isSidebarScopeRecipe(next)) {
+                        setSidebarScopeRecipe(next)
+                      }
+                    }}
+                  >
+                    <SelectTrigger
+                      id={sidebarScopeSelectId}
+                      size="sm"
+                      aria-label="Self-scoped sidebar framing"
+                      className="w-32"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent alignItemWithTrigger={false}>
+                      <SelectGroup>
+                        {SIDEBAR_SCOPE_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               <div className="min-w-0 overflow-hidden rounded-xl border border-border">
                 <SidebarProvider defaultOpen className="min-h-0 w-full">
@@ -562,7 +611,9 @@ export function SectionScopes() {
                           <PanelLeftIcon className="size-3.5" />
                           Self-Scoped Sidebar
                         </span>
-                        <Badge variant="outline">{sidebarScopeRecipe}</Badge>
+                        <code className="font-mono text-muted-foreground">
+                          {sidebarScopeRecipe}
+                        </code>
                       </div>
                     </SidebarHeader>
                     <SidebarContent>
@@ -590,20 +641,17 @@ export function SectionScopes() {
             </div>
 
             <div className="flex min-w-0 flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-sm font-medium text-foreground">
-                    Self-Scoped Item + ItemBody
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    Local{" "}
-                    <code className="font-mono">
-                      frameProps(&quot;segmented&quot;)
-                    </code>{" "}
-                    keeps sibling rows untouched.
-                  </span>
-                </div>
-                <Badge variant="secondary">ItemBody</Badge>
+              <div className="flex flex-col gap-0.5">
+                <span className="text-sm font-medium text-foreground">
+                  Self-Scoped Item + ItemBody
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  Local{" "}
+                  <code className="font-mono">
+                    frameProps(&quot;segmented&quot;)
+                  </code>{" "}
+                  leaves sibling rows untouched.
+                </span>
               </div>
               <Item
                 size="sm"
@@ -615,7 +663,9 @@ export function SectionScopes() {
                   <span className="text-xs font-medium text-muted-foreground">
                     Self-Scoped Item
                   </span>
-                  <Badge variant="secondary">ItemBody</Badge>
+                  <code className="font-mono text-xs text-muted-foreground">
+                    ItemBody
+                  </code>
                 </ItemHeader>
                 <ItemBody>
                   <ItemMedia variant="icon">
@@ -624,8 +674,8 @@ export function SectionScopes() {
                   <ItemContent>
                     <ItemTitle>Horizontal Row Preserved</ItemTitle>
                     <ItemDescription>
-                      Opt-in framing stays strictly on this row without altering
-                      sibling cards or the global frame tuple.
+                      Opt-in framing stays on this row without changing sibling
+                      cards or the global tuple.
                     </ItemDescription>
                   </ItemContent>
                 </ItemBody>
@@ -641,7 +691,7 @@ export function SectionScopes() {
         testId="playground-live-theme-island"
         eyebrow="Architecture 08 · Mode Islands"
         title="Live Mode Islands"
-        description="Compare the ambient canvas beside a localized [data-ui-mode='dark'] island with portalled overlays and a nested [data-ui-mode='light'] surface updating simultaneously."
+        description="Compare the ambient canvas beside a dark island, portalled overlays, and a nested light surface updating live."
         badge="Dual-mode live tokens"
         tone="muted"
       >
@@ -654,7 +704,7 @@ export function SectionScopes() {
         testId="playground-escape-hatches"
         eyebrow="Architecture 09 · Escape Hatches"
         title="Override Escape Hatches"
-        description="Three native override lanes—inline CSS variables, unlayered author CSS, and Tailwind v4 utilities—that win cleanly over the active Theme with zero !important."
+        description="Three native override lanes—inline CSS variables, unlayered CSS, and Tailwind utilities—that beat the Theme with zero !important."
         badge="Zero !important"
         tone="default"
       >

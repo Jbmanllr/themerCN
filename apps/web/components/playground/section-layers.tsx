@@ -1,7 +1,7 @@
 "use client"
 
 import { InfoIcon, LayersIcon, SlidersHorizontalIcon } from "lucide-react"
-import { useState } from "react"
+import { useId, useState } from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { Well } from "@/components/primitives/well"
@@ -41,21 +41,39 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@workspace/ui/components/item"
+import { Label } from "@workspace/ui/components/label"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select"
 import {
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from "@workspace/ui/components/tabs"
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@workspace/ui/components/toggle-group"
 import { cn } from "@workspace/ui/lib/utils"
 
 type AxisDomainFilter = "all" | ThemeDomainId
 
-function isThemeDomainId(value: string | undefined): value is ThemeDomainId {
+const DOMAIN_SELECT_ITEMS: readonly {
+  readonly value: ThemeDomainId
+  readonly label: string
+}[] = THEME_DOMAINS.map((domain) => ({
+  value: domain.id,
+  label: domain.label,
+}))
+
+const AXIS_FILTER_SELECT_ITEMS: readonly {
+  readonly value: AxisDomainFilter
+  readonly label: string
+}[] = [{ value: "all", label: "All domains" }, ...DOMAIN_SELECT_ITEMS]
+
+function isThemeDomainId(value: unknown): value is ThemeDomainId {
   return (
     value === "color" ||
     value === "typography" ||
@@ -65,9 +83,7 @@ function isThemeDomainId(value: string | undefined): value is ThemeDomainId {
   )
 }
 
-function isAxisDomainFilter(
-  value: string | undefined
-): value is AxisDomainFilter {
+function isAxisDomainFilter(value: unknown): value is AxisDomainFilter {
   return value === "all" || isThemeDomainId(value)
 }
 
@@ -82,22 +98,41 @@ const COLOR_SWATCHES = [
   { label: "Ring", token: "--ring", className: "bg-ring" },
 ] as const
 
+function TelemetryStrip({
+  items,
+}: {
+  readonly items: readonly { readonly label: string; readonly value: string }[]
+}) {
+  return (
+    <dl className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      {items.map((item) => (
+        <div key={item.label} className="inline-flex items-center gap-1.5">
+          <dt>{item.label}</dt>
+          <dd className="font-mono text-foreground">{item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 function DomainLiveSpecimen({
   domainId,
   theme,
 }: {
-  domainId: ThemeDomainId
-  theme: LiveDocumentTheme
+  readonly domainId: ThemeDomainId
+  readonly theme: LiveDocumentTheme
 }) {
   switch (domainId) {
     case "color":
       return (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">Mode: {theme.colorMode}</Badge>
-            <Badge variant="outline">Contrast: {theme.contrast}</Badge>
-            <Badge variant="outline">Polarity: {theme.regionPolarity}</Badge>
-          </div>
+          <TelemetryStrip
+            items={[
+              { label: "Mode", value: theme.colorMode },
+              { label: "Contrast", value: theme.contrast },
+              { label: "Polarity", value: theme.regionPolarity },
+            ]}
+          />
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {COLOR_SWATCHES.map((swatch) => (
               <div
@@ -127,31 +162,29 @@ function DomainLiveSpecimen({
     case "typography":
       return (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">Tracking: {theme.tracking}</Badge>
-            <Badge variant="outline">Type Scale: {theme.typeScale}</Badge>
-          </div>
+          <TelemetryStrip
+            items={[
+              { label: "Tracking", value: theme.tracking },
+              { label: "Type Scale", value: theme.typeScale },
+            ]}
+          />
           <div className="flex flex-col gap-3 rounded-xl border border-border bg-background p-4">
             <p className="font-heading text-xl font-medium tracking-tight text-foreground">
               The quick brown fox jumps over calm, structured interfaces.
             </p>
             <p className="font-sans text-sm text-muted-foreground">
-              Body sans pairs cleanly with headings and inherits optical
-              tracking across compact, standard, and expressive scales.
+              Body sans pairs cleanly with headings across compact, standard,
+              and expressive type scales.
             </p>
             <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
               <div className="flex flex-col gap-0.5">
-                <span className="text-xs text-muted-foreground">
-                  Serif slot
-                </span>
+                <span className="text-xs text-muted-foreground">Serif</span>
                 <p className="font-serif text-sm text-foreground">
-                  Editorial contrast for long-form callouts and quotes.
+                  Editorial contrast for quotes and callouts.
                 </p>
               </div>
               <div className="flex flex-col gap-0.5">
-                <span className="text-xs text-muted-foreground">
-                  Monospace slot
-                </span>
+                <span className="text-xs text-muted-foreground">Monospace</span>
                 <p className="font-mono text-xs text-foreground tabular-nums">
                   --font-mono · 0123456789 · 99.4%
                 </p>
@@ -164,15 +197,15 @@ function DomainLiveSpecimen({
     case "framing":
       return (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">
-              Envelope: {theme.framingTuple.envelope}
-            </Badge>
-            <Badge variant="outline">App Shell: {theme.shell}</Badge>
-            <Badge variant="outline">Control: {theme.controlShape}</Badge>
-            <Badge variant="outline">Corner: {theme.cornerShape}</Badge>
-            <Badge variant="outline">Density: {theme.density}</Badge>
-          </div>
+          <TelemetryStrip
+            items={[
+              { label: "Envelope", value: theme.framingTuple.envelope },
+              { label: "Shell", value: theme.shell },
+              { label: "Control", value: theme.controlShape },
+              { label: "Corner", value: theme.cornerShape },
+              { label: "Density", value: theme.density },
+            ]}
+          />
           <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-2 rounded-2xl border border-border bg-background p-3.5">
               <span className="text-xs text-muted-foreground">
@@ -182,15 +215,15 @@ function DomainLiveSpecimen({
                 {theme.framing}
               </code>
               <p className="text-xs text-muted-foreground">
-                Header cap{" "}
+                Header{" "}
                 <code className="font-mono">{theme.framingTuple.header}</code> ·
-                Footer cap{" "}
+                Footer{" "}
                 <code className="font-mono">{theme.framingTuple.footer}</code>
               </p>
             </div>
             <div className="flex flex-col justify-between gap-2 rounded-2xl border border-border bg-background p-3.5">
               <span className="text-xs text-muted-foreground">
-                Live control silhouette &amp; corner curvature
+                Control silhouette &amp; corner shape
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" type="button">
@@ -199,7 +232,9 @@ function DomainLiveSpecimen({
                 <Button size="sm" variant="outline" type="button">
                   Secondary
                 </Button>
-                <Badge variant="secondary">{theme.controlShape}</Badge>
+                <code className="font-mono text-xs text-muted-foreground">
+                  {theme.controlShape}
+                </code>
               </div>
             </div>
           </div>
@@ -209,20 +244,22 @@ function DomainLiveSpecimen({
     case "finish":
       return (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">Finish: {theme.finish}</Badge>
-            <Badge variant="outline">Material: {theme.material}</Badge>
-            <Badge variant="outline">Contour: {theme.contour}</Badge>
-            <Badge variant="outline">Bevel: {theme.bevel}</Badge>
-            <Badge variant="outline">Border: {theme.borderStyle}</Badge>
-            <Badge variant="outline">Field Fill: {theme.fieldFill}</Badge>
-          </div>
+          <TelemetryStrip
+            items={[
+              { label: "Finish", value: theme.finish },
+              { label: "Material", value: theme.material },
+              { label: "Contour", value: theme.contour },
+              { label: "Bevel", value: theme.bevel },
+              { label: "Border", value: theme.borderStyle },
+              { label: "Field Fill", value: theme.fieldFill },
+            ]}
+          />
           <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
             <Card size="sm" className="min-w-0">
               <CardHeader>
                 <CardTitle>Live Finish Surface</CardTitle>
                 <CardDescription>
-                  Reflects active Finish, elevation shadows, and contour live.
+                  Reflects active finish, shadows, and contour live.
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-2.5">
@@ -236,17 +273,15 @@ function DomainLiveSpecimen({
             <Well size="sm" className="flex flex-col justify-between gap-2">
               <div className="flex flex-col gap-1">
                 <span className="text-xs font-medium text-foreground">
-                  Recessed Surface Cavity
+                  Recessed Well
                 </span>
                 <p className="text-xs text-muted-foreground">
-                  Adapts automatically to dark mode, ring borders, and border
-                  style changes.
+                  Adapts automatically to color mode and border style.
                 </p>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                <Badge variant="secondary">sunken</Badge>
-                <Badge variant="outline">{theme.borderStyle}</Badge>
-              </div>
+              <span className="font-mono text-xs text-muted-foreground">
+                sunken · {theme.borderStyle}
+              </span>
             </Well>
           </div>
         </div>
@@ -255,25 +290,27 @@ function DomainLiveSpecimen({
     case "interaction":
       return (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">Motion: {theme.motion}</Badge>
-            <Badge variant="outline">Response: {theme.stateResponse}</Badge>
-            <Badge variant="outline">Focus: {theme.focus}</Badge>
-          </div>
+          <TelemetryStrip
+            items={[
+              { label: "Motion", value: theme.motion },
+              { label: "Response", value: theme.stateResponse },
+              { label: "Focus", value: theme.focus },
+            ]}
+          />
           <div className="flex flex-col gap-3 rounded-xl border border-border bg-background p-4">
             <p className="text-xs text-muted-foreground">
-              Hover, press, or press Tab across these live controls to feel the
-              current transition tempo, State Response, and focus ring style.
+              Hover, press, or Tab across these controls to feel the active
+              tempo, hover response, and focus ring.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" type="button">
-                Test Hover &amp; Press
+                Hover &amp; Press
               </Button>
               <Button size="sm" variant="outline" type="button">
-                Test Keyboard Focus
+                Keyboard Focus
               </Button>
               <Button size="sm" variant="secondary" type="button">
-                Secondary Action
+                Secondary
               </Button>
             </div>
           </div>
@@ -294,6 +331,9 @@ export function SectionLayers() {
   const [axisFilter, setAxisFilter] = useState<AxisDomainFilter>("all")
   const [selectedCascadeId, setSelectedCascadeId] =
     useState<CssCascadeBandId>("themer-bridge")
+  const idPrefix = useId()
+  const domainSelectId = `${idPrefix}-domain`
+  const axisFilterSelectId = `${idPrefix}-axis-filter`
 
   const activeDomain =
     THEME_DOMAINS.find((domain) => domain.id === selectedDomain) ??
@@ -318,13 +358,13 @@ export function SectionLayers() {
           <div className="max-w-full overflow-x-auto pb-1">
             <TabsList>
               <TabsTrigger value="domains" data-testid="layers-tab-domains">
-                Layer 1 · 5 Orthogonal Domains
+                Layer 1 · 5 Domains
               </TabsTrigger>
               <TabsTrigger value="axes" data-testid="layers-tab-axes">
                 Layer 2 · Design Axes
               </TabsTrigger>
               <TabsTrigger value="cascade" data-testid="layers-tab-cascade">
-                Layer 3 · 7-Layer CSS Cascade
+                Layer 3 · 7-Layer Cascade
               </TabsTrigger>
             </TabsList>
           </div>
@@ -341,30 +381,44 @@ export function SectionLayers() {
 
         <TabsContent value="domains" className="min-w-0">
           <div className={cn("flex min-w-0 flex-col", gridGapClass)}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <ToggleGroup
-                variant="outline"
-                size="sm"
-                spacing={0}
-                value={[selectedDomain]}
-                onValueChange={(next) => {
-                  const picked = next[0]
-                  if (isThemeDomainId(picked)) {
-                    setSelectedDomain(picked)
-                  }
-                }}
-                aria-label="Inspect Theme domain"
-              >
-                {THEME_DOMAINS.map((domain) => (
-                  <ToggleGroupItem key={domain.id} value={domain.id}>
-                    {domain.shortLabel}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <Label htmlFor={domainSelectId}>Theme domain</Label>
+                <Select
+                  items={DOMAIN_SELECT_ITEMS}
+                  value={selectedDomain}
+                  onValueChange={(next) => {
+                    if (isThemeDomainId(next)) {
+                      setSelectedDomain(next)
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    id={domainSelectId}
+                    size="sm"
+                    aria-label="Inspect Theme domain"
+                    className="w-52"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false}>
+                    <SelectGroup>
+                      {DOMAIN_SELECT_ITEMS.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
               {activeDomain && (
-                <Badge variant="outline">
-                  Plane 2 scope: {activeDomain.applyScopeLabel}
-                </Badge>
+                <p className="text-xs text-muted-foreground">
+                  Apply scope:{" "}
+                  <span className="font-medium text-foreground">
+                    {activeDomain.applyScopeLabel}
+                  </span>
+                </p>
               )}
             </div>
 
@@ -380,12 +434,9 @@ export function SectionLayers() {
               >
                 <div className="flex min-w-0 flex-col justify-between gap-5">
                   <div className="flex flex-col gap-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-heading text-base font-medium text-foreground">
-                        {activeDomain.label}
-                      </h3>
-                      <Badge variant="secondary">Domain</Badge>
-                    </div>
+                    <h3 className="font-heading text-base font-medium text-foreground">
+                      {activeDomain.label}
+                    </h3>
                     <p className="text-sm leading-relaxed text-muted-foreground">
                       {activeDomain.summary}
                     </p>
@@ -404,7 +455,7 @@ export function SectionLayers() {
 
                   <div className="flex flex-col gap-2 border-t border-border/70 pt-4">
                     <span className="text-xs font-medium text-muted-foreground">
-                      Tokens &amp; document attributes
+                      Key CSS tokens
                     </span>
                     <div className="flex flex-wrap gap-1.5">
                       {activeDomain.keyTokens.map((token) => (
@@ -426,12 +477,12 @@ export function SectionLayers() {
                   />
 
                   <div className="flex flex-col gap-2.5 border-t border-border/70 pt-4">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-medium text-foreground">
                         Composable Apply Scopes
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        Mix Presets cleanly without fusing domains
+                        Apply a preset to selected domains only
                       </span>
                     </div>
                     <div className="grid grid-cols-[minmax(0,1fr)] gap-2.5 sm:grid-cols-3">
@@ -473,29 +524,39 @@ export function SectionLayers() {
 
         <TabsContent value="axes" className="min-w-0">
           <div className={cn("flex min-w-0 flex-col", gridGapClass)}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <ToggleGroup
-                variant="outline"
-                size="sm"
-                spacing={0}
-                value={[axisFilter]}
-                onValueChange={(next) => {
-                  const picked = next[0]
-                  if (isAxisDomainFilter(picked)) {
-                    setAxisFilter(picked)
-                  }
-                }}
-                aria-label="Filter Design Axes by domain"
-              >
-                <ToggleGroupItem value="all">All</ToggleGroupItem>
-                {THEME_DOMAINS.map((domain) => (
-                  <ToggleGroupItem key={domain.id} value={domain.id}>
-                    {domain.shortLabel}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <Label htmlFor={axisFilterSelectId}>Filter by domain</Label>
+                <Select
+                  items={AXIS_FILTER_SELECT_ITEMS}
+                  value={axisFilter}
+                  onValueChange={(next) => {
+                    if (isAxisDomainFilter(next)) {
+                      setAxisFilter(next)
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    id={axisFilterSelectId}
+                    size="sm"
+                    aria-label="Filter by domain"
+                    className="w-52"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false}>
+                    <SelectGroup>
+                      {AXIS_FILTER_SELECT_ITEMS.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
               <span className="text-xs text-muted-foreground tabular-nums">
-                Showing {visibleAxes.length} live attributes on{" "}
+                {visibleAxes.length} live attributes on{" "}
                 <code className="font-mono text-foreground">&lt;html&gt;</code>
               </span>
             </div>
@@ -530,15 +591,9 @@ export function SectionLayers() {
                         <span className="text-sm font-medium text-foreground">
                           {axis.label}
                         </span>
-                        <Badge
-                          variant={
-                            rawValue.length > 0 ? "secondary" : "outline"
-                          }
-                        >
-                          <span className="max-w-36 truncate font-mono">
-                            {displayValue}
-                          </span>
-                        </Badge>
+                        <code className="max-w-36 truncate rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
+                          {displayValue}
+                        </code>
                       </div>
                       <code className="font-mono text-xs text-muted-foreground">
                         {axis.attribute}
@@ -554,12 +609,10 @@ export function SectionLayers() {
 
             <Alert>
               <InfoIcon />
-              <AlertTitle>Explicit Pin preservation</AlertTitle>
+              <AlertTitle>Explicit pins stay intact</AlertTitle>
               <AlertDescription>
-                Switching a Design Axis such as Finish or Container Framing
-                updates unpinned defaults automatically while preserving your
-                Explicit Pins, Family Overrides, and Component Overrides until
-                you choose to reset them.
+                Changing a global axis updates unpinned defaults without
+                resetting your Explicit Pins or scoped overrides.
               </AlertDescription>
             </Alert>
           </div>
@@ -605,9 +658,9 @@ export function SectionLayers() {
                         <ItemDescription>{band.label}</ItemDescription>
                       </ItemContent>
                       <ItemActions>
-                        <Badge variant={isSelected ? "default" : "outline"}>
+                        <span className="text-xs text-muted-foreground">
                           {band.owner}
-                        </Badge>
+                        </span>
                       </ItemActions>
                     </Item>
                   )
@@ -629,10 +682,10 @@ export function SectionLayers() {
                           {activeCascadeBand.declaration}
                         </code>
                       </div>
-                      <Badge variant="secondary">
-                        Priority {activeCascadeBand.priority} of{" "}
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        Layer {activeCascadeBand.priority} of{" "}
                         {CSS_CASCADE_LAYERS.length}
-                      </Badge>
+                      </span>
                     </div>
 
                     <p className="text-sm leading-relaxed text-muted-foreground">
@@ -652,7 +705,10 @@ export function SectionLayers() {
                       <span className="text-xs font-medium text-muted-foreground">
                         Representative rule
                       </span>
-                      <pre className="overflow-x-auto rounded-xl border border-border bg-muted p-3 font-mono text-xs text-foreground">
+                      <pre
+                        tabIndex={0}
+                        className="overflow-x-auto rounded-xl border border-border bg-muted p-3 font-mono text-xs text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                      >
                         <code>{activeCascadeBand.exampleRule}</code>
                       </pre>
                     </div>
@@ -665,30 +721,17 @@ export function SectionLayers() {
                         className="size-4 text-muted-foreground"
                       />
                       <h3 className="font-heading text-sm font-medium text-foreground">
-                        Top-level @property pipes &amp; zero-!important
-                        overrides
+                        Zero-!important cascade isolation
                       </h3>
                     </div>
                     <p className="text-xs leading-relaxed text-muted-foreground">
-                      Internal bridge tokens such as{" "}
+                      Non-inheriting{" "}
                       <code className="font-mono text-foreground">
-                        @property --_ui-override-radius
+                        @property
                       </code>{" "}
-                      and{" "}
-                      <code className="font-mono text-foreground">
-                        --_ui-r-sm..4xl
-                      </code>{" "}
-                      are registered at CSS top level with{" "}
-                      <code className="font-mono text-foreground">
-                        inherits: false
-                      </code>
-                      . Scoped values stay confined to the target slot instead
-                      of leaking into nested cards, while placing shadow
-                      variants above{" "}
-                      <code className="font-mono text-foreground">
-                        @layer themer-bridge
-                      </code>{" "}
-                      lets Tailwind v4 utilities override defaults naturally.
+                      pipes keep scoped values from leaking into nested slots,
+                      while layered rules let Tailwind utilities and unlayered
+                      CSS win cleanly.
                     </p>
                   </div>
                 </div>

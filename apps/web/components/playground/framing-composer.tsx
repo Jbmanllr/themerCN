@@ -1,7 +1,7 @@
 "use client"
 
-import { CheckIcon, CopyIcon, LayersIcon, MonitorIcon } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { CheckIcon, CopyIcon, LayersIcon } from "lucide-react"
+import { useEffect, useId, useRef, useState } from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import { FramingTupleControls } from "@/components/playground/framing-tuple-controls"
@@ -23,7 +23,10 @@ import {
   PanelSurface,
   PanelTitle,
 } from "@/components/primitives/panel"
-import { CONTAINER_FRAMINGS } from "@/lib/design-system"
+import {
+  CONTAINER_FRAMINGS,
+  type ContainerFramingId,
+} from "@/lib/design-system"
 import {
   formatFramePropsSnippet,
   getLegalCompositionIndex,
@@ -52,12 +55,16 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@workspace/ui/components/item"
-import { Separator } from "@workspace/ui/components/separator"
-import { toast } from "@workspace/ui/components/toast"
+import { Label } from "@workspace/ui/components/label"
 import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@workspace/ui/components/toggle-group"
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select"
+import { toast } from "@workspace/ui/components/toast"
 import { cn } from "@workspace/ui/lib/utils"
 
 type PreviewWidthMode = "full" | "compact" | "narrow"
@@ -72,19 +79,19 @@ const PREVIEW_WIDTH_BY_MODE = {
   full: {
     value: "full",
     label: "Full",
-    hint: "Unconstrained container width across all three containers.",
+    hint: "Unconstrained container width across all three specimens.",
     columnClass: "w-full min-w-0",
   },
   compact: {
     value: "compact",
     label: "Compact 320px",
-    hint: "Crosses the <= 22rem (352px) threshold for compact spacing and footer wrap.",
+    hint: "Triggers compact padding and wrapped footers at 320px.",
     columnClass: "w-full max-w-80 min-w-0",
   },
   narrow: {
     value: "narrow",
     label: "Narrow 260px",
-    hint: "Crosses <= 18rem (288px) for stacked header actions and in-flow bars.",
+    hint: "Stacks header actions and bars for narrow 260px containers.",
     columnClass: "w-full max-w-65 min-w-0",
   },
 } as const satisfies Record<
@@ -97,6 +104,19 @@ const PREVIEW_WIDTH_OPTIONS: readonly PreviewWidthOption[] = [
   PREVIEW_WIDTH_BY_MODE.compact,
   PREVIEW_WIDTH_BY_MODE.narrow,
 ] as const
+
+const RECIPE_SELECT_ITEMS: readonly {
+  readonly value: ContainerFramingId
+  readonly label: string
+}[] = CONTAINER_FRAMINGS.map((recipe) => ({
+  value: recipe.id,
+  label: recipe.label,
+}))
+
+const ASYMMETRIC_RECIPE_ITEM = {
+  value: "asymmetric",
+  label: "Asymmetric",
+} as const
 
 function isPreviewWidthMode(value: unknown): value is PreviewWidthMode {
   return value === "full" || value === "compact" || value === "narrow"
@@ -115,6 +135,9 @@ export function FramingComposer({
   const [previewWidth, setPreviewWidth] = useState<PreviewWidthMode>("full")
   const [copied, setCopied] = useState(false)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const idPrefix = useId()
+  const recipeSelectId = `${idPrefix}-recipe`
+  const widthSelectId = `${idPrefix}-width`
 
   useEffect(() => {
     return () => {
@@ -136,11 +159,16 @@ export function FramingComposer({
   const headerIntegrated = needsSurface && composition.header === "integrated"
   const footerIntegrated = needsSurface && composition.footer === "integrated"
 
+  const recipeItems =
+    activeRecipe !== null
+      ? RECIPE_SELECT_ITEMS
+      : [...RECIPE_SELECT_ITEMS, ASYMMETRIC_RECIPE_ITEM]
+
   function handleApplyToPanels() {
     setPanelFraming(composition)
     toast.add({
       title: "Applied to Panels",
-      description: `Meso Panel containers now use ${tuple}.`,
+      description: `Panels across the Playground now use ${tuple}.`,
       type: "success",
     })
   }
@@ -149,7 +177,7 @@ export function FramingComposer({
     if (typeof navigator === "undefined" || !navigator.clipboard) {
       toast.add({
         title: "Clipboard unavailable",
-        description: `Copy ${spreadSnippet} from the wire output bar.`,
+        description: `Copy ${spreadSnippet} from the snippet bar.`,
         type: "info",
       })
       return
@@ -245,50 +273,84 @@ export function FramingComposer({
   const stageColumnClass = activeWidthMeta.columnClass
 
   return (
-    <div data-testid="framing-composer" className="flex min-w-0 flex-col gap-6">
-      {/* Named Recipes Quick-Pick */}
-      <div className="flex flex-col gap-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-foreground">
-              8 Named Recipes
-            </span>
-            <span className="text-xs text-muted-foreground">
-              One-click recipes or compose any custom tuple below
-            </span>
+    <div data-testid="framing-composer" className="flex min-w-0 flex-col gap-5">
+      {/* Preset & Preview Width Row */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor={recipeSelectId}>Named Recipe</Label>
+            <Select
+              items={recipeItems}
+              value={activeRecipe ?? "asymmetric"}
+              onValueChange={(next) => {
+                if (isContainerFramingRecipeId(next)) {
+                  onCompositionChange(FRAMING_PRESET_RECIPES[next])
+                }
+              }}
+            >
+              <SelectTrigger
+                id={recipeSelectId}
+                size="sm"
+                aria-label="Named Recipe"
+                className="w-40"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                <SelectGroup>
+                  {RECIPE_SELECT_ITEMS.map((recipe) => (
+                    <SelectItem key={recipe.value} value={recipe.value}>
+                      {recipe.label}
+                    </SelectItem>
+                  ))}
+                  {activeRecipe === null && (
+                    <SelectItem value="asymmetric" disabled>
+                      Asymmetric
+                    </SelectItem>
+                  )}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline">
-              <span className="tabular-nums">{compositionIndex}</span> / 50
-            </Badge>
-            <Badge variant="secondary">
-              {activeRecipe !== null ? `Recipe: ${activeRecipe}` : "Asymmetric"}
-            </Badge>
+
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <Label htmlFor={widthSelectId}>Preview Width</Label>
+            <Select
+              items={PREVIEW_WIDTH_OPTIONS}
+              value={previewWidth}
+              onValueChange={(next) => {
+                if (isPreviewWidthMode(next)) {
+                  setPreviewWidth(next)
+                }
+              }}
+            >
+              <SelectTrigger
+                id={widthSelectId}
+                size="sm"
+                aria-label="Preview Width"
+                className="w-40"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                <SelectGroup>
+                  {PREVIEW_WIDTH_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </div>
         </div>
-        <ToggleGroup
-          aria-label="Named framing recipes"
-          variant="outline"
-          size="sm"
-          spacing={1}
-          className="flex w-full flex-wrap"
-          value={activeRecipe !== null ? [activeRecipe] : []}
-          onValueChange={(next) => {
-            const picked = next[0]
-            if (isContainerFramingRecipeId(picked)) {
-              onCompositionChange(FRAMING_PRESET_RECIPES[picked])
-            }
-          }}
-        >
-          {CONTAINER_FRAMINGS.map((recipe) => (
-            <ToggleGroupItem key={recipe.id} value={recipe.id}>
-              {recipe.label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </div>
 
-      <Separator />
+        <p className="text-xs text-muted-foreground tabular-nums">
+          Tuple #{compositionIndex} of 50 ·{" "}
+          {activeRecipe !== null ? `Recipe: ${activeRecipe}` : "Asymmetric"} ·{" "}
+          {activeWidthMeta.hint}
+        </p>
+      </div>
 
       {/* 3-Slot Composer: Envelope, Header Cap, Footer Cap */}
       <FramingTupleControls
@@ -302,93 +364,57 @@ export function FramingComposer({
         detailed
       />
 
-      {/* Container Width Switcher + Live Wire Output Bar */}
-      <div className="flex flex-col gap-3 border-y border-border/70 py-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
-              <MonitorIcon className="size-3.5 text-muted-foreground" />
-              Container Width
-            </span>
-            <ToggleGroup
-              aria-label="Container Width Preview"
-              variant="outline"
-              size="sm"
-              spacing={1}
-              value={[previewWidth]}
-              onValueChange={(next) => {
-                const picked = next[0]
-                if (isPreviewWidthMode(picked)) {
-                  setPreviewWidth(picked)
-                }
-              }}
-            >
-              {PREVIEW_WIDTH_OPTIONS.map((option) => (
-                <ToggleGroupItem key={option.value} value={option.value}>
-                  {option.label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </div>
-          <span className="text-xs text-muted-foreground">
-            {activeWidthMeta.hint}
+      {/* Live Output & Actions Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-y border-border/70 py-3">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <code
+            data-testid="framing-composer-tuple"
+            className="rounded-md bg-muted px-2 py-0.5 font-mono text-foreground"
+          >
+            {tuple}
+          </code>
+          <span className="text-muted-foreground">
+            {needsSurface
+              ? "Wraps body in CardSurface / PanelSurface"
+              : "Direct container slots"}
           </span>
         </div>
 
-        <Separator />
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-muted-foreground">
-              data-ui-framing:
-            </span>
-            <code
-              data-testid="framing-composer-tuple"
-              className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-xs text-foreground"
-            >
-              {tuple}
-            </code>
-            <Badge variant="outline">
-              {needsSurface ? "CardSurface / PanelSurface" : "Direct slots"}
-            </Badge>
-          </div>
-
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <code className="max-w-full font-mono text-xs break-all text-muted-foreground">
-              {spreadSnippet}
-            </code>
-            <Button
-              size="xs"
-              variant="secondary"
-              type="button"
-              data-testid="composer-apply-to-panels"
-              onClick={handleApplyToPanels}
-            >
-              {isAppliedToPanels ? (
-                <CheckIcon data-icon="inline-start" />
-              ) : (
-                <LayersIcon data-icon="inline-start" />
-              )}
-              Apply to Panels
-            </Button>
-            <Button
-              size="xs"
-              variant="outline"
-              type="button"
-              onClick={() => void handleCopySnippet()}
-            >
-              {copied ? (
-                <CheckIcon data-icon="inline-start" />
-              ) : (
-                <CopyIcon data-icon="inline-start" />
-              )}
-              {copied ? "Copied" : "Copy JSX"}
-            </Button>
-          </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <code className="max-w-full font-mono text-xs break-all text-muted-foreground">
+            {spreadSnippet}
+          </code>
+          <Button
+            size="xs"
+            variant="secondary"
+            type="button"
+            data-testid="composer-apply-to-panels"
+            onClick={handleApplyToPanels}
+          >
+            {isAppliedToPanels ? (
+              <CheckIcon data-icon="inline-start" />
+            ) : (
+              <LayersIcon data-icon="inline-start" />
+            )}
+            Apply to Panels
+          </Button>
+          <Button
+            size="xs"
+            variant="outline"
+            type="button"
+            onClick={() => void handleCopySnippet()}
+          >
+            {copied ? (
+              <CheckIcon data-icon="inline-start" />
+            ) : (
+              <CopyIcon data-icon="inline-start" />
+            )}
+            {copied ? "Copied" : "Copy JSX"}
+          </Button>
         </div>
       </div>
 
-      {/* Live Multi-Container Stage: Card, Section, Item */}
+      {/* Live Multi-Container Stage: Card, Panel, Item */}
       <div
         className={cn(
           previewWidth === "full"
@@ -492,8 +518,8 @@ export function FramingComposer({
               <ItemContent>
                 <ItemTitle>Horizontal Row Intact</ItemTitle>
                 <ItemDescription>
-                  Preserves media, title, and actions while outer slots follow
-                  the active tuple.
+                  Keeps media, text, and actions aligned while outer slots
+                  follow the active tuple.
                 </ItemDescription>
               </ItemContent>
               <ItemActions>

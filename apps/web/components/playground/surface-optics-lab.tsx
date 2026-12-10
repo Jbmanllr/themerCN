@@ -1,7 +1,7 @@
 "use client"
 
 import { RotateCcwIcon } from "lucide-react"
-import { useState } from "react"
+import { useId, useState } from "react"
 
 import { Well } from "@/components/primitives/well"
 import {
@@ -19,13 +19,12 @@ import {
   isFieldFill,
   isSurfaceContour,
   isSurfaceMaterial,
+  type SurfaceOpticOption,
   type SurfaceOpticsState,
 } from "@/lib/framing-catalog"
-import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   Card,
-  CardAction,
   CardContent,
   CardDescription,
   CardFooter,
@@ -34,15 +33,64 @@ import {
 } from "@workspace/ui/components/card"
 import { Field, FieldGroup, FieldLabel } from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
+import { Label } from "@workspace/ui/components/label"
 import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@workspace/ui/components/toggle-group"
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select"
+
+interface OpticSelectFieldProps<T extends string> {
+  readonly id: string
+  readonly label: string
+  readonly ariaLabel: string
+  readonly value: T
+  readonly options: readonly SurfaceOpticOption<T>[]
+  readonly onValueChange: (value: string | null) => void
+}
+
+function OpticSelectField<T extends string>({
+  id,
+  label,
+  ariaLabel,
+  value,
+  options,
+  onValueChange,
+}: OpticSelectFieldProps<T>) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Select items={options} value={value} onValueChange={onValueChange}>
+        <SelectTrigger
+          id={id}
+          size="sm"
+          aria-label={ariaLabel}
+          className="w-full"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent alignItemWithTrigger={false}>
+          <SelectGroup>
+            {options.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </div>
+  )
+}
 
 export function SurfaceOpticsLab() {
   const [optics, setOptics] = useState<SurfaceOpticsState>(
     INITIAL_SURFACE_OPTICS
   )
+  const idPrefix = useId()
 
   const atDefault = isDefaultSurfaceOptics(optics)
   const appliedAttrs = formatSurfaceOpticsAttrs(optics)
@@ -50,15 +98,17 @@ export function SurfaceOpticsLab() {
   return (
     <div
       data-testid="surface-optics-lab"
-      className="grid items-start gap-8 lg:grid-cols-12"
+      className="flex min-w-0 flex-col gap-5"
     >
-      {/* Controls */}
-      <div className="flex flex-col gap-4 lg:col-span-5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-muted-foreground">
-            Class B local overrides
-          </span>
+      {/* Controls strip */}
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">
+            Scoped overrides apply only to the specimen below without touching{" "}
+            <code className="font-mono text-foreground">&lt;html&gt;</code>.
+          </p>
           <Button
+            type="button"
             size="xs"
             variant="outline"
             disabled={atDefault}
@@ -69,132 +119,71 @@ export function SurfaceOpticsLab() {
           </Button>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-foreground">Material</span>
-          <ToggleGroup
-            aria-label="Specimen optical transmission"
-            variant="outline"
-            size="sm"
-            spacing={1}
-            className="flex w-full flex-wrap"
-            value={[optics.material]}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <OpticSelectField
+            id={`${idPrefix}-material`}
+            label="Material"
+            ariaLabel="Specimen material"
+            value={optics.material}
+            options={MATERIAL_OPTIONS}
             onValueChange={(next) => {
-              const picked = next[0]
-              if (isSurfaceMaterial(picked)) {
-                setOptics((prev) => ({ ...prev, material: picked }))
+              if (isSurfaceMaterial(next)) {
+                setOptics((prev) => ({ ...prev, material: next }))
               }
             }}
-          >
-            {MATERIAL_OPTIONS.map((option) => (
-              <ToggleGroupItem key={option.value} value={option.value}>
-                {option.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
+          />
 
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-foreground">
-            Surface Contour
-          </span>
-          <ToggleGroup
-            aria-label="Specimen face curvature"
-            variant="outline"
-            size="sm"
-            spacing={1}
-            className="flex w-full flex-wrap"
-            value={[optics.contour]}
+          <OpticSelectField
+            id={`${idPrefix}-contour`}
+            label="Surface Contour"
+            ariaLabel="Specimen surface contour"
+            value={optics.contour}
+            options={CONTOUR_OPTIONS}
             onValueChange={(next) => {
-              const picked = next[0]
-              if (isSurfaceContour(picked)) {
-                setOptics((prev) => ({ ...prev, contour: picked }))
+              if (isSurfaceContour(next)) {
+                setOptics((prev) => ({ ...prev, contour: next }))
               }
             }}
-          >
-            {CONTOUR_OPTIONS.map((option) => (
-              <ToggleGroupItem key={option.value} value={option.value}>
-                {option.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
+          />
 
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-foreground">
-            Control Bevel
-          </span>
-          <ToggleGroup
-            aria-label="Specimen control bevel"
-            variant="outline"
-            size="sm"
-            spacing={1}
-            className="flex w-full flex-wrap"
-            value={[optics.bevel]}
+          <OpticSelectField
+            id={`${idPrefix}-bevel`}
+            label="Control Bevel"
+            ariaLabel="Specimen control bevel"
+            value={optics.bevel}
+            options={BEVEL_OPTIONS}
             onValueChange={(next) => {
-              const picked = next[0]
-              if (isControlBevel(picked)) {
-                setOptics((prev) => ({ ...prev, bevel: picked }))
+              if (isControlBevel(next)) {
+                setOptics((prev) => ({ ...prev, bevel: next }))
               }
             }}
-          >
-            {BEVEL_OPTIONS.map((option) => (
-              <ToggleGroupItem key={option.value} value={option.value}>
-                {option.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
+          />
 
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-foreground">
-            Corner Shape
-          </span>
-          <ToggleGroup
-            aria-label="Specimen corner geometry"
-            variant="outline"
-            size="sm"
-            spacing={1}
-            className="flex w-full flex-wrap"
-            value={[optics.cornerShape]}
+          <OpticSelectField
+            id={`${idPrefix}-corner-shape`}
+            label="Corner Shape"
+            ariaLabel="Specimen corner shape"
+            value={optics.cornerShape}
+            options={CORNER_SHAPE_OPTIONS}
             onValueChange={(next) => {
-              const picked = next[0]
-              if (isCornerShape(picked)) {
-                setOptics((prev) => ({ ...prev, cornerShape: picked }))
+              if (isCornerShape(next)) {
+                setOptics((prev) => ({ ...prev, cornerShape: next }))
               }
             }}
-          >
-            {CORNER_SHAPE_OPTIONS.map((option) => (
-              <ToggleGroupItem key={option.value} value={option.value}>
-                {option.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
+          />
 
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-foreground">
-            Field Fill
-          </span>
-          <ToggleGroup
-            aria-label="Specimen field treatment"
-            variant="outline"
-            size="sm"
-            spacing={1}
-            className="flex w-full flex-wrap"
-            value={[optics.fieldFill]}
+          <OpticSelectField
+            id={`${idPrefix}-field-fill`}
+            label="Field Fill"
+            ariaLabel="Specimen field fill"
+            value={optics.fieldFill}
+            options={FIELD_FILL_OPTIONS}
             onValueChange={(next) => {
-              const picked = next[0]
-              if (isFieldFill(picked)) {
-                setOptics((prev) => ({ ...prev, fieldFill: picked }))
+              if (isFieldFill(next)) {
+                setOptics((prev) => ({ ...prev, fieldFill: next }))
               }
             }}
-          >
-            {FIELD_FILL_OPTIONS.map((option) => (
-              <ToggleGroupItem key={option.value} value={option.value}>
-                {option.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          />
         </div>
       </div>
 
@@ -202,7 +191,7 @@ export function SurfaceOpticsLab() {
       <div
         data-testid="surface-optics-stage"
         data-ui-field-fill={optics.fieldFill}
-        className="relative flex flex-col gap-4 overflow-hidden rounded-2xl border border-border bg-muted/50 p-5 sm:p-6 lg:col-span-7"
+        className="relative flex flex-col gap-4 overflow-hidden rounded-2xl border border-border bg-muted/50 p-5 sm:p-6"
       >
         <div
           aria-hidden="true"
@@ -223,12 +212,9 @@ export function SurfaceOpticsLab() {
             <CardHeader>
               <CardTitle>Scoped Optics Specimen</CardTitle>
               <CardDescription>
-                Surface material, contour, bevel, corner shape, and field fill
-                stay local to this card and its controls.
+                Material, contour, bevel, corners, and field fill stay local to
+                this card.
               </CardDescription>
-              <CardAction>
-                <Badge variant="outline">Class B</Badge>
-              </CardAction>
             </CardHeader>
 
             <CardContent className="flex flex-col gap-4">
@@ -249,7 +235,7 @@ export function SurfaceOpticsLab() {
               <Well size="sm" data-ui-corner-shape={optics.cornerShape}>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-medium text-foreground">
-                    Sunken cavity readout
+                    Recessed well
                   </span>
                   <span className="font-mono text-muted-foreground">
                     data-depth=&quot;sunken&quot;
@@ -261,6 +247,7 @@ export function SurfaceOpticsLab() {
             <CardFooter className="flex-wrap justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <Button
+                  type="button"
                   size="sm"
                   data-ui-bevel={optics.bevel}
                   data-ui-corner-shape={optics.cornerShape}
@@ -268,6 +255,7 @@ export function SurfaceOpticsLab() {
                   Primary
                 </Button>
                 <Button
+                  type="button"
                   size="sm"
                   variant="secondary"
                   data-ui-bevel={optics.bevel}
@@ -276,6 +264,7 @@ export function SurfaceOpticsLab() {
                   Secondary
                 </Button>
                 <Button
+                  type="button"
                   size="sm"
                   variant="outline"
                   data-ui-bevel={optics.bevel}
@@ -290,7 +279,7 @@ export function SurfaceOpticsLab() {
             </CardFooter>
           </Card>
 
-          {/* Live pill readout of exact local data-ui-* attributes */}
+          {/* Live readout of active local data-ui-* attributes */}
           <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-background/80 px-3 py-2">
             <span className="text-xs font-medium text-muted-foreground">
               Active local attrs:

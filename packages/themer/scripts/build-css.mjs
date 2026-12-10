@@ -415,7 +415,7 @@ function expandSelfScopedRules(root) {
 
 function wrapSelectorInWhere(selector) {
   const trimmed = selector.trim()
-  const pseudoMatch = trimmed.match(/^(.*?)(::[a-z-]+(?:\([^)]*\))?)$/i)
+  const pseudoMatch = trimmed.match(/^(.*?)(::[a-z-]+(?:\([^)]*\))?)$/is)
   if (pseudoMatch) {
     return `:where(${pseudoMatch[1].trim()})${pseudoMatch[2]}`
   }

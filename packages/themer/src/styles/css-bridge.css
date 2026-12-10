@@ -658,7 +658,12 @@
       );
       --_ui-local-segment-gap: var(
         --segment-gap-pin,
-        max(3px, calc(2 * var(--_ui-local-bw) + 1px))
+        max(
+          3px,
+          calc(
+            2 * var(--_ui-override-border-width, var(--border-width, 1px)) + 1px
+          )
+        )
       );
     }
 
@@ -880,10 +885,12 @@
       )
       > [data-frame="section"]:not([data-section-layout="bleed"]):not(
         [data-section-guide="none"]
-      ):not([data-section-guide="ruled"]):is(
-        :last-child,
-        :has(+ [data-frame="section"][data-section-guide="none"]),
-        :has(+ [data-frame="section"][data-section-guide="ruled"])
+      ):not([data-section-guide="ruled"]):not(
+        :has(
+          + [data-frame="section"]:not([data-section-guide="none"]):not(
+              [data-section-guide="ruled"]
+            )
+        )
       )
       > [data-frame-part="section-container"],
     :not(html)[data-frame="rail"]:not([data-rail-guide="rails"]):not(
@@ -939,11 +946,12 @@
     :not(html)[data-frame="rail"][data-rail-guide="ruled"]
       > [data-frame="section"]:not([data-section-guide="none"]):not(
         [data-section-guide="rails"]
-      ):not([data-section-guide="crosshairs"]):is(
-        :last-child,
-        :has(+ [data-frame="section"][data-section-guide="none"]),
-        :has(+ [data-frame="section"][data-section-guide="rails"]),
-        :has(+ [data-frame="section"][data-section-guide="crosshairs"])
+      ):not([data-section-guide="crosshairs"]):not(
+        :has(
+          + [data-frame="section"]:not([data-section-guide="none"]):not(
+              [data-section-guide="rails"]
+            ):not([data-section-guide="crosshairs"])
+        )
       ),
     :not(html)[data-frame="rail"]:not([data-rail-guide="ruled"])
       > [data-frame="section"][data-section-guide="ruled"]:not(
@@ -994,81 +1002,123 @@
         0 0;
       background-repeat: no-repeat;
     }
-    :not(html)[data-frame="section"][data-section-marks="true"]:not(
-        :has(
-          + [data-frame="section"]:not([data-section-layout="bleed"]):not(
-              [data-section-marks="false"]
-            ):is([data-section-guide="crosshairs"], [data-section-marks="true"])
-        )
-      )
-      > [data-frame-part="section-container"]::before,
-    :not(html)[data-frame="section"][data-section-marks="true"]:not(
-        :has(
-          + [data-frame="section"]:not([data-section-layout="bleed"]):not(
-              [data-section-marks="false"]
-            ):is([data-section-guide="crosshairs"], [data-section-marks="true"])
-        )
-      )
-      > [data-frame-part="section-container"]::after,
     :not(html)[data-frame="rail"][data-rail-guide="crosshairs"]
-      > [data-frame="section"]:not([data-section-layout="bleed"]):not(
-        [data-section-guide="none"]
-      ):not([data-section-guide="ruled"]):not([data-section-guide="rails"]):not(
-        [data-section-marks="false"]
-      ):is(
-        :last-child,
-        :has(+ [data-frame="section"][data-section-guide="none"]),
-        :has(+ [data-frame="section"][data-section-guide="ruled"]),
-        :has(+ [data-frame="section"][data-section-guide="rails"]),
-        :has(+ [data-frame="section"][data-section-marks="false"]),
-        :has(+ [data-frame="section"][data-section-layout="bleed"])
+      > [data-frame="section"]:is(
+        [data-section-marks="true"],
+        :not([data-section-layout="bleed"]):not(
+            [data-section-guide="none"]
+          ):not([data-section-guide="ruled"]):not(
+            [data-section-guide="rails"]
+          ):not([data-section-marks="false"])
+      ):not(
+        :has(
+          + [data-frame="section"]:is(
+              [data-section-marks="true"],
+              :not([data-section-layout="bleed"]):not(
+                  [data-section-guide="none"]
+                ):not([data-section-guide="ruled"]):not(
+                  [data-section-guide="rails"]
+                ):not([data-section-marks="false"])
+            )
+        )
       )
       > [data-frame-part="section-container"]::before,
     :not(html)[data-frame="rail"][data-rail-guide="crosshairs"]
-      > [data-frame="section"]:not([data-section-layout="bleed"]):not(
-        [data-section-guide="none"]
-      ):not([data-section-guide="ruled"]):not([data-section-guide="rails"]):not(
-        [data-section-marks="false"]
-      ):is(
-        :last-child,
-        :has(+ [data-frame="section"][data-section-guide="none"]),
-        :has(+ [data-frame="section"][data-section-guide="ruled"]),
-        :has(+ [data-frame="section"][data-section-guide="rails"]),
-        :has(+ [data-frame="section"][data-section-marks="false"]),
-        :has(+ [data-frame="section"][data-section-layout="bleed"])
+      > [data-frame="section"]:is(
+        [data-section-marks="true"],
+        :not([data-section-layout="bleed"]):not(
+            [data-section-guide="none"]
+          ):not([data-section-guide="ruled"]):not(
+            [data-section-guide="rails"]
+          ):not([data-section-marks="false"])
+      ):not(
+        :has(
+          + [data-frame="section"]:is(
+              [data-section-marks="true"],
+              :not([data-section-layout="bleed"]):not(
+                  [data-section-guide="none"]
+                ):not([data-section-guide="ruled"]):not(
+                  [data-section-guide="rails"]
+                ):not([data-section-marks="false"])
+            )
+        )
       )
       > [data-frame-part="section-container"]::after,
     :not(html)[data-frame="rail"]:not([data-rail-guide="crosshairs"])
-      > [data-frame="section"]:not(
-        [data-section-layout="bleed"]
-      )[data-section-guide="crosshairs"]:not([data-section-marks="false"]):not(
+      > [data-frame="section"]:is(
+        [data-section-marks="true"],
+        :not(
+            [data-section-layout="bleed"]
+          )[data-section-guide="crosshairs"]:not([data-section-marks="false"])
+      ):not(
         :has(
-          + [data-frame="section"]:not([data-section-layout="bleed"]):not(
-              [data-section-marks="false"]
-            ):is([data-section-guide="crosshairs"], [data-section-marks="true"])
+          + [data-frame="section"]:is(
+              [data-section-marks="true"],
+              :not(
+                  [data-section-layout="bleed"]
+                )[data-section-guide="crosshairs"]:not(
+                  [data-section-marks="false"]
+                )
+            )
         )
       )
       > [data-frame-part="section-container"]::before,
     :not(html)[data-frame="rail"]:not([data-rail-guide="crosshairs"])
-      > [data-frame="section"]:not(
-        [data-section-layout="bleed"]
-      )[data-section-guide="crosshairs"]:not([data-section-marks="false"]):not(
+      > [data-frame="section"]:is(
+        [data-section-marks="true"],
+        :not(
+            [data-section-layout="bleed"]
+          )[data-section-guide="crosshairs"]:not([data-section-marks="false"])
+      ):not(
         :has(
-          + [data-frame="section"]:not([data-section-layout="bleed"]):not(
-              [data-section-marks="false"]
-            ):is([data-section-guide="crosshairs"], [data-section-marks="true"])
+          + [data-frame="section"]:is(
+              [data-section-marks="true"],
+              :not(
+                  [data-section-layout="bleed"]
+                )[data-section-guide="crosshairs"]:not(
+                  [data-section-marks="false"]
+                )
+            )
         )
       )
       > [data-frame-part="section-container"]::after,
     :not([data-frame="rail"])
-      > [data-frame="section"]:not(
-        [data-section-layout="bleed"]
-      )[data-section-guide="crosshairs"]:not([data-section-marks="false"])
+      > [data-frame="section"]:is(
+        [data-section-marks="true"],
+        :not(
+            [data-section-layout="bleed"]
+          )[data-section-guide="crosshairs"]:not([data-section-marks="false"])
+      ):not(
+        :has(
+          + [data-frame="section"]:is(
+              [data-section-marks="true"],
+              :not(
+                  [data-section-layout="bleed"]
+                )[data-section-guide="crosshairs"]:not(
+                  [data-section-marks="false"]
+                )
+            )
+        )
+      )
       > [data-frame-part="section-container"]::before,
     :not([data-frame="rail"])
-      > [data-frame="section"]:not(
-        [data-section-layout="bleed"]
-      )[data-section-guide="crosshairs"]:not([data-section-marks="false"])
+      > [data-frame="section"]:is(
+        [data-section-marks="true"],
+        :not(
+            [data-section-layout="bleed"]
+          )[data-section-guide="crosshairs"]:not([data-section-marks="false"])
+      ):not(
+        :has(
+          + [data-frame="section"]:is(
+              [data-section-marks="true"],
+              :not(
+                  [data-section-layout="bleed"]
+                )[data-section-guide="crosshairs"]:not(
+                  [data-section-marks="false"]
+                )
+            )
+        )
+      )
       > [data-frame-part="section-container"]::after {
       background-image:
         var(--frame-section-mark-bg), var(--frame-section-mark-bg);
@@ -1108,6 +1158,89 @@
       > [data-frame-part="section-container"]::after {
       inset-inline-end: calc(-5.5px - var(--_section-bw) / 2);
     }
+    :not(html)[data-frame-part="section-break"] {
+      position: relative;
+      display: block;
+      width: 100%;
+      flex-shrink: 0;
+      --_section-bw: var(
+        --section-border-width,
+        var(--ui-control-border-width, var(--border-width, 1px))
+      );
+      --_section-bc: var(--section-border-color, var(--border));
+      --_section-break-size: 3rem;
+      height: var(--section-break-size, var(--_section-break-size));
+    }
+    :not(html)[data-frame-part="section-break"][data-section-break-size="sm"] {
+      --_section-break-size: 1.5rem;
+    }
+    :not(html)[data-frame-part="section-break"][data-section-break-size="lg"] {
+      --_section-break-size: 5rem;
+    }
+    :not(html)[data-frame-part="section-break"][data-section-break="rails"],
+    :not(html)[data-frame="rail"]:is(
+        [data-rail-guide="rails"],
+        [data-rail-guide="crosshairs"]
+      )
+      > [data-frame-part="section-break"][data-section-break="hatched"] {
+      max-width: min(
+        var(--section-break-width, var(--frame-rail-width, 75rem)),
+        calc(100% - 1.5rem)
+      );
+      margin-inline: auto;
+      border-inline: var(--_section-bw) solid var(--_section-bc);
+    }
+    :not(html)[data-frame-part="section-break"][data-section-break="hatched"] {
+      background-image: repeating-linear-gradient(
+        var(--section-break-pattern-angle, 315deg),
+        var(--section-break-pattern-color, var(--_section-bc)) 0,
+        var(--section-break-pattern-color, var(--_section-bc))
+          var(--section-break-pattern-stroke, 1px),
+        transparent 0,
+        transparent 50%
+      );
+      background-size: var(--section-break-pattern-size, 10px)
+        var(--section-break-pattern-size, 10px);
+      border-block: var(--_section-bw) solid var(--_section-bc);
+    }
+    /* Suppress duplicate top/bottom seams ONLY when the adjacent sibling owns that edge. */
+    :not(html)[data-frame="rail"]:is(
+        [data-rail-guide="rails"],
+        [data-rail-guide="crosshairs"]
+      )
+      > [data-frame="section"]:not([data-section-guide="none"])
+      + [data-frame-part="section-break"][data-section-break="hatched"],
+    :not(html)[data-frame="rail"][data-rail-guide="ruled"]
+      > [data-frame="section"]:not([data-section-guide="none"]):not(
+        [data-section-guide="rails"]
+      ):not([data-section-guide="crosshairs"])
+      + [data-frame-part="section-break"][data-section-break="hatched"],
+    :not(html)[data-frame="section"][data-section-guide="ruled"]
+      + [data-frame-part="section-break"][data-section-break="hatched"],
+    :not(html)[data-frame-part="section-break"][data-section-break="hatched"]
+      + [data-frame-part="section-break"][data-section-break="hatched"] {
+      border-block-start-width: 0px;
+    }
+    :not(html)[data-frame="rail"]:is(
+        [data-rail-guide="rails"],
+        [data-rail-guide="crosshairs"]
+      )
+      > [data-frame-part="section-break"][data-section-break="hatched"]:has(
+        + [data-frame="section"]:not([data-section-guide="none"])
+      ),
+    :not(html)[data-frame="rail"][data-rail-guide="ruled"]
+      > [data-frame-part="section-break"][data-section-break="hatched"]:has(
+        + [data-frame="section"]:not([data-section-guide="none"]):not(
+            [data-section-guide="rails"]
+          ):not([data-section-guide="crosshairs"])
+      ),
+    :not(
+        html
+      )[data-frame-part="section-break"][data-section-break="hatched"]:has(
+        + [data-frame="section"][data-section-guide="ruled"]
+      ) {
+      border-block-end-width: 0px;
+    }
     @media (width < 40rem) {
       :not(html)[data-frame="rail"]:is(
           [data-rail-guide="rails"],
@@ -1121,7 +1254,13 @@
           [data-section-guide="rails"],
           [data-section-guide="crosshairs"]
         )
-        > [data-frame-part="section-container"] {
+        > [data-frame-part="section-container"],
+      :not(html)[data-frame-part="section-break"][data-section-break="rails"],
+      :not(html)[data-frame="rail"]:is(
+          [data-rail-guide="rails"],
+          [data-rail-guide="crosshairs"]
+        )
+        > [data-frame-part="section-break"][data-section-break="hatched"] {
         max-width: 100%;
         border-inline: 0px;
       }
@@ -1593,6 +1732,9 @@
       --frame-section-py: 2.5rem;
       --frame-section-gap: 1.25rem;
     }
+    :not(html)[data-frame-part="section-break"]:not([data-section-break-size]) {
+      --_section-break-size: 2rem;
+    }
   }
 
   @scope ([data-ui-density="comfortable"]) to (:scope [data-ui-density], [data-ui-isolate]) {
@@ -1620,6 +1762,9 @@
     :not(html)[data-frame="section"] {
       --frame-section-py: 4.75rem;
       --frame-section-gap: 2.25rem;
+    }
+    :not(html)[data-frame-part="section-break"]:not([data-section-break-size]) {
+      --_section-break-size: 4rem;
     }
   }
 
@@ -2193,10 +2338,6 @@
       --_ui-ring-shadow: 0 0 #0000;
       --_ui-shadow: 0 0 #0000;
       --_ui-card-spacing: 0px;
-      --_ui-local-bw: var(
-        --_ui-override-border-width,
-        var(--border-width, 1px)
-      );
       --_ui-card-gap: var(--_ui-local-segment-gap, var(--segment-gap, 3px));
       --_ui-border-w: 0px;
       background-image: none;
@@ -2364,10 +2505,6 @@
       --_ui-ring-shadow: 0 0 #0000;
       --_ui-shadow: 0 0 #0000;
       --_ui-card-spacing: 0px;
-      --_ui-local-bw: var(
-        --_ui-override-border-width,
-        var(--border-width, 1px)
-      );
       --_ui-card-gap: var(--_ui-local-segment-gap, var(--segment-gap, 3px));
       --_ui-border-w: 0px;
       background-image: none;
@@ -2418,10 +2555,6 @@
       --_ui-ring-shadow: 0 0 #0000;
       --_ui-shadow: 0 0 #0000;
       --_ui-card-spacing: 0px;
-      --_ui-local-bw: var(
-        --_ui-override-border-width,
-        var(--border-width, 1px)
-      );
       --_ui-card-gap: var(--_ui-local-segment-gap, var(--segment-gap, 3px));
       --_ui-border-w: 0px;
       background-image: none;

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { expect, test } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 
 import { frameProps } from "../components/primitives/frame-props"
 import { cleanPreset } from "../lib/brand/clean"
@@ -14,6 +14,25 @@ import { expectZeroInlineThemeProps, hydrated, resolveColor } from "./page"
 import { openToolbar, waitForAnimations } from "./themer-ui"
 
 const webRoot = join(dirname(fileURLToPath(import.meta.url)), "..")
+
+async function selectOption(
+  container: Locator,
+  page: Page,
+  label: string,
+  optionName: string | RegExp
+) {
+  const trigger = container.getByRole("combobox", { name: label, exact: true })
+  await trigger.click()
+  const option =
+    typeof optionName === "string"
+      ? page.getByRole("option", { name: optionName, exact: true })
+      : page.getByRole("option", { name: optionName })
+  await option.click()
+  await expect(
+    page.locator('[data-slot="select-content"][data-open]')
+  ).toHaveCount(0)
+  await expect(trigger).toHaveAttribute("aria-expanded", "false")
+}
 
 test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
   for (const colorScheme of ["light", "dark"] as const) {
@@ -240,10 +259,12 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     // Live Page & Container Studio Bar controls style-agnostic consumer SectionRail guides independently of Meso Panel Framing & BentoGrid (including flush zero-double-border mode).
     const studioBar = page.getByTestId("canvas-studio-bar")
     await studioBar.scrollIntoViewIfNeeded()
-    await studioBar
-      .getByRole("group", { name: "Playground section rail guide" })
-      .getByRole("button", { name: "Rails", exact: true })
-      .click()
+    await selectOption(
+      studioBar,
+      page,
+      "Playground section rail guide",
+      "Rails"
+    )
     await expect(page.getByTestId("playground-section-rail")).toHaveAttribute(
       "data-rail-guide",
       "rails"
@@ -276,11 +297,9 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     expect(flushGridOuterBorder).toBe(0)
 
     // Verify every Section guide mode on sec-bento-grid produces a visually distinct border/crosshair state.
-    const bentoGuideGroup = page
-      .locator("section#sec-bento-grid")
-      .getByRole("group", { name: "This section guide override" })
+    const bentoSection = page.locator("section#sec-bento-grid")
     const measureBentoGuide = () =>
-      page.locator("section#sec-bento-grid").evaluate((sec) => {
+      bentoSection.evaluate((sec) => {
         const container = sec.querySelector(
           ':scope > [data-frame-part="section-container"]'
         )!
@@ -300,36 +319,48 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       railLeft: 1,
       hasCrosshairs: true,
     })
-    await bentoGuideGroup
-      .getByRole("button", { name: "Rails", exact: true })
-      .click()
+    await selectOption(
+      bentoSection,
+      page,
+      "This section guide override",
+      "Rails"
+    )
     expect(await measureBentoGuide()).toEqual({
       secTop: 0,
       secBottom: 0,
       railLeft: 1,
       hasCrosshairs: false,
     })
-    await bentoGuideGroup
-      .getByRole("button", { name: "Ruled", exact: true })
-      .click()
+    await selectOption(
+      bentoSection,
+      page,
+      "This section guide override",
+      "Ruled"
+    )
     expect(await measureBentoGuide()).toEqual({
       secTop: 1,
       secBottom: 1,
       railLeft: 0,
       hasCrosshairs: false,
     })
-    await bentoGuideGroup
-      .getByRole("button", { name: "Open", exact: true })
-      .click()
+    await selectOption(
+      bentoSection,
+      page,
+      "This section guide override",
+      "Open"
+    )
     expect(await measureBentoGuide()).toEqual({
       secTop: 0,
       secBottom: 0,
       railLeft: 0,
       hasCrosshairs: false,
     })
-    await bentoGuideGroup
-      .getByRole("button", { name: "Crosshairs", exact: true })
-      .click()
+    await selectOption(
+      bentoSection,
+      page,
+      "This section guide override",
+      "Crosshairs"
+    )
 
     await studioBar.getByRole("switch", { name: "Flush to rails" }).click()
     await expect(flushContent).toHaveAttribute("data-content-frame", "open")
@@ -367,10 +398,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       })
     expect(nestedGap).toBeGreaterThan(0)
 
-    await atlas
-      .getByRole("group", { name: "Atlas scoped border width" })
-      .getByRole("button", { name: "2px", exact: true })
-      .click()
+    await selectOption(atlas, page, "Atlas scoped border width", "2px")
     const atlasCascadedWidths = await atlas.evaluate((root) => {
       const railsContainer = root.querySelector(
         '[data-atlas-guide="rails"] [data-frame-part="section-container"]'
@@ -391,15 +419,100 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       sectionRailWidth: 2,
       gridCellWidth: 2,
     })
-    await atlas
-      .getByRole("group", { name: "Atlas scoped border width" })
-      .getByRole("button", { name: "Follow Theme", exact: true })
-      .click()
+    await selectOption(atlas, page, "Atlas scoped border width", "Follow Theme")
 
-    await studioBar
-      .getByRole("group", { name: "Playground section rail guide" })
-      .getByRole("button", { name: "Ruled", exact: true })
-      .click()
+    // Section Breaks sandbox verifies Gap, Rails, Hatched, sizes, rail guides, and custom token overrides.
+    const breakSection = atlas.getByTestId("atlas-section-breaks")
+    await breakSection.scrollIntoViewIfNeeded()
+    const breakStage = breakSection.getByTestId("atlas-section-breaks-stage")
+    const breakRail = breakStage.locator('[data-frame="rail"]')
+    const breakEl = breakStage.locator('[data-frame-part="section-break"]')
+    const measureBreak = () =>
+      breakStage.evaluate((stage) => {
+        const el = stage.querySelector('[data-frame-part="section-break"]')!
+        const upperContainer = stage.querySelector(
+          '[data-frame="section"] > [data-frame-part="section-container"]'
+        )!
+        const cs = getComputedStyle(el)
+        return {
+          height: cs.height,
+          backgroundImage: cs.backgroundImage,
+          backgroundSize: cs.backgroundSize,
+          borderInlineStartWidth: cs.borderInlineStartWidth,
+          upperBorderBlockEndWidth: Number.parseFloat(
+            getComputedStyle(upperContainer).borderBlockEndWidth
+          ),
+        }
+      })
+
+    await selectOption(breakSection, page, "Section break variant", "Gap")
+    const gapBreak = await measureBreak()
+    // Clean preset boots with data-ui-density="compact", so default SectionBreak adapts to 2rem (32px).
+    expect(gapBreak.height).toBe("32px")
+    expect(gapBreak.backgroundImage).toBe("none")
+    expect(gapBreak.borderInlineStartWidth).toBe("0px")
+    expect(gapBreak.upperBorderBlockEndWidth).toBeGreaterThan(0)
+
+    await selectOption(breakSection, page, "Section break variant", "Rails")
+    const railsBreak = await measureBreak()
+    expect(
+      Number.parseFloat(railsBreak.borderInlineStartWidth)
+    ).toBeGreaterThan(0)
+    expect(railsBreak.backgroundImage).toBe("none")
+
+    await selectOption(breakSection, page, "Section break variant", "Hatched")
+    const hatchedBreak = await measureBreak()
+    expect(hatchedBreak.backgroundImage).toContain("repeating-linear-gradient")
+    expect(hatchedBreak.backgroundSize).toBe("10px 10px")
+
+    await selectOption(
+      breakSection,
+      page,
+      "Section break size",
+      "Small (1.5rem)"
+    )
+    expect((await measureBreak()).height).toBe("24px")
+    await selectOption(breakSection, page, "Section break size", "Large (5rem)")
+    expect((await measureBreak()).height).toBe("80px")
+    await selectOption(
+      breakSection,
+      page,
+      "Section break size",
+      "Default (3rem)"
+    )
+
+    await selectOption(breakSection, page, "Section break rail guide", "Rails")
+    await expect(breakRail).toHaveAttribute("data-rail-guide", "rails")
+    await selectOption(
+      breakSection,
+      page,
+      "Section break rail guide",
+      "Crosshairs"
+    )
+    await expect(breakRail).toHaveAttribute("data-rail-guide", "crosshairs")
+    await expect(breakEl).toHaveAttribute("data-section-break", "hatched")
+
+    const customBreakMetrics = await breakSection
+      .getByTestId("atlas-section-break-custom-tokens")
+      .locator('[data-frame-part="section-break"]')
+      .evaluate((el) => {
+        const cs = getComputedStyle(el)
+        return {
+          height: cs.height,
+          backgroundSize: cs.backgroundSize,
+        }
+      })
+    expect(customBreakMetrics).toEqual({
+      height: "36px",
+      backgroundSize: "14px 14px",
+    })
+
+    await selectOption(
+      studioBar,
+      page,
+      "Playground section rail guide",
+      "Ruled"
+    )
     await expect(page.getByTestId("playground-section-rail")).toHaveAttribute(
       "data-rail-guide",
       "ruled"
@@ -409,10 +522,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       .evaluate((el) => Number.parseFloat(getComputedStyle(el).borderTopWidth))
     expect(ruledTopBorder).toBeGreaterThan(0)
 
-    await studioBar
-      .getByRole("group", { name: "Playground panel framing" })
-      .getByRole("button", { name: "Segmented", exact: true })
-      .click()
+    await selectOption(studioBar, page, "Playground panel framing", "Segmented")
     await expect(page.getByTestId("playground-panel-table")).toHaveAttribute(
       "data-ui-framing",
       "e-split h-segmented f-segmented"
@@ -420,10 +530,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await expect(page.locator("section#sec-framing")).not.toHaveAttribute(
       "data-ui-framing"
     )
-    await studioBar
-      .getByRole("group", { name: "Page grid spacing" })
-      .getByRole("button", { name: /Wide/i })
-      .click()
+    await selectOption(studioBar, page, "Page grid spacing", "Wide (32px)")
     await studioBar.getByRole("button", { name: "Reset", exact: true }).click()
     await expect(
       page.getByTestId("playground-section-rail")
@@ -433,23 +540,41 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       page.getByTestId("playground-panel-table")
     ).not.toHaveAttribute("data-ui-framing")
 
-    // Layers & Cascade interactive tabs switch between Domains, Design Axes, and 7-Layer CSS Cascade.
+    // Layers & Cascade interactive tabs and Selects switch between Domains, Design Axes, and 7-Layer CSS Cascade.
     const layers = page.locator("section#sec-layers")
     await layers.scrollIntoViewIfNeeded()
+    await selectOption(
+      layers,
+      page,
+      "Inspect Theme domain",
+      "Framing & Geometry"
+    )
+    await expect(layers).toContainText("Active Container Framing tuple")
     await layers.getByRole("tab", { name: /Layer 2/i }).click()
     await expect(layers).toContainText("data-ui-framing")
     await expect(layers).not.toContainText("data-ui-page")
+    await selectOption(layers, page, "Filter by domain", "Finish & Depth")
+    await expect(layers).toContainText("data-ui-finish")
+    await selectOption(layers, page, "Filter by domain", "All domains")
     await layers.getByRole("tab", { name: /Layer 3/i }).click()
     await expect(layers).toContainText("themer-shadow-variants")
 
-    // Scopes interactive 4-Tier Cascade picker switches component scopes cleanly.
+    // Scopes interactive 4-Tier Cascade picker and Self-Scoped Sidebar framing Select switch scopes cleanly.
     const scopes = page.locator("section#sec-scopes")
     await scopes.scrollIntoViewIfNeeded()
-    await scopes
-      .getByRole("group", { name: "Inspect component scope cascade" })
-      .getByRole("button", { name: "Panel", exact: true })
-      .click()
+    await selectOption(scopes, page, "Inspect component scope cascade", "Panel")
     await expect(scopes).toContainText("--panel-radius")
+
+    const isolation = page.locator("section#sec-isolation")
+    await isolation.scrollIntoViewIfNeeded()
+    await selectOption(isolation, page, "Self-scoped sidebar framing", "Open")
+    await expect(
+      page.getByTestId("playground-sidebar-self-scope")
+    ).toHaveAttribute("data-ui-framing", "e-open h-integrated f-integrated")
+    await selectOption(isolation, page, "Self-scoped sidebar framing", "Nested")
+    await expect(
+      page.getByTestId("playground-sidebar-self-scope")
+    ).toHaveAttribute("data-ui-framing", "e-nested h-nested f-nested")
 
     // Interactive 5x7 Container Framing Composer composes asymmetric legal tuples across Card, Section, and Item.
     const composer = page.getByTestId("framing-composer")
@@ -457,18 +582,9 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await expect(page.getByTestId("framing-composer-tuple")).toHaveText(
       "e-unified h-integrated f-integrated"
     )
-    await composer
-      .getByRole("group", { name: "Outer Framing Envelope" })
-      .getByRole("button", { name: "Split", exact: true })
-      .click()
-    await composer
-      .getByRole("group", { name: "Header Cap" })
-      .getByRole("button", { name: "Outboard", exact: true })
-      .click()
-    await composer
-      .getByRole("group", { name: "Footer Cap" })
-      .getByRole("button", { name: "Detached", exact: true })
-      .click()
+    await selectOption(composer, page, "Outer Framing Envelope", "Split")
+    await selectOption(composer, page, "Header Cap", "Outboard")
+    await selectOption(composer, page, "Footer Cap", "Detached")
     await expect(page.getByTestId("framing-composer-tuple")).toHaveText(
       "e-split h-outboard f-detached"
     )
@@ -484,14 +600,8 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     // Local Surface Optics Lab mutates strictly local attributes without touching <html>.
     const opticsLab = page.getByTestId("surface-optics-lab")
     await opticsLab.scrollIntoViewIfNeeded()
-    await opticsLab
-      .getByRole("group", { name: "Specimen optical transmission" })
-      .getByRole("button", { name: "Liquid Glass", exact: true })
-      .click()
-    await opticsLab
-      .getByRole("group", { name: "Specimen control bevel" })
-      .getByRole("button", { name: "Machined", exact: true })
-      .click()
+    await selectOption(opticsLab, page, "Specimen material", "Liquid Glass")
+    await selectOption(opticsLab, page, "Specimen control bevel", "Machined")
     await expect(page.getByTestId("surface-optics-stage")).toContainText(
       'data-ui-material="liquid-glass"'
     )
@@ -505,19 +615,22 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await expect(page.locator("html")).toHaveAttribute("data-ui-bevel", "none")
 
     // Interactive BentoGrid toggles seamless/gapped, flush, and standalone corner registration marks live.
-    const bentoSection = page.locator("section#sec-bento-grid")
     const bentoControls = page.getByTestId("bento-grid-controls")
     await bentoControls.scrollIntoViewIfNeeded()
-    await bentoControls
-      .getByRole("group", { name: "BentoGrid layout variant" })
-      .getByRole("button", { name: "Gapped", exact: true })
-      .click()
+    await selectOption(
+      bentoControls,
+      page,
+      "BentoGrid layout variant",
+      "Gapped"
+    )
     await expect(bentoSection.locator('[data-grid="gapped"]')).toBeVisible()
     await expect(bentoSection.locator("[data-grid-mark]")).toHaveCount(0)
-    await bentoControls
-      .getByRole("group", { name: "BentoGrid layout variant" })
-      .getByRole("button", { name: "Seamless", exact: true })
-      .click()
+    await selectOption(
+      bentoControls,
+      page,
+      "BentoGrid layout variant",
+      "Seamless"
+    )
     await expect(bentoSection.locator('[data-grid="seamless"]')).toBeVisible()
     await expect(bentoSection.locator("[data-grid-mark]")).toHaveCount(0)
     await bentoControls.getByRole("switch", { name: "Flush to rails" }).click()
@@ -1234,12 +1347,12 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
           '[data-framing-demo="nested"] [data-slot="button"].border-border'
         ),
         outlineBadge: bc(
-          'section#sec-framing [data-slot="badge"].border-border'
+          'section#sec-bento-grid [data-slot="badge"].border-border'
         ),
         separator: alphaOf(
           getComputedStyle(
             document.querySelector(
-              'section#sec-framing [data-slot="separator"]'
+              'section#sec-bento-grid [data-slot="separator"]'
             )!
           ).backgroundColor
         ),

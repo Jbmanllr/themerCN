@@ -5419,11 +5419,14 @@
       --_ui-r-4xl: 0px;
       --_ui-shadow: 0 0 #0000;
       --_ui-ring-shadow: 0 0 #0000;
+      --tw-inset-shadow: 0 0 #0000;
+      --_ui-contour-bg: none;
       --_ui-border-w: 0px;
       border-width: 0px;
       border-inline-end: var(--_grid-bw) solid var(--_grid-bc);
       border-block-end: var(--_grid-bw) solid var(--_grid-bc);
       border-radius: 0px;
+      background-clip: padding-box;
     }
     :scope > [data-slot="card"] > img:first-child,
     :scope > [data-slot="card"] > img:last-child,

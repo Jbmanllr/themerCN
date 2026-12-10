@@ -1805,4 +1805,25 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(sectionHasPaddingBox).toBe(true)
     expect(containerHasPaddingBox).toBe(true)
   })
+
+  it("strips --tw-inset-shadow, --_ui-contour-bg, and clips background to padding-box on direct BentoGrid seamless children so Cards match plain cells", () => {
+    const hostRoot = postcss.parse(HOST_BRIDGE_CSS)
+    let matched = false
+    const props = new Map<string, string>()
+    hostRoot.walkAtRules("scope", (atRule) => {
+      if (!atRule.params.includes('[data-grid="seamless"]')) return
+      atRule.walkRules((rule) => {
+        if (rule.selector.trim() === ":scope > :not([data-grid-mark])") {
+          matched = true
+          rule.walkDecls((d) => {
+            props.set(d.prop, d.value)
+          })
+        }
+      })
+    })
+    expect(matched).toBe(true)
+    expect(props.get("--tw-inset-shadow")).toBe("0 0 #0000")
+    expect(props.get("--_ui-contour-bg")).toBe("none")
+    expect(props.get("background-clip")).toBe("padding-box")
+  })
 })

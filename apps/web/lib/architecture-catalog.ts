@@ -69,9 +69,9 @@ export const THEME_DOMAINS: readonly ThemeDomainSpec[] = [
     shortLabel: "Framing",
     applyScopeLabel: "Framing & Finish",
     summary:
-      "Governs three-scale spatial structure: Macro App Shell chrome and editorial Page Sections, Meso Container Framing tuples for Cards and Panels, and Micro concentric radii, corner geometry, control silhouette, and density.",
+      "Governs three-scale spatial structure: Macro App Shell chrome, Meso Container Framing tuples for Cards and Panels, and Micro concentric radii, corner geometry, control silhouette, and density.",
     coordinates: [
-      "Macro App Shell (auto, docked, floating, inset) and Page Sections (open, rails, crosshairs, ruled, boxed)",
+      "Macro App Shell (auto, docked, floating, inset) independently of style-agnostic consumer <Section> bands",
       "Meso Container Framing across 5 envelopes and 7 caps for Cards, Panels, and Items",
       "Micro concentric radii, Control Shape, Corner Shape, and Density",
     ],
@@ -86,7 +86,6 @@ export const THEME_DOMAINS: readonly ThemeDomainSpec[] = [
     keyAttributes: [
       "data-ui-framing",
       "data-ui-shell",
-      "data-ui-page",
       "data-ui-control-shape",
       "data-ui-corner-shape",
       "data-ui-density",
@@ -223,15 +222,6 @@ export const DESIGN_AXIS_CATALOG: readonly DesignAxisSpec[] = [
     conditional: true,
   },
   {
-    attribute: "data-ui-page",
-    field: "pageStyle",
-    label: "Page Sections",
-    domain: "framing",
-    coordinates:
-      "Macro editorial page band rhythm and guide rails across SectionRail and Section (open, rails, crosshairs, ruled, or boxed).",
-    conditional: true,
-  },
-  {
     attribute: "data-ui-control-shape",
     field: "controlShape",
     label: "Control Shape",
@@ -285,7 +275,7 @@ export const DESIGN_AXIS_CATALOG: readonly DesignAxisSpec[] = [
     label: "Border Style",
     domain: "finish",
     coordinates:
-      "Structural stroke rendering strategy (solid, hairline-ring, or dashed).",
+      "Structural stroke rendering strategy (solid, ring, or dashed).",
   },
   {
     attribute: "data-ui-field-fill",

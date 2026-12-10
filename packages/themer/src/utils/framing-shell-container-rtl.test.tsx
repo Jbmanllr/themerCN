@@ -479,19 +479,21 @@ describe("Two-Column RTL Logical Properties & :dir(rtl) Joined Controls (#266)",
       ).toBe(true)
     }
 
-    // Macro Page Sections (`data-ui-page`) scopes exist independently and never target Meso `data-ui-framing`.
-    for (const pageMode of ["rails", "crosshairs", "ruled", "boxed"] as const) {
-      const hasPageScope = allScopes.some(
-        (s) =>
-          s.params.includes(`data-ui-page="${pageMode}"`) &&
-          s.params.includes(":scope [data-ui-page]") &&
-          s.params.includes("[data-ui-isolate]")
-      )
-      expect(
-        hasPageScope,
-        `missing @scope for data-ui-page="${pageMode}"`
-      ).toBe(true)
-    }
+    // Editorial <Section> stays style-agnostic from Theme `data-ui-page` and Meso `data-ui-framing`:
+    // consumer-composed `data-rail-guide`, `data-section-guide`, tri-state `data-section-marks`,
+    // `data-content-frame="flush"`, and `data-grid-flush="true"` live in Namespace 4.
+    expect(HOST_BRIDGE_CSS).not.toContain("data-ui-page")
+    expect(HOST_BRIDGE_CSS).toContain('[data-rail-guide="rails"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-rail-guide="crosshairs"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-rail-guide="ruled"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-section-guide="rails"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-section-guide="crosshairs"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-section-guide="ruled"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-section-marks="false"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-content-frame="flush"]')
+    expect(HOST_BRIDGE_CSS).toContain(
+      '[data-grid="seamless"][data-grid-flush="true"]'
+    )
     const anyFramingTargetsEditorialSection = allScopes.some(
       (s) =>
         s.params.includes("data-ui-framing") &&

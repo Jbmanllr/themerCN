@@ -22,6 +22,7 @@ import {
   type SectionContainerSize,
   type SectionContentFrame,
   type SectionFooterFrame,
+  type SectionGuide,
   type SectionHeaderAlign,
   type SectionLayout,
   type SectionRhythm,
@@ -71,13 +72,15 @@ export interface PlaygroundSectionProps {
   layout?: SectionLayout
   /** Optional per-band vertical rhythm override (defaults to Studio Bar rhythm). */
   rhythm?: SectionRhythm
-  /** Opt-in `9x9px` `+` corner crosshairs at the top band corners. */
+  /** Optional per-section guide override (`none`, `rails`, `crosshairs`, or `ruled`). */
+  guide?: SectionGuide
+  /** Tri-state `9x9px` `+` corner crosshairs (`undefined` inherits rail/section `guide`). */
   marks?: boolean
   /** Optional `<SectionContainer>` width constraint override. */
   containerSize?: SectionContainerSize
   /** Header alignment (`start` editorial left or `center`). */
   align?: SectionHeaderAlign
-  /** Optional content framing (`open`, `ruled`, or `surface`). */
+  /** Optional content framing (`open`, `ruled`, `flush`, or `surface`). */
   contentFrame?: SectionContentFrame
   /** Optional footer framing (`open` or `ruled`). */
   footerFrame?: SectionFooterFrame
@@ -247,11 +250,11 @@ export function AdaptivePanelSlots({
 }
 
 /**
- * Macro editorial Playground band built from `<Section>`, `<SectionContainer>`,
- * `<SectionHeader>`, `<SectionContent>`, and optional `<SectionFooter>`.
- * Renders open by default and responds cleanly to `data-ui-page` (`open`,
- * `rails`, `crosshairs`, `ruled`, `boxed`) without ever taking on Meso
- * `<Card>` / `<Panel>` container framing chrome.
+ * Style-agnostic editorial Playground band built from `<Section>`,
+ * `<SectionContainer>`, `<SectionHeader>`, `<SectionContent>`, and optional
+ * `<SectionFooter>`. Renders open by default and composes per-section guides,
+ * marks, and flush grids cleanly without ever taking on Meso `<Card>` /
+ * `<Panel>` container framing chrome.
  */
 export function PlaygroundSection({
   id,
@@ -262,7 +265,8 @@ export function PlaygroundSection({
   tone = "default",
   layout = "contained",
   rhythm,
-  marks = false,
+  guide,
+  marks,
   containerSize = "default",
   align = "start",
   contentFrame = "open",
@@ -288,6 +292,7 @@ export function PlaygroundSection({
       tone={tone}
       layout={layout}
       rhythm={rhythm ?? sectionRhythm}
+      guide={guide}
       marks={marks}
       className="scroll-mt-14"
     >
@@ -323,7 +328,7 @@ export function PlaygroundSection({
 
 /**
  * Open editorial column rendered directly inside a Catalog `<SectionContent>`
- * grid (no wrapper `<Card>`). When `divided` is true, renders a leading hairline
+ * grid (no wrapper `<Card>`). When `divided` is true, renders a leading subtle border
  * divider only when a preceding sibling is mounted (`not-first:`) and aligns
  * its breakpoint to the Studio Bar's active column override (`auto` activates at
  * `lg`, explicit multi-column overrides activate at `md`).

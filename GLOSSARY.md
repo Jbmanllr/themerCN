@@ -155,15 +155,15 @@ _Avoid_: skin, text theme
 ### Framing & geometry
 
 **Framing & Geometry**:
-The atomic **Theme** domain governing three-scale spatial architecture across **App Shell**, **Page Sections**, **Container Framing**, **Control Shape**, **Corner Shape**, radius, spacing, and density (compact `Framing`).
+The atomic **Theme** domain governing three-scale spatial architecture across **App Shell**, **Container Framing**, **Control Shape**, **Corner Shape**, radius, spacing, and density (compact `Framing`).
 _Avoid_: layout, shell
 
 **App Shell**:
-The Macro chrome scale of **Framing & Geometry** (`auto`, `docked`, `floating`, or `inset`) governing the **Host app**'s viewport-level sidebar chrome, independent of **Themer layout**, **Page Sections**, and **Container Framing**.
+The Macro chrome scale of **Framing & Geometry** (`auto`, `docked`, `floating`, or `inset`) governing the **Host app**'s viewport-level sidebar chrome, independent of **Themer layout** and **Container Framing**.
 _Avoid_: framing, Themer layout, shell (alone when ambiguous)
 
 **Page Sections**:
-The Macro page-band scale of **Framing & Geometry** (`open`, `rails`, `crosshairs`, `ruled`, or `boxed`, emitted conditionally via `data-ui-page`) governing editorial `<SectionRail>` and `<Section>` layout cadence independently of Meso **Container Framing**.
+Style-agnostic, consumer-composed editorial `<SectionRail>` and `<Section>` layout primitives (ADR 0004 Namespace 4: `data-rail-guide`, `data-section-guide`, tri-state `data-section-marks`, and `data-content-frame="flush"`) that read Theme color and border tokens without coupling page layout to the global **Theme** (`data-ui-*`) or Meso **Container Framing**.
 _Avoid_: Card framing, section card, box framing
 
 **Component Anatomy**:
@@ -193,7 +193,7 @@ A background plane that carries content or controls, such as the page canvas, a 
 _Avoid_: panel, layer (alone), Preview
 
 **Finish**:
-A Layer 2 coupled surface-physics profile (`flat`, `hairline`, `soft`, `machined`, `glazed`, `molded`, or `graphic`) that sets coordinated defaults for **Material**, **Elevation**, **Dark Elevation**, **Surface Contour**, **Control Bevel**, and **Specular Rim**.
+A Layer 2 coupled surface-physics profile (`flat`, `minimal`, `soft`, `machined`, `glazed`, `molded`, or `graphic`) that sets coordinated defaults for **Material**, **Elevation**, **Dark Elevation**, **Surface Contour**, **Control Bevel**, and **Specular Rim**.
 _Avoid_: style, material (alone), or **Preset** names (`classic`, `luminous`, `tactile`, `ink`)
 
 **Material**:
@@ -205,7 +205,7 @@ The signed macro Z-plane of a **Surface** relative to the canvas: `sunken` (loca
 _Avoid_: Elevation (for negative depth), emboss
 
 **Elevation**:
-The unsigned separation mechanism (`none`, `hairline`, `soft`, `diffused`, `stepped`, or `hard`) used to lift a `raised` or `floating` **Surface** above its parent plane.
+The unsigned separation mechanism (`none`, `subtle`, `soft`, `diffused`, `stepped`, or `hard`) used to lift a `raised` or `floating` **Surface** above its parent plane.
 _Avoid_: Surface Depth, shadow (alone)
 
 **Dark Elevation**:

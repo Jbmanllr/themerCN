@@ -104,7 +104,7 @@ const SCROLL_TOKENS = [
   "--surface-tray",
   "--surface-well",
   "--surface-floating",
-  "--surface-hairline",
+  "--border-subtle",
   "--radius-outer",
   "--radius-inner",
 ] as const

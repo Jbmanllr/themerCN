@@ -20,7 +20,7 @@ test("the page starts on Clean, and the Themer applying it changes nothing", asy
   await expect(home(page)).toBeVisible()
   await expect(page.locator("html")).toHaveAttribute(
     "data-ui-finish",
-    "hairline"
+    "minimal"
   )
   await expect(page.locator("html")).toHaveAttribute(
     "data-ui-framing",

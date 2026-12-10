@@ -37,7 +37,7 @@ const inRgb = culori.inGamut("rgb")
 
 const W_ELEVATION: Readonly<Record<Elevation, number>> = {
   none: 0,
-  hairline: 1.0,
+  subtle: 1.0,
   soft: 1.0,
   diffused: 1.5,
   stepped: 1.5,
@@ -182,9 +182,7 @@ export function cMaxInSrgb(l: number, h: number): number {
 }
 
 function effectiveBorderWidthPx(physics: ResolvedSurfacePhysics): number {
-  const px = Math.max(0, parseLength(physics.borderWidth, "px", 0))
-  if (px > 0) return px
-  return physics.borderStyle === "hairline-ring" ? 0.5 : 0
+  return Math.max(0, parseLength(physics.borderWidth, "px", 0))
 }
 
 export function hasTranslucentMaterial(
@@ -330,13 +328,10 @@ export function computeVisualWeight(
       effWidth === 0 || opacityPct === 0
         ? 0
         : Math.min(2.0, 0.45 * effWidth + 1.1 * (opacityPct / 100))
-  } else if (
-    physics.borderStyle === "hairline-ring" &&
-    rawBorderWidthPx === 0
-  ) {
-    wBorder = physics.elevation === "hairline" ? 0.5 : 1.0
   } else if (rawBorderWidthPx === 0) {
     wBorder = 0
+  } else if (rawBorderWidthPx < 1) {
+    wBorder = 0.5
   } else if (rawBorderWidthPx >= 2 && color.contrastLevel === "high") {
     wBorder = 2.0
   } else {

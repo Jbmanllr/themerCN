@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import type { CSSProperties } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -190,7 +191,7 @@ describe("Local Primitives", () => {
     expect(gapped).not.toContain("data-grid-mark=")
   })
 
-  it("renders BentoGrid seamless with 4 out-of-flow registration marks when marks=true", () => {
+  it("renders BentoGrid seamless with 4 out-of-flow registration marks when marks=true and omits the rounded frame wrapper", () => {
     const seamless = renderToStaticMarkup(
       <BentoGrid variant="seamless" marks className="grid-cols-2">
         <div>Cell A</div>
@@ -200,6 +201,7 @@ describe("Local Primitives", () => {
 
     expect(seamless).toContain('data-grid="seamless"')
     expect(seamless).toContain('data-grid-marks="true"')
+    expect(seamless).not.toContain('data-grid-frame="rounded"')
     for (const corner of ["tl", "tr", "bl", "br"]) {
       expect(seamless).toContain(`data-grid-mark="${corner}"`)
     }
@@ -207,16 +209,47 @@ describe("Local Primitives", () => {
     expect(seamless).toContain("grid-cols-2")
   })
 
-  it("renders BentoGrid seamless without marks when marks is false", () => {
+  it("wraps standalone rounded seamless BentoGrid in data-grid-frame='rounded' (forwarding style & frameClassName) and supports flush edge-to-edge mode without wrapper", () => {
     const seamless = renderToStaticMarkup(
-      <BentoGrid variant="seamless">
+      <BentoGrid
+        variant="seamless"
+        frameClassName="mt-4"
+        className="grid-cols-3"
+        style={{ "--grid-border-width": "2px" } as CSSProperties}
+      >
         <div>Cell</div>
       </BentoGrid>
     )
 
+    expect(seamless).toContain('data-grid-frame="rounded"')
+    expect(seamless).toMatch(
+      /data-grid-frame="rounded" class="mt-4" style="--grid-border-width:2px"/
+    )
     expect(seamless).toContain('data-grid="seamless"')
+    expect(seamless).not.toContain("data-grid-framed")
+    expect(seamless).toContain("grid-cols-3")
     expect(seamless).not.toContain("data-grid-marks")
     expect(seamless).not.toContain("data-grid-mark=")
+    expect(seamless).not.toContain("data-grid-flush")
+
+    const flushSeamless = renderToStaticMarkup(
+      <BentoGrid variant="seamless" flush>
+        <div>Cell A</div>
+        <div>Cell B</div>
+      </BentoGrid>
+    )
+    expect(flushSeamless).toContain('data-grid="seamless"')
+    expect(flushSeamless).toContain('data-grid-flush="true"')
+    expect(flushSeamless).not.toContain('data-grid-frame="rounded"')
+
+    const flushGapped = renderToStaticMarkup(
+      <BentoGrid variant="gapped" flush>
+        <div>Cell</div>
+      </BentoGrid>
+    )
+    expect(flushGapped).toContain('data-grid="gapped"')
+    expect(flushGapped).not.toContain("data-grid-flush")
+    expect(flushGapped).not.toContain('data-grid-frame="rounded"')
   })
 
   it("renders Well with data-depth='sunken' and supports default and sm sizes", () => {
@@ -296,15 +329,16 @@ describe("Local Primitives", () => {
     expect(noContainer).not.toContain("data-ui-framing")
   })
 
-  it("renders Macro editorial SectionRail and Section compound family with distinct Namespace 4 hooks and zero Meso data-ui-framing", () => {
+  it("renders style-agnostic SectionRail and Section compound family with per-section guide, tri-state marks, flush content, and zero Theme data-ui-* coupling", () => {
     const html = renderToStaticMarkup(
-      <SectionRail pageStyle="crosshairs" width="wide">
+      <SectionRail guide="crosshairs" width="wide">
         <Section
           id="sec-editorial"
           tone="muted"
           layout="contained"
           rhythm="lg"
-          marks
+          guide="rails"
+          marks={false}
           className="custom-band"
         >
           <SectionContainer size="narrow">
@@ -318,12 +352,21 @@ describe("Local Primitives", () => {
                 <span>Explore</span>
               </SectionAction>
             </SectionHeader>
-            <SectionContent frame="ruled">
-              <p>Band content</p>
+            <SectionContent frame="flush">
+              <BentoGrid variant="seamless" flush>
+                <div>Cell</div>
+              </BentoGrid>
             </SectionContent>
             <SectionFooter frame="ruled">
               <span>Footer note</span>
             </SectionFooter>
+          </SectionContainer>
+        </Section>
+        <Section id="sec-forced-marks" marks>
+          <SectionContainer>
+            <SectionContent frame="ruled">
+              <p>Forced marks</p>
+            </SectionContent>
           </SectionContainer>
         </Section>
       </SectionRail>
@@ -331,11 +374,15 @@ describe("Local Primitives", () => {
 
     expect(html).toContain('data-frame="rail"')
     expect(html).toContain('data-rail-width="wide"')
-    expect(html).toContain('data-ui-page="crosshairs"')
+    expect(html).toContain('data-rail-guide="crosshairs"')
+    expect(html).not.toContain("data-ui-page")
+    expect(html).not.toContain("data-ui-framing")
     expect(html).toContain('data-frame="section"')
     expect(html).toContain('data-section-tone="muted"')
     expect(html).toContain('data-section-layout="contained"')
     expect(html).toContain('data-section-rhythm="lg"')
+    expect(html).toContain('data-section-guide="rails"')
+    expect(html).toContain('data-section-marks="false"')
     expect(html).toContain('data-section-marks="true"')
     expect(html).toContain("custom-band")
     expect(html).toContain('data-frame-part="section-container"')
@@ -348,12 +395,13 @@ describe("Local Primitives", () => {
     expect(html).toContain('data-frame-part="section-description"')
     expect(html).toContain('data-frame-part="section-action"')
     expect(html).toContain('data-frame-part="section-content"')
+    expect(html).toContain('data-content-frame="flush"')
     expect(html).toContain('data-content-frame="ruled"')
+    expect(html).toContain('data-grid-flush="true"')
     expect(html).toContain('data-frame-part="section-footer"')
     expect(html).toContain('data-footer-frame="ruled"')
-    expect(html).not.toContain("data-ui-framing")
 
-    const noContainer = renderToStaticMarkup(
+    const defaults = renderToStaticMarkup(
       <SectionRail>
         <Section as="div">
           <SectionContainer container={false}>
@@ -362,9 +410,11 @@ describe("Local Primitives", () => {
         </Section>
       </SectionRail>
     )
-    expect(noContainer).not.toContain("data-ui-page=")
-    expect(noContainer).not.toContain("data-section-marks=")
-    expect(noContainer).not.toContain("@container/section")
+    expect(defaults).not.toContain("data-rail-guide=")
+    expect(defaults).not.toContain("data-section-guide=")
+    expect(defaults).not.toContain("data-section-marks=")
+    expect(defaults).not.toContain("data-ui-page=")
+    expect(defaults).not.toContain("@container/section")
   })
 
   it("renders ItemBody with data-frame-part='item-body' preserving horizontal flex-wrap inside an opted-in framed Item", () => {

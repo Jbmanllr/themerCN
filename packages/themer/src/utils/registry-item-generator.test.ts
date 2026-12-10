@@ -333,10 +333,6 @@ describe("generateRegistryItem schema and contract invariants", () => {
         withState({ framing: { shell: "floating" } })
       )
     ).toBe(true)
-    // Non-open Page Sections -> true
-    expect(
-      shouldDefaultIncludePrimitives(withState({ framing: { page: "rails" } }))
-    ).toBe(true)
     // Active Tier 3 panel overrides -> true
     expect(
       shouldDefaultIncludePrimitives(
@@ -419,7 +415,6 @@ describe("generateRegistryItem schema and contract invariants", () => {
         header: "outboard",
         footer: "detached",
         shell: "inset",
-        page: "rails",
       },
       finish: { profile: "glazed" },
       typography: { darkFonts: { mono: '"Fira Code", monospace' } },
@@ -441,7 +436,6 @@ describe("generateRegistryItem schema and contract invariants", () => {
     expect(parsed.warnings).toEqual([])
     expect(parsed.ignored).toEqual([])
     expect(parsed.framing.shell).toBe("inset")
-    expect(parsed.framing.page).toBe("rails")
     expect(parsed.framing.envelope).toBe("split")
     expect(parsed.framing.header).toBe("outboard")
     expect(parsed.framing.footer).toBe("detached")
@@ -676,7 +670,7 @@ describe("real @shadcn/registry PostCSS idempotency & Tailwind v4 compilation", 
     for (const darkKey of [".dark", '[data-ui-mode="dark"]'] as const) {
       const darkBlock = item.css[darkKey] as Record<string, string>
       expect(darkBlock["--surface-floating"]).toBe("var(--popover)")
-      expect(darkBlock["--surface-hairline"]).toBeTruthy()
+      expect(darkBlock["--border-subtle"]).toBeTruthy()
       expect(darkBlock["--ui-surface-current"]).toBe("var(--background)")
       expect(darkBlock["--ui-state-hover"]).toBeTruthy()
       expect(darkBlock["--ui-state-active"]).toBeTruthy()

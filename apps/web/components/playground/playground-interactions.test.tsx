@@ -301,13 +301,14 @@ describe("Playground interactive controls & state transitions", () => {
     )
     expect(ctx).not.toBeNull()
     const captured = ctx as unknown as CanvasLayoutContextValue
-    captured.setPageStyle("rails")
+    captured.setRailGuide("rails")
     captured.setRailWidth("wide")
     captured.setSectionRhythm("lg")
     captured.setPanelFraming(FRAMING_PRESET_RECIPES.segmented)
     captured.setPanelOverride("sec-data", "nested")
     captured.setPanelSize("sm")
     captured.setGridVariant("gapped")
+    captured.setGridFlush(true)
     captured.setGridMarks(false)
     captured.setGridGap("wide")
     captured.setGridCols("3")
@@ -394,7 +395,7 @@ describe("Playground interactive controls & state transitions", () => {
     )
 
     const groupSamples: Record<string, string[]> = {
-      "Playground page section style": ["rails"],
+      "Playground section rail guide": ["rails"],
       "Page rail width": ["wide"],
       "Page section rhythm": ["lg"],
       "Playground panel framing": ["nested"],
@@ -412,9 +413,12 @@ describe("Playground interactive controls & state transitions", () => {
       .find((g) => g.ariaLabel === "Playground panel framing")
       ?.onValueChange?.(["global"])
     capturedToggleGroups
-      .find((g) => g.ariaLabel === "Playground page section style")
-      ?.onValueChange?.(["global"])
+      .find((g) => g.ariaLabel === "Playground section rail guide")
+      ?.onValueChange?.(["none"])
 
+    capturedSwitches
+      .find((s) => s.id === "studio-grid-flush")
+      ?.onCheckedChange?.(true)
     capturedSwitches
       .find((s) => s.id === "studio-grid-marks")
       ?.onCheckedChange?.(false)

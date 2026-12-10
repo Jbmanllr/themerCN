@@ -25,14 +25,14 @@ import {
   CANVAS_GRID_GAP_OPTIONS,
   PAGE_RAIL_WIDTH_OPTIONS,
   PAGE_SECTION_RHYTHM_OPTIONS,
-  PAGE_SECTION_STYLE_OPTIONS,
+  SECTION_GUIDE_OPTIONS,
   isCanvasGridColumns,
   isCanvasGridGap,
   isCanvasGridMode,
   isPageRailWidthOption,
-  isPageSectionControl,
   isPageSectionRhythmOption,
   isPanelSizeOption,
+  isSectionGuideOption,
 } from "@/lib/canvas-layout"
 import { CONTAINER_FRAMINGS } from "@/lib/design-system"
 import {
@@ -109,28 +109,31 @@ export function CustomPanelFramingPanel({
 
 /**
  * Full-bleed editorial Page & Container Studio ribbon aligned to the active
- * `<SectionRail>` measure. Controls Macro Page Sections (`data-ui-page`, rail
- * width, vertical rhythm) independently from Meso `<Panel>` Container Framing
- * (8 recipes + 5x7 tuple composer + panel size) and BentoGrid geometry.
+ * `<SectionRail>` measure. Controls style-agnostic consumer `<SectionRail>`
+ * guides (`open`, `rails`, `crosshairs`, `ruled`, rail width, vertical rhythm)
+ * independently from Meso `<Panel>` Container Framing (8 recipes + 5x7 tuple
+ * composer + panel size) and BentoGrid geometry (including `flush` mode).
  */
 export function CanvasStudioBar() {
   const {
-    pageStyle,
+    railGuide,
     railWidth,
     sectionRhythm,
     panelFraming,
     panelSize,
     gridVariant,
+    gridFlush,
     gridMarks,
     gridGap,
     gridCols,
     isCustomized,
-    setPageStyle,
+    setRailGuide,
     setRailWidth,
     setSectionRhythm,
     setPanelFraming,
     setPanelSize,
     setGridVariant,
+    setGridFlush,
     setGridMarks,
     setGridGap,
     setGridCols,
@@ -147,8 +150,7 @@ export function CanvasStudioBar() {
     panelFraming === "global" ? "global" : matchCanonicalRecipe(panelFraming)
   const effectiveTuple =
     panelFraming === "global" ? theme.framing : formatFrameTuple(panelFraming)
-  const effectivePageStyle =
-    pageStyle === "global" ? theme.pageStyle : pageStyle
+  const railGuideLabel = railGuide === "none" ? "open" : railGuide
 
   return (
     <Section
@@ -174,8 +176,8 @@ export function CanvasStudioBar() {
             <span className="font-heading text-sm font-medium text-foreground">
               Page &amp; Container Studio
             </span>
-            <Badge variant="outline" data-testid="canvas-studio-page-style">
-              page: {effectivePageStyle}
+            <Badge variant="outline" data-testid="canvas-studio-rail-guide">
+              rail: {railGuideLabel}
             </Badge>
             <code
               data-testid="canvas-studio-framing-tuple"
@@ -201,28 +203,27 @@ export function CanvasStudioBar() {
           </Button>
         </div>
 
-        {/* Row 1: Macro Page Sections (SectionRail + Section) */}
+        {/* Row 1: Style-agnostic Consumer SectionRail Guides & Rhythm */}
         <div className="flex min-w-0 flex-wrap items-end gap-x-6 gap-y-3">
           <div className="flex min-w-0 flex-col gap-1.5">
             <span className="font-mono text-xs tracking-wider text-muted-foreground uppercase">
-              Page Sections
+              Section Guides
             </span>
             <ToggleGroup
-              aria-label="Playground page section style"
+              aria-label="Playground section rail guide"
               variant="outline"
               size="sm"
               spacing={0}
               className="flex max-w-full flex-wrap"
-              value={[pageStyle]}
+              value={[railGuide]}
               onValueChange={(next) => {
                 const picked = next[0]
-                if (isPageSectionControl(picked)) {
-                  setPageStyle(picked)
+                if (isSectionGuideOption(picked)) {
+                  setRailGuide(picked)
                 }
               }}
             >
-              <ToggleGroupItem value="global">Global</ToggleGroupItem>
-              {PAGE_SECTION_STYLE_OPTIONS.map((option) => (
+              {SECTION_GUIDE_OPTIONS.map((option) => (
                 <ToggleGroupItem key={option.value} value={option.value}>
                   {option.label}
                 </ToggleGroupItem>
@@ -389,10 +390,21 @@ export function CanvasStudioBar() {
 
               <div className="flex items-center gap-2">
                 <Switch
+                  id="studio-grid-flush"
+                  size="sm"
+                  checked={gridFlush}
+                  disabled={gridVariant !== "seamless"}
+                  onCheckedChange={setGridFlush}
+                />
+                <Label htmlFor="studio-grid-flush">Flush to rails</Label>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Switch
                   id="studio-grid-marks"
                   size="sm"
-                  checked={gridMarks}
-                  disabled={gridVariant !== "seamless"}
+                  checked={gridMarks && !gridFlush}
+                  disabled={gridVariant !== "seamless" || gridFlush}
                   onCheckedChange={setGridMarks}
                 />
                 <Label htmlFor="studio-grid-marks">Corner marks</Label>

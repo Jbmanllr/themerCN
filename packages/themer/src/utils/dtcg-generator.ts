@@ -716,10 +716,10 @@ function buildSurfaceGroup(
         varMap
       ),
     },
-    hairline: {
+    borderSubtle: {
       $type: "color",
       $value: toDtcgColor(
-        varMap.get("--surface-hairline") ?? "var(--border)",
+        varMap.get("--border-subtle") ?? "var(--border)",
         varMap
       ),
     },
@@ -890,7 +890,6 @@ function buildFoundationTokens(
         $value: { value: roundTo(segmentGapPx, 4), unit: "px" },
       },
       borderWidth: toDtcgDimensionToken(props["--border-width"] ?? "1px"),
-      hairlineWidth: toDtcgDimensionToken(props["--hairline-width"] ?? "1px"),
       focusRingWidth: toDtcgDimensionToken(
         props["--focus-ring-width"] ?? "2px"
       ),
@@ -957,10 +956,10 @@ function buildSemanticTokens(
           width: "{dimension.borderWidth}",
           style: borderStyle,
         },
-        ...(physics.borderStyle === "hairline-ring"
+        ...(physics.borderStyle === "ring"
           ? {
               $extensions: {
-                "dev.themercn": { borderStyle: "hairline-ring" },
+                "dev.themercn": { borderStyle: "ring" },
               },
             }
           : {}),
@@ -1311,7 +1310,6 @@ function buildContractBExtension(
       ? { iconStroke: themeState.typography.iconStroke }
       : {}),
     shell: themeState.framing.shell,
-    page: themeState.framing.page,
     framing: formatFramingAttr(themeState.framing),
     controlShape: themeState.framing.controlShape,
     density: themeState.framing.density,
@@ -1929,9 +1927,6 @@ function buildModifiers(
         dimension: {
           borderWidth: toDtcgDimensionToken(
             derived.properties["--border-width"] ?? "1px"
-          ),
-          hairlineWidth: toDtcgDimensionToken(
-            derived.properties["--hairline-width"] ?? "1px"
           ),
           framePad: toDtcgDimensionToken(
             derived.properties["--frame-pad"] ?? "6px"

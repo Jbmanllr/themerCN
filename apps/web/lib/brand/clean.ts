@@ -123,7 +123,7 @@ export const cleanPreset = {
   id: CLEAN_PRESET_ID,
   label: "Clean",
   description:
-    "Borderless 0.5px hairline elevation with compact geometric typography and restrained neutral surfaces",
+    "0.5px ring elevation with compact geometric typography and restrained neutral surfaces",
   source: "BUILT_IN",
   color: {
     paletteId: CLEAN_PRESET_ID,
@@ -151,7 +151,7 @@ export const cleanPreset = {
     framePad: "4px",
   },
   finish: {
-    profile: "hairline",
+    profile: "minimal",
     fieldFill: "outlined",
     shadows: {
       blur: "2px",
@@ -176,7 +176,7 @@ export const cleanPreset = {
 /** Exact 16 `data-ui-*` attributes stamped on `<html>` for `Clean` (ADR 0004). */
 export const cleanHtmlAttributes = {
   "data-ui-framing": "e-unified h-integrated f-integrated",
-  "data-ui-finish": "hairline",
+  "data-ui-finish": "minimal",
   "data-ui-field-fill": "outlined",
   "data-ui-control-shape": "matched",
   "data-ui-density": "compact",
@@ -184,7 +184,7 @@ export const cleanHtmlAttributes = {
   "data-ui-tracking": "normal",
   "data-ui-motion": "crisp",
   "data-ui-corner-shape": "round",
-  "data-ui-border-style": "hairline-ring",
+  "data-ui-border-style": "ring",
   "data-ui-material": "opaque",
   "data-ui-contour": "flat",
   "data-ui-bevel": "none",
@@ -198,7 +198,7 @@ const cleanDerivedCommon = {
   "ui-stroke-transparent": "transparent",
   "radius-outer": "var(--radius)",
   "radius-inner":
-    "max(\n    min(2px, var(--radius-outer)),\n    calc(\n      var(--radius-outer) -\n        min(var(--frame-pad) + var(--border-width), 3 * var(--radius-outer))\n    )\n  )",
+    "max(\n    min(2px, var(--radius-outer)),\n    calc(\n      var(--radius-outer) -\n        min(var(--frame-pad) + 0px, 3 * var(--radius-outer))\n    )\n  )",
   "radius-control":
     "min(\n    12px,\n    max(min(2px, var(--radius-outer)), var(--radius-inner))\n  )",
   "radius-textarea": "min(16px, var(--radius-inner))",
@@ -207,10 +207,9 @@ const cleanDerivedCommon = {
   "frame-pad": "4px",
   "ui-inset-factor": "1",
   "segment-gap": "max(3px, calc(2 * var(--border-width, 1px) + 1px))",
-  "border-width": "0px",
-  "ui-border-width-base": "0px",
+  "border-width": "0.5px",
+  "ui-border-width-base": "0.5px",
   "ui-control-border-width": "1px",
-  "hairline-width": "0.5px",
   "inset-shadow-specular": "0 0 #0000",
   "material-blur": "0px",
   "material-saturate": "100%",
@@ -228,7 +227,7 @@ const cleanDerivedCommon = {
 /** Derived surface tokens that reference mode-scoped color roles (`--background`, `--foreground`, `--border`, `--popover`). */
 const cleanDerivedModeBound = {
   "surface-floating": "var(--popover)",
-  "surface-hairline": "color-mix(in oklab, var(--border) 75%, transparent)",
+  "border-subtle": "color-mix(in oklab, var(--border) 75%, transparent)",
   "ui-surface-current": "var(--background)",
   "ui-state-hover": "color-mix(in oklab, var(--foreground) 8%, transparent)",
   "ui-state-active": "color-mix(in oklab, var(--foreground) 10%, transparent)",
@@ -242,9 +241,9 @@ const cleanDerivedLight = {
   "shadow-surface":
     "\n    0 0 0 0.5px oklch(0 0 0 / 0.08), 0 1px 1px -1px oklch(0 0 0 / 0.1),\n    0 1px 2px 0 oklch(0 0 0 / 0.05)",
   "shadow-floating":
-    "\n    0 0 0 1px var(--surface-hairline), 0 12px 30px -8px oklch(0 0 0 / 0.14)",
+    "\n    0 0 0 1px var(--border-subtle), 0 12px 30px -8px oklch(0 0 0 / 0.14)",
   "inset-shadow-well":
-    "\n    inset 0 1px 2px oklch(0 0 0 / 0.06),\n    inset 0 0 0 0.5px var(--surface-hairline)",
+    "\n    inset 0 1px 2px oklch(0 0 0 / 0.06),\n    inset 0 0 0 0.5px var(--border-subtle)",
 } as const
 
 const cleanDerivedDark = {

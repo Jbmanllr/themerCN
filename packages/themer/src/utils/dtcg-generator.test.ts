@@ -514,7 +514,6 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
         header: "outboard",
         footer: "detached",
         shell: "floating",
-        page: "crosshairs",
       },
       typography: {
         darkFonts: { sans: '"Space Grotesk", sans-serif' },
@@ -548,7 +547,6 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
         framing: "luminous",
       })
       expect(imported.framing.shell).toBe("floating")
-      expect(imported.framing.page).toBe("crosshairs")
       expect(imported.framing.envelope).toBe("split")
       expect(imported.framing.header).toBe("outboard")
       expect(imported.framing.footer).toBe("detached")
@@ -1125,7 +1123,7 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
             specularRim: "crisp",
             lightAngle: "top-left",
             shadowTint: "surface-tinted",
-            borderStyle: "hairline-ring",
+            borderStyle: "ring",
             stateResponse: "lift",
             focusRing: "high-contrast",
           },
@@ -1169,7 +1167,7 @@ describe("generateDtcgExport — Resolver Module 2025.10 (themer.resolver.json)"
     expect(parsedLegacy.finish.specularRim).toBe("crisp")
     expect(parsedLegacy.finish.lightAngle).toBe("top-left")
     expect(parsedLegacy.finish.shadowTint).toBe("surface-tinted")
-    expect(parsedLegacy.finish.borderStyle).toBe("hairline-ring")
+    expect(parsedLegacy.finish.borderStyle).toBe("ring")
     expect(parsedLegacy.interaction.stateResponse).toBe("lift")
     expect(parsedLegacy.interaction.focusRing).toBe("high-contrast")
     expect(parsedLegacy.familyOverrides.cards?.framing).toBe("nested")

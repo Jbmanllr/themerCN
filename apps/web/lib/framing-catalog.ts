@@ -390,7 +390,7 @@ export const FIELD_FILL_OPTIONS: readonly SurfaceOpticOption<FieldFill>[] = [
   {
     value: "outlined",
     label: "Outlined",
-    description: "Hairline bordered field container.",
+    description: "Thin-bordered field container.",
   },
   {
     value: "filled",

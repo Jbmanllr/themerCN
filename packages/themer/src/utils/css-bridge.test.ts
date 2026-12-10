@@ -777,7 +777,7 @@ describe("CSS Bridge stylesheet invariants", () => {
     }
   })
 
-  it("orders Density, Surface Contour, and hairline-ring relative to Container Framings, supports CardSurface in immersive/open, and guards inverted-overlays card bars", () => {
+  it("orders Density, Surface Contour, and ring Border Style relative to Container Framings, supports CardSurface in immersive/open, and guards inverted-overlays card bars", () => {
     const scopeOrder: string[] = []
     let componentsLayer: AtRule | undefined
     hostRoot.walkAtRules("layer", (rule: AtRule) => {
@@ -816,20 +816,18 @@ describe("CSS Bridge stylesheet invariants", () => {
       expect(fIdx, `missing envelope ${env}`).toBeGreaterThan(pillowIdx)
     }
 
-    // 2. hairline-ring comes AFTER closed outer envelopes (e-unified, e-nested, e-immersive)
+    // 2. ring comes AFTER closed outer envelopes (e-unified, e-nested, e-immersive)
     //    and BEFORE transparent-wrapper envelopes (e-split, e-open).
-    const hairlineIdx = indexOfScope('data-ui-border-style="hairline-ring"')
-    expect(hairlineIdx).toBeGreaterThan(
-      indexOfScope('data-ui-framing~="e-nested"')
-    )
-    expect(hairlineIdx).toBeGreaterThan(
+    const ringIdx = indexOfScope('data-ui-border-style="ring"')
+    expect(ringIdx).toBeGreaterThan(indexOfScope('data-ui-framing~="e-nested"'))
+    expect(ringIdx).toBeGreaterThan(
       indexOfScope('data-ui-framing~="e-immersive"')
     )
     for (const transparentEnv of ["e-split", "e-open"]) {
       expect(
         indexOfScope(`data-ui-framing~="${transparentEnv}"`),
-        `${transparentEnv} must come after hairline-ring to suppress phantom outer rings`
-      ).toBeGreaterThan(hairlineIdx)
+        `${transparentEnv} must come after ring to suppress phantom outer rings`
+      ).toBeGreaterThan(ringIdx)
     }
 
     // 3. Pillow contour pipes through --_ui-contour-bg (zero cross-framing descendant combinators),
@@ -927,7 +925,7 @@ describe("CSS Bridge stylesheet invariants", () => {
     })
   })
 
-  it("guards NavigationMenu popup :has() selectors, enforces >= 1px underlined fields (including OTP), places border-brighten & invert State Responses in @layer themer-bridge (including Workspace Preview), and routes borders through --surface-hairline / --ui-border-opacity", () => {
+  it("guards NavigationMenu popup :has() selectors, enforces >= 1px underlined fields (including OTP), places border-brighten & invert State Responses in @layer themer-bridge (including Workspace Preview), and routes borders through --border-subtle / --ui-border-opacity", () => {
     // 1. Every `:has([data-slot="navigation-menu-content"])` selector must be class-guarded (never bare ancestor match onto html/body).
     const unguardedNavHas: string[] = []
     hostRoot.walkRules((rule: Rule) => {
@@ -1039,7 +1037,7 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(previewHasDarkInvertHover).toBe(true)
     expect(previewToggleGroupPipe).toBe(true)
 
-    // 4. Border Opacity (`--surface-hairline` & `--ui-border-opacity`) applies uniformly across
+    // 4. Border Opacity (`--border-subtle` & `--ui-border-opacity`) applies uniformly across
     //    all 8 Container Framings, overlays, dividers, outline buttons/badges, and fields,
     //    and every `@layer themer-bridge` `border-color` rule guards on a color utility (never width-only `.border`/`.border-b`).
     const rawBorderFallbackDecls: string[] = []
@@ -1077,7 +1075,7 @@ describe("CSS Bridge stylesheet invariants", () => {
             (n) =>
               n.type === "decl" &&
               n.prop === "border-color" &&
-              n.value.includes("--surface-hairline")
+              n.value.includes("--border-subtle")
           )
         ) {
           hasOutlineButtonBorderRule = true
@@ -1089,7 +1087,7 @@ describe("CSS Bridge stylesheet invariants", () => {
             (n) =>
               n.type === "decl" &&
               n.prop === "border-color" &&
-              n.value.includes("--surface-hairline")
+              n.value.includes("--border-subtle")
           )
         ) {
           hasOutlineBadgeBorderRule = true
@@ -1100,6 +1098,25 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(hasOutlineButtonBorderRule).toBe(true)
     expect(hasOutlineBadgeBorderRule).toBe(true)
     expect(HOST_BRIDGE_CSS).toContain("var(--ui-border-opacity, 100%)")
+
+    // 5. Clean token vocabulary & modern cascade contract:
+    //    - Zero legacy `hairline` token/attribute names in Host or Preview bridge CSS.
+    //    - Section & BentoGrid borders cascade cleanly from `--section-border-*` / `--grid-border-*` -> `--border-width` / `--border-subtle`.
+    //    - Flush SectionContent uses zero negative margin hacks, and seamless BentoGrid uses orphan-cell-free single-edge borders (`gap: 0px`, transparent grid background).
+    for (const css of [HOST_BRIDGE_CSS, WORKSPACE_PREVIEW_BRIDGE_CSS]) {
+      expect(css).not.toContain("--surface-hairline")
+      expect(css).not.toContain("--hairline-width")
+      expect(css).not.toContain("--frame-section-hairline")
+      expect(css).not.toContain('data-ui-border-style="hairline-ring"')
+      expect(css).not.toContain('data-ui-finish="hairline"')
+    }
+    expect(HOST_BRIDGE_CSS).toContain("--section-border-width")
+    expect(HOST_BRIDGE_CSS).toContain("--section-border-color")
+    expect(HOST_BRIDGE_CSS).toContain("--grid-border-width")
+    expect(HOST_BRIDGE_CSS).toContain("--grid-border-color")
+    expect(HOST_BRIDGE_CSS).toContain('[data-grid-frame="rounded"]')
+    expect(HOST_BRIDGE_CSS).not.toContain("calc(var(--frame-section-px")
+    expect(HOST_BRIDGE_CSS).not.toContain("calc(var(--frame-section-py")
   })
 
   it("wires .group/button wrappers, concentric overlay/container/choice/conversation/menu/calendar/OTP radii, ghost/outline Bubble guards, and QuestionnaireChoice border opacity", () => {
@@ -1139,7 +1156,7 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(HOST_BRIDGE_CSS).toContain('[data-slot="attachment-media"]')
     expect(HOST_BRIDGE_CSS).toContain(".group\\/calendar")
 
-    // 3. BubbleContent preserves variant="ghost" rounded-none and variant="outline" hairline border (leaving focus ring intact).
+    // 3. BubbleContent preserves variant="ghost" rounded-none and variant="outline" subtle border (leaving focus ring intact).
     expect(HOST_BRIDGE_CSS).toContain(
       '[data-slot="bubble"]:not([data-variant="ghost"]) > [data-slot="bubble-content"]'
     )

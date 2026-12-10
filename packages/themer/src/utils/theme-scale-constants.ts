@@ -33,5 +33,5 @@ export const EXTENDED_SURFACE_COLOR_KEYS = [
   "surface-tray",
   "surface-well",
   "surface-floating",
-  "surface-hairline",
+  "border-subtle",
 ] as const

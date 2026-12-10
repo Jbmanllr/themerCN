@@ -76,8 +76,8 @@ import { cn } from "@workspace/ui/lib/utils"
 const CAROUSEL_SLIDES = [
   {
     id: "clean",
-    title: "Clean · Hairline",
-    detail: "Crisp hairline edges, unified framing, and neutral restraint.",
+    title: "Clean · Minimal",
+    detail: "Crisp 0.5px ring edges, unified framing, and neutral restraint.",
   },
   {
     id: "classic",

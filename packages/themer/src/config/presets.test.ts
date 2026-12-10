@@ -355,7 +355,7 @@ describe("resolvePreset (5-domain resolution)", () => {
 
     // Flagship presets resolve with their calibrated 5 domains and explicit per-mode shadow-opacity.
     const clean = resolvePreset("clean")
-    expect(clean.finish.profile).toBe("hairline")
+    expect(clean.finish.profile).toBe("minimal")
     expect(clean.framing.envelope).toBe("unified")
     expect(clean.framing.density).toBe("compact")
     expect(clean.finish.shadows?.light.opacity).toBe("0.08")

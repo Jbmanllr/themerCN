@@ -70,7 +70,6 @@ describe("live-theme-attrs", () => {
     expect(snapA).toBe(snapB)
     expect(snapA.colorMode).toBe("light")
     expect(snapA.shell).toBe("auto")
-    expect(snapA.pageStyle).toBe("open")
     expect(snapA.families).toEqual([])
     expect(snapA.finish).toBe(cleanHtmlAttributes["data-ui-finish"])
     expect(snapA.framing).toBe(cleanHtmlAttributes["data-ui-framing"])
@@ -96,7 +95,7 @@ describe("live-theme-attrs", () => {
 
     const ssrHtml = renderToStaticMarkup(createElement(ThemeProbe))
     expect(ssrHtml).toContain('data-mode-readout="light"')
-    expect(ssrHtml).toContain('data-finish-readout="hairline"')
+    expect(ssrHtml).toContain('data-finish-readout="minimal"')
     expect(ssrHtml).toContain('data-shell-readout="auto"')
     expect(ssrHtml).toContain(
       'data-framing-readout="unified/integrated/integrated"'
@@ -147,7 +146,7 @@ describe("live-theme-attrs", () => {
 
       expect(observeCount).toBe(1)
       expect(observedFilter).toEqual([...OBSERVED_THEME_ATTRIBUTES])
-      expect(OBSERVED_THEME_ATTRIBUTES).toHaveLength(21)
+      expect(OBSERVED_THEME_ATTRIBUTES).toHaveLength(20)
 
       const triggerMutation = () => {
         for (const cb of observerCallbacks) cb()
@@ -158,12 +157,11 @@ describe("live-theme-attrs", () => {
       expect(listenerA).toHaveBeenCalledTimes(0)
       expect(getLiveDocumentThemeSnapshot()).toBe(first)
 
-      // Mutating dark class, finish, framing, shell, page, and families updates snapshot and notifies once.
+      // Mutating dark class, finish, framing, shell, and families updates snapshot and notifies once.
       attrs.set("class", "font-inter dark")
       attrs.set("data-ui-finish", "glazed")
       attrs.set("data-ui-framing", "e-split h-integrated f-sleeve")
       attrs.set("data-ui-shell", "floating")
-      attrs.set("data-ui-page", "rails")
       attrs.set("data-ui-families", "cards-framing-nested overlays-material")
       triggerMutation()
 
@@ -176,7 +174,6 @@ describe("live-theme-attrs", () => {
       expect(updated.colorMode).toBe("dark")
       expect(updated.finish).toBe("glazed")
       expect(updated.shell).toBe("floating")
-      expect(updated.pageStyle).toBe("rails")
       expect(updated.framingTuple).toEqual({
         envelope: "split",
         header: "integrated",

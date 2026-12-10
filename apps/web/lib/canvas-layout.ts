@@ -1,8 +1,9 @@
 /**
  * Pure `lib`-layer state model and Tailwind layout class mappings for the
- * Playground's live Macro Page Sections (`SectionRail` + `Section` style, rail
- * width, vertical rhythm), Meso Panel Framing (`Panel` / `PanelSurface` global
- * override, per-panel overrides, size), and BentoGrid controls.
+ * Playground's consumer-composed Page Sections (`SectionRail` + `Section`
+ * guide, rail width, vertical rhythm), Meso Panel Framing (`Panel` /
+ * `PanelSurface` global override, per-panel overrides, size), and BentoGrid
+ * controls (including zero-double-border `flush` mode).
  *
  * Imports ZERO modules from `@/components` or `themercn`.
  */
@@ -13,9 +14,7 @@ import {
   type CatalogFrameComposition,
 } from "@/lib/framing-catalog"
 
-export type PageSectionStyleOption =
-  "open" | "rails" | "crosshairs" | "ruled" | "boxed"
-export type PageSectionControl = "global" | PageSectionStyleOption
+export type SectionGuideOption = "none" | "rails" | "crosshairs" | "ruled"
 export type PageRailWidthOption = "default" | "wide" | "full"
 export type PageSectionRhythmOption = "sm" | "default" | "lg"
 
@@ -29,44 +28,44 @@ export type CanvasGridGap = "tight" | "normal" | "relaxed" | "wide" | "airy"
 export type CanvasGridColumns = "auto" | "2" | "3" | "4"
 
 export interface CanvasLayoutState {
-  readonly pageStyle: PageSectionControl
+  readonly railGuide: SectionGuideOption
   readonly railWidth: PageRailWidthOption
   readonly sectionRhythm: PageSectionRhythmOption
   readonly panelFraming: PanelFramingControl
   readonly panelOverrides: Readonly<Record<string, PanelFramingOverride>>
   readonly panelSize: PanelSizeOption
   readonly gridVariant: CanvasGridMode
+  readonly gridFlush: boolean
   readonly gridMarks: boolean
   readonly gridGap: CanvasGridGap
   readonly gridCols: CanvasGridColumns
 }
 
 export const DEFAULT_CANVAS_LAYOUT: CanvasLayoutState = {
-  pageStyle: "global",
+  railGuide: "none",
   railWidth: "default",
   sectionRhythm: "default",
   panelFraming: "global",
   panelOverrides: {},
   panelSize: "default",
   gridVariant: "seamless",
-  gridMarks: true,
+  gridFlush: true,
+  gridMarks: false,
   gridGap: "relaxed",
   gridCols: "auto",
 }
 
-export interface PageSectionStyleOptionMeta {
-  readonly value: PageSectionStyleOption
+export interface SectionGuideOptionMeta {
+  readonly value: SectionGuideOption
   readonly label: string
 }
 
-export const PAGE_SECTION_STYLE_OPTIONS: readonly PageSectionStyleOptionMeta[] =
-  [
-    { value: "open", label: "Open" },
-    { value: "rails", label: "Rails" },
-    { value: "crosshairs", label: "Marks" },
-    { value: "ruled", label: "Ruled" },
-    { value: "boxed", label: "Boxed" },
-  ] as const
+export const SECTION_GUIDE_OPTIONS: readonly SectionGuideOptionMeta[] = [
+  { value: "none", label: "Open" },
+  { value: "ruled", label: "Ruled" },
+  { value: "rails", label: "Rails" },
+  { value: "crosshairs", label: "Crosshairs" },
+] as const
 
 export interface PageRailWidthOptionMeta {
   readonly value: PageRailWidthOption
@@ -156,22 +155,15 @@ export const PANEL_FRAMING_SELECT_ITEMS: readonly {
   { value: "immersive", label: "Immersive" },
 ] as const
 
-export function isPageSectionStyleOption(
+export function isSectionGuideOption(
   value: unknown
-): value is PageSectionStyleOption {
+): value is SectionGuideOption {
   return (
-    value === "open" ||
+    value === "none" ||
     value === "rails" ||
     value === "crosshairs" ||
-    value === "ruled" ||
-    value === "boxed"
+    value === "ruled"
   )
-}
-
-export function isPageSectionControl(
-  value: unknown
-): value is PageSectionControl {
-  return value === "global" || isPageSectionStyleOption(value)
 }
 
 export function isPageRailWidthOption(
@@ -263,13 +255,14 @@ export function applyPanelOverride(
 /** True when any Canvas Studio layout setting or per-panel override diverges from defaults. */
 export function isCanvasLayoutCustomized(state: CanvasLayoutState): boolean {
   return (
-    state.pageStyle !== DEFAULT_CANVAS_LAYOUT.pageStyle ||
+    state.railGuide !== DEFAULT_CANVAS_LAYOUT.railGuide ||
     state.railWidth !== DEFAULT_CANVAS_LAYOUT.railWidth ||
     state.sectionRhythm !== DEFAULT_CANVAS_LAYOUT.sectionRhythm ||
     state.panelFraming !== DEFAULT_CANVAS_LAYOUT.panelFraming ||
     Object.keys(state.panelOverrides).length > 0 ||
     state.panelSize !== DEFAULT_CANVAS_LAYOUT.panelSize ||
     state.gridVariant !== DEFAULT_CANVAS_LAYOUT.gridVariant ||
+    state.gridFlush !== DEFAULT_CANVAS_LAYOUT.gridFlush ||
     state.gridMarks !== DEFAULT_CANVAS_LAYOUT.gridMarks ||
     state.gridGap !== DEFAULT_CANVAS_LAYOUT.gridGap ||
     state.gridCols !== DEFAULT_CANVAS_LAYOUT.gridCols

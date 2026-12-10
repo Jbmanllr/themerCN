@@ -10,7 +10,7 @@ import {
 } from "@/lib/design-system"
 
 describe("SectionFraming & FramingComposer SSR contracts", () => {
-  it("renders 4 dedicated Macro Section bands without box-in-box wrappers, exact 6 unique ComponentSlot slugs, all 8 framing demos, composer, optics lab, seamless BentoGrid with 4 marks, and Well", () => {
+  it("renders 5 dedicated Macro Section bands (including flush & padded BentoGrid comparison) without box-in-box wrappers, exact 6 unique ComponentSlot slugs, all 8 framing demos, composer, optics lab, seamless BentoGrids with marks, and Well", () => {
     const html = renderToStaticMarkup(
       <SectionFraming filter={filterPlaygroundCatalog("")} />
     )
@@ -20,10 +20,11 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
       "sec-framing-recipes",
       "sec-surface-optics",
       "sec-bento-grid",
+      "sec-bento-grid-padded",
     ]) {
       expect(html, `band ${sectionId}`).toContain(`id="${sectionId}"`)
     }
-    expect(html.match(/<section[^>]*data-frame="section"/g)).toHaveLength(4)
+    expect(html.match(/<section[^>]*data-frame="section"/g)).toHaveLength(5)
     // FramingComposer & SurfaceOpticsLab sit directly inside SectionContent without fake wrapper cards.
     expect(html).not.toContain("bg-card/50")
 
@@ -58,12 +59,15 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
     expect(html).toContain('data-testid="surface-optics-lab"')
     expect(html).toContain('data-testid="surface-optics-stage"')
     expect(html).toContain('data-testid="bento-grid-controls"')
+    expect(html).toContain('data-testid="bento-grid-padded-controls"')
+    expect(html).toContain('data-content-frame="flush"')
+    expect(html).toContain('data-grid-flush="true"')
     expect(html).toContain('data-grid="seamless"')
     expect(html).toContain('data-grid-marks="true"')
     expect(html.match(/data-grid-mark="/g)).toHaveLength(4)
     expect(html).toContain('data-depth="sunken"')
 
-    // Seamless BentoGrid must keep hairline gap (never inject gapped gap-6 utility).
+    // Seamless BentoGrid must keep border-collapse seams (never inject gapped gap-6 utility).
     const seamlessBentoTag = html.match(/<div[^>]*data-grid="seamless"[^>]*>/)
     expect(seamlessBentoTag).not.toBeNull()
     expect(seamlessBentoTag?.[0]).not.toContain("gap-6")

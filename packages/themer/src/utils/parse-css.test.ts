@@ -523,7 +523,7 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
         --ui-border-opacity: 35%;
         --ui-contour-strength: 60%;
         --ui-bevel-depth: 25%;
-        --surface-hairline: color-mix(in oklab, var(--border) 35%, transparent);
+        --border-subtle: color-mix(in oklab, var(--border) 35%, transparent);
       }
     `)
     expect(parsed.finish.borderOpacityPct).toBe(35)
@@ -1130,15 +1130,5 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     expect(parsed.color.light?.primary).toBe("oklch(1 0 0 / 10.1%)")
     expect(parsed.color.light?.accent).toBe("oklch(0.7 0.32 145)")
     expect(parsed.color.light?.border).toBe("oklch(0 0 0 / 0%)")
-  })
-
-  it("parses root data-ui-page attributes and warns on invalid values", () => {
-    const valid = parseThemeCss('<html data-ui-page="crosshairs"> :root {}')
-    expect(valid.framing.page).toBe("crosshairs")
-    expect(valid.warnings).toEqual([])
-
-    const invalid = parseThemeCss('<html data-ui-page="unknown"> :root {}')
-    expect(invalid.framing.page).toBeUndefined()
-    expect(invalid.warnings.join(" ")).toContain('data-ui-page="unknown"')
   })
 })

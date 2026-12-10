@@ -38,6 +38,7 @@ import { SectionForms } from "@/components/playground/section-forms"
 import { SectionFraming } from "@/components/playground/section-framing"
 import { SectionHero } from "@/components/playground/section-hero"
 import { SectionLayers } from "@/components/playground/section-layers"
+import { SectionLayoutAtlas } from "@/components/playground/section-layout-atlas"
 import {
   SectionFeedback,
   SectionMedia,
@@ -114,6 +115,7 @@ import {
 
 const ARCHITECTURE_ICONS: Record<ArchitectureSectionId, ComponentType> = {
   overview: CompassIcon,
+  "sec-layout-atlas": LayoutGridIcon,
   "sec-layers": LayersIcon,
   "sec-scopes": ScanEyeIcon,
 }
@@ -182,6 +184,7 @@ export function isTargetFilteredOut(
     targetId === "live-theme-island" ||
     targetId === "overview" ||
     targetId === "sec-framing" ||
+    targetId === "sec-layout-atlas" ||
     targetId === "sec-layers" ||
     targetId === "sec-scopes"
   ) {
@@ -259,7 +262,7 @@ function PlaygroundWorkspace({
   filter: PlaygroundFilterResult
 }) {
   const { setOpenMobile } = useSidebar()
-  const { pageStyle, railWidth } = useCanvasLayout()
+  const { railGuide, railWidth } = useCanvasLayout()
 
   const handleNavigate = useCallback(
     (
@@ -550,6 +553,13 @@ function PlaygroundWorkspace({
                 Framing
               </a>
               <a
+                href="#sec-layout-atlas"
+                onClick={(event) => handleNavigate("sec-layout-atlas", event)}
+                className="hidden shrink-0 text-muted-foreground transition-colors hover:text-foreground @[78rem]/topbar:inline"
+              >
+                Sections &amp; Grids
+              </a>
+              <a
                 href="#sec-layers"
                 onClick={(event) => handleNavigate("sec-layers", event)}
                 className="hidden shrink-0 text-muted-foreground transition-colors hover:text-foreground @[78rem]/topbar:inline"
@@ -671,10 +681,12 @@ function PlaygroundWorkspace({
 
               <SectionRail
                 data-testid="playground-section-rail"
-                pageStyle={pageStyle === "global" ? undefined : pageStyle}
+                guide={railGuide}
                 width={railWidth}
               >
                 <SectionFraming filter={filter} />
+
+                <SectionLayoutAtlas />
 
                 <PlaygroundSection
                   id="sec-layers"
@@ -729,7 +741,7 @@ function PlaygroundWorkspace({
           {filter.isFiltering && (
             <SectionRail
               data-testid="playground-section-rail"
-              pageStyle={pageStyle === "global" ? undefined : pageStyle}
+              guide={railGuide}
               width={railWidth}
             >
               <Section as="section" rhythm="sm" tone="muted">

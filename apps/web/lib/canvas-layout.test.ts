@@ -10,34 +10,37 @@ import {
   isCanvasGridMode,
   isCanvasLayoutCustomized,
   isPageRailWidthOption,
-  isPageSectionControl,
   isPageSectionRhythmOption,
-  isPageSectionStyleOption,
   isPanelFramingSelectValue,
   isPanelSizeOption,
+  isSectionGuideOption,
   resolveGridColsClass,
 } from "./canvas-layout"
 
 describe("canvas-layout pure model", () => {
-  it("starts on global Macro page sections, 1200px default rail, global Meso panel framing, and seamless marks", () => {
+  it("starts on open consumer section rail, 1200px default rail, global Meso panel framing, and flush seamless grid", () => {
     expect(DEFAULT_CANVAS_LAYOUT).toEqual({
-      pageStyle: "global",
+      railGuide: "none",
       railWidth: "default",
       sectionRhythm: "default",
       panelFraming: "global",
       panelOverrides: {},
       panelSize: "default",
       gridVariant: "seamless",
-      gridMarks: true,
+      gridFlush: true,
+      gridMarks: false,
       gridGap: "relaxed",
       gridCols: "auto",
     })
     expect(isCanvasLayoutCustomized(DEFAULT_CANVAS_LAYOUT)).toBe(false)
   })
 
-  it("detects customization across Macro page controls, Meso panel controls, and BentoGrid settings", () => {
+  it("detects customization across section rail guides, Meso panel controls, and BentoGrid settings", () => {
     expect(
-      isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, pageStyle: "rails" })
+      isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, railGuide: "rails" })
+    ).toBe(true)
+    expect(
+      isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, gridFlush: false })
     ).toBe(true)
     expect(
       isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, railWidth: "wide" })
@@ -114,16 +117,12 @@ describe("canvas-layout pure model", () => {
   })
 
   it("validates all control unions with strict type guards", () => {
-    expect(isPageSectionStyleOption("open")).toBe(true)
-    expect(isPageSectionStyleOption("rails")).toBe(true)
-    expect(isPageSectionStyleOption("crosshairs")).toBe(true)
-    expect(isPageSectionStyleOption("ruled")).toBe(true)
-    expect(isPageSectionStyleOption("boxed")).toBe(true)
-    expect(isPageSectionStyleOption("global")).toBe(false)
-
-    expect(isPageSectionControl("global")).toBe(true)
-    expect(isPageSectionControl("crosshairs")).toBe(true)
-    expect(isPageSectionControl("cards")).toBe(false)
+    expect(isSectionGuideOption("none")).toBe(true)
+    expect(isSectionGuideOption("rails")).toBe(true)
+    expect(isSectionGuideOption("crosshairs")).toBe(true)
+    expect(isSectionGuideOption("ruled")).toBe(true)
+    expect(isSectionGuideOption("boxed")).toBe(false)
+    expect(isSectionGuideOption("global")).toBe(false)
 
     expect(isPageRailWidthOption("default")).toBe(true)
     expect(isPageRailWidthOption("wide")).toBe(true)

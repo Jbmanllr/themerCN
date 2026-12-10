@@ -18,7 +18,8 @@ export function isShellSidebarCollapsible(
   return value === "icon" || value === "offcanvas"
 }
 
-export type ArchitectureSectionId = "overview" | "sec-layers" | "sec-scopes"
+export type ArchitectureSectionId =
+  "overview" | "sec-layout-atlas" | "sec-layers" | "sec-scopes"
 
 export interface ArchitectureSectionMeta {
   readonly id: ArchitectureSectionId
@@ -35,6 +36,13 @@ export const ARCHITECTURE_SECTIONS: readonly ArchitectureSectionMeta[] = [
     shortLabel: "Overview",
     description:
       "Live snapshot of the active Theme across all five orthogonal domains.",
+  },
+  {
+    id: "sec-layout-atlas",
+    title: "Sections & Grids",
+    shortLabel: "Sections & Grids",
+    description:
+      "Complete atlas of SectionRail guides, SectionContent frames, and BentoGrid arrangements driven by token cascade and CSS @scope.",
   },
   {
     id: "sec-layers",
@@ -203,7 +211,7 @@ const RAW_SECTIONS: readonly RawSection[] = [
       ["accordion", "cards", "Disclosure list opening one or many panels."],
       ["collapsible", "cards", "Single expandable audit summary block."],
       ["empty", "cards", "Structured zero-state prompt with action."],
-      ["separator", "shell", "Horizontal and vertical hairline divider."],
+      ["separator", "shell", "Horizontal and vertical subtle border divider."],
     ],
   },
   {

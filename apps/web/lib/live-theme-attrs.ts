@@ -5,15 +5,14 @@ import { useSyncExternalStore } from "react"
 import { cleanHtmlAttributes } from "@/lib/brand/clean"
 
 /**
- * All 21 `<html>` attributes observed live by the Playground's architecture
- * readouts (`class` for Color mode plus the 20 managed `data-ui-*` axes).
+ * All 20 `<html>` attributes observed live by the Playground's architecture
+ * readouts (`class` for Color mode plus the 19 managed `data-ui-*` axes).
  */
 export const OBSERVED_THEME_ATTRIBUTES = [
   "class",
   "data-ui-finish",
   "data-ui-framing",
   "data-ui-shell",
-  "data-ui-page",
   "data-ui-control-shape",
   "data-ui-corner-shape",
   "data-ui-material",
@@ -44,7 +43,6 @@ export interface LiveDocumentTheme {
   readonly framing: string
   readonly framingTuple: FramingTuple
   readonly shell: string
-  readonly pageStyle: string
   readonly controlShape: string
   readonly cornerShape: string
   readonly material: string
@@ -99,7 +97,6 @@ const SERVER_LIVE_THEME_SNAPSHOT: LiveDocumentTheme = {
   framing: cleanHtmlAttributes["data-ui-framing"],
   framingTuple: parseFramingTuple(cleanHtmlAttributes["data-ui-framing"]),
   shell: "auto",
-  pageStyle: "open",
   controlShape: cleanHtmlAttributes["data-ui-control-shape"],
   cornerShape: cleanHtmlAttributes["data-ui-corner-shape"],
   material: cleanHtmlAttributes["data-ui-material"],
@@ -152,8 +149,6 @@ function readDocumentReading(): SerializedReading | null {
   const framing = readAttrOrDefault(root, "data-ui-framing")
   const shellRaw = root.getAttribute("data-ui-shell")?.trim()
   const shell = shellRaw && shellRaw.length > 0 ? shellRaw : "auto"
-  const pageRaw = root.getAttribute("data-ui-page")?.trim()
-  const pageStyle = pageRaw && pageRaw.length > 0 ? pageRaw : "open"
   const controlShape = readAttrOrDefault(root, "data-ui-control-shape")
   const cornerShape = readAttrOrDefault(root, "data-ui-corner-shape")
   const material = readAttrOrDefault(root, "data-ui-material")
@@ -178,7 +173,6 @@ function readDocumentReading(): SerializedReading | null {
     finish,
     framing,
     shell,
-    pageStyle,
     controlShape,
     cornerShape,
     material,
@@ -208,7 +202,6 @@ function readDocumentReading(): SerializedReading | null {
       framing,
       framingTuple: parseFramingTuple(framing),
       shell,
-      pageStyle,
       controlShape,
       cornerShape,
       material,

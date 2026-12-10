@@ -146,16 +146,18 @@ describe("resolveFinishDefaults & resolveEffectivePhysics", () => {
       iconStroke: "1.75",
       framePad: "6px",
     })
-    expect(resolved.hairline).toMatchObject({
-      elevation: "hairline",
+    expect(resolved.minimal).toMatchObject({
+      elevation: "subtle",
       darkElevation: "border-rim",
-      borderWidth: "0px",
-      borderStyle: "hairline-ring",
+      borderWidth: "0.5px",
+      borderStyle: "ring",
       iconStroke: "1.5",
       framePad: "4px",
     })
     expect(resolved.soft).toMatchObject({
       elevation: "soft",
+      borderWidth: "1px",
+      borderStyle: "ring",
       controlBevel: "machined",
       specularRim: "subtle",
       stateResponse: "press-depress",
@@ -261,7 +263,7 @@ describe("deriveSurfaceProperties formulas", () => {
       "color-mix(in oklab, var(--background) 78%, black)"
     )
     expect(light.properties["--surface-floating"]).toBe("var(--popover)")
-    expect(light.properties["--surface-hairline"]).toBe("var(--border)")
+    expect(light.properties["--border-subtle"]).toBe("var(--border)")
     expect(light.properties["--ui-surface-current"]).toBe("var(--background)")
     expect(light.properties["--ui-stroke-transparent"]).toBe("transparent")
 
@@ -300,7 +302,8 @@ describe("deriveSurfaceProperties formulas", () => {
     expect(light.properties["--ui-border-width-base"]).toBe("1px")
     expect(KNOWN_DERIVED_GLOBAL_PROPERTIES).toContain("--ui-border-width-base")
     expect(light.properties["--ui-control-border-width"]).toBe("1px")
-    expect(light.properties["--hairline-width"]).toBe("1px")
+    expect(light.properties["--hairline-width"]).toBeUndefined()
+    expect(light.properties["--surface-hairline"]).toBeUndefined()
     expect(light.properties["--material-blur"]).toBe("0px")
     expect(light.properties["--material-saturate"]).toBe("100%")
     expect(light.properties["--default-transition-duration"]).toBe("120ms")
@@ -364,7 +367,7 @@ describe("deriveSurfaceProperties formulas", () => {
       },
     })
     const { properties } = deriveSurfaceProperties(theme, "light")
-    expect(properties["--surface-hairline"]).toBe(
+    expect(properties["--border-subtle"]).toBe(
       "color-mix(in oklab, var(--border) 60%, transparent)"
     )
     expect(properties["--ui-border-opacity"]).toBe("60%")
@@ -383,9 +386,9 @@ describe("deriveSurfaceProperties formulas", () => {
   it("scales elevation and floating rim shadows with borderOpacityPct and omits --ui-border-opacity when unset", () => {
     const cleanDefault = makeTheme({
       finish: {
-        profile: "hairline",
-        borderStyle: "hairline-ring",
-        borderWidth: "0px",
+        profile: "minimal",
+        borderStyle: "ring",
+        borderWidth: "0.5px",
       },
     })
     expect(
@@ -401,9 +404,9 @@ describe("deriveSurfaceProperties formulas", () => {
 
     const cleanZero = makeTheme({
       finish: {
-        profile: "hairline",
-        borderStyle: "hairline-ring",
-        borderWidth: "0px",
+        profile: "minimal",
+        borderStyle: "ring",
+        borderWidth: "0.5px",
         borderOpacityPct: 0,
       },
     })
@@ -416,9 +419,9 @@ describe("deriveSurfaceProperties formulas", () => {
 
     const cleanHalf = makeTheme({
       finish: {
-        profile: "hairline",
-        borderStyle: "hairline-ring",
-        borderWidth: "0px",
+        profile: "minimal",
+        borderStyle: "ring",
+        borderWidth: "0.5px",
         borderOpacityPct: 50,
       },
     })
@@ -434,7 +437,7 @@ describe("deriveSurfaceProperties formulas", () => {
     })
     expect(
       deriveSurfaceProperties(softTheme, "light").properties["--shadow-surface"]
-    ).toContain("0 0 0 1px var(--surface-hairline)")
+    ).toContain("0 0 0 1px var(--border-subtle)")
 
     const noneRimZero = makeTheme({
       finish: {
@@ -684,9 +687,9 @@ describe("buildResolvedRestore", () => {
 
     // Equal mode-bound tokens (var()-bearing derived surfaces and equal raw colors)
     // emit in BOTH light and dark so static Host mode blocks cannot shadow LiveThemeIsland (S2-F03).
-    expect(restore.common["surface-hairline"]).toBeUndefined()
-    expect(restore.light["surface-hairline"]).toBeTruthy()
-    expect(restore.dark["surface-hairline"]).toBeTruthy()
+    expect(restore.common["border-subtle"]).toBeUndefined()
+    expect(restore.light["border-subtle"]).toBeTruthy()
+    expect(restore.dark["border-subtle"]).toBeTruthy()
     expect(restore.common["ui-state-hover"]).toBeUndefined()
     expect(restore.light["ui-state-hover"]).toBeTruthy()
     expect(restore.dark["ui-state-hover"]).toBeTruthy()
@@ -833,15 +836,5 @@ describe("buildResolvedRestore", () => {
     expect(restoreDark.darkOnly?.accent2).toBe("#f59e0b")
     expect(restoreDark.dark.accent2).toBeUndefined()
     expect(restoreDark.light.accent2).toBeUndefined()
-  })
-
-  it("omits data-ui-page on default open and emits it conditionally for non-open page section styles", () => {
-    expect(
-      computeThemeAttributes(defaultThemeState)["data-ui-page"]
-    ).toBeUndefined()
-    for (const page of ["rails", "crosshairs", "ruled", "boxed"] as const) {
-      const attrs = computeThemeAttributes(makeTheme({ framing: { page } }))
-      expect(attrs["data-ui-page"]).toBe(page)
-    }
   })
 })

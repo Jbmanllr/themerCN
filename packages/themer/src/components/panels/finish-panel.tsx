@@ -42,7 +42,7 @@ import {
 
 const FINISH_OPTIONS: readonly ChipOption<Finish>[] = [
   { value: "flat", label: "Flat" },
-  { value: "hairline", label: "Hairline" },
+  { value: "minimal", label: "Minimal" },
   { value: "soft", label: "Soft" },
   { value: "machined", label: "Machined" },
   { value: "glazed", label: "Glazed" },
@@ -65,7 +65,7 @@ const MATERIAL_OPTIONS: readonly ChipOption<Material>[] = [
 
 const ELEVATION_OPTIONS: readonly ChipOption<Elevation>[] = [
   { value: "none", label: "None" },
-  { value: "hairline", label: "Hairline" },
+  { value: "subtle", label: "Subtle" },
   { value: "soft", label: "Soft" },
   { value: "diffused", label: "Diffused" },
   { value: "stepped", label: "Stepped" },
@@ -116,11 +116,11 @@ const FINISH_FAMILIES: readonly ComponentFamilyId[] = [
 
 const BORDER_STYLE_OPTIONS: readonly ChipOption<BorderStyle>[] = [
   { value: "solid", label: "Solid" },
-  { value: "hairline-ring", label: "Hairline Ring" },
+  { value: "ring", label: "Ring" },
   { value: "dashed", label: "Dashed" },
 ]
 
-const BORDER_WIDTH_PRESETS = ["0px", "1px", "1.5px", "2px", "3px"] as const
+const BORDER_WIDTH_PRESETS = ["0px", "0.5px", "1px", "2px", "3px"] as const
 const GLASS_BLUR_PRESETS = [0, 8, 12, 20, 32] as const
 const ELEVATION_STRENGTH_PRESETS = [0, 50, 100, 150, 200] as const
 

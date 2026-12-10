@@ -217,12 +217,16 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       flexWrap: "wrap",
     })
 
-    // <BentoGrid variant="seamless" marks="crosshair"> renders 4 out-of-flow corner marks.
+    // <BentoGrid variant="seamless" marks="crosshair"> renders outer corners + inner column T-junctions (8 vertices for 3 columns).
     const bento = page.locator(
       'section#sec-bento-grid-padded [data-grid="seamless"][data-grid-marks="crosshair"]'
     )
     await expect(bento).toBeVisible()
-    await expect(bento.locator("[data-grid-mark]")).toHaveCount(4)
+    await expect(
+      bento.locator('[data-grid-mark][data-grid-vertex="true"]')
+    ).toHaveCount(8)
+    await expect(bento.locator('[data-grid-mark="t"]')).toHaveCount(2)
+    await expect(bento.locator('[data-grid-mark="b"]')).toHaveCount(2)
 
     // <Well data-depth="sunken"> and <Section data-frame="section"> stay strictly off <html>.
     await expect(page.locator('[data-depth="sunken"]').first()).toBeVisible()
@@ -461,6 +465,53 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       gridCellWidth: 2,
     })
     await selectOption(atlas, page, "Atlas scoped border width", "Follow Theme")
+
+    // Complex asymmetric BentoGrid in Corner Marks sandbox renders all 9 topological vertex roles (tl, tr, bl, br, t, b, l, r, x).
+    const marksSection = atlas.getByTestId("atlas-corner-marks")
+    await marksSection.scrollIntoViewIfNeeded()
+    const complexGridStage = marksSection.getByTestId(
+      "atlas-corner-marks-grid-stage"
+    )
+    const complexGrid = complexGridStage.locator('[data-grid="seamless"]')
+    await expect(
+      complexGrid.locator('[data-grid-mark][data-grid-vertex="true"]')
+    ).toHaveCount(15)
+    const complexRoles = await complexGrid.evaluate((el) =>
+      Array.from(
+        new Set(
+          Array.from(el.querySelectorAll("[data-grid-mark]")).map((m) =>
+            m.getAttribute("data-grid-mark")
+          )
+        )
+      ).sort()
+    )
+    expect(complexRoles).toEqual([
+      "b",
+      "bl",
+      "br",
+      "l",
+      "r",
+      "t",
+      "tl",
+      "tr",
+      "x",
+    ])
+    await selectOption(
+      marksSection,
+      page,
+      "Corner marks sandbox grid vertices",
+      "Outer corners"
+    )
+    await expect(complexGrid.locator("[data-grid-mark]")).toHaveCount(4)
+    await selectOption(
+      marksSection,
+      page,
+      "Corner marks sandbox grid vertices",
+      "All intersections"
+    )
+    await expect(
+      complexGrid.locator('[data-grid-mark][data-grid-vertex="true"]')
+    ).toHaveCount(15)
 
     // Section Breaks sandbox verifies Gap, Rails, Hatched, sizes, rail guides, and custom token overrides.
     const breakSection = atlas.getByTestId("atlas-section-breaks")
@@ -727,7 +778,9 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await expect(
       bentoSection.locator('[data-grid="seamless"][data-grid-marks="brackets"]')
     ).toBeVisible()
-    await expect(bentoSection.locator("[data-grid-mark]")).toHaveCount(4)
+    await expect(
+      bentoSection.locator('[data-grid-mark][data-grid-vertex="true"]')
+    ).toHaveCount(8)
     const markSize = await bentoSection
       .locator('[data-grid-mark="tl"]')
       .evaluate((el) => {
@@ -738,6 +791,17 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
         }
       })
     expect(markSize).toEqual({ width: 10, height: 10 })
+    const topTSize = await bentoSection
+      .locator('[data-grid-mark="t"]')
+      .first()
+      .evaluate((el) => {
+        const cs = getComputedStyle(el)
+        return {
+          width: Number.parseFloat(cs.width),
+          height: Number.parseFloat(cs.height),
+        }
+      })
+    expect(topTSize).toEqual({ width: 19, height: 10 })
   })
 
   test("exercises all 8 AI & Agent Workspace primitives interactively", async ({

@@ -1577,6 +1577,9 @@ describe("CSS Bridge stylesheet invariants", () => {
       "--_section-has-x-bw: 0px",
       "--_mark-up-h: var(--_mark-size)",
       "transform: scaleX(-1)",
+      'data-grid-vertex="true"',
+      'data-grid-mark="x"',
+      'data-grid-outer="t"',
     ]) {
       expect(rootScopeCss).toContain(token)
     }

@@ -131,7 +131,7 @@ describe("SectionLayoutAtlas SSR contracts", () => {
     expect(html).toContain("&lt;SectionBreak")
   })
 
-  it("wires all 11 shadcn Select controls with explicit Base UI items and null-safe value handlers", () => {
+  it("wires all 13 shadcn Select controls with explicit Base UI items and null-safe value handlers", () => {
     renderToStaticMarkup(<SectionLayoutAtlas />)
 
     const byLabel = (label: string) =>
@@ -142,12 +142,14 @@ describe("SectionLayoutAtlas SSR contracts", () => {
     const markColorSelect = byLabel("Atlas scoped mark color")
     const marksGuideSelect = byLabel("Corner marks sandbox rail guide")
     const marksFinishSelect = byLabel("Corner marks sandbox corner finish")
+    const marksScopeSelect = byLabel("Corner marks sandbox grid vertices")
     const marksSizeSelect = byLabel("Corner marks sandbox mark size")
     const variantSelect = byLabel("Section break variant")
     const sizeSelect = byLabel("Section break size")
     const guideSelect = byLabel("Section break rail guide")
     const breakMarksSelect = byLabel("Section break corner marks")
     const bentoMarksSelect = byLabel("Atlas BentoGrid corner finish")
+    const bentoMarkScopeSelect = byLabel("Atlas BentoGrid grid vertices")
 
     expect(widthSelect?.value).toBe("theme")
     expect(widthSelect?.items?.map((item) => item.label)).toEqual([
@@ -188,7 +190,7 @@ describe("SectionLayoutAtlas SSR contracts", () => {
     marksGuideSelect?.onValueChange?.("rails")
     marksGuideSelect?.onValueChange?.(null)
 
-    expect(marksFinishSelect?.value).toBe("extend")
+    expect(marksFinishSelect?.value).toBe("brackets")
     expect(marksFinishSelect?.items?.map((item) => item.label)).toEqual([
       "None",
       "Extend",
@@ -197,10 +199,15 @@ describe("SectionLayoutAtlas SSR contracts", () => {
       "Crop",
       "Dots",
     ])
-    marksFinishSelect?.onValueChange?.("brackets")
+    marksFinishSelect?.onValueChange?.("extend")
     marksFinishSelect?.onValueChange?.("crop")
     marksFinishSelect?.onValueChange?.("dots")
     marksFinishSelect?.onValueChange?.(null)
+
+    expect(marksScopeSelect?.value).toBe("all")
+    marksScopeSelect?.onValueChange?.("corners")
+    marksScopeSelect?.onValueChange?.("all")
+    marksScopeSelect?.onValueChange?.(null)
 
     expect(marksSizeSelect?.value).toBe("10px")
     marksSizeSelect?.onValueChange?.("8px")
@@ -251,6 +258,11 @@ describe("SectionLayoutAtlas SSR contracts", () => {
     bentoMarksSelect?.onValueChange?.("extend")
     bentoMarksSelect?.onValueChange?.("dots")
     bentoMarksSelect?.onValueChange?.(null)
+
+    expect(bentoMarkScopeSelect?.value).toBe("all")
+    bentoMarkScopeSelect?.onValueChange?.("corners")
+    bentoMarkScopeSelect?.onValueChange?.("all")
+    bentoMarkScopeSelect?.onValueChange?.(null)
   })
 
   it("renders all 4 SectionContent frame modes and SectionFooter frames with explicit element names", () => {

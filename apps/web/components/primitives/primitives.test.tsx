@@ -23,7 +23,11 @@ import {
   stripMobileFramingProps,
   subscribeAppShell,
 } from "./app-sidebar"
-import { BentoGrid } from "./bento-grid"
+import {
+  BentoGrid,
+  computeBentoVertices,
+  observeBentoGridVertices,
+} from "./bento-grid"
 import { CardSurface } from "./card-surface"
 import {
   ENVELOPE_COMPATIBLE_CAPS,
@@ -216,6 +220,313 @@ describe("Local Primitives", () => {
       expect(seamless.match(/aria-hidden="true"/g)).toHaveLength(4)
       expect(seamless).not.toContain("size-2.5")
       expect(seamless).toContain("grid-cols-2")
+    }
+  })
+
+  it("computes exact 9-role topological vertices and open-edge exposure for complex asymmetric and orphan BentoGrid layouts", () => {
+    // 7-cell asymmetric 4-column bento grid:
+    // Row 0-1: A (col 0..2, row 0..2), B (col 2..3, row 0..1), C (col 3..4, row 0..1)
+    //          D (col 2..3, row 1..2), E (col 3..4, row 1..2)
+    // Row 2:   F (col 0..1, row 2..3), G (col 1..4, row 2..3)
+    const vertices = computeBentoVertices([
+      { left: 0, top: 0, right: 200, bottom: 200 }, // A
+      { left: 200, top: 0, right: 300, bottom: 100 }, // B
+      { left: 300, top: 0, right: 400, bottom: 100 }, // C
+      { left: 200, top: 100, right: 300, bottom: 200 }, // D
+      { left: 300, top: 100, right: 400, bottom: 200 }, // E
+      { left: 0, top: 200, right: 100, bottom: 300 }, // F
+      { left: 100, top: 200, right: 400, bottom: 300 }, // G
+    ])
+    const byKey = new Map(vertices.map((v) => [v.key, v]))
+
+    // Outer 4 corners
+    expect(byKey.get("0:0")).toMatchObject({ role: "tl", outer: "tl" })
+    expect(byKey.get("400:0")).toMatchObject({ role: "tr", outer: "tr" })
+    expect(byKey.get("0:300")).toMatchObject({ role: "bl", outer: "bl" })
+    expect(byKey.get("400:300")).toMatchObject({ role: "br", outer: "br" })
+
+    // Perimeter T-junctions have matching outer edge flags
+    expect(byKey.get("200:0")).toMatchObject({ role: "t", outer: "t" })
+    expect(byKey.get("300:0")).toMatchObject({ role: "t", outer: "t" })
+    expect(byKey.get("100:300")).toMatchObject({ role: "b", outer: "b" })
+    expect(byKey.get("0:200")).toMatchObject({ role: "l", outer: "l" })
+    expect(byKey.get("400:100")).toMatchObject({ role: "r", outer: "r" })
+    expect(byKey.get("400:200")).toMatchObject({ role: "r", outer: "r" })
+
+    // Interior T-junctions & 4-way cross have NO outer edge flag (so extend/crop never poke into cells)
+    expect(byKey.get("200:100")).toEqual({
+      key: "200:100",
+      x: 200,
+      y: 100,
+      role: "l",
+      outer: undefined,
+    })
+    expect(byKey.get("300:100")).toEqual({
+      key: "300:100",
+      x: 300,
+      y: 100,
+      role: "x",
+      outer: undefined,
+    })
+    expect(byKey.get("100:200")).toEqual({
+      key: "100:200",
+      x: 100,
+      y: 200,
+      role: "t",
+      outer: undefined,
+    })
+    expect(byKey.get("200:200")).toEqual({
+      key: "200:200",
+      x: 200,
+      y: 200,
+      role: "b",
+      outer: undefined,
+    })
+    expect(byKey.get("300:200")).toEqual({
+      key: "300:200",
+      x: 300,
+      y: 200,
+      role: "b",
+      outer: undefined,
+    })
+
+    // All 9 topological roles present
+    const roles = new Set(vertices.map((v) => v.role))
+    expect([...roles].sort()).toEqual([
+      "b",
+      "bl",
+      "br",
+      "l",
+      "r",
+      "t",
+      "tl",
+      "tr",
+      "x",
+    ])
+
+    // 5-cell 3-column orphan layout exposes Cell 3 bottom-right & Cell 5 bottom-right as outer `br`
+    const orphan = computeBentoVertices([
+      { left: 0, top: 0, right: 100, bottom: 100 },
+      { left: 100, top: 0, right: 200, bottom: 100 },
+      { left: 200, top: 0, right: 300, bottom: 100 },
+      { left: 0, top: 100, right: 100, bottom: 200 },
+      { left: 100, top: 100, right: 200, bottom: 200 },
+    ])
+    const orphanByKey = new Map(orphan.map((v) => [v.key, v]))
+    expect(orphanByKey.get("200:100")).toEqual({
+      key: "200:100",
+      x: 200,
+      y: 100,
+      role: "x",
+      outer: undefined,
+    })
+    expect(orphanByKey.get("300:100")).toMatchObject({
+      role: "br",
+      outer: "br",
+    })
+    expect(orphanByKey.get("200:200")).toMatchObject({
+      role: "br",
+      outer: "br",
+    })
+
+    // Subpixel seams in fractional 3-column grids stay exact (no integer drift)
+    const fractional = computeBentoVertices([
+      { left: 0, top: 0, right: 372.328125, bottom: 171 },
+      { left: 372.328125, top: 0, right: 744.65625, bottom: 171 },
+      { left: 744.65625, top: 0, right: 1117, bottom: 171 },
+    ])
+    expect(fractional.filter((v) => v.role === "b").map((v) => v.x)).toEqual([
+      372.328125, 744.65625,
+    ])
+
+    // 1px jitter snaps cleanly to the cluster midpoint without duplicate vertices
+    const snapped = computeBentoVertices([
+      { left: 0, top: 0, right: 100, bottom: 100 },
+      { left: 101, top: 0, right: 200, bottom: 100 },
+    ])
+    expect(snapped.map((v) => `${v.key}:${v.role}`)).toEqual([
+      "0:0:tl",
+      "100.5:0:t",
+      "200:0:tr",
+      "0:100:bl",
+      "100.5:100:b",
+      "200:100:br",
+    ])
+  })
+
+  it("observes seamless BentoGrid vertices with subpixel rect measurement, scale normalization, offset fallback, ResizeObserver/MutationObserver/dir updates, and nesting guard", () => {
+    class FakeHTMLElement {
+      readonly children: FakeHTMLElement[] = []
+      readonly attrs = new Map<string, string>()
+      parentElement: { closest: (sel: string) => unknown } | null = {
+        closest: () => null,
+      }
+      offsetLeft = 0
+      offsetTop = 0
+      offsetWidth = 0
+      offsetHeight = 0
+      private rect = {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+      }
+
+      setRect(left: number, top: number, right: number, bottom: number) {
+        this.rect = {
+          left,
+          top,
+          right,
+          bottom,
+          width: right - left,
+          height: bottom - top,
+        }
+      }
+      getBoundingClientRect() {
+        return this.rect
+      }
+      hasAttribute(name: string) {
+        return this.attrs.has(name)
+      }
+    }
+
+    const resizeCbs: Array<() => void> = []
+    const roObserved: unknown[] = []
+    const roUnobserved: unknown[] = []
+    let roDisconnects = 0
+    class FakeResizeObserver {
+      constructor(cb: () => void) {
+        resizeCbs.push(cb)
+      }
+      observe(el: unknown) {
+        roObserved.push(el)
+      }
+      unobserve(el: unknown) {
+        roUnobserved.push(el)
+      }
+      disconnect() {
+        roDisconnects += 1
+      }
+    }
+
+    const moCbs: Array<(records: unknown[]) => void> = []
+    let moDisconnects = 0
+    class FakeMutationObserver {
+      constructor(cb: (records: unknown[]) => void) {
+        moCbs.push(cb)
+      }
+      observe() {}
+      disconnect() {
+        moDisconnects += 1
+      }
+    }
+
+    vi.stubGlobal("HTMLElement", FakeHTMLElement)
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver)
+    vi.stubGlobal("MutationObserver", FakeMutationObserver)
+    vi.stubGlobal("document", { documentElement: {} })
+    vi.stubGlobal("getComputedStyle", () => ({
+      borderLeftWidth: "1px",
+      borderTopWidth: "1px",
+    }))
+
+    try {
+      // 1. Nested seamless grid short-circuits with zero observers
+      const nestedGrid = new FakeHTMLElement()
+      nestedGrid.parentElement = { closest: () => ({}) }
+      const nestedCb = vi.fn()
+      const nestedCleanup = observeBentoGridVertices(
+        nestedGrid as unknown as HTMLDivElement,
+        nestedCb
+      )
+      expect(nestedCb).not.toHaveBeenCalled()
+      nestedCleanup()
+
+      // 2. Subpixel 3-column grid with getBoundingClientRect + mark skip + dedupe + observers
+      const grid = new FakeHTMLElement()
+      grid.offsetWidth = 1118
+      grid.offsetHeight = 172
+      grid.setRect(10, 20, 1128, 192)
+
+      const cellA = new FakeHTMLElement()
+      cellA.setRect(11, 21, 383.328125, 192)
+      const cellB = new FakeHTMLElement()
+      cellB.setRect(383.328125, 21, 755.65625, 192)
+      const cellC = new FakeHTMLElement()
+      cellC.setRect(755.65625, 21, 1128, 192)
+      const markEl = new FakeHTMLElement()
+      markEl.attrs.set("data-grid-mark", "tl")
+      grid.children.push(cellA, cellB, cellC, markEl)
+
+      const snapshots: Array<readonly { x: number; role: string }[] | null> = []
+      const teardown = observeBentoGridVertices(
+        grid as unknown as HTMLDivElement,
+        (next) => snapshots.push(next)
+      )
+
+      expect(snapshots).toHaveLength(1)
+      expect(snapshots[0]).toHaveLength(8)
+      expect(
+        snapshots[0]?.filter((v) => v.role === "b").map((v) => v.x)
+      ).toEqual([372.328125, 744.65625])
+      // Grid + 3 real cells observed (mark span excluded)
+      expect(roObserved).toHaveLength(4)
+
+      // Unchanged resize does not emit a duplicate snapshot
+      resizeCbs[0]?.()
+      expect(snapshots).toHaveLength(1)
+
+      // CSS scale(2) normalization preserves local CSS coordinates
+      grid.setRect(10, 20, 10 + 1118 * 2, 20 + 172 * 2)
+      cellA.setRect(12, 22, 12 + 372 * 2, 22 + 171 * 2)
+      cellB.setRect(12 + 372 * 2, 22, 12 + 744 * 2, 22 + 171 * 2)
+      cellC.setRect(12 + 744 * 2, 22, 12 + 1117 * 2, 22 + 171 * 2)
+      // Trigger via documentElement[dir] observer (moCbs[1])
+      moCbs[1]?.([])
+      expect(snapshots).toHaveLength(2)
+      expect(
+        snapshots[1]?.filter((v) => v.role === "b").map((v) => v.x)
+      ).toEqual([372, 744])
+
+      // MutationObserver handles attributes, addedNodes, and removedNodes
+      const extra = new FakeHTMLElement()
+      extra.setRect(12, 22 + 171 * 2, 12 + 1117 * 2, 22 + 271 * 2)
+      grid.children.push(extra)
+      moCbs[0]?.([
+        { type: "attributes", addedNodes: [], removedNodes: [] },
+        { type: "childList", addedNodes: [extra, markEl], removedNodes: [] },
+      ])
+      expect(roObserved.includes(extra)).toBe(true)
+      expect(snapshots).toHaveLength(3)
+
+      grid.children.pop()
+      moCbs[0]?.([{ type: "childList", addedNodes: [], removedNodes: [extra] }])
+      expect(roUnobserved.includes(extra)).toBe(true)
+      expect(snapshots).toHaveLength(4)
+
+      // Offset fallback when getBoundingClientRect is zero (e.g. JSDOM)
+      grid.setRect(0, 0, 0, 0)
+      cellA.offsetLeft = 0
+      cellA.offsetTop = 0
+      cellA.offsetWidth = 100
+      cellA.offsetHeight = 50
+      cellB.offsetLeft = 100
+      cellB.offsetTop = 0
+      cellB.offsetWidth = 100
+      cellB.offsetHeight = 50
+      cellC.offsetWidth = 0
+      resizeCbs[0]?.()
+      expect(snapshots).toHaveLength(5)
+      expect(snapshots[4]).toHaveLength(6)
+
+      teardown()
+      expect(roDisconnects).toBe(1)
+      expect(moDisconnects).toBe(2)
+      expect(snapshots.at(-1)).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
     }
   })
 

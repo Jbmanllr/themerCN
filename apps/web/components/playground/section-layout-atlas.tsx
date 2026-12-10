@@ -3,7 +3,10 @@
 import { useId, useState, type ComponentProps, type ReactNode } from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
-import { BentoGrid } from "@/components/primitives/bento-grid"
+import {
+  BentoGrid,
+  type BentoGridMarkScope,
+} from "@/components/primitives/bento-grid"
 import {
   Section,
   SectionBreak,
@@ -162,6 +165,17 @@ const MARK_SIZE_OPTIONS: readonly {
   DEFAULT_MARK_SIZE_OPTION,
   { value: "14px", label: "Large (14px)", className: "[--mark-size:14px]" },
 ]
+
+const MARK_SCOPE_OPTIONS: readonly SelectOption<BentoGridMarkScope>[] = [
+  { value: "all", label: "All intersections" },
+  { value: "corners", label: "Outer corners" },
+]
+
+function isBentoGridMarkScope(
+  value: string | null
+): value is BentoGridMarkScope {
+  return value === "all" || value === "corners"
+}
 
 const BREAK_VARIANT_OPTIONS: readonly SelectOption<SectionBreakVariant>[] = [
   { value: "gap", label: "Gap" },
@@ -484,11 +498,11 @@ const REFERENCE_ROWS = [
   {
     element: "<BentoGrid>",
     props:
-      'variant="gapped | seamless" · marks="none | extend | crosshair | brackets | crop | dots" · flush',
+      'variant="gapped | seamless" · marks="none | extend | crosshair | brackets | crop | dots" · markScope="all | corners" · flush',
     tokens:
       "--grid-border-width (--border-width), --grid-border-color, --mark-width, --mark-color, --mark-size, --mark-offset",
     ownership:
-      "Arranges spaced cards or orphan-safe shared-seam cells with 1-level nesting guard and corner marks.",
+      "Arranges spaced cards or orphan-safe shared-seam cells with 1-level nesting guard and outer/inner intersection marks.",
   },
 ] as const
 
@@ -697,14 +711,15 @@ function SectionGuidesDemo() {
 function CornerMarksDemo() {
   const idPrefix = useId()
   const [guide, setGuide] = useState<SectionGuide>("grid")
-  const [marks, setMarks] = useState<CornerMarksOption>("extend")
+  const [marks, setMarks] = useState<CornerMarksOption>("brackets")
+  const [markScope, setMarkScope] = useState<BentoGridMarkScope>("all")
   const [markSize, setMarkSize] = useState<AtlasMarkSizeOverride>("10px")
 
   const activeSizeOption =
     MARK_SIZE_OPTIONS.find((item) => item.value === markSize) ??
     DEFAULT_MARK_SIZE_OPTION
 
-  const liveSnippet = `<SectionRail guide="${guide}"${marks === "none" ? "" : ` marks="${marks}"`}>`
+  const liveSnippet = `<BentoGrid variant="seamless"${marks === "none" ? "" : ` marks="${marks}"`}${markScope === "all" ? "" : ' markScope="corners"'}>`
 
   return (
     <div
@@ -713,7 +728,7 @@ function CornerMarksDemo() {
     >
       <SubsectionHeader
         title="2. Corner Marks & Finishes"
-        description="Pair any guide with orthogonal corner finishes. Every finish cascades from scoped border width and color tokens (--mark-width, --mark-color, --mark-size, --mark-offset)."
+        description="Pair any section guide or complex multi-span BentoGrid with orthogonal finishes. Every outer corner, T-junction (┬ ┴ ├ ┤), and interior cross (┼) cascades from scoped border tokens."
       />
 
       <div className="flex min-w-0 flex-col gap-4">
@@ -742,6 +757,17 @@ function CornerMarksDemo() {
               }}
             />
             <AtlasSelectField
+              id={`${idPrefix}-marks-scope`}
+              label="Grid vertices"
+              ariaLabel="Corner marks sandbox grid vertices"
+              value={markScope}
+              items={MARK_SCOPE_OPTIONS}
+              widthClass="w-44"
+              onValueChange={(next) => {
+                if (isBentoGridMarkScope(next)) setMarkScope(next)
+              }}
+            />
+            <AtlasSelectField
               id={`${idPrefix}-marks-size`}
               label="Mark size"
               ariaLabel="Corner marks sandbox mark size"
@@ -761,7 +787,7 @@ function CornerMarksDemo() {
         <div
           data-testid="atlas-corner-marks-stage"
           className={cn(
-            "rounded-lg bg-muted/25 p-6",
+            "flex flex-col gap-6 rounded-lg bg-muted/25 p-6",
             activeSizeOption.className
           )}
         >
@@ -787,6 +813,65 @@ function CornerMarksDemo() {
               </div>
             </MiniBand>
           </SectionRail>
+
+          <div
+            data-testid="atlas-corner-marks-grid-stage"
+            className="flex flex-col gap-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span className="font-medium text-foreground">
+                Complex asymmetric BentoGrid (all 9 vertex topologies: ┌ ┐ └ ┘ ┬
+                ┴ ├ ┤ ┼)
+              </span>
+              <code className="font-mono">
+                grid-cols-4 · col-span-2 · row-span-2 · col-span-3
+              </code>
+            </div>
+            <div className="p-3">
+              <BentoGrid
+                variant="seamless"
+                marks={marks}
+                markScope={markScope}
+                className="grid-cols-1 md:grid-cols-4"
+              >
+                <SeamlessCell
+                  title="Hero Span (2×2)"
+                  detail="Outer ┌ + interior ├ & ┴ against right & bottom seams"
+                  className="min-h-32 justify-between p-4 md:col-span-2 md:row-span-2"
+                />
+                <SeamlessCell
+                  title="Top Mid (1×1)"
+                  detail="Top ┬ + interior ┼"
+                  className="p-4"
+                />
+                <SeamlessCell
+                  title="Top End (1×1)"
+                  detail="Outer ┐ + right ┤"
+                  className="p-4"
+                />
+                <SeamlessCell
+                  title="Center (1×1)"
+                  detail="Interior ├, ┼, ┴"
+                  className="p-4"
+                />
+                <SeamlessCell
+                  title="Mid End (1×1)"
+                  detail="Right ┤ + interior ┴"
+                  className="p-4"
+                />
+                <SeamlessCell
+                  title="Footer Lead (1×1)"
+                  detail="Left ├ + bottom ┴"
+                  className="p-4"
+                />
+                <SeamlessCell
+                  title="Footer Wide (3×1)"
+                  detail="Interior ┬ & ┴ + outer ┘"
+                  className="p-4 md:col-span-3"
+                />
+              </BentoGrid>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1092,6 +1177,8 @@ function ContentFramesDemo() {
 function BentoGridsDemo() {
   const idPrefix = useId()
   const [bentoMarks, setBentoMarks] = useState<CornerMarksOption>("brackets")
+  const [bentoMarkScope, setBentoMarkScope] =
+    useState<BentoGridMarkScope>("all")
 
   return (
     <div
@@ -1142,44 +1229,75 @@ function BentoGridsDemo() {
 
         <SpecimenBlock
           data-testid="atlas-bento-marks-specimen"
-          title="Seamless + corner marks"
+          title="Seamless + intersection marks"
           snippet={
             bentoMarks === "none"
               ? '<BentoGrid variant="seamless">'
-              : `<BentoGrid variant="seamless" marks="${bentoMarks}">`
+              : `<BentoGrid variant="seamless" marks="${bentoMarks}"${bentoMarkScope === "all" ? "" : ' markScope="corners"'}>`
           }
-          summary="Square vertices with token-cascaded corner finishes aligned to --grid-border-width."
+          summary="Marks outer corners, T-junctions, and interior crosses aligned to --grid-border-width."
         >
           <div className="flex flex-col gap-3">
-            <AtlasSelectField
-              id={`${idPrefix}-bento-marks`}
-              label="Corner finish"
-              ariaLabel="Atlas BentoGrid corner finish"
-              value={bentoMarks}
-              items={CORNER_MARKS_OPTIONS}
-              widthClass="w-36"
-              onValueChange={(next) => {
-                if (isCornerMarksOption(next)) setBentoMarks(next)
-              }}
-            />
+            <div className="flex flex-wrap items-end gap-3">
+              <AtlasSelectField
+                id={`${idPrefix}-bento-marks`}
+                label="Corner finish"
+                ariaLabel="Atlas BentoGrid corner finish"
+                value={bentoMarks}
+                items={CORNER_MARKS_OPTIONS}
+                widthClass="w-36"
+                onValueChange={(next) => {
+                  if (isCornerMarksOption(next)) setBentoMarks(next)
+                }}
+              />
+              <AtlasSelectField
+                id={`${idPrefix}-bento-mark-scope`}
+                label="Grid vertices"
+                ariaLabel="Atlas BentoGrid grid vertices"
+                value={bentoMarkScope}
+                items={MARK_SCOPE_OPTIONS}
+                widthClass="w-44"
+                onValueChange={(next) => {
+                  if (isBentoGridMarkScope(next)) setBentoMarkScope(next)
+                }}
+              />
+            </div>
             <div className="p-3">
               <BentoGrid
                 variant="seamless"
                 marks={bentoMarks}
+                markScope={bentoMarkScope}
                 className="grid-cols-1 sm:grid-cols-3"
               >
-                {["Vertex 1", "Vertex 2", "Vertex 3"].map((title) => (
-                  <SeamlessCell
-                    key={title}
-                    title={title}
-                    detail={
-                      bentoMarks === "none"
-                        ? "Rounded outer clip"
-                        : `marks="${bentoMarks}"`
-                    }
-                    className="p-3.5"
-                  />
-                ))}
+                <SeamlessCell
+                  title="Lead Span (1×2)"
+                  detail="Row span · interior ├"
+                  className="justify-between p-3.5 sm:row-span-2"
+                />
+                <SeamlessCell
+                  title="Cell B"
+                  detail="Top ┬ + interior ┼"
+                  className="p-3.5"
+                />
+                <SeamlessCell
+                  title="Cell C"
+                  detail="Outer ┐ + right ┤"
+                  className="p-3.5"
+                />
+                <SeamlessCell
+                  title="Cell D"
+                  detail="Interior ┼ + bottom ┴"
+                  className="p-3.5"
+                />
+                <SeamlessCell
+                  title="Cell E"
+                  detail={
+                    bentoMarks === "none"
+                      ? "Rounded outer clip"
+                      : `marks="${bentoMarks}"`
+                  }
+                  className="p-3.5"
+                />
               </BentoGrid>
             </div>
           </div>

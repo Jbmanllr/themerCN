@@ -19,6 +19,7 @@ import {
   type CanvasGridGap,
   type CanvasGridMode,
   type CanvasLayoutState,
+  type CornerMarksOption,
   type PageRailWidthOption,
   type PageSectionRhythmOption,
   type PanelFramingControl,
@@ -32,6 +33,7 @@ export interface CanvasLayoutContextValue extends CanvasLayoutState {
   readonly isCustomized: boolean
   readonly resolveCols: (autoClass: string) => string
   readonly setRailGuide: (next: SectionGuideOption) => void
+  readonly setRailMarks: (next: CornerMarksOption) => void
   readonly setRailWidth: (next: PageRailWidthOption) => void
   readonly setSectionRhythm: (next: PageSectionRhythmOption) => void
   readonly setPanelFraming: (next: PanelFramingControl) => void
@@ -42,7 +44,7 @@ export interface CanvasLayoutContextValue extends CanvasLayoutState {
   readonly setPanelSize: (next: PanelSizeOption) => void
   readonly setGridVariant: (next: CanvasGridMode) => void
   readonly setGridFlush: (next: boolean) => void
-  readonly setGridMarks: (next: boolean) => void
+  readonly setGridMarks: (next: CornerMarksOption) => void
   readonly setGridGap: (next: CanvasGridGap) => void
   readonly setGridCols: (next: CanvasGridColumns) => void
   readonly resetCanvasLayout: () => void
@@ -57,6 +59,7 @@ const DEFAULT_CONTEXT_VALUE: CanvasLayoutContextValue = {
   resolveCols: (autoClass) =>
     resolveGridColsClass(DEFAULT_CANVAS_LAYOUT.gridCols, autoClass),
   setRailGuide: noop,
+  setRailMarks: noop,
   setRailWidth: noop,
   setSectionRhythm: noop,
   setPanelFraming: noop,
@@ -84,6 +87,10 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
 
   const setRailGuide = useCallback((railGuide: SectionGuideOption) => {
     setState((prev) => ({ ...prev, railGuide }))
+  }, [])
+
+  const setRailMarks = useCallback((railMarks: CornerMarksOption) => {
+    setState((prev) => ({ ...prev, railMarks }))
   }, [])
 
   const setRailWidth = useCallback((railWidth: PageRailWidthOption) => {
@@ -123,7 +130,7 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({ ...prev, gridFlush }))
   }, [])
 
-  const setGridMarks = useCallback((gridMarks: boolean) => {
+  const setGridMarks = useCallback((gridMarks: CornerMarksOption) => {
     setState((prev) => ({ ...prev, gridMarks }))
   }, [])
 
@@ -147,6 +154,7 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
       resolveCols: (autoClass: string) =>
         resolveGridColsClass(state.gridCols, autoClass),
       setRailGuide,
+      setRailMarks,
       setRailWidth,
       setSectionRhythm,
       setPanelFraming,
@@ -162,6 +170,7 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
     [
       state,
       setRailGuide,
+      setRailMarks,
       setRailWidth,
       setSectionRhythm,
       setPanelFraming,

@@ -163,7 +163,7 @@ The Macro chrome scale of **Framing & Geometry** (`auto`, `docked`, `floating`, 
 _Avoid_: framing, Themer layout, shell (alone when ambiguous)
 
 **Page Sections**:
-Style-agnostic, consumer-composed editorial `<SectionRail>` and `<Section>` layout primitives (ADR 0004 Namespace 4: `data-rail-guide`, `data-section-guide`, tri-state `data-section-marks`, and `data-content-frame="flush"`) that read Theme color and border tokens without coupling page layout to the global **Theme** (`data-ui-*`) or Meso **Container Framing**.
+Style-agnostic, consumer-composed editorial `<SectionRail>` and `<Section>` layout primitives (ADR 0004 Namespace 4: 2×2 `data-rail-guide`/`data-section-guide` geometry, orthogonal `data-rail-marks`/`data-section-marks` corner finishes, and `data-content-frame="flush"`) that read Theme color and border tokens without coupling page layout to the global **Theme** (`data-ui-*`) or Meso **Container Framing**.
 _Avoid_: Card framing, section card, box framing
 
 **Component Anatomy**:

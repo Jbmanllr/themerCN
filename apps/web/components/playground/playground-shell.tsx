@@ -262,7 +262,7 @@ function PlaygroundWorkspace({
   filter: PlaygroundFilterResult
 }) {
   const { setOpenMobile } = useSidebar()
-  const { railGuide, railWidth } = useCanvasLayout()
+  const { railGuide, railMarks, railWidth } = useCanvasLayout()
 
   const handleNavigate = useCallback(
     (
@@ -682,6 +682,7 @@ function PlaygroundWorkspace({
               <SectionRail
                 data-testid="playground-section-rail"
                 guide={railGuide}
+                marks={railMarks}
                 width={railWidth}
               >
                 <SectionFraming filter={filter} />
@@ -705,7 +706,7 @@ function PlaygroundWorkspace({
                   as="section"
                   tone="inverted"
                   rhythm="sm"
-                  marks
+                  marks="crosshair"
                   aria-label="Component Showcase"
                   data-testid="component-showcase-divider"
                 >
@@ -742,6 +743,7 @@ function PlaygroundWorkspace({
             <SectionRail
               data-testid="playground-section-rail"
               guide={railGuide}
+              marks={railMarks}
               width={railWidth}
             >
               <Section as="section" rhythm="sm" tone="muted">

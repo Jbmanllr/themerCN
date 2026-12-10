@@ -14,7 +14,9 @@ import {
   type CatalogFrameComposition,
 } from "@/lib/framing-catalog"
 
-export type SectionGuideOption = "none" | "rails" | "crosshairs" | "ruled"
+export type SectionGuideOption = "none" | "ruled" | "rails" | "grid"
+export type CornerMarksOption =
+  "none" | "extend" | "crosshair" | "brackets" | "crop" | "dots"
 export type PageRailWidthOption = "default" | "wide" | "full"
 export type PageSectionRhythmOption = "sm" | "default" | "lg"
 
@@ -29,6 +31,7 @@ export type CanvasGridColumns = "auto" | "2" | "3" | "4"
 
 export interface CanvasLayoutState {
   readonly railGuide: SectionGuideOption
+  readonly railMarks: CornerMarksOption
   readonly railWidth: PageRailWidthOption
   readonly sectionRhythm: PageSectionRhythmOption
   readonly panelFraming: PanelFramingControl
@@ -36,13 +39,14 @@ export interface CanvasLayoutState {
   readonly panelSize: PanelSizeOption
   readonly gridVariant: CanvasGridMode
   readonly gridFlush: boolean
-  readonly gridMarks: boolean
+  readonly gridMarks: CornerMarksOption
   readonly gridGap: CanvasGridGap
   readonly gridCols: CanvasGridColumns
 }
 
 export const DEFAULT_CANVAS_LAYOUT: CanvasLayoutState = {
   railGuide: "none",
+  railMarks: "none",
   railWidth: "default",
   sectionRhythm: "default",
   panelFraming: "global",
@@ -50,7 +54,7 @@ export const DEFAULT_CANVAS_LAYOUT: CanvasLayoutState = {
   panelSize: "default",
   gridVariant: "seamless",
   gridFlush: true,
-  gridMarks: false,
+  gridMarks: "none",
   gridGap: "relaxed",
   gridCols: "auto",
 }
@@ -64,7 +68,21 @@ export const SECTION_GUIDE_OPTIONS: readonly SectionGuideOptionMeta[] = [
   { value: "none", label: "Open" },
   { value: "ruled", label: "Ruled" },
   { value: "rails", label: "Rails" },
-  { value: "crosshairs", label: "Crosshairs" },
+  { value: "grid", label: "Grid" },
+] as const
+
+export interface CornerMarksOptionMeta {
+  readonly value: CornerMarksOption
+  readonly label: string
+}
+
+export const CORNER_MARKS_OPTIONS: readonly CornerMarksOptionMeta[] = [
+  { value: "none", label: "None" },
+  { value: "extend", label: "Extend" },
+  { value: "crosshair", label: "Crosshair" },
+  { value: "brackets", label: "Brackets" },
+  { value: "crop", label: "Crop" },
+  { value: "dots", label: "Dots" },
 ] as const
 
 export interface PageRailWidthOptionMeta {
@@ -160,9 +178,22 @@ export function isSectionGuideOption(
 ): value is SectionGuideOption {
   return (
     value === "none" ||
+    value === "ruled" ||
     value === "rails" ||
-    value === "crosshairs" ||
-    value === "ruled"
+    value === "grid"
+  )
+}
+
+export function isCornerMarksOption(
+  value: unknown
+): value is CornerMarksOption {
+  return (
+    value === "none" ||
+    value === "extend" ||
+    value === "crosshair" ||
+    value === "brackets" ||
+    value === "crop" ||
+    value === "dots"
   )
 }
 
@@ -256,6 +287,7 @@ export function applyPanelOverride(
 export function isCanvasLayoutCustomized(state: CanvasLayoutState): boolean {
   return (
     state.railGuide !== DEFAULT_CANVAS_LAYOUT.railGuide ||
+    state.railMarks !== DEFAULT_CANVAS_LAYOUT.railMarks ||
     state.railWidth !== DEFAULT_CANVAS_LAYOUT.railWidth ||
     state.sectionRhythm !== DEFAULT_CANVAS_LAYOUT.sectionRhythm ||
     state.panelFraming !== DEFAULT_CANVAS_LAYOUT.panelFraming ||

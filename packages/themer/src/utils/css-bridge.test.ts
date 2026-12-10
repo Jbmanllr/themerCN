@@ -1532,7 +1532,7 @@ describe("CSS Bridge stylesheet invariants", () => {
       '([data-ui-density="comfortable"]) to (:scope [data-ui-density], [data-ui-isolate])',
     ])
 
-    // 2. O(1) negative-continuity closing rules on <Section> (rails, ruled, crosshairs)
+    // 2. O(1) negative-continuity closing rules on <Section> (grid, ruled, orthogonal marks)
     //    and zero general-sibling `:has(~ ...)` on section or section-break rules.
     const rootScope = componentsLayer!.nodes!.find(
       (n): n is AtRule =>
@@ -1544,44 +1544,73 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(rootScope).toBeDefined()
     const rootScopeCss = rootScope!.toString()
 
-    // Rails / crosshairs bottom border negative continuity.
+    // Grid bottom border negative continuity (rails is vertical-only, grid owns horizontal rules).
     expect(rootScopeCss).toContain(
-      ':not(:has(+ [data-frame="section"]:not([data-section-guide="none"]):not([data-section-guide="ruled"])))'
+      ':not(:has(+ [data-frame="section"]:not([data-section-guide="none"]):not([data-section-guide="ruled"]):not([data-section-guide="rails"])))'
     )
     // Ruled bottom border negative continuity.
     expect(rootScopeCss).toContain(
-      ':not(:has(+ [data-frame="section"]:not([data-section-guide="none"]):not([data-section-guide="rails"]):not([data-section-guide="crosshairs"])))'
+      ':not(:has(+ [data-frame="section"]:not([data-section-guide="none"]):not([data-section-guide="rails"]):not([data-section-guide="grid"])))'
     )
+    // Legacy conflated `crosshairs` guide value is completely removed.
+    expect(rootScopeCss).not.toContain('data-rail-guide="crosshairs"')
+    expect(rootScopeCss).not.toContain('data-section-guide="crosshairs"')
 
-    // Crosshairs bottom `0 100%` marks: 3 mutually exclusive negative-continuity groups,
-    // no bare `[data-frame="section"][data-section-marks="true"]:not(:has(...))` double-painter.
+    // All 5 orthogonal corner mark finishes cascade from scoped border tokens on both Section & BentoGrid.
+    for (const mark of [
+      "extend",
+      "crosshair",
+      "brackets",
+      "crop",
+      "dots",
+    ] as const) {
+      expect(rootScopeCss).toContain(`[data-rail-marks="${mark}"]`)
+      expect(rootScopeCss).toContain(`[data-section-marks="${mark}"]`)
+      expect(rootScopeCss).toContain(`[data-grid-marks="${mark}"]`)
+    }
+    for (const token of [
+      "--mark-width",
+      "--mark-color",
+      "--mark-size",
+      "--mark-offset",
+      "--_bracket-up-h",
+      "--_section-has-x-bw: 0px",
+      "--_mark-up-h: var(--_mark-size)",
+      "transform: scaleX(-1)",
+    ]) {
+      expect(rootScopeCss).toContain(token)
+    }
+
+    // Orthogonal closing bottom marks: 2 rules (::before + ::after), each with 3 mutually exclusive
+    // O(1) negative-continuity groups (6 selectors total), zero double-painting.
     const bottomMarkRules: Rule[] = []
     rootScope!.walkRules((rule: Rule) => {
-      const hasBottomPos = rule.some(
+      const hasBottomLayer = rule.some(
         (n) =>
           n.type === "decl" &&
           n.prop === "background-position" &&
-          n.value.includes("0 100%")
+          (n.value.includes("--_mark-l-bot-pos") ||
+            n.value.includes("--_mark-r-bot-pos"))
       )
-      if (hasBottomPos) bottomMarkRules.push(rule)
+      if (hasBottomLayer) bottomMarkRules.push(rule)
     })
-    expect(bottomMarkRules).toHaveLength(1)
-    const bottomSelectors = bottomMarkRules[0]!.selectors.map((s) =>
-      s.replace(/\s+/g, " ").trim()
+    expect(bottomMarkRules).toHaveLength(2)
+    const bottomSelectors = bottomMarkRules.flatMap((r) =>
+      r.selectors.map((s) => s.replace(/\s+/g, " ").trim())
     )
     // 3 mutually exclusive groups × (::before + ::after) = 6 selectors.
     expect(bottomSelectors).toHaveLength(6)
     expect(
       bottomSelectors.filter((s) =>
         s.startsWith(
-          ':not(html)[data-frame="rail"][data-rail-guide="crosshairs"] >'
+          ':not(html)[data-frame="rail"][data-rail-marks]:not([data-rail-marks="none"]) >'
         )
       )
     ).toHaveLength(2)
     expect(
       bottomSelectors.filter((s) =>
         s.startsWith(
-          ':not(html)[data-frame="rail"]:not([data-rail-guide="crosshairs"]) >'
+          ':not(html)[data-frame="rail"]:not([data-rail-marks]:not([data-rail-marks="none"])) >'
         )
       )
     ).toHaveLength(2)
@@ -1635,7 +1664,8 @@ describe("CSS Bridge stylesheet invariants", () => {
       ':not(html)[data-frame-part="section-break"][data-section-break-size="lg"]'
     )
     const breakRailsIdx = rootScopeCss.indexOf(
-      ':not(html)[data-frame-part="section-break"][data-section-break="rails"]'
+      ':not(html)[data-frame-part="section-break"][data-section-break="rails"],',
+      breakBaseIdx
     )
     const breakHatchedIdx = rootScopeCss.indexOf(
       ':not(html)[data-frame-part="section-break"][data-section-break="hatched"]{'

@@ -26,13 +26,17 @@ import {
   SectionHeader,
   SectionTitle,
   type SectionGuide,
+  type SectionMarks,
 } from "@/components/primitives/section"
 import { Well } from "@/components/primitives/well"
 import {
+  CORNER_MARKS_OPTIONS,
   SECTION_GUIDE_OPTIONS,
   isCanvasGridMode,
+  isCornerMarksOption,
   isSectionGuideOption,
   type CanvasGridMode,
+  type CornerMarksOption,
 } from "@/lib/canvas-layout"
 import {
   CONTAINER_FRAMINGS,
@@ -104,6 +108,9 @@ interface BentoSectionControlsBarProps {
   readonly guideAriaLabel: string
   readonly guide: SectionGuide
   readonly onGuideChange: (next: SectionGuide) => void
+  readonly sectionMarksAriaLabel: string
+  readonly sectionMarks: SectionMarks
+  readonly onSectionMarksChange: (next: SectionMarks) => void
   readonly variantAriaLabel: string
   readonly variant: CanvasGridMode
   readonly onVariantChange: (next: CanvasGridMode) => void
@@ -113,10 +120,10 @@ interface BentoSectionControlsBarProps {
     readonly disabled: boolean
     readonly onCheckedChange: (checked: boolean) => void
   }
-  readonly marksId: string
-  readonly marksChecked: boolean
-  readonly marksDisabled: boolean
-  readonly onMarksCheckedChange: (checked: boolean) => void
+  readonly gridMarksAriaLabel: string
+  readonly gridMarksValue: CornerMarksOption
+  readonly gridMarksDisabled: boolean
+  readonly onGridMarksChange: (next: CornerMarksOption) => void
 }
 
 function BentoSectionControlsBar({
@@ -124,18 +131,23 @@ function BentoSectionControlsBar({
   guideAriaLabel,
   guide,
   onGuideChange,
+  sectionMarksAriaLabel,
+  sectionMarks,
+  onSectionMarksChange,
   variantAriaLabel,
   variant,
   onVariantChange,
   flushControl,
-  marksId,
-  marksChecked,
-  marksDisabled,
-  onMarksCheckedChange,
+  gridMarksAriaLabel,
+  gridMarksValue,
+  gridMarksDisabled,
+  onGridMarksChange,
 }: BentoSectionControlsBarProps) {
   const idPrefix = useId()
   const guideSelectId = `${idPrefix}-guide`
+  const sectionMarksSelectId = `${idPrefix}-section-marks`
   const variantSelectId = `${idPrefix}-variant`
+  const gridMarksSelectId = `${idPrefix}-grid-marks`
 
   return (
     <div
@@ -157,13 +169,44 @@ function BentoSectionControlsBar({
             id={guideSelectId}
             size="sm"
             aria-label={guideAriaLabel}
-            className="w-32"
+            className="w-28"
           >
             <SelectValue />
           </SelectTrigger>
           <SelectContent alignItemWithTrigger={false}>
             <SelectGroup>
               {SECTION_GUIDE_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <Label htmlFor={sectionMarksSelectId}>Section marks</Label>
+        <Select
+          items={CORNER_MARKS_OPTIONS}
+          value={sectionMarks}
+          onValueChange={(next) => {
+            if (isCornerMarksOption(next)) {
+              onSectionMarksChange(next)
+            }
+          }}
+        >
+          <SelectTrigger
+            id={sectionMarksSelectId}
+            size="sm"
+            aria-label={sectionMarksAriaLabel}
+            className="w-32"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            <SelectGroup>
+              {CORNER_MARKS_OPTIONS.map((opt) => (
                 <SelectItem key={opt.value} value={opt.value}>
                   {opt.label}
                 </SelectItem>
@@ -204,8 +247,40 @@ function BentoSectionControlsBar({
         </Select>
       </div>
 
-      <div className="flex h-8 flex-wrap items-center gap-4 ps-1">
-        {flushControl && (
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <Label htmlFor={gridMarksSelectId}>Corner marks</Label>
+        <Select
+          items={CORNER_MARKS_OPTIONS}
+          value={gridMarksDisabled ? "none" : gridMarksValue}
+          disabled={gridMarksDisabled}
+          onValueChange={(next) => {
+            if (isCornerMarksOption(next)) {
+              onGridMarksChange(next)
+            }
+          }}
+        >
+          <SelectTrigger
+            id={gridMarksSelectId}
+            size="sm"
+            aria-label={gridMarksAriaLabel}
+            className="w-32"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            <SelectGroup>
+              {CORNER_MARKS_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {flushControl && (
+        <div className="flex h-8 flex-wrap items-center gap-4 ps-1">
           <div className="flex items-center gap-2">
             <Switch
               id={flushControl.id}
@@ -216,19 +291,8 @@ function BentoSectionControlsBar({
             />
             <Label htmlFor={flushControl.id}>Flush to rails</Label>
           </div>
-        )}
-
-        <div className="flex items-center gap-2">
-          <Switch
-            id={marksId}
-            size="sm"
-            checked={marksChecked}
-            disabled={marksDisabled}
-            onCheckedChange={onMarksCheckedChange}
-          />
-          <Label htmlFor={marksId}>Grid corner marks</Label>
         </div>
-      </div>
+      )}
     </div>
   )
 }
@@ -237,12 +301,17 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
   const [composerComposition, setComposerComposition] =
     useState<FrameComposition>(FRAMING_PRESET_RECIPES.unified)
   const [bentoSectionGuide, setBentoSectionGuide] =
-    useState<SectionGuide>("crosshairs")
+    useState<SectionGuide>("grid")
+  const [bentoSectionMarks, setBentoSectionMarks] =
+    useState<SectionMarks>("extend")
   const [paddedSectionGuide, setPaddedSectionGuide] =
-    useState<SectionGuide>("rails")
+    useState<SectionGuide>("grid")
+  const [paddedSectionMarks, setPaddedSectionMarks] =
+    useState<SectionMarks>("none")
   const [paddedGridVariant, setPaddedGridVariant] =
     useState<CanvasGridMode>("seamless")
-  const [paddedGridMarks, setPaddedGridMarks] = useState(true)
+  const [paddedGridMarks, setPaddedGridMarks] =
+    useState<CornerMarksOption>("crosshair")
   const [showAnatomyTags, setShowAnatomyTags] = useState(false)
   const {
     railGuide,
@@ -264,15 +333,17 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
     BENTO_SLOT_SLUGS.some((slug) => filter.matchedSlugs.has(slug))
 
   const isSeamlessFlush = gridVariant === "seamless" && gridFlush
-  const showBentoGridMarks =
-    gridVariant === "seamless" && !isSeamlessFlush && gridMarks
+  const activeBentoGridMarks: CornerMarksOption =
+    gridVariant === "seamless" && !isSeamlessFlush ? gridMarks : "none"
+  const activePaddedGridMarks: CornerMarksOption =
+    paddedGridVariant === "seamless" ? paddedGridMarks : "none"
   const contentFrame = isSeamlessFlush ? "flush" : "open"
   const jsxSnippet = [
-    `<Section guide="${bentoSectionGuide}" tone="muted">`,
+    `<Section guide="${bentoSectionGuide}"${bentoSectionMarks !== "none" ? ` marks="${bentoSectionMarks}"` : ""} tone="muted">`,
     `  <SectionContainer>`,
     `    <SectionHeader>...</SectionHeader>`,
     `    <SectionContent frame="${contentFrame}">`,
-    `      <BentoGrid variant="${gridVariant}"${isSeamlessFlush ? " flush" : ""}${showBentoGridMarks ? " marks" : ""}>`,
+    `      <BentoGrid variant="${gridVariant}"${isSeamlessFlush ? " flush" : ""}${activeBentoGridMarks !== "none" ? ` marks="${activeBentoGridMarks}"` : ""}>`,
     `        {/* <div> cells or untouched <Card> / <Panel> */}`,
     `      </BentoGrid>`,
     `    </SectionContent>`,
@@ -280,11 +351,11 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
     `</Section>`,
   ].join("\n")
   const paddedJsxSnippet = [
-    `<Section guide="${paddedSectionGuide}">`,
+    `<Section guide="${paddedSectionGuide}"${paddedSectionMarks !== "none" ? ` marks="${paddedSectionMarks}"` : ""}>`,
     `  <SectionContainer>`,
     `    <SectionHeader>...</SectionHeader>`,
     `    <SectionContent frame="open">`,
-    `      <BentoGrid variant="${paddedGridVariant}"${paddedGridVariant === "seamless" && paddedGridMarks ? " marks" : ""}>`,
+    `      <BentoGrid variant="${paddedGridVariant}"${activePaddedGridMarks !== "none" ? ` marks="${activePaddedGridMarks}"` : ""}>`,
     `        {/* grid floats inside section padding with its own border */}`,
     `      </BentoGrid>`,
     `    </SectionContent>`,
@@ -424,6 +495,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
           tone="muted"
           rhythm={sectionRhythm}
           guide={bentoSectionGuide}
+          marks={bentoSectionMarks}
           className="scroll-mt-14"
         >
           <SectionContainer>
@@ -459,6 +531,9 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
               guideAriaLabel="This section guide override"
               guide={bentoSectionGuide}
               onGuideChange={setBentoSectionGuide}
+              sectionMarksAriaLabel="This section marks override"
+              sectionMarks={bentoSectionMarks}
+              onSectionMarksChange={setBentoSectionMarks}
               variantAriaLabel="BentoGrid layout variant"
               variant={gridVariant}
               onVariantChange={setGridVariant}
@@ -468,10 +543,10 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                 disabled: gridVariant === "gapped",
                 onCheckedChange: (checked) => setGridFlush(checked),
               }}
-              marksId="bento-corner-marks"
-              marksChecked={showBentoGridMarks}
-              marksDisabled={gridVariant === "gapped" || isSeamlessFlush}
-              onMarksCheckedChange={(checked) => setGridMarks(checked)}
+              gridMarksAriaLabel="BentoGrid corner marks"
+              gridMarksValue={activeBentoGridMarks}
+              gridMarksDisabled={gridVariant === "gapped" || isSeamlessFlush}
+              onGridMarksChange={setGridMarks}
             />
 
             {showAnatomyTags && (
@@ -481,10 +556,17 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <code className="font-mono text-foreground">
-                    SectionRail ({railGuide}) → Section ({bentoSectionGuide}) →
-                    SectionContent ({contentFrame}) → BentoGrid ({gridVariant}
+                    SectionRail ({railGuide}) → Section ({bentoSectionGuide}
+                    {bentoSectionMarks !== "none"
+                      ? `, ${bentoSectionMarks}`
+                      : ""}
+                    ) → SectionContent ({contentFrame}) → BentoGrid (
+                    {gridVariant}
                     {isSeamlessFlush ? ", flush" : ""}
-                    {showBentoGridMarks ? ", marks" : ""})
+                    {activeBentoGridMarks !== "none"
+                      ? `, ${activeBentoGridMarks}`
+                      : ""}
+                    )
                   </code>
                   <span className="text-muted-foreground">
                     {isSeamlessFlush
@@ -541,7 +623,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
               <BentoGrid
                 variant={gridVariant}
                 flush={isSeamlessFlush}
-                marks={showBentoGridMarks}
+                marks={activeBentoGridMarks}
                 className={cn(
                   resolveCols(
                     "grid-cols-[minmax(0,1fr)] md:grid-cols-2 xl:grid-cols-3"
@@ -744,6 +826,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
           tone="default"
           rhythm={sectionRhythm}
           guide={paddedSectionGuide}
+          marks={paddedSectionMarks}
           className="scroll-mt-14"
         >
           <SectionContainer>
@@ -774,13 +857,16 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
               guideAriaLabel="Padded section guide override"
               guide={paddedSectionGuide}
               onGuideChange={setPaddedSectionGuide}
+              sectionMarksAriaLabel="Padded section marks override"
+              sectionMarks={paddedSectionMarks}
+              onSectionMarksChange={setPaddedSectionMarks}
               variantAriaLabel="Padded BentoGrid layout variant"
               variant={paddedGridVariant}
               onVariantChange={setPaddedGridVariant}
-              marksId="bento-padded-corner-marks"
-              marksChecked={paddedGridMarks}
-              marksDisabled={paddedGridVariant === "gapped"}
-              onMarksCheckedChange={setPaddedGridMarks}
+              gridMarksAriaLabel="Padded BentoGrid corner marks"
+              gridMarksValue={activePaddedGridMarks}
+              gridMarksDisabled={paddedGridVariant === "gapped"}
+              onGridMarksChange={setPaddedGridMarks}
             />
 
             {showAnatomyTags && (
@@ -790,10 +876,14 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <code className="font-mono text-foreground">
-                    Section ({paddedSectionGuide}) → SectionContainer →
-                    SectionContent (open) → BentoGrid ({paddedGridVariant}
-                    {paddedGridVariant === "seamless" && paddedGridMarks
-                      ? ", marks"
+                    Section ({paddedSectionGuide}
+                    {paddedSectionMarks !== "none"
+                      ? `, ${paddedSectionMarks}`
+                      : ""}
+                    ) → SectionContainer → SectionContent (open) → BentoGrid (
+                    {paddedGridVariant}
+                    {activePaddedGridMarks !== "none"
+                      ? `, ${activePaddedGridMarks}`
                       : ""}
                     )
                   </code>
@@ -817,7 +907,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
             <SectionContent frame="open">
               <BentoGrid
                 variant={paddedGridVariant}
-                marks={paddedGridVariant === "seamless" && paddedGridMarks}
+                marks={activePaddedGridMarks}
                 className={cn(
                   resolveCols(
                     "grid-cols-[minmax(0,1fr)] md:grid-cols-2 xl:grid-cols-3"

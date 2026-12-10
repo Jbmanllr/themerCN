@@ -217,9 +217,9 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       flexWrap: "wrap",
     })
 
-    // <BentoGrid variant="seamless" marks> renders 4 out-of-flow corner marks.
+    // <BentoGrid variant="seamless" marks="crosshair"> renders 4 out-of-flow corner marks.
     const bento = page.locator(
-      'section#sec-bento-grid-padded [data-grid="seamless"][data-grid-marks="true"]'
+      'section#sec-bento-grid-padded [data-grid="seamless"][data-grid-marks="crosshair"]'
     )
     await expect(bento).toBeVisible()
     await expect(bento.locator("[data-grid-mark]")).toHaveCount(4)
@@ -296,7 +296,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     )
     expect(flushGridOuterBorder).toBe(0)
 
-    // Verify every Section guide mode on sec-bento-grid produces a visually distinct border/crosshair state.
+    // Verify every orthogonal 2x2 Section guide mode + independent Section marks on sec-bento-grid.
     const bentoSection = page.locator("section#sec-bento-grid")
     const measureBentoGuide = () =>
       bentoSection.evaluate((sec) => {
@@ -310,15 +310,19 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
           secTop: Number.parseFloat(secCs.borderTopWidth),
           secBottom: Number.parseFloat(secCs.borderBottomWidth),
           railLeft: Number.parseFloat(cCs.borderLeftWidth),
-          hasCrosshairs: beforeCs.content !== "none" && beforeCs.content !== "",
+          railTop: Number.parseFloat(cCs.borderTopWidth),
+          hasMarks: beforeCs.content !== "none" && beforeCs.content !== "",
         }
       })
+    // Default: guide="grid" (vertical + horizontal) + marks="extend"
     expect(await measureBentoGuide()).toEqual({
       secTop: 0,
       secBottom: 0,
       railLeft: 1,
-      hasCrosshairs: true,
+      railTop: 1,
+      hasMarks: true,
     })
+    // Switching guide to vertical-only "Rails" drops container borderTopWidth while keeping marks independent.
     await selectOption(
       bentoSection,
       page,
@@ -329,7 +333,22 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       secTop: 0,
       secBottom: 0,
       railLeft: 1,
-      hasCrosshairs: false,
+      railTop: 0,
+      hasMarks: true,
+    })
+    // Turning marks off removes ::before independently of guide.
+    await selectOption(
+      bentoSection,
+      page,
+      "This section marks override",
+      "None"
+    )
+    expect(await measureBentoGuide()).toEqual({
+      secTop: 0,
+      secBottom: 0,
+      railLeft: 1,
+      railTop: 0,
+      hasMarks: false,
     })
     await selectOption(
       bentoSection,
@@ -341,7 +360,8 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       secTop: 1,
       secBottom: 1,
       railLeft: 0,
-      hasCrosshairs: false,
+      railTop: 0,
+      hasMarks: false,
     })
     await selectOption(
       bentoSection,
@@ -353,13 +373,34 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       secTop: 0,
       secBottom: 0,
       railLeft: 0,
-      hasCrosshairs: false,
+      railTop: 0,
+      hasMarks: false,
+    })
+    // Viewfinder combo: guide="none" + marks="brackets" renders marks without full box borders.
+    await selectOption(
+      bentoSection,
+      page,
+      "This section marks override",
+      "Brackets"
+    )
+    expect(await measureBentoGuide()).toEqual({
+      secTop: 0,
+      secBottom: 0,
+      railLeft: 0,
+      railTop: 0,
+      hasMarks: true,
     })
     await selectOption(
       bentoSection,
       page,
       "This section guide override",
-      "Crosshairs"
+      "Grid"
+    )
+    await selectOption(
+      bentoSection,
+      page,
+      "This section marks override",
+      "Extend"
     )
 
     await studioBar.getByRole("switch", { name: "Flush to rails" }).click()
@@ -483,13 +524,15 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
 
     await selectOption(breakSection, page, "Section break rail guide", "Rails")
     await expect(breakRail).toHaveAttribute("data-rail-guide", "rails")
+    await selectOption(breakSection, page, "Section break rail guide", "Grid")
+    await expect(breakRail).toHaveAttribute("data-rail-guide", "grid")
     await selectOption(
       breakSection,
       page,
-      "Section break rail guide",
-      "Crosshairs"
+      "Section break corner marks",
+      "Brackets"
     )
-    await expect(breakRail).toHaveAttribute("data-rail-guide", "crosshairs")
+    await expect(breakRail).toHaveAttribute("data-rail-marks", "brackets")
     await expect(breakEl).toHaveAttribute("data-section-break", "hatched")
 
     const customBreakMetrics = await breakSection
@@ -675,10 +718,26 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await expect(bentoSection.locator('[data-grid="seamless"]')).toBeVisible()
     await expect(bentoSection.locator("[data-grid-mark]")).toHaveCount(0)
     await bentoControls.getByRole("switch", { name: "Flush to rails" }).click()
-    await bentoControls
-      .getByRole("switch", { name: "Grid corner marks" })
-      .click()
+    await selectOption(
+      bentoControls,
+      page,
+      "BentoGrid corner marks",
+      "Brackets"
+    )
+    await expect(
+      bentoSection.locator('[data-grid="seamless"][data-grid-marks="brackets"]')
+    ).toBeVisible()
     await expect(bentoSection.locator("[data-grid-mark]")).toHaveCount(4)
+    const markSize = await bentoSection
+      .locator('[data-grid-mark="tl"]')
+      .evaluate((el) => {
+        const cs = getComputedStyle(el)
+        return {
+          width: Number.parseFloat(cs.width),
+          height: Number.parseFloat(cs.height),
+        }
+      })
+    expect(markSize).toEqual({ width: 10, height: 10 })
   })
 
   test("exercises all 8 AI & Agent Workspace primitives interactively", async ({

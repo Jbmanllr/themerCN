@@ -447,7 +447,7 @@ export function SectionScopes() {
         description="Local frameProps apply only to the target container via :where(:scope) without leaking into nested cards, sidebars, or sibling rows."
         badge="Zero Leakage"
         tone="default"
-        marks
+        marks="brackets"
       >
         <div className={cn("flex min-w-0 flex-col", gridGapClass)}>
           <div

@@ -99,7 +99,7 @@ describe("Curated Canvas Playground SSR render & completeness", () => {
     // Retained Local Primitives still mounted cleanly.
     expect(html).toContain('data-slot="card-surface"')
     expect(html).toContain('data-grid="seamless"')
-    expect(html).toContain('data-grid-marks="true"')
+    expect(html).toContain('data-grid-marks="crosshair"')
     expect(html).toContain('data-depth="sunken"')
   })
 

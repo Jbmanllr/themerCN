@@ -202,7 +202,9 @@ const SECTION_TSX = `import type { ComponentProps, HTMLAttributes } from "react"
 
 import { cn } from "@/lib/utils"
 
-export type SectionGuide = "none" | "rails" | "crosshairs" | "ruled"
+export type SectionGuide = "none" | "ruled" | "rails" | "grid"
+export type SectionMarks =
+  "none" | "extend" | "crosshair" | "brackets" | "crop" | "dots"
 
 export type SectionRailElement = "div" | "main"
 export type SectionRailWidth = "default" | "wide" | "full"
@@ -211,26 +213,34 @@ export interface SectionRailProps extends HTMLAttributes<HTMLElement> {
   /** Semantic wrapper tag (defaults to \`"div"\`). */
   as?: SectionRailElement
   /**
-   * Consumer-composed editorial guide cadence across direct \`<Section>\`
-   * children (\`"none"\` default open bands, \`"rails"\` vertical guide rails,
-   * \`"crosshairs"\` rails with \`+\` corner registration marks, or \`"ruled"\`
-   * full-width horizontal dividers). Individual \`<Section>\` children may
-   * override with \`guide\` or \`marks\`.
+   * Consumer-composed editorial guide geometry across direct \`<Section>\`
+   * children (\`"none"\` open bands, \`"ruled"\` full-width horizontal dividers,
+   * \`"rails"\` vertical guide rails only, or \`"grid"\` vertical rails plus
+   * horizontal dividers). Individual \`<Section>\` children may override \`guide\`.
    */
   guide?: SectionGuide
+  /**
+   * Orthogonal corner/intersection finish across non-bleed \`<Section>\`
+   * children (\`"none"\`, \`"extend"\`, \`"crosshair"\`, \`"brackets"\`, \`"crop"\`, or
+   * \`"dots"\`). Inherits scoped border width/color tokens and can be overridden
+   * per \`<Section>\` (including \`"none"\` to suppress locally).
+   */
+  marks?: SectionMarks
   /** Maximum rail measure (\`default\` = 75rem, \`wide\` = 90rem, \`full\` = 100%). */
   width?: SectionRailWidth
 }
 
 /**
  * Style-agnostic editorial/app page-band rail (\`data-frame="rail"\`, ADR 0004
- * Namespace 4). Coordinates optional guide rails, crosshairs, or horizontal
- * rules across sibling \`<Section>\` children without coupling page layout to
- * the global Theme (\`data-ui-*\`) or Meso \`<Card>\` / \`<Panel>\` box chrome.
+ * Namespace 4). Coordinates optional guide geometry (\`ruled\`, \`rails\`, \`grid\`)
+ * and orthogonal corner marks across sibling \`<Section>\` children without
+ * coupling page layout to the global Theme (\`data-ui-*\`) or Meso \`<Card>\` /
+ * \`<Panel>\` box chrome.
  */
 export function SectionRail({
   as: Tag = "div",
   guide = "none",
+  marks = "none",
   width = "default",
   className,
   ...props
@@ -240,6 +250,7 @@ export function SectionRail({
       data-frame="rail"
       data-rail-width={width}
       data-rail-guide={guide === "none" ? undefined : guide}
+      data-rail-marks={marks === "none" ? undefined : marks}
       className={cn("group/rail relative flex w-full flex-col", className)}
       {...props}
     />
@@ -263,23 +274,24 @@ export interface SectionProps extends HTMLAttributes<HTMLElement> {
   /** Vertical padding & header-to-content spacing cadence (\`sm\`, \`default\`, \`lg\`). */
   rhythm?: SectionRhythm
   /**
-   * Optional per-section guide override (\`"none"\`, \`"rails"\`, \`"crosshairs"\`,
-   * or \`"ruled"\`). When omitted, inherits the parent \`<SectionRail guide>\`.
+   * Optional per-section guide override (\`"none"\`, \`"ruled"\`, \`"rails"\`, or
+   * \`"grid"\`). When omitted, inherits the parent \`<SectionRail guide>\`.
    */
   guide?: SectionGuide
   /**
-   * Tri-state architectural \`+\` corner crosshairs: omit to inherit from
-   * \`guide="crosshairs"\` (rail or section), pass \`true\` to force marks on this
-   * section, or \`false\` to suppress marks inside a \`crosshairs\` rail.
+   * Optional per-section corner mark override (\`"none"\`, \`"extend"\`,
+   * \`"crosshair"\`, \`"brackets"\`, \`"crop"\`, or \`"dots"\`). Omit to inherit the
+   * parent \`<SectionRail marks>\`, pass \`"none"\` to suppress inside a marked
+   * rail, or pick any finish independently of \`guide\`.
    */
-  marks?: boolean
+  marks?: SectionMarks
 }
 
 /**
  * Style-agnostic editorial/app page band (\`data-frame="section"\`, ADR 0004
  * Namespace 4). Stays open on the canvas by default and composes per-section
- * tone, bleed, rhythm, guide, and marks cleanly — reading only Theme color and
- * border tokens, never Meso Container Framing.
+ * tone, bleed, rhythm, guide, and corner marks cleanly — reading only Theme
+ * color and border tokens, never Meso Container Framing.
  */
 export function Section({
   as: Tag = "section",
@@ -298,9 +310,7 @@ export function Section({
       data-section-layout={layout}
       data-section-rhythm={rhythm}
       data-section-guide={guide}
-      data-section-marks={
-        marks === undefined ? undefined : marks ? "true" : "false"
-      }
+      data-section-marks={marks}
       className={cn("group/section relative block w-full", className)}
       {...props}
     />
@@ -997,12 +1007,19 @@ const BENTO_GRID_TSX = `import type { ComponentProps } from "react"
 import { cn } from "@/lib/utils"
 
 export type BentoGridVariant = "gapped" | "seamless"
+export type BentoGridMarks =
+  "none" | "extend" | "crosshair" | "brackets" | "crop" | "dots"
 
 export interface BentoGridProps extends ComponentProps<"div"> {
   /** Shared single-seam (\`seamless\`) or spaced (\`gapped\`) layout. */
   variant?: BentoGridVariant
-  /** Render out-of-flow Swiss \`+\` registration marks at the four outer corners (\`seamless\` only). */
-  marks?: boolean
+  /**
+   * Corner finish at the four outer vertices (\`seamless\` only): \`"none"\`,
+   * \`"extend"\`, \`"crosshair"\`, \`"brackets"\`, \`"crop"\`, or \`"dots"\`.
+   * Inherits scoped border width and color tokens (\`--mark-width\`,
+   * \`--mark-color\`, \`--mark-size\`, \`--mark-offset\`).
+   */
+  marks?: BentoGridMarks
   /**
    * Strip outer border & outer border-radius (\`seamless\` only) so the grid
    * sits flush inside \`<SectionContent frame="flush">\` with zero double borders.
@@ -1019,11 +1036,11 @@ const MARK_POSITIONS = ["tl", "tr", "bl", "br"] as const
 
 /**
  * Opt-in Local Primitive for shared-border grids (\`data-grid\`) and optional
- * corner registration marks (\`data-grid-marks\`). Never applied to \`<html>\`.
+ * corner finishes (\`data-grid-marks\`). Never applied to \`<html>\`.
  */
 export function BentoGrid({
   variant = "gapped",
-  marks = false,
+  marks = "none",
   flush = false,
   frameClassName,
   className,
@@ -1031,27 +1048,29 @@ export function BentoGrid({
   children,
   ...props
 }: BentoGridProps) {
-  const showMarks = variant === "seamless" && marks
+  const activeMarks =
+    variant === "seamless" && marks !== "none" ? marks : undefined
   const isFlush = variant === "seamless" && flush
-  const isStandaloneRounded = variant === "seamless" && !showMarks && !isFlush
+  const isStandaloneRounded =
+    variant === "seamless" && activeMarks === undefined && !isFlush
 
   const grid = (
     <div
       data-grid={variant}
-      data-grid-marks={showMarks ? "true" : undefined}
+      data-grid-marks={activeMarks}
       data-grid-flush={isFlush ? "true" : undefined}
       className={cn("grid", className)}
       style={isStandaloneRounded ? undefined : style}
       {...props}
     >
       {children}
-      {showMarks &&
+      {activeMarks !== undefined &&
         MARK_POSITIONS.map((pos) => (
           <span
             key={pos}
             aria-hidden="true"
             data-grid-mark={pos}
-            className="pointer-events-none absolute z-10 size-2.5"
+            className="pointer-events-none absolute z-10"
           />
         ))}
     </div>

@@ -60,6 +60,10 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
     expect(html).toContain('data-testid="surface-optics-stage"')
     expect(html).toContain('data-testid="bento-grid-controls"')
     expect(html).toContain('data-testid="bento-grid-padded-controls"')
+    expect(html).toContain('aria-label="This section guide override"')
+    expect(html).toContain('aria-label="BentoGrid layout variant"')
+    expect(html).toContain('aria-label="Padded section guide override"')
+    expect(html).toContain('aria-label="Padded BentoGrid layout variant"')
     expect(html).toContain('data-content-frame="flush"')
     expect(html).toContain('data-grid-flush="true"')
     expect(html).toContain('data-grid="seamless"')
@@ -105,6 +109,22 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
 
     expect(html).toContain("e-split h-outboard f-detached")
     expect(html).toContain("Asymmetric")
+    expect(html).toContain('aria-label="Named framing recipes"')
+    expect(html).toContain('aria-label="Container Width Preview"')
+    expect(html).toContain('aria-label="Outer Framing Envelope"')
+    expect(html).toContain('aria-label="Header Cap"')
+    expect(html).toContain('aria-label="Footer Cap"')
+    const activeSelectValues = Array.from(
+      html.matchAll(/data-slot="select-value"[^>]*>([^<]+)</g),
+      (match) => match[1] ?? ""
+    )
+    expect(activeSelectValues).toEqual([
+      "Asymmetric",
+      "Full",
+      "Split",
+      "Outboard",
+      "Detached",
+    ])
     expect(html).toContain('data-testid="composer-apply-to-panels"')
     expect(html).toContain("Apply to Panels")
     expect(html).toContain("grid-cols-[minmax(0,1fr)]")

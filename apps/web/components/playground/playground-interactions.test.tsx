@@ -1,4 +1,4 @@
-import type * as React from "react"
+import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -20,9 +20,11 @@ interface CapturedSwitch {
 }
 
 interface CapturedSelect {
+  readonly ariaLabel?: string
   readonly value?: string
   readonly items?: readonly { readonly value: string; readonly label: string }[]
-  readonly onValueChange?: (value: string) => void
+  readonly disabledValues: readonly string[]
+  readonly onValueChange?: (value: string | null) => void
 }
 
 interface CapturedTabs {
@@ -144,6 +146,31 @@ vi.mock("@workspace/ui/components/switch", async () => {
   }
 })
 
+function inspectSelectChildren(node: React.ReactNode): {
+  ariaLabel?: string
+  disabledValues: string[]
+} {
+  let ariaLabel: string | undefined
+  const disabledValues: string[] = []
+  const visit = (child: React.ReactNode) => {
+    React.Children.forEach(child, (el) => {
+      if (!React.isValidElement(el)) return
+      const props = el.props as Record<string, unknown>
+      if (ariaLabel === undefined && typeof props["aria-label"] === "string") {
+        ariaLabel = props["aria-label"]
+      }
+      if (props.disabled === true && typeof props.value === "string") {
+        disabledValues.push(props.value)
+      }
+      if (props.children !== undefined) {
+        visit(props.children as React.ReactNode)
+      }
+    })
+  }
+  visit(node)
+  return { ariaLabel, disabledValues }
+}
+
 vi.mock("@workspace/ui/components/select", async () => {
   const actual = await vi.importActual<
     typeof import("@workspace/ui/components/select")
@@ -151,7 +178,9 @@ vi.mock("@workspace/ui/components/select", async () => {
   return {
     ...actual,
     Select: (props: React.ComponentProps<typeof actual.Select>) => {
+      const inspected = inspectSelectChildren(props.children)
       capturedSelects.push({
+        ariaLabel: inspected.ariaLabel,
         value: typeof props.value === "string" ? props.value : undefined,
         items: Array.isArray(props.items)
           ? (props.items as readonly {
@@ -159,8 +188,9 @@ vi.mock("@workspace/ui/components/select", async () => {
               readonly label: string
             }[])
           : undefined,
+        disabledValues: inspected.disabledValues,
         onValueChange: props.onValueChange
-          ? (value: string) => props.onValueChange?.(value, {} as never)
+          ? (value: string | null) => props.onValueChange?.(value, {} as never)
           : undefined,
       })
       return actual.Select(props)
@@ -335,15 +365,31 @@ describe("Playground interactive controls & state transitions", () => {
       />
     )
 
-    capturedToggleGroups
-      .find((g) => g.ariaLabel === "Test Envelope")
-      ?.onValueChange?.(["nested"])
-    capturedToggleGroups
-      .find((g) => g.ariaLabel === "Test Header")
-      ?.onValueChange?.(["segmented"])
-    capturedToggleGroups
-      .find((g) => g.ariaLabel === "Test Footer")
-      ?.onValueChange?.(["sleeve"])
+    const envelopeSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Test Envelope"
+    )
+    const headerSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Test Header"
+    )
+    const footerSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Test Footer"
+    )
+    expect(envelopeSelect?.items?.map((i) => i.label)).toEqual([
+      "Unified",
+      "Nested",
+      "Split",
+      "Immersive",
+      "Open",
+    ])
+    // Under `split` envelope, `nested` and `immersive` caps are disabled on both cap selects.
+    expect(headerSelect?.disabledValues).toEqual(["nested", "immersive"])
+    expect(footerSelect?.disabledValues).toEqual(["nested", "immersive"])
+
+    envelopeSelect?.onValueChange?.("nested")
+    headerSelect?.onValueChange?.("segmented")
+    footerSelect?.onValueChange?.("sleeve")
+    // Null payloads from Base UI Select are safely ignored.
+    envelopeSelect?.onValueChange?.(null)
 
     expect(changes).toEqual([
       { envelope: "nested", header: "nested", footer: "nested" },
@@ -367,17 +413,32 @@ describe("Playground interactive controls & state transitions", () => {
       </CanvasLayoutProvider>
     )
 
-    capturedToggleGroups
-      .find((g) => g.ariaLabel === "Named framing recipes")
-      ?.onValueChange?.(["detached"])
+    const recipeSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Named framing recipes"
+    )
+    expect(recipeSelect?.items?.map((i) => i.label)).toEqual([
+      "Unified",
+      "Nested",
+      "Segmented",
+      "Outboard",
+      "Detached",
+      "Open",
+      "Sleeve",
+      "Immersive",
+    ])
+    recipeSelect?.onValueChange?.("detached")
     expect(picked).toEqual([FRAMING_PRESET_RECIPES.detached])
 
-    capturedToggleGroups
-      .find((g) => g.ariaLabel === "Container Width Preview")
-      ?.onValueChange?.(["compact"])
-    capturedToggleGroups
-      .find((g) => g.ariaLabel === "Container Width Preview")
-      ?.onValueChange?.(["narrow"])
+    const widthSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Container Width Preview"
+    )
+    expect(widthSelect?.items?.map((i) => i.label)).toEqual([
+      "Full",
+      "Compact 320px",
+      "Narrow 260px",
+    ])
+    widthSelect?.onValueChange?.("compact")
+    widthSelect?.onValueChange?.("narrow")
 
     capturedButtons
       .find((b) => b.testId === "composer-apply-to-panels")
@@ -387,34 +448,82 @@ describe("Playground interactive controls & state transitions", () => {
     expect(writeText).toHaveBeenCalledWith('{...frameProps("sleeve")}')
   })
 
-  it("wires every CanvasStudioBar group, switch, custom drawer toggle, and reset action", () => {
+  it("wires every CanvasStudioBar select, switch, custom drawer toggle, and reset action", () => {
     renderToStaticMarkup(
       <CanvasLayoutProvider>
         <CanvasStudioBar />
       </CanvasLayoutProvider>
     )
 
-    const groupSamples: Record<string, string[]> = {
-      "Playground section rail guide": ["rails"],
-      "Page rail width": ["wide"],
-      "Page section rhythm": ["lg"],
-      "Playground panel framing": ["nested"],
-      "Panel spacing density": ["sm"],
-      "Page grid layout mode": ["gapped"],
-      "Page grid spacing": ["wide"],
-      "Page grid columns": ["3"],
+    const expectedOptions: Record<
+      string,
+      { readonly labels: readonly string[]; readonly sample: string }
+    > = {
+      "Playground section rail guide": {
+        labels: ["Open", "Ruled", "Rails", "Crosshairs"],
+        sample: "rails",
+      },
+      "Page rail width": {
+        labels: ["1200px", "1440px", "Full"],
+        sample: "wide",
+      },
+      "Page section rhythm": {
+        labels: ["Compact", "Default", "Airy"],
+        sample: "lg",
+      },
+      "Playground panel framing": {
+        labels: [
+          "Global",
+          "Unified",
+          "Nested",
+          "Segmented",
+          "Outboard",
+          "Detached",
+          "Open",
+          "Sleeve",
+          "Immersive",
+        ],
+        sample: "nested",
+      },
+      "Panel spacing density": {
+        labels: ["Default", "Compact"],
+        sample: "sm",
+      },
+      "Page grid layout mode": {
+        labels: ["Seamless", "Gapped"],
+        sample: "gapped",
+      },
+      "Page grid spacing": {
+        labels: [
+          "Tight (8px)",
+          "Normal (16px)",
+          "Relaxed (24px)",
+          "Wide (32px)",
+          "Airy (48px)",
+        ],
+        sample: "wide",
+      },
+      "Page grid columns": {
+        labels: ["Auto", "2 Cols", "3 Cols", "4 Cols"],
+        sample: "3",
+      },
     }
-    for (const [label, next] of Object.entries(groupSamples)) {
-      const group = capturedToggleGroups.find((g) => g.ariaLabel === label)
-      expect(group, `group ${label}`).toBeDefined()
-      group?.onValueChange?.(next)
+    for (const [label, spec] of Object.entries(expectedOptions)) {
+      const select = capturedSelects.find((s) => s.ariaLabel === label)
+      expect(select, `select ${label}`).toBeDefined()
+      expect(
+        select?.items?.map((i) => i.label),
+        `items ${label}`
+      ).toEqual(spec.labels)
+      select?.onValueChange?.(spec.sample)
+      select?.onValueChange?.(null)
     }
-    capturedToggleGroups
-      .find((g) => g.ariaLabel === "Playground panel framing")
-      ?.onValueChange?.(["global"])
-    capturedToggleGroups
-      .find((g) => g.ariaLabel === "Playground section rail guide")
-      ?.onValueChange?.(["none"])
+    capturedSelects
+      .find((s) => s.ariaLabel === "Playground panel framing")
+      ?.onValueChange?.("global")
+    capturedSelects
+      .find((s) => s.ariaLabel === "Playground section rail guide")
+      ?.onValueChange?.("none")
 
     capturedSwitches
       .find((s) => s.id === "studio-grid-flush")
@@ -472,18 +581,31 @@ describe("Playground interactive controls & state transitions", () => {
 
     clearCaptures()
 
-    // SectionFraming: Load button + BentoGrid mode/marks
+    // SectionFraming: Load button + BentoGrid guide/variant selects & switches
     renderToStaticMarkup(
       <CanvasLayoutProvider>
         <SectionFraming filter={filterPlaygroundCatalog("")} />
       </CanvasLayoutProvider>
     )
     capturedButtons.find((b) => b.label === "Load")?.onClick?.()
-    capturedToggleGroups
-      .find((g) => g.ariaLabel === "BentoGrid layout variant")
-      ?.onValueChange?.(["gapped"])
+    for (const [label, sample] of [
+      ["This section guide override", "rails"],
+      ["BentoGrid layout variant", "gapped"],
+      ["Padded section guide override", "ruled"],
+      ["Padded BentoGrid layout variant", "gapped"],
+    ] as const) {
+      const select = capturedSelects.find((s) => s.ariaLabel === label)
+      expect(select, `section-framing select ${label}`).toBeDefined()
+      select?.onValueChange?.(sample)
+    }
+    capturedSwitches
+      .find((s) => s.id === "bento-flush-rails")
+      ?.onCheckedChange?.(false)
     capturedSwitches
       .find((s) => s.id === "bento-corner-marks")
+      ?.onCheckedChange?.(false)
+    capturedSwitches
+      .find((s) => s.id === "bento-padded-corner-marks")
       ?.onCheckedChange?.(false)
 
     clearCaptures()

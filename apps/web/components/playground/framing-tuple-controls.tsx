@@ -1,5 +1,7 @@
 "use client"
 
+import { useId } from "react"
+
 import {
   ENVELOPE_COMPATIBLE_CAPS,
   FRAME_CAPS,
@@ -7,6 +9,7 @@ import {
   coerceFrameComposition,
   type FrameCap,
   type FrameComposition,
+  type FrameEnvelope,
 } from "@/components/primitives/frame-props"
 import {
   FRAME_CAP_BY_ID,
@@ -14,11 +17,32 @@ import {
   isCatalogFrameCap,
   isCatalogFrameEnvelope,
 } from "@/lib/framing-catalog"
+import { Label } from "@workspace/ui/components/label"
 import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@workspace/ui/components/toggle-group"
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/select"
 import { cn } from "@workspace/ui/lib/utils"
+
+const ENVELOPE_SELECT_ITEMS: readonly {
+  readonly value: FrameEnvelope
+  readonly label: string
+}[] = FRAME_ENVELOPES.map((envelope) => ({
+  value: envelope,
+  label: FRAME_ENVELOPE_BY_ID[envelope].label,
+}))
+
+const CAP_SELECT_ITEMS: readonly {
+  readonly value: FrameCap
+  readonly label: string
+}[] = FRAME_CAPS.map((cap) => ({
+  value: cap,
+  label: FRAME_CAP_BY_ID[cap].label,
+}))
 
 export interface FramingTupleControlsProps {
   readonly composition: FrameComposition
@@ -28,7 +52,7 @@ export interface FramingTupleControlsProps {
     readonly header: string
     readonly footer: string
   }
-  /** Show numbered headings, tuple/cap counts, and explanatory captions (used in the full Composer). */
+  /** Show tuple/cap compatibility counts and concise descriptions beneath each select. */
   readonly detailed?: boolean
   readonly className?: string
 }
@@ -46,6 +70,11 @@ export function FramingTupleControls({
   detailed = false,
   className,
 }: FramingTupleControlsProps) {
+  const idPrefix = useId()
+  const envelopeId = `${idPrefix}-envelope`
+  const headerId = `${idPrefix}-header`
+  const footerId = `${idPrefix}-footer`
+
   const compatibleCaps: readonly FrameCap[] =
     ENVELOPE_COMPATIBLE_CAPS[composition.envelope]
   const activeEnvelopeMeta = FRAME_ENVELOPE_BY_ID[composition.envelope]
@@ -55,23 +84,14 @@ export function FramingTupleControls({
   return (
     <div
       className={cn(
-        "grid grid-cols-[minmax(0,1fr)] lg:grid-cols-3",
-        detailed ? "gap-5" : "gap-4",
+        "grid grid-cols-1 gap-3 sm:grid-cols-3",
+        detailed && "sm:gap-4",
         className
       )}
     >
-      <div
-        className={cn("flex min-w-0 flex-col", detailed ? "gap-2" : "gap-1.5")}
-      >
+      <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span
-            className={cn(
-              "text-xs font-medium",
-              detailed ? "text-foreground" : "text-muted-foreground"
-            )}
-          >
-            {detailed ? "1. Envelope" : "Envelope"}
-          </span>
+          <Label htmlFor={envelopeId}>Envelope</Label>
           {detailed && (
             <span className="text-xs text-muted-foreground tabular-nums">
               {activeEnvelopeMeta.legalCount}{" "}
@@ -79,19 +99,14 @@ export function FramingTupleControls({
             </span>
           )}
         </div>
-        <ToggleGroup
-          aria-label={ariaLabels.envelope}
-          variant="outline"
-          size="sm"
-          spacing={1}
-          className="flex w-full max-w-full flex-wrap"
-          value={[composition.envelope]}
+        <Select
+          items={ENVELOPE_SELECT_ITEMS}
+          value={composition.envelope}
           onValueChange={(next) => {
-            const picked = next[0]
-            if (isCatalogFrameEnvelope(picked)) {
+            if (isCatalogFrameEnvelope(next)) {
               onCompositionChange(
                 coerceFrameComposition({
-                  envelope: picked,
+                  envelope: next,
                   header: composition.header,
                   footer: composition.footer,
                 })
@@ -99,12 +114,24 @@ export function FramingTupleControls({
             }
           }}
         >
-          {FRAME_ENVELOPES.map((envelope) => (
-            <ToggleGroupItem key={envelope} value={envelope}>
-              {FRAME_ENVELOPE_BY_ID[envelope].label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+          <SelectTrigger
+            id={envelopeId}
+            size="sm"
+            aria-label={ariaLabels.envelope}
+            className="w-full"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            <SelectGroup>
+              {ENVELOPE_SELECT_ITEMS.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
         {detailed && (
           <p className="text-xs text-muted-foreground">
             {activeEnvelopeMeta.description}
@@ -112,54 +139,52 @@ export function FramingTupleControls({
         )}
       </div>
 
-      <div
-        className={cn("flex min-w-0 flex-col", detailed ? "gap-2" : "gap-1.5")}
-      >
+      <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span
-            className={cn(
-              "text-xs font-medium",
-              detailed ? "text-foreground" : "text-muted-foreground"
-            )}
-          >
-            {detailed ? "2. Header Cap" : "Header Cap"}
-          </span>
+          <Label htmlFor={headerId}>Header Cap</Label>
           {detailed && (
             <span className="text-xs text-muted-foreground tabular-nums">
               {compatibleCaps.length} / {FRAME_CAPS.length} compatible
             </span>
           )}
         </div>
-        <ToggleGroup
-          aria-label={ariaLabels.header}
-          variant="outline"
-          size="sm"
-          spacing={1}
-          className="flex w-full max-w-full flex-wrap"
-          value={[composition.header]}
+        <Select
+          items={CAP_SELECT_ITEMS}
+          value={composition.header}
           onValueChange={(next) => {
-            const picked = next[0]
-            if (isCatalogFrameCap(picked)) {
+            if (isCatalogFrameCap(next)) {
               onCompositionChange(
                 coerceFrameComposition({
                   envelope: composition.envelope,
-                  header: picked,
+                  header: next,
                   footer: composition.footer,
                 })
               )
             }
           }}
         >
-          {FRAME_CAPS.map((cap) => (
-            <ToggleGroupItem
-              key={cap}
-              value={cap}
-              disabled={!compatibleCaps.includes(cap)}
-            >
-              {FRAME_CAP_BY_ID[cap].label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+          <SelectTrigger
+            id={headerId}
+            size="sm"
+            aria-label={ariaLabels.header}
+            className="w-full"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            <SelectGroup>
+              {CAP_SELECT_ITEMS.map((item) => (
+                <SelectItem
+                  key={item.value}
+                  value={item.value}
+                  disabled={!compatibleCaps.includes(item.value)}
+                >
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
         {detailed && (
           <p className="text-xs text-muted-foreground">
             {activeHeaderMeta.description}
@@ -167,54 +192,52 @@ export function FramingTupleControls({
         )}
       </div>
 
-      <div
-        className={cn("flex min-w-0 flex-col", detailed ? "gap-2" : "gap-1.5")}
-      >
+      <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span
-            className={cn(
-              "text-xs font-medium",
-              detailed ? "text-foreground" : "text-muted-foreground"
-            )}
-          >
-            {detailed ? "3. Footer Cap" : "Footer Cap"}
-          </span>
+          <Label htmlFor={footerId}>Footer Cap</Label>
           {detailed && (
             <span className="text-xs text-muted-foreground tabular-nums">
               {compatibleCaps.length} / {FRAME_CAPS.length} compatible
             </span>
           )}
         </div>
-        <ToggleGroup
-          aria-label={ariaLabels.footer}
-          variant="outline"
-          size="sm"
-          spacing={1}
-          className="flex w-full max-w-full flex-wrap"
-          value={[composition.footer]}
+        <Select
+          items={CAP_SELECT_ITEMS}
+          value={composition.footer}
           onValueChange={(next) => {
-            const picked = next[0]
-            if (isCatalogFrameCap(picked)) {
+            if (isCatalogFrameCap(next)) {
               onCompositionChange(
                 coerceFrameComposition({
                   envelope: composition.envelope,
                   header: composition.header,
-                  footer: picked,
+                  footer: next,
                 })
               )
             }
           }}
         >
-          {FRAME_CAPS.map((cap) => (
-            <ToggleGroupItem
-              key={cap}
-              value={cap}
-              disabled={!compatibleCaps.includes(cap)}
-            >
-              {FRAME_CAP_BY_ID[cap].label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+          <SelectTrigger
+            id={footerId}
+            size="sm"
+            aria-label={ariaLabels.footer}
+            className="w-full"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            <SelectGroup>
+              {CAP_SELECT_ITEMS.map((item) => (
+                <SelectItem
+                  key={item.value}
+                  value={item.value}
+                  disabled={!compatibleCaps.includes(item.value)}
+                >
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
         {detailed && (
           <p className="text-xs text-muted-foreground">
             {activeFooterMeta.description}

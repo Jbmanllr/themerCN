@@ -291,6 +291,13 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
           "box-shadow": "0 0 0 2px var(--background)",
         },
       },
+      {
+        selector:
+          ':where([data-frame-part="section-break"][data-section-break="hatched"])',
+        declarations: {
+          "background-image": "none",
+        },
+      },
     ],
   },
   {
@@ -316,6 +323,13 @@ export const A11Y_MEDIA_BLOCKS: readonly A11yMediaBlock[] = [
         declarations: {
           outline: "2px solid Highlight",
           "outline-offset": "2px",
+        },
+      },
+      {
+        selector:
+          ':where([data-frame-part="section-break"][data-section-break="hatched"])',
+        declarations: {
+          "background-image": "none",
         },
       },
     ],

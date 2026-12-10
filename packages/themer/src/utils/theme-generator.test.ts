@@ -408,6 +408,26 @@ describe("generateThemeCss (full mode)", () => {
     expect(css).toContain("--ui-stroke-transparent: CanvasText;")
     expect(css).toContain("outline: 2px solid Highlight;")
     expect(css).toContain("min-height: 44px;")
+
+    for (const blockId of ["contrast-more", "forced-colors"] as const) {
+      const a11yBlock = A11Y_MEDIA_BLOCKS.find((b) => b.id === blockId)
+      expect(a11yBlock, `missing A11Y_MEDIA_BLOCKS ${blockId}`).toBeDefined()
+      const hatchedRule = a11yBlock!.rules.find(
+        (r) =>
+          r.selector ===
+          ':where([data-frame-part="section-break"][data-section-break="hatched"])'
+      )
+      expect(
+        hatchedRule,
+        `missing hatched simplification in ${blockId}`
+      ).toBeDefined()
+      expect(hatchedRule!.declarations).toEqual({
+        "background-image": "none",
+      })
+    }
+    expect(css).toContain(
+      ':where([data-frame-part="section-break"][data-section-break="hatched"]) {\n    background-image: none;\n  }'
+    )
   })
 
   it("exports Host extraColors only when set and passed via extraColorKeys", () => {

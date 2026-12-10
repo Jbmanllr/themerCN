@@ -291,3 +291,55 @@ export function SectionFooter({
     />
   )
 }
+
+export type SectionBreakVariant = "gap" | "rails" | "hatched"
+export type SectionBreakSize = "sm" | "default" | "lg"
+
+export interface SectionBreakProps extends Omit<
+  ComponentProps<"div">,
+  "children"
+> {
+  /**
+   * Inter-section transition geometry:
+   * - `"gap"` (default): open canvas break closing upper and reopening lower rails/rules.
+   * - `"rails"`: continuous vertical guide rails aligned to `--section-break-width` / `--frame-rail-width`.
+   * - `"hatched"`: integer-tile diagonal hatch band aligned to the active rail (or full-width standalone).
+   */
+  variant?: SectionBreakVariant
+  /** Vertical cadence (`sm` = 1.5rem, `default` = 3rem, `lg` = 5rem; overridable via `--section-break-size` or `h-*`). */
+  size?: SectionBreakSize
+  /**
+   * Purely visual cadence by default (`aria-hidden="true"`). Pass `false` to expose
+   * a horizontal `role="separator"` to assistive technology.
+   */
+  decorative?: boolean
+}
+
+/**
+ * Strictly void inter-section structural break (`data-frame-part="section-break"`,
+ * ADR 0004 Namespace 4). Closes preceding rail/rule/crosshair continuity and
+ * reopens the next `<Section>` cleanly with optional rails or diagonal hatch.
+ */
+export function SectionBreak({
+  variant = "gap",
+  size = "default",
+  decorative = true,
+  className,
+  ...props
+}: SectionBreakProps) {
+  return (
+    <div
+      data-frame-part="section-break"
+      data-section-break={variant}
+      data-section-break-size={size === "default" ? undefined : size}
+      aria-hidden={decorative ? "true" : undefined}
+      role={decorative ? undefined : "separator"}
+      aria-orientation={decorative ? undefined : "horizontal"}
+      className={cn(
+        "group/section-break relative block w-full shrink-0",
+        className
+      )}
+      {...props}
+    />
+  )
+}

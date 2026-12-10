@@ -1508,4 +1508,202 @@ describe("CSS Bridge stylesheet invariants", () => {
       )
     ).toBeGreaterThan(keys.indexOf("@scope (html) to ([data-ui-isolate])"))
   })
+
+  it("wires <SectionBreak /> variants, O(1) negative-continuity closing rules, merged mobile collapse, and Density cadence inside @layer components with Workspace Preview parity", () => {
+    let componentsLayer: AtRule | undefined
+    hostRoot.walkAtRules("layer", (rule: AtRule) => {
+      if (rule.params.trim() === "components" && rule.nodes) {
+        componentsLayer = rule
+      }
+    })
+    expect(componentsLayer).toBeDefined()
+
+    // 1. No new `@scope` block for section-break; all rules live inside existing `:root` scope
+    //    (plus Density compact/comfortable scopes).
+    const sectionBreakScopes: string[] = []
+    componentsLayer!.walkAtRules("scope", (scopeRule: AtRule) => {
+      if (scopeRule.toString().includes('data-frame-part="section-break"')) {
+        sectionBreakScopes.push(scopeRule.params.replace(/\s+/g, " ").trim())
+      }
+    })
+    expect(sectionBreakScopes).toEqual([
+      "(:root) to ([data-ui-isolate])",
+      '([data-ui-density="compact"]) to (:scope [data-ui-density], [data-ui-isolate])',
+      '([data-ui-density="comfortable"]) to (:scope [data-ui-density], [data-ui-isolate])',
+    ])
+
+    // 2. O(1) negative-continuity closing rules on <Section> (rails, ruled, crosshairs)
+    //    and zero general-sibling `:has(~ ...)` on section or section-break rules.
+    const rootScope = componentsLayer!.nodes!.find(
+      (n): n is AtRule =>
+        n.type === "atrule" &&
+        n.name === "scope" &&
+        n.params.replace(/\s+/g, " ").trim() ===
+          "(:root) to ([data-ui-isolate])"
+    )
+    expect(rootScope).toBeDefined()
+    const rootScopeCss = rootScope!.toString()
+
+    // Rails / crosshairs bottom border negative continuity.
+    expect(rootScopeCss).toContain(
+      ':not(:has(+ [data-frame="section"]:not([data-section-guide="none"]):not([data-section-guide="ruled"])))'
+    )
+    // Ruled bottom border negative continuity.
+    expect(rootScopeCss).toContain(
+      ':not(:has(+ [data-frame="section"]:not([data-section-guide="none"]):not([data-section-guide="rails"]):not([data-section-guide="crosshairs"])))'
+    )
+
+    // Crosshairs bottom `0 100%` marks: 3 mutually exclusive negative-continuity groups,
+    // no bare `[data-frame="section"][data-section-marks="true"]:not(:has(...))` double-painter.
+    const bottomMarkRules: Rule[] = []
+    rootScope!.walkRules((rule: Rule) => {
+      const hasBottomPos = rule.some(
+        (n) =>
+          n.type === "decl" &&
+          n.prop === "background-position" &&
+          n.value.includes("0 100%")
+      )
+      if (hasBottomPos) bottomMarkRules.push(rule)
+    })
+    expect(bottomMarkRules).toHaveLength(1)
+    const bottomSelectors = bottomMarkRules[0]!.selectors.map((s) =>
+      s.replace(/\s+/g, " ").trim()
+    )
+    // 3 mutually exclusive groups × (::before + ::after) = 6 selectors.
+    expect(bottomSelectors).toHaveLength(6)
+    expect(
+      bottomSelectors.filter((s) =>
+        s.startsWith(
+          ':not(html)[data-frame="rail"][data-rail-guide="crosshairs"] >'
+        )
+      )
+    ).toHaveLength(2)
+    expect(
+      bottomSelectors.filter((s) =>
+        s.startsWith(
+          ':not(html)[data-frame="rail"]:not([data-rail-guide="crosshairs"]) >'
+        )
+      )
+    ).toHaveLength(2)
+    expect(
+      bottomSelectors.filter((s) => s.startsWith(':not([data-frame="rail"]) >'))
+    ).toHaveLength(2)
+    for (const sel of bottomSelectors) {
+      expect(sel).toContain(':not(:has(+ [data-frame="section"]')
+      expect(sel).not.toContain(":last-child")
+    }
+
+    // Zero `:has(~ ...)` on any section or section-break rule, and zero `display: none` on section-break.
+    hostRoot.walkRules((rule: Rule) => {
+      if (
+        rule.selector.includes('data-frame="section"') ||
+        rule.selector.includes('data-frame-part="section-break"')
+      ) {
+        expect(rule.selector).not.toMatch(/:has\(\s*~/i)
+      }
+      if (rule.selector.includes('data-frame-part="section-break"')) {
+        rule.walkDecls("display", (decl) => {
+          expect(decl.value.trim()).not.toBe("none")
+        })
+      }
+    })
+
+    // 3. Exact single `@media (width < 40rem)` block inside `:root` scope (merged mobile collapse).
+    const mobileMediaBlocks: AtRule[] = []
+    rootScope!.walkAtRules("media", (atRule: AtRule) => {
+      if (atRule.params.replace(/\s+/g, " ").trim() === "(width < 40rem)") {
+        mobileMediaBlocks.push(atRule)
+      }
+    })
+    expect(mobileMediaBlocks).toHaveLength(1)
+    const mobileCss = mobileMediaBlocks[0]!.toString()
+    expect(mobileCss).toContain(
+      '[data-frame-part="section-break"][data-section-break="rails"]'
+    )
+    expect(mobileCss).toContain(
+      '[data-frame-part="section-break"][data-section-break="hatched"]'
+    )
+
+    // 4. <SectionBreak /> rules, tokens, integer-tile hatch math, seam suppression, and source order.
+    const breakBaseIdx = rootScopeCss.indexOf(
+      ':not(html)[data-frame-part="section-break"]{'
+    )
+    const breakSmIdx = rootScopeCss.indexOf(
+      ':not(html)[data-frame-part="section-break"][data-section-break-size="sm"]'
+    )
+    const breakLgIdx = rootScopeCss.indexOf(
+      ':not(html)[data-frame-part="section-break"][data-section-break-size="lg"]'
+    )
+    const breakRailsIdx = rootScopeCss.indexOf(
+      ':not(html)[data-frame-part="section-break"][data-section-break="rails"]'
+    )
+    const breakHatchedIdx = rootScopeCss.indexOf(
+      ':not(html)[data-frame-part="section-break"][data-section-break="hatched"]{'
+    )
+    const breakSeamTopIdx = rootScopeCss.indexOf(
+      "border-block-start-width: 0px"
+    )
+    const breakSeamBottomIdx = rootScopeCss.indexOf(
+      "border-block-end-width: 0px"
+    )
+    const mobileIdx = rootScopeCss.indexOf("@media (width < 40rem)")
+
+    expect(breakBaseIdx).toBeGreaterThan(-1)
+    expect(breakSmIdx).toBeGreaterThan(breakBaseIdx)
+    expect(breakLgIdx).toBeGreaterThan(breakSmIdx)
+    expect(breakRailsIdx).toBeGreaterThan(breakLgIdx)
+    expect(breakHatchedIdx).toBeGreaterThan(breakRailsIdx)
+    expect(breakSeamBottomIdx).toBeGreaterThan(breakHatchedIdx)
+    expect(mobileIdx).toBeGreaterThan(breakSeamBottomIdx)
+    expect(breakSeamTopIdx).toBeGreaterThan(-1)
+
+    for (const token of [
+      "--_section-bw:",
+      "--_section-bc:",
+      "--_section-break-size: 3rem",
+      "--_section-break-size: 1.5rem",
+      "--_section-break-size: 5rem",
+      "height: var(--section-break-size, var(--_section-break-size))",
+      "var(--section-break-width, var(--frame-rail-width, 75rem))",
+      "var(--section-break-pattern-angle, 315deg)",
+      "var(--section-break-pattern-color, var(--_section-bc))",
+      "var(--section-break-pattern-stroke, 1px)",
+      "var(--section-break-pattern-size, 10px)",
+    ]) {
+      expect(rootScopeCss, `missing ${token}`).toContain(token)
+    }
+    expect(rootScopeCss).toContain(
+      '[data-frame-part="section-break"][data-section-break="hatched"] + [data-frame-part="section-break"][data-section-break="hatched"]'
+    )
+
+    // 5. Density adaptation guards explicit size via `:not([data-section-break-size])`.
+    for (const [density, expectedSize] of [
+      ["compact", "2rem"],
+      ["comfortable", "4rem"],
+    ] as const) {
+      const densityScope = componentsLayer!.nodes!.find(
+        (n): n is AtRule =>
+          n.type === "atrule" &&
+          n.name === "scope" &&
+          n.params.includes(`data-ui-density="${density}"`)
+      )
+      expect(densityScope).toBeDefined()
+      const densityCss = densityScope!.toString()
+      expect(densityCss).toContain(
+        ':not(html)[data-frame-part="section-break"]:not([data-section-break-size])'
+      )
+      expect(densityCss).toContain(`--_section-break-size: ${expectedSize}`)
+    }
+
+    // 6. Workspace Preview mirrors SectionBreak rules at (0,0,0) via `:where(...)` in exact source order.
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      ':where(:not(html)[data-frame-part="section-break"])'
+    )
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      ':where(:not(html)[data-frame-part="section-break"][data-section-break="hatched"])'
+    )
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      ':where(:not(html)[data-frame-part="section-break"]:not([data-section-break-size]))'
+    )
+  })
 })

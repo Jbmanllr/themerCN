@@ -128,6 +128,9 @@ const MORE_CONTRAST_VISUAL = `
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
+  [data-frame-part="section-break"][data-section-break="hatched"] {
+    background-image: none !important;
+  }
   :focus-visible {
     outline: 3px solid var(--foreground) !important;
     outline-offset: 2px !important;

@@ -1035,6 +1035,8 @@
       --cell-min: initial;
       --span: initial;
       --row-span: initial;
+      --_grid-inline-end: 0px;
+      --_grid-block-end: 0px;
       display: grid;
       grid-template-columns: repeat(
         var(--cols, var(--_cols, 1)),
@@ -1140,9 +1142,11 @@
       border-block-start: var(--_rule-bw) var(--_rule-style) var(--_rule-bc);
     }
     :where([data-grid][data-edges="all"]:not([data-rules~="cols"]):not(html)) {
+      --_grid-inline-end: var(--_rule-bw);
       border-inline-end: var(--_rule-bw) var(--_rule-style) var(--_rule-bc);
     }
     :where([data-grid][data-edges="all"]:not([data-rules~="rows"]):not(html)) {
+      --_grid-block-end: var(--_rule-bw);
       border-block-end: var(--_rule-bw) var(--_rule-style) var(--_rule-bc);
     }
     :where([data-grid-clip] > [data-grid]) {
@@ -1267,13 +1271,16 @@
       grid-column-start: var(--mark-col);
       grid-row-start: var(--mark-row);
       background-repeat: no-repeat;
-      width: calc(var(--_mark-size) + var(--_mark-bw));
-      height: calc(var(--_mark-size) + var(--_mark-bw));
+      --_mark-box: calc(var(--_mark-size) + var(--_mark-bw));
+      width: var(--_mark-box);
+      height: var(--_mark-box);
       inset-inline-start: calc(
-        -0.5 * (var(--_mark-size) + var(--_mark-bw) + var(--_rule-bw))
+        -0.5 * (var(--_mark-box) + var(--_rule-bw)) +
+          max(0px, var(--_grid-inline-end) - 100%)
       );
       inset-block-start: calc(
-        -0.5 * (var(--_mark-size) + var(--_mark-bw) + var(--_rule-bw))
+        -0.5 * (var(--_mark-box) + var(--_rule-bw)) +
+          max(0px, var(--_grid-block-end) - 100%)
       );
       background-image:
         linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
@@ -1299,10 +1306,7 @@
         > [data-grid]
         > [data-grid-mark]:not([data-grid-mark-finish])
     ) {
-      width: var(--_mark-dot);
-      height: var(--_mark-dot);
-      inset-inline-start: calc(-0.5 * (var(--_mark-dot) + var(--_rule-bw)));
-      inset-block-start: calc(-0.5 * (var(--_mark-dot) + var(--_rule-bw)));
+      --_mark-box: var(--_mark-dot);
       background-image: radial-gradient(
         circle closest-side,
         var(--_mark-accent-color) 0,
@@ -1538,7 +1542,12 @@
     [data-grid-frame="inline"]:is(
         [data-marks="extend"],
         [data-marks="crop"]
-      ):not(html)::after {
+      ):not(html)::after,
+    [data-grid-frame="inline"]:is(
+        [data-marks="extend"],
+        [data-marks="crop"]
+      ):not(html)
+      > [data-mark-layer="vertices"] {
       display: none;
     }
     [data-grid-frame]:has(
@@ -6438,8 +6447,8 @@
       border-style: dashed;
     }
   }
-  @scope ([data-grid]:not(html):is([data-rules]:not([data-rules="none"]), [data-edges]:not([data-edges="none"]))) to (:scope [data-grid], [data-ui-isolate]) {
-    :scope > [data-slot="card"] {
+  @scope ([data-grid]:not(html):is([data-rules]:not([data-rules="none"]), [data-edges]:not([data-edges="none"])) > [data-slot="card"]:not([data-grid], [data-ui-isolate])) to (:scope [data-grid], [data-ui-isolate]) {
+    :scope[data-slot="card"] {
       --_ui-bg: var(--_ui-override-bg, var(--card));
       --_ui-card-spacing: 1rem;
       --_ui-card-gap: 1rem;
@@ -6447,20 +6456,20 @@
       background-image: none;
       padding-inline: 0px;
     }
-    :scope > [data-slot="card"]:not([data-size="sm"]) {
+    :scope[data-slot="card"]:not([data-size="sm"]) {
       --_ui-card-spacing: var(--cell-pad, 1.5rem);
       --_ui-card-gap: 1.5rem;
     }
-    :scope
-      > [data-slot="card"]
+    [data-grid]
+      > :scope[data-slot="card"]
       > :is(
         [data-slot="card-surface"],
         [data-slot="card-header"],
         [data-slot="card-content"],
         [data-slot="card-footer"]
       ),
-    :scope
-      > [data-slot="card"]
+    [data-grid]
+      > :scope[data-slot="card"]
       > :is([data-slot="card-surface"], form)
       > :is(
         [data-slot="card-header"],

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 
+import { frameProps } from "../components/primitives/frame-props"
 import { cleanHtmlAttributes, cleanPreset } from "../lib/brand/clean"
 import {
   expectZeroInlineThemeProps,
@@ -313,6 +314,59 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
         }
       })
     expect(iconBtnPadding.start).toBeLessThan(iconBtnPadding.end)
+  })
+
+  test("a partitioned Grid keeps directly framed Cards flush at their inherited height", async ({
+    page,
+  }) => {
+    await page.goto("/")
+    await hydrated(page)
+
+    // The Unified example has stock CardContent and an in-flow CardFooter, without CardSurface.
+    const grid = page.locator('[data-framing-demo="unified"]')
+    for (const recipe of ["nested", "immersive", "segmented"] as const) {
+      const { inheritedHeight, local } = await grid.evaluate(
+        (grid, framing) => {
+          grid.dataset.grid = ""
+          grid.dataset.edges = "all"
+          grid.dataset.uiFraming = framing
+          grid.style.alignSelf = "start"
+          const card = grid.querySelector<HTMLElement>(
+            ':scope > [data-slot="card"]'
+          )!
+          const content = card.querySelector(
+            ':scope > [data-slot="card-content"]'
+          )!
+          const footer = card.querySelector(
+            ':scope > [data-slot="card-footer"]'
+          )!
+          delete card.dataset.uiFraming
+          const inheritedHeight = card.getBoundingClientRect().height
+          card.dataset.uiFraming = framing
+          const style = getComputedStyle(content)
+          return {
+            inheritedHeight,
+            local: {
+              height: card.getBoundingClientRect().height,
+              padding: style.paddingBlock,
+              border: style.borderWidth,
+              radius: style.borderRadius,
+              shadow: style.boxShadow,
+              footer: getComputedStyle(footer).position,
+            },
+          }
+        },
+        frameProps(recipe)["data-ui-framing"]
+      )
+      expect(local, recipe).toEqual({
+        height: inheritedHeight,
+        padding: "0px",
+        border: "0px",
+        radius: "0px",
+        shadow: "none",
+        footer: "static",
+      })
+    }
   })
 
   test("Flow 2: frameProps asymmetric CardSurface, open Section self-only isolation, and opted-in ItemBody", async ({

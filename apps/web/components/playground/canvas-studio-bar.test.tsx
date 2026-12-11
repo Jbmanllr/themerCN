@@ -222,7 +222,7 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
       html.match(/aria-label="Filter components in sidebar"/g)
     ).toHaveLength(1)
 
-    // Editorial <Section> bands live inside <Page> with zero Meso data-ui-framing on outer bands.
+    // Container Framing applies inside each Section and leaves the outer band unframed.
     for (const id of [
       "sec-framing",
       "sec-layout-atlas",

@@ -196,6 +196,9 @@ const FORCED_COLORS_VISUAL = `
     color: var(--themer-sim-whcm-disabled) !important;
     border-color: var(--themer-sim-whcm-disabled) !important;
   }
+  [data-section-tone="inverted"] {
+    background-color: var(--_section-bg, var(--themer-sim-whcm-text)) !important;
+  }
   :focus-visible {
     outline: 2px solid var(--themer-sim-whcm-highlight) !important;
     outline-offset: 2px !important;

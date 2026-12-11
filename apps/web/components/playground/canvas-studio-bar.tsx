@@ -38,6 +38,7 @@ import {
   isPageSectionRhythmOption,
   isPanelSizeOption,
   isSectionGuideOption,
+  pageGuideToProps,
   type CanvasGridGap,
   type PanelSizeOption,
 } from "@/lib/canvas-layout"
@@ -279,7 +280,11 @@ export function CanvasStudioBar() {
       bare
       aria-label="Page and container layout controls"
       data-testid="canvas-studio-bar"
-      className="border-y border-border"
+      className={
+        pageGuideToProps(railGuide).breaks
+          ? "border-t border-border"
+          : "border-y border-border"
+      }
     >
       <div className="flex min-w-0 flex-col gap-4 py-5">
         {/* Header strip */}
@@ -465,7 +470,7 @@ export function CanvasStudioBar() {
               ariaLabel="Page grid rules"
               value={gridRules}
               items={CANVAS_GRID_RULES_OPTIONS}
-              widthClass="w-40"
+              widthClass="w-44"
               onValueChange={(next) => {
                 if (isCanvasGridRules(next)) {
                   setGridRules(next)

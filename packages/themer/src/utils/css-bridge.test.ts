@@ -1614,7 +1614,7 @@ describe("CSS Bridge stylesheet invariants", () => {
       "[data-mark-vertex]",
       '[data-mark-vertex="x"]',
       '[data-mark-outer="t"]',
-      ":dir(rtl)",
+      '[dir="rtl"]',
     ]) {
       expect(rootScopeCss, `missing unified marks token ${token}`).toContain(
         token
@@ -1943,5 +1943,183 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
       '[data-slot="table"][data-rules]:not(html){border-collapse: collapse}'
     )
+  })
+
+  it("isolates per-host mark variables, contains railed section tones to [content], establishes a BFC on [data-grid-clip], natively frames flush grids, uses data-dir=rtl on vertices, flattens direct Card sub-slots in partitioned grids, and squares rounded corners under corner-touching marks", () => {
+    const hostRoot = postcss.parse(HOST_BRIDGE_CSS)
+    let componentsLayer: AtRule | undefined
+    hostRoot.walkAtRules("layer", (rule: AtRule) => {
+      if (rule.params.trim() === "components" && rule.nodes) {
+        componentsLayer = rule
+      }
+    })
+    const rootScope = componentsLayer?.nodes?.find(
+      (n): n is AtRule =>
+        n.type === "atrule" &&
+        n.name === "scope" &&
+        n.params.replace(/\s+/g, " ").trim() ===
+          "(:root) to ([data-ui-isolate])"
+    )
+    expect(rootScope).toBeDefined()
+    const rootCss = rootScope!.toString()
+
+    // 1. Per-host mark variable resets prevent parent <Page>/<Section> vars from leaking into child <Grid>/<Marks>.
+    const hostResetDecls = new Map<string, string>()
+    rootScope!.walkRules((rule: Rule) => {
+      if (
+        rule.selector.includes("[data-section]:not(html)") &&
+        rule.selector.includes("[data-grid-frame]:not(html)") &&
+        rule.selector.includes("[data-marks-frame]:not(html)")
+      ) {
+        rule.walkDecls((d) => {
+          hostResetDecls.set(d.prop, d.value)
+        })
+      }
+    })
+    expect(hostResetDecls.get("--_mark-pad-x")).toBe("0px")
+    expect(hostResetDecls.get("--_mark-pad-t")).toBe("0px")
+    expect(hostResetDecls.get("--_mark-pad-b")).toBe("0px")
+    expect(hostResetDecls.get("--_mark-up-h")).toBe("var(--_mark-size)")
+    expect(hostResetDecls.get("--_mark-dn-h")).toBe("var(--_mark-size)")
+    expect(hostResetDecls.get("--_bracket-up-h")).toBe("0px")
+    expect(hostResetDecls.get("--_mark-gap")).toBe("0px")
+    expect(hostResetDecls.get("--_mark-out-x")).toBe("0px")
+    expect(hostResetDecls.get("--_mark-out-t")).toBe("0px")
+    expect(hostResetDecls.get("--_mark-out-b")).toBe("0px")
+
+    // Every finish explicitly sets --_mark-out-t and --_mark-out-b so parent brackets never shift child crosshairs/crop/dots.
+    for (const finishToken of [
+      ':is([data-marks="extend"], [data-marks="crop"])',
+      '[data-marks="crosshair"]',
+      '[data-marks="dots"]',
+    ]) {
+      let sawOutT = false
+      let sawOutB = false
+      rootScope!.walkRules((rule: Rule) => {
+        if (
+          rule.selector.includes(finishToken) &&
+          rule.selector.includes("[data-grid-frame]")
+        ) {
+          rule.walkDecls("--_mark-out-t", () => {
+            sawOutT = true
+          })
+          rule.walkDecls("--_mark-out-b", () => {
+            sawOutB = true
+          })
+        }
+      })
+      expect(sawOutT, `${finishToken} missing explicit --_mark-out-t`).toBe(
+        true
+      )
+      expect(sawOutB, `${finishToken} missing explicit --_mark-out-b`).toBe(
+        true
+      )
+    }
+
+    // 2. Railed section tones stay contained inside [content] (leaving gutters clean) and closing bottom marks align to next break.
+    expect(rootCss).toContain(
+      "[data-page][data-rails]:not(html) > [data-section]:not([data-bare]):not(:has(> [data-bleed]))"
+    )
+    expect(rootCss).toContain(
+      "linear-gradient(var(--_section-bg, transparent), var(--_section-bg, transparent))"
+    )
+    expect(rootCss).toContain("--_mark-pad-b: var(--_rule-bw)")
+
+    // 3. [data-grid-clip] establishes a BFC (`display: flow-root`) so negative margin-block-end never collapses out.
+    let clipHasFlowRoot = false
+    rootScope!.walkRules((rule: Rule) => {
+      if (rule.selector.trim() === ":where([data-grid-clip]:not(html))") {
+        rule.walkDecls("display", (d) => {
+          if (d.value === "flow-root") clipHasFlowRoot = true
+        })
+      }
+    })
+    expect(clipHasFlowRoot).toBe(true)
+
+    // 4. Flush grids own native horizontal borders on [data-grid-clip], auto-suppress at space=none edges, and align marks to rails.
+    expect(rootCss).toContain('[data-grid-frame="flush"] > [data-grid-clip]')
+    expect(rootCss).toContain(
+      '[data-section][data-section-space="none"]:not([data-bare]) > [data-grid-frame="flush"]:last-child > [data-grid-clip]'
+    )
+    expect(rootCss).toContain(
+      '[data-page][data-rails]:not(html) > [data-section]:not([data-bare]) > [data-grid-frame="flush"]'
+    )
+
+    // 5. RTL GridVertices uses standard HTML [dir="rtl"] on [data-mark-layer="vertices"] (immune to LightningCSS :dir() -> :lang() downleveling, zero new data-* attributes).
+    expect(rootCss).toContain(
+      '[data-mark-layer="vertices"][dir="rtl"] > [data-mark-vertex]'
+    )
+    expect(rootCss).not.toContain('[data-marks="none"]):dir(rtl)')
+
+    // 6. Direct <Card> framing & sub-slot flattening lives in `@layer components` (so consumer utilities win)
+    //    with full position/backdrop-filter/--card-spacing resets, while `::after` suppression lives in `@layer themer-bridge`.
+    const cardSubSlotDecls = new Map<string, string>()
+    const cardShellDecls = new Map<string, string>()
+    componentsLayer!.walkAtRules("scope", (atRule: AtRule) => {
+      if (!atRule.params.includes("[data-grid]:not(html):is(")) return
+      atRule.walkRules((rule: Rule) => {
+        if (rule.selector.trim() === ':scope > [data-slot="card"]') {
+          rule.walkDecls((d) => {
+            cardShellDecls.set(d.prop, d.value)
+          })
+        }
+        if (rule.selector.includes('[data-slot="card-content"]')) {
+          rule.walkDecls((d) => {
+            cardSubSlotDecls.set(d.prop, d.value)
+          })
+        }
+      })
+    })
+    expect(cardShellDecls.get("--_ui-bg")).toBe(
+      "var(--_ui-override-bg, var(--card))"
+    )
+    expect(cardShellDecls.has("background-color")).toBe(false)
+    expect(cardShellDecls.get("--_ui-card-spacing")).toBe("1rem")
+    expect(cardSubSlotDecls.get("--card-spacing")).toBe("inherit")
+    expect(cardSubSlotDecls.get("position")).toBe("static")
+    expect(cardSubSlotDecls.get("inset")).toBe("auto")
+    expect(cardSubSlotDecls.get("z-index")).toBe("auto")
+    expect(cardSubSlotDecls.get("backdrop-filter")).toBe("none")
+    expect(cardSubSlotDecls.get("background-color")).toBe("transparent")
+    expect(cardSubSlotDecls.get("border-width")).toBe("0px")
+
+    let bridgeLayer: AtRule | undefined
+    hostRoot.walkAtRules("layer", (rule: AtRule) => {
+      if (rule.params.trim() === "themer-bridge" && rule.nodes) {
+        bridgeLayer = rule
+      }
+    })
+    expect(bridgeLayer).toBeDefined()
+    let hasBridgeCardAfterHide = false
+    bridgeLayer!.walkAtRules("scope", (atRule: AtRule) => {
+      if (!atRule.params.includes("[data-grid]:not(html):is(")) return
+      atRule.walkRules((rule: Rule) => {
+        if (rule.selector.trim() === ':scope > [data-slot="card"]::after') {
+          rule.walkDecls("display", (d) => {
+            if (d.value === "none") hasBridgeCardAfterHide = true
+          })
+        }
+      })
+    })
+    expect(hasBridgeCardAfterHide).toBe(true)
+
+    // 7. Rounded grid clip squares corners under corner-touching marks while preserving radius for marks="none" and marks="crop".
+    expect(rootCss).toContain(
+      '[data-grid-frame="rounded"][data-marks]:not([data-marks="none"]):not([data-marks="crop"]) > [data-grid-clip]'
+    )
+
+    // 8. Workspace Preview parity for all new QA rules.
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain("display: flow-root")
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      '[data-grid-frame="flush"] > [data-grid-clip]'
+    )
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      '[data-mark-layer="vertices"][dir="rtl"] > [data-mark-vertex]'
+    )
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      "--_mark-pad-b: var(--_rule-bw)"
+    )
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain("--card-spacing: inherit")
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain("backdrop-filter: none")
   })
 })

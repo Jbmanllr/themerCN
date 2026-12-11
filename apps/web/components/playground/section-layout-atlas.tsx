@@ -1019,7 +1019,7 @@ function CornerMarksDemo() {
                 --cols: 4 · span=2 rowSpan=2 · span=3
               </code>
             </div>
-            <div className="p-3">
+            <div className="p-5">
               <Grid
                 rules="rows cols"
                 edges="all"
@@ -1079,7 +1079,7 @@ function CornerMarksDemo() {
           summary="Frames any untouched vendored component with 4-corner marks and sharpens its outer radius automatically."
           stage
         >
-          <div className="p-3">
+          <div className="p-5">
             <Marks finish="crosshair">
               <Card size="sm">
                 <CardHeader>
@@ -1115,7 +1115,7 @@ function CornerMarksDemo() {
           summary="Mounts a sibling vertex layer outside clip bounds and atomically suppresses static ::after corners once measured."
           stage
         >
-          <div className="p-3">
+          <div className="p-5">
             <Grid
               rules="rows cols"
               edges="all"
@@ -1219,7 +1219,7 @@ function GridPartitionsDemo() {
               ariaLabel="Atlas grid sandbox rules"
               value={sandboxRules}
               items={CANVAS_GRID_RULES_OPTIONS}
-              widthClass="w-40"
+              widthClass="w-44"
               onValueChange={(next) => {
                 if (isCanvasGridRules(next)) setSandboxRules(next)
               }}
@@ -1336,7 +1336,6 @@ function GridPartitionsDemo() {
               <Grid
                 rules="rows cols"
                 edges="flush"
-                frameClassName="border-t border-border"
                 className="[--cols:1] sm:[--cols:3]"
               >
                 {["Flush 1", "Flush 2", "Flush 3"].map((cell) => (

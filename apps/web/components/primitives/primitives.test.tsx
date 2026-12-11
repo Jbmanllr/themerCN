@@ -883,6 +883,91 @@ describe("Local Primitives", () => {
       vi.unstubAllGlobals()
     }
 
+    // Direction-change notification: toggling computed direction between LTR and RTL notifies
+    // even when cell box coordinates stay symmetric so GridVertices updates dir="rtl".
+    {
+      let currentDir: "ltr" | "rtl" = "ltr"
+      let dirMoDisconnects = 0
+      const dirCbs: Array<() => void> = []
+      class FakeDirElement {
+        readonly children: FakeDirElement[] = []
+        parentElement: { closest: (sel: string) => unknown } | null = null
+        offsetLeft = 0
+        offsetTop = 0
+        offsetWidth = 200
+        offsetHeight = 100
+        private rect = {
+          left: 0,
+          top: 0,
+          right: 200,
+          bottom: 100,
+          width: 200,
+          height: 100,
+        }
+        setRect(left: number, top: number, right: number, bottom: number) {
+          this.rect = {
+            left,
+            top,
+            right,
+            bottom,
+            width: right - left,
+            height: bottom - top,
+          }
+        }
+        getBoundingClientRect() {
+          return this.rect
+        }
+        hasAttribute() {
+          return false
+        }
+      }
+      class FakeDirMO {
+        constructor(
+          private readonly cb: (
+            records: ReadonlyArray<{ type: string }>
+          ) => void
+        ) {}
+        observe() {
+          dirCbs.push(() => this.cb([{ type: "attributes" }]))
+        }
+        disconnect() {
+          dirMoDisconnects += 1
+        }
+      }
+      vi.stubGlobal("HTMLElement", FakeDirElement)
+      vi.stubGlobal("ResizeObserver", undefined)
+      vi.stubGlobal("MutationObserver", FakeDirMO)
+      vi.stubGlobal("document", { documentElement: {} })
+      vi.stubGlobal("getComputedStyle", () => ({
+        borderLeftWidth: "0px",
+        borderTopWidth: "0px",
+        direction: currentDir,
+      }))
+      let teardownDir: (() => void) | undefined
+      const rtlLog: boolean[] = []
+      try {
+        const grid = new FakeDirElement()
+        const cellA = new FakeDirElement()
+        cellA.setRect(0, 0, 100, 100)
+        const cellB = new FakeDirElement()
+        cellB.setRect(100, 0, 200, 100)
+        grid.children.push(cellA, cellB)
+        teardownDir = observeGridVertices(
+          grid as unknown as HTMLDivElement,
+          (_verts, isRtl) => rtlLog.push(isRtl)
+        )
+        expect(rtlLog).toEqual([false])
+        currentDir = "rtl"
+        for (const cb of dirCbs) cb()
+        expect(rtlLog).toEqual([false, true])
+      } finally {
+        teardownDir?.()
+        vi.unstubAllGlobals()
+      }
+      expect(rtlLog).toEqual([false, true, false])
+      expect(dirMoDisconnects).toBe(2)
+    }
+
     const ssr = renderToStaticMarkup(<GridVertices />)
     expect(ssr).toBe(
       '<div aria-hidden="true" data-mark-layer="vertices" class="pointer-events-none absolute inset-0 z-10"></div>'

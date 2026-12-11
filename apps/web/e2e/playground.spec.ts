@@ -1015,8 +1015,112 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await expect(bentoSection.locator("[data-mark-vertex]")).toHaveCount(8)
     await selectOption(bentoControls, page, "Grid outer edges", "All edges")
     await expect(bentoSection.locator("[data-mark-vertex]")).toHaveCount(8)
+
+    // RTL vertex alignment: GridVertices stamps dir="rtl" on its layer so --_gv-ax
+    // stays aligned to the 1px border stroke (immune to LightningCSS :dir(rtl) downleveling).
+    await page.evaluate(() =>
+      document.documentElement.setAttribute("dir", "rtl")
+    )
+    await expect(
+      bentoSection.locator('[data-mark-layer="vertices"][dir="rtl"]')
+    ).toHaveCount(1)
+    const rtlTlLeft = await bentoSection
+      .locator('[data-mark-vertex="tl"]')
+      .evaluate((el) => Number.parseFloat(getComputedStyle(el).left))
+    expect(rtlTlLeft).toBeCloseTo(0, 1)
+    await page.evaluate(() =>
+      document.documentElement.setAttribute("dir", "ltr")
+    )
+    await expect(
+      bentoSection.locator('[data-mark-layer="vertices"][dir="rtl"]')
+    ).toHaveCount(0)
+
     await bentoVerticesSwitch.click()
     await expect(bentoSection.locator("[data-mark-vertex]")).toHaveCount(0)
+
+    // QA geometry & inheritance isolation: under Page Grid + Brackets, child Flush Crosshair
+    // stays vertically centered (zero --_mark-out-t leak) and clips its bottom border cleanly
+    // (display: flow-root BFC, deltaH === 1), child Crop keeps full 10px vertical ticks (zero
+    // --_mark-up-h leak), standalone <Marks> keeps zero 1px rail-pad leak, and zero comboboxes
+    // truncate their visible label.
+    await selectOption(studioBar, page, "Playground section rail guide", "Grid")
+    await selectOption(studioBar, page, "Page corner marks", "Brackets")
+    await selectOption(bentoControls, page, "Grid outer edges", "Flush")
+    await selectOption(bentoControls, page, "Grid corner marks", "Crosshair")
+    const flushCrosshairGeometry = await bentoSection.evaluate((sec) => {
+      const frame = sec.querySelector("[data-grid-frame='flush']")
+      const clip = frame?.querySelector("[data-grid-clip]")
+      const grid = clip?.querySelector("[data-grid]")
+      if (!frame || !clip || !grid) return null
+      const after = getComputedStyle(frame, "::after")
+      const cr = clip.getBoundingClientRect()
+      const gr = grid.getBoundingClientRect()
+      const ccs = getComputedStyle(clip)
+      const clipInnerH =
+        cr.height -
+        Number.parseFloat(ccs.borderTopWidth) -
+        Number.parseFloat(ccs.borderBottomWidth)
+      const secCs = getComputedStyle(sec)
+      return {
+        afterTop: after.top,
+        afterBottom: after.bottom,
+        afterLeft: after.left,
+        deltaH: Math.round((gr.height - clipInnerH) * 10) / 10,
+        secBg: secCs.backgroundColor,
+        secBgImg: secCs.backgroundImage,
+      }
+    })
+    expect(flushCrosshairGeometry).not.toBeNull()
+    expect(flushCrosshairGeometry?.afterTop).toBe("-5px")
+    expect(flushCrosshairGeometry?.afterBottom).toBe("-5px")
+    expect(flushCrosshairGeometry?.afterLeft).toBe("-6px")
+    expect(flushCrosshairGeometry?.deltaH).toBe(1)
+    expect(flushCrosshairGeometry?.secBg).toBe("rgba(0, 0, 0, 0)")
+    expect(flushCrosshairGeometry?.secBgImg).toContain("linear-gradient")
+
+    const paddedControls = page.getByTestId("bento-grid-padded-controls")
+    await selectOption(paddedControls, page, "Padded grid corner marks", "Crop")
+    const paddedCropGeometry = await page
+      .locator("section#sec-bento-grid-padded [data-grid-frame]")
+      .first()
+      .evaluate((frame) => {
+        const after = getComputedStyle(frame, "::after")
+        return {
+          afterTop: after.top,
+          afterLeft: after.left,
+          afterBgSize: after.backgroundSize,
+        }
+      })
+    expect(paddedCropGeometry.afterTop).toBe("-14px")
+    expect(paddedCropGeometry.afterLeft).toBe("-14px")
+    expect(paddedCropGeometry.afterBgSize).toContain("1px 10px")
+    expect(paddedCropGeometry.afterBgSize).not.toContain("1px 0px")
+
+    const standaloneMarksGeometry = await page
+      .locator('[data-testid="atlas-standalone-marks"] [data-marks-frame]')
+      .first()
+      .evaluate((frame) => {
+        const after = getComputedStyle(frame, "::after")
+        return { afterTop: after.top, afterLeft: after.left }
+      })
+    expect(standaloneMarksGeometry).toEqual({
+      afterTop: "-5px",
+      afterLeft: "-5px",
+    })
+
+    const truncatedCombos = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('button[role="combobox"]'))
+        .map((btn) => {
+          const val = btn.querySelector('[data-slot="select-value"]') || btn
+          return {
+            label: btn.getAttribute("aria-label"),
+            sw: val.scrollWidth,
+            cw: val.clientWidth,
+          }
+        })
+        .filter((entry) => entry.sw > entry.cw + 1)
+    )
+    expect(truncatedCombos).toEqual([])
   })
 
   test("exercises all 8 AI & Agent Workspace primitives interactively", async ({

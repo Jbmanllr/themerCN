@@ -228,7 +228,7 @@ function GridControlsBar({
         ariaLabel={rulesAriaLabel}
         value={rules}
         items={CANVAS_GRID_RULES_OPTIONS}
-        widthClass="w-40"
+        widthClass="w-44"
         onValueChange={(next) => {
           if (isCanvasGridRules(next)) onRulesChange(next)
         }}
@@ -419,6 +419,9 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
   const isMainPartitioned = gridRules !== "none" || gridEdges !== "none"
   const isPaddedPartitioned =
     paddedGridRules !== "none" || paddedGridEdges !== "none"
+  const hasMainExactVertices = gridMarks !== "none" && gridExactVertices
+  const hasPaddedExactVertices =
+    paddedGridMarks !== "none" && paddedExactVertices
 
   const jsxSnippet = formatGridSnippet({
     tone: "muted",
@@ -427,14 +430,14 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
     rules: gridRules,
     edges: gridEdges,
     marks: gridMarks,
-    exactVertices: gridMarks !== "none" && gridExactVertices,
+    exactVertices: hasMainExactVertices,
   })
   const paddedJsxSnippet = formatGridSnippet({
     sectionMarks: paddedSectionMarks,
     rules: paddedGridRules,
     edges: paddedGridEdges,
     marks: paddedGridMarks,
-    exactVertices: paddedGridMarks !== "none" && paddedExactVertices,
+    exactVertices: hasPaddedExactVertices,
   })
 
   return (
@@ -653,7 +656,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                     ) → Grid (rules=&quot;{gridRules}&quot;, edges=&quot;
                     {gridEdges}&quot;
                     {gridMarks !== "none" ? `, marks="${gridMarks}"` : ""}
-                    {gridExactVertices ? ", GridVertices" : ", 0-JS CSS"})
+                    {hasMainExactVertices ? ", GridVertices" : ", 0-JS CSS"})
                   </code>
                   <span className="text-muted-foreground">
                     {gridEdges === "flush"
@@ -686,12 +689,12 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                   </div>
                   <div className="flex flex-col gap-0.5">
                     <p className="font-mono font-medium text-foreground">
-                      {gridExactVertices
+                      {hasMainExactVertices
                         ? "<GridVertices /> (Opt-in JS)"
                         : "0-JS CSS 4-Corner Marks"}
                     </p>
                     <p className="text-muted-foreground">
-                      {gridExactVertices
+                      {hasMainExactVertices
                         ? "Measures subpixel cell geometry to paint all 9 topological vertex roles."
                         : "Toggle Exact vertices above to opt into full T-junction & cross vertices."}
                     </p>
@@ -713,14 +716,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
             rules={gridRules}
             edges={gridEdges}
             marks={gridMarks}
-            markOverlay={
-              gridMarks !== "none" && gridExactVertices ? (
-                <GridVertices />
-              ) : undefined
-            }
-            frameClassName={
-              gridEdges === "flush" ? "border-y border-border" : undefined
-            }
+            markOverlay={hasMainExactVertices ? <GridVertices /> : undefined}
             className={cn(
               resolveCols(
                 "grid-cols-[minmax(0,1fr)] md:grid-cols-2 xl:grid-cols-3"
@@ -937,7 +933,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
             <SectionAction>
               <Badge variant="outline">
                 edges=&quot;{paddedGridEdges}&quot; ·{" "}
-                {paddedExactVertices ? "GridVertices" : "0-JS CSS"}
+                {hasPaddedExactVertices ? "GridVertices" : "0-JS CSS"}
               </Badge>
             </SectionAction>
           </SectionHeader>
@@ -975,7 +971,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                     Section (marks=&quot;{paddedSectionMarks}&quot;) → Grid
                     (rules=&quot;{paddedGridRules}&quot;, edges=&quot;
                     {paddedGridEdges}&quot;, marks=&quot;{paddedGridMarks}&quot;
-                    {paddedExactVertices ? ", GridVertices" : ", 0-JS CSS"})
+                    {hasPaddedExactVertices ? ", GridVertices" : ", 0-JS CSS"})
                   </code>
                   <span className="text-muted-foreground">
                     {isPaddedPartitioned
@@ -1001,9 +997,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
               edges={paddedGridEdges}
               marks={paddedGridMarks}
               markOverlay={
-                paddedGridMarks !== "none" && paddedExactVertices ? (
-                  <GridVertices />
-                ) : undefined
+                hasPaddedExactVertices ? <GridVertices /> : undefined
               }
               className={cn(
                 resolveCols(

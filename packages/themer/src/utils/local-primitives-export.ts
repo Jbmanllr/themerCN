@@ -1339,13 +1339,13 @@ function measureGridVertices(
 /**
  * Attaches \`ResizeObserver\`, \`MutationObserver\`, and a shared ref-counted
  * \`documentElement[dir]\` observer to a partitioned grid element, invoking
- * \`onChange\` whenever measured subpixel vertices change relative to
- * \`overlayHost\`'s padding box. Returns a teardown callback that disconnects
- * observers and resets state to \`null\`.
+ * \`onChange(vertices, isRtl)\` whenever measured subpixel vertices or computed
+ * text direction change relative to \`overlayHost\`'s padding box. Returns a
+ * teardown callback that disconnects observers and resets state to \`(null, false)\`.
  */
 export function observeGridVertices(
   grid: HTMLElement,
-  onChange: (vertices: readonly GridVertex[] | null) => void,
+  onChange: (vertices: readonly GridVertex[] | null, isRtl: boolean) => void,
   overlayHost: HTMLElement = grid
 ): () => void {
   // 1-level nesting guard: a partitioned grid inside another partitioned grid never mounts duplicate observers.
@@ -1355,11 +1355,17 @@ export function observeGridVertices(
   }
 
   let prev: readonly GridVertex[] | null = null
+  let prevRtl: boolean | null = null
   const update = () => {
     const next = measureGridVertices(grid, overlayHost)
-    if (!verticesEqual(prev, next)) {
+    const nextRtl =
+      typeof getComputedStyle === "function"
+        ? getComputedStyle(grid).direction === "rtl"
+        : false
+    if (!verticesEqual(prev, next) || prevRtl !== nextRtl) {
       prev = next
-      onChange(next)
+      prevRtl = nextRtl
+      onChange(next, nextRtl)
     }
   }
 
@@ -1416,7 +1422,7 @@ export function observeGridVertices(
     ro?.disconnect()
     mo?.disconnect()
     unsubDir()
-    onChange(null)
+    onChange(null, false)
   }
 }
 
@@ -1428,7 +1434,10 @@ export function observeGridVertices(
  */
 export function GridVertices() {
   const layerRef = useRef<HTMLDivElement | null>(null)
-  const [vertices, setVertices] = useState<readonly GridVertex[] | null>(null)
+  const [state, setState] = useState<{
+    readonly vertices: readonly GridVertex[] | null
+    readonly isRtl: boolean
+  }>({ vertices: null, isRtl: false })
 
   useEffect(() => {
     const layer = layerRef.current
@@ -1438,6 +1447,13 @@ export function GridVertices() {
     let observedGrid: HTMLElement | null = null
     let teardownGrid: (() => void) | null = null
 
+    const handleChange = (
+      nextVertices: readonly GridVertex[] | null,
+      nextRtl: boolean
+    ) => {
+      setState({ vertices: nextVertices, isRtl: nextRtl })
+    }
+
     const bind = () => {
       const next = host.querySelector(GRID_TARGET_SELECTOR)
       const nextGrid = next instanceof HTMLElement ? next : null
@@ -1446,9 +1462,9 @@ export function GridVertices() {
       teardownGrid = null
       observedGrid = nextGrid
       if (nextGrid !== null) {
-        teardownGrid = observeGridVertices(nextGrid, setVertices, host)
+        teardownGrid = observeGridVertices(nextGrid, handleChange, host)
       } else {
-        setVertices(null)
+        setState({ vertices: null, isRtl: false })
       }
     }
 
@@ -1466,11 +1482,14 @@ export function GridVertices() {
     }
   }, [])
 
+  const { vertices, isRtl } = state
+
   return (
     <div
       ref={layerRef}
       aria-hidden="true"
       data-mark-layer="vertices"
+      dir={isRtl ? "rtl" : undefined}
       data-measured={vertices !== null ? "true" : undefined}
       className="pointer-events-none absolute inset-0 z-10"
     >

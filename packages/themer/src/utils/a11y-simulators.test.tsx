@@ -140,6 +140,7 @@ describe("a11y-simulators CSS and DOM contract", () => {
       )
       expect(css).toContain("color: var(--foreground);")
       expect(css).not.toContain("section-break")
+      expect(css).toContain('[data-section-tone="inverted"]')
       expect(css).toContain("outline: 3px solid var(--foreground) !important;")
     }
   })

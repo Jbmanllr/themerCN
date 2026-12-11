@@ -954,6 +954,17 @@
           color-mix(in oklab, var(--foreground) 36%, transparent)
         )
       );
+      /* Isolate per-host mark layout state so parent <Page>/<Section> rules never inherit into child <Grid>/<Marks> or nested <Page>. */
+      --_mark-pad-x: 0px;
+      --_mark-pad-t: 0px;
+      --_mark-pad-b: 0px;
+      --_mark-up-h: var(--_mark-size);
+      --_mark-dn-h: var(--_mark-size);
+      --_bracket-up-h: 0px;
+      --_mark-gap: 0px;
+      --_mark-out-x: 0px;
+      --_mark-out-t: 0px;
+      --_mark-out-b: 0px;
     }
 
     /* Page & Section 3-track subgrid (`[full-start]`, `[content-start]`, `[content-end]`, `[full-end]`). */
@@ -996,10 +1007,17 @@
         [content-end] minmax(var(--page-gutter, 1.25rem), 1fr)
         [full-end];
       --_section-space: var(--section-space, 3.5rem);
+      --_section-bg: transparent;
+      --_section-fg: inherit;
       padding-block: var(--_section-space);
       background-color: var(--_section-bg, transparent);
       background-clip: padding-box;
       color: var(--_section-fg, inherit);
+    }
+    [data-section]:not([data-section-tone="inverted"]):not(html) {
+      --_section-muted-fg: initial;
+      --_section-rule-bc: initial;
+      --_section-mark-accent: initial;
     }
     [data-page]:not(html) > [data-section] {
       grid-column: full;
@@ -1068,8 +1086,28 @@
       --_mark-pad-x: var(--_rule-bw);
     }
     [data-page][data-rails]:not(html)
+      > [data-section]:not([data-bare]):not(:has(> [data-bleed])) {
+      background-color: transparent;
+      background-origin: padding-box;
+      background-image: linear-gradient(
+        var(--_section-bg, transparent),
+        var(--_section-bg, transparent)
+      );
+      background-size: min(
+          var(--page-content, 75rem),
+          calc(100% - 2 * var(--page-gutter, 1.25rem))
+        )
+        100%;
+      background-position: center top;
+      background-repeat: no-repeat;
+    }
+    [data-page][data-rails]:not(html)
       > [data-section]:not([data-bare])::before {
       border-inline-width: var(--_rule-bw);
+    }
+    [data-page][data-breaks]:not(html)
+      > [data-section]:not([data-bare]):has(+ [data-section]:not([data-bare])) {
+      --_mark-pad-b: var(--_rule-bw);
     }
     [data-page][data-breaks]:not(html)
       > [data-section]:not([data-bare])
@@ -1177,7 +1215,32 @@
       overflow: visible;
     }
     :where([data-grid-clip]:not(html)) {
+      display: flow-root;
       overflow: clip;
+    }
+    :where([data-grid-frame="flush"] > [data-grid-clip]) {
+      border-block: var(--_rule-bw) var(--_rule-style) var(--_rule-bc);
+    }
+    :where(
+      [data-page][data-breaks]:not(html)
+        > [data-section][data-section-space="none"]:not([data-bare])
+        > [data-grid-frame="flush"]:first-child
+        > [data-grid-clip]
+    ) {
+      border-block-start-width: 0px;
+    }
+    :where(
+      [data-page][data-breaks]:not(html)
+        > [data-section][data-section-space="none"]:not([data-bare])
+        > [data-grid-frame="flush"]:last-child
+        > [data-grid-clip]
+    ) {
+      border-block-end-width: 0px;
+    }
+    [data-page][data-rails]:not(html)
+      > [data-section]:not([data-bare])
+      > [data-grid-frame="flush"] {
+      --_mark-pad-x: var(--_rule-bw);
     }
     :where([data-grid-frame="rounded"] > [data-grid-clip]) {
       border: var(--_rule-bw) var(--_rule-style) var(--_rule-bc);
@@ -1186,6 +1249,14 @@
         var(--cards-radius, var(--radius-outer))
       );
       overflow: clip;
+    }
+    :where(
+      [data-grid-frame="rounded"][data-marks]:not([data-marks="none"]):not(
+          [data-marks="crop"]
+        )
+        > [data-grid-clip]
+    ) {
+      border-radius: 0px;
     }
     :where(
       [data-grid]:is(
@@ -1269,6 +1340,8 @@
         html
       ) {
       --_mark-out-x: calc(var(--_mark-size) + var(--_mark-gap));
+      --_mark-out-t: var(--_mark-out-x);
+      --_mark-out-b: var(--_mark-out-x);
       --_mark-c: calc(
         var(--_mark-out-x) + (var(--_rule-bw) - var(--_mark-bw)) / 2
       );
@@ -1303,6 +1376,8 @@
       --_mark-out-x: calc(
         (var(--_mark-size) + var(--_mark-bw) - var(--_rule-bw)) / 2
       );
+      --_mark-out-t: var(--_mark-out-x);
+      --_mark-out-b: var(--_mark-out-x);
       --_mark-top-img:
         linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
         linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
@@ -1385,6 +1460,8 @@
     [data-grid-frame][data-marks="dots"]:not(html),
     [data-marks-frame][data-marks="dots"]:not(html) {
       --_mark-out-x: calc((var(--_mark-dot) - var(--_rule-bw)) / 2);
+      --_mark-out-t: var(--_mark-out-x);
+      --_mark-out-b: var(--_mark-out-x);
       --_mark-top-img:
         radial-gradient(
           circle closest-side,
@@ -1486,8 +1563,8 @@
       background-repeat: no-repeat;
     }
     :where(
-      [data-marks]:not([data-marks="none"]):dir(rtl)
-        > [data-mark-layer="vertices"]
+      [data-marks]:not([data-marks="none"])
+        > [data-mark-layer="vertices"][dir="rtl"]
         > [data-mark-vertex]
     ) {
       --_gv-ax: var(--_gv-x, 0px);
@@ -1861,6 +1938,16 @@
 
     /* Mobile collapse (`< 40rem`): strip vertical rails & outward section marks so narrow viewports never clip. */
     @media (width < 40rem) {
+      [data-page][data-rails]:not(html)
+        > [data-section]:not([data-bare]):not(:has(> [data-bleed])) {
+        background-color: var(--_section-bg, transparent);
+        background-image: none;
+      }
+      [data-page][data-rails]:not(html)
+        > [data-section]:not([data-bare])
+        > [data-grid-frame="flush"] {
+        --_mark-pad-x: 0px;
+      }
       [data-page][data-rails]:not(html)
         > [data-section]:not([data-bare])::before {
         grid-column: full;
@@ -5635,6 +5722,58 @@
       border-style: dashed;
     }
   }
+  /* Direct <Card> framing & sub-slot flattening inside partitioned <Grid> (placed after all Container Framings/Caps inside `@layer components` so consumer `@layer utilities` classes like `bg-muted`, `border-b`, or `py-4` keep winning cleanly). */
+  @scope ([data-grid]:not(html):is([data-rules]:not([data-rules="none"]), [data-edges]:not([data-edges="none"]))) to (:scope [data-grid], [data-ui-isolate]) {
+    :scope > [data-slot="card"] {
+      --_ui-bg: var(--_ui-override-bg, var(--card));
+      --_ui-card-spacing: 1rem;
+      --_ui-card-gap: 1rem;
+      --_ui-overflow: clip;
+      background-image: none;
+      padding-inline: 0px;
+    }
+    :scope > [data-slot="card"]:not([data-size="sm"]) {
+      --_ui-card-spacing: var(--cell-pad, 1.5rem);
+      --_ui-card-gap: 1.5rem;
+    }
+    :scope
+      > [data-slot="card"]
+      > :is(
+        [data-slot="card-surface"],
+        [data-slot="card-header"],
+        [data-slot="card-content"],
+        [data-slot="card-footer"]
+      ),
+    :scope
+      > [data-slot="card"]
+      > :is([data-slot="card-surface"], form)
+      > :is(
+        [data-slot="card-header"],
+        [data-slot="card-content"],
+        [data-slot="card-footer"]
+      ) {
+      --_ui-bg: transparent;
+      --_ui-radius: 0px;
+      --_ui-r-4xl: 0px;
+      --_ui-border-w: 0px;
+      --_ui-shadow: 0 0 #0000;
+      --_ui-ring-shadow: 0 0 #0000;
+      --_ui-contour-bg: none;
+      --_ui-card-bar-bg: transparent;
+      --card-spacing: inherit;
+      position: static;
+      inset: auto;
+      z-index: auto;
+      background-color: transparent;
+      background-image: none;
+      backdrop-filter: none;
+      border-width: 0px;
+      border-radius: 0px;
+      box-shadow: none;
+      padding-block: 0px;
+      margin: 0px;
+    }
+  }
 }
 
 /* --- 4. Tier B: Class-Guarded Indirection Rules (`@layer themer-bridge`) ---
@@ -7203,6 +7342,9 @@
     }
     :scope[data-rules~="rows"] > :not([data-mark-layer]) {
       border-block-end: var(--_rule-bw) var(--_rule-style) var(--_rule-bc);
+    }
+    :scope > [data-slot="card"]::after {
+      display: none;
     }
     :scope > [data-slot="card"] > img:first-child,
     :scope > [data-slot="card"] > img:last-child,

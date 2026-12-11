@@ -4,6 +4,7 @@ import { InfoIcon, LayersIcon, SlidersHorizontalIcon } from "lucide-react"
 import { useId, useState } from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
+import { Grid } from "@/components/primitives/grid"
 import { Well } from "@/components/primitives/well"
 import {
   APPLY_SCOPE_SHORTCUTS,
@@ -326,7 +327,8 @@ function DomainLiveSpecimen({
 
 export function SectionLayers() {
   const theme = useLiveDocumentTheme()
-  const { gridGapClass, gridVariant, resolveCols } = useCanvasLayout()
+  const { gridGapClass, gridRules, resolveCols } = useCanvasLayout()
+  const isPartitioned = gridRules !== "none"
   const [selectedDomain, setSelectedDomain] = useState<ThemeDomainId>("color")
   const [axisFilter, setAxisFilter] = useState<AxisDomainFilter>("all")
   const [selectedCascadeId, setSelectedCascadeId] =
@@ -561,16 +563,15 @@ export function SectionLayers() {
               </span>
             </div>
 
-            <div
+            <Grid
               data-testid="live-design-axes-matrix"
+              rules={gridRules}
+              edges={isPartitioned ? "rounded" : "none"}
               className={cn(
-                "grid",
                 resolveCols(
                   "grid-cols-[minmax(0,1fr)] sm:grid-cols-2 lg:grid-cols-3"
                 ),
-                gridVariant === "seamless"
-                  ? "gap-px overflow-hidden rounded-2xl border border-border bg-border"
-                  : gridGapClass
+                !isPartitioned && gridGapClass
               )}
             >
               {visibleAxes.map((axis) => {
@@ -582,8 +583,7 @@ export function SectionLayers() {
                     key={axis.attribute}
                     className={cn(
                       "flex min-w-0 flex-col justify-between gap-2 bg-card p-4",
-                      gridVariant === "gapped" &&
-                        "rounded-2xl border border-border"
+                      !isPartitioned && "rounded-2xl border border-border"
                     )}
                   >
                     <div className="flex flex-col gap-1.5">
@@ -605,7 +605,7 @@ export function SectionLayers() {
                   </div>
                 )
               })}
-            </div>
+            </Grid>
 
             <Alert>
               <InfoIcon />

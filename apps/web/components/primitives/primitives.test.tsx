@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { CSSProperties } from "react"
@@ -23,11 +23,6 @@ import {
   stripMobileFramingProps,
   subscribeAppShell,
 } from "./app-sidebar"
-import {
-  BentoGrid,
-  computeBentoVertices,
-  observeBentoGridVertices,
-} from "./bento-grid"
 import { CardSurface } from "./card-surface"
 import {
   ENVELOPE_COMPATIBLE_CAPS,
@@ -37,7 +32,14 @@ import {
   coerceFrameComposition,
   frameProps,
 } from "./frame-props"
+import { Cell, Grid, GridMark } from "./grid"
+import {
+  GridVertices,
+  computeGridVertices,
+  observeGridVertices,
+} from "./grid-vertices"
 import { ItemBody } from "./item-body"
+import { Marks } from "./marks"
 import {
   Panel,
   PanelAction,
@@ -49,16 +51,13 @@ import {
   PanelTitle,
 } from "./panel"
 import {
+  Container,
   Section,
   SectionAction,
-  SectionBreak,
-  SectionContainer,
-  SectionContent,
   SectionDescription,
   SectionEyebrow,
   SectionFooter,
   SectionHeader,
-  SectionRail,
   SectionTitle,
 } from "./section"
 import { Well } from "./well"
@@ -184,19 +183,136 @@ describe("Local Primitives", () => {
     expect(html).toContain("<span>Body</span>")
   })
 
-  it("renders BentoGrid as gapped by default and omits corner marks unless seamless", () => {
-    const gapped = renderToStaticMarkup(
-      <BentoGrid marks="crosshair">
+  it("renders plain Grid with zero wrapper, zero client directive, consistent style['--cols'] precedence, and emits data-min/--cell-min only when specified", () => {
+    const plain = renderToStaticMarkup(
+      <Grid className="grid-cols-2">
         <div>Cell</div>
-      </BentoGrid>
+      </Grid>
     )
 
-    expect(gapped).toContain('data-grid="gapped"')
-    expect(gapped).not.toContain("data-grid-marks")
-    expect(gapped).not.toContain("data-grid-mark=")
+    expect(plain).toContain('data-grid=""')
+    expect(plain).toContain("grid grid-cols-2")
+    expect(plain).not.toContain("data-cols")
+    expect(plain).not.toContain("data-min")
+    expect(plain).not.toContain("data-rules")
+    expect(plain).not.toContain("data-edges")
+    expect(plain).not.toContain("data-grid-frame")
+    expect(plain).not.toContain("data-grid-clip")
+    expect(plain).not.toContain("data-marks")
+    expect(plain).not.toContain("data-mark-layer")
+    expect(plain).not.toContain("style=")
+
+    const fixedCols = renderToStaticMarkup(
+      <Grid columns={3} style={{ "--rule-width": "2px" } as CSSProperties}>
+        <div>Cell</div>
+      </Grid>
+    )
+    expect(fixedCols).toContain('data-grid=""')
+    expect(fixedCols).not.toContain("data-cols")
+    expect(fixedCols).not.toContain("data-min")
+    expect(fixedCols).not.toContain("data-grid-frame")
+    expect(fixedCols).toContain("--rule-width:2px")
+    expect(fixedCols).toContain("--_cols:3")
+
+    // Consumer style["--cols"] overrides columns prop directly on [data-grid] whether framed or unframed
+    // (because [data-grid] resets --cols: initial to isolate nested grids), and responsive [--cols:N]
+    // Tailwind classes win over --_cols fallback cleanly.
+    const styleOverridesColsUnframed = renderToStaticMarkup(
+      <Grid columns={3} style={{ "--cols": 5 } as CSSProperties}>
+        <div>Cell</div>
+      </Grid>
+    )
+    expect(styleOverridesColsUnframed).toContain("--cols:5")
+    expect(styleOverridesColsUnframed).not.toContain("--_cols:3")
+
+    const styleOverridesColsFramed = renderToStaticMarkup(
+      <Grid
+        columns={3}
+        rules="rows cols"
+        edges="rounded"
+        style={{ "--cols": 5 } as CSSProperties}
+      >
+        <div>Cell</div>
+      </Grid>
+    )
+    expect(styleOverridesColsFramed).toContain(
+      '<div data-grid-frame="rounded" style="--cols:5"><div data-grid-clip=""><div data-grid="" data-rules="rows cols" data-edges="rounded" class="grid" style="--cols:5">'
+    )
+    expect(styleOverridesColsFramed).not.toContain("--_cols:3")
+
+    const autoFit = renderToStaticMarkup(
+      <Grid min="16rem">
+        <div>Cell</div>
+      </Grid>
+    )
+    expect(autoFit).toContain('data-grid=""')
+    expect(autoFit).toContain('data-min=""')
+    expect(autoFit).not.toContain("data-cols")
+    expect(autoFit).toContain("--cell-min:16rem")
+
+    const sharpUnwrapped = renderToStaticMarkup(
+      <Grid rules="rows cols" edges="all">
+        <div>Cell</div>
+      </Grid>
+    )
+    expect(sharpUnwrapped).toContain('data-grid=""')
+    expect(sharpUnwrapped).toContain('data-rules="rows cols"')
+    expect(sharpUnwrapped).toContain('data-edges="all"')
+    expect(sharpUnwrapped).not.toContain("data-grid-frame")
+    expect(sharpUnwrapped).not.toContain("data-grid-clip")
+
+    const gridSource = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "grid.tsx"),
+      "utf8"
+    )
+    expect(gridSource).not.toMatch(/["']use client["']/)
+    expect(gridSource).not.toContain("grid-vertices")
   })
 
-  it("renders BentoGrid seamless with 4 out-of-flow corner marks for every finish and omits the rounded frame wrapper", () => {
+  it("renders Grid frame and clip DOM shapes across rules, edges (none/all/rounded/flush), marks, and token cascading", () => {
+    const inner = renderToStaticMarkup(
+      <Grid rules="rows cols" className="grid-cols-2">
+        <div>Cell A</div>
+        <div>Cell B</div>
+      </Grid>
+    )
+    expect(inner).toMatch(
+      /^<div data-grid-frame="inner"><div data-grid-clip=""><div data-grid="" data-rules="rows cols" class="grid grid-cols-2">/
+    )
+    expect(inner).not.toContain("data-edges=")
+    expect(inner).not.toContain("data-marks=")
+
+    const rounded = renderToStaticMarkup(
+      <Grid
+        columns={3}
+        rules="rows"
+        edges="rounded"
+        frameClassName="mt-4"
+        className="custom-grid"
+        style={
+          {
+            "--rule-width": "2px",
+            "--mark-color": "red",
+          } as CSSProperties
+        }
+      >
+        <div>Cell</div>
+      </Grid>
+    )
+    expect(rounded).toMatch(
+      /^<div data-grid-frame="rounded" class="mt-4" style="--rule-width:2px;--mark-color:red"><div data-grid-clip=""><div data-grid="" data-rules="rows" data-edges="rounded" class="grid custom-grid" style="--_cols:3">/
+    )
+
+    const patternedCells = renderToStaticMarkup(
+      <Grid columns={1} edges="all">
+        <Cell padded={false} pattern="hatched" />
+        <Cell padded={false} pattern="dotted" />
+      </Grid>
+    )
+    expect(patternedCells).toContain('data-pattern="hatched"')
+    expect(patternedCells).toContain('data-pattern="dotted"')
+    expect(patternedCells).not.toContain("data-cell-padded")
+
     for (const finish of [
       "extend",
       "crosshair",
@@ -204,31 +320,118 @@ describe("Local Primitives", () => {
       "crop",
       "dots",
     ] as const) {
-      const seamless = renderToStaticMarkup(
-        <BentoGrid variant="seamless" marks={finish} className="grid-cols-2">
+      const sharpMarked = renderToStaticMarkup(
+        <Grid rules="rows cols" edges="all" marks={finish}>
           <div>Cell A</div>
-          <div>Cell B</div>
-        </BentoGrid>
+        </Grid>
       )
+      expect(sharpMarked).toContain('data-grid-frame="all"')
+      expect(sharpMarked).toContain(`data-marks="${finish}"`)
+      expect(sharpMarked).toContain('data-rules="rows cols"')
+      expect(sharpMarked).toContain('data-edges="all"')
+      expect(sharpMarked).not.toContain("data-grid-clip")
+      expect(sharpMarked).not.toContain("data-mark-layer")
 
-      expect(seamless).toContain('data-grid="seamless"')
-      expect(seamless).toContain(`data-grid-marks="${finish}"`)
-      expect(seamless).not.toContain('data-grid-frame="rounded"')
-      for (const corner of ["tl", "tr", "bl", "br"]) {
-        expect(seamless).toContain(`data-grid-mark="${corner}"`)
-      }
-      expect(seamless.match(/aria-hidden="true"/g)).toHaveLength(4)
-      expect(seamless).not.toContain("size-2.5")
-      expect(seamless).toContain("grid-cols-2")
+      const gappedMarked = renderToStaticMarkup(
+        <Grid marks={finish}>
+          <div>Cell A</div>
+        </Grid>
+      )
+      expect(gappedMarked).toContain('data-grid-frame="all"')
+      expect(gappedMarked).toContain(`data-marks="${finish}"`)
+      expect(gappedMarked).not.toContain("data-grid-clip")
+      expect(gappedMarked).not.toContain("data-rules=")
+      expect(gappedMarked).not.toContain("data-edges=")
     }
   })
 
-  it("computes exact 9-role topological vertices and open-edge exposure for complex asymmetric and orphan BentoGrid layouts", () => {
-    // 7-cell asymmetric 4-column bento grid:
+  it("mounts opt-in GridVertices markOverlay as a sibling inside [data-grid-frame] and attaches zero observers when omitted", () => {
+    const roSpy = vi.fn()
+    const moSpy = vi.fn()
+    vi.stubGlobal("ResizeObserver", roSpy)
+    vi.stubGlobal("MutationObserver", moSpy)
+
+    try {
+      const noOverlay = renderToStaticMarkup(
+        <Grid rules="rows cols" edges="all" marks="crosshair">
+          <Cell>A</Cell>
+        </Grid>
+      )
+      expect(noOverlay).not.toContain("data-mark-layer")
+      expect(roSpy).not.toHaveBeenCalled()
+      expect(moSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+
+    const unclippedOverlay = renderToStaticMarkup(
+      <Grid
+        rules="rows cols"
+        edges="all"
+        marks="crosshair"
+        markOverlay={<GridVertices />}
+      >
+        <Cell>A</Cell>
+      </Grid>
+    )
+    expect(unclippedOverlay).toContain('data-grid-frame="all"')
+    expect(unclippedOverlay).toContain('data-marks="crosshair"')
+    expect(unclippedOverlay).not.toContain("data-grid-clip")
+    expect(unclippedOverlay).toMatch(
+      /<\/div><div aria-hidden="true" data-mark-layer="vertices"/
+    )
+
+    const clippedOverlay = renderToStaticMarkup(
+      <Grid
+        rules="rows cols"
+        edges="rounded"
+        marks="brackets"
+        markOverlay={<GridVertices />}
+      >
+        <Cell>A</Cell>
+      </Grid>
+    )
+    expect(clippedOverlay).toContain('data-grid-frame="rounded"')
+    expect(clippedOverlay).toContain('data-marks="brackets"')
+    expect(clippedOverlay).toContain('data-grid-clip=""')
+    // Overlay mounts outside [data-grid-clip] so corner marks are never clipped
+    expect(clippedOverlay).toMatch(
+      /<\/div><\/div><div aria-hidden="true" data-mark-layer="vertices"/
+    )
+  })
+
+  it("renders Cell with data-cell, default data-cell-padded, padded={false} opt-out, min-w-0, and --span/--row-span merged with style", () => {
+    const defaultCell = renderToStaticMarkup(<Cell>Body</Cell>)
+    expect(defaultCell).toContain('data-cell=""')
+    expect(defaultCell).toContain('data-cell-padded=""')
+    expect(defaultCell).toContain('class="min-w-0"')
+    expect(defaultCell).not.toContain("style=")
+
+    const spanned = renderToStaticMarkup(
+      <Cell
+        span={2}
+        rowSpan={3}
+        padded={false}
+        className="bg-card"
+        style={{ opacity: 0.9 }}
+      >
+        Spanned
+      </Cell>
+    )
+    expect(spanned).toContain('data-cell=""')
+    expect(spanned).not.toContain("data-cell-padded")
+    expect(spanned).toContain('class="min-w-0 bg-card"')
+    expect(spanned).toContain("opacity:0.9")
+    expect(spanned).toContain("--span:2")
+    expect(spanned).toContain("--row-span:3")
+  })
+
+  it("computes exact 9-role topological vertices and open-edge exposure for complex asymmetric and orphan Grid layouts", () => {
+    // 7-cell asymmetric 4-column grid:
     // Row 0-1: A (col 0..2, row 0..2), B (col 2..3, row 0..1), C (col 3..4, row 0..1)
     //          D (col 2..3, row 1..2), E (col 3..4, row 1..2)
     // Row 2:   F (col 0..1, row 2..3), G (col 1..4, row 2..3)
-    const vertices = computeBentoVertices([
+    const vertices = computeGridVertices([
       { left: 0, top: 0, right: 200, bottom: 200 }, // A
       { left: 200, top: 0, right: 300, bottom: 100 }, // B
       { left: 300, top: 0, right: 400, bottom: 100 }, // C
@@ -305,7 +508,7 @@ describe("Local Primitives", () => {
     ])
 
     // 5-cell 3-column orphan layout exposes Cell 3 bottom-right & Cell 5 bottom-right as outer `br`
-    const orphan = computeBentoVertices([
+    const orphan = computeGridVertices([
       { left: 0, top: 0, right: 100, bottom: 100 },
       { left: 100, top: 0, right: 200, bottom: 100 },
       { left: 200, top: 0, right: 300, bottom: 100 },
@@ -330,7 +533,7 @@ describe("Local Primitives", () => {
     })
 
     // Subpixel seams in fractional 3-column grids stay exact (no integer drift)
-    const fractional = computeBentoVertices([
+    const fractional = computeGridVertices([
       { left: 0, top: 0, right: 372.328125, bottom: 171 },
       { left: 372.328125, top: 0, right: 744.65625, bottom: 171 },
       { left: 744.65625, top: 0, right: 1117, bottom: 171 },
@@ -340,7 +543,7 @@ describe("Local Primitives", () => {
     ])
 
     // 1px jitter snaps cleanly to the cluster midpoint without duplicate vertices
-    const snapped = computeBentoVertices([
+    const snapped = computeGridVertices([
       { left: 0, top: 0, right: 100, bottom: 100 },
       { left: 101, top: 0, right: 200, bottom: 100 },
     ])
@@ -354,7 +557,7 @@ describe("Local Primitives", () => {
     ])
   })
 
-  it("observes seamless BentoGrid vertices with subpixel rect measurement, scale normalization, offset fallback, ResizeObserver/MutationObserver/dir updates, and nesting guard", () => {
+  it("observes partitioned Grid vertices with subpixel rect measurement, scale normalization, offset fallback, ResizeObserver/MutationObserver/dir updates, and nesting guard", () => {
     class FakeHTMLElement {
       readonly children: FakeHTMLElement[] = []
       readonly attrs = new Map<string, string>()
@@ -433,15 +636,24 @@ describe("Local Primitives", () => {
     }))
 
     try {
-      // 1. Nested seamless grid short-circuits with zero observers
+      // 1. Nested partitioned grid short-circuits with zero observers
+      const checkedSelectors: string[] = []
       const nestedGrid = new FakeHTMLElement()
-      nestedGrid.parentElement = { closest: () => ({}) }
+      nestedGrid.parentElement = {
+        closest: (sel: string) => {
+          checkedSelectors.push(sel)
+          return {}
+        },
+      }
       const nestedCb = vi.fn()
-      const nestedCleanup = observeBentoGridVertices(
+      const nestedCleanup = observeGridVertices(
         nestedGrid as unknown as HTMLDivElement,
         nestedCb
       )
       expect(nestedCb).not.toHaveBeenCalled()
+      expect(checkedSelectors).toEqual([
+        '[data-grid][data-rules], [data-grid-frame]:has(> [data-mark-layer="vertices"])',
+      ])
       nestedCleanup()
 
       // 2. Subpixel 3-column grid with getBoundingClientRect + mark skip + dedupe + observers
@@ -456,12 +668,24 @@ describe("Local Primitives", () => {
       cellB.setRect(383.328125, 21, 755.65625, 192)
       const cellC = new FakeHTMLElement()
       cellC.setRect(755.65625, 21, 1128, 192)
-      const markEl = new FakeHTMLElement()
-      markEl.attrs.set("data-grid-mark", "tl")
-      grid.children.push(cellA, cellB, cellC, markEl)
+      const markLayerEl = new FakeHTMLElement()
+      markLayerEl.attrs.set("data-mark-layer", "vertices")
+      const markVertexEl = new FakeHTMLElement()
+      markVertexEl.attrs.set("data-mark-vertex", "tl")
+      const gridMarkEl = new FakeHTMLElement()
+      gridMarkEl.attrs.set("data-grid-mark", "")
+      gridMarkEl.setRect(11, 21, 22, 32)
+      grid.children.push(
+        cellA,
+        cellB,
+        cellC,
+        markLayerEl,
+        markVertexEl,
+        gridMarkEl
+      )
 
       const snapshots: Array<readonly { x: number; role: string }[] | null> = []
-      const teardown = observeBentoGridVertices(
+      const teardown = observeGridVertices(
         grid as unknown as HTMLDivElement,
         (next) => snapshots.push(next)
       )
@@ -471,7 +695,7 @@ describe("Local Primitives", () => {
       expect(
         snapshots[0]?.filter((v) => v.role === "b").map((v) => v.x)
       ).toEqual([372.328125, 744.65625])
-      // Grid + 3 real cells observed (mark span excluded)
+      // Grid + 3 real cells observed (mark layer and vertex spans excluded)
       expect(roObserved).toHaveLength(4)
 
       // Unchanged resize does not emit a duplicate snapshot
@@ -496,9 +720,16 @@ describe("Local Primitives", () => {
       grid.children.push(extra)
       moCbs[0]?.([
         { type: "attributes", addedNodes: [], removedNodes: [] },
-        { type: "childList", addedNodes: [extra, markEl], removedNodes: [] },
+        {
+          type: "childList",
+          addedNodes: [extra, markLayerEl, markVertexEl, gridMarkEl],
+          removedNodes: [],
+        },
       ])
       expect(roObserved.includes(extra)).toBe(true)
+      expect(roObserved.includes(markLayerEl)).toBe(false)
+      expect(roObserved.includes(markVertexEl)).toBe(false)
+      expect(roObserved.includes(gridMarkEl)).toBe(false)
       expect(snapshots).toHaveLength(3)
 
       grid.children.pop()
@@ -530,47 +761,245 @@ describe("Local Primitives", () => {
     }
   })
 
-  it("wraps standalone rounded seamless BentoGrid in data-grid-frame='rounded' (forwarding style & frameClassName) and supports flush edge-to-edge mode without wrapper", () => {
-    const seamless = renderToStaticMarkup(
-      <BentoGrid
-        variant="seamless"
-        frameClassName="mt-4"
-        className="grid-cols-3"
-        style={{ "--grid-border-width": "2px" } as CSSProperties}
-      >
-        <div>Cell</div>
-      </BentoGrid>
-    )
+  it("measures vertices relative to an explicit overlayHost padding box (with scale normalization) and renders standalone opt-in GridVertices without importing grid.tsx", () => {
+    class FakeHostElement {
+      readonly children: FakeHostElement[] = []
+      readonly attrs = new Map<string, string>()
+      parentElement: { closest: (sel: string) => unknown } | null = null
+      offsetLeft = 0
+      offsetTop = 0
+      offsetWidth = 0
+      offsetHeight = 0
+      borderLeft = "0px"
+      borderTop = "0px"
+      private rect = {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+      }
 
-    expect(seamless).toContain('data-grid-frame="rounded"')
-    expect(seamless).toMatch(
-      /data-grid-frame="rounded" class="mt-4" style="--grid-border-width:2px"/
-    )
-    expect(seamless).toContain('data-grid="seamless"')
-    expect(seamless).not.toContain("data-grid-framed")
-    expect(seamless).toContain("grid-cols-3")
-    expect(seamless).not.toContain("data-grid-marks")
-    expect(seamless).not.toContain("data-grid-mark=")
-    expect(seamless).not.toContain("data-grid-flush")
+      setRect(left: number, top: number, right: number, bottom: number) {
+        this.rect = {
+          left,
+          top,
+          right,
+          bottom,
+          width: right - left,
+          height: bottom - top,
+        }
+      }
+      getBoundingClientRect() {
+        return this.rect
+      }
+      hasAttribute(name: string) {
+        return this.attrs.has(name)
+      }
+    }
 
-    const flushSeamless = renderToStaticMarkup(
-      <BentoGrid variant="seamless" flush>
-        <div>Cell A</div>
-        <div>Cell B</div>
-      </BentoGrid>
-    )
-    expect(flushSeamless).toContain('data-grid="seamless"')
-    expect(flushSeamless).toContain('data-grid-flush="true"')
-    expect(flushSeamless).not.toContain('data-grid-frame="rounded"')
+    const roObserved: unknown[] = []
+    let roCallback: (() => void) | undefined
+    class FakeResizeObserver {
+      constructor(cb: () => void) {
+        roCallback = cb
+      }
+      observe(el: unknown) {
+        roObserved.push(el)
+      }
+      unobserve() {}
+      disconnect() {}
+    }
 
-    const flushGapped = renderToStaticMarkup(
-      <BentoGrid variant="gapped" flush>
-        <div>Cell</div>
-      </BentoGrid>
+    class FakeMutationObserver {
+      observe() {}
+      disconnect() {}
+    }
+
+    vi.stubGlobal("HTMLElement", FakeHostElement)
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver)
+    vi.stubGlobal("MutationObserver", FakeMutationObserver)
+    vi.stubGlobal("document", { documentElement: {} })
+    vi.stubGlobal("getComputedStyle", (el: FakeHostElement) => ({
+      borderLeftWidth: el.borderLeft,
+      borderTopWidth: el.borderTop,
+    }))
+
+    try {
+      // overlayHost ([data-grid-frame]) has a 2px border; inner [data-grid] is shifted inside [data-grid-clip]
+      const host = new FakeHostElement()
+      host.borderLeft = "2px"
+      host.borderTop = "2px"
+      host.offsetWidth = 404
+      host.offsetHeight = 204
+      host.setRect(50, 100, 454, 304)
+
+      const grid = new FakeHostElement()
+      grid.borderLeft = "0px"
+      grid.borderTop = "0px"
+      grid.offsetWidth = 400
+      grid.offsetHeight = 200
+      // Detached parentElement (null) must NOT falsely trigger the nesting guard
+      grid.parentElement = null
+      grid.setRect(52, 102, 452, 302)
+
+      const cellLeft = new FakeHostElement()
+      cellLeft.setRect(52, 102, 252, 302)
+      const cellRight = new FakeHostElement()
+      cellRight.setRect(252, 102, 452, 302)
+      grid.children.push(cellLeft, cellRight)
+
+      const snapshots: Array<
+        readonly { key: string; x: number; y: number; role: string }[] | null
+      > = []
+      const teardown = observeGridVertices(
+        grid as unknown as HTMLDivElement,
+        (next) => snapshots.push(next),
+        host as unknown as HTMLElement
+      )
+
+      expect(snapshots).toHaveLength(1)
+      // Origin is host padding-box (50 + 2 = 52, 100 + 2 = 102) -> cells land at exact [0..200..400, 0..200]
+      expect(snapshots[0]?.map((v) => `${v.key}:${v.role}`)).toEqual([
+        "0:0:tl",
+        "200:0:t",
+        "400:0:tr",
+        "0:200:bl",
+        "200:200:b",
+        "400:200:br",
+      ])
+      // Observes grid, distinct overlayHost, and both cells
+      expect(roObserved.includes(grid)).toBe(true)
+      expect(roObserved.includes(host)).toBe(true)
+      expect(roObserved).toHaveLength(4)
+
+      // Under CSS scale(2), host border (2px * 2 = 4px) normalizes cleanly back to local CSS coordinates
+      host.setRect(50, 100, 50 + 404 * 2, 100 + 204 * 2)
+      grid.setRect(54, 104, 54 + 400 * 2, 104 + 200 * 2)
+      cellLeft.setRect(54, 104, 54 + 150 * 2, 104 + 200 * 2)
+      cellRight.setRect(54 + 150 * 2, 104, 54 + 400 * 2, 104 + 200 * 2)
+      roCallback?.()
+      expect(snapshots).toHaveLength(2)
+      expect(snapshots[1]?.map((v) => `${v.key}:${v.role}`)).toEqual([
+        "0:0:tl",
+        "150:0:t",
+        "400:0:tr",
+        "0:200:bl",
+        "150:200:b",
+        "400:200:br",
+      ])
+
+      teardown()
+      expect(snapshots.at(-1)).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+
+    // Direction-change notification: toggling computed direction between LTR and RTL notifies
+    // even when cell box coordinates stay symmetric so GridVertices updates dir="rtl".
+    {
+      let currentDir: "ltr" | "rtl" = "ltr"
+      let dirMoDisconnects = 0
+      const dirCbs: Array<() => void> = []
+      class FakeDirElement {
+        readonly children: FakeDirElement[] = []
+        parentElement: { closest: (sel: string) => unknown } | null = null
+        offsetLeft = 0
+        offsetTop = 0
+        offsetWidth = 200
+        offsetHeight = 100
+        private rect = {
+          left: 0,
+          top: 0,
+          right: 200,
+          bottom: 100,
+          width: 200,
+          height: 100,
+        }
+        setRect(left: number, top: number, right: number, bottom: number) {
+          this.rect = {
+            left,
+            top,
+            right,
+            bottom,
+            width: right - left,
+            height: bottom - top,
+          }
+        }
+        getBoundingClientRect() {
+          return this.rect
+        }
+        hasAttribute() {
+          return false
+        }
+      }
+      class FakeDirMO {
+        constructor(
+          private readonly cb: (
+            records: ReadonlyArray<{ type: string }>
+          ) => void
+        ) {}
+        observe() {
+          dirCbs.push(() => this.cb([{ type: "attributes" }]))
+        }
+        disconnect() {
+          dirMoDisconnects += 1
+        }
+      }
+      vi.stubGlobal("HTMLElement", FakeDirElement)
+      vi.stubGlobal("ResizeObserver", undefined)
+      vi.stubGlobal("MutationObserver", FakeDirMO)
+      vi.stubGlobal("document", { documentElement: {} })
+      vi.stubGlobal("getComputedStyle", () => ({
+        borderLeftWidth: "0px",
+        borderTopWidth: "0px",
+        direction: currentDir,
+      }))
+      let teardownDir: (() => void) | undefined
+      const rtlLog: boolean[] = []
+      try {
+        const grid = new FakeDirElement()
+        const cellA = new FakeDirElement()
+        cellA.setRect(0, 0, 100, 100)
+        const cellB = new FakeDirElement()
+        cellB.setRect(100, 0, 200, 100)
+        grid.children.push(cellA, cellB)
+        teardownDir = observeGridVertices(
+          grid as unknown as HTMLDivElement,
+          (_verts, isRtl) => rtlLog.push(isRtl)
+        )
+        expect(rtlLog).toEqual([false])
+        currentDir = "rtl"
+        for (const cb of dirCbs) cb()
+        expect(rtlLog).toEqual([false, true])
+      } finally {
+        teardownDir?.()
+        vi.unstubAllGlobals()
+      }
+      expect(rtlLog).toEqual([false, true, false])
+      expect(dirMoDisconnects).toBe(2)
+    }
+
+    const ssr = renderToStaticMarkup(<GridVertices />)
+    expect(ssr).toBe(
+      '<div aria-hidden="true" data-mark-layer="vertices" class="pointer-events-none absolute inset-0 z-10"></div>'
     )
-    expect(flushGapped).toContain('data-grid="gapped"')
-    expect(flushGapped).not.toContain("data-grid-flush")
-    expect(flushGapped).not.toContain('data-grid-frame="rounded"')
+    expect(ssr).not.toContain("data-measured=")
+    expect(ssr).not.toContain("data-mark-vertex=")
+
+    const verticesSource = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "grid-vertices.tsx"),
+      "utf8"
+    )
+    expect(verticesSource).toMatch(/^["']use client["']/)
+    expect(verticesSource).not.toMatch(
+      /from\s+["'](?:\.\/|@\/components\/primitives\/)grid["']/
+    )
+    expect(verticesSource).toContain(
+      "hostObserver?.observe(host, { childList: true })"
+    )
+    expect(verticesSource).not.toContain("Bento")
   })
 
   it("renders Well with data-depth='sunken' and supports default and sm sizes", () => {
@@ -650,141 +1079,232 @@ describe("Local Primitives", () => {
     expect(noContainer).not.toContain("data-ui-framing")
   })
 
-  it("renders style-agnostic SectionRail and Section compound family with orthogonal 2x2 guide, corner marks, flush content, and zero Theme data-ui-* coupling", () => {
+  it("renders Container and dumb Section with ADR 0004 Namespace 4 attributes and zero line-drawing or Theme data-ui-* coupling", () => {
     const html = renderToStaticMarkup(
-      <SectionRail guide="grid" marks="extend" width="wide">
-        <Section
-          id="sec-editorial"
-          tone="muted"
-          layout="contained"
-          rhythm="lg"
-          guide="rails"
-          marks="none"
-          className="custom-band"
-        >
-          <SectionContainer size="narrow">
-            <SectionHeader align="center">
-              <SectionEyebrow>01 · Editorial</SectionEyebrow>
-              <SectionTitle as="h2">Open by Default</SectionTitle>
-              <SectionDescription>
-                Macro page band without Meso Card or Panel box chrome.
-              </SectionDescription>
-              <SectionAction>
-                <span>Explore</span>
-              </SectionAction>
-            </SectionHeader>
-            <SectionContent frame="flush">
-              <BentoGrid variant="seamless" flush>
-                <div>Cell</div>
-              </BentoGrid>
-            </SectionContent>
-            <SectionFooter frame="ruled">
-              <span>Footer note</span>
-            </SectionFooter>
-          </SectionContainer>
-        </Section>
-        <Section id="sec-forced-marks" marks="brackets">
-          <SectionContainer>
-            <SectionContent frame="ruled">
-              <p>Forced marks</p>
-            </SectionContent>
-          </SectionContainer>
-        </Section>
-      </SectionRail>
+      <Section
+        id="sec-editorial"
+        tone="muted"
+        space="lg"
+        className="custom-band"
+      >
+        <Container as="main" width="wide" className="custom-container">
+          <p>Direct content child</p>
+        </Container>
+      </Section>
     )
 
-    expect(html).toContain('data-frame="rail"')
-    expect(html).toContain('data-rail-width="wide"')
-    expect(html).toContain('data-rail-guide="grid"')
-    expect(html).toContain('data-rail-marks="extend"')
+    expect(html).toContain('data-section=""')
+    expect(html).toContain('data-section-tone="muted"')
+    expect(html).toContain('data-section-space="lg"')
+    expect(html).toContain("group/section relative w-full")
+    expect(html).toContain("custom-band")
+    expect(html).toContain("<main")
+    expect(html).toContain('data-container=""')
+    expect(html).toContain('data-container-width="wide"')
+    expect(html).toContain("group/container w-full")
+    expect(html).toContain("custom-container")
+    expect(html).not.toContain("data-page")
+    expect(html).not.toContain("data-rails")
+    expect(html).not.toContain("data-breaks")
+    expect(html).not.toContain("data-bare")
     expect(html).not.toContain("data-ui-page")
     expect(html).not.toContain("data-ui-framing")
-    expect(html).toContain('data-frame="section"')
-    expect(html).toContain('data-section-tone="muted"')
-    expect(html).toContain('data-section-layout="contained"')
-    expect(html).toContain('data-section-rhythm="lg"')
-    expect(html).toContain('data-section-guide="rails"')
-    expect(html).toContain('data-section-marks="none"')
-    expect(html).toContain('data-section-marks="brackets"')
-    expect(html).toContain("custom-band")
-    expect(html).toContain('data-frame-part="section-container"')
-    expect(html).toContain('data-container-size="narrow"')
-    expect(html).toContain("@container/section")
-    expect(html).toContain('data-frame-part="section-header"')
-    expect(html).toContain('data-section-align="center"')
-    expect(html).toContain('data-frame-part="section-eyebrow"')
-    expect(html).toContain('data-frame-part="section-title"')
-    expect(html).toContain('data-frame-part="section-description"')
-    expect(html).toContain('data-frame-part="section-action"')
-    expect(html).toContain('data-frame-part="section-content"')
-    expect(html).toContain('data-content-frame="flush"')
-    expect(html).toContain('data-content-frame="ruled"')
-    expect(html).toContain('data-grid-flush="true"')
-    expect(html).toContain('data-frame-part="section-footer"')
-    expect(html).toContain('data-footer-frame="ruled"')
 
-    const defaults = renderToStaticMarkup(
-      <SectionRail>
-        <Section as="div">
-          <SectionContainer container={false}>
-            <SectionContent>Plain</SectionContent>
-          </SectionContainer>
+    const variants = renderToStaticMarkup(
+      <>
+        <Section id="sec-accent" as="article" tone="accent" space="sm">
+          <Container width="full">
+            <p>Accent band</p>
+          </Container>
         </Section>
-      </SectionRail>
+        <Section id="sec-inverted" as="aside" tone="inverted" space="none">
+          <Container>
+            <p>Inverted band</p>
+          </Container>
+        </Section>
+      </>
     )
-    expect(defaults).not.toContain("data-rail-guide=")
-    expect(defaults).not.toContain("data-rail-marks=")
-    expect(defaults).not.toContain("data-section-guide=")
-    expect(defaults).not.toContain("data-section-marks=")
-    expect(defaults).not.toContain("data-ui-page=")
-    expect(defaults).not.toContain("@container/section")
+    expect(variants).toContain("<article")
+    expect(variants).toContain('data-section-tone="accent"')
+    expect(variants).toContain('data-section-space="sm"')
+    expect(variants).toContain('data-container-width="full"')
+    expect(variants).toContain("<aside")
+    expect(variants).toContain('data-section-tone="inverted"')
+    expect(variants).toContain('data-section-space="none"')
+    expect(variants).toContain('data-container-width="default"')
   })
 
-  it("renders strictly void SectionBreak with ADR 0004 attributes, decorative/separator semantics, sizes, and variants (zero <hr> or inline style)", () => {
-    const defaultGap = renderToStaticMarkup(<SectionBreak />)
-    expect(defaultGap).toMatch(/^<div\b[^>]*><\/div>$/)
-    expect(defaultGap).not.toContain("<hr")
-    expect(defaultGap).not.toContain("style=")
-    expect(defaultGap).toContain('data-frame-part="section-break"')
-    expect(defaultGap).toContain('data-section-break="gap"')
-    expect(defaultGap).not.toContain("data-section-break-size=")
-    expect(defaultGap).toContain('aria-hidden="true"')
-    expect(defaultGap).not.toContain("role=")
-    expect(defaultGap).not.toContain("aria-orientation=")
-    expect(defaultGap).toContain("group/section-break")
-    expect(defaultGap).toContain("relative block w-full shrink-0")
-
-    const railsSm = renderToStaticMarkup(
-      <SectionBreak
-        variant="rails"
-        size="sm"
-        className="h-16"
-        data-testid="break-rails"
-      />
+  it("emits data-section-ruled for Section ruled='top'|'bottom'|'both' and omits it for default/'none'", () => {
+    const omitted = renderToStaticMarkup(
+      <Section>
+        <p>Default unruled</p>
+      </Section>
     )
-    expect(railsSm).toContain('data-frame-part="section-break"')
-    expect(railsSm).toContain('data-section-break="rails"')
-    expect(railsSm).toContain('data-section-break-size="sm"')
-    expect(railsSm).toContain('aria-hidden="true"')
-    expect(railsSm).toContain('data-testid="break-rails"')
-    expect(railsSm).toContain("h-16")
+    expect(omitted).not.toContain("data-section-ruled")
 
-    const hatchedLgSeparator = renderToStaticMarkup(
-      <SectionBreak
-        variant="hatched"
-        size="lg"
-        decorative={false}
-        id="chapter-break"
-      />
+    const none = renderToStaticMarkup(
+      <Section ruled="none">
+        <p>Explicit none</p>
+      </Section>
     )
-    expect(hatchedLgSeparator).toMatch(/^<div\b[^>]*><\/div>$/)
-    expect(hatchedLgSeparator).toContain('data-frame-part="section-break"')
-    expect(hatchedLgSeparator).toContain('data-section-break="hatched"')
-    expect(hatchedLgSeparator).toContain('data-section-break-size="lg"')
-    expect(hatchedLgSeparator).not.toContain("aria-hidden=")
-    expect(hatchedLgSeparator).toContain('role="separator"')
-    expect(hatchedLgSeparator).toContain('aria-orientation="horizontal"')
-    expect(hatchedLgSeparator).toContain('id="chapter-break"')
+    expect(none).not.toContain("data-section-ruled")
+
+    const top = renderToStaticMarkup(
+      <Section ruled="top" space="none">
+        <p>Top ruled</p>
+      </Section>
+    )
+    expect(top).toContain('data-section-ruled="top"')
+    expect(top).toContain('data-section-space="none"')
+
+    const bottom = renderToStaticMarkup(
+      <Section ruled="bottom">
+        <p>Bottom ruled</p>
+      </Section>
+    )
+    expect(bottom).toContain('data-section-ruled="bottom"')
+
+    const both = renderToStaticMarkup(
+      <Section ruled="both" tone="inverted">
+        <p>Both ruled</p>
+      </Section>
+    )
+    expect(both).toContain('data-section-ruled="top bottom"')
+    expect(both).toContain('data-section-tone="inverted"')
+  })
+
+  it("renders Grid edges='inline' inside data-grid-frame='inline' > data-grid-clip across rules, marks, markOverlay, and style vars", () => {
+    const inlineNoRules = renderToStaticMarkup(
+      <Grid columns={3} edges="inline" frameClassName="my-band">
+        <Cell>A</Cell>
+      </Grid>
+    )
+    expect(inlineNoRules).toMatch(
+      /^<div data-grid-frame="inline" class="my-band"><div data-grid-clip=""><div data-grid="" data-edges="inline" class="grid" style="--_cols:3">/
+    )
+    expect(inlineNoRules).not.toContain("data-rules=")
+    expect(inlineNoRules).not.toContain("data-marks=")
+
+    const inlinePartitioned = renderToStaticMarkup(
+      <Grid
+        columns={2}
+        rules="rows cols"
+        edges="inline"
+        marks="crosshair"
+        style={{ "--cols": 4, "--rule-width": "2px" } as CSSProperties}
+        markOverlay={<GridVertices />}
+      >
+        <Cell>A</Cell>
+      </Grid>
+    )
+    expect(inlinePartitioned).toContain(
+      '<div data-grid-frame="inline" data-marks="crosshair" style="--cols:4;--rule-width:2px"><div data-grid-clip=""><div data-grid="" data-rules="rows cols" data-edges="inline" class="grid" style="--cols:4">'
+    )
+    expect(inlinePartitioned).toMatch(
+      /<\/div><\/div><div aria-hidden="true" data-mark-layer="vertices"/
+    )
+
+    for (const finish of [
+      "extend",
+      "crosshair",
+      "brackets",
+      "crop",
+      "dots",
+    ] as const) {
+      const markedInline = renderToStaticMarkup(
+        <Grid rules="cols" edges="inline" marks={finish}>
+          <Cell>A</Cell>
+        </Grid>
+      )
+      expect(markedInline).toContain('data-grid-frame="inline"')
+      expect(markedInline).toContain(`data-marks="${finish}"`)
+      expect(markedInline).toContain('data-grid-clip=""')
+      expect(markedInline).toContain('data-edges="inline"')
+    }
+  })
+
+  it("renders SectionHeader and SectionFooter semantic slots as pure Server Components with zero client directive", () => {
+    const html = renderToStaticMarkup(
+      <Section>
+        <SectionHeader align="center" className="custom-header">
+          <SectionEyebrow>01 · Editorial</SectionEyebrow>
+          <SectionTitle as="h3">Open by Default</SectionTitle>
+          <SectionDescription>
+            Macro page band without Meso Card or Panel box chrome.
+          </SectionDescription>
+          <SectionAction>
+            <span>Explore</span>
+          </SectionAction>
+        </SectionHeader>
+        <SectionFooter ruled className="custom-footer">
+          <span>Footer note</span>
+        </SectionFooter>
+      </Section>
+    )
+
+    expect(html).toContain('data-section-part="header"')
+    expect(html).toContain('data-section-align="center"')
+    expect(html).toContain("group/section-header")
+    expect(html).toContain("custom-header")
+    expect(html).toContain('data-section-part="eyebrow"')
+    expect(html).toContain("font-mono text-xs")
+    expect(html).toContain("uppercase")
+    expect(html).toContain("<h3")
+    expect(html).toContain('data-section-part="title"')
+    expect(html).toContain("font-heading")
+    expect(html).toContain('data-section-part="description"')
+    expect(html).toContain("max-w-2xl")
+    expect(html).toContain('data-section-part="action"')
+    expect(html).toContain("flex flex-wrap items-center gap-2")
+    expect(html).toContain('data-section-part="footer"')
+    expect(html).toContain('data-footer-ruled=""')
+    expect(html).toContain("custom-footer")
+
+    const defaultSlots = renderToStaticMarkup(
+      <Section>
+        <SectionHeader>
+          <SectionTitle>Default Heading</SectionTitle>
+        </SectionHeader>
+        <SectionFooter>
+          <span>Open footer</span>
+        </SectionFooter>
+      </Section>
+    )
+    expect(defaultSlots).toContain('data-section-align="start"')
+    expect(defaultSlots).toContain("<h2")
+    expect(defaultSlots).toContain('data-section-part="footer"')
+    expect(defaultSlots).not.toContain("data-footer-ruled=")
+
+    const sectionSource = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "section.tsx"),
+      "utf8"
+    )
+    expect(sectionSource).not.toMatch(/["']use client["']/)
+    expect(sectionSource).not.toContain("SectionRail")
+    expect(sectionSource).not.toContain("SectionContainer")
+    expect(sectionSource).not.toContain("SectionContent")
+
+    const gridSource = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "grid.tsx"),
+      "utf8"
+    )
+    expect(gridSource).not.toMatch(/["']use client["']/)
+
+    const gridMarkHtml = renderToStaticMarkup(
+      <Grid columns={3} rules="rows cols" edges="all">
+        <Cell>A</Cell>
+        <Cell padded={false} pattern="hatched" />
+        <Cell padded={false} pattern="dotted" />
+        <GridMark col={2} row={1} />
+        <GridMark col={3} row={2} finish="dots" />
+      </Grid>
+    )
+    expect(gridMarkHtml).toContain('data-grid-mark=""')
+    expect(gridMarkHtml).toContain('data-pattern="hatched"')
+    expect(gridMarkHtml).toContain('data-pattern="dotted"')
+    expect(gridMarkHtml).toContain("--mark-col:2;--mark-row:1")
+    expect(gridMarkHtml).toContain('data-grid-mark-finish="dots"')
+    expect(gridMarkHtml).toContain('aria-hidden="true"')
   })
 
   it("renders ItemBody with data-frame-part='item-body' preserving horizontal flex-wrap inside an opted-in framed Item", () => {
@@ -1016,16 +1536,73 @@ describe("Local Primitives", () => {
     }
   })
 
-  it("keeps all 8 Local Primitives completely free of runtime themercn imports", () => {
+  it("renders Marks standalone wrapper as a pure Server Component across finishes, finish='none', and div/section/figure elements", () => {
+    const defaultMarks = renderToStaticMarkup(
+      <Marks className="custom-marks">
+        <div>Framed</div>
+      </Marks>
+    )
+    expect(defaultMarks).toMatch(/^<div\b/)
+    expect(defaultMarks).toContain('data-marks-frame=""')
+    expect(defaultMarks).toContain('data-marks="crosshair"')
+    expect(defaultMarks).toContain('class="relative custom-marks"')
+
+    for (const finish of [
+      "extend",
+      "crosshair",
+      "brackets",
+      "crop",
+      "dots",
+    ] as const) {
+      const rendered = renderToStaticMarkup(
+        <Marks finish={finish}>
+          <span>Content</span>
+        </Marks>
+      )
+      expect(rendered).toContain('data-marks-frame=""')
+      expect(rendered).toContain(`data-marks="${finish}"`)
+    }
+
+    const noneMarks = renderToStaticMarkup(
+      <Marks finish="none" as="figure" className="my-fig">
+        <figcaption>Caption</figcaption>
+      </Marks>
+    )
+    expect(noneMarks).toMatch(/^<figure\b/)
+    expect(noneMarks).toContain('data-marks-frame=""')
+    expect(noneMarks).not.toContain("data-marks=")
+    expect(noneMarks).toContain('class="relative my-fig"')
+
+    const sectionMarks = renderToStaticMarkup(
+      <Marks as="section" finish="crop">
+        <p>Cropped</p>
+      </Marks>
+    )
+    expect(sectionMarks).toMatch(/^<section\b/)
+    expect(sectionMarks).toContain('data-marks-frame=""')
+    expect(sectionMarks).toContain('data-marks="crop"')
+
+    const marksSource = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "marks.tsx"),
+      "utf8"
+    )
+    expect(marksSource).not.toMatch(/["']use client["']/)
+  })
+
+  it("keeps all 10 Local Primitives completely free of runtime themercn imports and removes legacy bento-grid.tsx", () => {
     const primitivesDir = dirname(fileURLToPath(import.meta.url))
+    expect(existsSync(join(primitivesDir, "bento-grid.tsx"))).toBe(false)
+
     const files = [
       "frame-props.ts",
       "section.tsx",
+      "grid.tsx",
+      "grid-vertices.tsx",
+      "marks.tsx",
       "panel.tsx",
       "card-surface.tsx",
       "app-sidebar.tsx",
       "item-body.tsx",
-      "bento-grid.tsx",
       "well.tsx",
     ] as const
 
@@ -1038,6 +1615,14 @@ describe("Local Primitives", () => {
         source,
         `${file} must not dynamically import themercn`
       ).not.toMatch(/import\(\s*["']themercn/)
+    }
+
+    for (const rscFile of ["section.tsx", "grid.tsx", "marks.tsx"] as const) {
+      const source = readFileSync(join(primitivesDir, rscFile), "utf8")
+      expect(
+        source,
+        `${rscFile} must stay a pure Server Component`
+      ).not.toMatch(/["']use client["']/)
     }
   })
 })

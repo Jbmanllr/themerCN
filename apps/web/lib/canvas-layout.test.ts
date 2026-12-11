@@ -1,50 +1,61 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  CANVAS_GRID_EDGES_OPTIONS,
   CANVAS_GRID_GAP_OPTIONS,
+  CANVAS_GRID_RULES_OPTIONS,
+  CONTAINER_WIDTH_OPTIONS,
   DEFAULT_CANVAS_LAYOUT,
   applyPanelOverride,
   getCanvasGridGapClass,
   isCanvasGridColumns,
+  isCanvasGridEdges,
   isCanvasGridGap,
-  isCanvasGridMode,
+  isCanvasGridRules,
   isCanvasLayoutCustomized,
+  isContainerWidthOption,
   isCornerMarksOption,
-  isPageRailWidthOption,
   isPageSectionRhythmOption,
   isPanelFramingSelectValue,
   isPanelSizeOption,
-  isSectionGuideOption,
   resolveGridColsClass,
 } from "./canvas-layout"
 
 describe("canvas-layout pure model", () => {
-  it("starts on open consumer section rail, 1200px default rail, global Meso panel framing, and flush seamless grid", () => {
+  it("starts on 1200px default container width, global Meso panel framing, and squared rows+cols grid", () => {
     expect(DEFAULT_CANVAS_LAYOUT).toEqual({
-      railGuide: "none",
-      railMarks: "none",
-      railWidth: "default",
+      containerWidth: "default",
       sectionRhythm: "default",
       panelFraming: "global",
       panelOverrides: {},
       panelSize: "default",
-      gridVariant: "seamless",
-      gridFlush: true,
+      gridRules: "rows cols",
+      gridEdges: "all",
       gridMarks: "none",
+      gridExactVertices: false,
       gridGap: "relaxed",
       gridCols: "auto",
     })
     expect(isCanvasLayoutCustomized(DEFAULT_CANVAS_LAYOUT)).toBe(false)
   })
 
-  it("detects customization across section rail guides, Meso panel controls, and BentoGrid settings", () => {
+  it("detects customization across container width, Meso panel controls, and local Grid settings", () => {
     expect(
-      isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, railGuide: "grid" })
+      isCanvasLayoutCustomized({
+        ...DEFAULT_CANVAS_LAYOUT,
+        containerWidth: "wide",
+      })
     ).toBe(true)
     expect(
       isCanvasLayoutCustomized({
         ...DEFAULT_CANVAS_LAYOUT,
-        railMarks: "extend",
+        gridRules: "rows",
+      })
+    ).toBe(true)
+    expect(
+      isCanvasLayoutCustomized({
+        ...DEFAULT_CANVAS_LAYOUT,
+        gridEdges: "rounded",
       })
     ).toBe(true)
     expect(
@@ -54,10 +65,10 @@ describe("canvas-layout pure model", () => {
       })
     ).toBe(true)
     expect(
-      isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, gridFlush: false })
-    ).toBe(true)
-    expect(
-      isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, railWidth: "wide" })
+      isCanvasLayoutCustomized({
+        ...DEFAULT_CANVAS_LAYOUT,
+        gridExactVertices: true,
+      })
     ).toBe(true)
     expect(
       isCanvasLayoutCustomized({
@@ -101,7 +112,23 @@ describe("canvas-layout pure model", () => {
     expect(cleared).toEqual({})
   })
 
-  it("maps grid spacing and column overrides to static responsive Tailwind classes", () => {
+  it("maps container width, grid spacing, rules, edges, and column overrides cleanly", () => {
+    expect(CONTAINER_WIDTH_OPTIONS).toEqual([
+      { value: "default", label: "1200px" },
+      { value: "wide", label: "1440px" },
+      { value: "full", label: "Full" },
+    ])
+    expect(CANVAS_GRID_RULES_OPTIONS).toEqual([
+      { value: "rows cols", label: "Grid (rows + cols)" },
+      { value: "rows", label: "Rows only" },
+      { value: "cols", label: "Cols only" },
+      { value: "none", label: "Gapped" },
+    ])
+    expect(CANVAS_GRID_EDGES_OPTIONS).toEqual([
+      { value: "all", label: "All edges" },
+      { value: "rounded", label: "Rounded" },
+      { value: "none", label: "Inner only" },
+    ])
     expect(
       Object.fromEntries(
         CANVAS_GRID_GAP_OPTIONS.map((opt) => [
@@ -131,14 +158,6 @@ describe("canvas-layout pure model", () => {
   })
 
   it("validates all control unions with strict type guards", () => {
-    expect(isSectionGuideOption("none")).toBe(true)
-    expect(isSectionGuideOption("ruled")).toBe(true)
-    expect(isSectionGuideOption("rails")).toBe(true)
-    expect(isSectionGuideOption("grid")).toBe(true)
-    expect(isSectionGuideOption("crosshairs")).toBe(false)
-    expect(isSectionGuideOption("boxed")).toBe(false)
-    expect(isSectionGuideOption("global")).toBe(false)
-
     expect(isCornerMarksOption("none")).toBe(true)
     expect(isCornerMarksOption("extend")).toBe(true)
     expect(isCornerMarksOption("crosshair")).toBe(true)
@@ -147,10 +166,10 @@ describe("canvas-layout pure model", () => {
     expect(isCornerMarksOption("dots")).toBe(true)
     expect(isCornerMarksOption("crosshairs")).toBe(false)
 
-    expect(isPageRailWidthOption("default")).toBe(true)
-    expect(isPageRailWidthOption("wide")).toBe(true)
-    expect(isPageRailWidthOption("full")).toBe(true)
-    expect(isPageRailWidthOption("narrow")).toBe(false)
+    expect(isContainerWidthOption("default")).toBe(true)
+    expect(isContainerWidthOption("wide")).toBe(true)
+    expect(isContainerWidthOption("full")).toBe(true)
+    expect(isContainerWidthOption("narrow")).toBe(false)
 
     expect(isPageSectionRhythmOption("sm")).toBe(true)
     expect(isPageSectionRhythmOption("default")).toBe(true)
@@ -161,9 +180,19 @@ describe("canvas-layout pure model", () => {
     expect(isPanelSizeOption("sm")).toBe(true)
     expect(isPanelSizeOption("lg")).toBe(false)
 
-    expect(isCanvasGridMode("seamless")).toBe(true)
-    expect(isCanvasGridMode("gapped")).toBe(true)
-    expect(isCanvasGridMode("masonry")).toBe(false)
+    expect(isCanvasGridRules("none")).toBe(true)
+    expect(isCanvasGridRules("rows")).toBe(true)
+    expect(isCanvasGridRules("cols")).toBe(true)
+    expect(isCanvasGridRules("rows cols")).toBe(true)
+    expect(isCanvasGridRules("seamless")).toBe(false)
+    expect(isCanvasGridRules(null)).toBe(false)
+
+    expect(isCanvasGridEdges("none")).toBe(true)
+    expect(isCanvasGridEdges("all")).toBe(true)
+    expect(isCanvasGridEdges("rounded")).toBe(true)
+    expect(isCanvasGridEdges("flush")).toBe(false)
+    expect(isCanvasGridEdges("boxed")).toBe(false)
+    expect(isCanvasGridEdges(null)).toBe(false)
 
     expect(isCanvasGridGap("tight")).toBe(true)
     expect(isCanvasGridGap("airy")).toBe(true)

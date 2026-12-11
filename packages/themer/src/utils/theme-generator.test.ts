@@ -412,22 +412,28 @@ describe("generateThemeCss (full mode)", () => {
     for (const blockId of ["contrast-more", "forced-colors"] as const) {
       const a11yBlock = A11Y_MEDIA_BLOCKS.find((b) => b.id === blockId)
       expect(a11yBlock, `missing A11Y_MEDIA_BLOCKS ${blockId}`).toBeDefined()
-      const hatchedRule = a11yBlock!.rules.find(
-        (r) =>
-          r.selector ===
-          ':where([data-frame-part="section-break"][data-section-break="hatched"])'
+      const staleSectionBreakRule = a11yBlock!.rules.find((r) =>
+        r.selector.includes('data-frame-part="section-break"')
       )
       expect(
-        hatchedRule,
-        `missing hatched simplification in ${blockId}`
+        staleSectionBreakRule,
+        `stale data-frame-part section-break rule still present in ${blockId}`
+      ).toBeUndefined()
+      const focusRule = a11yBlock!.rules.find(
+        (r) => r.selector === ":where(:focus-visible)"
+      )
+      expect(
+        focusRule,
+        `missing focus-visible rule in ${blockId}`
       ).toBeDefined()
-      expect(hatchedRule!.declarations).toEqual({
-        "background-image": "none",
-      })
     }
-    expect(css).toContain(
-      ':where([data-frame-part="section-break"][data-section-break="hatched"]) {\n    background-image: none;\n  }'
-    )
+    expect(css).not.toContain('data-frame-part="section-break"')
+    expect(css).not.toContain("data-section-break")
+    expect(css).toContain("[data-container]:not(html)")
+    expect(css).toContain('[data-cell][data-pattern="hatched"]')
+    expect(css).toContain('[data-cell][data-pattern="dotted"]')
+    expect(css).toContain("[data-grid-mark]")
+    expect(css).toContain("border-width: var(--border-width);")
   })
 
   it("exports Host extraColors only when set and passed via extraColorKeys", () => {
@@ -639,6 +645,8 @@ describe("generateLayoutCode", () => {
     expect(customCode).not.toContain("data-themer")
     expect(customCode).not.toContain("data-ui-mode")
     expect(customCode).not.toContain("data-depth")
+    expect(customCode).not.toContain("data-container")
+    expect(customCode).not.toContain("data-section")
     expect(customCode).not.toContain("data-grid")
 
     // Mode-divergent darkFonts bind split --font-*-light / --font-*-dark variables so <body> never shadows .dark.

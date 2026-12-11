@@ -211,7 +211,7 @@ test.describe("Themer end-to-end workflows", () => {
     await page.getByRole("option", { name: "hex", exact: true }).click()
     await expect(cssPanel).toContainText("#")
 
-    // registry-item.json tab with Local Primitives toggle (all 7 modules).
+    // registry-item.json tab with Local Primitives toggle (all 10 modules).
     await codeDialog.getByRole("tab", { name: "registry-item.json" }).click()
     const registryPanel = codeDialog.getByTestId(
       "themer-code-tab-registry-item.json"
@@ -222,14 +222,18 @@ test.describe("Themer end-to-end workflows", () => {
     for (const primitiveFile of [
       "frame-props.ts",
       "section.tsx",
+      "panel.tsx",
       "card-surface.tsx",
       "app-sidebar.tsx",
       "item-body.tsx",
-      "bento-grid.tsx",
+      "grid.tsx",
+      "grid-vertices.tsx",
+      "marks.tsx",
       "well.tsx",
     ]) {
       await expect(registryPanel).toContainText(primitiveFile)
     }
+    await expect(registryPanel).not.toContainText("bento-grid.tsx")
 
     // layout.tsx tab and Copy code button.
     await codeDialog.getByRole("tab", { name: "layout.tsx (Next.js)" }).click()

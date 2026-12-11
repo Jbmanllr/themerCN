@@ -1,71 +1,32 @@
 "use client"
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type CSSProperties,
-} from "react"
+import { useEffect, useRef, useState, type CSSProperties } from "react"
 
-import { cn } from "@workspace/ui/lib/utils"
-
-export type BentoGridVariant = "gapped" | "seamless"
-export type BentoGridMarks =
-  "none" | "extend" | "crosshair" | "brackets" | "crop" | "dots"
-export type BentoGridMarkScope = "all" | "corners"
-export type BentoGridVertexRole =
+export type GridVertexRole =
   "tl" | "tr" | "bl" | "br" | "t" | "b" | "l" | "r" | "x"
-export type BentoGridOuterEdge =
-  "tl" | "tr" | "bl" | "br" | "t" | "b" | "l" | "r"
 
-export interface BentoCellBox {
+export type GridOuterEdge = "tl" | "tr" | "bl" | "br" | "t" | "b" | "l" | "r"
+
+export interface GridCellBox {
   readonly left: number
   readonly top: number
   readonly right: number
   readonly bottom: number
 }
 
-export interface BentoGridVertex {
+export interface GridVertex {
   readonly key: string
   readonly x: number
   readonly y: number
-  readonly role: BentoGridVertexRole
-  readonly outer?: BentoGridOuterEdge
+  readonly role: GridVertexRole
+  readonly outer?: GridOuterEdge
 }
 
-export interface BentoGridProps extends ComponentProps<"div"> {
-  /** Shared single-seam (`seamless`) or spaced (`gapped`) layout. */
-  variant?: BentoGridVariant
-  /**
-   * Corner & intersection finish (`seamless` only): `"none"`, `"extend"`,
-   * `"crosshair"`, `"brackets"`, `"crop"`, or `"dots"`.
-   * Inherits scoped border width and color tokens (`--mark-width`,
-   * `--mark-color`, `--mark-size`, `--mark-offset`).
-   */
-  marks?: BentoGridMarks
-  /**
-   * Which vertices receive marks (`seamless` only, default `"all"`):
-   * - `"all"`: outer corners plus every inner T-junction (`┬ ┴ ├ ┤`) and 4-way
-   *   cross (`┼`), adapting automatically to responsive spans via `ResizeObserver`.
-   * - `"corners"`: four outer vertices only (pure CSS, zero observer).
-   */
-  markScope?: BentoGridMarkScope
-  /**
-   * Strip outer border & outer border-radius (`seamless` only) so the grid
-   * sits flush inside `<SectionContent frame="flush">` with zero double borders.
-   */
-  flush?: boolean
-  /**
-   * Optional classes applied to the outer `[data-grid-frame="rounded"]` wrapper
-   * rendered for standalone rounded seamless grids (`mt-*`, `col-span-*`, etc.).
-   */
-  frameClassName?: string
-}
-
-const STATIC_CORNERS = ["tl", "tr", "bl", "br"] as const
 const SNAP_TOLERANCE_PX = 1
+const NESTED_PARTITION_SELECTOR =
+  '[data-grid][data-rules], [data-grid-frame]:has(> [data-mark-layer="vertices"])'
+const GRID_TARGET_SELECTOR =
+  ":scope > [data-grid], :scope > [data-grid-clip] > [data-grid]"
 
 const dirListeners = new Set<() => void>()
 let dirObserver: MutationObserver | null = null
@@ -92,6 +53,14 @@ function subscribeDocumentDir(listener: () => void): () => void {
       dirObserver = null
     }
   }
+}
+
+function isMarkOverlayChild(el: HTMLElement): boolean {
+  return (
+    el.hasAttribute("data-mark-layer") ||
+    el.hasAttribute("data-mark-vertex") ||
+    el.hasAttribute("data-grid-mark")
+  )
 }
 
 function roundSubpixel(value: number): number {
@@ -130,7 +99,7 @@ function resolveVertexRole(
   right: boolean,
   down: boolean,
   left: boolean
-): BentoGridVertexRole | null {
+): GridVertexRole | null {
   if (up && right && down && left) return "x"
   if (left && right && down && !up) return "t"
   if (left && right && up && !down) return "b"
@@ -149,9 +118,9 @@ function resolveVertexRole(
  * every unique outer corner, perimeter T-junction, interior T-junction, and
  * interior 4-way cross with exact open-edge exposure for `extend` / `crop`.
  */
-export function computeBentoVertices(
-  rawBoxes: readonly BentoCellBox[]
-): readonly BentoGridVertex[] {
+export function computeGridVertices(
+  rawBoxes: readonly GridCellBox[]
+): readonly GridVertex[] {
   const validBoxes = rawBoxes.filter(
     (box) => box.right > box.left && box.bottom > box.top
   )
@@ -166,7 +135,7 @@ export function computeBentoVertices(
   const snapX = snapAxis(xs)
   const snapY = snapAxis(ys)
 
-  const boxes: BentoCellBox[] = validBoxes.map((box) => ({
+  const boxes: GridCellBox[] = validBoxes.map((box) => ({
     left: snapX.get(box.left) ?? box.left,
     right: snapX.get(box.right) ?? box.right,
     top: snapY.get(box.top) ?? box.top,
@@ -188,7 +157,7 @@ export function computeBentoVertices(
     }
   }
 
-  const vertices: BentoGridVertex[] = []
+  const vertices: GridVertex[] = []
   for (const [key, { x, y }] of pointMap) {
     let up = false
     let down = false
@@ -221,7 +190,7 @@ export function computeBentoVertices(
     const role = resolveVertexRole(up, right, down, left)
     if (role === null) continue
 
-    let outer: BentoGridOuterEdge | undefined
+    let outer: GridOuterEdge | undefined
     if (role === "tl" || role === "tr" || role === "bl" || role === "br") {
       outer = role
     } else if (role === "t" && !blockedUp) {
@@ -241,8 +210,8 @@ export function computeBentoVertices(
 }
 
 function verticesEqual(
-  prev: readonly BentoGridVertex[] | null,
-  next: readonly BentoGridVertex[]
+  prev: readonly GridVertex[] | null,
+  next: readonly GridVertex[]
 ): boolean {
   if (prev === null || prev.length !== next.length) return false
   for (let i = 0; i < prev.length; i++) {
@@ -261,33 +230,45 @@ function verticesEqual(
   return true
 }
 
-function measureGridVertices(grid: HTMLDivElement): readonly BentoGridVertex[] {
+function measureGridVertices(
+  grid: HTMLElement,
+  overlayHost: HTMLElement
+): readonly GridVertex[] {
   const gridRect = grid.getBoundingClientRect()
-  const useRect = gridRect.width > 0 && gridRect.height > 0
-  const style = useRect ? getComputedStyle(grid) : null
-  const borderLeft = style !== null ? parseFloat(style.borderLeftWidth) || 0 : 0
-  const borderTop = style !== null ? parseFloat(style.borderTopWidth) || 0 : 0
+  const hostRect =
+    overlayHost === grid ? gridRect : overlayHost.getBoundingClientRect()
+  const useRect =
+    gridRect.width > 0 &&
+    gridRect.height > 0 &&
+    hostRect.width > 0 &&
+    hostRect.height > 0
+  const hostStyle = useRect ? getComputedStyle(overlayHost) : null
+  const hostBorderLeft =
+    hostStyle !== null ? parseFloat(hostStyle.borderLeftWidth) || 0 : 0
+  const hostBorderTop =
+    hostStyle !== null ? parseFloat(hostStyle.borderTopWidth) || 0 : 0
+  const scaleSource =
+    overlayHost.offsetWidth > 0 && overlayHost.offsetHeight > 0
+      ? { el: overlayHost, rect: hostRect }
+      : { el: grid, rect: gridRect }
   const scaleX =
     useRect &&
-    grid.offsetWidth > 0 &&
-    Math.abs(gridRect.width - grid.offsetWidth) > 1
-      ? gridRect.width / grid.offsetWidth
+    scaleSource.el.offsetWidth > 0 &&
+    Math.abs(scaleSource.rect.width - scaleSource.el.offsetWidth) > 1
+      ? scaleSource.rect.width / scaleSource.el.offsetWidth
       : 1
   const scaleY =
     useRect &&
-    grid.offsetHeight > 0 &&
-    Math.abs(gridRect.height - grid.offsetHeight) > 1
-      ? gridRect.height / grid.offsetHeight
+    scaleSource.el.offsetHeight > 0 &&
+    Math.abs(scaleSource.rect.height - scaleSource.el.offsetHeight) > 1
+      ? scaleSource.rect.height / scaleSource.el.offsetHeight
       : 1
-  const originX = gridRect.left + borderLeft * scaleX
-  const originY = gridRect.top + borderTop * scaleY
+  const originX = hostRect.left + hostBorderLeft * scaleX
+  const originY = hostRect.top + hostBorderTop * scaleY
 
-  const boxes: BentoCellBox[] = []
+  const boxes: GridCellBox[] = []
   for (const child of Array.from(grid.children)) {
-    if (
-      !(child instanceof HTMLElement) ||
-      child.hasAttribute("data-grid-mark")
-    ) {
+    if (!(child instanceof HTMLElement) || isMarkOverlayChild(child)) {
       continue
     }
     if (useRect) {
@@ -309,30 +290,39 @@ function measureGridVertices(grid: HTMLDivElement): readonly BentoGridVertex[] {
       })
     }
   }
-  return computeBentoVertices(boxes)
+  return computeGridVertices(boxes)
 }
 
 /**
  * Attaches `ResizeObserver`, `MutationObserver`, and a shared ref-counted
- * `documentElement[dir]` observer to a seamless `BentoGrid` element, invoking
- * `onChange` whenever measured subpixel vertices change. Returns a teardown
- * callback that disconnects observers and resets state to `null`.
+ * `documentElement[dir]` observer to a partitioned grid element, invoking
+ * `onChange(vertices, isRtl)` whenever measured subpixel vertices or computed
+ * text direction change relative to `overlayHost`'s padding box. Returns a
+ * teardown callback that disconnects observers and resets state to `(null, false)`.
  */
-export function observeBentoGridVertices(
-  grid: HTMLDivElement,
-  onChange: (vertices: readonly BentoGridVertex[] | null) => void
+export function observeGridVertices(
+  grid: HTMLElement,
+  onChange: (vertices: readonly GridVertex[] | null, isRtl: boolean) => void,
+  overlayHost: HTMLElement = grid
 ): () => void {
-  // 1-level nesting guard: nested seamless grids degrade to gapped with hidden marks.
-  if (grid.parentElement?.closest('[data-grid="seamless"]') !== null) {
+  // 1-level nesting guard: a partitioned grid inside another partitioned grid never mounts duplicate observers.
+  const outerPartition = grid.parentElement?.closest(NESTED_PARTITION_SELECTOR)
+  if (outerPartition !== null && outerPartition !== undefined) {
     return () => {}
   }
 
-  let prev: readonly BentoGridVertex[] | null = null
+  let prev: readonly GridVertex[] | null = null
+  let prevRtl: boolean | null = null
   const update = () => {
-    const next = measureGridVertices(grid)
-    if (!verticesEqual(prev, next)) {
+    const next = measureGridVertices(grid, overlayHost)
+    const nextRtl =
+      typeof getComputedStyle === "function"
+        ? getComputedStyle(grid).direction === "rtl"
+        : false
+    if (!verticesEqual(prev, next) || prevRtl !== nextRtl) {
       prev = next
-      onChange(next)
+      prevRtl = nextRtl
+      onChange(next, nextRtl)
     }
   }
 
@@ -342,11 +332,11 @@ export function observeBentoGridVertices(
     typeof ResizeObserver === "function" ? new ResizeObserver(update) : null
   if (ro !== null) {
     ro.observe(grid)
+    if (overlayHost !== grid) {
+      ro.observe(overlayHost)
+    }
     for (const child of Array.from(grid.children)) {
-      if (
-        child instanceof HTMLElement &&
-        !child.hasAttribute("data-grid-mark")
-      ) {
+      if (child instanceof HTMLElement && !isMarkOverlayChild(child)) {
         ro.observe(child)
       }
     }
@@ -362,19 +352,13 @@ export function observeBentoGridVertices(
               continue
             }
             for (const node of Array.from(record.addedNodes)) {
-              if (
-                node instanceof HTMLElement &&
-                !node.hasAttribute("data-grid-mark")
-              ) {
+              if (node instanceof HTMLElement && !isMarkOverlayChild(node)) {
                 needsUpdate = true
                 ro?.observe(node)
               }
             }
             for (const node of Array.from(record.removedNodes)) {
-              if (
-                node instanceof HTMLElement &&
-                !node.hasAttribute("data-grid-mark")
-              ) {
+              if (node instanceof HTMLElement && !isMarkOverlayChild(node)) {
                 needsUpdate = true
                 ro?.unobserve(node)
               }
@@ -395,108 +379,91 @@ export function observeBentoGridVertices(
     ro?.disconnect()
     mo?.disconnect()
     unsubDir()
-    onChange(null)
+    onChange(null, false)
   }
 }
 
 /**
- * Opt-in Local Primitive for shared-border grids (`data-grid`) and optional
- * corner / inner-intersection finishes (`data-grid-marks`). Never applied to
- * `<html>`.
+ * Standalone opt-in Client Component overlay (`data-mark-layer="vertices"`)
+ * passed via `<Grid markOverlay={<GridVertices />} />`. Discovers its sibling
+ * `[data-grid]` inside `[data-grid-frame]` and paints measured subpixel
+ * topological vertices across all outer corners, T-junctions, and 4-way crosses.
  */
-export function BentoGrid({
-  variant = "gapped",
-  marks = "none",
-  markScope = "all",
-  flush = false,
-  frameClassName,
-  className,
-  style,
-  ref,
-  children,
-  ...props
-}: BentoGridProps) {
-  const activeMarks =
-    variant === "seamless" && marks !== "none" ? marks : undefined
-  const isFlush = variant === "seamless" && flush
-  const isStandaloneRounded =
-    variant === "seamless" && activeMarks === undefined && !isFlush
-  const observeIntersections =
-    activeMarks !== undefined && markScope === "all" && !isFlush
-
-  const gridElRef = useRef<HTMLDivElement | null>(null)
-  const [measuredVertices, setMeasuredVertices] = useState<
-    readonly BentoGridVertex[] | null
-  >(null)
-
-  const setGridRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      gridElRef.current = node
-      if (typeof ref === "function") {
-        ref(node)
-      } else if (ref !== null && ref !== undefined) {
-        ref.current = node
-      }
-    },
-    [ref]
-  )
+export function GridVertices() {
+  const layerRef = useRef<HTMLDivElement | null>(null)
+  const [state, setState] = useState<{
+    readonly vertices: readonly GridVertex[] | null
+    readonly isRtl: boolean
+  }>({ vertices: null, isRtl: false })
 
   useEffect(() => {
-    if (!observeIntersections) return
-    const grid = gridElRef.current
-    if (grid === null) return
-    return observeBentoGridVertices(grid, setMeasuredVertices)
-  }, [observeIntersections])
+    const layer = layerRef.current
+    const host = layer?.parentElement
+    if (!host) return
 
-  const activeVertices = observeIntersections ? measuredVertices : null
+    let observedGrid: HTMLElement | null = null
+    let teardownGrid: (() => void) | null = null
 
-  const grid = (
+    const handleChange = (
+      nextVertices: readonly GridVertex[] | null,
+      nextRtl: boolean
+    ) => {
+      setState({ vertices: nextVertices, isRtl: nextRtl })
+    }
+
+    const bind = () => {
+      const next = host.querySelector(GRID_TARGET_SELECTOR)
+      const nextGrid = next instanceof HTMLElement ? next : null
+      if (nextGrid === observedGrid) return
+      teardownGrid?.()
+      teardownGrid = null
+      observedGrid = nextGrid
+      if (nextGrid !== null) {
+        teardownGrid = observeGridVertices(nextGrid, handleChange, host)
+      } else {
+        setState({ vertices: null, isRtl: false })
+      }
+    }
+
+    bind()
+
+    const hostObserver =
+      typeof MutationObserver === "function" ? new MutationObserver(bind) : null
+    hostObserver?.observe(host, { childList: true })
+
+    return () => {
+      hostObserver?.disconnect()
+      teardownGrid?.()
+      teardownGrid = null
+      observedGrid = null
+    }
+  }, [])
+
+  const { vertices, isRtl } = state
+
+  return (
     <div
-      ref={setGridRef}
-      data-grid={variant}
-      data-grid-marks={activeMarks}
-      data-grid-flush={isFlush ? "true" : undefined}
-      className={cn("grid", className)}
-      style={isStandaloneRounded ? undefined : style}
-      {...props}
+      ref={layerRef}
+      aria-hidden="true"
+      data-mark-layer="vertices"
+      dir={isRtl ? "rtl" : undefined}
+      data-measured={vertices !== null ? "true" : undefined}
+      className="pointer-events-none absolute inset-0 z-10"
     >
-      {children}
-      {activeMarks !== undefined &&
-        (activeVertices !== null
-          ? activeVertices.map((vertex) => (
-              <span
-                key={vertex.key}
-                aria-hidden="true"
-                data-grid-mark={vertex.role}
-                data-grid-vertex="true"
-                data-grid-outer={vertex.outer}
-                style={
-                  {
-                    "--_gv-x": `${vertex.x}px`,
-                    "--_gv-y": `${vertex.y}px`,
-                  } as CSSProperties
-                }
-                className="pointer-events-none absolute z-10"
-              />
-            ))
-          : STATIC_CORNERS.map((pos) => (
-              <span
-                key={pos}
-                aria-hidden="true"
-                data-grid-mark={pos}
-                className="pointer-events-none absolute z-10"
-              />
-            )))}
+      {vertices?.map((v) => (
+        <span
+          key={v.key}
+          data-mark-vertex={v.role}
+          data-mark-outer={v.outer}
+          style={
+            {
+              "--_gv-x": `${v.x}px`,
+              "--_gv-y": `${v.y}px`,
+            } as CSSProperties
+          }
+          className="pointer-events-none absolute"
+        />
+      ))}
     </div>
   )
-
-  if (isStandaloneRounded) {
-    return (
-      <div data-grid-frame="rounded" className={frameClassName} style={style}>
-        {grid}
-      </div>
-    )
-  }
-
-  return grid
 }

@@ -5,8 +5,8 @@ import type { MouseEvent } from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
 import {
+  Container,
   Section,
-  SectionContainer,
   SectionEyebrow,
 } from "@/components/primitives/section"
 import {
@@ -111,7 +111,7 @@ export function SectionHero({
   onNavigate,
 }: SectionHeroProps) {
   const theme = useLiveDocumentTheme()
-  const { railWidth } = useCanvasLayout()
+  const { containerWidth } = useCanvasLayout()
   const framingLabel = formatFramingSummary(theme.framingTuple)
   const shellLabel =
     theme.shell === "auto" ? `auto (${sidebarVariant})` : theme.shell
@@ -139,16 +139,16 @@ export function SectionHero({
     <Section
       as="section"
       id="overview"
-      rhythm="lg"
+      space="lg"
       aria-labelledby="playground-hero-title"
       className="scroll-mt-14"
     >
-      <SectionContainer size={railWidth}>
+      <Container width={containerWidth}>
         <div className="grid grid-cols-[minmax(0,1fr)] items-end gap-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-6">
             <div className="flex flex-col gap-3">
               <SectionEyebrow>
-                Live Design System · 62 shadcn/ui · 8 Local Primitives
+                Live Design System · 62 shadcn/ui · 10 Local Primitives
               </SectionEyebrow>
               <h1
                 id="playground-hero-title"
@@ -246,7 +246,7 @@ export function SectionHero({
             </ul>
           </div>
         </div>
-      </SectionContainer>
+      </Container>
     </Section>
   )
 }

@@ -604,7 +604,17 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
     const parsed = parseThemeCss(`
       @layer themer-shadow-base { .shadow-md { --tw-shadow: 0 2px 4px black; } }
       @layer themer-shadow-variants { .hover\\:shadow-lg:hover { --tw-shadow: 0 4px 8px black; } }
-      [data-frame="section"] [data-slot="card"] { --card-radius: 99px; }
+      [data-frame="panel"] [data-slot="card"] { --card-radius: 99px; }
+      [data-container] { --container-gutter: 2rem; }
+      [data-section] { --section-space: 4rem; }
+      [data-cell][data-pattern="hatched"] { --cell-pad: 2rem; }
+      [data-grid-mark] { --mark-size: 8px; }
+      [data-rules="rows cols"] { --rule-width: 2px; }
+      [data-edges="rounded"] { --edge-radius: 12px; }
+      [data-marks="crosshair"] { --mark-size: 12px; }
+      [data-cols] { --cols: 3; }
+      [data-mark-layer="vertices"] { --mark-offset: 6px; }
+      [data-mark-vertex="tl"] { --_gv-x: 1px; }
       [data-ui-mode="dark"] [data-slot="card"] { --card-radius: 88px; }
       :root:root, [data-ui-mode="light"][data-ui-mode="light"] {
         --primary: #111111;

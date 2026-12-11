@@ -129,9 +129,6 @@ const MORE_CONTRAST_VISUAL = `
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
-  [data-frame-part="section-break"][data-section-break="hatched"] {
-    background-image: none !important;
-  }
   :focus-visible {
     outline: 3px solid var(--foreground) !important;
     outline-offset: 2px !important;
@@ -198,6 +195,13 @@ const FORCED_COLORS_VISUAL = `
   [disabled], [aria-disabled="true"] {
     color: var(--themer-sim-whcm-disabled) !important;
     border-color: var(--themer-sim-whcm-disabled) !important;
+  }
+  [data-section-tone="inverted"] {
+    background-color: var(--_section-bg, var(--themer-sim-whcm-text)) !important;
+  }
+  [data-cell][data-pattern="hatched"],
+  [data-cell][data-pattern="dotted"] {
+    border-color: var(--themer-sim-whcm-text) !important;
   }
   :focus-visible {
     outline: 2px solid var(--themer-sim-whcm-highlight) !important;

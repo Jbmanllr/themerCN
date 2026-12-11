@@ -1,9 +1,9 @@
 /**
  * Pure `lib`-layer state model and Tailwind layout class mappings for the
- * Playground's consumer-composed Page Sections (`SectionRail` + `Section`
- * guide, rail width, vertical rhythm), Meso Panel Framing (`Panel` /
- * `PanelSurface` global override, per-panel overrides, size), and BentoGrid
- * controls (including zero-double-border `flush` mode).
+ * Playground's minimal layout primitives (`Container` width, `Section` vertical
+ * space), Meso Panel Framing (`Panel` / `PanelSurface` global override,
+ * per-panel overrides, size), and the single local `Grid` engine (`rules`,
+ * `edges`, `marks`, opt-in `exactVertices`, gap, cols).
  *
  * Imports ZERO modules from `@/components` or `themercn`.
  */
@@ -14,10 +14,9 @@ import {
   type CatalogFrameComposition,
 } from "@/lib/framing-catalog"
 
-export type SectionGuideOption = "none" | "ruled" | "rails" | "grid"
 export type CornerMarksOption =
   "none" | "extend" | "crosshair" | "brackets" | "crop" | "dots"
-export type PageRailWidthOption = "default" | "wide" | "full"
+export type ContainerWidthOption = "default" | "wide" | "full"
 export type PageSectionRhythmOption = "sm" | "default" | "lg"
 
 export type PanelFramingControl = "global" | CatalogFrameComposition
@@ -25,51 +24,39 @@ export type PanelSizeOption = "default" | "sm"
 export type PanelFramingOverride = "global" | ContainerFramingId
 export type PanelFramingSelectValue = "follow" | PanelFramingOverride
 
-export type CanvasGridMode = "seamless" | "gapped"
+export type CanvasGridRules = "none" | "rows" | "cols" | "rows cols"
+export type CanvasGridEdges = "none" | "all" | "rounded"
 export type CanvasGridGap = "tight" | "normal" | "relaxed" | "wide" | "airy"
 export type CanvasGridColumns = "auto" | "2" | "3" | "4"
+export type RuleStyleOption = "solid" | "dashed" | "dotted"
 
 export interface CanvasLayoutState {
-  readonly railGuide: SectionGuideOption
-  readonly railMarks: CornerMarksOption
-  readonly railWidth: PageRailWidthOption
+  readonly containerWidth: ContainerWidthOption
   readonly sectionRhythm: PageSectionRhythmOption
   readonly panelFraming: PanelFramingControl
   readonly panelOverrides: Readonly<Record<string, PanelFramingOverride>>
   readonly panelSize: PanelSizeOption
-  readonly gridVariant: CanvasGridMode
-  readonly gridFlush: boolean
+  readonly gridRules: CanvasGridRules
+  readonly gridEdges: CanvasGridEdges
   readonly gridMarks: CornerMarksOption
+  readonly gridExactVertices: boolean
   readonly gridGap: CanvasGridGap
   readonly gridCols: CanvasGridColumns
 }
 
 export const DEFAULT_CANVAS_LAYOUT: CanvasLayoutState = {
-  railGuide: "none",
-  railMarks: "none",
-  railWidth: "default",
+  containerWidth: "default",
   sectionRhythm: "default",
   panelFraming: "global",
   panelOverrides: {},
   panelSize: "default",
-  gridVariant: "seamless",
-  gridFlush: true,
+  gridRules: "rows cols",
+  gridEdges: "all",
   gridMarks: "none",
+  gridExactVertices: false,
   gridGap: "relaxed",
   gridCols: "auto",
 }
-
-export interface SectionGuideOptionMeta {
-  readonly value: SectionGuideOption
-  readonly label: string
-}
-
-export const SECTION_GUIDE_OPTIONS: readonly SectionGuideOptionMeta[] = [
-  { value: "none", label: "Open" },
-  { value: "ruled", label: "Ruled" },
-  { value: "rails", label: "Rails" },
-  { value: "grid", label: "Grid" },
-] as const
 
 export interface CornerMarksOptionMeta {
   readonly value: CornerMarksOption
@@ -85,12 +72,12 @@ export const CORNER_MARKS_OPTIONS: readonly CornerMarksOptionMeta[] = [
   { value: "dots", label: "Dots" },
 ] as const
 
-export interface PageRailWidthOptionMeta {
-  readonly value: PageRailWidthOption
+export interface ContainerWidthOptionMeta {
+  readonly value: ContainerWidthOption
   readonly label: string
 }
 
-export const PAGE_RAIL_WIDTH_OPTIONS: readonly PageRailWidthOptionMeta[] = [
+export const CONTAINER_WIDTH_OPTIONS: readonly ContainerWidthOptionMeta[] = [
   { value: "default", label: "1200px" },
   { value: "wide", label: "1440px" },
   { value: "full", label: "Full" },
@@ -107,6 +94,44 @@ export const PAGE_SECTION_RHYTHM_OPTIONS: readonly PageSectionRhythmOptionMeta[]
     { value: "default", label: "Default" },
     { value: "lg", label: "Airy" },
   ] as const
+
+export interface GridRulesOptionMeta {
+  readonly value: CanvasGridRules
+  readonly label: string
+}
+
+export const CANVAS_GRID_RULES_OPTIONS: readonly GridRulesOptionMeta[] = [
+  { value: "rows cols", label: "Grid (rows + cols)" },
+  { value: "rows", label: "Rows only" },
+  { value: "cols", label: "Cols only" },
+  { value: "none", label: "Gapped" },
+] as const
+
+export interface GridEdgesOptionMeta {
+  readonly value: CanvasGridEdges
+  readonly label: string
+}
+
+export const CANVAS_GRID_EDGES_OPTIONS: readonly GridEdgesOptionMeta[] = [
+  { value: "all", label: "All edges" },
+  { value: "rounded", label: "Rounded" },
+  { value: "none", label: "Inner only" },
+] as const
+
+export const RULE_STYLE_OPTIONS: readonly {
+  readonly value: RuleStyleOption
+  readonly label: string
+}[] = [
+  { value: "solid", label: "Solid" },
+  { value: "dashed", label: "Dashed" },
+  { value: "dotted", label: "Dotted" },
+] as const
+
+export const RULE_STYLE_CLASS: Readonly<Record<RuleStyleOption, string>> = {
+  solid: "",
+  dashed: "[--rule-style:dashed]",
+  dotted: "[--rule-style:dotted]",
+}
 
 export interface GridGapOptionMeta {
   readonly value: CanvasGridGap
@@ -173,17 +198,6 @@ export const PANEL_FRAMING_SELECT_ITEMS: readonly {
   { value: "immersive", label: "Immersive" },
 ] as const
 
-export function isSectionGuideOption(
-  value: unknown
-): value is SectionGuideOption {
-  return (
-    value === "none" ||
-    value === "ruled" ||
-    value === "rails" ||
-    value === "grid"
-  )
-}
-
 export function isCornerMarksOption(
   value: unknown
 ): value is CornerMarksOption {
@@ -197,9 +211,9 @@ export function isCornerMarksOption(
   )
 }
 
-export function isPageRailWidthOption(
+export function isContainerWidthOption(
   value: unknown
-): value is PageRailWidthOption {
+): value is ContainerWidthOption {
   return value === "default" || value === "wide" || value === "full"
 }
 
@@ -213,8 +227,21 @@ export function isPanelSizeOption(value: unknown): value is PanelSizeOption {
   return value === "default" || value === "sm"
 }
 
-export function isCanvasGridMode(value: unknown): value is CanvasGridMode {
-  return value === "seamless" || value === "gapped"
+export function isCanvasGridRules(value: unknown): value is CanvasGridRules {
+  return (
+    value === "none" ||
+    value === "rows" ||
+    value === "cols" ||
+    value === "rows cols"
+  )
+}
+
+export function isCanvasGridEdges(value: unknown): value is CanvasGridEdges {
+  return value === "none" || value === "all" || value === "rounded"
+}
+
+export function isRuleStyleOption(value: unknown): value is RuleStyleOption {
+  return value === "solid" || value === "dashed" || value === "dotted"
 }
 
 export function isCanvasGridGap(value: unknown): value is CanvasGridGap {
@@ -286,16 +313,15 @@ export function applyPanelOverride(
 /** True when any Canvas Studio layout setting or per-panel override diverges from defaults. */
 export function isCanvasLayoutCustomized(state: CanvasLayoutState): boolean {
   return (
-    state.railGuide !== DEFAULT_CANVAS_LAYOUT.railGuide ||
-    state.railMarks !== DEFAULT_CANVAS_LAYOUT.railMarks ||
-    state.railWidth !== DEFAULT_CANVAS_LAYOUT.railWidth ||
+    state.containerWidth !== DEFAULT_CANVAS_LAYOUT.containerWidth ||
     state.sectionRhythm !== DEFAULT_CANVAS_LAYOUT.sectionRhythm ||
     state.panelFraming !== DEFAULT_CANVAS_LAYOUT.panelFraming ||
     Object.keys(state.panelOverrides).length > 0 ||
     state.panelSize !== DEFAULT_CANVAS_LAYOUT.panelSize ||
-    state.gridVariant !== DEFAULT_CANVAS_LAYOUT.gridVariant ||
-    state.gridFlush !== DEFAULT_CANVAS_LAYOUT.gridFlush ||
+    state.gridRules !== DEFAULT_CANVAS_LAYOUT.gridRules ||
+    state.gridEdges !== DEFAULT_CANVAS_LAYOUT.gridEdges ||
     state.gridMarks !== DEFAULT_CANVAS_LAYOUT.gridMarks ||
+    state.gridExactVertices !== DEFAULT_CANVAS_LAYOUT.gridExactVertices ||
     state.gridGap !== DEFAULT_CANVAS_LAYOUT.gridGap ||
     state.gridCols !== DEFAULT_CANVAS_LAYOUT.gridCols
   )

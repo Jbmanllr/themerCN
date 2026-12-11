@@ -124,7 +124,8 @@ describe("findThemeClasses", () => {
     className: unknown,
     parentElement: Node | null,
     slot?: string,
-    frame?: string
+    frame?: string,
+    attrs?: Readonly<Record<string, string>>
   ): Node => ({
     nodeType: 1,
     parentElement,
@@ -134,7 +135,7 @@ describe("findThemeClasses", () => {
         ? (slot ?? null)
         : name === "data-frame"
           ? (frame ?? null)
-          : null,
+          : (attrs?.[name] ?? null),
     getBoundingClientRect: () => ({}) as DOMRect,
   })
 
@@ -199,10 +200,26 @@ describe("findThemeClasses", () => {
       slot: "panel",
     })
 
-    // Macro editorial <Section data-frame="section"> is page layout, not a Meso Card/Panel container.
-    const section = node("py-12", root, undefined, "section")
+    // Layout primitives <Container data-container="">, <Section data-section="">, <Grid data-grid="">, and <Cell data-cell=""> are layout/partition containers, not Meso Card/Panel containers.
+    const container = node("w-full", root, undefined, undefined, {
+      "data-container": "",
+      "data-container-width": "default",
+    })
+    const section = node("py-12", container, undefined, undefined, {
+      "data-section": "",
+      "data-section-tone": "muted",
+    })
     const sectionChild = node("text-sm", section)
     expect(findThemeClasses(sectionChild, root)).toBeNull()
+    const grid = node("grid", section, undefined, undefined, {
+      "data-grid": "",
+      "data-rules": "rows cols",
+    })
+    const cell = node("min-w-0", grid, undefined, undefined, {
+      "data-cell": "",
+      "data-pattern": "hatched",
+    })
+    expect(findThemeClasses(cell, root)).toBeNull()
   })
 
   it("stops at the boundary and ignores non-elements", () => {

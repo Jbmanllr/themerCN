@@ -333,16 +333,15 @@ describe("Playground interactive controls & state transitions", () => {
     )
     expect(ctx).not.toBeNull()
     const captured = ctx as unknown as CanvasLayoutContextValue
-    captured.setRailGuide("grid")
-    captured.setRailMarks("extend")
-    captured.setRailWidth("wide")
+    captured.setContainerWidth("wide")
     captured.setSectionRhythm("lg")
     captured.setPanelFraming(FRAMING_PRESET_RECIPES.segmented)
     captured.setPanelOverride("sec-data", "nested")
     captured.setPanelSize("sm")
-    captured.setGridVariant("gapped")
-    captured.setGridFlush(true)
+    captured.setGridRules("rows")
+    captured.setGridEdges("rounded")
     captured.setGridMarks("brackets")
+    captured.setGridExactVertices(true)
     captured.setGridGap("wide")
     captured.setGridCols("3")
     captured.resetCanvasLayout()
@@ -462,15 +461,7 @@ describe("Playground interactive controls & state transitions", () => {
       string,
       { readonly labels: readonly string[]; readonly sample: string }
     > = {
-      "Playground section rail guide": {
-        labels: ["Open", "Ruled", "Rails", "Grid"],
-        sample: "grid",
-      },
-      "Page corner marks": {
-        labels: ["None", "Extend", "Crosshair", "Brackets", "Crop", "Dots"],
-        sample: "extend",
-      },
-      "Page rail width": {
+      "Page container width": {
         labels: ["1200px", "1440px", "Full"],
         sample: "wide",
       },
@@ -496,9 +487,13 @@ describe("Playground interactive controls & state transitions", () => {
         labels: ["Default", "Compact"],
         sample: "sm",
       },
-      "Page grid layout mode": {
-        labels: ["Seamless", "Gapped"],
-        sample: "gapped",
+      "Page grid rules": {
+        labels: ["Grid (rows + cols)", "Rows only", "Cols only", "Gapped"],
+        sample: "rows",
+      },
+      "Page grid edges": {
+        labels: ["All edges", "Rounded", "Inner only"],
+        sample: "rounded",
       },
       "Page grid spacing": {
         labels: [
@@ -532,12 +527,9 @@ describe("Playground interactive controls & state transitions", () => {
     capturedSelects
       .find((s) => s.ariaLabel === "Playground panel framing")
       ?.onValueChange?.("global")
-    capturedSelects
-      .find((s) => s.ariaLabel === "Playground section rail guide")
-      ?.onValueChange?.("none")
 
     capturedSwitches
-      .find((s) => s.id === "studio-grid-flush")
+      .find((s) => s.id === "studio-grid-exact-vertices")
       ?.onCheckedChange?.(true)
     capturedButtons
       .find((b) => b.testId === "canvas-studio-custom-toggle")
@@ -615,7 +607,7 @@ describe("Playground interactive controls & state transitions", () => {
 
     clearCaptures()
 
-    // SectionFraming: Load button + BentoGrid guide/variant selects & switches
+    // SectionFraming: Load button + Partition Grid rules/edges/marks selects & switches
     renderToStaticMarkup(
       <CanvasLayoutProvider>
         <SectionFraming filter={filterPlaygroundCatalog("")} />
@@ -623,22 +615,28 @@ describe("Playground interactive controls & state transitions", () => {
     )
     capturedButtons.find((b) => b.label === "Load")?.onClick?.()
     for (const [label, sample] of [
-      ["This section guide override", "rails"],
-      ["This section marks override", "brackets"],
-      ["BentoGrid layout variant", "gapped"],
-      ["BentoGrid corner marks", "crop"],
-      ["Padded section guide override", "ruled"],
-      ["Padded section marks override", "dots"],
-      ["Padded BentoGrid layout variant", "gapped"],
-      ["Padded BentoGrid corner marks", "extend"],
+      ["Grid partition rules", "rows"],
+      ["Grid outer edges", "rounded"],
+      ["Grid corner marks", "crop"],
+      ["Grid cell spacing", "wide"],
+      ["Grid columns", "3"],
+      ["Padded grid partition rules", "cols"],
+      ["Padded grid outer edges", "rounded"],
+      ["Padded grid corner marks", "extend"],
     ] as const) {
       const select = capturedSelects.find((s) => s.ariaLabel === label)
       expect(select, `section-framing select ${label}`).toBeDefined()
       select?.onValueChange?.(sample)
     }
     capturedSwitches
-      .find((s) => s.id === "bento-flush-rails")
-      ?.onCheckedChange?.(false)
+      .find((s) => s.id === "bento-exact-vertices")
+      ?.onCheckedChange?.(true)
+    capturedSwitches
+      .find((s) => s.id === "bento-anatomy-tags")
+      ?.onCheckedChange?.(true)
+    capturedSwitches
+      .find((s) => s.id === "bento-padded-exact-vertices")
+      ?.onCheckedChange?.(true)
 
     clearCaptures()
 

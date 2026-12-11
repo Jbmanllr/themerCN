@@ -19,24 +19,24 @@ import {
   type FrameCap,
   type FrameComposition,
 } from "@/components/primitives/frame-props"
-import { Section, SectionContainer } from "@/components/primitives/section"
+import { Container, Section } from "@/components/primitives/section"
 import {
   CANVAS_GRID_COLUMN_OPTIONS,
+  CANVAS_GRID_EDGES_OPTIONS,
   CANVAS_GRID_GAP_OPTIONS,
+  CANVAS_GRID_RULES_OPTIONS,
+  CONTAINER_WIDTH_OPTIONS,
   CORNER_MARKS_OPTIONS,
-  PAGE_RAIL_WIDTH_OPTIONS,
   PAGE_SECTION_RHYTHM_OPTIONS,
-  SECTION_GUIDE_OPTIONS,
   isCanvasGridColumns,
+  isCanvasGridEdges,
   isCanvasGridGap,
-  isCanvasGridMode,
+  isCanvasGridRules,
+  isContainerWidthOption,
   isCornerMarksOption,
-  isPageRailWidthOption,
   isPageSectionRhythmOption,
   isPanelSizeOption,
-  isSectionGuideOption,
   type CanvasGridGap,
-  type CanvasGridMode,
   type PanelSizeOption,
 } from "@/lib/canvas-layout"
 import {
@@ -86,11 +86,6 @@ const CUSTOM_PANEL_FRAMING_OPTION: SelectOption<"custom"> = {
 const PANEL_SIZE_OPTIONS: readonly SelectOption<PanelSizeOption>[] = [
   { value: "default", label: "Default" },
   { value: "sm", label: "Compact" },
-]
-
-const GRID_MODE_OPTIONS: readonly SelectOption<CanvasGridMode>[] = [
-  { value: "seamless", label: "Seamless" },
-  { value: "gapped", label: "Gapped" },
 ]
 
 const GRID_GAP_SELECT_ITEMS: readonly SelectOption<CanvasGridGap>[] =
@@ -217,35 +212,35 @@ export function CustomPanelFramingPanel({
 
 /**
  * Full-bleed editorial Page & Container Studio bar aligned to the active
- * `<SectionRail>` measure. Controls style-agnostic consumer `<SectionRail>`
- * guides (`none`, `ruled`, `rails`, `grid`), orthogonal corner marks (`none`,
- * `extend`, `crosshair`, `brackets`, `crop`, `dots`), rail width, and vertical
- * rhythm independently from Meso `<Panel>` Container Framing (8 recipes + 5x7
- * tuple composer + panel spacing) and BentoGrid geometry (including `flush`).
+ * `<Page>` subgrid content track via `<Section bare>`. Controls style-agnostic
+ * `<Page>` guides (`none`, `ruled`, `rails`, `grid` -> `rails`/`breaks`),
+ * orthogonal corner marks (`none`, `extend`, `crosshair`, `brackets`, `crop`,
+ * `dots`), page width, and section space independently from Meso `<Panel>`
+ * Container Framing (8 recipes + 5x7 tuple composer + panel spacing) and local
+ * `<Grid>` geometry (`rules`, `edges`, `marks`, opt-in `exactVertices`,
+ * spacing, columns).
  */
 export function CanvasStudioBar() {
   const {
-    railGuide,
-    railMarks,
-    railWidth,
+    containerWidth,
     sectionRhythm,
     panelFraming,
     panelSize,
-    gridVariant,
-    gridFlush,
+    gridRules,
+    gridEdges,
     gridMarks,
+    gridExactVertices,
     gridGap,
     gridCols,
     isCustomized,
-    setRailGuide,
-    setRailMarks,
-    setRailWidth,
+    setContainerWidth,
     setSectionRhythm,
     setPanelFraming,
     setPanelSize,
-    setGridVariant,
-    setGridFlush,
+    setGridRules,
+    setGridEdges,
     setGridMarks,
+    setGridExactVertices,
     setGridGap,
     setGridCols,
     resetCanvasLayout,
@@ -262,7 +257,6 @@ export function CanvasStudioBar() {
     panelFraming === "global" ? "global" : matchCanonicalRecipe(panelFraming)
   const effectiveTuple =
     panelFraming === "global" ? theme.framing : formatFrameTuple(panelFraming)
-  const railGuideLabel = railGuide === "none" ? "open" : railGuide
 
   const panelFramingValue: StudioPanelFramingOption = matchedRecipe ?? "custom"
   const panelFramingItems: readonly SelectOption<StudioPanelFramingOption>[] =
@@ -274,15 +268,14 @@ export function CanvasStudioBar() {
     <Section
       as="section"
       tone="muted"
-      rhythm="sm"
+      space="none"
       aria-label="Page and container layout controls"
       data-testid="canvas-studio-bar"
       className="border-y border-border"
     >
-      <SectionContainer
-        size={railWidth}
-        container={false}
-        className="gap-4 py-5"
+      <Container
+        width={containerWidth}
+        className="flex min-w-0 flex-col gap-4 py-5"
       >
         {/* Header strip */}
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -293,16 +286,15 @@ export function CanvasStudioBar() {
                 className="size-4 shrink-0 text-muted-foreground"
               />
               <span className="font-heading text-sm font-medium text-foreground">
-                Page &amp; Container Studio
+                Layout &amp; Container Studio
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span
-                data-testid="canvas-studio-rail-guide"
+                data-testid="canvas-studio-container-width"
                 className="font-mono"
               >
-                rail: {railGuideLabel}
-                {railMarks !== "none" ? ` · marks: ${railMarks}` : ""}
+                width: {containerWidth}
               </span>
               <span aria-hidden="true">·</span>
               <code
@@ -330,56 +322,30 @@ export function CanvasStudioBar() {
           </Button>
         </div>
 
-        {/* Row 1: Page & Panels */}
+        {/* Row 1: Container & Panels */}
         <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-8 gap-y-4">
-          {/* Page group */}
+          {/* Container group */}
           <div className="flex min-w-0 flex-col gap-2">
             <span className="text-xs font-medium text-muted-foreground">
-              Page
+              Container &amp; Section
             </span>
             <div className="flex flex-wrap items-end gap-3">
               <StudioSelectField
-                id={`${idPrefix}-rail-guide`}
-                label="Section Guide"
-                ariaLabel="Playground section rail guide"
-                value={railGuide}
-                items={SECTION_GUIDE_OPTIONS}
+                id={`${idPrefix}-container-width`}
+                label="Container Width"
+                ariaLabel="Page container width"
+                value={containerWidth}
+                items={CONTAINER_WIDTH_OPTIONS}
                 widthClass="w-28"
                 onValueChange={(next) => {
-                  if (isSectionGuideOption(next)) {
-                    setRailGuide(next)
-                  }
-                }}
-              />
-              <StudioSelectField
-                id={`${idPrefix}-rail-marks`}
-                label="Corner Marks"
-                ariaLabel="Page corner marks"
-                value={railMarks}
-                items={CORNER_MARKS_OPTIONS}
-                widthClass="w-32"
-                onValueChange={(next) => {
-                  if (isCornerMarksOption(next)) {
-                    setRailMarks(next)
-                  }
-                }}
-              />
-              <StudioSelectField
-                id={`${idPrefix}-rail-width`}
-                label="Rail Width"
-                ariaLabel="Page rail width"
-                value={railWidth}
-                items={PAGE_RAIL_WIDTH_OPTIONS}
-                widthClass="w-28"
-                onValueChange={(next) => {
-                  if (isPageRailWidthOption(next)) {
-                    setRailWidth(next)
+                  if (isContainerWidthOption(next)) {
+                    setContainerWidth(next)
                   }
                 }}
               />
               <StudioSelectField
                 id={`${idPrefix}-section-rhythm`}
-                label="Section Rhythm"
+                label="Section Space"
                 ariaLabel="Page section rhythm"
                 value={sectionRhythm}
                 items={PAGE_SECTION_RHYTHM_OPTIONS}
@@ -462,15 +428,28 @@ export function CanvasStudioBar() {
           </span>
           <div className="flex min-w-0 flex-wrap items-end gap-3">
             <StudioSelectField
-              id={`${idPrefix}-grid-mode`}
-              label="Layout Mode"
-              ariaLabel="Page grid layout mode"
-              value={gridVariant}
-              items={GRID_MODE_OPTIONS}
+              id={`${idPrefix}-grid-rules`}
+              label="Rules"
+              ariaLabel="Page grid rules"
+              value={gridRules}
+              items={CANVAS_GRID_RULES_OPTIONS}
+              widthClass="w-44"
+              onValueChange={(next) => {
+                if (isCanvasGridRules(next)) {
+                  setGridRules(next)
+                }
+              }}
+            />
+            <StudioSelectField
+              id={`${idPrefix}-grid-edges`}
+              label="Edges"
+              ariaLabel="Page grid edges"
+              value={gridEdges}
+              items={CANVAS_GRID_EDGES_OPTIONS}
               widthClass="w-32"
               onValueChange={(next) => {
-                if (isCanvasGridMode(next)) {
-                  setGridVariant(next)
+                if (isCanvasGridEdges(next)) {
+                  setGridEdges(next)
                 }
               }}
             />
@@ -500,17 +479,13 @@ export function CanvasStudioBar() {
                 }
               }}
             />
-
             <StudioSelectField
               id={`${idPrefix}-grid-marks`}
               label="Grid Marks"
               ariaLabel="Studio grid marks"
-              value={
-                gridVariant !== "seamless" || gridFlush ? "none" : gridMarks
-              }
+              value={gridMarks}
               items={CORNER_MARKS_OPTIONS}
               widthClass="w-32"
-              disabled={gridVariant !== "seamless" || gridFlush}
               onValueChange={(next) => {
                 if (isCornerMarksOption(next)) {
                   setGridMarks(next)
@@ -521,18 +496,20 @@ export function CanvasStudioBar() {
             <div className="flex h-8 flex-wrap items-center gap-4 ps-1">
               <div className="flex items-center gap-2">
                 <Switch
-                  id="studio-grid-flush"
+                  id="studio-grid-exact-vertices"
                   size="sm"
-                  checked={gridFlush}
-                  disabled={gridVariant !== "seamless"}
-                  onCheckedChange={setGridFlush}
+                  checked={gridExactVertices}
+                  disabled={gridMarks === "none"}
+                  onCheckedChange={setGridExactVertices}
                 />
-                <Label htmlFor="studio-grid-flush">Flush to rails</Label>
+                <Label htmlFor="studio-grid-exact-vertices">
+                  Exact vertices
+                </Label>
               </div>
             </div>
           </div>
         </div>
-      </SectionContainer>
+      </Container>
     </Section>
   )
 }

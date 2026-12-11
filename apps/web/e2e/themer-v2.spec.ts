@@ -446,13 +446,20 @@ test.describe("themerCN v2 orthogonal integration flows", () => {
 
     // Style-agnostic editorial <Section> stays unboxed under Meso Container Framing (no Theme `data-ui-page` coupling).
     const editorialBand = page.locator("section#sec-framing")
-    const editorialContainer = editorialBand.locator(
-      '> [data-frame-part="section-container"]'
-    )
-    const sectionBorderLeft = await editorialContainer.evaluate((el) =>
-      Number.parseFloat(getComputedStyle(el).borderLeftWidth)
-    )
-    expect(sectionBorderLeft).toBe(0)
+    await expect(editorialBand).toHaveAttribute("data-section", "")
+    await expect(editorialBand).not.toHaveAttribute("data-ui-framing")
+    const sectionBorders = await editorialBand.evaluate((el) => {
+      const cs = getComputedStyle(el)
+      const beforeCs = getComputedStyle(el, "::before")
+      return {
+        borderLeftWidth: Number.parseFloat(cs.borderLeftWidth),
+        beforeContent: beforeCs.content,
+        beforeBorderLeftWidth: Number.parseFloat(beforeCs.borderLeftWidth),
+      }
+    })
+    expect(sectionBorders.borderLeftWidth).toBe(0)
+    expect(sectionBorders.beforeContent).toBe("none")
+    expect(sectionBorders.beforeBorderLeftWidth).toBe(0)
     await expect(page.locator("html")).not.toHaveAttribute("data-ui-page")
 
     await themerToolbar(page)

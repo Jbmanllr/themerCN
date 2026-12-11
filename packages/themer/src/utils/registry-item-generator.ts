@@ -18,8 +18,9 @@
 //     `themer-properties.css` (`"type": "registry:file"`) imported via
 //     `'@import "./themer-properties.css"': {}` (never top-level `@property`
 //     in `css`, which duplicates on re-run in `update-css.ts`).
-//   - Optional Local Primitive files (8 files: `frame-props.ts`, `<Section>`,
-//     `<Panel>`, `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<BentoGrid>`,
+//   - Optional Local Primitive files (10 files: `frame-props.ts`,
+//     `<Page>`/`<Section>`, `<Panel>`, `<CardSurface>`, `<AppSidebar>`,
+//     `<ItemBody>`, `<Grid>`/`<Cell>`, `<GridVertices>`, `<Marks>`,
 //     `<Well>`) emit under `@components/themer/` when asymmetric framing,
 //     non-`"auto"` Macro App Shell, or Tier 3 `panel` overrides are active
 //     (or toggled on).
@@ -122,7 +123,7 @@ export interface GenerateRegistryItemOptions {
   title?: string
   /** Target directory prefix for `themer-properties.css` (default `"app"`). */
   cssTargetDir?: RegistryCssTargetDir
-  /** Bundle the 8 opt-in Local Primitives (default: auto when shared plane, shell, page sections, or panel overrides are active). */
+  /** Bundle the 10 opt-in Local Primitives (default: auto when shared plane, shell, page sections, or panel overrides are active). */
   includePrimitives?: boolean
 }
 
@@ -163,12 +164,12 @@ function framingNeedsSharedSurface(
 }
 
 /**
- * Whether the 8 opt-in Local Primitives (`frame-props.ts`, `<Section>`,
- * `<Panel>`, `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<BentoGrid>`,
- * `<Well>`) should be bundled by default: `true` when global or `cards`
- * framing requires a shared surface (asymmetric `split` or asymmetric
- * `nested`), Macro App Shell is non-`"auto"`, or Tier 3 `panel` overrides are
- * active.
+ * Whether the 10 opt-in Local Primitives (`frame-props.ts`, `<Page>`/`<Section>`,
+ * `<Panel>`, `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<Grid>`/`<Cell>`,
+ * `<GridVertices>`, `<Marks>`, `<Well>`) should be bundled by default: `true`
+ * when global or `cards` framing requires a shared surface (asymmetric `split`
+ * or asymmetric `nested`), Macro App Shell is non-`"auto"`, or Tier 3 `panel`
+ * overrides are active.
  */
 export function shouldDefaultIncludePrimitives(
   themeState: ThemeState
@@ -493,7 +494,7 @@ export function generateRegistryItem(
     ...buildA11yRegistryCss(),
   }
 
-  // 4. files: companion `themer-properties.css` + optional 8 Local Primitives
+  // 4. files: companion `themer-properties.css` + optional 10 Local Primitives
   const propertiesTarget = cssTargetDir
     ? `${cssTargetDir}/themer-properties.css`
     : "themer-properties.css"

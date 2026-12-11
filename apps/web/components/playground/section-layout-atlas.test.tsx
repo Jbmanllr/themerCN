@@ -9,7 +9,15 @@ interface CapturedSelect {
   readonly onValueChange?: (value: string | null) => void
 }
 
+interface CapturedSwitch {
+  readonly id?: string
+  readonly checked?: boolean
+  readonly disabled?: boolean
+  readonly onCheckedChange?: (checked: boolean) => void
+}
+
 const capturedSelects: CapturedSelect[] = []
+const capturedSwitches: CapturedSwitch[] = []
 
 function findSelectAriaLabel(node: React.ReactNode): string | undefined {
   let found: string | undefined
@@ -55,143 +63,183 @@ vi.mock("@workspace/ui/components/select", async () => {
   }
 })
 
+vi.mock("@workspace/ui/components/switch", async () => {
+  const actual = await vi.importActual<
+    typeof import("@workspace/ui/components/switch")
+  >("@workspace/ui/components/switch")
+  return {
+    ...actual,
+    Switch: (props: React.ComponentProps<typeof actual.Switch>) => {
+      capturedSwitches.push({
+        id: typeof props.id === "string" ? props.id : undefined,
+        checked: typeof props.checked === "boolean" ? props.checked : undefined,
+        disabled:
+          typeof props.disabled === "boolean" ? props.disabled : undefined,
+        onCheckedChange: props.onCheckedChange
+          ? (checked: boolean) => props.onCheckedChange?.(checked, {} as never)
+          : undefined,
+      })
+      return actual.Switch(props)
+    },
+  }
+})
+
 import { SectionLayoutAtlas } from "@/components/playground/section-layout-atlas"
 
 afterEach(() => {
   capturedSelects.length = 0
+  capturedSwitches.length = 0
 })
 
 describe("SectionLayoutAtlas SSR contracts", () => {
-  it("renders the Layout Atlas landmark with Select cascade controls and all 4 SectionRail guide modes", () => {
+  it("renders the Layout Atlas Section + Container landmark with 0-JS defaults and zero retired Page/SectionBreak/flush attributes", () => {
     const html = renderToStaticMarkup(<SectionLayoutAtlas />)
 
     expect(html).toContain('id="sec-layout-atlas"')
-    expect(html).toContain('data-testid="atlas-token-cascade-bar"')
-    expect(html).toContain('data-testid="atlas-specimens"')
-    expect(html).toContain('data-testid="atlas-section-guides"')
-    expect(html).toContain('data-testid="atlas-section-tones-layouts"')
+    expect(html).toContain('aria-labelledby="sec-layout-atlas-heading"')
+    expect(html).toContain('data-section=""')
+    expect(html).toContain('data-section-tone="default"')
+    expect(html).toContain('data-section-space="default"')
+    expect(html).toContain('data-container=""')
+    expect(html).toContain('data-container-width="default"')
+    expect(html).toContain("3 Primitives · 0-JS Default")
+    expect(html).toContain("--rule-*")
 
     // Uses compact shadcn Select controls (no ToggleGroups).
     expect(html).toContain('data-slot="select-trigger"')
-    expect(html).toContain('aria-label="Atlas scoped border width"')
-    expect(html).toContain('aria-label="Atlas scoped border color"')
-    expect(html).toContain('aria-label="Atlas scoped mark color"')
+    expect(html).toContain('aria-label="Atlas grid rules"')
+    expect(html).toContain('aria-label="Atlas grid edges"')
+    expect(html).toContain('aria-label="Atlas corner marks"')
+    expect(html).toContain('aria-label="Atlas rule style"')
     expect(html).not.toContain('data-slot="toggle-group"')
 
-    // Exposes live token cascade readout names without legacy jargon.
-    expect(html).toContain("--border-width")
-    expect(html).toContain("--border-subtle")
-    expect(html).toContain("--section-border-width")
-    expect(html).toContain("--grid-border-width")
-    expect(html).toContain("--mark-color")
-    expect(html).toContain("--section-break-size")
+    // Retired Page/SectionBreak/bleed/bare/flush attributes must not appear.
+    expect(html).not.toContain("data-page=")
+    expect(html).not.toContain("data-section-break=")
+    expect(html).not.toContain("data-bleed=")
+    expect(html).not.toContain("data-bare=")
+    expect(html).not.toContain('data-edges="flush"')
+    expect(html).not.toContain("data-rail-guide")
+    expect(html).not.toContain("data-rail-marks")
     expect(html.toLowerCase()).not.toContain("hairline")
-
-    // All 4 orthogonal 2x2 SectionRail guide modes + 5 corner finishes rendered with real primitives.
-    expect(html).toContain('data-atlas-guide="none"')
-    expect(html).toContain('data-atlas-guide="ruled"')
-    expect(html).toContain('data-atlas-guide="rails"')
-    expect(html).toContain('data-atlas-guide="grid"')
-    expect(html).toContain('data-rail-guide="ruled"')
-    expect(html).toContain('data-rail-guide="rails"')
-    expect(html).toContain('data-rail-guide="grid"')
-    expect(html).not.toContain('data-rail-guide="crosshairs"')
-    expect(html).toContain('data-testid="atlas-corner-marks"')
-    for (const mark of ["extend", "crosshair", "brackets", "crop", "dots"]) {
-      expect(html, `mark ${mark}`).toContain(`data-rail-marks="${mark}"`)
-    }
-    expect(html).toContain('data-section-marks="none"')
-
-    // All 4 section tones + bleed layout specimen.
-    for (const tone of ["default", "muted", "accent", "inverted"]) {
-      expect(html, `tone ${tone}`).toContain(`data-section-tone="${tone}"`)
-    }
-    expect(html).toContain('data-section-layout="bleed"')
   })
 
-  it("renders the interactive Section Breaks sandbox and all 3 SectionBreak variants side by side", () => {
+  it("renders stacked Grids, spanning Cell, hatched & dotted filler Cells, and pure-CSS GridMark pins with 0-JS default", () => {
     const html = renderToStaticMarkup(<SectionLayoutAtlas />)
 
-    expect(html).toContain('data-testid="atlas-section-breaks"')
-    expect(html).toContain('aria-label="Section break variant"')
-    expect(html).toContain('aria-label="Section break size"')
-    expect(html).toContain('aria-label="Section break rail guide"')
+    const stackedStart = html.indexOf('data-testid="atlas-stacked-grids"')
+    const standaloneStart = html.indexOf('data-testid="atlas-standalone-marks"')
+    expect(stackedStart).toBeGreaterThan(-1)
+    expect(standaloneStart).toBeGreaterThan(stackedStart)
 
-    expect(html).toContain('data-frame-part="section-break"')
-    for (const variant of ["gap", "rails", "hatched"]) {
-      expect(html, `break variant ${variant}`).toContain(
-        `data-section-break="${variant}"`
-      )
-    }
-    expect(html).toContain("--section-break-size")
-    expect(html).toContain('data-testid="atlas-section-breaks-stage"')
-    expect(html).toContain('data-testid="atlas-section-break-custom-tokens"')
-    expect(html).toContain("[--section-break-pattern-size:14px]")
-    expect(html).toContain("[--section-break-pattern-angle:45deg]")
-    expect(html).toContain("&lt;SectionBreak")
+    const stackedHtml = html.slice(stackedStart, standaloneStart)
+    expect(stackedHtml.match(/data-grid=""/g)).toHaveLength(3)
+    expect(stackedHtml).toContain('data-rules="rows cols"')
+    expect(stackedHtml).toContain('data-edges="all"')
+    expect(stackedHtml).toContain('data-marks="crosshair"')
+    expect(stackedHtml).toContain("--_cols:1")
+    expect(stackedHtml).toContain("--_cols:3")
+    expect(stackedHtml).toContain("--span:2")
+
+    // Pure-CSS explicit <GridMark> pins at (2, 2) and (3, 2) with dot override.
+    expect(stackedHtml).toContain('data-grid-mark=""')
+    expect(stackedHtml).toContain("--mark-col:2;--mark-row:2")
+    expect(stackedHtml).toContain("--mark-col:3;--mark-row:2")
+    expect(stackedHtml).toContain('data-grid-mark-finish="dots"')
+
+    // Hatched & dotted unpadded filler cells replace <SectionBreak>.
+    expect(stackedHtml).toContain('data-pattern="dotted"')
+    expect(stackedHtml).toContain('data-pattern="hatched"')
+
+    // Opt-in <GridVertices /> stays unmounted until toggled on.
+    expect(stackedHtml).not.toContain('data-mark-layer="vertices"')
   })
 
-  it("wires all 13 shadcn Select controls with explicit Base UI items and null-safe value handlers", () => {
+  it("renders standalone <Marks> specimens wrapping untouched Cards with 0 JS", () => {
+    const html = renderToStaticMarkup(<SectionLayoutAtlas />)
+
+    const standaloneStart = html.indexOf('data-testid="atlas-standalone-marks"')
+    const vendoredStart = html.indexOf(
+      'data-testid="atlas-vendored-partitions"'
+    )
+    expect(standaloneStart).toBeGreaterThan(-1)
+    expect(vendoredStart).toBeGreaterThan(standaloneStart)
+
+    const standaloneHtml = html.slice(standaloneStart, vendoredStart)
+    expect(standaloneHtml.match(/data-marks-frame=""/g)).toHaveLength(2)
+    expect(standaloneHtml).toContain('data-marks="crosshair"')
+    expect(standaloneHtml).toContain('data-marks="brackets"')
+    expect(standaloneHtml).toContain('data-slot="card"')
+    expect(standaloneHtml).not.toContain('data-mark-layer="vertices"')
+  })
+
+  it("renders transversal vendored packages/ui partitions for ItemGroup, Table, and Accordion", () => {
+    const html = renderToStaticMarkup(<SectionLayoutAtlas />)
+
+    expect(html).toContain('data-testid="atlas-vendored-partitions"')
+    expect(html).toContain('data-testid="atlas-item-group-1d"')
+    expect(html).toContain('data-testid="atlas-table-partition"')
+    expect(html).toContain('data-testid="atlas-accordion-partition"')
+
+    // Vendored ItemGroup preserves role="list" and opts into 1D rows + rounded edges.
+    expect(html).toMatch(
+      /role="list"[^>]*data-slot="item-group"[^>]*data-rules="rows"[^>]*data-edges="rounded"/
+    )
+    expect(html).toContain('data-slot="item"')
+
+    // Vendored Table opts into data-rules="rows cols" data-edges="rounded" and reports live tokens.
+    expect(html).toMatch(
+      /data-slot="table"[^>]*data-rules="rows cols"[^>]*data-edges="rounded"/
+    )
+    expect(html).toContain("--rule-style")
+    expect(html).toContain("--rule-width")
+
+    // Vendored Accordion opts into data-rules="rows" data-edges="rounded".
+    expect(html).toMatch(
+      /data-slot="accordion"[^>]*data-rules="rows"[^>]*data-edges="rounded"/
+    )
+  })
+
+  it("wires all 4 shadcn Select controls and the Exact vertices Switch with explicit Base UI items and null-safe handlers", () => {
     renderToStaticMarkup(<SectionLayoutAtlas />)
 
     const byLabel = (label: string) =>
       capturedSelects.find((select) => select.ariaLabel === label)
 
-    const widthSelect = byLabel("Atlas scoped border width")
-    const colorSelect = byLabel("Atlas scoped border color")
-    const markColorSelect = byLabel("Atlas scoped mark color")
-    const marksGuideSelect = byLabel("Corner marks sandbox rail guide")
-    const marksFinishSelect = byLabel("Corner marks sandbox corner finish")
-    const marksScopeSelect = byLabel("Corner marks sandbox grid vertices")
-    const marksSizeSelect = byLabel("Corner marks sandbox mark size")
-    const variantSelect = byLabel("Section break variant")
-    const sizeSelect = byLabel("Section break size")
-    const guideSelect = byLabel("Section break rail guide")
-    const breakMarksSelect = byLabel("Section break corner marks")
-    const bentoMarksSelect = byLabel("Atlas BentoGrid corner finish")
-    const bentoMarkScopeSelect = byLabel("Atlas BentoGrid grid vertices")
+    const rulesSelect = byLabel("Atlas grid rules")
+    const edgesSelect = byLabel("Atlas grid edges")
+    const marksSelect = byLabel("Atlas corner marks")
+    const styleSelect = byLabel("Atlas rule style")
 
-    expect(widthSelect?.value).toBe("theme")
-    expect(widthSelect?.items?.map((item) => item.label)).toEqual([
-      "Follow Theme",
-      "0px",
-      "0.5px",
-      "1px",
-      "2px",
+    expect(capturedSelects).toHaveLength(4)
+
+    expect(rulesSelect?.value).toBe("rows cols")
+    expect(rulesSelect?.items?.map((item) => item.label)).toEqual([
+      "Grid (rows + cols)",
+      "Rows only",
+      "Cols only",
+      "Gapped",
     ])
-    widthSelect?.onValueChange?.("2px")
-    widthSelect?.onValueChange?.("0px")
-    widthSelect?.onValueChange?.("0.5px")
-    widthSelect?.onValueChange?.("1px")
-    widthSelect?.onValueChange?.("theme")
-    widthSelect?.onValueChange?.(null)
-    widthSelect?.onValueChange?.("invalid")
+    rulesSelect?.onValueChange?.("rows")
+    rulesSelect?.onValueChange?.("cols")
+    rulesSelect?.onValueChange?.("none")
+    rulesSelect?.onValueChange?.(null)
+    rulesSelect?.onValueChange?.("invalid")
 
-    expect(colorSelect?.value).toBe("default")
-    expect(colorSelect?.items?.map((item) => item.label)).toEqual([
-      "Default (--border)",
-      "Subtle (--border-subtle)",
-      "Accent tint",
+    expect(edgesSelect?.value).toBe("all")
+    expect(edgesSelect?.items?.map((item) => item.label)).toEqual([
+      "All edges",
+      "Rounded",
+      "Inner only",
     ])
-    colorSelect?.onValueChange?.("subtle")
-    colorSelect?.onValueChange?.("primary")
-    colorSelect?.onValueChange?.("default")
-    colorSelect?.onValueChange?.(null)
+    edgesSelect?.onValueChange?.("rounded")
+    edgesSelect?.onValueChange?.("none")
+    edgesSelect?.onValueChange?.("all")
+    edgesSelect?.onValueChange?.(null)
+    edgesSelect?.onValueChange?.("flush")
 
-    expect(markColorSelect?.value).toBe("cascade")
-    markColorSelect?.onValueChange?.("border")
-    markColorSelect?.onValueChange?.("strong")
-    markColorSelect?.onValueChange?.("primary")
-    markColorSelect?.onValueChange?.("cascade")
-    markColorSelect?.onValueChange?.(null)
-
-    expect(marksGuideSelect?.value).toBe("grid")
-    marksGuideSelect?.onValueChange?.("none")
-    marksGuideSelect?.onValueChange?.("rails")
-    marksGuideSelect?.onValueChange?.(null)
-
-    expect(marksFinishSelect?.value).toBe("brackets")
-    expect(marksFinishSelect?.items?.map((item) => item.label)).toEqual([
+    expect(marksSelect?.value).toBe("crosshair")
+    expect(marksSelect?.items?.map((item) => item.label)).toEqual([
       "None",
       "Extend",
       "Crosshair",
@@ -199,110 +247,28 @@ describe("SectionLayoutAtlas SSR contracts", () => {
       "Crop",
       "Dots",
     ])
-    marksFinishSelect?.onValueChange?.("extend")
-    marksFinishSelect?.onValueChange?.("crop")
-    marksFinishSelect?.onValueChange?.("dots")
-    marksFinishSelect?.onValueChange?.(null)
+    marksSelect?.onValueChange?.("brackets")
+    marksSelect?.onValueChange?.("dots")
+    marksSelect?.onValueChange?.("none")
+    marksSelect?.onValueChange?.(null)
 
-    expect(marksScopeSelect?.value).toBe("all")
-    marksScopeSelect?.onValueChange?.("corners")
-    marksScopeSelect?.onValueChange?.("all")
-    marksScopeSelect?.onValueChange?.(null)
-
-    expect(marksSizeSelect?.value).toBe("10px")
-    marksSizeSelect?.onValueChange?.("8px")
-    marksSizeSelect?.onValueChange?.("14px")
-    marksSizeSelect?.onValueChange?.(null)
-
-    expect(variantSelect?.value).toBe("hatched")
-    expect(variantSelect?.items?.map((item) => item.label)).toEqual([
-      "Gap",
-      "Rails",
-      "Hatched",
+    expect(styleSelect?.value).toBe("solid")
+    expect(styleSelect?.items?.map((item) => item.label)).toEqual([
+      "Solid",
+      "Dashed",
+      "Dotted",
     ])
-    variantSelect?.onValueChange?.("gap")
-    variantSelect?.onValueChange?.("rails")
-    variantSelect?.onValueChange?.("hatched")
-    variantSelect?.onValueChange?.(null)
+    styleSelect?.onValueChange?.("dashed")
+    styleSelect?.onValueChange?.("dotted")
+    styleSelect?.onValueChange?.("solid")
+    styleSelect?.onValueChange?.(null)
+    styleSelect?.onValueChange?.("invalid")
 
-    expect(sizeSelect?.value).toBe("default")
-    expect(sizeSelect?.items?.map((item) => item.label)).toEqual([
-      "Small (1.5rem)",
-      "Default (3rem)",
-      "Large (5rem)",
-    ])
-    sizeSelect?.onValueChange?.("sm")
-    sizeSelect?.onValueChange?.("lg")
-    sizeSelect?.onValueChange?.("default")
-    sizeSelect?.onValueChange?.(null)
-
-    expect(guideSelect?.value).toBe("grid")
-    expect(guideSelect?.items?.map((item) => item.label)).toEqual([
-      "Open",
-      "Ruled",
-      "Rails",
-      "Grid",
-    ])
-    guideSelect?.onValueChange?.("none")
-    guideSelect?.onValueChange?.("ruled")
-    guideSelect?.onValueChange?.("rails")
-    guideSelect?.onValueChange?.("grid")
-    guideSelect?.onValueChange?.(null)
-
-    expect(breakMarksSelect?.value).toBe("extend")
-    breakMarksSelect?.onValueChange?.("crosshair")
-    breakMarksSelect?.onValueChange?.("none")
-    breakMarksSelect?.onValueChange?.(null)
-
-    expect(bentoMarksSelect?.value).toBe("brackets")
-    bentoMarksSelect?.onValueChange?.("extend")
-    bentoMarksSelect?.onValueChange?.("dots")
-    bentoMarksSelect?.onValueChange?.(null)
-
-    expect(bentoMarkScopeSelect?.value).toBe("all")
-    bentoMarkScopeSelect?.onValueChange?.("corners")
-    bentoMarkScopeSelect?.onValueChange?.("all")
-    bentoMarkScopeSelect?.onValueChange?.(null)
-  })
-
-  it("renders all 4 SectionContent frame modes and SectionFooter frames with explicit element names", () => {
-    const html = renderToStaticMarkup(<SectionLayoutAtlas />)
-
-    expect(html).toContain('data-testid="atlas-content-frames"')
-    for (const frame of ["open", "ruled", "flush", "surface"]) {
-      expect(html, `content frame ${frame}`).toContain(
-        `data-content-frame="${frame}"`
-      )
-    }
-    expect(html).toContain('data-footer-frame="ruled"')
-    expect(html).toContain('data-footer-frame="open"')
-    expect(html).toContain("&lt;SectionRail")
-    expect(html).toContain("&lt;SectionContainer&gt;")
-    expect(html).toContain("&lt;SectionContent")
-    expect(html).toContain("&lt;SectionFooter")
-  })
-
-  it("renders all BentoGrid arrangements including rounded frame wrapper, marks, flush, 5-cell orphan proof, nested guard, and reference matrix", () => {
-    const html = renderToStaticMarkup(<SectionLayoutAtlas />)
-
-    expect(html).toContain('data-testid="atlas-bento-grids"')
-    expect(html).toContain('data-grid="gapped"')
-    expect(html).toContain('data-grid="seamless"')
-    expect(html).toContain('data-grid-frame="rounded"')
-    expect(html).not.toContain('data-grid-framed="true"')
-    expect(html).toContain('data-grid-marks="brackets"')
-    expect(html).toContain('data-grid-flush="true"')
-
-    // 5-cell / 3-column orphan-cell proof specimen.
-    expect(html).toContain('data-testid="atlas-orphan-proof"')
-    expect(html).toContain('data-atlas-orphan-cell="1"')
-    expect(html).toContain("Cell 5 of 5")
-
-    // Nested seamless grid auto-degradation proof specimen.
-    expect(html).toContain('data-testid="atlas-nested-guard"')
-
-    // Quick reference ownership matrix (including SectionBreak).
-    expect(html).toContain('data-testid="atlas-reference-matrix"')
-    expect(html).toContain("&lt;SectionBreak /&gt;")
+    expect(capturedSwitches).toHaveLength(1)
+    const verticesSwitch = capturedSwitches[0]
+    expect(verticesSwitch?.checked).toBe(false)
+    expect(verticesSwitch?.disabled).toBe(false)
+    verticesSwitch?.onCheckedChange?.(true)
+    verticesSwitch?.onCheckedChange?.(false)
   })
 })

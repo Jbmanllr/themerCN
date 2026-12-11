@@ -318,23 +318,29 @@ describe("ConceptShell navigation & chrome contracts", () => {
 })
 
 describe("AnatomyInspector (/concepts) SSR, controls, and JSX snippet", () => {
-  it("renders all 4 separated layout cases (flush stacked, framed spaced cards, inset flush grid, standalone loose grid) with zero retired layout artifacts", () => {
+  it("renders all 5 separated layout cases (flush stacked, framed spaced cards, inset flush grid, standalone loose grid, full-width rules + centered rails) with zero retired layout artifacts", () => {
     const html = renderToStaticMarkup(<AnatomyInspector />)
     const snippet = extractCodeSnippet(html)
 
-    // 4 full-viewport <Section> cases + 4 <Container>s + Case 1 stacked Grids (4) + Case 2 (2) + Case 3 (2) + Case 4 (1) = 9 Grids.
-    expect(html.match(/<section[^>]*data-section=""/g)).toHaveLength(4)
+    // 4 single-section cases + Case 5's 3 semantic <section> bands = 7 <section data-section="">;
+    // Grids: Case 1 (4) + Case 2 (2) + Case 3 (2) + Case 4 (1) + Case 5 (5) = 14 Grids.
+    expect(html.match(/<section[^>]*data-section=""/g)).toHaveLength(7)
     expect(html).toContain('data-section-tone="default"')
     expect(html).toContain('data-section-space="default"')
     expect(html).toContain('data-section-tone="muted"')
     expect(html).toContain('data-container=""')
     expect(html).toContain('data-container-width="default"')
-    expect(html.match(/data-grid=""/g)).toHaveLength(9)
+    expect(html.match(/data-grid=""/g)).toHaveLength(14)
     expect(html).not.toContain("data-grid-padded")
     expect(html).toContain("Flush stacked grids")
     expect(html).toContain("Framed band with spaced cards")
     expect(html).toContain("Inset flush grid inside a padded cell")
     expect(html).toContain("Standalone unframed grid")
+    expect(html).toContain("Full-width section rules")
+    expect(html).toContain('data-testid="case-5-composition"')
+    expect(html.match(/data-section-ruled="top bottom"/g)).toHaveLength(4)
+    expect(html.match(/data-grid-frame="inline"/g)).toHaveLength(3)
+    expect(html.match(/data-edges="inline"/g)).toHaveLength(3)
     expect(html).toContain('data-rules="rows cols"')
     expect(html).toContain('data-edges="all"')
     expect(html).toContain('data-marks="crosshair"')
@@ -354,6 +360,9 @@ describe("AnatomyInspector (/concepts) SSR, controls, and JSX snippet", () => {
     )
     expect(html).toContain('aria-label="Case 3 · Inset flush grid JSX snippet"')
     expect(html).toContain('aria-label="Case 4 · Standalone grid JSX snippet"')
+    expect(html).toContain(
+      'aria-label="Case 5 · Full-width rules &amp; centered rails JSX snippet"'
+    )
     expect(html).toContain('aria-label="Best-practice JSX"')
     expect(html).toContain("Copy JSX")
     expect(snippet).toContain("<Section>")
@@ -372,13 +381,15 @@ describe("AnatomyInspector (/concepts) SSR, controls, and JSX snippet", () => {
     expect(snippet).toContain(
       '<ItemGroup data-rules="rows" data-edges="rounded">'
     )
+    expect(snippet).toContain('ruled="both"')
+    expect(snippet).toContain('edges="inline"')
     expect(snippet).not.toContain("<Page")
     expect(snippet).not.toContain("<SectionBreak")
 
     assertNoRetiredLayoutArtifacts(html, snippet)
   })
 
-  it("wires global scope switcher, all 4 case local selects, switches, spotlight chips, and Copy JSX / Reset handlers", async () => {
+  it("wires global scope switcher, all 5 case local selects, switches, spotlight chips, and Copy JSX / Reset handlers", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal("navigator", { clipboard: { writeText } })
     vi.stubGlobal("window", { setTimeout: vi.fn() })
@@ -407,6 +418,27 @@ describe("AnatomyInspector (/concepts) SSR, controls, and JSX snippet", () => {
     const c4ColsSelect = capturedSelects.find(
       (s) => s.ariaLabel === "Case 4 columns"
     )
+    const c5RuledSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Case 5 band rules"
+    )
+    const c5ToneSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Case 5 band 1 tone"
+    )
+    const c5BreakSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Case 5 pattern break"
+    )
+    const c5BreakHeightSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Case 5 pattern break height"
+    )
+    const c5Band2RulesSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Case 5 band 2 rules"
+    )
+    const c5RailMarksSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Case 5 rail corners"
+    )
+    const c5FloatingSpaceSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Case 5 floating space"
+    )
 
     expect(rulesSelect?.value).toBe("rows cols")
     expect(edgesSelect?.value).toBe("all")
@@ -418,6 +450,24 @@ describe("AnatomyInspector (/concepts) SSR, controls, and JSX snippet", () => {
     expect(c2CardSelect?.value).toBe("stock")
     expect(c3InnerEdges?.value).toBe("all")
     expect(c4ColsSelect?.value).toBe("3")
+    expect(c5RuledSelect?.value).toBe("both")
+    expect(c5RuledSelect?.items?.map((i) => i.value)).toEqual([
+      "both",
+      "bottom",
+      "none",
+    ])
+    expect(c5ToneSelect?.value).toBe("default")
+    expect(c5BreakSelect?.value).toBe("hatched")
+    expect(c5BreakHeightSelect?.value).toBe("default")
+    expect(c5Band2RulesSelect?.value).toBe("rows cols")
+    expect(c5RailMarksSelect?.value).toBe("crosshair")
+    expect(c5RailMarksSelect?.items?.map((i) => i.value)).toEqual([
+      "crosshair",
+      "dots",
+      "brackets",
+      "none",
+    ])
+    expect(c5FloatingSpaceSelect?.value).toBe("default")
 
     rulesSelect?.onValueChange?.("rows")
     rulesSelect?.onValueChange?.(null)
@@ -426,6 +476,15 @@ describe("AnatomyInspector (/concepts) SSR, controls, and JSX snippet", () => {
     c2CardSelect?.onValueChange?.("segmented")
     c3InnerEdges?.onValueChange?.("rounded")
     c4ColsSelect?.onValueChange?.("4")
+    c5RuledSelect?.onValueChange?.("bottom")
+    c5RuledSelect?.onValueChange?.(null)
+    c5ToneSelect?.onValueChange?.("muted")
+    c5BreakSelect?.onValueChange?.("dotted")
+    c5BreakHeightSelect?.onValueChange?.("lg")
+    c5Band2RulesSelect?.onValueChange?.("cols")
+    c5RailMarksSelect?.onValueChange?.("dots")
+    c5RailMarksSelect?.onValueChange?.(null)
+    c5FloatingSpaceSelect?.onValueChange?.("lg")
 
     const opacitySelect = capturedSelects.find(
       (s) => s.ariaLabel === "Overlay opacity"
@@ -439,8 +498,15 @@ describe("AnatomyInspector (/concepts) SSR, controls, and JSX snippet", () => {
     ])
     opacitySelect?.onValueChange?.("50")
 
-    expect(capturedSwitches).toHaveLength(4)
-    for (const sw of capturedSwitches) {
+    expect(capturedSwitches).toHaveLength(5)
+    const sideGuttersSwitch = capturedSwitches.find((sw) =>
+      sw.id?.endsWith("-c5-gutters")
+    )
+    expect(sideGuttersSwitch?.checked).toBe(false)
+    sideGuttersSwitch?.onCheckedChange?.(true)
+    for (const sw of capturedSwitches.filter(
+      (item) => item !== sideGuttersSwitch
+    )) {
       expect(sw.checked).toBe(true)
       sw.onCheckedChange?.(false)
     }

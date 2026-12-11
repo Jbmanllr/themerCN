@@ -41,6 +41,7 @@ export type SectionElement =
 
 export type SectionTone = "default" | "muted" | "accent" | "inverted"
 export type SectionSpace = "none" | "sm" | "default" | "lg"
+export type SectionRuled = "none" | "top" | "bottom" | "both"
 
 export interface SectionProps extends HTMLAttributes<HTMLElement> {
   /** Semantic landmark tag (defaults to `"section"`). */
@@ -49,16 +50,19 @@ export interface SectionProps extends HTMLAttributes<HTMLElement> {
   tone?: SectionTone
   /** Vertical padding cadence (`none`, `sm`, `default`, `lg`). */
   space?: SectionSpace
+  /** Full-width horizontal band rules (`none`, `top`, `bottom`, or `both`). Adjacent `bottom` + `top` collapse to a single 1px seam. */
+  ruled?: SectionRuled
 }
 
 /**
  * Simple vertical page band (`data-section`, ADR 0004 Namespace 4). Owns
- * background tone and vertical rhythm only — zero line-drawing magic.
+ * background tone, vertical rhythm, and optional full-width horizontal band rules.
  */
 export function Section({
   as: Tag = "section",
   tone = "default",
   space = "default",
+  ruled = "none",
   className,
   ...props
 }: SectionProps) {
@@ -67,6 +71,9 @@ export function Section({
       data-section=""
       data-section-tone={tone}
       data-section-space={space}
+      data-section-ruled={
+        ruled === "both" ? "top bottom" : ruled !== "none" ? ruled : undefined
+      }
       className={cn("group/section relative w-full", className)}
       {...props}
     />

@@ -1594,20 +1594,33 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(rootScopeCss).not.toContain("[data-breaks]")
     expect(rootScopeCss).not.toContain("[data-bleed]")
 
-    // Prove zero line-drawing on non-html `[data-container]` and `[data-section]` (no borders, no ::before/::after).
+    // Prove zero line-drawing on non-html `[data-container]` and unruled `[data-section]` (no ::before/::after on Container/Section subjects, and borders on Section only via explicit `[data-section-ruled]` opt-in).
     const layoutLineDrawingViolations: string[] = []
     hostRoot.walkRules((rule: Rule) => {
       for (const sel of rule.selectors) {
         const trimmed = sel.trim()
         if (trimmed.includes("html[data-")) continue
-        const targetsContainerOrSection =
-          trimmed.includes("[data-container]") ||
-          trimmed.includes("[data-section]")
-        if (!targetsContainerOrSection) continue
-        if (/::(?:before|after)\b/.test(trimmed)) {
+        const subject = trimmed.split(/\s*>\s*/).at(-1) ?? trimmed
+        const subjectIsContainerOrSection =
+          subject.includes("[data-container]") ||
+          subject.includes("[data-section]")
+        if (!subjectIsContainerOrSection) continue
+        if (/::(?:before|after)\b/.test(subject)) {
           layoutLineDrawingViolations.push(`pseudo-element on ${trimmed}`)
         }
+        const isExplicitSectionRule =
+          subject.includes("[data-section]") &&
+          !subject.includes("[data-container]") &&
+          subject.includes("[data-section-ruled")
         rule.walkDecls(/^border/, (d) => {
+          if (
+            isExplicitSectionRule &&
+            (d.prop === "border-block-start" ||
+              d.prop === "border-block-end" ||
+              d.prop === "border-block-start-width")
+          ) {
+            return
+          }
           layoutLineDrawingViolations.push(
             `${d.prop}: ${d.value} on ${trimmed}`
           )
@@ -2379,6 +2392,244 @@ describe("CSS Bridge stylesheet invariants", () => {
     )
     expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
       "[data-grid]:not(html) > [data-grid-mark]"
+    )
+  })
+
+  it("wires full-width <Section ruled>, clip-owned <Grid edges='inline'> rails, seam mark registration, back-to-back brackets, duplicate seam suppression, and extend/crop no-op with Workspace Preview source-order parity", () => {
+    const hostRoot = postcss.parse(HOST_BRIDGE_CSS)
+    let componentsLayer: AtRule | undefined
+    hostRoot.walkAtRules("layer", (rule: AtRule) => {
+      if (rule.params.trim() === "components" && rule.nodes) {
+        componentsLayer = rule
+      }
+    })
+    expect(componentsLayer).toBeDefined()
+
+    const rootScope = componentsLayer!.nodes!.find(
+      (n): n is AtRule =>
+        n.type === "atrule" &&
+        n.name === "scope" &&
+        n.params.replace(/\s+/g, " ").trim() ===
+          "(:root) to ([data-ui-isolate])"
+    )
+    expect(rootScope).toBeDefined()
+
+    const normalize = (sel: string) => sel.replace(/\s+/g, " ").trim()
+    const rules: Array<{ index: number; selector: string; rule: Rule }> = []
+    rootScope!.each((node, index) => {
+      if (node.type === "rule") {
+        rules.push({ index, selector: normalize(node.selector), rule: node })
+      }
+    })
+
+    const getDecls = (rule: Rule) => {
+      const map = new Map<string, string>()
+      rule.walkDecls((d) => {
+        map.set(d.prop, d.value)
+      })
+      return map
+    }
+
+    // 1. Full-width <Section ruled="top"|"bottom"|"both"> and single-owner adjacent collapse (ordered AFTER draw rules).
+    const secTopRule = rules.find(
+      (r) =>
+        r.selector === '[data-section][data-section-ruled~="top"]:not(html)'
+    )
+    const secBotRule = rules.find(
+      (r) =>
+        r.selector === '[data-section][data-section-ruled~="bottom"]:not(html)'
+    )
+    const secCollapseRule = rules.find(
+      (r) =>
+        r.selector ===
+        '[data-section][data-section-ruled~="bottom"]:not(html) + [data-section][data-section-ruled~="top"]:not(html)'
+    )
+    expect(secTopRule).toBeDefined()
+    expect(secBotRule).toBeDefined()
+    expect(secCollapseRule).toBeDefined()
+    expect(getDecls(secTopRule!.rule).get("border-block-start")).toBe(
+      "var(--_rule-bw) var(--_rule-style) var(--_rule-bc)"
+    )
+    expect(getDecls(secBotRule!.rule).get("border-block-end")).toBe(
+      "var(--_rule-bw) var(--_rule-style) var(--_rule-bc)"
+    )
+    expect(
+      getDecls(secCollapseRule!.rule).get("border-block-start-width")
+    ).toBe("0px")
+    expect(secCollapseRule!.index).toBeGreaterThan(secTopRule!.index)
+    expect(secCollapseRule!.index).toBeGreaterThan(secBotRule!.index)
+
+    // 2. Clip-owned inline rails (`edges="inline"`) and single-owner stacked inline horizontal seam.
+    const inlineClipRule = rules.find(
+      (r) =>
+        r.selector === ':where([data-grid-frame="inline"] > [data-grid-clip])'
+    )
+    const stackedInlineClipRule = rules.find(
+      (r) =>
+        r.selector ===
+        ':where([data-grid-frame="inline"] + [data-grid-frame="inline"] > [data-grid-clip])'
+    )
+    expect(inlineClipRule).toBeDefined()
+    expect(stackedInlineClipRule).toBeDefined()
+    expect(getDecls(inlineClipRule!.rule).get("border-inline")).toBe(
+      "var(--_rule-bw) var(--_rule-style) var(--_rule-bc)"
+    )
+    expect(getDecls(inlineClipRule!.rule).get("overflow")).toBe("clip")
+    expect(
+      getDecls(stackedInlineClipRule!.rule).get("border-block-start")
+    ).toBe("var(--_rule-bw) var(--_rule-style) var(--_rule-bc)")
+    expect(stackedInlineClipRule!.index).toBeGreaterThan(inlineClipRule!.index)
+
+    // 3. Mark registration on `<Section space="none">` seams & stacked inline frames, plus back-to-back brackets.
+    const hostResetRule = rules.find(
+      (r) =>
+        r.selector.includes("[data-section]:not(html)") &&
+        r.selector.includes("[data-grid-frame]:not(html)")
+    )
+    expect(hostResetRule).toBeDefined()
+
+    const inlinePadTRule = rules.find(
+      (r) =>
+        r.selector.includes('[data-grid-frame="inline"]:first-child') &&
+        getDecls(r.rule).get("--_mark-pad-t") === "var(--_rule-bw)"
+    )
+    expect(inlinePadTRule).toBeDefined()
+    expect(inlinePadTRule!.index).toBeGreaterThan(hostResetRule!.index)
+    expect(inlinePadTRule!.selector).toContain(
+      '[data-section][data-section-space="none"][data-section-ruled~="top"]:not(html) > [data-grid-frame="inline"]:first-child'
+    )
+    expect(inlinePadTRule!.selector).toContain(
+      '[data-section][data-section-space="none"][data-section-ruled~="top"]:not(html) > [data-container]:first-child > [data-grid-frame="inline"]:first-child'
+    )
+    expect(inlinePadTRule!.selector).toContain(
+      '[data-section][data-section-ruled~="bottom"]:not(html) + [data-section][data-section-space="none"]:not(html) > [data-grid-frame="inline"]:first-child'
+    )
+    expect(inlinePadTRule!.selector).toContain(
+      '[data-section][data-section-ruled~="bottom"]:not(html) + [data-section][data-section-space="none"]:not(html) > [data-container]:first-child > [data-grid-frame="inline"]:first-child'
+    )
+
+    const inlinePadBRule = rules.find(
+      (r) =>
+        r.selector.includes('[data-grid-frame="inline"]:last-child') &&
+        getDecls(r.rule).get("--_mark-pad-b") === "var(--_rule-bw)"
+    )
+    expect(inlinePadBRule).toBeDefined()
+    expect(inlinePadBRule!.index).toBeGreaterThan(hostResetRule!.index)
+    expect(inlinePadBRule!.selector).toContain(
+      '[data-section][data-section-space="none"][data-section-ruled~="bottom"]:not(html) > [data-grid-frame="inline"]:last-child'
+    )
+    expect(inlinePadBRule!.selector).toContain(
+      '[data-section][data-section-space="none"][data-section-ruled~="bottom"]:not(html) > [data-container]:last-child > [data-grid-frame="inline"]:last-child'
+    )
+    expect(inlinePadBRule!.selector).toContain(
+      ':has(+ [data-section][data-section-ruled*="top"]:not(html))'
+    )
+    expect(inlinePadBRule!.selector).toContain(
+      '[data-grid-frame="inline"]:not(html):has(+ [data-grid-frame="inline"]:not(html))'
+    )
+
+    const inlineBracketsRule = rules.find(
+      (r) =>
+        r.selector.includes(
+          '[data-grid-frame="inline"][data-marks="brackets"]'
+        ) &&
+        getDecls(r.rule).get("--_bracket-up-h") ===
+          "calc(var(--_mark-size) - var(--_mark-bw))"
+    )
+    expect(inlineBracketsRule).toBeDefined()
+    expect(inlineBracketsRule!.index).toBeGreaterThan(hostResetRule!.index)
+    expect(inlineBracketsRule!.selector).toContain(
+      '[data-grid-frame="inline"][data-marks="brackets"]:not(html) + [data-grid-frame="inline"][data-marks="brackets"]:not(html)'
+    )
+    expect(inlineBracketsRule!.selector).toContain(
+      '[data-section][data-section-space="none"]:not(html):has('
+    )
+
+    // 4. Duplicate seam mark suppression & `extend`/`crop` no-op on `inline` (ordered AFTER shared `::after` paint).
+    const sharedAfterRule = rules.find(
+      (r) =>
+        r.selector ===
+        '[data-grid-frame][data-marks]:not([data-marks="none"]):not(html)::after, [data-marks-frame][data-marks]:not([data-marks="none"]):not(html)::after'
+    )
+    expect(sharedAfterRule).toBeDefined()
+
+    const inlineSuppressRule = rules.find(
+      (r) =>
+        r.selector.includes('[data-grid-frame="inline"]') &&
+        r.selector.includes("::after") &&
+        getDecls(r.rule).get("background-image") === "var(--_mark-top-img)"
+    )
+    expect(inlineSuppressRule).toBeDefined()
+    expect(inlineSuppressRule!.index).toBeGreaterThan(sharedAfterRule!.index)
+    expect(getDecls(inlineSuppressRule!.rule).get("background-size")).toBe(
+      "var(--_mark-top-size)"
+    )
+    expect(getDecls(inlineSuppressRule!.rule).get("background-position")).toBe(
+      "var(--_mark-top-pos)"
+    )
+    expect(inlineSuppressRule!.selector).toContain(
+      '[data-section][data-section-space="none"]:not(html):has('
+    )
+    expect(inlineSuppressRule!.selector).toContain(
+      '+ [data-grid-frame="inline"][data-marks]:not([data-marks="none"])'
+    )
+
+    const inlineExtendCropNoop = rules.find(
+      (r) =>
+        r.selector ===
+        '[data-grid-frame="inline"]:is([data-marks="extend"], [data-marks="crop"]):not(html)::after'
+    )
+    expect(inlineExtendCropNoop).toBeDefined()
+    expect(inlineExtendCropNoop!.index).toBeGreaterThan(sharedAfterRule!.index)
+    expect(getDecls(inlineExtendCropNoop!.rule).get("display")).toBe("none")
+
+    // 5. Workspace Preview parity & zero-specificity source order verification.
+    const previewRoot = postcss.parse(WORKSPACE_PREVIEW_BRIDGE_CSS)
+    const previewSelectors: string[] = []
+    previewRoot.walkRules((rule) => {
+      previewSelectors.push(normalize(rule.selector))
+    })
+    const idxPreviewSecTop = previewSelectors.findIndex((s) =>
+      s.includes('[data-section][data-section-ruled~="top"]:not(html)')
+    )
+    const idxPreviewSecBot = previewSelectors.findIndex((s) =>
+      s.includes('[data-section][data-section-ruled~="bottom"]:not(html)')
+    )
+    const idxPreviewSecCollapse = previewSelectors.findIndex((s) =>
+      s.includes(
+        '[data-section][data-section-ruled~="bottom"]:not(html) + [data-section][data-section-ruled~="top"]:not(html)'
+      )
+    )
+    expect(idxPreviewSecTop).toBeGreaterThanOrEqual(0)
+    expect(idxPreviewSecBot).toBeGreaterThanOrEqual(0)
+    expect(idxPreviewSecCollapse).toBeGreaterThan(idxPreviewSecTop)
+    expect(idxPreviewSecCollapse).toBeGreaterThan(idxPreviewSecBot)
+
+    const idxPreviewSharedAfter = previewSelectors.findIndex((s) =>
+      s.includes(
+        ':where([data-grid-frame][data-marks]:not([data-marks="none"]):not(html))::after'
+      )
+    )
+    const idxPreviewInlineSuppress = previewSelectors.findIndex(
+      (s) =>
+        s.includes('[data-grid-frame="inline"]') &&
+        s.includes("::after") &&
+        s.includes('[data-section][data-section-space="none"]')
+    )
+    const idxPreviewInlineNoop = previewSelectors.findIndex((s) =>
+      s.includes(
+        ':where([data-grid-frame="inline"]:is([data-marks="extend"], [data-marks="crop"]):not(html))::after'
+      )
+    )
+    expect(idxPreviewSharedAfter).toBeGreaterThanOrEqual(0)
+    expect(idxPreviewInlineSuppress).toBeGreaterThan(idxPreviewSharedAfter)
+    expect(idxPreviewInlineNoop).toBeGreaterThan(idxPreviewSharedAfter)
+
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      '[data-grid-frame="inline"] > [data-grid-clip]'
+    )
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      '[data-grid-frame="inline"] + [data-grid-frame="inline"] > [data-grid-clip]'
     )
   })
 })

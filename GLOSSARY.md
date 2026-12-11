@@ -163,7 +163,7 @@ The Macro chrome scale of **Framing & Geometry** (`auto`, `docked`, `floating`, 
 _Avoid_: framing, Themer layout, shell (alone when ambiguous)
 
 **Page Sections**:
-Style-agnostic, consumer-composed editorial `<Section>` (background tone + vertical padding) and `<Container>` (max-width + side gutter) layout primitives (ADR 0004 Namespace 4: `data-section`, `data-container`) paired with a single architectural line & marks engine — pure-CSS `<Grid>`/`<Cell pattern>`/`<GridMark>` (supporting Geist-style vertical seam collapse across stacked square grids), standalone `<Marks>`, opt-in `<GridVertices>`, and transversal `data-rules`/`data-edges`/`data-cols` on `ItemGroup`/`Table`/`Accordion` — that read Theme color and border tokens without coupling page layout to the global **Theme** (`data-ui-*`) or Meso **Container Framing**.
+Style-agnostic, consumer-composed editorial `<Section>` (background tone, vertical padding, and optional full-width horizontal band rules via `ruled`) and `<Container>` (max-width + side gutter) layout primitives (ADR 0004 Namespace 4: `data-section`, `data-section-ruled`, `data-container`) paired with a single architectural line & marks engine — pure-CSS `<Grid>`/`<Cell pattern>`/`<GridMark>` (supporting clip-owned `edges="inline"` vertical rails for ruled bands and Geist-style vertical seam collapse across stacked square and inline grids), standalone `<Marks>`, opt-in `<GridVertices>`, and transversal `data-rules`/`data-edges`/`data-cols` on `ItemGroup`/`Table`/`Accordion` — that read Theme color and border tokens without coupling page layout to the global **Theme** (`data-ui-*`) or Meso **Container Framing**.
 _Avoid_: Card framing, section card, box framing
 
 **Component Anatomy**:

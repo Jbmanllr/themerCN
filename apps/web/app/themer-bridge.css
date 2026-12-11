@@ -977,6 +977,16 @@
         transparent
       );
     }
+    [data-section][data-section-ruled~="top"]:not(html) {
+      border-block-start: var(--_rule-bw) var(--_rule-style) var(--_rule-bc);
+    }
+    [data-section][data-section-ruled~="bottom"]:not(html) {
+      border-block-end: var(--_rule-bw) var(--_rule-style) var(--_rule-bc);
+    }
+    [data-section][data-section-ruled~="bottom"]:not(html)
+      + [data-section][data-section-ruled~="top"]:not(html) {
+      border-block-start-width: 0px;
+    }
     [data-section-part="eyebrow"]:not(html),
     [data-section-part="description"]:not(html),
     [data-section-part="footer"]:not(html) {
@@ -1105,6 +1115,15 @@
     ) {
       border-radius: 0px;
     }
+    :where([data-grid-frame="inline"] > [data-grid-clip]) {
+      border-inline: var(--_rule-bw) var(--_rule-style) var(--_rule-bc);
+      overflow: clip;
+    }
+    :where(
+      [data-grid-frame="inline"] + [data-grid-frame="inline"] > [data-grid-clip]
+    ) {
+      border-block-start: var(--_rule-bw) var(--_rule-style) var(--_rule-bc);
+    }
     :where(
       [data-grid]:is(
           [data-rules]:not([data-rules="none"]),
@@ -1176,6 +1195,66 @@
       + [data-grid-frame="all"][data-marks="brackets"]:has(
         > [data-grid][data-edges="all"]
       ):not(html) {
+      --_bracket-up-h: calc(var(--_mark-size) - var(--_mark-bw));
+    }
+    [data-section][data-section-space="none"][data-section-ruled~="top"]:not(
+        html
+      )
+      > [data-grid-frame="inline"]:first-child,
+    [data-section][data-section-space="none"][data-section-ruled~="top"]:not(
+        html
+      )
+      > [data-container]:first-child
+      > [data-grid-frame="inline"]:first-child,
+    [data-section][data-section-ruled~="bottom"]:not(html)
+      + [data-section][data-section-space="none"]:not(html)
+      > [data-grid-frame="inline"]:first-child,
+    [data-section][data-section-ruled~="bottom"]:not(html)
+      + [data-section][data-section-space="none"]:not(html)
+      > [data-container]:first-child
+      > [data-grid-frame="inline"]:first-child {
+      --_mark-pad-t: var(--_rule-bw);
+    }
+    [data-section][data-section-space="none"][data-section-ruled~="bottom"]:not(
+        html
+      )
+      > [data-grid-frame="inline"]:last-child,
+    [data-section][data-section-space="none"][data-section-ruled~="bottom"]:not(
+        html
+      )
+      > [data-container]:last-child
+      > [data-grid-frame="inline"]:last-child,
+    [data-section][data-section-space="none"]:not(html):has(
+        + [data-section][data-section-ruled*="top"]:not(html)
+      )
+      > [data-grid-frame="inline"]:last-child,
+    [data-section][data-section-space="none"]:not(html):has(
+        + [data-section][data-section-ruled*="top"]:not(html)
+      )
+      > [data-container]:last-child
+      > [data-grid-frame="inline"]:last-child,
+    [data-grid-frame="inline"]:not(html):has(
+        + [data-grid-frame="inline"]:not(html)
+      ) {
+      --_mark-pad-b: var(--_rule-bw);
+    }
+    [data-grid-frame="inline"][data-marks="brackets"]:not(html)
+      + [data-grid-frame="inline"][data-marks="brackets"]:not(html),
+    [data-section][data-section-space="none"]:not(html):has(
+        > [data-grid-frame="inline"][data-marks="brackets"]:last-child,
+        > [data-container]:last-child
+          > [data-grid-frame="inline"][data-marks="brackets"]:last-child
+      )
+      + [data-section][data-section-space="none"]:not(html)
+      > [data-grid-frame="inline"][data-marks="brackets"]:first-child,
+    [data-section][data-section-space="none"]:not(html):has(
+        > [data-grid-frame="inline"][data-marks="brackets"]:last-child,
+        > [data-container]:last-child
+          > [data-grid-frame="inline"][data-marks="brackets"]:last-child
+      )
+      + [data-section][data-section-space="none"]:not(html)
+      > [data-container]:first-child
+      > [data-grid-frame="inline"][data-marks="brackets"]:first-child {
       --_bracket-up-h: calc(var(--_mark-size) - var(--_mark-bw));
     }
     :where([data-grid]:has(> [data-grid-mark]):not(html)) {
@@ -1415,6 +1494,52 @@
       background-image: var(--_mark-top-img);
       background-size: var(--_mark-top-size);
       background-position: var(--_mark-top-pos);
+    }
+    [data-section][data-section-space="none"]:not(html):has(
+        + [data-section][data-section-space="none"]:not(html)
+          > [data-grid-frame="inline"][data-marks]:not([data-marks="none"]):not(
+            [data-marks="extend"]
+          ):not([data-marks="crop"]):first-child,
+        + [data-section][data-section-space="none"]:not(html)
+          > [data-container]:first-child
+          > [data-grid-frame="inline"][data-marks]:not([data-marks="none"]):not(
+            [data-marks="extend"]
+          ):not([data-marks="crop"]):first-child
+      )
+      > [data-grid-frame="inline"][data-marks]:not([data-marks="none"]):not(
+        [data-marks="extend"]
+      ):not([data-marks="crop"]):last-child::after,
+    [data-section][data-section-space="none"]:not(html):has(
+        + [data-section][data-section-space="none"]:not(html)
+          > [data-grid-frame="inline"][data-marks]:not([data-marks="none"]):not(
+            [data-marks="extend"]
+          ):not([data-marks="crop"]):first-child,
+        + [data-section][data-section-space="none"]:not(html)
+          > [data-container]:first-child
+          > [data-grid-frame="inline"][data-marks]:not([data-marks="none"]):not(
+            [data-marks="extend"]
+          ):not([data-marks="crop"]):first-child
+      )
+      > [data-container]:last-child
+      > [data-grid-frame="inline"][data-marks]:not([data-marks="none"]):not(
+        [data-marks="extend"]
+      ):not([data-marks="crop"]):last-child::after,
+    [data-grid-frame="inline"][data-marks]:not([data-marks="none"]):not(
+        [data-marks="extend"]
+      ):not([data-marks="crop"]):not(html):has(
+        + [data-grid-frame="inline"][data-marks]:not([data-marks="none"]):not(
+            [data-marks="extend"]
+          ):not([data-marks="crop"]):not(html)
+      )::after {
+      background-image: var(--_mark-top-img);
+      background-size: var(--_mark-top-size);
+      background-position: var(--_mark-top-pos);
+    }
+    [data-grid-frame="inline"]:is(
+        [data-marks="extend"],
+        [data-marks="crop"]
+      ):not(html)::after {
+      display: none;
     }
     [data-grid-frame]:has(
         > [data-mark-layer="vertices"][data-measured="true"]

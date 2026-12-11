@@ -89,6 +89,7 @@ type InnerRulesOption = "rows cols" | "rows" | "cols"
 type InnerMarksOption = "none" | "crosshair" | "brackets" | "dots"
 type CardFramingMode =
   "stock" | "segmented" | "nested" | "detached" | "outboard"
+type Case5RuledOption = "both" | "bottom" | "none"
 
 const GLOBAL_SCOPE_OPTIONS: readonly ConceptSelectOption<GlobalScope>[] = [
   { value: "shell", label: "Shell" },
@@ -108,8 +109,9 @@ const BY_ID: Readonly<Record<LayerId, SpotlightLayerMeta<LayerId>>> = {
   section: {
     id: "section",
     tag: "<Section>",
-    summary: "Full-width band. Sets background tone and vertical padding only.",
-    tokens: "tone · space · --section-space",
+    summary:
+      "Full-width band. Sets background tone, vertical padding, and optional full-width horizontal rules.",
+    tokens: "tone · space · ruled · --section-space",
     dotClass: "bg-emerald-500",
     overlayClass: "ring-1 ring-inset ring-emerald-500/55 bg-emerald-500/8",
     badgeClass:
@@ -223,6 +225,19 @@ const CARD_FRAMING_OPTIONS: readonly ConceptSelectOption<CardFramingMode>[] = [
   { value: "detached", label: "Detached" },
 ]
 
+const CASE5_RULED_OPTIONS: readonly ConceptSelectOption<Case5RuledOption>[] = [
+  { value: "both", label: "Both (collapsed)" },
+  { value: "bottom", label: "Bottom only" },
+  { value: "none", label: "None" },
+]
+
+const RAIL_MARKS_OPTIONS: readonly ConceptSelectOption<InnerMarksOption>[] = [
+  { value: "crosshair", label: "Crosshair" },
+  { value: "dots", label: "Dots" },
+  { value: "brackets", label: "Brackets" },
+  { value: "none", label: "None" },
+]
+
 const BREAK_HEIGHT_CLASS: Readonly<Record<ScaleSize, string>> = {
   sm: "h-6",
   default: "h-10",
@@ -309,6 +324,32 @@ const CASE4_STANDALONE_CARDS = [
   },
 ] as const
 
+const CASE5_RAIL_CELLS = [
+  {
+    title: "Rail Col 01",
+    body: "Left and right vertical rails stay locked to the Container edges.",
+  },
+  {
+    title: "Rail Col 02",
+    body: "Interior seams use the same --rule-width and --rule-style tokens.",
+  },
+  {
+    title: "Rail Col 03",
+    body: "Trailing cell borders clip cleanly against Section ruled with zero double alpha.",
+  },
+] as const
+
+const CASE5_FLOATING_CELLS = [
+  {
+    title: "Inset Left",
+    body: "Floats inside a padded Section with breathing room above and below.",
+  },
+  {
+    title: "Inset Right",
+    body: "Aligns to the exact same Container edges as the vertical rails above.",
+  },
+] as const
+
 function isScaleSize(v: string | null): v is ScaleSize {
   return v === "sm" || v === "default" || v === "lg"
 }
@@ -335,6 +376,9 @@ function isCardFramingMode(v: string | null): v is CardFramingMode {
     v === "outboard" ||
     v === "detached"
   )
+}
+function isCase5RuledOption(v: string | null): v is Case5RuledOption {
+  return v === "both" || v === "bottom" || v === "none"
 }
 
 export function AnatomyInspector() {
@@ -385,6 +429,17 @@ export function AnatomyInspector() {
   const [c4Gap, setC4Gap] = useState<ScaleSize>("default")
   const [c4Pattern, setC4Pattern] = useState<PatternBreakOption>("hatched")
 
+  // Case 5 — Full-width section rules + centered vertical rails
+  const [c5Ruled, setC5Ruled] = useState<Case5RuledOption>("both")
+  const [c5Band1Tone, setC5Band1Tone] = useState<SectionTone>("default")
+  const [c5Break, setC5Break] = useState<PatternBreakOption>("hatched")
+  const [c5BreakHeight, setC5BreakHeight] = useState<ScaleSize>("default")
+  const [c5Band2Rules, setC5Band2Rules] =
+    useState<InnerRulesOption>("rows cols")
+  const [c5RailMarks, setC5RailMarks] = useState<InnerMarksOption>("crosshair")
+  const [c5FloatingSpace, setC5FloatingSpace] = useState<ScaleSize>("default")
+  const [c5SideGutters, setC5SideGutters] = useState(false)
+
   const tokenClasses = cn(
     RULE_STYLE_CLASS[ruleStyle],
     CONCEPT_RULE_WIDTH_CLASS[ruleWidth]
@@ -431,6 +486,15 @@ export function AnatomyInspector() {
     setC4Cols("3")
     setC4Gap("default")
     setC4Pattern("hatched")
+
+    setC5Ruled("both")
+    setC5Band1Tone("default")
+    setC5Break("hatched")
+    setC5BreakHeight("default")
+    setC5Band2Rules("rows cols")
+    setC5RailMarks("crosshair")
+    setC5FloatingSpace("default")
+    setC5SideGutters(false)
 
     inspector.reset()
   }
@@ -560,6 +624,95 @@ export function AnatomyInspector() {
     .filter((line): line is string => line !== null)
     .join("\n")
 
+  const c5RuledAttr = c5Ruled !== "none" ? ` ruled="${c5Ruled}"` : ""
+  const c5RailMarksAttr =
+    c5RailMarks !== "none" ? ` marks="${c5RailMarks}"` : ""
+  const c5Band1Props = [
+    c5Band1Tone !== "default" ? `tone="${c5Band1Tone}"` : "",
+    'space="none"',
+    c5Ruled !== "none" ? `ruled="${c5Ruled}"` : "",
+    tokenClasses ? `className="${tokenClasses}"` : "",
+  ]
+    .filter(Boolean)
+    .join(" ")
+  const c5Band2SectionProps = [
+    'space="none"',
+    c5Ruled !== "none" ? `ruled="${c5Ruled}"` : "",
+  ]
+    .filter(Boolean)
+    .join(" ")
+  const c5Band3SectionProps = [
+    c5FloatingSpace !== "default" ? `space="${c5FloatingSpace}"` : "",
+    c5Ruled !== "none" ? `ruled="${c5Ruled}"` : "",
+  ]
+    .filter(Boolean)
+    .join(" ")
+  const case5Code = [
+    `{/* Band 1: full-width section rules + centered vertical rails */}`,
+    `<Section ${c5Band1Props}>`,
+    `  <Container${containerPropsStr}>`,
+    `    <Grid columns={1} edges="inline"${c5RailMarksAttr}>`,
+    `      <Cell className="py-10 bg-card/30">...</Cell>`,
+    `    </Grid>`,
+    `  </Container>`,
+    `</Section>`,
+    c5Break !== "none"
+      ? [
+          `{/* Hatched break strictly inside the centered rails */}`,
+          `<Section as="div" space="none"${c5RuledAttr}>`,
+          `  <Container${containerPropsStr}>`,
+          `    <Grid columns={1} edges="inline">`,
+          `      <Cell padded={false} pattern="${c5Break}" className="${BREAK_HEIGHT_CLASS[c5BreakHeight]}" />`,
+          `    </Grid>`,
+          `  </Container>`,
+          `</Section>`,
+        ].join("\n")
+      : null,
+    `{/* Band 2: flush 3-col grid + full-row bottom cell inside the same rails */}`,
+    `<Section ${c5Band2SectionProps}>`,
+    `  <Container${containerPropsStr}>`,
+    ...(c5SideGutters
+      ? [
+          `    <Grid rules="cols" edges="inline"${c5RailMarksAttr} className="grid-cols-[1.5rem_minmax(0,1fr)_1.5rem] md:grid-cols-[2.5rem_minmax(0,1fr)_2.5rem]">`,
+          `      <Cell padded={false} pattern="hatched" />`,
+          `      <Cell padded={false}>`,
+          `        <Grid columns={3} rules="${c5Band2Rules}" edges="none" className="[--cols:1] md:[--cols:3]">`,
+          `          <Cell>Rail Col 01</Cell>`,
+          `          <Cell>Rail Col 02</Cell>`,
+          `          <Cell>Rail Col 03</Cell>`,
+          `          <Cell span={3}>Full-width row inside centered rails</Cell>`,
+          `        </Grid>`,
+          `      </Cell>`,
+          `      <Cell padded={false} pattern="hatched" />`,
+          `    </Grid>`,
+        ]
+      : [
+          `    <Grid columns={3} rules="${c5Band2Rules}" edges="inline"${c5RailMarksAttr} className="[--cols:1] md:[--cols:3]">`,
+          `      <Cell>Rail Col 01</Cell>`,
+          `      <Cell>Rail Col 02</Cell>`,
+          `      <Cell>Rail Col 03</Cell>`,
+          `      <Cell span={3}>Full-width row inside centered rails</Cell>`,
+          `    </Grid>`,
+        ]),
+    `  </Container>`,
+    `</Section>`,
+    `{/* Band 3: floating padded section with inset framed grid aligned to same Container */}`,
+    `<Section${c5Band3SectionProps ? ` ${c5Band3SectionProps}` : ""}>`,
+    `  <Container${containerPropsStr}>`,
+    `    <Grid columns={1} edges="all"${marksAttr}>`,
+    `      <Cell className="bg-muted/25">`,
+    `        <Grid columns={2} rules="rows cols" edges="all" className="bg-background [--cols:1] md:[--cols:2]">`,
+    `          <Cell>Inset Left</Cell>`,
+    `          <Cell>Inset Right</Cell>`,
+    `        </Grid>`,
+    `      </Cell>`,
+    `    </Grid>`,
+    `  </Container>`,
+    `</Section>`,
+  ]
+    .filter((line): line is string => line !== null)
+    .join("\n")
+
   const cheatSheetCode = [
     `import { Container, Section } from "@/components/primitives/section"`,
     `import { Grid, Cell${c1ShowGridMark ? ", GridMark" : ""} } from "@/components/primitives/grid"`,
@@ -577,6 +730,9 @@ export function AnatomyInspector() {
     ``,
     `// 4. Standalone loose grid (no rules, no edges)`,
     case4Code,
+    ``,
+    `// 5. Full-width section rules + centered vertical rails (Section ruled + Grid edges="inline")`,
+    case5Code,
   ].join("\n")
 
   return (
@@ -740,7 +896,7 @@ export function AnatomyInspector() {
                 ariaLabel="Case 1 grid rules"
                 value={c1Rules}
                 items={CANVAS_GRID_RULES_OPTIONS}
-                widthClass="w-40"
+                widthClass="w-44"
                 onValueChange={(v) => {
                   if (isCanvasGridRules(v)) setC1Rules(v)
                 }}
@@ -1662,9 +1818,556 @@ export function AnatomyInspector() {
         </Container>
       </Section>
 
+      {/* =====================================================================
+          CASE 5 — Full-width section rules + centered vertical rails
+         ===================================================================== */}
+      <Section
+        as="div"
+        tone="default"
+        space="sm"
+        className={cn("border-t border-border", tokenClasses)}
+      >
+        <Container width={width} className="relative flex flex-col gap-3">
+          <div
+            onClick={(event) => event.stopPropagation()}
+            className="flex flex-col gap-3 rounded-xl border border-border bg-muted/30 p-3.5"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Badge variant="secondary">Case 5</Badge>
+                <span className="text-sm font-medium text-foreground">
+                  Full-width section rules &amp; centered rails
+                </span>
+              </div>
+              <span className="font-mono text-xs text-muted-foreground">
+                Section ruled + Grid edges=&quot;inline&quot; (tailwindcss.com /
+                shadcn style)
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <InlineSelect
+                id={`${idPrefix}-c5-ruled`}
+                label="Band rules"
+                ariaLabel="Case 5 band rules"
+                value={c5Ruled}
+                items={CASE5_RULED_OPTIONS}
+                widthClass="w-40"
+                onValueChange={(v) => {
+                  if (isCase5RuledOption(v)) setC5Ruled(v)
+                }}
+              />
+              <InlineSelect
+                id={`${idPrefix}-c5-tone`}
+                label="Band 1 tone"
+                ariaLabel="Case 5 band 1 tone"
+                value={c5Band1Tone}
+                items={SECTION_TONE_OPTIONS}
+                widthClass="w-28"
+                onValueChange={(v) => {
+                  if (isSectionTone(v)) setC5Band1Tone(v)
+                }}
+              />
+              <InlineSelect
+                id={`${idPrefix}-c5-break`}
+                label="Break"
+                ariaLabel="Case 5 pattern break"
+                value={c5Break}
+                items={PATTERN_BREAK_OPTIONS}
+                widthClass="w-28"
+                onValueChange={(v) => {
+                  if (isPatternBreakOption(v)) setC5Break(v)
+                }}
+              />
+              <InlineSelect
+                id={`${idPrefix}-c5-break-h`}
+                label="Break height"
+                ariaLabel="Case 5 pattern break height"
+                value={c5BreakHeight}
+                items={SIZE_OPTIONS}
+                widthClass="w-24"
+                onValueChange={(v) => {
+                  if (isScaleSize(v)) setC5BreakHeight(v)
+                }}
+              />
+              <InlineSelect
+                id={`${idPrefix}-c5-b2-rules`}
+                label="Band 2 rules"
+                ariaLabel="Case 5 band 2 rules"
+                value={c5Band2Rules}
+                items={INNER_RULES_OPTIONS}
+                widthClass="w-32"
+                onValueChange={(v) => {
+                  if (isInnerRulesOption(v)) setC5Band2Rules(v)
+                }}
+              />
+              <InlineSelect
+                id={`${idPrefix}-c5-rail-marks`}
+                label="Rail corners"
+                ariaLabel="Case 5 rail corners"
+                value={c5RailMarks}
+                items={RAIL_MARKS_OPTIONS}
+                widthClass="w-28"
+                onValueChange={(v) => {
+                  if (isInnerMarksOption(v)) setC5RailMarks(v)
+                }}
+              />
+              <InlineSelect
+                id={`${idPrefix}-c5-float-space`}
+                label="Floating space"
+                ariaLabel="Case 5 floating space"
+                value={c5FloatingSpace}
+                items={SIZE_OPTIONS}
+                widthClass="w-24"
+                onValueChange={(v) => {
+                  if (isScaleSize(v)) setC5FloatingSpace(v)
+                }}
+              />
+              <div className="flex items-center gap-1.5">
+                <Switch
+                  id={`${idPrefix}-c5-gutters`}
+                  size="sm"
+                  checked={c5SideGutters}
+                  onCheckedChange={setC5SideGutters}
+                />
+                <Label htmlFor={`${idPrefix}-c5-gutters`}>Side gutters</Label>
+              </div>
+            </div>
+          </div>
+        </Container>
+      </Section>
+
+      {/* Live 4-Band Full-Width Composition (sibling ruled <Section>s) */}
+      <div data-testid="case-5-composition" className="w-full">
+        {/* Band 1: Hero / centered vertical rails touching top & bottom full-width lines */}
+        <Section
+          as="section"
+          tone={c5Band1Tone}
+          space="none"
+          ruled={c5Ruled}
+          {...hoverProps("section")}
+          className={tokenClasses}
+        >
+          <SpotlightOverlay
+            visible={isLit("section")}
+            overlayClass={BY_ID.section.overlayClass}
+            opacity={overlayOpacity}
+          />
+          <SpotlightTag
+            visible={isLit("section")}
+            label={`<Section tone="${c5Band1Tone}" space="none"${c5RuledAttr}>`}
+            badgeClass={BY_ID.section.badgeClass}
+            positionClass="top-2 start-4"
+            opacity={overlayOpacity}
+          />
+          <Container
+            width={width}
+            {...hoverProps("container")}
+            className="relative"
+          >
+            <SpotlightOverlay
+              visible={isLit("container")}
+              overlayClass={BY_ID.container.overlayClass}
+              opacity={overlayOpacity}
+            />
+            <Grid
+              columns={1}
+              edges="inline"
+              marks={c5RailMarks}
+              {...hoverProps("grid")}
+            >
+              <Cell
+                {...hoverProps("cell")}
+                className="relative bg-card/30 py-10"
+              >
+                <SpotlightOverlay
+                  visible={isLit("grid")}
+                  overlayClass={BY_ID.grid.overlayClass}
+                  opacity={overlayOpacity}
+                />
+                <SpotlightOverlay
+                  visible={isLit("cell")}
+                  overlayClass={BY_ID.cell.overlayClass}
+                  opacity={overlayOpacity}
+                />
+                <SpotlightTag
+                  visible={isLit("grid")}
+                  label={`<Grid columns={1} edges="inline"${c5RailMarksAttr}>`}
+                  badgeClass={BY_ID.grid.badgeClass}
+                  positionClass="top-2 end-2"
+                  opacity={overlayOpacity}
+                />
+                <SectionHeader>
+                  <SectionTitle>Full-width rules, centered rails</SectionTitle>
+                  <SectionDescription>
+                    <code className="font-mono text-foreground">
+                      &lt;Section ruled&gt;
+                    </code>{" "}
+                    owns the full-width horizontals while{" "}
+                    <code className="font-mono text-foreground">
+                      &lt;Grid edges=&quot;inline&quot;&gt;
+                    </code>{" "}
+                    owns the centered vertical rails.
+                  </SectionDescription>
+                </SectionHeader>
+              </Cell>
+            </Grid>
+          </Container>
+        </Section>
+
+        {/* Hatched break band strictly inside centered vertical rails */}
+        {c5Break !== "none" && (
+          <Section
+            as="div"
+            space="none"
+            ruled={c5Ruled}
+            {...hoverProps("section")}
+            className={tokenClasses}
+          >
+            <SpotlightOverlay
+              visible={isLit("section")}
+              overlayClass={BY_ID.section.overlayClass}
+              opacity={overlayOpacity}
+            />
+            <Container
+              width={width}
+              {...hoverProps("container")}
+              className="relative"
+            >
+              <SpotlightOverlay
+                visible={isLit("container")}
+                overlayClass={BY_ID.container.overlayClass}
+                opacity={overlayOpacity}
+              />
+              <Grid columns={1} edges="inline" {...hoverProps("grid")}>
+                <Cell
+                  padded={false}
+                  pattern={c5Break}
+                  {...hoverProps("cell")}
+                  className={cn("relative", BREAK_HEIGHT_CLASS[c5BreakHeight])}
+                >
+                  <SpotlightOverlay
+                    visible={isLit("cell")}
+                    overlayClass={BY_ID.cell.overlayClass}
+                    opacity={overlayOpacity}
+                  />
+                  <SpotlightTag
+                    visible={isLit("cell")}
+                    label={`<Cell padded={false} pattern="${c5Break}" />`}
+                    badgeClass={BY_ID.cell.badgeClass}
+                    positionClass="top-1/2 end-3 -translate-y-1/2"
+                    opacity={overlayOpacity}
+                  />
+                </Cell>
+              </Grid>
+            </Container>
+          </Section>
+        )}
+
+        {/* Band 2: 3-column flush grid + full-row bottom cell inside the exact same rails */}
+        <Section
+          as="section"
+          tone="default"
+          space="none"
+          ruled={c5Ruled}
+          {...hoverProps("section")}
+          className={tokenClasses}
+        >
+          <SpotlightOverlay
+            visible={isLit("section")}
+            overlayClass={BY_ID.section.overlayClass}
+            opacity={overlayOpacity}
+          />
+          <Container
+            width={width}
+            {...hoverProps("container")}
+            className="relative"
+          >
+            <SpotlightOverlay
+              visible={isLit("container")}
+              overlayClass={BY_ID.container.overlayClass}
+              opacity={overlayOpacity}
+            />
+            {c5SideGutters ? (
+              <Grid
+                rules="cols"
+                edges="inline"
+                marks={c5RailMarks}
+                {...hoverProps("grid")}
+                className="grid-cols-[1.5rem_minmax(0,1fr)_1.5rem] md:grid-cols-[2.5rem_minmax(0,1fr)_2.5rem]"
+              >
+                <Cell
+                  padded={false}
+                  pattern="hatched"
+                  {...hoverProps("cell")}
+                  className="relative"
+                >
+                  <SpotlightOverlay
+                    visible={isLit("cell")}
+                    overlayClass={BY_ID.cell.overlayClass}
+                    opacity={overlayOpacity}
+                  />
+                </Cell>
+                <Cell
+                  padded={false}
+                  {...hoverProps("cell")}
+                  className="relative"
+                >
+                  <Grid
+                    columns={3}
+                    rules={c5Band2Rules}
+                    edges="none"
+                    {...hoverProps("grid")}
+                    className="[--cols:1] md:[--cols:3]"
+                  >
+                    {CASE5_RAIL_CELLS.map((item, idx) => (
+                      <Cell
+                        key={item.title}
+                        {...hoverProps("cell")}
+                        className="relative flex flex-col gap-1.5 bg-card/40 text-foreground"
+                      >
+                        <SpotlightOverlay
+                          visible={isLit("grid")}
+                          overlayClass={BY_ID.grid.overlayClass}
+                          opacity={overlayOpacity}
+                        />
+                        <SpotlightOverlay
+                          visible={isLit("cell")}
+                          overlayClass={BY_ID.cell.overlayClass}
+                          opacity={overlayOpacity}
+                        />
+                        {idx === 0 && (
+                          <SpotlightTag
+                            visible={isLit("grid")}
+                            label={`<Grid columns={3} rules="${c5Band2Rules}" edges="none">`}
+                            badgeClass={BY_ID.grid.badgeClass}
+                            positionClass="top-2 end-2"
+                            opacity={overlayOpacity}
+                          />
+                        )}
+                        <h3 className="text-sm font-medium">{item.title}</h3>
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                          {item.body}
+                        </p>
+                      </Cell>
+                    ))}
+                    <Cell
+                      span={3}
+                      {...hoverProps("cell")}
+                      className="relative flex flex-col gap-1 bg-card/30 text-foreground"
+                    >
+                      <SpotlightOverlay
+                        visible={isLit("grid")}
+                        overlayClass={BY_ID.grid.overlayClass}
+                        opacity={overlayOpacity}
+                      />
+                      <SpotlightOverlay
+                        visible={isLit("cell")}
+                        overlayClass={BY_ID.cell.overlayClass}
+                        opacity={overlayOpacity}
+                      />
+                      <SpotlightTag
+                        visible={isLit("cell")}
+                        label="<Cell span={3}>"
+                        badgeClass={BY_ID.cell.badgeClass}
+                        positionClass="top-2 end-2"
+                        opacity={overlayOpacity}
+                      />
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        Full-width row inside the centered rails — bottom border
+                        clipped cleanly against Section ruled.
+                      </p>
+                    </Cell>
+                  </Grid>
+                </Cell>
+                <Cell
+                  padded={false}
+                  pattern="hatched"
+                  {...hoverProps("cell")}
+                  className="relative"
+                >
+                  <SpotlightOverlay
+                    visible={isLit("cell")}
+                    overlayClass={BY_ID.cell.overlayClass}
+                    opacity={overlayOpacity}
+                  />
+                </Cell>
+              </Grid>
+            ) : (
+              <Grid
+                columns={3}
+                rules={c5Band2Rules}
+                edges="inline"
+                marks={c5RailMarks}
+                {...hoverProps("grid")}
+                className="[--cols:1] md:[--cols:3]"
+              >
+                {CASE5_RAIL_CELLS.map((item, idx) => (
+                  <Cell
+                    key={item.title}
+                    {...hoverProps("cell")}
+                    className="relative flex flex-col gap-1.5 bg-card/40 text-foreground"
+                  >
+                    <SpotlightOverlay
+                      visible={isLit("grid")}
+                      overlayClass={BY_ID.grid.overlayClass}
+                      opacity={overlayOpacity}
+                    />
+                    <SpotlightOverlay
+                      visible={isLit("cell")}
+                      overlayClass={BY_ID.cell.overlayClass}
+                      opacity={overlayOpacity}
+                    />
+                    {idx === 0 && (
+                      <SpotlightTag
+                        visible={isLit("grid")}
+                        label={`<Grid columns={3} rules="${c5Band2Rules}" edges="inline"${c5RailMarksAttr}>`}
+                        badgeClass={BY_ID.grid.badgeClass}
+                        positionClass="top-2 end-2"
+                        opacity={overlayOpacity}
+                      />
+                    )}
+                    <h3 className="text-sm font-medium">{item.title}</h3>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {item.body}
+                    </p>
+                  </Cell>
+                ))}
+                <Cell
+                  span={3}
+                  {...hoverProps("cell")}
+                  className="relative flex flex-col gap-1 bg-card/30 text-foreground"
+                >
+                  <SpotlightOverlay
+                    visible={isLit("grid")}
+                    overlayClass={BY_ID.grid.overlayClass}
+                    opacity={overlayOpacity}
+                  />
+                  <SpotlightOverlay
+                    visible={isLit("cell")}
+                    overlayClass={BY_ID.cell.overlayClass}
+                    opacity={overlayOpacity}
+                  />
+                  <SpotlightTag
+                    visible={isLit("cell")}
+                    label="<Cell span={3}>"
+                    badgeClass={BY_ID.cell.badgeClass}
+                    positionClass="top-2 end-2"
+                    opacity={overlayOpacity}
+                  />
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Full-width row inside the centered rails — bottom border
+                    clipped cleanly against Section ruled.
+                  </p>
+                </Cell>
+              </Grid>
+            )}
+          </Container>
+        </Section>
+
+        {/* Band 3: Open padded floating section aligned to exact same Container */}
+        <Section
+          as="section"
+          tone="default"
+          space={c5FloatingSpace}
+          ruled={c5Ruled}
+          {...hoverProps("section")}
+          className={tokenClasses}
+        >
+          <SpotlightOverlay
+            visible={isLit("section")}
+            overlayClass={BY_ID.section.overlayClass}
+            opacity={overlayOpacity}
+          />
+          <SpotlightTag
+            visible={isLit("section")}
+            label={`<Section space="${c5FloatingSpace}"${c5RuledAttr}>`}
+            badgeClass={BY_ID.section.badgeClass}
+            positionClass="top-2 start-4"
+            opacity={overlayOpacity}
+          />
+          <Container
+            width={width}
+            {...hoverProps("container")}
+            className="relative"
+          >
+            <SpotlightOverlay
+              visible={isLit("container")}
+              overlayClass={BY_ID.container.overlayClass}
+              opacity={overlayOpacity}
+            />
+            <Grid
+              columns={1}
+              edges="all"
+              marks={gridMarks}
+              {...hoverProps("grid")}
+            >
+              <Cell {...hoverProps("cell")} className="relative bg-muted/25">
+                <SpotlightOverlay
+                  visible={isLit("cell")}
+                  overlayClass={BY_ID.cell.overlayClass}
+                  opacity={overlayOpacity}
+                />
+                <SpotlightTag
+                  visible={isLit("cell")}
+                  label="Floating inset band (aligned to same Container)"
+                  badgeClass={BY_ID.cell.badgeClass}
+                  positionClass="top-1 end-2"
+                  opacity={overlayOpacity}
+                />
+                <Grid
+                  columns={2}
+                  rules="rows cols"
+                  edges="all"
+                  {...hoverProps("grid")}
+                  className="bg-background [--cols:1] md:[--cols:2]"
+                >
+                  {CASE5_FLOATING_CELLS.map((cell, idx) => (
+                    <Cell
+                      key={cell.title}
+                      {...hoverProps("cell")}
+                      className="relative flex flex-col gap-1 bg-card/50 text-foreground"
+                    >
+                      <SpotlightOverlay
+                        visible={isLit("grid")}
+                        overlayClass={BY_ID.grid.overlayClass}
+                        opacity={overlayOpacity}
+                      />
+                      {idx === 0 && (
+                        <SpotlightTag
+                          visible={isLit("grid")}
+                          label='<Grid columns={2} rules="rows cols" edges="all">'
+                          badgeClass={BY_ID.grid.badgeClass}
+                          positionClass="top-2 end-2"
+                          opacity={overlayOpacity}
+                        />
+                      )}
+                      <h3 className="text-sm font-medium">{cell.title}</h3>
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        {cell.body}
+                      </p>
+                    </Cell>
+                  ))}
+                </Grid>
+              </Cell>
+            </Grid>
+          </Container>
+        </Section>
+      </div>
+
+      {/* Case 5 live JSX code block */}
+      <Section as="div" tone="default" space="sm" className={tokenClasses}>
+        <Container width={width}>
+          <ConceptCodeBlock
+            title="Case 5 · Full-width rules & centered rails JSX"
+            note="Section ruled owns full-width horizontal seams (auto-collapsing between siblings); Grid edges='inline' owns centered vertical rails."
+            code={case5Code}
+          />
+        </Container>
+      </Section>
+
       <ConceptCodeSection
         title="Best-practice JSX"
-        note="Complete 4-case reference: Section paints, Container measures, Grid draws lines, Cell owns padding."
+        note="Complete 5-case reference: Section paints & rules, Container measures, Grid draws lines & rails, Cell owns padding."
         code={cheatSheetCode}
       />
     </>

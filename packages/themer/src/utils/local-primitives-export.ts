@@ -241,6 +241,7 @@ export type SectionElement =
 
 export type SectionTone = "default" | "muted" | "accent" | "inverted"
 export type SectionSpace = "none" | "sm" | "default" | "lg"
+export type SectionRuled = "none" | "top" | "bottom" | "both"
 
 export interface SectionProps extends HTMLAttributes<HTMLElement> {
   /** Semantic landmark tag (defaults to \`"section"\`). */
@@ -249,16 +250,19 @@ export interface SectionProps extends HTMLAttributes<HTMLElement> {
   tone?: SectionTone
   /** Vertical padding cadence (\`none\`, \`sm\`, \`default\`, \`lg\`). */
   space?: SectionSpace
+  /** Full-width horizontal band rules (\`none\`, \`top\`, \`bottom\`, or \`both\`). Adjacent \`bottom\` + \`top\` collapse to a single 1px seam. */
+  ruled?: SectionRuled
 }
 
 /**
  * Simple vertical page band (\`data-section\`, ADR 0004 Namespace 4). Owns
- * background tone and vertical rhythm only — zero line-drawing magic.
+ * background tone, vertical rhythm, and optional full-width horizontal band rules.
  */
 export function Section({
   as: Tag = "section",
   tone = "default",
   space = "default",
+  ruled = "none",
   className,
   ...props
 }: SectionProps) {
@@ -267,6 +271,9 @@ export function Section({
       data-section=""
       data-section-tone={tone}
       data-section-space={space}
+      data-section-ruled={
+        ruled === "both" ? "top bottom" : ruled !== "none" ? ruled : undefined
+      }
       className={cn("group/section relative w-full", className)}
       {...props}
     />
@@ -848,10 +855,10 @@ import { cn } from "@/lib/utils"
 import type { MarkFinish } from "./section"
 
 export type GridRules = "none" | "rows" | "cols" | "rows cols"
-export type GridEdges = "none" | "all" | "rounded"
+export type GridEdges = "none" | "inline" | "all" | "rounded"
 export type GridMarks = MarkFinish
 
-type GridFrameMode = "all" | "inner" | "rounded"
+type GridFrameMode = "all" | "inner" | "inline" | "rounded"
 
 export interface GridProps extends ComponentProps<"div"> {
   /** Fixed column track count; sets \`--_cols\` fallback so responsive Tailwind \`[--cols:N]\` classes can override per breakpoint. */
@@ -860,7 +867,7 @@ export interface GridProps extends ComponentProps<"div"> {
   min?: string
   /** Interior cell partition rules (\`"none"\`, \`"rows"\`, \`"cols"\`, or \`"rows cols"\`). */
   rules?: GridRules
-  /** Outer perimeter framing (\`"none"\`, \`"all"\`, or \`"rounded"\`). Adjacent \`edges="all"\` grids stack with 1px seam collapse. */
+  /** Outer perimeter framing (\`"none"\`, \`"inline"\`, \`"all"\`, or \`"rounded"\`). \`"inline"\` draws left/right vertical rails only (pair with \`<Section ruled>\` for full-width seams); adjacent \`"all"\` and \`"inline"\` grids stack with 1px seams. */
   edges?: GridEdges
   /**
    * Optional corner/intersection mark finish (\`"none"\`, \`"extend"\`,
@@ -902,15 +909,11 @@ export function Grid({
   const activeRules = rules !== "none" ? rules : undefined
   const activeEdges = edges !== "none" ? edges : undefined
   const isPartitioned = activeRules !== undefined || activeEdges !== undefined
-  const needsClip = isPartitioned && (edges === "none" || edges === "rounded")
+  const needsClip = isPartitioned && edges !== "all"
   const needsFrame =
     needsClip || activeMarks !== undefined || markOverlay !== undefined
   const frameMode: GridFrameMode =
-    edges === "rounded"
-      ? "rounded"
-      : edges === "none" && isPartitioned
-        ? "inner"
-        : "all"
+    edges === "none" ? (isPartitioned ? "inner" : "all") : edges
 
   const customCols =
     style !== undefined && "--cols" in style

@@ -1134,6 +1134,95 @@ describe("Local Primitives", () => {
     expect(variants).toContain('data-container-width="default"')
   })
 
+  it("emits data-section-ruled for Section ruled='top'|'bottom'|'both' and omits it for default/'none'", () => {
+    const omitted = renderToStaticMarkup(
+      <Section>
+        <p>Default unruled</p>
+      </Section>
+    )
+    expect(omitted).not.toContain("data-section-ruled")
+
+    const none = renderToStaticMarkup(
+      <Section ruled="none">
+        <p>Explicit none</p>
+      </Section>
+    )
+    expect(none).not.toContain("data-section-ruled")
+
+    const top = renderToStaticMarkup(
+      <Section ruled="top" space="none">
+        <p>Top ruled</p>
+      </Section>
+    )
+    expect(top).toContain('data-section-ruled="top"')
+    expect(top).toContain('data-section-space="none"')
+
+    const bottom = renderToStaticMarkup(
+      <Section ruled="bottom">
+        <p>Bottom ruled</p>
+      </Section>
+    )
+    expect(bottom).toContain('data-section-ruled="bottom"')
+
+    const both = renderToStaticMarkup(
+      <Section ruled="both" tone="inverted">
+        <p>Both ruled</p>
+      </Section>
+    )
+    expect(both).toContain('data-section-ruled="top bottom"')
+    expect(both).toContain('data-section-tone="inverted"')
+  })
+
+  it("renders Grid edges='inline' inside data-grid-frame='inline' > data-grid-clip across rules, marks, markOverlay, and style vars", () => {
+    const inlineNoRules = renderToStaticMarkup(
+      <Grid columns={3} edges="inline" frameClassName="my-band">
+        <Cell>A</Cell>
+      </Grid>
+    )
+    expect(inlineNoRules).toMatch(
+      /^<div data-grid-frame="inline" class="my-band"><div data-grid-clip=""><div data-grid="" data-edges="inline" class="grid" style="--_cols:3">/
+    )
+    expect(inlineNoRules).not.toContain("data-rules=")
+    expect(inlineNoRules).not.toContain("data-marks=")
+
+    const inlinePartitioned = renderToStaticMarkup(
+      <Grid
+        columns={2}
+        rules="rows cols"
+        edges="inline"
+        marks="crosshair"
+        style={{ "--cols": 4, "--rule-width": "2px" } as CSSProperties}
+        markOverlay={<GridVertices />}
+      >
+        <Cell>A</Cell>
+      </Grid>
+    )
+    expect(inlinePartitioned).toContain(
+      '<div data-grid-frame="inline" data-marks="crosshair" style="--cols:4;--rule-width:2px"><div data-grid-clip=""><div data-grid="" data-rules="rows cols" data-edges="inline" class="grid" style="--cols:4">'
+    )
+    expect(inlinePartitioned).toMatch(
+      /<\/div><\/div><div aria-hidden="true" data-mark-layer="vertices"/
+    )
+
+    for (const finish of [
+      "extend",
+      "crosshair",
+      "brackets",
+      "crop",
+      "dots",
+    ] as const) {
+      const markedInline = renderToStaticMarkup(
+        <Grid rules="cols" edges="inline" marks={finish}>
+          <Cell>A</Cell>
+        </Grid>
+      )
+      expect(markedInline).toContain('data-grid-frame="inline"')
+      expect(markedInline).toContain(`data-marks="${finish}"`)
+      expect(markedInline).toContain('data-grid-clip=""')
+      expect(markedInline).toContain('data-edges="inline"')
+    }
+  })
+
   it("renders SectionHeader and SectionFooter semantic slots as pure Server Components with zero client directive", () => {
     const html = renderToStaticMarkup(
       <Section>

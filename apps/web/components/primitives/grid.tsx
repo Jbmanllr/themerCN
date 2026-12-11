@@ -5,10 +5,10 @@ import { cn } from "@workspace/ui/lib/utils"
 import type { MarkFinish } from "./section"
 
 export type GridRules = "none" | "rows" | "cols" | "rows cols"
-export type GridEdges = "none" | "all" | "rounded"
+export type GridEdges = "none" | "inline" | "all" | "rounded"
 export type GridMarks = MarkFinish
 
-type GridFrameMode = "all" | "inner" | "rounded"
+type GridFrameMode = "all" | "inner" | "inline" | "rounded"
 
 export interface GridProps extends ComponentProps<"div"> {
   /** Fixed column track count; sets `--_cols` fallback so responsive Tailwind `[--cols:N]` classes can override per breakpoint. */
@@ -17,7 +17,7 @@ export interface GridProps extends ComponentProps<"div"> {
   min?: string
   /** Interior cell partition rules (`"none"`, `"rows"`, `"cols"`, or `"rows cols"`). */
   rules?: GridRules
-  /** Outer perimeter framing (`"none"`, `"all"`, or `"rounded"`). Adjacent `edges="all"` grids stack with 1px seam collapse. */
+  /** Outer perimeter framing (`"none"`, `"inline"`, `"all"`, or `"rounded"`). `"inline"` draws left/right vertical rails only (pair with `<Section ruled>` for full-width seams); adjacent `"all"` and `"inline"` grids stack with 1px seams. */
   edges?: GridEdges
   /**
    * Optional corner/intersection mark finish (`"none"`, `"extend"`,
@@ -59,15 +59,11 @@ export function Grid({
   const activeRules = rules !== "none" ? rules : undefined
   const activeEdges = edges !== "none" ? edges : undefined
   const isPartitioned = activeRules !== undefined || activeEdges !== undefined
-  const needsClip = isPartitioned && (edges === "none" || edges === "rounded")
+  const needsClip = isPartitioned && edges !== "all"
   const needsFrame =
     needsClip || activeMarks !== undefined || markOverlay !== undefined
   const frameMode: GridFrameMode =
-    edges === "rounded"
-      ? "rounded"
-      : edges === "none" && isPartitioned
-        ? "inner"
-        : "all"
+    edges === "none" ? (isPartitioned ? "inner" : "all") : edges
 
   const customCols =
     style !== undefined && "--cols" in style

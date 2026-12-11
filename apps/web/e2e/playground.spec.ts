@@ -1700,6 +1700,36 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       seamPx: 0,
       lowerTopBorder: "0px",
     })
+
+    const case5Geometry = await page.evaluate(() => {
+      const comp = document.querySelector('[data-testid="case-5-composition"]')
+      if (!comp) return null
+      const ruledSections = Array.from(
+        comp.querySelectorAll(
+          ':scope > [data-section][data-section-ruled="top bottom"]'
+        )
+      )
+      const inlineFrame = comp.querySelector('[data-grid-frame="inline"]')
+      const floatingFrame = comp.querySelector('[data-grid-frame="all"]')
+      if (ruledSections.length < 2 || !inlineFrame || !floatingFrame) {
+        return null
+      }
+      const inlineRect = inlineFrame.getBoundingClientRect()
+      const floatingRect = floatingFrame.getBoundingClientRect()
+      return {
+        ruledCount: ruledSections.length,
+        firstTopBorder: getComputedStyle(ruledSections[0]!).borderTopWidth,
+        secondTopBorder: getComputedStyle(ruledSections[1]!).borderTopWidth,
+        leftDelta: Math.abs(inlineRect.left - floatingRect.left),
+        widthDelta: Math.abs(inlineRect.width - floatingRect.width),
+      }
+    })
+    expect(case5Geometry).not.toBeNull()
+    expect(case5Geometry!.ruledCount).toBe(4)
+    expect(case5Geometry!.firstTopBorder).not.toBe("0px")
+    expect(case5Geometry!.secondTopBorder).toBe("0px")
+    expect(case5Geometry!.leftDelta).toBeLessThanOrEqual(0.5)
+    expect(case5Geometry!.widthDelta).toBeLessThanOrEqual(0.5)
   })
 
   test("statically prerenders / and /concepts routes and returns HTTP 404 on unknown routes", async ({

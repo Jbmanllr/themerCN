@@ -109,7 +109,7 @@ The consuming-side stylesheet layer that maps a **Theme**'s global and scoped to
 _Avoid_: override sheet (the Themer's internal shadow sheet), style patch
 
 **Local Primitive**:
-An opt-in consumer wrapper outside the vendored component set (`frameProps`, `<Page>`/`<Section>`/`<SectionBreak>`, `<Panel>`/`<PanelSurface>`, `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<Grid>`/`<Cell>`/`<GridMark>`, `<GridVertices>`, `<Marks>`, `<Well>`) used when an **App Shell**, **Page Sections**, partitioned grids or corner marks, **Container Framing**, or a sunken cavity requires structure stock components do not carry.
+An opt-in consumer wrapper outside the vendored component set (`frameProps`, `<Container>`/`<Section>`, `<Panel>`/`<PanelSurface>`, `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<Grid>`/`<Cell>`/`<GridMark>`, `<GridVertices>`, `<Marks>`, `<Well>`) used when an **App Shell**, **Page Sections**, partitioned grids or corner marks, **Container Framing**, or a sunken cavity requires structure stock components do not carry.
 _Avoid_: vendored component, widget
 
 **Guardrails**:
@@ -163,7 +163,7 @@ The Macro chrome scale of **Framing & Geometry** (`auto`, `docked`, `floating`, 
 _Avoid_: framing, Themer layout, shell (alone when ambiguous)
 
 **Page Sections**:
-Style-agnostic, consumer-composed editorial `<Page>`, `<Section>`, and `<SectionBreak>` 1-level 3-track `subgrid` layout primitives (ADR 0004 Namespace 4: `data-page`, `data-rails`, `data-breaks`, `data-section`, `data-section-break`, `data-bare`, `data-bleed`, and orthogonal 5-finish `data-marks`, paired with pure-CSS `<Grid>`/`<Cell>`/`<GridMark>`, `<Marks>`, opt-in `<GridVertices>`, and transversal `data-rules`/`data-edges`/`data-cols` on `ItemGroup`/`Table`/`Accordion`) that read Theme color and border tokens without coupling page layout to the global **Theme** (`data-ui-*`) or Meso **Container Framing**.
+Style-agnostic, consumer-composed editorial `<Section>` (background tone + vertical padding) and `<Container>` (max-width + side gutter) layout primitives (ADR 0004 Namespace 4: `data-section`, `data-container`) paired with a single architectural line & marks engine — pure-CSS `<Grid>`/`<Cell pattern>`/`<GridMark>` (supporting Geist-style vertical seam collapse across stacked square grids), standalone `<Marks>`, opt-in `<GridVertices>`, and transversal `data-rules`/`data-edges`/`data-cols` on `ItemGroup`/`Table`/`Accordion` — that read Theme color and border tokens without coupling page layout to the global **Theme** (`data-ui-*`) or Meso **Container Framing**.
 _Avoid_: Card framing, section card, box framing
 
 **Component Anatomy**:

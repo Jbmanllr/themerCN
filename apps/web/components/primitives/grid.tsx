@@ -5,10 +5,10 @@ import { cn } from "@workspace/ui/lib/utils"
 import type { MarkFinish } from "./section"
 
 export type GridRules = "none" | "rows" | "cols" | "rows cols"
-export type GridEdges = "none" | "all" | "rounded" | "flush"
+export type GridEdges = "none" | "all" | "rounded"
 export type GridMarks = MarkFinish
 
-type GridFrameMode = "all" | "inner" | "rounded" | "flush"
+type GridFrameMode = "all" | "inner" | "rounded"
 
 export interface GridProps extends ComponentProps<"div"> {
   /** Fixed column track count; sets `--cols` for safe cell span clamping. */
@@ -17,7 +17,7 @@ export interface GridProps extends ComponentProps<"div"> {
   min?: string
   /** Interior cell partition rules (`"none"`, `"rows"`, `"cols"`, or `"rows cols"`). */
   rules?: GridRules
-  /** Outer perimeter framing (`"none"`, `"all"`, `"rounded"`, or `"flush"`). */
+  /** Outer perimeter framing (`"none"`, `"all"`, or `"rounded"`). Adjacent `edges="all"` grids stack with 1px seam collapse. */
   edges?: GridEdges
   /**
    * Optional corner/intersection mark finish (`"none"`, `"extend"`,
@@ -37,9 +37,10 @@ export interface GridProps extends ComponentProps<"div"> {
 }
 
 /**
- * Pure Server Component local grid primitive (`data-grid`, ADR 0004 Namespace 4)
- * supporting orthogonal interior `rules`, outer `edges`, CSS 4-corner `marks`,
- * and an opt-in `markOverlay` slot with zero client JavaScript by default.
+ * Pure Server Component local 2D grid primitive (`data-grid`, ADR 0004
+ * Namespace 4) supporting orthogonal interior `rules`, outer `edges`,
+ * Geist-style vertical stacking, pure-CSS 4-corner `marks`, and an opt-in
+ * `markOverlay` slot with zero client JavaScript by default.
  */
 export function Grid({
   columns,
@@ -58,19 +59,15 @@ export function Grid({
   const activeRules = rules !== "none" ? rules : undefined
   const activeEdges = edges !== "none" ? edges : undefined
   const isPartitioned = activeRules !== undefined || activeEdges !== undefined
-  const needsClip =
-    isPartitioned &&
-    (edges === "none" || edges === "rounded" || edges === "flush")
+  const needsClip = isPartitioned && (edges === "none" || edges === "rounded")
   const needsFrame =
     needsClip || activeMarks !== undefined || markOverlay !== undefined
   const frameMode: GridFrameMode =
     edges === "rounded"
       ? "rounded"
-      : edges === "flush"
-        ? "flush"
-        : edges === "none" && isPartitioned
-          ? "inner"
-          : "all"
+      : edges === "none" && isPartitioned
+        ? "inner"
+        : "all"
 
   const hasCustomCols = style !== undefined && "--cols" in style
   const hasCustomCellMin = style !== undefined && "--cell-min" in style
@@ -131,6 +128,8 @@ export function Grid({
   )
 }
 
+export type CellPattern = "hatched" | "dotted"
+
 export interface CellProps extends ComponentProps<"div"> {
   /** Column span (`--span`), clamped safely to `--cols` inside fixed-column `[data-grid]`. */
   span?: number
@@ -138,6 +137,8 @@ export interface CellProps extends ComponentProps<"div"> {
   rowSpan?: number
   /** Apply default cell padding (`--cell-pad`); defaults to `true`. */
   padded?: boolean
+  /** Optional 0-JS CSS background texture (`"hatched"` or `"dotted"`), useful for architectural breaks or decorative filler cells. */
+  pattern?: CellPattern
 }
 
 /** Local grid cell primitive (`data-cell`, ADR 0004 Namespace 4). */
@@ -145,6 +146,7 @@ export function Cell({
   span,
   rowSpan,
   padded = true,
+  pattern,
   className,
   style,
   ...props
@@ -162,6 +164,7 @@ export function Cell({
     <div
       data-cell=""
       data-cell-padded={padded ? "" : undefined}
+      data-pattern={pattern}
       className={cn("min-w-0", className)}
       style={cellStyle}
       {...props}
@@ -187,11 +190,6 @@ export interface GridMarkProps extends Omit<
  * Pure-CSS 0-JS explicit grid-line intersection mark (`data-grid-mark`, ADR 0004
  * Namespace 4). Anchors to any `(col, row)` CSS Grid line in both LTR and RTL
  * via logical inset with zero observers and zero impact on cell auto-flow.
- *
- * Interior lines (`2..columns`, `2..rows`) stay unclipped in all `edges` modes;
- * outer perimeter lines (`1` or `columns + 1` / `rows + 1`) stay unclipped on
- * unpartitioned grids and `edges="all"` (clipped `edges` modes clip outer halves
- * at `[data-grid-clip]`).
  */
 export function GridMark({
   col,

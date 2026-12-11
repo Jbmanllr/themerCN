@@ -199,8 +199,8 @@ const FORCED_COLORS_VISUAL = `
   [data-section-tone="inverted"] {
     background-color: var(--_section-bg, var(--themer-sim-whcm-text)) !important;
   }
-  [data-section-break="hatched"]::before,
-  [data-section-break="dotted"]::before {
+  [data-cell][data-pattern="hatched"],
+  [data-cell][data-pattern="dotted"] {
     border-color: var(--themer-sim-whcm-text) !important;
   }
   :focus-visible {

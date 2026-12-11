@@ -44,7 +44,10 @@ describe("Playground architecture labs SSR render & contracts", () => {
 
     expect(html).toContain('id="overview"')
     expect(html).toContain('data-section=""')
-    expect(html).toContain('data-bare=""')
+    expect(html).toContain('data-section-space="lg"')
+    expect(html).toContain('data-container=""')
+    expect(html).toContain('data-container-width="default"')
+    expect(html).not.toContain("data-bare=")
     expect(html).toContain("10 Local Primitives")
     expect(html).not.toContain('data-frame-part="section-container"')
     expect(html).toMatch(
@@ -328,28 +331,28 @@ describe("Playground architecture labs SSR render & contracts", () => {
     expect(feedbackHtml).toContain("grid-cols-[minmax(0,1fr)]")
     expect(feedbackHtml).not.toContain('data-slot="card"')
 
-    // PlaygroundSection flushBody collapses section vertical padding (`space="none"`) while keeping header padded and footer ruled.
-    const flushSectionHtml = renderToStaticMarkup(
+    // PlaygroundSection renders dumb <Section> + <Container> with header and ruled footer.
+    const sectionHtml = renderToStaticMarkup(
       <PlaygroundSection
-        id="sec-flush-demo"
-        title="Flush Demo"
-        description="Rail-to-rail body"
-        flushBody
+        id="sec-container-demo"
+        title="Container Demo"
+        description="Dumb section + container wrapper"
         showFooter
-        footerNote="Flush note"
+        footerNote="Container note"
       >
-        <div data-testid="flush-body-child">Edge to edge</div>
+        <div data-testid="container-body-child">Inside container</div>
       </PlaygroundSection>
     )
-    expect(flushSectionHtml).toContain('data-section=""')
-    expect(flushSectionHtml).toContain('data-section-space="none"')
-    expect(flushSectionHtml).toContain(
-      'aria-labelledby="sec-flush-demo-heading"'
+    expect(sectionHtml).toContain('data-section=""')
+    expect(sectionHtml).toContain('data-container=""')
+    expect(sectionHtml).toContain('data-section-space="default"')
+    expect(sectionHtml).toContain(
+      'aria-labelledby="sec-container-demo-heading"'
     )
-    expect(flushSectionHtml).toContain('data-section-part="header"')
-    expect(flushSectionHtml).toContain('data-testid="flush-body-child"')
-    expect(flushSectionHtml).toContain('data-footer-ruled=""')
-    expect(flushSectionHtml).toContain("rules: rows cols · edges: flush")
+    expect(sectionHtml).toContain('data-section-part="header"')
+    expect(sectionHtml).toContain('data-testid="container-body-child"')
+    expect(sectionHtml).toContain('data-footer-ruled=""')
+    expect(sectionHtml).toContain("rules: rows cols · edges: all")
   })
 
   it("keeps all architecture lab runtime modules free of themercn imports and legacy data-mode attributes", () => {

@@ -10,6 +10,7 @@ import {
 } from "@/components/primitives/frame-props"
 import { PanelSurface } from "@/components/primitives/panel"
 import {
+  Container,
   Section,
   SectionAction,
   SectionDescription,
@@ -17,7 +18,6 @@ import {
   SectionFooter,
   SectionHeader,
   SectionTitle,
-  type MarkFinish,
   type SectionHeaderAlign,
   type SectionSpace,
   type SectionTone,
@@ -25,7 +25,6 @@ import {
 import {
   PANEL_FRAMING_SELECT_ITEMS,
   isPanelFramingSelectValue,
-  pageGuideToProps,
   type PanelFramingControl,
   type PanelFramingOverride,
   type PanelFramingSelectValue,
@@ -65,18 +64,8 @@ export interface PlaygroundSectionProps {
   tone?: SectionTone
   /** Optional per-band vertical spacing override (defaults to Studio Bar space). */
   space?: SectionSpace
-  /** Opt out of page rails and breaks for an open, unframed band. */
-  bare?: boolean
-  /** Optional per-section corner mark override (`none`, `extend`, `crosshair`, `brackets`, `crop`, or `dots`). */
-  marks?: MarkFinish
   /** Header alignment (`start` editorial left or `center`). */
   align?: SectionHeaderAlign
-  /**
-   * Collapse section vertical padding (`space="none"`) and place the body
-   * directly on the `content` subgrid track beneath a padded header so flush
-   * `<Grid edges="flush">`, `<ItemGroup>`, or `<Table>` reach rail-to-rail.
-   */
-  flushBody?: boolean
   /** Render a top rule above `<SectionFooter>` when `showFooter` is enabled. */
   footerRuled?: boolean
   /** Optional test identifier forwarded to the root `<Section>` element. */
@@ -245,11 +234,9 @@ export function AdaptivePanelSlots({
 }
 
 /**
- * Style-agnostic editorial Playground band built directly on the 3-track
- * subgrid `<Section>` (`<SectionHeader>`, body on `content`, and optional
- * `<SectionFooter>`). Supports padded sections as well as `flushBody` bands
- * where flush `<Grid edges="flush">`, `<ItemGroup>`, or `<Table>` reach
- * rail-to-rail without ever taking on Meso `<Card>` / `<Panel>` chrome.
+ * Simple Playground band wrapping dumb `<Section>` + `<Container>` with
+ * `<SectionHeader>`, body content, and optional `<SectionFooter>`. Never
+ * draws rails or takes on Meso `<Card>` / `<Panel>` box chrome.
  */
 export function PlaygroundSection({
   id,
@@ -259,10 +246,7 @@ export function PlaygroundSection({
   headingId,
   tone = "default",
   space,
-  bare = false,
-  marks,
   align = "start",
-  flushBody = false,
   footerRuled = true,
   testId,
   badge,
@@ -272,15 +256,10 @@ export function PlaygroundSection({
   showFooter = false,
   children,
 }: PlaygroundSectionProps) {
-  const { railGuide, sectionRhythm, gridGap, gridRules, gridEdges } =
+  const { containerWidth, sectionRhythm, gridGap, gridRules, gridEdges } =
     useCanvasLayout()
   const resolvedHeadingId = headingId ?? `${id}-heading`
-  const resolvedSpace: SectionSpace = flushBody
-    ? "none"
-    : (space ?? sectionRhythm)
-  const isFlush = flushBody || resolvedSpace === "none"
-  const { rails: pageHasRails } = pageGuideToProps(railGuide)
-  const insetClass = pageHasRails && !bare ? "px-5 sm:px-6" : undefined
+  const resolvedSpace: SectionSpace = space ?? sectionRhythm
   const hasActions = Boolean(badge || headerAction)
 
   return (
@@ -291,48 +270,35 @@ export function PlaygroundSection({
       aria-labelledby={resolvedHeadingId}
       tone={tone}
       space={resolvedSpace}
-      bare={bare}
-      marks={marks}
-      className={cn("scroll-mt-14", !isFlush && "gap-y-8")}
+      className="scroll-mt-14"
     >
-      <SectionHeader
-        align={align}
-        className={cn(
-          insetClass,
-          isFlush && "border-b border-border pt-8 pb-6"
-        )}
-      >
-        {eyebrow && <SectionEyebrow>{eyebrow}</SectionEyebrow>}
-        <SectionTitle as="h2" id={resolvedHeadingId}>
-          {title}
-        </SectionTitle>
-        <SectionDescription>{description}</SectionDescription>
-        {hasActions && (
-          <SectionAction>
-            {badge && <Badge variant="outline">{badge}</Badge>}
-            {headerAction}
-          </SectionAction>
-        )}
-      </SectionHeader>
+      <Container width={containerWidth} className="flex flex-col gap-8">
+        <SectionHeader align={align}>
+          {eyebrow && <SectionEyebrow>{eyebrow}</SectionEyebrow>}
+          <SectionTitle as="h2" id={resolvedHeadingId}>
+            {title}
+          </SectionTitle>
+          <SectionDescription>{description}</SectionDescription>
+          {hasActions && (
+            <SectionAction>
+              {badge && <Badge variant="outline">{badge}</Badge>}
+              {headerAction}
+            </SectionAction>
+          )}
+        </SectionHeader>
 
-      {isFlush ? (
-        children
-      ) : (
-        <div className={cn("min-w-0", insetClass)}>{children}</div>
-      )}
+        <div className="min-w-0">{children}</div>
 
-      {showFooter && (
-        <SectionFooter
-          ruled={footerRuled}
-          className={cn("text-xs", insetClass, isFlush && "py-5")}
-        >
-          <span>{footerNote}</span>
-          <span className="font-mono">
-            {footerBadge ??
-              `rules: ${gridRules} · edges: ${gridEdges} · spacing: ${gridGap}`}
-          </span>
-        </SectionFooter>
-      )}
+        {showFooter && (
+          <SectionFooter ruled={footerRuled} className="text-xs">
+            <span>{footerNote}</span>
+            <span className="font-mono">
+              {footerBadge ??
+                `rules: ${gridRules} · edges: ${gridEdges} · spacing: ${gridGap}`}
+            </span>
+          </SectionFooter>
+        )}
+      </Container>
     </Section>
   )
 }

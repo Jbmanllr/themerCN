@@ -33,7 +33,7 @@ function extractAriaLabels(html: string): string[] {
 }
 
 describe("CanvasStudioBar SSR render & accessibility contracts", () => {
-  it("renders Macro Page, Meso Panel Framing, and local Grid controls with unique non-colliding labels", () => {
+  it("renders Container & Section, Meso Panel Framing, and local Grid controls with unique non-colliding labels", () => {
     const html = renderToStaticMarkup(
       <CanvasLayoutProvider>
         <CanvasStudioBar />
@@ -42,21 +42,22 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
 
     expect(html).toContain('data-testid="canvas-studio-bar"')
     expect(html).toContain('data-section=""')
-    expect(html).toContain('data-bare=""')
+    expect(html).toContain('data-section-tone="muted"')
     expect(html).toContain('data-section-space="none"')
-    expect(html).toContain('data-testid="canvas-studio-rail-guide"')
-    expect(html).toContain("rail: open")
+    expect(html).toContain('data-container=""')
+    expect(html).toContain('data-container-width="default"')
+    expect(html).not.toContain("data-bare=")
+    expect(html).toContain('data-testid="canvas-studio-container-width"')
+    expect(html).toContain("width: default")
     expect(html).toContain('data-testid="canvas-studio-framing-tuple"')
     expect(html).toContain("e-unified h-integrated f-integrated")
     expect(html).toContain('data-testid="canvas-studio-custom-toggle"')
     expect(html).toContain("Custom 5×7")
     expect(html).toContain('data-testid="canvas-studio-reset"')
 
-    // All 11 primary studio Select triggers render with unique aria-labels.
+    // All 9 primary studio Select triggers render with unique aria-labels.
     for (const controlLabel of [
-      "Playground section rail guide",
-      "Page corner marks",
-      "Page rail width",
+      "Page container width",
       "Page section rhythm",
       "Playground panel framing",
       "Panel spacing density",
@@ -77,14 +78,12 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
       (match) => match[1] ?? ""
     )
     expect(activeSelectValues).toEqual([
-      "Open",
-      "None",
       "1200px",
       "Default",
       "Global",
       "Default",
       "Grid (rows + cols)",
-      "Flush",
+      "All edges",
       "Relaxed (24px)",
       "Auto",
       "None",
@@ -95,7 +94,7 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
       "relaxed",
       "auto",
       "global",
-      "flush",
+      "all",
       "rows cols",
     ]) {
       expect(activeSelectValues).not.toContain(rawValue)
@@ -169,7 +168,10 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
 
     expect(html).toContain('id="overview"')
     expect(html).toContain('data-section=""')
-    expect(html).toContain('data-bare=""')
+    expect(html).toContain('data-section-space="lg"')
+    expect(html).toContain('data-container=""')
+    expect(html).toContain('data-container-width="default"')
+    expect(html).not.toContain("data-bare=")
     expect(html).toContain("10 Local Primitives")
     expect(html).not.toContain('data-frame-part="section-container"')
     expect(html).toContain('id="playground-hero-title"')
@@ -199,14 +201,17 @@ describe("CanvasStudioBar SSR render & accessibility contracts", () => {
     }
   })
 
-  it("boots CuratedPlayground full-screen with collapsed offcanvas sidebar, Studio Bar, editorial Page subgrid bands, and Meso Panel showcases", () => {
+  it("boots CuratedPlayground full-screen with collapsed offcanvas sidebar, Studio Bar, Container/Section bands, and Meso Panel showcases", () => {
     const html = renderToStaticMarkup(<CuratedPlayground />)
 
     expect(html).toContain('data-testid="canvas-studio-bar"')
     expect(html).toContain('data-testid="playground-canvas"')
     expect(html).toContain('data-testid="playground-page"')
-    expect(html).toContain('data-page=""')
-    expect(html).toContain('data-page-width="default"')
+    expect(html).toContain('data-container=""')
+    expect(html).toContain('data-container-width="default"')
+    expect(html).not.toContain("data-page=")
+    expect(html).not.toContain("data-section-break=")
+    expect(html).not.toContain('data-edges="flush"')
     expect(html).toMatch(
       /data-state="collapsed"[^>]*data-collapsible="offcanvas"/
     )

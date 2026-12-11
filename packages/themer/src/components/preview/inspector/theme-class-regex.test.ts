@@ -200,10 +200,14 @@ describe("findThemeClasses", () => {
       slot: "panel",
     })
 
-    // Macro editorial <Page data-page=""> / <Section data-section=""> and <Grid data-grid=""> are page/partition layout, not Meso Card/Panel containers.
-    const page = node("w-full", root, undefined, undefined, { "data-page": "" })
-    const section = node("py-12", page, undefined, undefined, {
+    // Layout primitives <Container data-container="">, <Section data-section="">, <Grid data-grid="">, and <Cell data-cell=""> are layout/partition containers, not Meso Card/Panel containers.
+    const container = node("w-full", root, undefined, undefined, {
+      "data-container": "",
+      "data-container-width": "default",
+    })
+    const section = node("py-12", container, undefined, undefined, {
       "data-section": "",
+      "data-section-tone": "muted",
     })
     const sectionChild = node("text-sm", section)
     expect(findThemeClasses(sectionChild, root)).toBeNull()
@@ -213,6 +217,7 @@ describe("findThemeClasses", () => {
     })
     const cell = node("min-w-0", grid, undefined, undefined, {
       "data-cell": "",
+      "data-pattern": "hatched",
     })
     expect(findThemeClasses(cell, root)).toBeNull()
   })

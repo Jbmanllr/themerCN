@@ -51,10 +51,9 @@ import {
   PanelTitle,
 } from "./panel"
 import {
-  Page,
+  Container,
   Section,
   SectionAction,
-  SectionBreak,
   SectionDescription,
   SectionEyebrow,
   SectionFooter,
@@ -302,15 +301,15 @@ describe("Local Primitives", () => {
       /^<div data-grid-frame="rounded" class="mt-4" style="--rule-width:2px;--mark-color:red"><div data-grid-clip=""><div data-grid="" data-rules="rows" data-edges="rounded" class="grid custom-grid" style="--cols:3">/
     )
 
-    const flush = renderToStaticMarkup(
-      <Grid rules="cols" edges="flush">
-        <div>Cell A</div>
-        <div>Cell B</div>
+    const patternedCells = renderToStaticMarkup(
+      <Grid columns={1} edges="all">
+        <Cell padded={false} pattern="hatched" />
+        <Cell padded={false} pattern="dotted" />
       </Grid>
     )
-    expect(flush).toMatch(
-      /^<div data-grid-frame="flush"><div data-grid-clip=""><div data-grid="" data-rules="cols" data-edges="flush" class="grid">/
-    )
+    expect(patternedCells).toContain('data-pattern="hatched"')
+    expect(patternedCells).toContain('data-pattern="dotted"')
+    expect(patternedCells).not.toContain("data-cell-padded")
 
     for (const finish of [
       "extend",
@@ -1078,87 +1077,59 @@ describe("Local Primitives", () => {
     expect(noContainer).not.toContain("data-ui-framing")
   })
 
-  it("renders Page and Section with ADR 0004 Namespace 4 subgrid attributes, orthogonal rails/breaks/marks, tone/space/bare, data-bleed child, and zero Theme data-ui-* coupling", () => {
+  it("renders Container and dumb Section with ADR 0004 Namespace 4 attributes and zero line-drawing or Theme data-ui-* coupling", () => {
     const html = renderToStaticMarkup(
-      <Page
-        as="main"
-        rails
-        breaks
-        marks="extend"
-        width="wide"
-        className="custom-page"
+      <Section
+        id="sec-editorial"
+        tone="muted"
+        space="lg"
+        className="custom-band"
       >
-        <Section
-          id="sec-editorial"
-          tone="muted"
-          space="lg"
-          marks="none"
-          className="custom-band"
-        >
+        <Container as="main" width="wide" className="custom-container">
           <p>Direct content child</p>
-          <div data-bleed="">Full-bleed visual</div>
-        </Section>
-        <Section
-          id="sec-bare-accent"
-          as="article"
-          tone="accent"
-          space="sm"
-          bare
-          marks="brackets"
-        >
-          <p>Bare accented band</p>
-        </Section>
-        <Section id="sec-inverted" as="aside" tone="inverted" space="none">
-          <p>Inverted band</p>
-        </Section>
-      </Page>
+        </Container>
+      </Section>
     )
 
-    expect(html).toMatch(/^<main\b/)
-    expect(html).toContain('data-page=""')
-    expect(html).toContain('data-page-width="wide"')
-    expect(html).toContain('data-rails=""')
-    expect(html).toContain('data-breaks=""')
-    expect(html).toContain('data-marks="extend"')
-    expect(html).toContain("group/page relative w-full")
-    expect(html).toContain("custom-page")
-    expect(html).not.toContain("data-ui-page")
-    expect(html).not.toContain("data-ui-framing")
     expect(html).toContain('data-section=""')
     expect(html).toContain('data-section-tone="muted"')
     expect(html).toContain('data-section-space="lg"')
-    expect(html).toContain('data-marks="none"')
-    expect(html).toContain("group/section relative")
+    expect(html).toContain("group/section relative w-full")
     expect(html).toContain("custom-band")
-    expect(html).toContain('data-bleed=""')
-    expect(html).toContain("<article")
-    expect(html).toContain('data-section-tone="accent"')
-    expect(html).toContain('data-section-space="sm"')
-    expect(html).toContain('data-bare=""')
-    expect(html).toContain('data-marks="brackets"')
-    expect(html).toContain("<aside")
-    expect(html).toContain('data-section-tone="inverted"')
-    expect(html).toContain('data-section-space="none"')
+    expect(html).toContain("<main")
+    expect(html).toContain('data-container=""')
+    expect(html).toContain('data-container-width="wide"')
+    expect(html).toContain("group/container w-full")
+    expect(html).toContain("custom-container")
+    expect(html).not.toContain("data-page")
+    expect(html).not.toContain("data-rails")
+    expect(html).not.toContain("data-breaks")
+    expect(html).not.toContain("data-bare")
+    expect(html).not.toContain("data-ui-page")
+    expect(html).not.toContain("data-ui-framing")
 
-    const defaults = renderToStaticMarkup(
-      <Page width="full">
-        <Section as="div">
-          <p>Plain</p>
+    const variants = renderToStaticMarkup(
+      <>
+        <Section id="sec-accent" as="article" tone="accent" space="sm">
+          <Container width="full">
+            <p>Accent band</p>
+          </Container>
         </Section>
-      </Page>
+        <Section id="sec-inverted" as="aside" tone="inverted" space="none">
+          <Container>
+            <p>Inverted band</p>
+          </Container>
+        </Section>
+      </>
     )
-    expect(defaults).toMatch(/^<div\b/)
-    expect(defaults).toContain('data-page=""')
-    expect(defaults).toContain('data-page-width="full"')
-    expect(defaults).not.toContain("data-rails=")
-    expect(defaults).not.toContain("data-breaks=")
-    expect(defaults).not.toContain("data-marks=")
-    expect(defaults).toContain('data-section=""')
-    expect(defaults).toContain('data-section-tone="default"')
-    expect(defaults).toContain('data-section-space="default"')
-    expect(defaults).not.toContain("data-bare=")
-    expect(defaults).not.toContain("data-ui-page=")
-    expect(defaults).not.toContain('data-frame="rail"')
+    expect(variants).toContain("<article")
+    expect(variants).toContain('data-section-tone="accent"')
+    expect(variants).toContain('data-section-space="sm"')
+    expect(variants).toContain('data-container-width="full"')
+    expect(variants).toContain("<aside")
+    expect(variants).toContain('data-section-tone="inverted"')
+    expect(variants).toContain('data-section-space="none"')
+    expect(variants).toContain('data-container-width="default"')
   })
 
   it("renders SectionHeader and SectionFooter semantic slots as pure Server Components with zero client directive", () => {
@@ -1228,37 +1199,18 @@ describe("Local Primitives", () => {
     )
     expect(gridSource).not.toMatch(/["']use client["']/)
 
-    const gapBreak = renderToStaticMarkup(<SectionBreak />)
-    expect(gapBreak).toContain('data-section-break="gap"')
-    expect(gapBreak).toContain('aria-hidden="true"')
-    expect(gapBreak).not.toContain("data-section-break-size")
-    expect(gapBreak).not.toContain("role=")
-    expect(gapBreak).not.toContain("data-frame-part")
-
-    const hatchedBleed = renderToStaticMarkup(
-      <SectionBreak variant="hatched" size="lg" bleed decorative={false} />
-    )
-    expect(hatchedBleed).toContain('data-section-break="hatched"')
-    expect(hatchedBleed).toContain('data-section-break-size="lg"')
-    expect(hatchedBleed).toContain('data-bleed=""')
-    expect(hatchedBleed).toContain('role="separator"')
-    expect(hatchedBleed).toContain('aria-orientation="horizontal"')
-    expect(hatchedBleed).not.toContain("aria-hidden")
-
-    const dottedSm = renderToStaticMarkup(
-      <SectionBreak variant="dotted" size="sm" />
-    )
-    expect(dottedSm).toContain('data-section-break="dotted"')
-    expect(dottedSm).toContain('data-section-break-size="sm"')
-
     const gridMarkHtml = renderToStaticMarkup(
       <Grid columns={3} rules="rows cols" edges="all">
         <Cell>A</Cell>
+        <Cell padded={false} pattern="hatched" />
+        <Cell padded={false} pattern="dotted" />
         <GridMark col={2} row={1} />
         <GridMark col={3} row={2} finish="dots" />
       </Grid>
     )
     expect(gridMarkHtml).toContain('data-grid-mark=""')
+    expect(gridMarkHtml).toContain('data-pattern="hatched"')
+    expect(gridMarkHtml).toContain('data-pattern="dotted"')
     expect(gridMarkHtml).toContain("--mark-col:2;--mark-row:1")
     expect(gridMarkHtml).toContain('data-grid-mark-finish="dots"')
     expect(gridMarkHtml).toContain('aria-hidden="true"')

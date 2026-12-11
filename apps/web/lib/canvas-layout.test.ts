@@ -4,6 +4,7 @@ import {
   CANVAS_GRID_EDGES_OPTIONS,
   CANVAS_GRID_GAP_OPTIONS,
   CANVAS_GRID_RULES_OPTIONS,
+  CONTAINER_WIDTH_OPTIONS,
   DEFAULT_CANVAS_LAYOUT,
   applyPanelOverride,
   getCanvasGridGapClass,
@@ -12,28 +13,24 @@ import {
   isCanvasGridGap,
   isCanvasGridRules,
   isCanvasLayoutCustomized,
+  isContainerWidthOption,
   isCornerMarksOption,
-  isPageRailWidthOption,
   isPageSectionRhythmOption,
   isPanelFramingSelectValue,
   isPanelSizeOption,
-  isSectionGuideOption,
-  pageGuideToProps,
   resolveGridColsClass,
 } from "./canvas-layout"
 
 describe("canvas-layout pure model", () => {
-  it("starts on open page guide, 1200px default width, global Meso panel framing, and flush rows+cols grid", () => {
+  it("starts on 1200px default container width, global Meso panel framing, and squared rows+cols grid", () => {
     expect(DEFAULT_CANVAS_LAYOUT).toEqual({
-      railGuide: "none",
-      railMarks: "none",
-      railWidth: "default",
+      containerWidth: "default",
       sectionRhythm: "default",
       panelFraming: "global",
       panelOverrides: {},
       panelSize: "default",
       gridRules: "rows cols",
-      gridEdges: "flush",
+      gridEdges: "all",
       gridMarks: "none",
       gridExactVertices: false,
       gridGap: "relaxed",
@@ -42,21 +39,11 @@ describe("canvas-layout pure model", () => {
     expect(isCanvasLayoutCustomized(DEFAULT_CANVAS_LAYOUT)).toBe(false)
   })
 
-  it("maps 2x2 Page guides to orthogonal rails and breaks booleans", () => {
-    expect(pageGuideToProps("none")).toEqual({ rails: false, breaks: false })
-    expect(pageGuideToProps("ruled")).toEqual({ rails: false, breaks: true })
-    expect(pageGuideToProps("rails")).toEqual({ rails: true, breaks: false })
-    expect(pageGuideToProps("grid")).toEqual({ rails: true, breaks: true })
-  })
-
-  it("detects customization across page guides, Meso panel controls, and local Grid settings", () => {
-    expect(
-      isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, railGuide: "grid" })
-    ).toBe(true)
+  it("detects customization across container width, Meso panel controls, and local Grid settings", () => {
     expect(
       isCanvasLayoutCustomized({
         ...DEFAULT_CANVAS_LAYOUT,
-        railMarks: "extend",
+        containerWidth: "wide",
       })
     ).toBe(true)
     expect(
@@ -82,9 +69,6 @@ describe("canvas-layout pure model", () => {
         ...DEFAULT_CANVAS_LAYOUT,
         gridExactVertices: true,
       })
-    ).toBe(true)
-    expect(
-      isCanvasLayoutCustomized({ ...DEFAULT_CANVAS_LAYOUT, railWidth: "wide" })
     ).toBe(true)
     expect(
       isCanvasLayoutCustomized({
@@ -128,7 +112,12 @@ describe("canvas-layout pure model", () => {
     expect(cleared).toEqual({})
   })
 
-  it("maps grid spacing, rules, edges, and column overrides cleanly", () => {
+  it("maps container width, grid spacing, rules, edges, and column overrides cleanly", () => {
+    expect(CONTAINER_WIDTH_OPTIONS).toEqual([
+      { value: "default", label: "1200px" },
+      { value: "wide", label: "1440px" },
+      { value: "full", label: "Full" },
+    ])
     expect(CANVAS_GRID_RULES_OPTIONS).toEqual([
       { value: "rows cols", label: "Grid (rows + cols)" },
       { value: "rows", label: "Rows only" },
@@ -136,7 +125,6 @@ describe("canvas-layout pure model", () => {
       { value: "none", label: "Gapped" },
     ])
     expect(CANVAS_GRID_EDGES_OPTIONS).toEqual([
-      { value: "flush", label: "Flush" },
       { value: "all", label: "All edges" },
       { value: "rounded", label: "Rounded" },
       { value: "none", label: "Inner only" },
@@ -170,14 +158,6 @@ describe("canvas-layout pure model", () => {
   })
 
   it("validates all control unions with strict type guards", () => {
-    expect(isSectionGuideOption("none")).toBe(true)
-    expect(isSectionGuideOption("ruled")).toBe(true)
-    expect(isSectionGuideOption("rails")).toBe(true)
-    expect(isSectionGuideOption("grid")).toBe(true)
-    expect(isSectionGuideOption("crosshairs")).toBe(false)
-    expect(isSectionGuideOption("boxed")).toBe(false)
-    expect(isSectionGuideOption("global")).toBe(false)
-
     expect(isCornerMarksOption("none")).toBe(true)
     expect(isCornerMarksOption("extend")).toBe(true)
     expect(isCornerMarksOption("crosshair")).toBe(true)
@@ -186,10 +166,10 @@ describe("canvas-layout pure model", () => {
     expect(isCornerMarksOption("dots")).toBe(true)
     expect(isCornerMarksOption("crosshairs")).toBe(false)
 
-    expect(isPageRailWidthOption("default")).toBe(true)
-    expect(isPageRailWidthOption("wide")).toBe(true)
-    expect(isPageRailWidthOption("full")).toBe(true)
-    expect(isPageRailWidthOption("narrow")).toBe(false)
+    expect(isContainerWidthOption("default")).toBe(true)
+    expect(isContainerWidthOption("wide")).toBe(true)
+    expect(isContainerWidthOption("full")).toBe(true)
+    expect(isContainerWidthOption("narrow")).toBe(false)
 
     expect(isPageSectionRhythmOption("sm")).toBe(true)
     expect(isPageSectionRhythmOption("default")).toBe(true)
@@ -210,7 +190,7 @@ describe("canvas-layout pure model", () => {
     expect(isCanvasGridEdges("none")).toBe(true)
     expect(isCanvasGridEdges("all")).toBe(true)
     expect(isCanvasGridEdges("rounded")).toBe(true)
-    expect(isCanvasGridEdges("flush")).toBe(true)
+    expect(isCanvasGridEdges("flush")).toBe(false)
     expect(isCanvasGridEdges("boxed")).toBe(false)
     expect(isCanvasGridEdges(null)).toBe(false)
 

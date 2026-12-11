@@ -428,7 +428,10 @@ describe("generateThemeCss (full mode)", () => {
       ).toBeDefined()
     }
     expect(css).not.toContain('data-frame-part="section-break"')
-    expect(css).toContain("[data-section-break]")
+    expect(css).not.toContain("data-section-break")
+    expect(css).toContain("[data-container]:not(html)")
+    expect(css).toContain('[data-cell][data-pattern="hatched"]')
+    expect(css).toContain('[data-cell][data-pattern="dotted"]')
     expect(css).toContain("[data-grid-mark]")
     expect(css).toContain("border-width: var(--border-width);")
   })
@@ -642,6 +645,8 @@ describe("generateLayoutCode", () => {
     expect(customCode).not.toContain("data-themer")
     expect(customCode).not.toContain("data-ui-mode")
     expect(customCode).not.toContain("data-depth")
+    expect(customCode).not.toContain("data-container")
+    expect(customCode).not.toContain("data-section")
     expect(customCode).not.toContain("data-grid")
 
     // Mode-divergent darkFonts bind split --font-*-light / --font-*-dark variables so <body> never shadows .dark.

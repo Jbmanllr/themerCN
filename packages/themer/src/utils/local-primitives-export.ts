@@ -205,49 +205,32 @@ import { cn } from "@/lib/utils"
 export type MarkFinish =
   "none" | "extend" | "crosshair" | "brackets" | "crop" | "dots"
 
-export type PageElement = "div" | "main"
-export type PageWidth = "default" | "wide" | "full"
+export type ContainerElement = "div" | "main"
+export type ContainerWidth = "default" | "wide" | "full"
 
-export interface PageProps extends HTMLAttributes<HTMLElement> {
+export interface ContainerProps extends HTMLAttributes<HTMLElement> {
   /** Semantic wrapper tag (defaults to \`"div"\`). */
-  as?: PageElement
-  /** Render continuous vertical guide rails flanking the content column. */
-  rails?: boolean
-  /** Render horizontal structural breaks between sibling \`<Section>\` bands. */
-  breaks?: boolean
-  /**
-   * Orthogonal corner/intersection finish across \`<Section>\` children
-   * (\`"none"\`, \`"extend"\`, \`"crosshair"\`, \`"brackets"\`, \`"crop"\`, or \`"dots"\`).
-   * Individual \`<Section>\` children may override \`marks\` (including \`"none"\`).
-   */
-  marks?: MarkFinish
-  /** Maximum content track measure (\`default\` = 75rem, \`wide\` = 90rem, \`full\` = 100%). */
-  width?: PageWidth
+  as?: ContainerElement
+  /** Maximum content width (\`default\` = 75rem, \`wide\` = 90rem, \`full\` = 100%). */
+  width?: ContainerWidth
 }
 
 /**
- * Style-agnostic editorial/app subgrid page wrapper (\`data-page\`, ADR 0004
- * Namespace 4). Coordinates optional vertical rails, horizontal breaks, and
- * orthogonal corner marks across direct \`<Section>\` children without coupling
- * page layout to Theme \`data-ui-*\` axes or Meso \`<Card>\` / \`<Panel>\` chrome.
+ * Simple horizontal width & gutter container (\`data-container\`, ADR 0004
+ * Namespace 4). Draws zero borders or rails of its own — compose \`<Grid>\`
+ * inside whenever you want architectural rules, edges, or corner marks.
  */
-export function Page({
+export function Container({
   as: Tag = "div",
-  rails = false,
-  breaks = false,
-  marks = "none",
   width = "default",
   className,
   ...props
-}: PageProps) {
+}: ContainerProps) {
   return (
     <Tag
-      data-page=""
-      data-page-width={width}
-      data-rails={rails ? "" : undefined}
-      data-breaks={breaks ? "" : undefined}
-      data-marks={marks === "none" ? undefined : marks}
-      className={cn("group/page relative w-full", className)}
+      data-container=""
+      data-container-width={width}
+      className={cn("group/container w-full", className)}
       {...props}
     />
   )
@@ -262,31 +245,20 @@ export type SectionSpace = "none" | "sm" | "default" | "lg"
 export interface SectionProps extends HTMLAttributes<HTMLElement> {
   /** Semantic landmark tag (defaults to \`"section"\`). */
   as?: SectionElement
-  /** Editorial band tone (\`default\`, \`muted\`, \`accent\`, or \`inverted\`). */
+  /** Surface tone (\`default\`, \`muted\`, \`accent\`, or \`inverted\`). */
   tone?: SectionTone
-  /** Vertical padding & inter-child spacing cadence (\`none\`, \`sm\`, \`default\`, \`lg\`). */
+  /** Vertical padding cadence (\`none\`, \`sm\`, \`default\`, \`lg\`). */
   space?: SectionSpace
-  /** Opt out of page rails and breaks for an open, unframed band. */
-  bare?: boolean
-  /**
-   * Optional per-section corner mark override (\`"none"\`, \`"extend"\`,
-   * \`"crosshair"\`, \`"brackets"\`, \`"crop"\`, or \`"dots"\`). Omit to inherit the
-   * parent \`<Page marks>\`, or pass \`"none"\` to suppress locally.
-   */
-  marks?: MarkFinish
 }
 
 /**
- * Style-agnostic editorial/app page band (\`data-section\`, ADR 0004 Namespace 4).
- * Direct children land automatically on the \`content\` subgrid track (or span
- * \`full\` with \`data-bleed=""\`) with zero wrapper nesting.
+ * Simple vertical page band (\`data-section\`, ADR 0004 Namespace 4). Owns
+ * background tone and vertical rhythm only — zero line-drawing magic.
  */
 export function Section({
   as: Tag = "section",
   tone = "default",
   space = "default",
-  bare = false,
-  marks,
   className,
   ...props
 }: SectionProps) {
@@ -295,9 +267,7 @@ export function Section({
       data-section=""
       data-section-tone={tone}
       data-section-space={space}
-      data-bare={bare ? "" : undefined}
-      data-marks={marks}
-      className={cn("group/section relative", className)}
+      className={cn("group/section relative w-full", className)}
       {...props}
     />
   )
@@ -418,56 +388,6 @@ export function SectionFooter({
         "flex flex-wrap items-center justify-between gap-3 text-sm",
         className
       )}
-      {...props}
-    />
-  )
-}
-
-export type SectionBreakVariant = "gap" | "rails" | "hatched" | "dotted"
-export type SectionBreakSize = "sm" | "default" | "lg"
-
-export interface SectionBreakProps extends Omit<
-  ComponentProps<"div">,
-  "children"
-> {
-  /**
-   * Inter-section structural pause:
-   * - \`"gap"\` (default): open canvas break closing upper rails/breaks/marks and reopening the next band.
-   * - \`"rails"\`: continuous vertical page rails across empty breathing space.
-   * - \`"hatched"\`: integer-tile diagonal hatch band aligned to \`[content]\` rails (or \`[full]\` when \`bleed\` or rail-less).
-   * - \`"dotted"\`: integer-tile architectural dot-matrix band aligned to \`[content]\` rails (or \`[full]\` when \`bleed\` or rail-less).
-   */
-  variant?: SectionBreakVariant
-  /** Vertical cadence (\`sm\` = 1.5rem, \`default\` = 3rem, \`lg\` = 5rem; overridable via \`--break-size\` or \`h-*\`). */
-  size?: SectionBreakSize
-  /** Allow \`hatched\` or \`dotted\` patterns to span \`[full]\` across page gutters under \`<Page rails>\`. */
-  bleed?: boolean
-  /** Purely visual cadence by default (\`aria-hidden="true"\`). Pass \`false\` for \`role="separator"\`. */
-  decorative?: boolean
-}
-
-/**
- * Strictly void 0-JS Server Component inter-section break (\`data-section-break\`,
- * ADR 0004 Namespace 4). Joins \`<Page>\`'s 3-track CSS subgrid natively and shares
- * the unified \`--rule-*\` token contract with zero duplicate top/bottom seams.
- */
-export function SectionBreak({
-  variant = "gap",
-  size = "default",
-  bleed = false,
-  decorative = true,
-  className,
-  ...props
-}: SectionBreakProps) {
-  return (
-    <div
-      data-section-break={variant}
-      data-section-break-size={size === "default" ? undefined : size}
-      data-bleed={bleed ? "" : undefined}
-      aria-hidden={decorative ? "true" : undefined}
-      role={decorative ? undefined : "separator"}
-      aria-orientation={decorative ? undefined : "horizontal"}
-      className={cn("relative w-full shrink-0", className)}
       {...props}
     />
   )
@@ -928,10 +848,10 @@ import { cn } from "@/lib/utils"
 import type { MarkFinish } from "./section"
 
 export type GridRules = "none" | "rows" | "cols" | "rows cols"
-export type GridEdges = "none" | "all" | "rounded" | "flush"
+export type GridEdges = "none" | "all" | "rounded"
 export type GridMarks = MarkFinish
 
-type GridFrameMode = "all" | "inner" | "rounded" | "flush"
+type GridFrameMode = "all" | "inner" | "rounded"
 
 export interface GridProps extends ComponentProps<"div"> {
   /** Fixed column track count; sets \`--cols\` for safe cell span clamping. */
@@ -940,7 +860,7 @@ export interface GridProps extends ComponentProps<"div"> {
   min?: string
   /** Interior cell partition rules (\`"none"\`, \`"rows"\`, \`"cols"\`, or \`"rows cols"\`). */
   rules?: GridRules
-  /** Outer perimeter framing (\`"none"\`, \`"all"\`, \`"rounded"\`, or \`"flush"\`). */
+  /** Outer perimeter framing (\`"none"\`, \`"all"\`, or \`"rounded"\`). Adjacent \`edges="all"\` grids stack with 1px seam collapse. */
   edges?: GridEdges
   /**
    * Optional corner/intersection mark finish (\`"none"\`, \`"extend"\`,
@@ -960,9 +880,10 @@ export interface GridProps extends ComponentProps<"div"> {
 }
 
 /**
- * Pure Server Component local grid primitive (\`data-grid\`, ADR 0004 Namespace 4)
- * supporting orthogonal interior \`rules\`, outer \`edges\`, CSS 4-corner \`marks\`,
- * and an opt-in \`markOverlay\` slot with zero client JavaScript by default.
+ * Pure Server Component local 2D grid primitive (\`data-grid\`, ADR 0004
+ * Namespace 4) supporting orthogonal interior \`rules\`, outer \`edges\`,
+ * Geist-style vertical stacking, pure-CSS 4-corner \`marks\`, and an opt-in
+ * \`markOverlay\` slot with zero client JavaScript by default.
  */
 export function Grid({
   columns,
@@ -981,19 +902,15 @@ export function Grid({
   const activeRules = rules !== "none" ? rules : undefined
   const activeEdges = edges !== "none" ? edges : undefined
   const isPartitioned = activeRules !== undefined || activeEdges !== undefined
-  const needsClip =
-    isPartitioned &&
-    (edges === "none" || edges === "rounded" || edges === "flush")
+  const needsClip = isPartitioned && (edges === "none" || edges === "rounded")
   const needsFrame =
     needsClip || activeMarks !== undefined || markOverlay !== undefined
   const frameMode: GridFrameMode =
     edges === "rounded"
       ? "rounded"
-      : edges === "flush"
-        ? "flush"
-        : edges === "none" && isPartitioned
-          ? "inner"
-          : "all"
+      : edges === "none" && isPartitioned
+        ? "inner"
+        : "all"
 
   const hasCustomCols = style !== undefined && "--cols" in style
   const hasCustomCellMin = style !== undefined && "--cell-min" in style
@@ -1054,6 +971,8 @@ export function Grid({
   )
 }
 
+export type CellPattern = "hatched" | "dotted"
+
 export interface CellProps extends ComponentProps<"div"> {
   /** Column span (\`--span\`), clamped safely to \`--cols\` inside fixed-column \`[data-grid]\`. */
   span?: number
@@ -1061,6 +980,8 @@ export interface CellProps extends ComponentProps<"div"> {
   rowSpan?: number
   /** Apply default cell padding (\`--cell-pad\`); defaults to \`true\`. */
   padded?: boolean
+  /** Optional 0-JS CSS background texture (\`"hatched"\` or \`"dotted"\`), useful for architectural breaks or decorative filler cells. */
+  pattern?: CellPattern
 }
 
 /** Local grid cell primitive (\`data-cell\`, ADR 0004 Namespace 4). */
@@ -1068,6 +989,7 @@ export function Cell({
   span,
   rowSpan,
   padded = true,
+  pattern,
   className,
   style,
   ...props
@@ -1085,6 +1007,7 @@ export function Cell({
     <div
       data-cell=""
       data-cell-padded={padded ? "" : undefined}
+      data-pattern={pattern}
       className={cn("min-w-0", className)}
       style={cellStyle}
       {...props}
@@ -1110,11 +1033,6 @@ export interface GridMarkProps extends Omit<
  * Pure-CSS 0-JS explicit grid-line intersection mark (\`data-grid-mark\`, ADR 0004
  * Namespace 4). Anchors to any \`(col, row)\` CSS Grid line in both LTR and RTL
  * via logical inset with zero observers and zero impact on cell auto-flow.
- *
- * Interior lines (\`2..columns\`, \`2..rows\`) stay unclipped in all \`edges\` modes;
- * outer perimeter lines (\`1\` or \`columns + 1\` / \`rows + 1\`) stay unclipped on
- * unpartitioned grids and \`edges="all"\` (clipped \`edges\` modes clip outer halves
- * at \`[data-grid-clip]\`).
  */
 export function GridMark({
   col,

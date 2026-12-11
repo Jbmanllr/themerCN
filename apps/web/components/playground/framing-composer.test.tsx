@@ -153,26 +153,23 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
     expect(html).toContain('data-testid="surface-optics-stage"')
     expect(html).toContain('data-testid="bento-grid-controls"')
     expect(html).toContain('data-testid="bento-grid-padded-controls"')
-    expect(html).toContain('aria-label="This section marks override"')
     expect(html).toContain('aria-label="Grid partition rules"')
     expect(html).toContain('aria-label="Grid outer edges"')
     expect(html).toContain('aria-label="Grid corner marks"')
     expect(html).toContain('aria-label="Grid cell spacing"')
     expect(html).toContain('aria-label="Grid columns"')
-    expect(html).toContain('aria-label="Padded section marks override"')
     expect(html).toContain('aria-label="Padded grid partition rules"')
     expect(html).toContain('aria-label="Padded grid outer edges"')
     expect(html).toContain('aria-label="Padded grid corner marks"')
 
-    // Flush showcase grid uses <Grid rules="rows cols" edges="flush"> with clip frame and 0-JS default.
-    expect(html).toContain('data-grid-frame="flush"')
-    expect(html).toContain('data-grid-clip=""')
+    // Main showcase grid uses <Grid rules="rows cols" edges="all"> with 0-JS default (no flush/clip frame).
     expect(html).toContain('data-rules="rows cols"')
-    expect(html).toContain('data-edges="flush"')
+    expect(html).toContain('data-edges="all"')
+    expect(html).not.toContain('data-edges="flush"')
+    expect(html).not.toContain('data-grid-frame="flush"')
     // Framed showcase grid uses <Grid rules="rows cols" edges="all" marks="crosshair"> with 0-JS 4-corner marks.
     expect(html).toContain('data-grid-frame="all"')
     expect(html).toContain('data-marks="crosshair"')
-    expect(html).toContain('data-edges="all"')
     // Both default grids mount zero client <GridVertices /> overlay layers until opted in.
     expect(html).not.toContain('data-mark-layer="vertices"')
     expect(html).toContain('data-cell=""')
@@ -205,7 +202,7 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
     expect(html).not.toContain('data-testid="playground-escape-hatches"')
   })
 
-  it("wires all Partition Grid controls (rules, edges, marks, gap, cols, section marks, bare, and opt-in GridVertices switches) with null-safe handlers", () => {
+  it("wires all Partition Grid controls (rules, edges, marks, gap, cols, anatomy, and opt-in GridVertices switches) with null-safe handlers", () => {
     renderToStaticMarkup(
       <SectionFraming filter={filterPlaygroundCatalog("")} />
     )
@@ -220,7 +217,6 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
     const marksSelect = byLabel("Grid corner marks")
     const gapSelect = byLabel("Grid cell spacing")
     const colsSelect = byLabel("Grid columns")
-    const sectionMarksSelect = byLabel("This section marks override")
 
     expect(rulesSelect?.value).toBe("rows cols")
     expect(rulesSelect?.items?.map((item) => item.value)).toEqual([
@@ -233,15 +229,14 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
     rulesSelect?.onValueChange?.("none")
     rulesSelect?.onValueChange?.(null)
 
-    expect(edgesSelect?.value).toBe("flush")
+    expect(edgesSelect?.value).toBe("all")
     expect(edgesSelect?.items?.map((item) => item.value)).toEqual([
-      "flush",
       "all",
       "rounded",
       "none",
     ])
-    edgesSelect?.onValueChange?.("all")
     edgesSelect?.onValueChange?.("rounded")
+    edgesSelect?.onValueChange?.("none")
     edgesSelect?.onValueChange?.(null)
 
     expect(marksSelect?.value).toBe("none")
@@ -256,14 +251,9 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
     colsSelect?.onValueChange?.("3")
     colsSelect?.onValueChange?.(null)
 
-    expect(sectionMarksSelect?.value).toBe("extend")
-    sectionMarksSelect?.onValueChange?.("dots")
-    sectionMarksSelect?.onValueChange?.(null)
-
     const paddedRulesSelect = byLabel("Padded grid partition rules")
     const paddedEdgesSelect = byLabel("Padded grid outer edges")
     const paddedMarksSelect = byLabel("Padded grid corner marks")
-    const paddedSectionMarksSelect = byLabel("Padded section marks override")
 
     expect(paddedRulesSelect?.value).toBe("rows cols")
     paddedRulesSelect?.onValueChange?.("cols")
@@ -277,26 +267,20 @@ describe("SectionFraming & FramingComposer SSR contracts", () => {
     paddedMarksSelect?.onValueChange?.("crop")
     paddedMarksSelect?.onValueChange?.(null)
 
-    expect(paddedSectionMarksSelect?.value).toBe("none")
-    paddedSectionMarksSelect?.onValueChange?.("brackets")
-    paddedSectionMarksSelect?.onValueChange?.(null)
-
     const exactVerticesSwitch = switchById("bento-exact-vertices")
-    const bareSwitch = switchById("bento-section-bare")
     const anatomySwitch = switchById("bento-anatomy-tags")
     const paddedExactVerticesSwitch = switchById("bento-padded-exact-vertices")
 
     expect(exactVerticesSwitch?.checked).toBe(false)
+    expect(exactVerticesSwitch?.disabled).toBe(true)
     exactVerticesSwitch?.onCheckedChange?.(true)
     exactVerticesSwitch?.onCheckedChange?.(false)
-
-    expect(bareSwitch?.checked).toBe(false)
-    bareSwitch?.onCheckedChange?.(true)
 
     expect(anatomySwitch?.checked).toBe(false)
     anatomySwitch?.onCheckedChange?.(true)
 
     expect(paddedExactVerticesSwitch?.checked).toBe(false)
+    expect(paddedExactVerticesSwitch?.disabled).toBe(false)
     paddedExactVerticesSwitch?.onCheckedChange?.(true)
   })
 

@@ -26,9 +26,10 @@ describe("Curated Canvas Playground SSR render & completeness", () => {
     expect(html).toContain('id="sec-layout-atlas"')
     expect(html).toContain('id="sec-layers"')
     expect(html).toContain('id="sec-scopes"')
-    expect(html).toContain('data-testid="atlas-token-cascade-bar"')
-    expect(html).toContain('data-testid="atlas-orphan-proof"')
-    expect(html).toContain('data-testid="atlas-nested-guard"')
+    expect(html).toContain('data-testid="atlas-grid-partition-sandbox"')
+    expect(html).toContain('data-testid="atlas-stacked-grids"')
+    expect(html).toContain('data-testid="atlas-standalone-marks"')
+    expect(html).toContain('data-testid="atlas-vendored-partitions"')
     expect(html).toContain('data-testid="framing-composer"')
     expect(html).toContain('data-testid="surface-optics-lab"')
     expect(html).toContain('data-testid="bento-grid-controls"')
@@ -70,10 +71,14 @@ describe("Curated Canvas Playground SSR render & completeness", () => {
     expect(html).toContain("data-island-portals")
     expect(html).not.toContain("Split L/D")
 
-    // Local Primitives: Partition Architecture <Page>/<Section> + Meso <Panel>/<PanelSurface>, Scoping Composition, and Escape Hatches.
+    // Local Primitives: <Container>/<Section> + Meso <Panel>/<PanelSurface>, Scoping Composition, and Escape Hatches.
     expect(html).toContain('data-testid="playground-page"')
-    expect(html).toContain('data-page=""')
+    expect(html).toContain('data-container=""')
+    expect(html).toContain('data-container-width="default"')
     expect(html).toContain('data-section=""')
+    expect(html).not.toContain("data-page=")
+    expect(html).not.toContain("data-section-break=")
+    expect(html).not.toContain('data-edges="flush"')
     expect(html).toContain('data-testid="playground-panel-global"')
     expect(html).toContain('data-frame="panel"')
     expect(html).toContain('data-frame-part="surface"')
@@ -96,14 +101,18 @@ describe("Curated Canvas Playground SSR render & completeness", () => {
     expect(html).toContain('data-testid="playground-item-body-demo"')
     expect(html).toContain('data-frame-part="item-body"')
 
-    // Partition & retained Local Primitives mounted cleanly.
+    // Grid & retained Local Primitives mounted cleanly (0-JS default without opt-in GridVertices).
     expect(html).toContain('data-slot="card-surface"')
     expect(html).toContain('data-grid=""')
     expect(html).toContain('data-rules="rows cols"')
+    expect(html).toContain('data-edges="all"')
     expect(html).toContain('data-cell=""')
+    expect(html).toContain('data-pattern="hatched"')
+    expect(html).toContain('data-pattern="dotted"')
+    expect(html).toContain('data-grid-mark=""')
     expect(html).toContain('data-marks="crosshair"')
     expect(html).toContain('data-marks-frame=""')
-    expect(html).toContain('data-mark-layer="vertices"')
+    expect(html).not.toContain('data-mark-layer="vertices"')
     expect(html).toContain('data-depth="sunken"')
   })
 

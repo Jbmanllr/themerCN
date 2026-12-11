@@ -159,13 +159,14 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     expect(cardSurfaceMetrics.display).toBe("flex")
     expect(cardSurfaceMetrics.height).toBeGreaterThan(20)
 
-    // Macro editorial <Page> + <Section> live cleanly alongside Meso <Panel> + <PanelSurface>.
-    const playgroundPage = page.getByTestId("playground-page")
-    await expect(playgroundPage).toHaveAttribute("data-page", "")
+    // Dumb <Section> + <Container> live cleanly alongside Meso <Panel> + <PanelSurface>.
     await expect(page.locator("section#sec-framing")).toHaveAttribute(
       "data-section",
       ""
     )
+    await expect(
+      page.locator("section#sec-framing > [data-container]")
+    ).toHaveAttribute("data-container-width", "default")
     await expect(page.locator("section#sec-framing")).not.toHaveAttribute(
       "data-ui-framing"
     )
@@ -242,24 +243,12 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       .evaluate((el) => getComputedStyle(el).borderTopLeftRadius)
     expect(standaloneCardRadius).toBe("0px")
 
-    const optInVerticesFrame = page.locator(
-      '[data-testid="atlas-opt-in-vertices-specimen"] [data-grid-frame="all"][data-marks="crosshair"]'
-    )
-    await expect(
-      optInVerticesFrame.locator(
-        '[data-mark-layer="vertices"][data-measured="true"]'
-      )
-    ).toHaveCount(1)
-    expect(
-      await optInVerticesFrame.locator("[data-mark-vertex]").count()
-    ).toBeGreaterThanOrEqual(8)
-
     // <Well data-depth="sunken"> and all Partition Architecture Namespace 4 attributes stay strictly off <html>.
     await expect(page.locator('[data-depth="sunken"]').first()).toBeVisible()
     const rootNamespace4 = await page.evaluate(() => ({
       hasDepth: document.documentElement.hasAttribute("data-depth"),
       hasFrame: document.documentElement.hasAttribute("data-frame"),
-      hasPage: document.documentElement.hasAttribute("data-page"),
+      hasContainer: document.documentElement.hasAttribute("data-container"),
       hasSection: document.documentElement.hasAttribute("data-section"),
       hasGrid: document.documentElement.hasAttribute("data-grid"),
       hasRules: document.documentElement.hasAttribute("data-rules"),
@@ -269,7 +258,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     expect(rootNamespace4).toEqual({
       hasDepth: false,
       hasFrame: false,
-      hasPage: false,
+      hasContainer: false,
       hasSection: false,
       hasGrid: false,
       hasRules: false,
@@ -296,727 +285,128 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     ).toBeVisible()
     await page.getByRole("button", { name: "Close Themer" }).click()
 
-    // Live Page & Container Studio Bar controls style-agnostic <Page rails breaks> subgrid geometry independently of Meso Panel Framing & local <Grid>.
-    const playgroundPage = page.getByTestId("playground-page")
+    // Live Studio Bar controls Container width, Section rhythm, Meso Panel Framing, and local <Grid> independently.
     const studioBar = page.getByTestId("canvas-studio-bar")
     await studioBar.scrollIntoViewIfNeeded()
 
-    const measureSectionChrome = (selector: string) =>
-      page.locator(selector).evaluate((sec) => {
-        const beforeCs = getComputedStyle(sec, "::before")
-        const afterCs = getComputedStyle(sec, "::after")
-        const secRect = sec.getBoundingClientRect()
-        return {
-          beforeActive: beforeCs.content !== "none" && beforeCs.content !== "",
-          railLeft: Number.parseFloat(beforeCs.borderLeftWidth),
-          breakTop: Number.parseFloat(beforeCs.borderTopWidth),
-          beforeWidth: Number.parseFloat(beforeCs.width),
-          secWidth: secRect.width,
-          hasMarks: afterCs.content !== "none" && afterCs.content !== "",
-        }
-      })
-
-    // Switch Page Guide to Rails: vertical rails only on content track, aligned across sibling subgrid sections.
-    await selectOption(
-      studioBar,
-      page,
-      "Playground section rail guide",
-      "Rails"
-    )
-    await expect(playgroundPage).toHaveAttribute("data-rails", "")
-    await expect(playgroundPage).not.toHaveAttribute("data-breaks")
+    await selectOption(studioBar, page, "Page container width", "1440px")
+    await expect(
+      page.locator("section#sec-framing > [data-container]")
+    ).toHaveAttribute("data-container-width", "wide")
     await expect(page.locator("html")).not.toHaveAttribute("data-ui-page")
 
-    const railsChrome = await measureSectionChrome("section#sec-framing")
-    expect(railsChrome.beforeActive).toBe(true)
-    expect(railsChrome.railLeft).toBeGreaterThan(0)
-    expect(railsChrome.breakTop).toBe(0)
-
-    // Subgrid alignment proof: <Section> content column in sec-framing aligns flush with flush <Grid> in sec-bento-grid.
-    const subgridAlignment = await page.evaluate(() => {
-      const framingHeader = document
-        .querySelector("section#sec-framing > *")!
-        .getBoundingClientRect()
-      const flushFrame = document
-        .querySelector('section#sec-bento-grid [data-grid-frame="flush"]')!
-        .getBoundingClientRect()
-      return {
-        leftDelta: Math.abs(framingHeader.left - flushFrame.left),
-        rightDelta: Math.abs(framingHeader.right - flushFrame.right),
-      }
-    })
-    expect(subgridAlignment.leftDelta).toBeLessThanOrEqual(1)
-    expect(subgridAlignment.rightDelta).toBeLessThanOrEqual(1)
-
-    const flushGrid = page.locator(
-      'section#sec-bento-grid [data-grid-frame="flush"] [data-grid]'
-    )
-    await expect(flushGrid).toHaveAttribute("data-rules", "rows cols")
-    await expect(flushGrid).toHaveAttribute("data-edges", "flush")
-    const flushGridOuterBorder = await flushGrid.evaluate((el) =>
-      Number.parseFloat(getComputedStyle(el).borderLeftWidth)
-    )
-    expect(flushGridOuterBorder).toBe(0)
-
-    // Switch Page Guide to Grid (rails + breaks), Ruled (full-width breaks), and Open (none).
-    await selectOption(studioBar, page, "Playground section rail guide", "Grid")
-    await expect(playgroundPage).toHaveAttribute("data-rails", "")
-    await expect(playgroundPage).toHaveAttribute("data-breaks", "")
-    const gridChrome = await measureSectionChrome("section#sec-framing")
-    expect(gridChrome.railLeft).toBeGreaterThan(0)
-    expect(gridChrome.breakTop).toBeGreaterThan(0)
-
-    // Verify <Section bare> and <Section marks> independence on sec-bento-grid under Page Grid.
-    const bentoSection = page.locator("section#sec-bento-grid")
-    const bentoControls = page.getByTestId("bento-grid-controls")
-    const bentoInitial = await measureSectionChrome("section#sec-bento-grid")
-    expect(bentoInitial.railLeft).toBeGreaterThan(0)
-    expect(bentoInitial.hasMarks).toBe(true)
-
-    await bentoControls.scrollIntoViewIfNeeded()
-    await bentoControls.getByRole("switch", { name: "Bare section" }).click()
-    await expect(bentoSection).toHaveAttribute("data-bare", "")
-    const bentoBare = await measureSectionChrome("section#sec-bento-grid")
-    expect(bentoBare.beforeActive).toBe(false)
-    expect(bentoBare.hasMarks).toBe(false)
-
-    await bentoControls.getByRole("switch", { name: "Bare section" }).click()
-    await expect(bentoSection).not.toHaveAttribute("data-bare")
-    await selectOption(
-      bentoSection,
-      page,
-      "This section marks override",
-      "None"
-    )
-    const bentoNoMarks = await measureSectionChrome("section#sec-bento-grid")
-    expect(bentoNoMarks.railLeft).toBeGreaterThan(0)
-    expect(bentoNoMarks.hasMarks).toBe(false)
-    await selectOption(
-      bentoSection,
-      page,
-      "This section marks override",
-      "Extend"
-    )
-
-    // Ruled mode draws full-width breaks (grid-column: full) with zero vertical rails.
-    await studioBar.scrollIntoViewIfNeeded()
-    await selectOption(
-      studioBar,
-      page,
-      "Playground section rail guide",
-      "Ruled"
-    )
-    await expect(playgroundPage).not.toHaveAttribute("data-rails")
-    await expect(playgroundPage).toHaveAttribute("data-breaks", "")
-    const ruledChrome = await measureSectionChrome("section#sec-framing")
-    expect(ruledChrome.railLeft).toBe(0)
-    expect(ruledChrome.breakTop).toBeGreaterThan(0)
-    expect(
-      Math.abs(ruledChrome.beforeWidth - ruledChrome.secWidth)
-    ).toBeLessThanOrEqual(2)
-
-    await selectOption(studioBar, page, "Playground section rail guide", "Open")
-    await expect(playgroundPage).not.toHaveAttribute("data-rails")
-    await expect(playgroundPage).not.toHaveAttribute("data-breaks")
-    const openChrome = await measureSectionChrome("section#sec-framing")
-    expect(openChrome.beforeActive).toBe(false)
-
-    // Studio Bar Grid Edges switches sec-bento-grid from Flush to All edges live.
-    await selectOption(studioBar, page, "Page grid edges", "All edges")
+    await selectOption(studioBar, page, "Page container width", "1200px")
     await expect(
-      bentoSection.locator('[data-grid][data-edges="all"]')
-    ).toBeVisible()
-    await selectOption(studioBar, page, "Page grid edges", "Flush")
-    await expect(flushGrid).toHaveAttribute("data-edges", "flush")
+      page.locator("section#sec-framing > [data-container]")
+    ).toHaveAttribute("data-container-width", "default")
 
-    // Partition Architecture Layout Atlas: Page/Section 2x2 + bleed/bare, 0-JS vs opt-in <GridVertices />,
-    // Grid rules/edges/orphan/span-clamp/nested, transversal vendored ItemGroup/Table/Accordion, and unified --rule-width cascade.
+    const bentoSection = page.locator("section#sec-bento-grid")
+    const bentoGrid = bentoSection.locator("[data-grid]").first()
+    await expect(bentoGrid).toHaveAttribute("data-rules", "rows cols")
+    await expect(bentoGrid).toHaveAttribute("data-edges", "all")
+
+    // Studio Bar Grid Edges switches sec-bento-grid from All edges to Rounded and back.
+    await selectOption(studioBar, page, "Page grid edges", "Rounded")
+    await expect(bentoGrid).toHaveAttribute("data-edges", "rounded")
+    await selectOption(studioBar, page, "Page grid edges", "All edges")
+    await expect(bentoGrid).toHaveAttribute("data-edges", "all")
+
+    // Grid & Tokens Atlas: Geist-style stacked <Grid edges="all"> 1px seam collapse,
+    // <Cell pattern="hatched"|"dotted">, pure-CSS <GridMark>, opt-in <GridVertices />,
+    // standalone <Marks>, and transversal vendored ItemGroup/Table/Accordion sharing --rule-style.
     const atlas = page.locator("section#sec-layout-atlas")
     await atlas.scrollIntoViewIfNeeded()
 
-    // Subsection 1: 2x2 Page geometry + bare & data-bleed proof.
-    const atlasGuideMetrics = await atlas
-      .getByTestId("atlas-section-guides")
+    const stackedMetrics = await atlas
+      .getByTestId("atlas-stacked-grids")
       .evaluate((root) => {
-        const read = (guide: string) => {
-          const sec = root.querySelector(
-            `[data-atlas-guide="${guide}"] [data-section]`
-          )!
-          const cs = getComputedStyle(sec, "::before")
-          return {
-            active: cs.content !== "none" && cs.content !== "",
-            left: Number.parseFloat(cs.borderLeftWidth),
-            top: Number.parseFloat(cs.borderTopWidth),
-          }
-        }
-        const tones = root.querySelector(
-          '[data-testid="atlas-section-tones-layouts"]'
+        const frames = Array.from(
+          root.querySelectorAll(':scope > [data-grid-frame="all"]')
+        )
+        const r0 = frames[0]!.getBoundingClientRect()
+        const r1 = frames[1]!.getBoundingClientRect()
+        const r2 = frames[2]!.getBoundingClientRect()
+        const hatched = root.querySelector(
+          '[data-cell][data-pattern="hatched"]'
         )!
-        const contentChild = tones
-          .querySelector('[data-section][data-section-tone="default"] > *')!
-          .getBoundingClientRect()
-        const bleedChild = tones
-          .querySelector("[data-bleed]")!
-          .getBoundingClientRect()
-        const bareBefore = getComputedStyle(
-          tones.querySelector("[data-section][data-bare]")!,
-          "::before"
-        ).content
+        const dotted = root.querySelector('[data-cell][data-pattern="dotted"]')!
         return {
-          none: read("none"),
-          ruled: read("ruled"),
-          rails: read("rails"),
-          grid: read("grid"),
-          bleedWiderThanContent: bleedChild.width > contentChild.width + 10,
-          bareBefore,
+          frameCount: frames.length,
+          seam01: Math.round((r1.top - r0.bottom) * 10) / 10,
+          seam12: Math.round((r2.top - r1.bottom) * 10) / 10,
+          grid1TopBorder: getComputedStyle(
+            frames[1]!.querySelector("[data-grid]")!
+          ).borderTopWidth,
+          grid2TopBorder: getComputedStyle(
+            frames[2]!.querySelector("[data-grid]")!
+          ).borderTopWidth,
+          hatchedBg: getComputedStyle(hatched).backgroundImage,
+          dottedBg: getComputedStyle(dotted).backgroundImage,
+          gridMarkCount: root.querySelectorAll("[data-grid-mark]").length,
         }
       })
-    expect(atlasGuideMetrics.none.active).toBe(false)
-    expect(atlasGuideMetrics.ruled.left).toBe(0)
-    expect(atlasGuideMetrics.ruled.top).toBeGreaterThan(0)
-    expect(atlasGuideMetrics.rails.left).toBeGreaterThan(0)
-    expect(atlasGuideMetrics.rails.top).toBe(0)
-    expect(atlasGuideMetrics.grid.left).toBeGreaterThan(0)
-    expect(atlasGuideMetrics.grid.top).toBeGreaterThan(0)
-    expect(atlasGuideMetrics.bleedWiderThanContent).toBe(true)
-    expect(atlasGuideMetrics.bareBefore).toBe("none")
+    expect(stackedMetrics.frameCount).toBe(3)
+    expect(stackedMetrics.seam01).toBe(0)
+    expect(stackedMetrics.seam12).toBe(0)
+    expect(stackedMetrics.grid1TopBorder).toBe("0px")
+    expect(stackedMetrics.grid2TopBorder).toBe("0px")
+    expect(stackedMetrics.hatchedBg).toContain("repeating-linear-gradient")
+    expect(stackedMetrics.dottedBg).toContain("radial-gradient")
+    expect(stackedMetrics.gridMarkCount).toBe(2)
 
-    // Subsection 2: Complex multi-span <Grid> starts with 0-JS CSS 4-corner marks (0 vertex spans)
-    // and opts into <GridVertices /> live to paint all 15 vertices across all 9 topological roles.
-    const marksSection = atlas.getByTestId("atlas-corner-marks")
-    await marksSection.scrollIntoViewIfNeeded()
-    const complexGridStage = marksSection.getByTestId(
-      "atlas-corner-marks-grid-stage"
-    )
-    const complexFrame = complexGridStage.locator("[data-grid-frame]")
+    // Opt-in <GridVertices /> mounts live on the middle stacked grid and unmounts cleanly.
+    const atlasSandbox = atlas.getByTestId("atlas-grid-partition-sandbox")
+    const atlasVerticesSwitch = atlasSandbox.getByRole("switch", {
+      name: /Exact vertices/i,
+    })
+    const middleFrame = atlas
+      .getByTestId("atlas-stacked-grids")
+      .locator(":scope > [data-grid-frame]")
+      .nth(1)
     await expect(
-      complexFrame.locator('[data-mark-layer="vertices"]')
+      middleFrame.locator('[data-mark-layer="vertices"]')
     ).toHaveCount(0)
-    await expect(complexFrame.locator("[data-mark-vertex]")).toHaveCount(0)
-    const beforeVerticesAfterDisplay = await complexFrame.evaluate(
-      (el) => getComputedStyle(el, "::after").display
-    )
-    expect(beforeVerticesAfterDisplay).not.toBe("none")
-
-    const atlasVerticesSwitch = marksSection.getByRole("switch", {
-      name: "Exact vertices (<GridVertices />)",
-    })
-    await atlasVerticesSwitch.evaluate((el) =>
-      el.scrollIntoView({ block: "center" })
-    )
     await atlasVerticesSwitch.click()
     await expect(
-      complexFrame.locator('[data-mark-layer="vertices"][data-measured="true"]')
+      middleFrame.locator('[data-mark-layer="vertices"][data-measured="true"]')
     ).toHaveCount(1)
-    await expect(complexFrame.locator("[data-mark-vertex]")).toHaveCount(15)
-    const complexRoles = await complexFrame.evaluate((el) =>
-      Array.from(
-        new Set(
-          Array.from(el.querySelectorAll("[data-mark-vertex]")).map((m) =>
-            m.getAttribute("data-mark-vertex")
-          )
-        )
-      ).sort()
-    )
-    expect(complexRoles).toEqual([
-      "b",
-      "bl",
-      "br",
-      "l",
-      "r",
-      "t",
-      "tl",
-      "tr",
-      "x",
-    ])
-    const suppressedAfterDisplay = await complexFrame.evaluate(
-      (el) => getComputedStyle(el, "::after").display
-    )
-    expect(suppressedAfterDisplay).toBe("none")
-
+    expect(
+      await middleFrame.locator("[data-mark-vertex]").count()
+    ).toBeGreaterThanOrEqual(8)
     await atlasVerticesSwitch.click()
-    await expect(complexFrame.locator("[data-mark-vertex]")).toHaveCount(0)
+    await expect(middleFrame.locator("[data-mark-vertex]")).toHaveCount(0)
 
-    // Subsection 2 (pure-CSS <GridMark col={x} row={y} />): verify pixel-exact outer & interior alignment in LTR & RTL with 0 JS.
-    const gridMarkSpecimen = marksSection.getByTestId(
-      "atlas-grid-mark-specimen"
-    )
-    const measureGridMarkErrors = () =>
-      gridMarkSpecimen.evaluate((root) => {
-        const grid = root.querySelector(
-          '[data-testid="atlas-grid-mark-crosshair-grid"]'
-        )!
-        const gridRect = grid.getBoundingClientRect()
-        const cs = getComputedStyle(grid)
-        const isRtl = cs.direction === "rtl"
-        const bw =
-          Number.parseFloat(isRtl ? cs.borderRightWidth : cs.borderLeftWidth) ||
-          1
-        const cells = Array.from(grid.querySelectorAll(":scope > [data-cell]"))
-        const c11 = cells[0]!.getBoundingClientRect()
-        const c22 = cells[4]!.getBoundingClientRect()
-        const marks = Array.from(
-          grid.querySelectorAll(":scope > [data-grid-mark]")
-        )
-        const expected = [
-          // (1,1): outer top-start corner
-          {
-            x: isRtl ? gridRect.right - bw / 2 : gridRect.left + bw / 2,
-            y: gridRect.top + bw / 2,
-          },
-          // (2,2): interior col 2 / row 2 seam
-          {
-            x: isRtl ? c11.left + bw / 2 : c11.right - bw / 2,
-            y: c11.bottom - bw / 2,
-          },
-          // (3,2): interior col 3 / row 2 seam
-          {
-            x: isRtl ? c22.left + bw / 2 : c22.right - bw / 2,
-            y: c11.bottom - bw / 2,
-          },
-          // (4,3): outer bottom-end corner
-          {
-            x: isRtl ? gridRect.left + bw / 2 : gridRect.right - bw / 2,
-            y: gridRect.bottom - bw / 2,
-          },
-        ]
-        return marks.map((m, i) => {
-          const r = m.getBoundingClientRect()
-          const cx = (r.left + r.right) / 2
-          const cy = (r.top + r.bottom) / 2
-          return {
-            dx: Math.abs(cx - expected[i]!.x),
-            dy: Math.abs(cy - expected[i]!.y),
-          }
-        })
-      })
-
-    const ltrMarkErrors = await measureGridMarkErrors()
-    expect(ltrMarkErrors).toHaveLength(4)
-    for (const err of ltrMarkErrors) {
-      expect(err.dx).toBeLessThanOrEqual(1)
-      expect(err.dy).toBeLessThanOrEqual(1)
-    }
-    await gridMarkSpecimen.evaluate((el) => el.setAttribute("dir", "rtl"))
-    const rtlMarkErrors = await measureGridMarkErrors()
-    await gridMarkSpecimen.evaluate((el) => el.removeAttribute("dir"))
-    expect(rtlMarkErrors).toHaveLength(4)
-    for (const err of rtlMarkErrors) {
-      expect(err.dx).toBeLessThanOrEqual(1)
-      expect(err.dy).toBeLessThanOrEqual(1)
-    }
-
-    // Subsection 3: Subgrid-native <SectionBreak> (gap, rails, hatched, dotted + bleed) with zero double seams.
-    const breaksSection = atlas.getByTestId("atlas-section-breaks")
-    await breaksSection.scrollIntoViewIfNeeded()
-    const breakMetrics = await breaksSection.evaluate((root) => {
-      const readGallery = (id: string) => {
-        const card = root.querySelector(`[data-atlas-break="${id}"]`)!
-        const sections = card.querySelectorAll("[data-section]")
-        const brk = card.querySelector("[data-section-break]")!
-        const topBefore = getComputedStyle(sections[0]!, "::before")
-        const botBefore = getComputedStyle(sections[1]!, "::before")
-        const brkBefore = getComputedStyle(brk, "::before")
-        return {
-          height: brk.getBoundingClientRect().height,
-          brkBeforeContent: brkBefore.content,
-          brkBeforeBg: brkBefore.backgroundImage,
-          brkTopBorder: Number.parseFloat(brkBefore.borderTopWidth),
-          brkBottomBorder: Number.parseFloat(brkBefore.borderBottomWidth),
-          brkLeftBorder: Number.parseFloat(brkBefore.borderLeftWidth),
-          upperSecBottomBorder: Number.parseFloat(topBefore.borderBottomWidth),
-          lowerSecTopBorder: Number.parseFloat(botBefore.borderTopWidth),
-          brkBeforeWidth: Number.parseFloat(brkBefore.width),
-          secBeforeWidth: Number.parseFloat(topBefore.width),
-        }
-      }
-      return {
-        gap: readGallery("gap"),
-        rails: readGallery("rails"),
-        hatched: readGallery("hatched"),
-        dottedBleed: readGallery("dotted-bleed"),
-      }
-    })
-    expect(breakMetrics.gap.height).toBeGreaterThanOrEqual(40)
-    expect(breakMetrics.gap.brkBeforeContent).toBe("none")
-    expect(breakMetrics.rails.brkLeftBorder).toBeGreaterThan(0)
-    expect(breakMetrics.rails.brkTopBorder).toBe(0)
-    expect(breakMetrics.hatched.brkBeforeBg).toContain(
-      "repeating-linear-gradient"
-    )
-    // Single-owner horizontal seam between adjacent broken <Section> and content-aligned hatched <SectionBreak>:
-    expect(breakMetrics.hatched.brkTopBorder).toBe(0)
-    expect(breakMetrics.hatched.brkBottomBorder).toBe(0)
-    expect(breakMetrics.hatched.upperSecBottomBorder).toBeGreaterThan(0)
-    expect(breakMetrics.hatched.lowerSecTopBorder).toBeGreaterThan(0)
-    expect(
-      Math.abs(
-        breakMetrics.hatched.brkBeforeWidth -
-          breakMetrics.hatched.secBeforeWidth
-      )
-    ).toBeLessThanOrEqual(1)
-    // Single-owner full-width seam on dotted + bleed: break owns top/bottom across full, sections drop touching edges.
-    expect(breakMetrics.dottedBleed.brkBeforeBg).toContain("radial-gradient")
-    expect(breakMetrics.dottedBleed.brkTopBorder).toBeGreaterThan(0)
-    expect(breakMetrics.dottedBleed.brkBottomBorder).toBeGreaterThan(0)
-    expect(breakMetrics.dottedBleed.upperSecBottomBorder).toBe(0)
-    expect(breakMetrics.dottedBleed.lowerSecTopBorder).toBe(0)
-    expect(breakMetrics.dottedBleed.brkBeforeWidth).toBeGreaterThan(
-      breakMetrics.dottedBleed.secBeforeWidth + 10
-    )
-
-    // Interactive SectionBreak sandbox switches variant & bleed live.
-    const liveBreak = breaksSection.getByTestId("atlas-section-break-live")
-    await expect(liveBreak).toHaveAttribute("data-section-break", "hatched")
-    await selectOption(
-      breaksSection,
-      page,
-      "Section break sandbox variant",
-      "Dotted"
-    )
-    await expect(liveBreak).toHaveAttribute("data-section-break", "dotted")
-    const breakBleedSwitch = breaksSection.getByRole("switch", {
-      name: "Full-width bleed",
-    })
-    await breakBleedSwitch.click()
-    await expect(liveBreak).toHaveAttribute("data-bleed", "")
-    await breakBleedSwitch.click()
-    await expect(liveBreak).not.toHaveAttribute("data-bleed")
-    await selectOption(
-      breaksSection,
-      page,
-      "Section break sandbox variant",
-      "Hatched"
-    )
-
-    // Main Playground live <SectionBreak variant="hatched" /> separates Architecture from Component Showcase.
-    const livePlaygroundBreak = page.getByTestId("playground-showcase-break")
-    await expect(livePlaygroundBreak).toHaveAttribute(
-      "data-section-break",
-      "hatched"
-    )
-    const liveBreakHeight = await livePlaygroundBreak.evaluate(
-      (el) => el.getBoundingClientRect().height
-    )
-    expect(liveBreakHeight).toBeGreaterThanOrEqual(40)
-
-    // Subsection 4: Orphan-free 5-cell/3-col proof, span={5} clamping, and independent nested <Grid> inside <Cell padded={false}>.
-    const orphanMetrics = await atlas
-      .getByTestId("atlas-orphan-proof")
-      .evaluate((root) => {
-        const grid = root.querySelector('[data-grid][data-rules="rows cols"]')!
-        const cell1 = root.querySelector('[data-atlas-orphan-cell="1"]')!
-        const gridCs = getComputedStyle(grid)
-        const cellCs = getComputedStyle(cell1)
-        return {
-          bg: gridCs.backgroundColor,
-          rowGap: gridCs.rowGap,
-          colGap: gridCs.columnGap,
-          cellRightBorder: Number.parseFloat(cellCs.borderRightWidth),
-        }
-      })
-    expect(orphanMetrics.bg).toBe("rgba(0, 0, 0, 0)")
-    expect(orphanMetrics.rowGap).toBe("0px")
-    expect(orphanMetrics.colGap).toBe("0px")
-    expect(orphanMetrics.cellRightBorder).toBeGreaterThan(0)
-
-    const spanClampMetrics = await atlas
-      .getByTestId("atlas-span-clamp")
-      .evaluate((root) => {
-        const grid = root.querySelector("[data-grid]:not([data-min])")!
-        const clampedCell = grid.querySelector("[data-cell]")!
-        return {
-          gridWidth: grid.clientWidth,
-          cellWidth: clampedCell.getBoundingClientRect().width,
-        }
-      })
-    expect(
-      Math.abs(spanClampMetrics.cellWidth - spanClampMetrics.gridWidth)
-    ).toBeLessThanOrEqual(2)
-
-    const nestedMetrics = await atlas
-      .getByTestId("atlas-nested-guard")
-      .evaluate((root) => {
-        const innerGapped = root.querySelector(
-          "[data-grid][data-rules] [data-grid]:not([data-rules])"
-        )!
-        const innerRows = root.querySelector(
-          '[data-grid][data-rules] [data-grid][data-rules="rows"]'
-        )!
-        const innerFirstCell = innerRows.querySelector("[data-cell]")!
-        return {
-          gappedRowGap: Number.parseFloat(getComputedStyle(innerGapped).rowGap),
-          innerRowsOuterLeft: Number.parseFloat(
-            getComputedStyle(innerRows).borderLeftWidth
-          ),
-          innerRowsCellBottom: Number.parseFloat(
-            getComputedStyle(innerFirstCell).borderBottomWidth
-          ),
-        }
-      })
-    expect(nestedMetrics.gappedRowGap).toBeGreaterThan(0)
-    expect(nestedMetrics.innerRowsOuterLeft).toBe(0)
-    expect(nestedMetrics.innerRowsCellBottom).toBeGreaterThan(0)
-
-    // Subsection 4: Transversal vendored ItemGroup (1D & 2D), Table, and Accordion partition styles (0 packages/ui edits).
-    const vendoredSection = atlas.getByTestId("atlas-vendored-partitions")
-    await vendoredSection.scrollIntoViewIfNeeded()
-
-    const itemGroupMetrics = await vendoredSection.evaluate((root) => {
-      const list1d = root.querySelector(
-        '[data-testid="atlas-item-group-1d"] [data-slot="item-group"][data-rules="rows"]'
-      )!
-      const items1d = list1d.querySelectorAll(':scope > [data-slot="item"]')
-      const first1dCs = getComputedStyle(items1d[0]!)
-      const last1dCs = getComputedStyle(items1d[items1d.length - 1]!)
-      const grid2d = root.querySelector(
-        '[data-testid="atlas-item-group-2d"] [data-slot="item-group"][data-rules="rows cols"][data-cols]'
-      )!
-      const grid2dCs = getComputedStyle(grid2d)
-      const first2dAfter = getComputedStyle(
-        grid2d.querySelector(':scope > [data-slot="item"]')!,
-        "::after"
-      )
-      return {
-        list1dRole: list1d.getAttribute("role"),
-        list1dGap: getComputedStyle(list1d).rowGap,
-        list1dOuterBorder: Number.parseFloat(
-          getComputedStyle(list1d).borderTopWidth
-        ),
-        first1dBottom: Number.parseFloat(first1dCs.borderBottomWidth),
-        first1dRadius: first1dCs.borderTopLeftRadius,
-        last1dBottom: Number.parseFloat(last1dCs.borderBottomWidth),
-        grid2dRole: grid2d.getAttribute("role"),
-        grid2dDisplay: grid2dCs.display,
-        grid2dCols: grid2dCs.gridTemplateColumns.trim().split(/\s+/).length,
-        grid2dColGap: Number.parseFloat(grid2dCs.columnGap),
-        first2dAfterRight: Number.parseFloat(first2dAfter.borderRightWidth),
-        first2dAfterBottom: Number.parseFloat(first2dAfter.borderBottomWidth),
-      }
-    })
-    expect(itemGroupMetrics.list1dRole).toBe("list")
-    expect(itemGroupMetrics.list1dGap).toBe("0px")
-    expect(itemGroupMetrics.list1dOuterBorder).toBeGreaterThan(0)
-    expect(itemGroupMetrics.first1dBottom).toBeGreaterThan(0)
-    expect(itemGroupMetrics.first1dRadius).toBe("0px")
-    expect(itemGroupMetrics.last1dBottom).toBe(0)
-    expect(itemGroupMetrics.grid2dRole).toBe("list")
-    expect(itemGroupMetrics.grid2dDisplay).toBe("grid")
-    expect(itemGroupMetrics.grid2dCols).toBe(2)
-    expect(itemGroupMetrics.grid2dColGap).toBeGreaterThan(0)
-    expect(itemGroupMetrics.first2dAfterRight).toBeGreaterThan(0)
-    expect(itemGroupMetrics.first2dAfterBottom).toBeGreaterThan(0)
-
-    await selectOption(
-      vendoredSection,
-      page,
-      "Atlas ItemGroup outer edges",
-      "Rounded"
-    )
-    const roundedItemGroupRadius = await vendoredSection
-      .locator('[data-testid="atlas-item-group-1d"] [data-slot="item-group"]')
-      .evaluate((el) => getComputedStyle(el).borderTopLeftRadius)
-    expect(roundedItemGroupRadius).not.toBe("0px")
-    await selectOption(
-      vendoredSection,
-      page,
-      "Atlas ItemGroup outer edges",
-      "All edges"
-    )
-
-    // Table interactive rules & edges.
-    const tableSection = vendoredSection.getByTestId("atlas-table-partition")
-    const measureTable = () =>
-      tableSection.evaluate((root) => {
-        const container = root.querySelector('[data-slot="table-container"]')!
-        const heads = root.querySelectorAll('[data-slot="table-head"]')
-        const bodyRows = root.querySelectorAll(
-          '[data-slot="table-body"] > [data-slot="table-row"]'
-        )
-        const cCs = getComputedStyle(container)
-        return {
-          containerBorder: Number.parseFloat(cCs.borderTopWidth),
-          containerRadius: cCs.borderTopLeftRadius,
-          secondHeadLeft: Number.parseFloat(
-            getComputedStyle(heads[1]!).borderLeftWidth
-          ),
-          firstRowBottom: Number.parseFloat(
-            getComputedStyle(bodyRows[0]!).borderBottomWidth
-          ),
-          lastRowBottom: Number.parseFloat(
-            getComputedStyle(bodyRows[bodyRows.length - 1]!).borderBottomWidth
-          ),
-        }
-      })
-    const defaultTable = await measureTable()
-    expect(defaultTable.containerBorder).toBeGreaterThan(0)
-    expect(defaultTable.containerRadius).toBe("0px")
-    expect(defaultTable.secondHeadLeft).toBeGreaterThan(0)
-    expect(defaultTable.firstRowBottom).toBeGreaterThan(0)
-    expect(defaultTable.lastRowBottom).toBe(0)
-
-    await selectOption(
-      tableSection,
-      page,
-      "Atlas table partition rules",
-      "Rows only"
-    )
-    const rowsOnlyTable = await measureTable()
-    expect(rowsOnlyTable.secondHeadLeft).toBe(0)
-    expect(rowsOnlyTable.firstRowBottom).toBeGreaterThan(0)
-
-    await selectOption(tableSection, page, "Atlas table outer edges", "Rounded")
-    expect((await measureTable()).containerRadius).not.toBe("0px")
-
-    await selectOption(tableSection, page, "Atlas table outer edges", "Flush")
-    const flushTable = await measureTable()
-    expect(flushTable.containerBorder).toBe(0)
-    expect(flushTable.lastRowBottom).toBeGreaterThan(0)
-
-    await selectOption(
-      tableSection,
-      page,
-      "Atlas table partition rules",
-      "Rows + cols"
-    )
-    await selectOption(
-      tableSection,
-      page,
-      "Atlas table outer edges",
-      "All edges"
-    )
-
-    // Accordion comparison: flush vs sharp vs stock rounded.
-    const accordionMetrics = await vendoredSection
-      .getByTestId("atlas-accordion-partition")
-      .evaluate((root) => {
-        const read = (testId: string) => {
-          const acc = root.querySelector(
-            `[data-testid="${testId}"] [data-slot="accordion"]`
-          )!
-          const firstItem = acc.querySelector('[data-slot="accordion-item"]')!
-          const cs = getComputedStyle(acc)
-          return {
-            borderTop: Number.parseFloat(cs.borderTopWidth),
-            radius: cs.borderTopLeftRadius,
-            itemBottom: Number.parseFloat(
-              getComputedStyle(firstItem).borderBottomWidth
-            ),
-          }
-        }
-        return {
-          flush: read("atlas-accordion-flush"),
-          sharp: read("atlas-accordion-sharp"),
-          stock: read("atlas-accordion-stock"),
-        }
-      })
-    expect(accordionMetrics.flush.borderTop).toBe(0)
-    expect(accordionMetrics.flush.radius).toBe("0px")
-    expect(accordionMetrics.flush.itemBottom).toBeGreaterThan(0)
-    expect(accordionMetrics.sharp.borderTop).toBeGreaterThan(0)
-    expect(accordionMetrics.sharp.radius).toBe("0px")
-    expect(accordionMetrics.stock.borderTop).toBeGreaterThan(0)
-    expect(accordionMetrics.stock.radius).not.toBe("0px")
-
-    // Unified --rule-width token cascades across Page/Section, Grid, ItemGroup, Table, and Accordion together.
-    await atlas.getByTestId("atlas-token-cascade-bar").scrollIntoViewIfNeeded()
-    await selectOption(atlas, page, "Atlas scoped rule width", "2px")
-    const atlasCascadedWidths = await atlas.evaluate((root) => ({
-      sectionRailWidth: Number.parseFloat(
-        getComputedStyle(
-          root.querySelector('[data-atlas-guide="rails"] [data-section]')!,
-          "::before"
-        ).borderLeftWidth
-      ),
-      gridCellWidth: Number.parseFloat(
-        getComputedStyle(
-          root.querySelector(
-            '[data-testid="atlas-orphan-proof"] [data-atlas-orphan-cell="1"]'
-          )!
-        ).borderRightWidth
-      ),
-      itemGroupBorder: Number.parseFloat(
-        getComputedStyle(
-          root.querySelector(
-            '[data-testid="atlas-item-group-1d"] [data-slot="item-group"]'
-          )!
-        ).borderTopWidth
-      ),
-      tableBorder: Number.parseFloat(
-        getComputedStyle(
-          root.querySelector(
-            '[data-testid="atlas-table-partition"] [data-slot="table-container"]'
-          )!
-        ).borderTopWidth
-      ),
-      accordionBorder: Number.parseFloat(
-        getComputedStyle(
-          root.querySelector(
-            '[data-testid="atlas-accordion-sharp"] [data-slot="accordion"]'
-          )!
-        ).borderTopWidth
-      ),
-    }))
-    expect(atlasCascadedWidths).toEqual({
-      sectionRailWidth: 2,
-      gridCellWidth: 2,
-      itemGroupBorder: 2,
-      tableBorder: 2,
-      accordionBorder: 2,
-    })
-    await selectOption(atlas, page, "Atlas scoped rule width", "Follow Theme")
-
-    // Unified --rule-style token cascades cleanly across Page/Section, SectionBreak, Grid, ItemGroup, Table, and Accordion.
-    await selectOption(atlas, page, "Atlas scoped rule style", "Dashed")
+    // Unified --rule-style token cascades across Grid, ItemGroup, Table, and Accordion together.
+    await selectOption(atlasSandbox, page, "Atlas rule style", "Dashed")
     const atlasCascadedStyles = await atlas.evaluate((root) => ({
-      sectionRailStyle: getComputedStyle(
-        root.querySelector('[data-atlas-guide="rails"] [data-section]')!,
-        "::before"
-      ).borderLeftStyle,
-      sectionBreakStyle: getComputedStyle(
-        root.querySelector('[data-atlas-break="rails"] [data-section-break]')!,
-        "::before"
-      ).borderLeftStyle,
       gridCellStyle: getComputedStyle(
         root.querySelector(
-          '[data-testid="atlas-orphan-proof"] [data-atlas-orphan-cell="1"]'
+          '[data-testid="atlas-stacked-grids"] [data-grid][data-rules="rows cols"] [data-cell]'
         )!
       ).borderRightStyle,
       itemGroupStyle: getComputedStyle(
-        root.querySelector(
-          '[data-testid="atlas-item-group-1d"] [data-slot="item-group"]'
-        )!
+        root.querySelector('[data-testid="atlas-item-group-1d"]')!
       ).borderTopStyle,
       tableStyle: getComputedStyle(
-        root.querySelector(
-          '[data-testid="atlas-table-partition"] [data-slot="table-container"]'
-        )!
+        root
+          .querySelector('[data-testid="atlas-table-partition"]')!
+          .closest('[data-slot="table-container"]')!
       ).borderTopStyle,
       accordionStyle: getComputedStyle(
-        root.querySelector(
-          '[data-testid="atlas-accordion-sharp"] [data-slot="accordion"]'
-        )!
+        root.querySelector('[data-testid="atlas-accordion-partition"]')!
       ).borderTopStyle,
     }))
     expect(atlasCascadedStyles).toEqual({
-      sectionRailStyle: "dashed",
-      sectionBreakStyle: "dashed",
       gridCellStyle: "dashed",
       itemGroupStyle: "dashed",
       tableStyle: "dashed",
       accordionStyle: "dashed",
     })
-    await selectOption(atlas, page, "Atlas scoped rule style", "Solid")
+    await selectOption(atlasSandbox, page, "Atlas rule style", "Solid")
 
     // Studio Bar Panel Framing, Grid Spacing, and Reset restore all defaults cleanly.
     await studioBar.scrollIntoViewIfNeeded()
-    await selectOption(
-      studioBar,
-      page,
-      "Playground section rail guide",
-      "Ruled"
-    )
-    await expect(playgroundPage).toHaveAttribute("data-breaks", "")
+    await selectOption(studioBar, page, "Page container width", "1440px")
     await selectOption(studioBar, page, "Playground panel framing", "Segmented")
     await expect(page.getByTestId("playground-panel-table")).toHaveAttribute(
       "data-ui-framing",
@@ -1027,9 +417,10 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     )
     await selectOption(studioBar, page, "Page grid spacing", "Wide (32px)")
     await studioBar.getByRole("button", { name: "Reset", exact: true }).click()
-    await expect(playgroundPage).not.toHaveAttribute("data-rails")
-    await expect(playgroundPage).not.toHaveAttribute("data-breaks")
-    await expect(flushGrid).toHaveAttribute("data-edges", "flush")
+    await expect(
+      page.locator("section#sec-framing > [data-container]")
+    ).toHaveAttribute("data-container-width", "default")
+    await expect(bentoGrid).toHaveAttribute("data-edges", "all")
     await expect(
       page.getByTestId("playground-panel-table")
     ).not.toHaveAttribute("data-ui-framing")
@@ -1150,6 +541,7 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await expect(page.locator("html")).toHaveAttribute("data-ui-bevel", "none")
 
     // Interactive <Grid> controls toggle rules, edges, pure-CSS 4-corner marks (0 JS), and opt-in <GridVertices /> live.
+    const bentoControls = page.getByTestId("bento-grid-controls")
     await bentoControls.scrollIntoViewIfNeeded()
     await selectOption(bentoControls, page, "Grid partition rules", "Gapped")
     await selectOption(bentoControls, page, "Grid outer edges", "Inner only")
@@ -1206,16 +598,16 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
         }
       })
     expect(topTSize).toEqual({ width: 19, height: 10 })
-    // Live edges toggle (`all` -> `flush` -> `rounded` -> `all`) while <GridVertices /> stays mounted
+    // Live edges toggle (`all` -> `rounded` -> `none` -> `all`) while <GridVertices /> stays mounted
     // must rebind seamlessly across [data-grid-clip] mount/unmount without losing vertices.
-    await selectOption(bentoControls, page, "Grid outer edges", "Flush")
-    await expect(
-      bentoSection.locator('[data-grid-frame="flush"][data-marks="brackets"]')
-    ).toBeVisible()
-    await expect(bentoSection.locator("[data-mark-vertex]")).toHaveCount(8)
     await selectOption(bentoControls, page, "Grid outer edges", "Rounded")
     await expect(
       bentoSection.locator('[data-grid-frame="rounded"][data-marks="brackets"]')
+    ).toBeVisible()
+    await expect(bentoSection.locator("[data-mark-vertex]")).toHaveCount(8)
+    await selectOption(bentoControls, page, "Grid outer edges", "Inner only")
+    await expect(
+      bentoSection.locator('[data-grid-frame="inner"][data-marks="brackets"]')
     ).toBeVisible()
     await expect(bentoSection.locator("[data-mark-vertex]")).toHaveCount(8)
     await selectOption(bentoControls, page, "Grid outer edges", "All edges")
@@ -1242,46 +634,6 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
 
     await bentoVerticesSwitch.click()
     await expect(bentoSection.locator("[data-mark-vertex]")).toHaveCount(0)
-
-    // QA geometry & inheritance isolation: under Page Grid + Brackets, child Flush Crosshair
-    // stays vertically centered (zero --_mark-out-t leak) and clips its bottom border cleanly
-    // (display: flow-root BFC, deltaH === 1), child Crop keeps full 10px vertical ticks (zero
-    // --_mark-up-h leak), standalone <Marks> keeps zero 1px rail-pad leak, and zero comboboxes
-    // truncate their visible label.
-    await selectOption(studioBar, page, "Playground section rail guide", "Grid")
-    await selectOption(studioBar, page, "Page corner marks", "Brackets")
-    await selectOption(bentoControls, page, "Grid outer edges", "Flush")
-    await selectOption(bentoControls, page, "Grid corner marks", "Crosshair")
-    const flushCrosshairGeometry = await bentoSection.evaluate((sec) => {
-      const frame = sec.querySelector("[data-grid-frame='flush']")
-      const clip = frame?.querySelector("[data-grid-clip]")
-      const grid = clip?.querySelector("[data-grid]")
-      if (!frame || !clip || !grid) return null
-      const after = getComputedStyle(frame, "::after")
-      const cr = clip.getBoundingClientRect()
-      const gr = grid.getBoundingClientRect()
-      const ccs = getComputedStyle(clip)
-      const clipInnerH =
-        cr.height -
-        Number.parseFloat(ccs.borderTopWidth) -
-        Number.parseFloat(ccs.borderBottomWidth)
-      const secCs = getComputedStyle(sec)
-      return {
-        afterTop: after.top,
-        afterBottom: after.bottom,
-        afterLeft: after.left,
-        deltaH: Math.round((gr.height - clipInnerH) * 10) / 10,
-        secBg: secCs.backgroundColor,
-        secBgImg: secCs.backgroundImage,
-      }
-    })
-    expect(flushCrosshairGeometry).not.toBeNull()
-    expect(flushCrosshairGeometry?.afterTop).toBe("-5px")
-    expect(flushCrosshairGeometry?.afterBottom).toBe("-5px")
-    expect(flushCrosshairGeometry?.afterLeft).toBe("-6px")
-    expect(flushCrosshairGeometry?.deltaH).toBe(1)
-    expect(flushCrosshairGeometry?.secBg).toBe("rgba(0, 0, 0, 0)")
-    expect(flushCrosshairGeometry?.secBgImg).toContain("linear-gradient")
 
     const paddedControls = page.getByTestId("bento-grid-padded-controls")
     await selectOption(paddedControls, page, "Padded grid corner marks", "Crop")
@@ -2289,13 +1641,75 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await page.keyboard.press("Escape")
   })
 
-  test("statically prerenders / and returns HTTP 404 on unknown routes", async ({
+  test("renders /concepts, /concepts/grid, and /concepts/items-framing with 0px shift, -1px stacked grid seams, and live JSX", async ({
+    page,
+  }) => {
+    for (const route of [
+      "/concepts",
+      "/concepts/grid",
+      "/concepts/items-framing",
+    ]) {
+      await page.goto(route)
+      await hydrated(page)
+      const h1 = page.getByRole("heading", { level: 1 })
+      await expect(h1).toBeVisible()
+      const initialY = (await h1.boundingBox())!.y
+
+      const chips = page.locator('[aria-label="Highlight element"] button')
+      const chipCount = await chips.count()
+      expect(chipCount).toBeGreaterThanOrEqual(4)
+      for (let i = 0; i < chipCount; i++) {
+        await chips.nth(i).hover()
+        const y = (await h1.boundingBox())!.y
+        expect(Math.abs(y - initialY)).toBe(0)
+      }
+
+      const scopes = page.locator('[aria-label$="parameter group"] button')
+      const scopeCount = await scopes.count()
+      for (let i = 0; i < scopeCount; i++) {
+        await scopes.nth(i).click()
+        const y = (await h1.boundingBox())!.y
+        expect(Math.abs(y - initialY)).toBe(0)
+      }
+
+      await expect(
+        page.getByRole("region", { name: "Best-practice JSX" })
+      ).toBeVisible()
+    }
+
+    await page.goto("/concepts")
+    await hydrated(page)
+    const stackedGap = await page.evaluate(() => {
+      const frames = Array.from(
+        document.querySelectorAll('[data-container] > [data-grid-frame="all"]')
+      )
+      const r0 = frames[0]!.getBoundingClientRect()
+      const r1 = frames[1]!.getBoundingClientRect()
+      return {
+        count: frames.length,
+        seamPx: Math.round((r1.top - r0.bottom) * 10) / 10,
+        lowerTopBorder: getComputedStyle(
+          frames[1]!.querySelector("[data-grid]")!
+        ).borderTopWidth,
+      }
+    })
+    expect(stackedGap).toEqual({
+      count: 4,
+      seamPx: 0,
+      lowerTopBorder: "0px",
+    })
+  })
+
+  test("statically prerenders / and /concepts routes and returns HTTP 404 on unknown routes", async ({
     page,
   }) => {
     const manifest = JSON.parse(
       readFileSync(join(webRoot, ".next/prerender-manifest.json"), "utf8")
     ) as { routes: Record<string, unknown> }
     expect(manifest.routes).toHaveProperty("/")
+    expect(manifest.routes).toHaveProperty("/concepts")
+    expect(manifest.routes).toHaveProperty("/concepts/grid")
+    expect(manifest.routes).toHaveProperty("/concepts/items-framing")
 
     const response = await page.goto("/does-not-exist")
     expect(response?.status()).toBe(404)

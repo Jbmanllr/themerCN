@@ -18,13 +18,13 @@ import {
 import { Cell, Grid } from "@/components/primitives/grid"
 import { GridVertices } from "@/components/primitives/grid-vertices"
 import {
+  Container,
   Section,
   SectionAction,
   SectionDescription,
   SectionEyebrow,
   SectionHeader,
   SectionTitle,
-  type MarkFinish,
 } from "@/components/primitives/section"
 import { Well } from "@/components/primitives/well"
 import {
@@ -38,7 +38,6 @@ import {
   isCanvasGridGap,
   isCanvasGridRules,
   isCornerMarksOption,
-  pageGuideToProps,
   type CanvasGridColumns,
   type CanvasGridEdges,
   type CanvasGridGap,
@@ -161,9 +160,6 @@ function ControlSelectField<T extends string>({
 interface GridControlsBarProps {
   readonly testId: string
   readonly className?: string
-  readonly sectionMarksAriaLabel: string
-  readonly sectionMarks: MarkFinish
-  readonly onSectionMarksChange: (next: MarkFinish) => void
   readonly rulesAriaLabel: string
   readonly rules: CanvasGridRules
   readonly onRulesChange: (next: CanvasGridRules) => void
@@ -188,19 +184,11 @@ interface GridControlsBarProps {
     readonly checked: boolean
     readonly onCheckedChange: (checked: boolean) => void
   }
-  readonly bareControl?: {
-    readonly id: string
-    readonly checked: boolean
-    readonly onCheckedChange: (checked: boolean) => void
-  }
 }
 
 function GridControlsBar({
   testId,
   className,
-  sectionMarksAriaLabel,
-  sectionMarks,
-  onSectionMarksChange,
   rulesAriaLabel,
   rules,
   onRulesChange,
@@ -213,7 +201,6 @@ function GridControlsBar({
   gapControl,
   colsControl,
   exactVerticesControl,
-  bareControl,
 }: GridControlsBarProps) {
   const idPrefix = useId()
 
@@ -286,18 +273,6 @@ function GridControlsBar({
         />
       )}
 
-      <ControlSelectField
-        id={`${idPrefix}-section-marks`}
-        label="Section marks"
-        ariaLabel={sectionMarksAriaLabel}
-        value={sectionMarks}
-        items={CORNER_MARKS_OPTIONS}
-        widthClass="w-32"
-        onValueChange={(next) => {
-          if (isCornerMarksOption(next)) onSectionMarksChange(next)
-        }}
-      />
-
       <div className="flex h-8 flex-wrap items-center gap-4 ps-1">
         <div className="flex items-center gap-2">
           <Switch
@@ -311,18 +286,6 @@ function GridControlsBar({
             Exact vertices (&lt;GridVertices /&gt;)
           </Label>
         </div>
-
-        {bareControl && (
-          <div className="flex items-center gap-2">
-            <Switch
-              id={bareControl.id}
-              size="sm"
-              checked={bareControl.checked}
-              onCheckedChange={bareControl.onCheckedChange}
-            />
-            <Label htmlFor={bareControl.id}>Bare section</Label>
-          </div>
-        )}
       </div>
     </div>
   )
@@ -330,28 +293,18 @@ function GridControlsBar({
 
 function formatGridSnippet({
   tone,
-  bare,
-  sectionMarks,
   rules,
   edges,
   marks,
   exactVertices,
 }: {
   readonly tone?: string
-  readonly bare?: boolean
-  readonly sectionMarks: MarkFinish
   readonly rules: CanvasGridRules
   readonly edges: CanvasGridEdges
   readonly marks: CornerMarksOption
   readonly exactVertices: boolean
 }): string {
-  const sectionAttrs = [
-    tone ? `tone="${tone}"` : "",
-    bare ? "bare" : "",
-    sectionMarks !== "none" ? `marks="${sectionMarks}"` : "",
-  ]
-    .filter(Boolean)
-    .join(" ")
+  const sectionAttrs = tone ? ` tone="${tone}"` : ""
   const gridAttrs = [
     rules !== "none" ? `rules="${rules}"` : "",
     edges !== "none" ? `edges="${edges}"` : "",
@@ -362,11 +315,13 @@ function formatGridSnippet({
     .join(" ")
 
   return [
-    `<Section${sectionAttrs ? ` ${sectionAttrs}` : ""}>`,
-    `  <SectionHeader>...</SectionHeader>`,
-    `  <Grid${gridAttrs ? ` ${gridAttrs}` : ""}>`,
-    `    <Cell>{/* or untouched <Card> / <Panel> */}</Cell>`,
-    `  </Grid>`,
+    `<Section${sectionAttrs}>`,
+    `  <Container>`,
+    `    <SectionHeader>...</SectionHeader>`,
+    `    <Grid${gridAttrs ? ` ${gridAttrs}` : ""}>`,
+    `      <Cell>{/* or untouched <Card> / <Panel> */}</Cell>`,
+    `    </Grid>`,
+    `  </Container>`,
     `</Section>`,
   ].join("\n")
 }
@@ -374,11 +329,6 @@ function formatGridSnippet({
 export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
   const [composerComposition, setComposerComposition] =
     useState<FrameComposition>(FRAMING_PRESET_RECIPES.unified)
-  const [bentoSectionMarks, setBentoSectionMarks] =
-    useState<MarkFinish>("extend")
-  const [bentoSectionBare, setBentoSectionBare] = useState(false)
-  const [paddedSectionMarks, setPaddedSectionMarks] =
-    useState<MarkFinish>("none")
   const [paddedGridRules, setPaddedGridRules] =
     useState<CanvasGridRules>("rows cols")
   const [paddedGridEdges, setPaddedGridEdges] = useState<CanvasGridEdges>("all")
@@ -387,7 +337,7 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
   const [paddedExactVertices, setPaddedExactVertices] = useState(false)
   const [showAnatomyTags, setShowAnatomyTags] = useState(false)
   const {
-    railGuide,
+    containerWidth,
     sectionRhythm,
     gridRules,
     setGridRules,
@@ -411,11 +361,6 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
     !filter.isFiltering ||
     GRID_SLOT_SLUGS.some((slug) => filter.matchedSlugs.has(slug))
 
-  const { rails: pageHasRails } = pageGuideToProps(railGuide)
-  const bentoInsetClass =
-    pageHasRails && !bentoSectionBare ? "px-5 sm:px-6" : undefined
-  const paddedInsetClass = pageHasRails ? "px-5 sm:px-6" : undefined
-
   const isMainPartitioned = gridRules !== "none" || gridEdges !== "none"
   const isPaddedPartitioned =
     paddedGridRules !== "none" || paddedGridEdges !== "none"
@@ -425,15 +370,12 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
 
   const jsxSnippet = formatGridSnippet({
     tone: "muted",
-    bare: bentoSectionBare,
-    sectionMarks: bentoSectionMarks,
     rules: gridRules,
     edges: gridEdges,
     marks: gridMarks,
     exactVertices: hasMainExactVertices,
   })
   const paddedJsxSnippet = formatGridSnippet({
-    sectionMarks: paddedSectionMarks,
     rules: paddedGridRules,
     edges: paddedGridEdges,
     marks: paddedGridMarks,
@@ -571,334 +513,294 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
           aria-label="Grid inside a Section (Live Anatomy)"
           tone="muted"
           space={sectionRhythm}
-          bare={bentoSectionBare}
-          marks={bentoSectionMarks}
-          className="scroll-mt-14 gap-y-6"
+          className="scroll-mt-14"
         >
-          <SectionHeader className={bentoInsetClass}>
-            <SectionEyebrow>
-              {showAnatomyTags
-                ? "<SectionHeader> · Architecture 04 · Grid in Section"
-                : "Architecture 04 · Partition Primitives"}
-            </SectionEyebrow>
-            <SectionTitle as="h2">
-              Grid inside a Section (Live Anatomy)
-            </SectionTitle>
-            <SectionDescription>
-              Compose 0-JS subgrid sections with orthogonal interior rules,
-              outer edge modes, pure-CSS 4-corner marks, and opt-in{" "}
-              <code className="font-mono text-xs">&lt;GridVertices /&gt;</code>{" "}
-              topological intersections.
-            </SectionDescription>
-            <SectionAction>
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="bento-anatomy-tags"
-                  size="sm"
-                  checked={showAnatomyTags}
-                  onCheckedChange={setShowAnatomyTags}
-                />
-                <Label htmlFor="bento-anatomy-tags">Anatomy labels</Label>
-              </div>
-            </SectionAction>
-          </SectionHeader>
+          <Container width={containerWidth} className="flex flex-col gap-6">
+            <SectionHeader>
+              <SectionEyebrow>
+                {showAnatomyTags
+                  ? "<SectionHeader> · Architecture 04 · Grid in Section"
+                  : "Architecture 04 · Grid Primitives"}
+              </SectionEyebrow>
+              <SectionTitle as="h2">
+                Grid inside a Section (Live Anatomy)
+              </SectionTitle>
+              <SectionDescription>
+                Compose 0-JS CSS Grids with orthogonal interior rules, outer
+                edge modes, pure-CSS 4-corner marks, and opt-in{" "}
+                <code className="font-mono text-xs">
+                  &lt;GridVertices /&gt;
+                </code>{" "}
+                topological intersections.
+              </SectionDescription>
+              <SectionAction>
+                <div className="flex items-center gap-2">
+                  <Switch
+                    id="bento-anatomy-tags"
+                    size="sm"
+                    checked={showAnatomyTags}
+                    onCheckedChange={setShowAnatomyTags}
+                  />
+                  <Label htmlFor="bento-anatomy-tags">Anatomy labels</Label>
+                </div>
+              </SectionAction>
+            </SectionHeader>
 
-          <GridControlsBar
-            testId="bento-grid-controls"
-            className={bentoInsetClass}
-            sectionMarksAriaLabel="This section marks override"
-            sectionMarks={bentoSectionMarks}
-            onSectionMarksChange={setBentoSectionMarks}
-            rulesAriaLabel="Grid partition rules"
-            rules={gridRules}
-            onRulesChange={setGridRules}
-            edgesAriaLabel="Grid outer edges"
-            edges={gridEdges}
-            onEdgesChange={setGridEdges}
-            marksAriaLabel="Grid corner marks"
-            marks={gridMarks}
-            onMarksChange={setGridMarks}
-            gapControl={{
-              ariaLabel: "Grid cell spacing",
-              value: gridGap,
-              onChange: setGridGap,
-            }}
-            colsControl={{
-              ariaLabel: "Grid columns",
-              value: gridCols,
-              onChange: setGridCols,
-            }}
-            exactVerticesControl={{
-              id: "bento-exact-vertices",
-              checked: gridExactVertices,
-              onCheckedChange: setGridExactVertices,
-            }}
-            bareControl={{
-              id: "bento-section-bare",
-              checked: bentoSectionBare,
-              onCheckedChange: setBentoSectionBare,
-            }}
-          />
+            <GridControlsBar
+              testId="bento-grid-controls"
+              rulesAriaLabel="Grid partition rules"
+              rules={gridRules}
+              onRulesChange={setGridRules}
+              edgesAriaLabel="Grid outer edges"
+              edges={gridEdges}
+              onEdgesChange={setGridEdges}
+              marksAriaLabel="Grid corner marks"
+              marks={gridMarks}
+              onMarksChange={setGridMarks}
+              gapControl={{
+                ariaLabel: "Grid cell spacing",
+                value: gridGap,
+                onChange: setGridGap,
+              }}
+              colsControl={{
+                ariaLabel: "Grid columns",
+                value: gridCols,
+                onChange: setGridCols,
+              }}
+              exactVerticesControl={{
+                id: "bento-exact-vertices",
+                checked: gridExactVertices,
+                onCheckedChange: setGridExactVertices,
+              }}
+            />
 
-          {showAnatomyTags && (
-            <div className={bentoInsetClass}>
+            {showAnatomyTags && (
               <div
                 data-testid="section-grid-anatomy-legend"
                 className="flex flex-col gap-3 rounded-xl border border-dashed border-border bg-background/80 p-4 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <code className="font-mono text-foreground">
-                    Page ({railGuide}) → Section (tone=&quot;muted&quot;
-                    {bentoSectionBare ? ", bare" : ""}
-                    {bentoSectionMarks !== "none"
-                      ? `, marks="${bentoSectionMarks}"`
-                      : ""}
-                    ) → Grid (rules=&quot;{gridRules}&quot;, edges=&quot;
-                    {gridEdges}&quot;
+                    Section (tone=&quot;muted&quot;) → Container → Grid
+                    (rules=&quot;{gridRules}&quot;, edges=&quot;{gridEdges}
+                    &quot;
                     {gridMarks !== "none" ? `, marks="${gridMarks}"` : ""}
                     {hasMainExactVertices ? ", GridVertices" : ", 0-JS CSS"})
                   </code>
                   <span className="text-muted-foreground">
-                    {gridEdges === "flush"
-                      ? "Section owns page rails; Grid clips outer edges for zero double borders."
-                      : isMainPartitioned
-                        ? "Grid owns its own perimeter and interior cell rules."
-                        : "Spaced cells and untouched Cards breathe with active Theme framing."}
+                    {isMainPartitioned
+                      ? "Grid owns its own perimeter and interior cell rules."
+                      : "Spaced cells and untouched Cards breathe with active Theme framing."}
                   </span>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                  <div className="flex flex-col gap-0.5">
-                    <p className="font-mono font-medium text-foreground">
-                      &lt;Page&gt; → &lt;Section&gt; (Subgrid)
-                    </p>
-                    <p className="text-muted-foreground">
-                      1-level 3-track CSS subgrid aligns direct children to the
-                      content column with zero wrapper nesting.
-                    </p>
-                  </div>
-                  <div className="flex flex-col gap-0.5">
-                    <p className="font-mono font-medium text-foreground">
-                      &lt;Grid rules=&quot;{gridRules}&quot; edges=&quot;
-                      {gridEdges}&quot;&gt;
-                    </p>
-                    <p className="text-muted-foreground">
-                      Pure Server Component by default. Rules, edges, and
-                      4-corner marks ship with zero client JS.
-                    </p>
-                  </div>
-                  <div className="flex flex-col gap-0.5">
-                    <p className="font-mono font-medium text-foreground">
-                      {hasMainExactVertices
-                        ? "<GridVertices /> (Opt-in JS)"
-                        : "0-JS CSS 4-Corner Marks"}
-                    </p>
-                    <p className="text-muted-foreground">
-                      {hasMainExactVertices
-                        ? "Measures subpixel cell geometry to paint all 9 topological vertex roles."
-                        : "Toggle Exact vertices above to opt into full T-junction & cross vertices."}
-                    </p>
-                  </div>
                 </div>
 
                 <pre
                   tabIndex={0}
-                  aria-label="Flush Grid JSX snippet"
+                  aria-label="Grid JSX snippet"
                   className="overflow-x-auto rounded-lg border border-border bg-muted/60 px-3 py-2 font-mono text-xs leading-relaxed text-foreground focus-visible:outline-2 focus-visible:outline-ring"
                 >
                   <code>{jsxSnippet}</code>
                 </pre>
               </div>
-            </div>
-          )}
-
-          <Grid
-            rules={gridRules}
-            edges={gridEdges}
-            marks={gridMarks}
-            markOverlay={hasMainExactVertices ? <GridVertices /> : undefined}
-            className={cn(
-              resolveCols(
-                "grid-cols-[minmax(0,1fr)] md:grid-cols-2 xl:grid-cols-3"
-              ),
-              !isMainPartitioned && gridGapClass
             )}
-          >
-            <Cell
+
+            <Grid
+              rules={gridRules}
+              edges={gridEdges}
+              marks={gridMarks}
+              markOverlay={hasMainExactVertices ? <GridVertices /> : undefined}
               className={cn(
-                "flex flex-col gap-4 bg-card",
-                !isMainPartitioned && "rounded-xl border border-border"
+                resolveCols(
+                  "grid-cols-[minmax(0,1fr)] md:grid-cols-2 xl:grid-cols-3"
+                ),
+                !isMainPartitioned && gridGapClass
               )}
             >
-              {showAnatomyTags && (
-                <span className="font-mono text-xs text-muted-foreground">
-                  Cell 1 · &lt;Cell&gt; + &lt;Well&gt;
-                </span>
-              )}
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-medium">Recessed Well</h3>
-                <Badge variant="outline">Local Primitive</Badge>
-              </div>
-              <Well>
-                <p className="text-sm font-medium">Sunken Telemetry Cavity</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Creates a recessed surface inside a raised container that
-                  adapts automatically in both light and dark Color modes.
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <Badge variant="secondary">Sunken depth</Badge>
-                  <Badge variant="outline">Surface-aware</Badge>
+              <Cell
+                className={cn(
+                  "flex flex-col gap-4 bg-card",
+                  !isMainPartitioned && "rounded-xl border border-border"
+                )}
+              >
+                {showAnatomyTags && (
+                  <span className="font-mono text-xs text-muted-foreground">
+                    Cell 1 · &lt;Cell&gt; + &lt;Well&gt;
+                  </span>
+                )}
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-medium">Recessed Well</h3>
+                  <Badge variant="outline">Local Primitive</Badge>
                 </div>
-              </Well>
-
-              <ComponentSlot slug="separator" filter={filter}>
-                <div className="flex flex-col gap-2">
-                  <Separator />
-                  <div className="flex h-5 items-center gap-3 text-xs text-muted-foreground">
-                    <span>5 Domains</span>
-                    <Separator orientation="vertical" className="self-center" />
-                    <span>10 Families</span>
-                    <Separator orientation="vertical" className="self-center" />
-                    <span>17 Components</span>
+                <Well>
+                  <p className="text-sm font-medium">Sunken Telemetry Cavity</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Creates a recessed surface inside a raised container that
+                    adapts automatically in both light and dark Color modes.
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Badge variant="secondary">Sunken depth</Badge>
+                    <Badge variant="outline">Surface-aware</Badge>
                   </div>
-                </div>
-              </ComponentSlot>
+                </Well>
 
-              <ComponentSlot slug="aspect-ratio" filter={filter}>
-                <AspectRatio ratio={16 / 6}>
-                  <div className="flex size-full items-center justify-between rounded-xl border border-border bg-muted p-4">
-                    <div className="flex flex-col gap-0.5">
-                      <p className="text-sm font-medium">AspectRatio 16:6</p>
-                      <p className="text-xs text-muted-foreground">
-                        Concentric inner surface frame
-                      </p>
+                <ComponentSlot slug="separator" filter={filter}>
+                  <div className="flex flex-col gap-2">
+                    <Separator />
+                    <div className="flex h-5 items-center gap-3 text-xs text-muted-foreground">
+                      <span>5 Domains</span>
+                      <Separator
+                        orientation="vertical"
+                        className="self-center"
+                      />
+                      <span>10 Families</span>
+                      <Separator
+                        orientation="vertical"
+                        className="self-center"
+                      />
+                      <span>17 Components</span>
                     </div>
-                    <Badge>Clean</Badge>
                   </div>
-                </AspectRatio>
-              </ComponentSlot>
-            </Cell>
+                </ComponentSlot>
 
-            <Cell
-              className={cn(
-                "flex flex-col gap-4 bg-card",
-                !isMainPartitioned && "rounded-xl border border-border"
-              )}
-            >
-              {showAnatomyTags && (
-                <span className="font-mono text-xs text-muted-foreground">
-                  Cell 2 · &lt;Cell&gt; + &lt;Accordion&gt;
-                </span>
-              )}
-              <ComponentSlot slug="accordion" filter={filter}>
-                <div className="flex flex-col gap-2">
-                  <h3 className="text-sm font-medium">Accordion</h3>
-                  <Accordion defaultValue={["bridge"]}>
-                    <AccordionItem value="bridge">
-                      <AccordionTrigger>
-                        Why do vendored components stay untouched?
-                      </AccordionTrigger>
-                      <AccordionContent>
-                        The CSS Bridge styles every vendored component from the
-                        consuming side using layered tokens, so CLI updates stay
-                        clean and conflict-free.
-                      </AccordionContent>
-                    </AccordionItem>
-                    <AccordionItem value="concentric">
-                      <AccordionTrigger>
-                        How are concentric radii computed?
-                      </AccordionTrigger>
-                      <AccordionContent>
-                        Inner radii subtract frame padding and border width
-                        directly in CSS while preserving sharp corners at zero
-                        radius.
-                      </AccordionContent>
-                    </AccordionItem>
-                    <AccordionItem value="guardrails">
-                      <AccordionTrigger>
-                        What do live Guardrails verify?
-                      </AccordionTrigger>
-                      <AccordionContent>
-                        Accessible text and boundary contrast, advisory
-                        perceptual readability, and surface finish consistency.
-                      </AccordionContent>
-                    </AccordionItem>
-                  </Accordion>
-                </div>
-              </ComponentSlot>
-
-              <ComponentSlot slug="collapsible" filter={filter}>
-                <Collapsible defaultOpen className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-medium">
-                      Guardrails Summary (3)
-                    </span>
-                    <CollapsibleTrigger
-                      render={
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Toggle Guardrails summary"
-                        />
-                      }
-                    >
-                      <ChevronsUpDownIcon />
-                    </CollapsibleTrigger>
-                  </div>
-                  <CollapsibleContent>
-                    <div className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-                      <p>29 / 29 contrast pairs pass WCAG 2.2 AA standards</p>
-                      <p>Zero conflicting surface physics defaults active</p>
-                      <p>Pre-paint restoration stays flicker-free on reload</p>
+                <ComponentSlot slug="aspect-ratio" filter={filter}>
+                  <AspectRatio ratio={16 / 6}>
+                    <div className="flex size-full items-center justify-between rounded-xl border border-border bg-muted p-4">
+                      <div className="flex flex-col gap-0.5">
+                        <p className="text-sm font-medium">AspectRatio 16:6</p>
+                        <p className="text-xs text-muted-foreground">
+                          Concentric inner surface frame
+                        </p>
+                      </div>
+                      <Badge>Clean</Badge>
                     </div>
-                  </CollapsibleContent>
-                </Collapsible>
-              </ComponentSlot>
-            </Cell>
+                  </AspectRatio>
+                </ComponentSlot>
+              </Cell>
 
-            <Card className="min-w-0 justify-center md:col-span-2 xl:col-span-1">
-              <CardContent>
-                <div className="flex flex-col gap-4">
-                  {showAnatomyTags && (
-                    <span className="font-mono text-xs text-muted-foreground">
-                      Cell 3 · &lt;Card&gt; (auto-flattened when partitioned)
-                    </span>
-                  )}
-                  <ComponentSlot slug="empty" filter={filter}>
-                    <Empty>
-                      <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                          <LayersIcon />
-                        </EmptyMedia>
-                        <EmptyTitle>No Scoped Overrides Active</EmptyTitle>
-                        <EmptyDescription>
-                          All Component Families and individual components
-                          inherit your active global Theme cleanly until you add
-                          a scoped override.
-                        </EmptyDescription>
-                      </EmptyHeader>
-                      <EmptyContent>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            toast.add({
-                              title: "Tip: Open the Themer",
-                              description:
-                                "Use Family & Component Override chips or click any element with the Inspector to customize its scope.",
-                              type: "info",
-                            })
-                          }
-                        >
-                          Preview Scope Drawer tip
-                        </Button>
-                      </EmptyContent>
-                    </Empty>
-                  </ComponentSlot>
-                </div>
-              </CardContent>
-            </Card>
-          </Grid>
+              <Cell
+                className={cn(
+                  "flex flex-col gap-4 bg-card",
+                  !isMainPartitioned && "rounded-xl border border-border"
+                )}
+              >
+                {showAnatomyTags && (
+                  <span className="font-mono text-xs text-muted-foreground">
+                    Cell 2 · &lt;Cell&gt; + &lt;Accordion&gt;
+                  </span>
+                )}
+                <ComponentSlot slug="accordion" filter={filter}>
+                  <div className="flex flex-col gap-2">
+                    <h3 className="text-sm font-medium">Accordion</h3>
+                    <Accordion defaultValue={["bridge"]}>
+                      <AccordionItem value="bridge">
+                        <AccordionTrigger>
+                          Why do vendored components stay untouched?
+                        </AccordionTrigger>
+                        <AccordionContent>
+                          The CSS Bridge styles every vendored component from
+                          the consuming side using layered tokens, so CLI
+                          updates stay clean and conflict-free.
+                        </AccordionContent>
+                      </AccordionItem>
+                      <AccordionItem value="concentric">
+                        <AccordionTrigger>
+                          How are concentric radii computed?
+                        </AccordionTrigger>
+                        <AccordionContent>
+                          Inner radii subtract frame padding and border width
+                          directly in CSS while preserving sharp corners at zero
+                          radius.
+                        </AccordionContent>
+                      </AccordionItem>
+                      <AccordionItem value="guardrails">
+                        <AccordionTrigger>
+                          What do live Guardrails verify?
+                        </AccordionTrigger>
+                        <AccordionContent>
+                          Accessible text and boundary contrast, advisory
+                          perceptual readability, and surface finish
+                          consistency.
+                        </AccordionContent>
+                      </AccordionItem>
+                    </Accordion>
+                  </div>
+                </ComponentSlot>
+
+                <ComponentSlot slug="collapsible" filter={filter}>
+                  <Collapsible defaultOpen className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium">
+                        Guardrails Summary (3)
+                      </span>
+                      <CollapsibleTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Toggle Guardrails summary"
+                          />
+                        }
+                      >
+                        <ChevronsUpDownIcon />
+                      </CollapsibleTrigger>
+                    </div>
+                    <CollapsibleContent>
+                      <div className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+                        <p>29 / 29 contrast pairs pass WCAG 2.2 AA standards</p>
+                        <p>Zero conflicting surface physics defaults active</p>
+                        <p>
+                          Pre-paint restoration stays flicker-free on reload
+                        </p>
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+                </ComponentSlot>
+              </Cell>
+
+              <Card className="min-w-0 justify-center md:col-span-2 xl:col-span-1">
+                <CardContent>
+                  <div className="flex flex-col gap-4">
+                    {showAnatomyTags && (
+                      <span className="font-mono text-xs text-muted-foreground">
+                        Cell 3 · &lt;Card&gt; (auto-flattened when partitioned)
+                      </span>
+                    )}
+                    <ComponentSlot slug="empty" filter={filter}>
+                      <Empty>
+                        <EmptyHeader>
+                          <EmptyMedia variant="icon">
+                            <LayersIcon />
+                          </EmptyMedia>
+                          <EmptyTitle>No Scoped Overrides Active</EmptyTitle>
+                          <EmptyDescription>
+                            All Component Families and individual components
+                            inherit your active global Theme cleanly until you
+                            add a scoped override.
+                          </EmptyDescription>
+                        </EmptyHeader>
+                        <EmptyContent>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              toast.add({
+                                title: "Tip: Open the Themer",
+                                description:
+                                  "Use Family & Component Override chips or click any element with the Inspector to customize its scope.",
+                                type: "info",
+                              })
+                            }
+                          >
+                            Preview Scope Drawer tip
+                          </Button>
+                        </EmptyContent>
+                      </Empty>
+                    </ComponentSlot>
+                  </div>
+                </CardContent>
+              </Card>
+            </Grid>
+          </Container>
         </Section>
       )}
 
@@ -909,74 +811,75 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
           aria-label="Framed Grid inside a Section"
           tone="default"
           space={sectionRhythm}
-          marks={paddedSectionMarks}
-          className="scroll-mt-14 gap-y-6"
+          className="scroll-mt-14"
         >
-          <SectionHeader className={paddedInsetClass}>
-            <SectionEyebrow>
-              {showAnatomyTags
-                ? "<SectionHeader> · Architecture 04B · Framed Grid"
-                : "Architecture 04B · Framed Grid & Opt-in Vertices"}
-            </SectionEyebrow>
-            <SectionTitle as="h2">Framed Grid inside a Section</SectionTitle>
-            <SectionDescription>
-              Compare{" "}
-              <code className="font-mono text-xs">edges=&quot;all&quot;</code>{" "}
-              and{" "}
-              <code className="font-mono text-xs">
-                edges=&quot;rounded&quot;
-              </code>{" "}
-              against flush rails above, and toggle{" "}
-              <code className="font-mono text-xs">&lt;GridVertices /&gt;</code>{" "}
-              to upgrade 0-JS 4-corner marks into exact measured vertices.
-            </SectionDescription>
-            <SectionAction>
-              <Badge variant="outline">
-                edges=&quot;{paddedGridEdges}&quot; ·{" "}
-                {hasPaddedExactVertices ? "GridVertices" : "0-JS CSS"}
-              </Badge>
-            </SectionAction>
-          </SectionHeader>
+          <Container width={containerWidth} className="flex flex-col gap-6">
+            <SectionHeader>
+              <SectionEyebrow>
+                {showAnatomyTags
+                  ? "<SectionHeader> · Architecture 04B · Framed Grid"
+                  : "Architecture 04B · Framed Grid & Opt-in Vertices"}
+              </SectionEyebrow>
+              <SectionTitle as="h2">Framed Grid inside a Section</SectionTitle>
+              <SectionDescription>
+                Compare{" "}
+                <code className="font-mono text-xs">edges=&quot;all&quot;</code>
+                ,{" "}
+                <code className="font-mono text-xs">
+                  edges=&quot;rounded&quot;
+                </code>
+                , and{" "}
+                <code className="font-mono text-xs">
+                  edges=&quot;none&quot;
+                </code>
+                , and toggle{" "}
+                <code className="font-mono text-xs">
+                  &lt;GridVertices /&gt;
+                </code>{" "}
+                to upgrade 0-JS 4-corner marks into measured vertices.
+              </SectionDescription>
+              <SectionAction>
+                <Badge variant="outline">
+                  edges=&quot;{paddedGridEdges}&quot; ·{" "}
+                  {hasPaddedExactVertices ? "GridVertices" : "0-JS CSS"}
+                </Badge>
+              </SectionAction>
+            </SectionHeader>
 
-          <GridControlsBar
-            testId="bento-grid-padded-controls"
-            className={paddedInsetClass}
-            sectionMarksAriaLabel="Padded section marks override"
-            sectionMarks={paddedSectionMarks}
-            onSectionMarksChange={setPaddedSectionMarks}
-            rulesAriaLabel="Padded grid partition rules"
-            rules={paddedGridRules}
-            onRulesChange={setPaddedGridRules}
-            edgesAriaLabel="Padded grid outer edges"
-            edges={paddedGridEdges}
-            onEdgesChange={setPaddedGridEdges}
-            marksAriaLabel="Padded grid corner marks"
-            marks={paddedGridMarks}
-            onMarksChange={setPaddedGridMarks}
-            exactVerticesControl={{
-              id: "bento-padded-exact-vertices",
-              checked: paddedExactVertices,
-              onCheckedChange: setPaddedExactVertices,
-            }}
-          />
+            <GridControlsBar
+              testId="bento-grid-padded-controls"
+              rulesAriaLabel="Padded grid partition rules"
+              rules={paddedGridRules}
+              onRulesChange={setPaddedGridRules}
+              edgesAriaLabel="Padded grid outer edges"
+              edges={paddedGridEdges}
+              onEdgesChange={setPaddedGridEdges}
+              marksAriaLabel="Padded grid corner marks"
+              marks={paddedGridMarks}
+              onMarksChange={setPaddedGridMarks}
+              exactVerticesControl={{
+                id: "bento-padded-exact-vertices",
+                checked: paddedExactVertices,
+                onCheckedChange: setPaddedExactVertices,
+              }}
+            />
 
-          {showAnatomyTags && (
-            <div className={paddedInsetClass}>
+            {showAnatomyTags && (
               <div
                 data-testid="section-grid-padded-anatomy-legend"
                 className="flex flex-col gap-3 rounded-xl border border-dashed border-border bg-muted/35 p-4 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <code className="font-mono text-foreground">
-                    Section (marks=&quot;{paddedSectionMarks}&quot;) → Grid
-                    (rules=&quot;{paddedGridRules}&quot;, edges=&quot;
-                    {paddedGridEdges}&quot;, marks=&quot;{paddedGridMarks}&quot;
+                    Section → Container → Grid (rules=&quot;{paddedGridRules}
+                    &quot;, edges=&quot;{paddedGridEdges}&quot;, marks=&quot;
+                    {paddedGridMarks}&quot;
                     {hasPaddedExactVertices ? ", GridVertices" : ", 0-JS CSS"})
                   </code>
                   <span className="text-muted-foreground">
                     {isPaddedPartitioned
                       ? "Grid owns its perimeter frame and inner partition rules."
-                      : "Gapped Cards breathe inside the content column with active Theme framing."}
+                      : "Gapped Cards breathe inside the container with active Theme framing."}
                   </span>
                 </div>
 
@@ -988,109 +891,109 @@ export function SectionFraming({ filter }: { filter: PlaygroundFilterResult }) {
                   <code>{paddedJsxSnippet}</code>
                 </pre>
               </div>
-            </div>
-          )}
+            )}
 
-          <div className={paddedInsetClass}>
-            <Grid
-              rules={paddedGridRules}
-              edges={paddedGridEdges}
-              marks={paddedGridMarks}
-              markOverlay={
-                hasPaddedExactVertices ? <GridVertices /> : undefined
-              }
-              className={cn(
-                resolveCols(
-                  "grid-cols-[minmax(0,1fr)] md:grid-cols-2 xl:grid-cols-3"
-                ),
-                !isPaddedPartitioned && gridGapClass
-              )}
-            >
-              <Card className="min-w-0">
-                <CardHeader>
-                  {showAnatomyTags && (
-                    <span className="font-mono text-xs text-muted-foreground">
-                      Cell 1 · &lt;Card&gt; inside framed Grid
-                    </span>
-                  )}
-                  <CardTitle>Orthogonal Edges</CardTitle>
-                  <CardDescription>
-                    Switch <code className="font-mono text-xs">edges</code>{" "}
-                    between <strong>All edges</strong>, <strong>Rounded</strong>
-                    , <strong>Inner only</strong>, and <strong>Flush</strong>{" "}
-                    independently of interior rules.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-wrap gap-2">
-                  <Badge variant="secondary">
-                    edges=&quot;{paddedGridEdges}&quot;
-                  </Badge>
-                  <Badge variant="outline">
-                    rules=&quot;{paddedGridRules}&quot;
-                  </Badge>
-                </CardContent>
-              </Card>
-
-              <Card className="min-w-0">
-                <CardHeader>
-                  {showAnatomyTags && (
-                    <span className="font-mono text-xs text-muted-foreground">
-                      Cell 2 · &lt;Card&gt; (follows Theme framing in gapped)
-                    </span>
-                  )}
-                  <CardTitle>Partitioned vs Gapped</CardTitle>
-                  <CardDescription>
-                    Set Rules to <strong>Gapped</strong> and Edges to{" "}
-                    <strong>Inner only</strong> so every Card regains its active
-                    Container Framing, radius, and shadow.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-wrap gap-2">
-                  <Badge variant="secondary">
-                    {isPaddedPartitioned ? "Partitioned" : "Gapped"}
-                  </Badge>
-                  <Badge variant="outline">
-                    {isPaddedPartitioned
-                      ? "Cards auto-flattened"
-                      : "Cards framed"}
-                  </Badge>
-                </CardContent>
-              </Card>
-
-              <Cell
+            <div>
+              <Grid
+                rules={paddedGridRules}
+                edges={paddedGridEdges}
+                marks={paddedGridMarks}
+                markOverlay={
+                  hasPaddedExactVertices ? <GridVertices /> : undefined
+                }
                 className={cn(
-                  "flex flex-col justify-between gap-4 bg-card md:col-span-2 xl:col-span-1",
-                  !isPaddedPartitioned && "rounded-xl border border-border"
+                  resolveCols(
+                    "grid-cols-[minmax(0,1fr)] md:grid-cols-2 xl:grid-cols-3"
+                  ),
+                  !isPaddedPartitioned && gridGapClass
                 )}
               >
-                <div className="flex flex-col gap-2">
-                  {showAnatomyTags && (
-                    <span className="font-mono text-xs text-muted-foreground">
-                      Cell 3 · &lt;Cell&gt; + &lt;Well&gt;
-                    </span>
+                <Card className="min-w-0">
+                  <CardHeader>
+                    {showAnatomyTags && (
+                      <span className="font-mono text-xs text-muted-foreground">
+                        Cell 1 · &lt;Card&gt; inside framed Grid
+                      </span>
+                    )}
+                    <CardTitle>Orthogonal Edges</CardTitle>
+                    <CardDescription>
+                      Switch <code className="font-mono text-xs">edges</code>{" "}
+                      between <strong>All edges</strong>,{" "}
+                      <strong>Rounded</strong>, <strong>Inner only</strong>, and{" "}
+                      <strong>Flush</strong> independently of interior rules.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex flex-wrap gap-2">
+                    <Badge variant="secondary">
+                      edges=&quot;{paddedGridEdges}&quot;
+                    </Badge>
+                    <Badge variant="outline">
+                      rules=&quot;{paddedGridRules}&quot;
+                    </Badge>
+                  </CardContent>
+                </Card>
+
+                <Card className="min-w-0">
+                  <CardHeader>
+                    {showAnatomyTags && (
+                      <span className="font-mono text-xs text-muted-foreground">
+                        Cell 2 · &lt;Card&gt; (follows Theme framing in gapped)
+                      </span>
+                    )}
+                    <CardTitle>Partitioned vs Gapped</CardTitle>
+                    <CardDescription>
+                      Set Rules to <strong>Gapped</strong> and Edges to{" "}
+                      <strong>Inner only</strong> so every Card regains its
+                      active Container Framing, radius, and shadow.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex flex-wrap gap-2">
+                    <Badge variant="secondary">
+                      {isPaddedPartitioned ? "Partitioned" : "Gapped"}
+                    </Badge>
+                    <Badge variant="outline">
+                      {isPaddedPartitioned
+                        ? "Cards auto-flattened"
+                        : "Cards framed"}
+                    </Badge>
+                  </CardContent>
+                </Card>
+
+                <Cell
+                  className={cn(
+                    "flex flex-col justify-between gap-4 bg-card md:col-span-2 xl:col-span-1",
+                    !isPaddedPartitioned && "rounded-xl border border-border"
                   )}
-                  <h3 className="text-sm font-medium">
-                    0-JS Default, Opt-in Vertices
-                  </h3>
-                  <p className="text-xs text-muted-foreground">
-                    Pure-CSS 4-corner marks paint with zero observers. Enable{" "}
-                    <strong>Exact vertices</strong> to mount{" "}
-                    <code className="font-mono text-xs">
-                      &lt;GridVertices /&gt;
-                    </code>{" "}
-                    for interior T-junctions and crosses.
-                  </p>
-                </div>
-                <Well size="sm">
-                  <p className="font-mono text-xs text-muted-foreground">
-                    {paddedExactVertices
-                      ? "Active: <GridVertices /> measured subpixel vertices"
-                      : "Active: 0-JS CSS ::after 4-corner marks (0 observers)"}
-                  </p>
-                </Well>
-              </Cell>
-            </Grid>
-          </div>
+                >
+                  <div className="flex flex-col gap-2">
+                    {showAnatomyTags && (
+                      <span className="font-mono text-xs text-muted-foreground">
+                        Cell 3 · &lt;Cell&gt; + &lt;Well&gt;
+                      </span>
+                    )}
+                    <h3 className="text-sm font-medium">
+                      0-JS Default, Opt-in Vertices
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      Pure-CSS 4-corner marks paint with zero observers. Enable{" "}
+                      <strong>Exact vertices</strong> to mount{" "}
+                      <code className="font-mono text-xs">
+                        &lt;GridVertices /&gt;
+                      </code>{" "}
+                      for interior T-junctions and crosses.
+                    </p>
+                  </div>
+                  <Well size="sm">
+                    <p className="font-mono text-xs text-muted-foreground">
+                      {paddedExactVertices
+                        ? "Active: <GridVertices /> measured subpixel vertices"
+                        : "Active: 0-JS CSS ::after 4-corner marks (0 observers)"}
+                    </p>
+                  </Well>
+                </Cell>
+              </Grid>
+            </div>
+          </Container>
         </Section>
       )}
     </>

@@ -706,7 +706,7 @@ function classifySelectorAndExtractRootAttrs(selector: string): {
 }
 
 const SILENT_NON_ROOT_SELECTOR_RE =
-  /^(?:\*|body|table|::selection|:focus-visible|:where\(|\[data-slot=|\[data-tabular\]|\[data-depth=|\[data-grid|\[data-frame|\[data-page|\[data-section|\[data-cell|\[data-rules|\[data-edges|\[data-marks|\[data-cols|\[data-mark-layer|\[data-mark-vertex|\[data-ui-)/
+  /^(?:\*|body|table|::selection|:focus-visible|:where\(|\[data-slot=|\[data-tabular\]|\[data-depth=|\[data-grid|\[data-frame|\[data-container|\[data-section|\[data-cell|\[data-rules|\[data-edges|\[data-marks|\[data-cols|\[data-mark-layer|\[data-mark-vertex|\[data-ui-)/
 
 function isSilentNonRootSelector(normalized: string): boolean {
   return SILENT_NON_ROOT_SELECTOR_RE.test(normalized)

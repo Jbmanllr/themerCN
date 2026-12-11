@@ -605,9 +605,10 @@ describe("3-stage parseThemeCss & universal parseImportInput round-trips", () =>
       @layer themer-shadow-base { .shadow-md { --tw-shadow: 0 2px 4px black; } }
       @layer themer-shadow-variants { .hover\\:shadow-lg:hover { --tw-shadow: 0 4px 8px black; } }
       [data-frame="panel"] [data-slot="card"] { --card-radius: 99px; }
-      [data-page] { --page-gutter: 2rem; }
+      [data-container] { --container-gutter: 2rem; }
       [data-section] { --section-space: 4rem; }
-      [data-cell] { --cell-pad: 2rem; }
+      [data-cell][data-pattern="hatched"] { --cell-pad: 2rem; }
+      [data-grid-mark] { --mark-size: 8px; }
       [data-rules="rows cols"] { --rule-width: 2px; }
       [data-edges="rounded"] { --edge-radius: 12px; }
       [data-marks="crosshair"] { --mark-size: 12px; }

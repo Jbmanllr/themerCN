@@ -17,6 +17,7 @@ import {
   TableIcon,
   XIcon,
 } from "lucide-react"
+import Link from "next/link"
 import {
   useCallback,
   useEffect,
@@ -48,17 +49,15 @@ import { SectionOverlays } from "@/components/playground/section-overlays"
 import { SectionScopes } from "@/components/playground/section-scopes"
 import { AppSidebar } from "@/components/primitives/app-sidebar"
 import {
-  Page,
+  Container,
   Section,
   SectionAction,
-  SectionBreak,
   SectionDescription,
   SectionEyebrow,
   SectionHeader,
   SectionTitle,
   type SectionTone,
 } from "@/components/primitives/section"
-import { pageGuideToProps } from "@/lib/canvas-layout"
 import {
   ARCHITECTURE_SECTIONS,
   filterPlaygroundCatalog,
@@ -263,9 +262,7 @@ function PlaygroundWorkspace({
   filter: PlaygroundFilterResult
 }) {
   const { setOpenMobile } = useSidebar()
-  const { railGuide, railMarks, railWidth } = useCanvasLayout()
-  const pageGuide = pageGuideToProps(railGuide)
-  const railInsetClass = pageGuide.rails ? "px-5 sm:px-6" : undefined
+  const { containerWidth } = useCanvasLayout()
 
   const handleNavigate = useCallback(
     (
@@ -655,6 +652,18 @@ function PlaygroundWorkspace({
               {direction.toUpperCase()}
             </Toggle>
 
+            <div className="hidden sm:block">
+              <Button
+                size="sm"
+                variant="outline"
+                nativeButton={false}
+                render={<Link href="/concepts" />}
+              >
+                <LayersIcon aria-hidden="true" data-icon="inline-start" />
+                Concepts
+              </Button>
+            </div>
+
             <Button
               type="button"
               size="sm"
@@ -672,13 +681,7 @@ function PlaygroundWorkspace({
           className="flex min-w-0 flex-1 flex-col"
         >
           {!filter.isFiltering && (
-            <Page
-              data-testid="playground-page"
-              rails={pageGuide.rails}
-              breaks={pageGuide.breaks}
-              marks={railMarks}
-              width={railWidth}
-            >
+            <div data-testid="playground-page" className="w-full">
               <SectionHero
                 direction={direction}
                 sidebarVariant={sidebarVariant}
@@ -704,35 +707,30 @@ function PlaygroundWorkspace({
 
               <SectionScopes />
 
-              <SectionBreak
-                variant="hatched"
-                size="default"
-                data-testid="playground-showcase-break"
-              />
-
               <Section
                 as="section"
                 tone="inverted"
                 space="sm"
-                marks="crosshair"
                 aria-label="Component Showcase"
                 data-testid="component-showcase-divider"
               >
-                <SectionHeader className={railInsetClass}>
-                  <SectionEyebrow>Component Catalog</SectionEyebrow>
-                  <SectionTitle as="h2">Component Showcase</SectionTitle>
-                  <SectionDescription>
-                    Every untouched shadcn/ui component grouped by role and
-                    styled live by the active Theme, with Meso Panels and Cards
-                    living inside editorial page bands.
-                  </SectionDescription>
-                  <SectionAction>
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-current/25 px-3 py-1 font-mono text-xs">
-                      <span className="tabular-nums">62</span> components · 10
-                      Local Primitives
-                    </span>
-                  </SectionAction>
-                </SectionHeader>
+                <Container width={containerWidth}>
+                  <SectionHeader>
+                    <SectionEyebrow>Component Catalog</SectionEyebrow>
+                    <SectionTitle as="h2">Component Showcase</SectionTitle>
+                    <SectionDescription>
+                      Every untouched shadcn/ui component grouped by role and
+                      styled live by the active Theme, with Meso Panels and
+                      Cards living inside clean sections.
+                    </SectionDescription>
+                    <SectionAction>
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-current/25 px-3 py-1 font-mono text-xs">
+                        <span className="tabular-nums">62</span> components · 10
+                        Local Primitives
+                      </span>
+                    </SectionAction>
+                  </SectionHeader>
+                </Container>
               </Section>
 
               {componentSections.map((section, index) =>
@@ -741,24 +739,15 @@ function PlaygroundWorkspace({
                   `Catalog ${String(index + 1).padStart(2, "0")}`
                 )
               )}
-            </Page>
+            </div>
           )}
 
           {filter.isFiltering && (
-            <Page
-              data-testid="playground-page"
-              rails={pageGuide.rails}
-              breaks={pageGuide.breaks}
-              marks={railMarks}
-              width={railWidth}
-            >
+            <div data-testid="playground-page" className="w-full">
               <Section as="section" space="sm" tone="muted">
-                <div
-                  className={
-                    railInsetClass
-                      ? `flex flex-wrap items-center justify-between gap-2 text-xs ${railInsetClass}`
-                      : "flex flex-wrap items-center justify-between gap-2 text-xs"
-                  }
+                <Container
+                  width={containerWidth}
+                  className="flex flex-wrap items-center justify-between gap-2 text-xs"
                 >
                   <span>
                     Showing{" "}
@@ -775,12 +764,12 @@ function PlaygroundWorkspace({
                   >
                     Clear filter
                   </Button>
-                </div>
+                </Container>
               </Section>
 
               {filter.matchCount === 0 ? (
                 <Section as="section" space="default">
-                  <div className={railInsetClass}>
+                  <Container width={containerWidth}>
                     <Empty>
                       <EmptyHeader>
                         <EmptyMedia variant="icon">
@@ -805,7 +794,7 @@ function PlaygroundWorkspace({
                         </Button>
                       </EmptyContent>
                     </Empty>
-                  </div>
+                  </Container>
                 </Section>
               ) : (
                 <>
@@ -826,7 +815,7 @@ function PlaygroundWorkspace({
                     )}
                 </>
               )}
-            </Page>
+            </div>
           )}
         </div>
       </SidebarInset>

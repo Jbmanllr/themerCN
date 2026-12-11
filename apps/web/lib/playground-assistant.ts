@@ -263,8 +263,8 @@ const TOPIC_RULES: readonly {
   {
     topic: "primitives",
     pattern:
-      /\b(bento|well|sunken|primitives?|marks|grid|vertices|cell|page|section|panel|rail|sidebar|itembody|partition)\b/i,
-    text: "The 10 consumer-side Local Primitives—frameProps, <Page>/<Section>, <Grid>/<Cell>, <GridVertices>, <Marks>, <Panel>/<PanelSurface>, <CardSurface>, <AppSidebar>, <ItemBody>, and <Well>—live in apps/web/components/primitives/ with zero themercn runtime imports and stay off <html> per ADR 0004.",
+      /\b(bento|well|sunken|primitives?|marks|grid|vertices|cell|container|section|panel|rail|sidebar|itembody|partition)\b/i,
+    text: "The 10 consumer-side Local Primitives—frameProps, <Container>/<Section>, <Grid>/<Cell>, <GridVertices>, <Marks>, <Panel>/<PanelSurface>, <CardSurface>, <AppSidebar>, <ItemBody>, and <Well>—live in apps/web/components/primitives/ with zero themercn runtime imports and stay off <html> per ADR 0004.",
   },
 ]
 

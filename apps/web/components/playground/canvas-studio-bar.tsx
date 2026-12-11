@@ -19,26 +19,23 @@ import {
   type FrameCap,
   type FrameComposition,
 } from "@/components/primitives/frame-props"
-import { Section } from "@/components/primitives/section"
+import { Container, Section } from "@/components/primitives/section"
 import {
   CANVAS_GRID_COLUMN_OPTIONS,
   CANVAS_GRID_EDGES_OPTIONS,
   CANVAS_GRID_GAP_OPTIONS,
   CANVAS_GRID_RULES_OPTIONS,
+  CONTAINER_WIDTH_OPTIONS,
   CORNER_MARKS_OPTIONS,
-  PAGE_RAIL_WIDTH_OPTIONS,
   PAGE_SECTION_RHYTHM_OPTIONS,
-  SECTION_GUIDE_OPTIONS,
   isCanvasGridColumns,
   isCanvasGridEdges,
   isCanvasGridGap,
   isCanvasGridRules,
+  isContainerWidthOption,
   isCornerMarksOption,
-  isPageRailWidthOption,
   isPageSectionRhythmOption,
   isPanelSizeOption,
-  isSectionGuideOption,
-  pageGuideToProps,
   type CanvasGridGap,
   type PanelSizeOption,
 } from "@/lib/canvas-layout"
@@ -225,9 +222,7 @@ export function CustomPanelFramingPanel({
  */
 export function CanvasStudioBar() {
   const {
-    railGuide,
-    railMarks,
-    railWidth,
+    containerWidth,
     sectionRhythm,
     panelFraming,
     panelSize,
@@ -238,9 +233,7 @@ export function CanvasStudioBar() {
     gridGap,
     gridCols,
     isCustomized,
-    setRailGuide,
-    setRailMarks,
-    setRailWidth,
+    setContainerWidth,
     setSectionRhythm,
     setPanelFraming,
     setPanelSize,
@@ -264,7 +257,6 @@ export function CanvasStudioBar() {
     panelFraming === "global" ? "global" : matchCanonicalRecipe(panelFraming)
   const effectiveTuple =
     panelFraming === "global" ? theme.framing : formatFrameTuple(panelFraming)
-  const railGuideLabel = railGuide === "none" ? "open" : railGuide
 
   const panelFramingValue: StudioPanelFramingOption = matchedRecipe ?? "custom"
   const panelFramingItems: readonly SelectOption<StudioPanelFramingOption>[] =
@@ -277,16 +269,14 @@ export function CanvasStudioBar() {
       as="section"
       tone="muted"
       space="none"
-      bare
       aria-label="Page and container layout controls"
       data-testid="canvas-studio-bar"
-      className={
-        pageGuideToProps(railGuide).breaks
-          ? "border-t border-border"
-          : "border-y border-border"
-      }
+      className="border-y border-border"
     >
-      <div className="flex min-w-0 flex-col gap-4 py-5">
+      <Container
+        width={containerWidth}
+        className="flex min-w-0 flex-col gap-4 py-5"
+      >
         {/* Header strip */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-3">
@@ -296,16 +286,15 @@ export function CanvasStudioBar() {
                 className="size-4 shrink-0 text-muted-foreground"
               />
               <span className="font-heading text-sm font-medium text-foreground">
-                Page &amp; Container Studio
+                Layout &amp; Container Studio
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span
-                data-testid="canvas-studio-rail-guide"
+                data-testid="canvas-studio-container-width"
                 className="font-mono"
               >
-                rail: {railGuideLabel}
-                {railMarks !== "none" ? ` · marks: ${railMarks}` : ""}
+                width: {containerWidth}
               </span>
               <span aria-hidden="true">·</span>
               <code
@@ -333,50 +322,24 @@ export function CanvasStudioBar() {
           </Button>
         </div>
 
-        {/* Row 1: Page & Panels */}
+        {/* Row 1: Container & Panels */}
         <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-8 gap-y-4">
-          {/* Page group */}
+          {/* Container group */}
           <div className="flex min-w-0 flex-col gap-2">
             <span className="text-xs font-medium text-muted-foreground">
-              Page
+              Container &amp; Section
             </span>
             <div className="flex flex-wrap items-end gap-3">
               <StudioSelectField
-                id={`${idPrefix}-rail-guide`}
-                label="Page Guide"
-                ariaLabel="Playground section rail guide"
-                value={railGuide}
-                items={SECTION_GUIDE_OPTIONS}
+                id={`${idPrefix}-container-width`}
+                label="Container Width"
+                ariaLabel="Page container width"
+                value={containerWidth}
+                items={CONTAINER_WIDTH_OPTIONS}
                 widthClass="w-28"
                 onValueChange={(next) => {
-                  if (isSectionGuideOption(next)) {
-                    setRailGuide(next)
-                  }
-                }}
-              />
-              <StudioSelectField
-                id={`${idPrefix}-rail-marks`}
-                label="Corner Marks"
-                ariaLabel="Page corner marks"
-                value={railMarks}
-                items={CORNER_MARKS_OPTIONS}
-                widthClass="w-32"
-                onValueChange={(next) => {
-                  if (isCornerMarksOption(next)) {
-                    setRailMarks(next)
-                  }
-                }}
-              />
-              <StudioSelectField
-                id={`${idPrefix}-rail-width`}
-                label="Rail Width"
-                ariaLabel="Page rail width"
-                value={railWidth}
-                items={PAGE_RAIL_WIDTH_OPTIONS}
-                widthClass="w-28"
-                onValueChange={(next) => {
-                  if (isPageRailWidthOption(next)) {
-                    setRailWidth(next)
+                  if (isContainerWidthOption(next)) {
+                    setContainerWidth(next)
                   }
                 }}
               />
@@ -546,7 +509,7 @@ export function CanvasStudioBar() {
             </div>
           </div>
         </div>
-      </div>
+      </Container>
     </Section>
   )
 }

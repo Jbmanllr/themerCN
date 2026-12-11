@@ -479,18 +479,25 @@ describe("Two-Column RTL Logical Properties & :dir(rtl) Joined Controls (#266)",
       ).toBe(true)
     }
 
-    // Partition Architecture <Page> / <Section> stays style-agnostic from Theme `data-ui-page` and Meso `data-ui-framing`:
-    // orthogonal `[data-rails]`, `[data-breaks]`, unified 5-finish `[data-marks]` (`extend`, `crosshair`, `brackets`, `crop`, `dots`),
-    // `[data-marks-frame]`, `[data-grid-frame]`, and `[data-grid-clip]` live in Namespace 4.
+    // Partition Architecture <Container> / <Section> / <Grid> stays style-agnostic from Theme `data-ui-page` and Meso `data-ui-framing`:
+    // dumb `[data-container]` + `[data-section]`, patterned `[data-cell][data-pattern]`, unified 5-finish `[data-marks]`
+    // (`extend`, `crosshair`, `brackets`, `crop`, `dots`), `[data-marks-frame]`, `[data-grid-frame]`, and `[data-grid-clip]` live in Namespace 4.
     expect(HOST_BRIDGE_CSS).not.toContain("data-ui-page")
-    expect(HOST_BRIDGE_CSS).toContain("[data-page]")
-    expect(HOST_BRIDGE_CSS).toContain("[data-rails]")
-    expect(HOST_BRIDGE_CSS).toContain("[data-breaks]")
-    expect(HOST_BRIDGE_CSS).toContain("[data-section]")
-    expect(HOST_BRIDGE_CSS).toContain("[data-bare]")
-    expect(HOST_BRIDGE_CSS).toContain("[data-bleed]")
+    expect(HOST_BRIDGE_CSS).not.toContain("[data-page]")
+    expect(HOST_BRIDGE_CSS).not.toContain("[data-rails]")
+    expect(HOST_BRIDGE_CSS).not.toContain("[data-breaks]")
+    expect(HOST_BRIDGE_CSS).not.toContain("[data-bare]")
+    expect(HOST_BRIDGE_CSS).not.toContain("[data-bleed]")
+    expect(HOST_BRIDGE_CSS).not.toContain("data-section-break")
+    expect(HOST_BRIDGE_CSS).not.toContain('data-grid-frame="flush"')
     expect(HOST_BRIDGE_CSS).not.toContain("data-rail-guide")
     expect(HOST_BRIDGE_CSS).not.toContain("data-section-guide")
+    expect(HOST_BRIDGE_CSS).toContain("[data-container]")
+    expect(HOST_BRIDGE_CSS).toContain('[data-container-width="wide"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-container-width="full"]')
+    expect(HOST_BRIDGE_CSS).toContain("[data-section]")
+    expect(HOST_BRIDGE_CSS).toContain('[data-cell][data-pattern="hatched"]')
+    expect(HOST_BRIDGE_CSS).toContain('[data-cell][data-pattern="dotted"]')
     expect(HOST_BRIDGE_CSS).toContain('[data-marks="extend"]')
     expect(HOST_BRIDGE_CSS).toContain('[data-marks="crosshair"]')
     expect(HOST_BRIDGE_CSS).toContain('[data-marks="brackets"]')
@@ -499,12 +506,13 @@ describe("Two-Column RTL Logical Properties & :dir(rtl) Joined Controls (#266)",
     expect(HOST_BRIDGE_CSS).toContain('[data-marks="none"]')
     expect(HOST_BRIDGE_CSS).toContain("[data-marks-frame]")
     expect(HOST_BRIDGE_CSS).toContain("[data-grid-clip]")
-    const anyFramingTargetsEditorialSection = allScopes.some(
+    const anyFramingTargetsLayoutPrimitive = allScopes.some(
       (s) =>
         s.params.includes("data-ui-framing") &&
-        s.toString().includes("[data-section]")
+        (s.toString().includes("[data-section]") ||
+          s.toString().includes("[data-container]"))
     )
-    expect(anyFramingTargetsEditorialSection).toBe(false)
+    expect(anyFramingTargetsLayoutPrimitive).toBe(false)
 
     // Density compact/comfortable scopes match `[data-section]:not(html)` while guarding explicit `none`/`sm`/`lg`.
     for (const density of ["compact", "comfortable"] as const) {

@@ -20,22 +20,19 @@ import {
   type CanvasGridGap,
   type CanvasGridRules,
   type CanvasLayoutState,
+  type ContainerWidthOption,
   type CornerMarksOption,
-  type PageRailWidthOption,
   type PageSectionRhythmOption,
   type PanelFramingControl,
   type PanelFramingSelectValue,
   type PanelSizeOption,
-  type SectionGuideOption,
 } from "@/lib/canvas-layout"
 
 export interface CanvasLayoutContextValue extends CanvasLayoutState {
   readonly gridGapClass: string
   readonly isCustomized: boolean
   readonly resolveCols: (autoClass: string) => string
-  readonly setRailGuide: (next: SectionGuideOption) => void
-  readonly setRailMarks: (next: CornerMarksOption) => void
-  readonly setRailWidth: (next: PageRailWidthOption) => void
+  readonly setContainerWidth: (next: ContainerWidthOption) => void
   readonly setSectionRhythm: (next: PageSectionRhythmOption) => void
   readonly setPanelFraming: (next: PanelFramingControl) => void
   readonly setPanelOverride: (
@@ -60,9 +57,7 @@ const DEFAULT_CONTEXT_VALUE: CanvasLayoutContextValue = {
   isCustomized: false,
   resolveCols: (autoClass) =>
     resolveGridColsClass(DEFAULT_CANVAS_LAYOUT.gridCols, autoClass),
-  setRailGuide: noop,
-  setRailMarks: noop,
-  setRailWidth: noop,
+  setContainerWidth: noop,
   setSectionRhythm: noop,
   setPanelFraming: noop,
   setPanelOverride: noop,
@@ -81,25 +76,20 @@ const CanvasLayoutContext = createContext<CanvasLayoutContextValue>(
 )
 
 /**
- * Provides live Partition Architecture (`Page` rails/breaks/width/marks,
- * `Section` vertical space), Meso Panel Framing (`Panel` / `PanelSurface`
- * overrides and size), and local `Grid` controls (`rules`, `edges`, `marks`,
- * opt-in `exactVertices`, gap, columns) across every Playground band.
+ * Provides live Container/Section layout (`containerWidth`, `sectionRhythm`),
+ * Meso Panel Framing (`Panel` / `PanelSurface` overrides and size), and local
+ * `Grid` controls (`rules`, `edges`, `marks`, opt-in `exactVertices`, gap,
+ * columns) across every Playground band.
  */
 export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<CanvasLayoutState>(DEFAULT_CANVAS_LAYOUT)
 
-  const setRailGuide = useCallback((railGuide: SectionGuideOption) => {
-    setState((prev) => ({ ...prev, railGuide }))
-  }, [])
-
-  const setRailMarks = useCallback((railMarks: CornerMarksOption) => {
-    setState((prev) => ({ ...prev, railMarks }))
-  }, [])
-
-  const setRailWidth = useCallback((railWidth: PageRailWidthOption) => {
-    setState((prev) => ({ ...prev, railWidth }))
-  }, [])
+  const setContainerWidth = useCallback(
+    (containerWidth: ContainerWidthOption) => {
+      setState((prev) => ({ ...prev, containerWidth }))
+    },
+    []
+  )
 
   const setSectionRhythm = useCallback(
     (sectionRhythm: PageSectionRhythmOption) => {
@@ -161,9 +151,7 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
       isCustomized: isCanvasLayoutCustomized(state),
       resolveCols: (autoClass: string) =>
         resolveGridColsClass(state.gridCols, autoClass),
-      setRailGuide,
-      setRailMarks,
-      setRailWidth,
+      setContainerWidth,
       setSectionRhythm,
       setPanelFraming,
       setPanelOverride,
@@ -178,9 +166,7 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
     }),
     [
       state,
-      setRailGuide,
-      setRailMarks,
-      setRailWidth,
+      setContainerWidth,
       setSectionRhythm,
       setPanelFraming,
       setPanelOverride,
@@ -199,7 +185,7 @@ export function CanvasLayoutProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * Reads the active Playground Page, Panel Framing, and local Grid layout state.
+ * Reads the active Playground Container, Panel Framing, and local Grid layout state.
  * Safely returns defaults when rendered standalone in unit tests.
  */
 export function useCanvasLayout(): CanvasLayoutContextValue {

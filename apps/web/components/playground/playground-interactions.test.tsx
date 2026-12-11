@@ -333,9 +333,7 @@ describe("Playground interactive controls & state transitions", () => {
     )
     expect(ctx).not.toBeNull()
     const captured = ctx as unknown as CanvasLayoutContextValue
-    captured.setRailGuide("grid")
-    captured.setRailMarks("extend")
-    captured.setRailWidth("wide")
+    captured.setContainerWidth("wide")
     captured.setSectionRhythm("lg")
     captured.setPanelFraming(FRAMING_PRESET_RECIPES.segmented)
     captured.setPanelOverride("sec-data", "nested")
@@ -463,15 +461,7 @@ describe("Playground interactive controls & state transitions", () => {
       string,
       { readonly labels: readonly string[]; readonly sample: string }
     > = {
-      "Playground section rail guide": {
-        labels: ["Open", "Ruled", "Rails", "Grid"],
-        sample: "grid",
-      },
-      "Page corner marks": {
-        labels: ["None", "Extend", "Crosshair", "Brackets", "Crop", "Dots"],
-        sample: "extend",
-      },
-      "Page rail width": {
+      "Page container width": {
         labels: ["1200px", "1440px", "Full"],
         sample: "wide",
       },
@@ -502,7 +492,7 @@ describe("Playground interactive controls & state transitions", () => {
         sample: "rows",
       },
       "Page grid edges": {
-        labels: ["Flush", "All edges", "Rounded", "Inner only"],
+        labels: ["All edges", "Rounded", "Inner only"],
         sample: "rounded",
       },
       "Page grid spacing": {
@@ -537,9 +527,6 @@ describe("Playground interactive controls & state transitions", () => {
     capturedSelects
       .find((s) => s.ariaLabel === "Playground panel framing")
       ?.onValueChange?.("global")
-    capturedSelects
-      .find((s) => s.ariaLabel === "Playground section rail guide")
-      ?.onValueChange?.("none")
 
     capturedSwitches
       .find((s) => s.id === "studio-grid-exact-vertices")
@@ -633,11 +620,9 @@ describe("Playground interactive controls & state transitions", () => {
       ["Grid corner marks", "crop"],
       ["Grid cell spacing", "wide"],
       ["Grid columns", "3"],
-      ["This section marks override", "brackets"],
       ["Padded grid partition rules", "cols"],
-      ["Padded grid outer edges", "flush"],
+      ["Padded grid outer edges", "rounded"],
       ["Padded grid corner marks", "extend"],
-      ["Padded section marks override", "dots"],
     ] as const) {
       const select = capturedSelects.find((s) => s.ariaLabel === label)
       expect(select, `section-framing select ${label}`).toBeDefined()
@@ -647,7 +632,7 @@ describe("Playground interactive controls & state transitions", () => {
       .find((s) => s.id === "bento-exact-vertices")
       ?.onCheckedChange?.(true)
     capturedSwitches
-      .find((s) => s.id === "bento-section-bare")
+      .find((s) => s.id === "bento-anatomy-tags")
       ?.onCheckedChange?.(true)
     capturedSwitches
       .find((s) => s.id === "bento-padded-exact-vertices")

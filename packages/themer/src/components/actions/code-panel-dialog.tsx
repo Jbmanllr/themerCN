@@ -374,13 +374,10 @@ function CodePanelDialogBody() {
                   }
                   data-testid="themer-code-include-primitives"
                 />
-                <FieldLabel
-                  htmlFor={primitivesCheckboxId}
-                  className="whitespace-nowrap"
-                >
-                  Include 10 Local Primitives (frameProps, Page/Section, Panel,
-                  CardSurface, AppSidebar, ItemBody, Grid/Cell, GridVertices,
-                  Marks, Well)
+                <FieldLabel htmlFor={primitivesCheckboxId}>
+                  Include 10 Local Primitives (frameProps, Container/Section,
+                  Panel, CardSurface, AppSidebar, ItemBody, Grid/Cell/GridMark,
+                  GridVertices, Marks, Well)
                 </FieldLabel>
               </Field>
 

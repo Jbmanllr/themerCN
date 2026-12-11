@@ -2176,7 +2176,7 @@ describe("CSS Bridge stylesheet invariants", () => {
     componentsLayer!.walkAtRules("scope", (atRule: AtRule) => {
       if (!atRule.params.includes("[data-grid]:not(html):is(")) return
       atRule.walkRules((rule: Rule) => {
-        if (rule.selector.trim() === ':scope > [data-slot="card"]') {
+        if (rule.selector.trim() === ':scope[data-slot="card"]') {
           rule.walkDecls((d) => {
             cardShellDecls.set(d.prop, d.value)
           })
@@ -2574,10 +2574,12 @@ describe("CSS Bridge stylesheet invariants", () => {
       '+ [data-grid-frame="inline"][data-marks]:not([data-marks="none"])'
     )
 
-    const inlineExtendCropNoop = rules.find(
-      (r) =>
-        r.selector ===
-        '[data-grid-frame="inline"]:is([data-marks="extend"], [data-marks="crop"]):not(html)::after'
+    const inlineExtendCropNoop = rules.find(({ rule }) =>
+      rule.selectors
+        .map(normalize)
+        .includes(
+          '[data-grid-frame="inline"]:is([data-marks="extend"], [data-marks="crop"]):not(html)::after'
+        )
     )
     expect(inlineExtendCropNoop).toBeDefined()
     expect(inlineExtendCropNoop!.index).toBeGreaterThan(sharedAfterRule!.index)

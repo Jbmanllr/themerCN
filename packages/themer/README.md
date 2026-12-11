@@ -485,8 +485,8 @@ Floating | Inset`), Meso `Envelope × Compatible Caps` composer (50 legal
   or W3C DTCG 2025.10 JSON), the lazy-loaded Code dialog (7-layer Tier A
   Tailwind v4 `globals.css` Full or Minimal Diff with the portable CSS Bridge,
   universal `registry-item.json` with optional 10 Local Primitives —
-  `frameProps`, `Page`/`Section`, `Panel`, `CardSurface`, `AppSidebar`,
-  `ItemBody`, `Grid`/`Cell`, `GridVertices`, `Marks`, `Well` — `layout.tsx`,
+  `frameProps`, `Container`/`Section`, `Panel`, `CardSurface`, `AppSidebar`,
+  `ItemBody`, `Grid`/`Cell`/`GridMark`, `GridVertices`, `Marks`, `Well` — `layout.tsx`,
   dual W3C DTCG 2025.10
   `tokens.json` +
   `themer.resolver.json`, and Base62 Share Codes `b...`), and a switch that

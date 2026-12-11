@@ -1107,6 +1107,11 @@ const NESTED_PARTITION_SELECTOR =
 const GRID_TARGET_SELECTOR =
   ":scope > [data-grid], :scope > [data-grid-clip] > [data-grid]"
 
+function hasOuterPartition(host: HTMLElement): boolean {
+  // Start above the host so the grid's own vertex layer never counts.
+  return Boolean(host.parentElement?.closest(NESTED_PARTITION_SELECTOR))
+}
+
 const dirListeners = new Set<() => void>()
 let dirObserver: MutationObserver | null = null
 
@@ -1309,10 +1314,7 @@ function verticesEqual(
   return true
 }
 
-function measureGridVertices(
-  grid: HTMLElement,
-  overlayHost: HTMLElement
-): readonly GridVertex[] {
+function measureGridVertices(grid: HTMLElement, overlayHost: HTMLElement) {
   const gridRect = grid.getBoundingClientRect()
   const hostRect =
     overlayHost === grid ? gridRect : overlayHost.getBoundingClientRect()
@@ -1321,7 +1323,15 @@ function measureGridVertices(
     gridRect.height > 0 &&
     hostRect.width > 0 &&
     hostRect.height > 0
-  const hostStyle = useRect ? getComputedStyle(overlayHost) : null
+  const gridStyle =
+    typeof getComputedStyle === "function" ? getComputedStyle(grid) : null
+  const isRtl = gridStyle?.direction === "rtl"
+  const hostStyle =
+    overlayHost === grid
+      ? gridStyle
+      : useRect
+        ? getComputedStyle(overlayHost)
+        : null
   const hostBorderLeft =
     hostStyle !== null ? parseFloat(hostStyle.borderLeftWidth) || 0 : 0
   const hostBorderTop =
@@ -1345,6 +1355,15 @@ function measureGridVertices(
   const originX = hostRect.left + hostBorderLeft * scaleX
   const originY = hostRect.top + hostBorderTop * scaleY
 
+  // CSS centers marks on the preceding rule. Include a grid-owned end
+  // border only where the cell reaches it, leaving orphan slots untouched.
+  const inlineEndWidth = parseFloat(
+    (isRtl ? gridStyle?.borderLeftWidth : gridStyle?.borderRightWidth) ?? "0"
+  )
+  const bottomWidth = parseFloat(gridStyle?.borderBottomWidth ?? "0")
+  const touchesBorder = (gap: number, width: number) =>
+    width > 0 && Math.abs(gap - width) <= SNAP_TOLERANCE_PX
+
   const boxes: GridCellBox[] = []
   for (const child of Array.from(grid.children)) {
     if (!(child instanceof HTMLElement) || isMarkOverlayChild(child)) {
@@ -1353,11 +1372,21 @@ function measureGridVertices(
     if (useRect) {
       const rect = child.getBoundingClientRect()
       if (rect.width === 0 || rect.height === 0) continue
+      const inlineGap = isRtl
+        ? rect.left - gridRect.left
+        : gridRect.right - rect.right
+      const atEnd = touchesBorder(inlineGap / scaleX, inlineEndWidth)
+      const left = isRtl && atEnd ? gridRect.left : rect.left
+      const right = !isRtl && atEnd ? gridRect.right : rect.right
+      const bottomGap = gridRect.bottom - rect.bottom
+      const bottom = touchesBorder(bottomGap / scaleY, bottomWidth)
+        ? gridRect.bottom
+        : rect.bottom
       boxes.push({
-        left: roundSubpixel((rect.left - originX) / scaleX),
+        left: roundSubpixel((left - originX) / scaleX),
         top: roundSubpixel((rect.top - originY) / scaleY),
-        right: roundSubpixel((rect.right - originX) / scaleX),
-        bottom: roundSubpixel((rect.bottom - originY) / scaleY),
+        right: roundSubpixel((right - originX) / scaleX),
+        bottom: roundSubpixel((bottom - originY) / scaleY),
       })
     } else {
       if (child.offsetWidth === 0 || child.offsetHeight === 0) continue
@@ -1369,8 +1398,13 @@ function measureGridVertices(
       })
     }
   }
-  return computeGridVertices(boxes)
+  return { vertices: computeGridVertices(boxes), isRtl }
 }
+
+type VertexListener = (
+  vertices: readonly GridVertex[] | null,
+  isRtl: boolean
+) => void
 
 /**
  * Attaches \`ResizeObserver\`, \`MutationObserver\`, and a shared ref-counted
@@ -1381,23 +1415,25 @@ function measureGridVertices(
  */
 export function observeGridVertices(
   grid: HTMLElement,
-  onChange: (vertices: readonly GridVertex[] | null, isRtl: boolean) => void,
+  onChange: VertexListener,
   overlayHost: HTMLElement = grid
 ): () => void {
-  // 1-level nesting guard: a partitioned grid inside another partitioned grid never mounts duplicate observers.
-  const outerPartition = grid.parentElement?.closest(NESTED_PARTITION_SELECTOR)
-  if (outerPartition !== null && outerPartition !== undefined) {
-    return () => {}
-  }
+  if (hasOuterPartition(overlayHost)) return () => {}
+  return observeVertexChanges(grid, onChange, overlayHost)
+}
 
+function observeVertexChanges(
+  grid: HTMLElement,
+  onChange: VertexListener,
+  overlayHost: HTMLElement
+): () => void {
   let prev: readonly GridVertex[] | null = null
   let prevRtl: boolean | null = null
   const update = () => {
-    const next = measureGridVertices(grid, overlayHost)
-    const nextRtl =
-      typeof getComputedStyle === "function"
-        ? getComputedStyle(grid).direction === "rtl"
-        : false
+    const { vertices: next, isRtl: nextRtl } = measureGridVertices(
+      grid,
+      overlayHost
+    )
     if (!verticesEqual(prev, next) || prevRtl !== nextRtl) {
       prev = next
       prevRtl = nextRtl
@@ -1483,25 +1519,22 @@ export function GridVertices() {
     let observedGrid: HTMLElement | null = null
     let teardownGrid: (() => void) | null = null
 
-    const handleChange = (
-      nextVertices: readonly GridVertex[] | null,
-      nextRtl: boolean
-    ) => {
+    const handleChange: VertexListener = (nextVertices, nextRtl) => {
       setState({ vertices: nextVertices, isRtl: nextRtl })
     }
 
     const bind = () => {
-      const next = host.querySelector(GRID_TARGET_SELECTOR)
+      const next = hasOuterPartition(host)
+        ? null
+        : host.querySelector(GRID_TARGET_SELECTOR)
       const nextGrid = next instanceof HTMLElement ? next : null
       if (nextGrid === observedGrid) return
       teardownGrid?.()
-      teardownGrid = null
       observedGrid = nextGrid
-      if (nextGrid !== null) {
-        teardownGrid = observeGridVertices(nextGrid, handleChange, host)
-      } else {
-        setState({ vertices: null, isRtl: false })
-      }
+      teardownGrid =
+        nextGrid === null
+          ? null
+          : observeVertexChanges(nextGrid, handleChange, host)
     }
 
     bind()
@@ -1509,6 +1542,18 @@ export function GridVertices() {
     const hostObserver =
       typeof MutationObserver === "function" ? new MutationObserver(bind) : null
     hostObserver?.observe(host, { childList: true })
+    // An outer grid can toggle rules or its overlay without remounting this layer.
+    for (
+      let el = host.parentElement;
+      hostObserver && el;
+      el = el.parentElement
+    ) {
+      if (el.hasAttribute("data-grid")) {
+        hostObserver.observe(el, { attributeFilter: ["data-rules"] })
+      } else if (el.hasAttribute("data-grid-frame")) {
+        hostObserver.observe(el, { childList: true })
+      }
+    }
 
     return () => {
       hostObserver?.disconnect()

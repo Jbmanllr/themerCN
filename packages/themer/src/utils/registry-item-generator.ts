@@ -19,8 +19,8 @@
 //     `'@import "./themer-properties.css"': {}` (never top-level `@property`
 //     in `css`, which duplicates on re-run in `update-css.ts`).
 //   - Optional Local Primitive files (10 files: `frame-props.ts`,
-//     `<Page>`/`<Section>`, `<Panel>`, `<CardSurface>`, `<AppSidebar>`,
-//     `<ItemBody>`, `<Grid>`/`<Cell>`, `<GridVertices>`, `<Marks>`,
+//     `<Container>`/`<Section>`, `<Panel>`, `<CardSurface>`, `<AppSidebar>`,
+//     `<ItemBody>`, `<Grid>`/`<Cell>`/`<GridMark>`, `<GridVertices>`, `<Marks>`,
 //     `<Well>`) emit under `@components/themer/` when asymmetric framing,
 //     non-`"auto"` Macro App Shell, or Tier 3 `panel` overrides are active
 //     (or toggled on).
@@ -164,8 +164,8 @@ function framingNeedsSharedSurface(
 }
 
 /**
- * Whether the 10 opt-in Local Primitives (`frame-props.ts`, `<Page>`/`<Section>`,
- * `<Panel>`, `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<Grid>`/`<Cell>`,
+ * Whether the 10 opt-in Local Primitives (`frame-props.ts`, `<Container>`/`<Section>`,
+ * `<Panel>`, `<CardSurface>`, `<AppSidebar>`, `<ItemBody>`, `<Grid>`/`<Cell>`/`<GridMark>`,
  * `<GridVertices>`, `<Marks>`, `<Well>`) should be bundled by default: `true`
  * when global or `cards` framing requires a shared surface (asymmetric `split`
  * or asymmetric `nested`), Macro App Shell is non-`"auto"`, or Tier 3 `panel`

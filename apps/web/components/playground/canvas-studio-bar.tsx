@@ -211,14 +211,8 @@ export function CustomPanelFramingPanel({
 }
 
 /**
- * Full-bleed editorial Page & Container Studio bar aligned to the active
- * `<Page>` subgrid content track via `<Section bare>`. Controls style-agnostic
- * `<Page>` guides (`none`, `ruled`, `rails`, `grid` -> `rails`/`breaks`),
- * orthogonal corner marks (`none`, `extend`, `crosshair`, `brackets`, `crop`,
- * `dots`), page width, and section space independently from Meso `<Panel>`
- * Container Framing (8 recipes + 5x7 tuple composer + panel spacing) and local
- * `<Grid>` geometry (`rules`, `edges`, `marks`, opt-in `exactVertices`,
- * spacing, columns).
+ * The Studio bar follows the canvas Container width. Section spacing,
+ * Panel framing and Grid geometry can each change independently.
  */
 export function CanvasStudioBar() {
   const {

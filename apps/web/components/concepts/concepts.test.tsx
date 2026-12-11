@@ -178,7 +178,31 @@ vi.mock("@workspace/ui/components/button", async () => {
   }
 })
 
+import ConceptsGridPage, {
+  metadata as gridMetadata,
+} from "@/app/concepts/grid/page"
+import ConceptsItemsFramingPage, {
+  metadata as itemsFramingMetadata,
+} from "@/app/concepts/items-framing/page"
+import ConceptsLayout from "@/app/concepts/layout"
+import ConceptsAnatomyPage, {
+  metadata as anatomyMetadata,
+} from "@/app/concepts/page"
 import { AnatomyInspector } from "@/components/concepts/anatomy-inspector"
+import {
+  ConceptCodeBlock,
+  PageInspectorBar,
+  SpotlightOverlay,
+  SpotlightTag,
+  isConceptRuleWidth,
+  isItemRules,
+  isOverlayOpacity,
+  isPatternBreakOption,
+  isSectionSpace,
+  isSectionTone,
+  type SpotlightInspector,
+  type SpotlightLayerMeta,
+} from "@/components/concepts/concept-controls"
 import {
   CONCEPT_NAV_ITEMS,
   ConceptShell,
@@ -486,6 +510,13 @@ describe("AnatomyInspector (/concepts) SSR, controls, and JSX snippet", () => {
     c5RailMarksSelect?.onValueChange?.(null)
     c5FloatingSpaceSelect?.onValueChange?.("lg")
 
+    // Exercise every mounted Select handler across all 5 cases (valid next option + null guard).
+    for (const select of capturedSelects) {
+      const next = select.items?.find((item) => item.value !== select.value)
+      if (next !== undefined) select.onValueChange?.(next.value)
+      select.onValueChange?.(null)
+    }
+
     const opacitySelect = capturedSelects.find(
       (s) => s.ariaLabel === "Overlay opacity"
     )
@@ -697,5 +728,175 @@ describe("ItemsFramingLab (/concepts/items-framing) SSR, controls, and JSX snipp
     }
 
     capturedButtons.find((b) => b.label === "Reset")?.onClick?.()
+  })
+})
+
+describe("Concept route modules & shared inspector controls", () => {
+  it("renders all 4 /concepts Next.js route wrappers with accurate page metadata", () => {
+    expect(anatomyMetadata.title).toBe("Layout")
+    expect(gridMetadata.title).toBe("2D Grid & Marks")
+    expect(itemsFramingMetadata.title).toBe("Items & Card Framing")
+
+    const layoutHtml = renderToStaticMarkup(
+      <ConceptsLayout>
+        <ConceptsAnatomyPage />
+      </ConceptsLayout>
+    )
+    expect(layoutHtml).toContain('aria-label="Concept pages"')
+    expect(layoutHtml).toContain("One line engine: Grid")
+
+    const gridPageHtml = renderToStaticMarkup(<ConceptsGridPage />)
+    expect(gridPageHtml).toContain("2D Grid &amp; Marks")
+
+    const itemsPageHtml = renderToStaticMarkup(<ConceptsItemsFramingPage />)
+    expect(itemsPageHtml).toContain("Items, Table, Accordion &amp; Card")
+  })
+
+  it("renders SpotlightOverlay, SpotlightTag, ConceptCodeBlock, type guards, and all 4 PageInspectorBar status strip modes", async () => {
+    expect(isConceptRuleWidth("1px")).toBe(true)
+    expect(isConceptRuleWidth("3px")).toBe(false)
+    expect(isSectionTone("inverted")).toBe(true)
+    expect(isSectionTone("other")).toBe(false)
+    expect(isSectionSpace("lg")).toBe(true)
+    expect(isSectionSpace("xl")).toBe(false)
+    expect(isPatternBreakOption("dotted")).toBe(true)
+    expect(isPatternBreakOption("striped")).toBe(false)
+    expect(isItemRules("rows")).toBe(true)
+    expect(isItemRules("cols")).toBe(false)
+    expect(isOverlayOpacity("75")).toBe(true)
+    expect(isOverlayOpacity("99")).toBe(false)
+
+    expect(
+      renderToStaticMarkup(
+        <SpotlightOverlay visible={false} overlayClass="ring-1" />
+      )
+    ).toBe("")
+    expect(
+      renderToStaticMarkup(
+        <SpotlightOverlay visible overlayClass="ring-1" opacity="50" />
+      )
+    ).toContain("opacity-50")
+    expect(
+      renderToStaticMarkup(
+        <SpotlightTag
+          visible={false}
+          label="<Grid>"
+          badgeClass="border"
+          positionClass="top-1"
+        />
+      )
+    ).toBe("")
+    expect(
+      renderToStaticMarkup(
+        <SpotlightTag
+          visible
+          label="<Grid>"
+          badgeClass="border"
+          positionClass="top-1"
+          opacity="75"
+        />
+      )
+    ).toContain("&lt;Grid&gt;")
+
+    const layers: readonly SpotlightLayerMeta<"grid" | "cell">[] = [
+      {
+        id: "grid",
+        tag: "<Grid>",
+        summary: "Draws lines.",
+        tokens: "rules · edges",
+        dotClass: "bg-violet-500",
+        overlayClass: "ring-1",
+        badgeClass: "border",
+      },
+      {
+        id: "cell",
+        tag: "<Cell>",
+        summary: "Owns padding.",
+        tokens: "padded · span",
+        dotClass: "bg-rose-500",
+        overlayClass: "ring-1",
+        badgeClass: "border",
+      },
+    ]
+
+    const makeInspector = (
+      overrides: Partial<SpotlightInspector<"grid" | "cell">>
+    ): SpotlightInspector<"grid" | "cell"> => ({
+      activeId: null,
+      pinnedId: null,
+      inspectAll: false,
+      hoverInspect: true,
+      overlayOpacity: "100",
+      isLit: () => false,
+      setHovered: vi.fn(),
+      togglePin: vi.fn(),
+      toggleInspectAll: vi.fn(),
+      setHoverInspect: vi.fn(),
+      setOverlayOpacity: vi.fn(),
+      clear: vi.fn(),
+      reset: vi.fn(),
+      hoverProps: () => ({
+        onMouseOver: vi.fn(),
+        onMouseOut: vi.fn(),
+        onClick: vi.fn(),
+      }),
+      ...overrides,
+    })
+
+    const allHtml = renderToStaticMarkup(
+      <PageInspectorBar
+        layers={layers}
+        inspector={makeInspector({ inspectAll: true })}
+        onReset={vi.fn()}
+        idleHint="Idle hint"
+        controls={<span>Controls</span>}
+      />
+    )
+    expect(allHtml).toContain("All elements outlined on the live page below.")
+
+    const activeHtml = renderToStaticMarkup(
+      <PageInspectorBar
+        layers={layers}
+        inspector={makeInspector({ activeId: "grid", pinnedId: "grid" })}
+        onReset={vi.fn()}
+        idleHint="Idle hint"
+        controls={<span>Controls</span>}
+      />
+    )
+    expect(activeHtml).toContain("Draws lines.")
+    expect(activeHtml).toContain("rules · edges")
+
+    const hoverOffHtml = renderToStaticMarkup(
+      <PageInspectorBar
+        layers={layers}
+        inspector={makeInspector({ hoverInspect: false })}
+        onReset={vi.fn()}
+        idleHint="Idle hint"
+        controls={<span>Controls</span>}
+      />
+    )
+    expect(hoverOffHtml).toContain("Hover overlay is off.")
+
+    const timers: Array<() => void> = []
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal("navigator", { clipboard: { writeText } })
+    vi.stubGlobal("window", {
+      setTimeout: (cb: () => void) => {
+        timers.push(cb)
+        return 1
+      },
+    })
+    capturedButtons.length = 0
+    renderToStaticMarkup(
+      <ConceptCodeBlock
+        title="Snippet"
+        note="Copyable note"
+        code="<Grid edges='inline' />"
+      />
+    )
+    capturedButtons.find((b) => b.label === "Copy JSX")?.onClick?.()
+    await Promise.resolve()
+    expect(writeText).toHaveBeenCalledWith("<Grid edges='inline' />")
+    timers.forEach((cb) => cb())
   })
 })

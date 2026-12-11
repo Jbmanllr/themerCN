@@ -1528,7 +1528,7 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(componentsLayer).toBeDefined()
 
     // 1. Page/Section rules live inside the `:root` scope (plus Density compact/comfortable scopes);
-    //    zero legacy section-break rules remain.
+    //    zero legacy data-frame-part="section-break" rules remain.
     const sectionScopes: string[] = []
     componentsLayer!.walkAtRules("scope", (scopeRule: AtRule) => {
       if (scopeRule.toString().includes("[data-section]")) {
@@ -1582,7 +1582,6 @@ describe("CSS Bridge stylesheet invariants", () => {
       )
     }
     expect(rootScopeCss).not.toContain('data-frame-part="section-break"')
-    expect(rootScopeCss).not.toContain("data-section-break")
     expect(rootScopeCss).not.toContain("data-rail-guide")
     expect(rootScopeCss).not.toContain("data-section-guide")
 
@@ -1718,7 +1717,9 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
       ":where([data-marks-frame]:not(html))"
     )
-    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).not.toContain("section-break")
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).not.toContain(
+      'data-frame-part="section-break"'
+    )
   })
 
   it("never traps ::before or ::after pseudo-elements inside :where(...) in WORKSPACE_PREVIEW_BRIDGE_CSS", () => {
@@ -1845,7 +1846,10 @@ describe("CSS Bridge stylesheet invariants", () => {
         if (atRule.params.includes("[data-grid]:not(html):is(")) {
           inBridgeLayer = true
           atRule.walkRules((rule) => {
-            if (rule.selector.trim() === ":scope > :not([data-mark-layer])") {
+            if (
+              rule.selector.trim() ===
+              ":scope > :not([data-mark-layer]):not([data-grid-mark])"
+            ) {
               matched = true
               rule.walkDecls((d) => {
                 props.set(d.prop, d.value)
@@ -2121,5 +2125,230 @@ describe("CSS Bridge stylesheet invariants", () => {
     )
     expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain("--card-spacing: inherit")
     expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain("backdrop-filter: none")
+  })
+
+  it("wires subgrid-native <SectionBreak> (gap/rails/hatched/dotted + bleed + zero-double-seam + mobile collapse) and pure-CSS 0-JS <GridMark> with Workspace Preview parity", () => {
+    const hostRoot = postcss.parse(HOST_BRIDGE_CSS)
+    let componentsLayer: AtRule | undefined
+    let bridgeLayer: AtRule | undefined
+    hostRoot.walkAtRules("layer", (rule: AtRule) => {
+      if (rule.params.trim() === "components" && rule.nodes) {
+        componentsLayer = rule
+      }
+      if (rule.params.trim() === "themer-bridge" && rule.nodes) {
+        bridgeLayer = rule
+      }
+    })
+    expect(componentsLayer).toBeDefined()
+    expect(bridgeLayer).toBeDefined()
+
+    const rootScope = componentsLayer!.nodes!.find(
+      (n): n is AtRule =>
+        n.type === "atrule" &&
+        n.name === "scope" &&
+        n.params.replace(/\s+/g, " ").trim() ===
+          "(:root) to ([data-ui-isolate])"
+    )
+    expect(rootScope).toBeDefined()
+
+    const normalizeSelector = (sel: string) => sel.replace(/\s+/g, " ").trim()
+    const findRuleDecls = (
+      container: AtRule,
+      predicate: (selector: string) => boolean
+    ): Map<string, string> => {
+      const decls = new Map<string, string>()
+      container.each((node) => {
+        if (
+          node.type === "rule" &&
+          predicate(normalizeSelector(node.selector))
+        ) {
+          node.walkDecls((d) => {
+            decls.set(d.prop, d.value)
+          })
+        }
+      })
+      return decls
+    }
+
+    // 1. <SectionBreak>: verify rule-specific declarations & equal specificity for rails/hatched/dotted + single-owner seams.
+    const breakBase = findRuleDecls(
+      rootScope!,
+      (s) => s === "[data-section-break]:not(html)"
+    )
+    expect(breakBase.get("height")).toBe("var(--_break-size)")
+    expect(breakBase.get("--_break-size")).toBe("var(--break-size, 3rem)")
+
+    const breakSubgrid = findRuleDecls(
+      rootScope!,
+      (s) => s === "[data-page]:not(html) > [data-section-break]"
+    )
+    expect(breakSubgrid.get("grid-template-columns")).toBe("subgrid")
+
+    const breakRailsBefore = findRuleDecls(
+      rootScope!,
+      (s) => s === '[data-section-break="rails"]:not(html)::before'
+    )
+    expect(breakRailsBefore.get("grid-column")).toBe("content")
+    expect(breakRailsBefore.get("border-inline-width")).toBe("var(--_rule-bw)")
+    // Shared ::before reset must NOT out-specify `[data-section-break="rails"]:not(html)::before`!
+    const sharedBreakBefore = findRuleDecls(
+      rootScope!,
+      (s) =>
+        s ===
+        ':is([data-section-break="rails"], [data-section-break="hatched"], [data-section-break="dotted"]):not(html)::before'
+    )
+    expect(sharedBreakBefore.get("border")).toBe(
+      "0 var(--_rule-style) var(--_rule-bc)"
+    )
+
+    const breakHatched = findRuleDecls(
+      rootScope!,
+      (s) => s === '[data-section-break="hatched"]:not(html)::before'
+    )
+    expect(breakHatched.get("background-image")).toContain(
+      "repeating-linear-gradient("
+    )
+    expect(breakHatched.get("background-size")).toBe(
+      "var(--pattern-size, 10px) var(--pattern-size, 10px)"
+    )
+
+    const breakDotted = findRuleDecls(
+      rootScope!,
+      (s) => s === '[data-section-break="dotted"]:not(html)::before'
+    )
+    expect(breakDotted.get("background-image")).toContain("radial-gradient(")
+    expect(breakDotted.get("background-size")).toBe(
+      "var(--pattern-size, 10px) var(--pattern-size, 10px)"
+    )
+
+    // Non-bleed hatched/dotted suppresses duplicate top/bottom seams against adjacent broken <Section>;
+    // bleed hatched/dotted owns the full-width seam while adjacent broken <Section> drops its touching seam.
+    const nonBleedTop = findRuleDecls(
+      rootScope!,
+      (s) =>
+        s.includes("+ [data-section-break]:is(") &&
+        s.includes(":not([data-bleed])::before")
+    )
+    expect(nonBleedTop.get("border-block-start-width")).toBe("0px")
+
+    const nonBleedBot = findRuleDecls(
+      rootScope!,
+      (s) =>
+        s.includes("[data-section-break]:is(") &&
+        s.includes(
+          ":not([data-bleed]):has(+ [data-section]:not([data-bare]))::before"
+        )
+    )
+    expect(nonBleedBot.get("border-block-end-width")).toBe("0px")
+
+    const bleedUpperSection = findRuleDecls(
+      rootScope!,
+      (s) =>
+        s.includes(
+          "[data-section]:not([data-bare]):has(+ [data-section-break]:is("
+        ) && s.includes("[data-bleed])::before")
+    )
+    expect(bleedUpperSection.get("border-block-end-width")).toBe("0px")
+
+    const bleedLowerSection = findRuleDecls(rootScope!, (s) =>
+      s.includes("[data-bleed] + [data-section]:not([data-bare])::before")
+    )
+    expect(bleedLowerSection.get("border-block-start-width")).toBe("0px")
+
+    // Rail mark continuity: railed breaks suppress vertical inward mark arms on adjacent sections.
+    const railMarkUp = findRuleDecls(
+      rootScope!,
+      (s) =>
+        s.includes('[data-section-break="rails"]') &&
+        s.includes("+ [data-section]:not([data-bare])")
+    )
+    expect(railMarkUp.get("--_mark-up-h")).toBe("0px")
+    const railMarkDn = findRuleDecls(
+      rootScope!,
+      (s) =>
+        s.includes(":has( + [data-section-break]:is(") ||
+        (s.includes("[data-section]:not([data-bare]):has(") &&
+          s.includes('[data-section-break="rails"]'))
+    )
+    expect(railMarkDn.get("--_mark-dn-h")).toBe("0px")
+
+    // Mobile collapse (< 40rem) strips vertical rails on rails/hatched/dotted breaks.
+    let mobileAtRule: AtRule | undefined
+    rootScope!.walkAtRules("media", (at: AtRule) => {
+      if (at.params.replace(/\s+/g, " ").trim() === "(width < 40rem)") {
+        mobileAtRule = at
+      }
+    })
+    expect(mobileAtRule).toBeDefined()
+    const mobileRailsBreak = findRuleDecls(
+      mobileAtRule!,
+      (s) => s === '[data-section-break="rails"]:not(html)::before'
+    )
+    expect(mobileRailsBreak.get("border-inline-width")).toBe("0px")
+    const mobilePatternBreak = findRuleDecls(
+      mobileAtRule!,
+      (s) =>
+        s.includes('[data-section-break="hatched"]') &&
+        s.includes(":not([data-bleed])::before")
+    )
+    expect(mobilePatternBreak.get("border-inline-width")).toBe("0px")
+    expect(mobilePatternBreak.get("grid-column")).toBe("full")
+
+    // Zero legacy data-frame-part="section-break" and zero O(N) `~` combinators inside `:has(...)`.
+    const rootCss = rootScope!.toString()
+    expect(rootCss).not.toContain('data-frame-part="section-break"')
+    expect(rootCss).not.toMatch(/:has\([^)]*~/)
+
+    // 2. Pure-CSS 0-JS <GridMark>: containing block on unpartitioned Grid, :not(html) guarded, 1-level direct/clip dots inheritance (no nested <Grid> leak), logical LTR/RTL inset.
+    const gridMarkHost = findRuleDecls(
+      rootScope!,
+      (s) => s === ":where([data-grid]:has(> [data-grid-mark]):not(html))"
+    )
+    expect(gridMarkHost.get("position")).toBe("relative")
+
+    const gridMarkBase = findRuleDecls(
+      rootScope!,
+      (s) => s === ":where([data-grid]:not(html) > [data-grid-mark])"
+    )
+    expect(gridMarkBase.get("grid-column-start")).toBe("var(--mark-col)")
+    expect(gridMarkBase.get("grid-row-start")).toBe("var(--mark-row)")
+    expect(gridMarkBase.get("inset-inline-start")).toContain("var(--_rule-bw)")
+    expect(gridMarkBase.get("inset-block-start")).toContain("var(--_rule-bw)")
+
+    let dotsGridMarkSelector = ""
+    rootScope!.walkRules((rule: Rule) => {
+      const sel = normalizeSelector(rule.selector)
+      if (sel.includes('[data-grid-mark-finish="dots"]')) {
+        dotsGridMarkSelector = sel
+      }
+    })
+    expect(dotsGridMarkSelector).toContain(
+      '[data-grid]:not(html) > [data-grid-mark][data-grid-mark-finish="dots"]'
+    )
+    expect(dotsGridMarkSelector).toContain(
+      '[data-grid-frame][data-marks="dots"]:not(html) > [data-grid] > [data-grid-mark]:not([data-grid-mark-finish])'
+    )
+    expect(dotsGridMarkSelector).toContain(
+      '[data-grid-frame][data-marks="dots"]:not(html) > [data-grid-clip] > [data-grid] > [data-grid-mark]:not([data-grid-mark-finish])'
+    )
+
+    const bridgeCss = bridgeLayer!.toString()
+    expect(bridgeCss).toContain(
+      ":scope > :not([data-mark-layer]):not([data-grid-mark])"
+    )
+
+    // 3. Workspace Preview parity for both <SectionBreak> and <GridMark>.
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      "[data-section-break]:not(html)"
+    )
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      '[data-section-break="hatched"]'
+    )
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      '[data-section-break="dotted"]'
+    )
+    expect(WORKSPACE_PREVIEW_BRIDGE_CSS).toContain(
+      "[data-grid]:not(html) > [data-grid-mark]"
+    )
   })
 })

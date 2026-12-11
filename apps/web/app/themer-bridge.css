@@ -869,11 +869,13 @@
       );
     }
     [data-section]:not(html),
+    [data-section-break]:not(html),
     [data-grid-frame]:not(html),
     [data-grid]:is(
         [data-rules]:not([data-rules="none"]),
         [data-edges]:not([data-edges="none"])
       ):not(html),
+    [data-grid-mark]:not(html),
     [data-marks-frame]:not(html) {
       --_rule-bw: var(
         --rule-width,
@@ -901,6 +903,8 @@
       --_mark-pad-b: 0px;
       --_mark-up-h: var(--_mark-size);
       --_mark-dn-h: var(--_mark-size);
+      --_mark-top-h-w: var(--_mark-size);
+      --_mark-bot-h-w: var(--_mark-size);
       --_bracket-up-h: 0px;
       --_mark-gap: 0px;
       --_mark-out-x: 0px;
@@ -1039,6 +1043,21 @@
       background-repeat: no-repeat;
     }
     [data-page][data-rails]:not(html)
+      > [data-section][data-section-tone="inverted"]:not([data-bare]):not(
+        :has(> [data-bleed])
+      ) {
+      --_mark-accent-color: var(
+        --mark-color,
+        color-mix(in oklab, var(--foreground) 48%, var(--background))
+      );
+    }
+    [data-page][data-rails]:not(html)
+      > [data-section][data-section-tone="inverted"]:not([data-bare]):not(
+        :has(> [data-bleed])
+      )::before {
+      border-color: var(--rule-color, var(--border));
+    }
+    [data-page][data-rails]:not(html)
       > [data-section]:not([data-bare])::before {
       border-inline-width: var(--_rule-bw);
     }
@@ -1115,6 +1134,134 @@
     [data-section-part="footer"][data-footer-ruled]:not(html) {
       border-block-start: var(--_rule-bw) var(--_rule-style) var(--_rule-bc);
       padding-block-start: 1.25rem;
+    }
+    [data-section-break]:not(html) {
+      position: relative;
+      display: grid;
+      width: 100%;
+      grid-template-columns:
+        [full-start] minmax(var(--page-gutter, 1.25rem), 1fr)
+        [content-start] min(
+          var(--page-content, 75rem),
+          calc(100% - 2 * var(--page-gutter, 1.25rem))
+        )
+        [content-end] minmax(var(--page-gutter, 1.25rem), 1fr)
+        [full-end];
+      --_break-size: var(--break-size, 3rem);
+      height: var(--_break-size);
+    }
+    [data-page]:not(html) > [data-section-break] {
+      grid-column: full;
+      grid-template-columns: subgrid;
+    }
+    [data-section-break][data-section-break-size="sm"]:not(html) {
+      --_break-size: var(--break-size, 1.5rem);
+    }
+    [data-section-break][data-section-break-size="lg"]:not(html) {
+      --_break-size: var(--break-size, 5rem);
+    }
+    :is(
+        [data-section-break="rails"],
+        [data-section-break="hatched"],
+        [data-section-break="dotted"]
+      ):not(html)::before {
+      content: "";
+      position: absolute;
+      pointer-events: none;
+      inset-block: 0;
+      border: 0 var(--_rule-style) var(--_rule-bc);
+      background-clip: padding-box;
+    }
+    [data-section-break="rails"]:not(html)::before {
+      grid-column: content;
+      inset-inline: calc(-1 * var(--_rule-bw));
+      border-inline-width: var(--_rule-bw);
+    }
+    :is([data-section-break="hatched"], [data-section-break="dotted"]):not(
+        html
+      )::before {
+      grid-column: full;
+      inset-inline: 0;
+      border-block-width: var(--_rule-bw);
+    }
+    [data-section-break="hatched"]:not(html)::before {
+      background-image: repeating-linear-gradient(
+        var(--hatch-angle, 315deg),
+        var(--pattern-color, var(--_rule-bc)) 0,
+        var(--pattern-color, var(--_rule-bc)) var(--pattern-stroke, 1px),
+        transparent 0,
+        transparent 50%
+      );
+      background-size: var(--pattern-size, 10px) var(--pattern-size, 10px);
+    }
+    [data-section-break="dotted"]:not(html)::before {
+      background-image: radial-gradient(
+        circle,
+        var(--pattern-color, var(--_rule-bc)) var(--pattern-stroke, 1px),
+        transparent var(--pattern-stroke, 1px)
+      );
+      background-size: var(--pattern-size, 10px) var(--pattern-size, 10px);
+      background-position: center;
+    }
+    [data-page][data-rails]:not(html)
+      > [data-section-break]:is(
+        [data-section-break="hatched"],
+        [data-section-break="dotted"]
+      ):not([data-bleed])::before {
+      grid-column: content;
+      inset-inline: calc(-1 * var(--_rule-bw));
+      border-inline-width: var(--_rule-bw);
+    }
+    [data-page][data-breaks]:not(html)
+      > [data-section]:not([data-bare])
+      + [data-section-break]:is(
+        [data-section-break="hatched"],
+        [data-section-break="dotted"]
+      ):not([data-bleed])::before {
+      border-block-start-width: 0px;
+    }
+    [data-page][data-breaks]:not(html)
+      > [data-section-break]:is(
+        [data-section-break="hatched"],
+        [data-section-break="dotted"]
+      ):not([data-bleed]):has(+ [data-section]:not([data-bare]))::before {
+      border-block-end-width: 0px;
+    }
+    [data-page]:is([data-rails], [data-breaks]):not(html)
+      > [data-section]:not([data-bare]):has(
+        + [data-section-break]:is(
+            [data-section-break="hatched"],
+            [data-section-break="dotted"]
+          )[data-bleed]
+      ) {
+      --_mark-pad-b: var(--_rule-bw);
+      --_mark-bot-h-w: 0px;
+    }
+    [data-page][data-breaks]:not(html)
+      > [data-section]:not([data-bare]):has(
+        + [data-section-break]:is(
+            [data-section-break="hatched"],
+            [data-section-break="dotted"]
+          )[data-bleed]
+      )::before {
+      border-block-end-width: 0px;
+    }
+    [data-page]:is([data-rails], [data-breaks]):not(html)
+      > [data-section-break]:is(
+        [data-section-break="hatched"],
+        [data-section-break="dotted"]
+      )[data-bleed]
+      + [data-section]:not([data-bare]) {
+      --_mark-pad-t: var(--_rule-bw);
+      --_mark-top-h-w: 0px;
+    }
+    [data-page][data-breaks]:not(html)
+      > [data-section-break]:is(
+        [data-section-break="hatched"],
+        [data-section-break="dotted"]
+      )[data-bleed]
+      + [data-section]:not([data-bare])::before {
+      border-block-start-width: 0px;
     }
     :where([data-grid]:not(html)) {
       display: grid;
@@ -1221,17 +1368,87 @@
     :where([data-grid-clip] > [data-grid][data-rules~="rows"]) {
       margin-block-end: calc(-1 * var(--_rule-bw));
     }
+    :where([data-grid]:has(> [data-grid-mark]):not(html)) {
+      position: relative;
+    }
+    :where([data-grid]:not(html) > [data-grid-mark]) {
+      position: absolute;
+      pointer-events: none;
+      z-index: 3;
+      grid-column-start: var(--mark-col);
+      grid-row-start: var(--mark-row);
+      background-repeat: no-repeat;
+      width: calc(var(--_mark-size) + var(--_mark-bw));
+      height: calc(var(--_mark-size) + var(--_mark-bw));
+      inset-inline-start: calc(
+        -0.5 * (var(--_mark-size) + var(--_mark-bw) + var(--_rule-bw))
+      );
+      inset-block-start: calc(
+        -0.5 * (var(--_mark-size) + var(--_mark-bw) + var(--_rule-bw))
+      );
+      background-image:
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color)),
+        linear-gradient(var(--_mark-accent-color), var(--_mark-accent-color));
+      background-size:
+        calc(var(--_mark-size) + var(--_mark-bw)) var(--_mark-bw),
+        var(--_mark-bw) calc(var(--_mark-size) / 2),
+        var(--_mark-bw) calc(var(--_mark-size) / 2);
+      background-position:
+        0 calc(var(--_mark-size) / 2),
+        calc(var(--_mark-size) / 2) 0,
+        calc(var(--_mark-size) / 2)
+          calc(var(--_mark-size) / 2 + var(--_mark-bw));
+    }
+    :where(
+      [data-grid]:not(html) > [data-grid-mark][data-grid-mark-finish="dots"],
+      [data-grid-frame][data-marks="dots"]:not(html)
+        > [data-grid]
+        > [data-grid-mark]:not([data-grid-mark-finish]),
+      [data-grid-frame][data-marks="dots"]:not(html)
+        > [data-grid-clip]
+        > [data-grid]
+        > [data-grid-mark]:not([data-grid-mark-finish])
+    ) {
+      width: var(--_mark-dot);
+      height: var(--_mark-dot);
+      inset-inline-start: calc(-0.5 * (var(--_mark-dot) + var(--_rule-bw)));
+      inset-block-start: calc(-0.5 * (var(--_mark-dot) + var(--_rule-bw)));
+      background-image: radial-gradient(
+        circle closest-side,
+        var(--_mark-accent-color) 0,
+        var(--_mark-accent-color) 86%,
+        transparent 100%
+      );
+      background-size: var(--_mark-dot) var(--_mark-dot);
+      background-position: 0 0;
+    }
     [data-marks-frame]:not(html) {
       position: relative;
       overflow: visible;
     }
     [data-page][data-rails]:not(html)
       > [data-section]:not([data-bare])
+      + [data-section]:not([data-bare]),
+    [data-page][data-rails]:not(html)
+      > [data-section-break]:is(
+        [data-section-break="rails"],
+        [data-section-break="hatched"]:not([data-bleed]),
+        [data-section-break="dotted"]:not([data-bleed])
+      )
       + [data-section]:not([data-bare]) {
       --_mark-up-h: 0px;
     }
     [data-page][data-rails]:not(html)
-      > [data-section]:not([data-bare]):has(+ [data-section]:not([data-bare])) {
+      > [data-section]:not([data-bare]):has(+ [data-section]:not([data-bare])),
+    [data-page][data-rails]:not(html)
+      > [data-section]:not([data-bare]):has(
+        + [data-section-break]:is(
+            [data-section-break="rails"],
+            [data-section-break="hatched"]:not([data-bleed]),
+            [data-section-break="dotted"]:not([data-bleed])
+          )
+      ) {
       --_mark-dn-h: 0px;
     }
     [data-page][data-marks]:not([data-marks="none"]):not(html)
@@ -1280,18 +1497,18 @@
         linear-gradient(var(--_mark-border-color), var(--_mark-border-color)),
         linear-gradient(var(--_mark-border-color), var(--_mark-border-color));
       --_mark-top-size:
-        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-top-h-w, var(--_mark-size)) var(--_mark-bw),
         var(--_mark-bw) var(--_mark-up-h, var(--_mark-size)),
-        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-top-h-w, var(--_mark-size)) var(--_mark-bw),
         var(--_mark-bw) var(--_mark-up-h, var(--_mark-size));
       --_mark-top-pos:
         left 0px top var(--_mark-c), left var(--_mark-c) top 0px,
         right 0px top var(--_mark-c), right var(--_mark-c) top 0px;
       --_mark-bot-img: var(--_mark-top-img);
       --_mark-bot-size:
-        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bot-h-w, var(--_mark-size)) var(--_mark-bw),
         var(--_mark-bw) var(--_mark-dn-h, var(--_mark-size)),
-        var(--_mark-size) var(--_mark-bw),
+        var(--_mark-bot-h-w, var(--_mark-size)) var(--_mark-bw),
         var(--_mark-bw) var(--_mark-dn-h, var(--_mark-size));
       --_mark-bot-pos:
         left 0px bottom var(--_mark-c), left var(--_mark-c) bottom 0px,
@@ -1872,6 +2089,18 @@
       }
       [data-page][data-rails]:not(html)
         > [data-section]:not([data-bare])::before {
+        grid-column: full;
+        inset-inline: 0;
+        border-inline-width: 0px;
+      }
+      [data-section-break="rails"]:not(html)::before {
+        border-inline-width: 0px;
+      }
+      [data-page][data-rails]:not(html)
+        > [data-section-break]:is(
+          [data-section-break="hatched"],
+          [data-section-break="dotted"]
+        ):not([data-bleed])::before {
         grid-column: full;
         inset-inline: 0;
         border-inline-width: 0px;
@@ -7512,7 +7741,7 @@
     }
   }
   @scope ([data-grid]:not(html):is([data-rules]:not([data-rules="none"]), [data-edges]:not([data-edges="none"]))) to (:scope [data-grid], [data-ui-isolate]) {
-    :scope > :not([data-mark-layer]) {
+    :scope > :not([data-mark-layer]):not([data-grid-mark]) {
       --_ui-radius: 0px;
       --_ui-r-4xl: 0px;
       --_ui-r-2xl: 0px;
@@ -7526,10 +7755,10 @@
       border-radius: 0px;
       background-clip: padding-box;
     }
-    :scope[data-rules~="cols"] > :not([data-mark-layer]) {
+    :scope[data-rules~="cols"] > :not([data-mark-layer]):not([data-grid-mark]) {
       border-inline-end: var(--_rule-bw) var(--_rule-style) var(--_rule-bc);
     }
-    :scope[data-rules~="rows"] > :not([data-mark-layer]) {
+    :scope[data-rules~="rows"] > :not([data-mark-layer]):not([data-grid-mark]) {
       border-block-end: var(--_rule-bw) var(--_rule-style) var(--_rule-bc);
     }
     :scope > [data-slot="card"]::after {

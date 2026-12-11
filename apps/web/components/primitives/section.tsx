@@ -222,3 +222,53 @@ export function SectionFooter({
     />
   )
 }
+
+export type SectionBreakVariant = "gap" | "rails" | "hatched" | "dotted"
+export type SectionBreakSize = "sm" | "default" | "lg"
+
+export interface SectionBreakProps extends Omit<
+  ComponentProps<"div">,
+  "children"
+> {
+  /**
+   * Inter-section structural pause:
+   * - `"gap"` (default): open canvas break closing upper rails/breaks/marks and reopening the next band.
+   * - `"rails"`: continuous vertical page rails across empty breathing space.
+   * - `"hatched"`: integer-tile diagonal hatch band aligned to `[content]` rails (or `[full]` when `bleed` or rail-less).
+   * - `"dotted"`: integer-tile architectural dot-matrix band aligned to `[content]` rails (or `[full]` when `bleed` or rail-less).
+   */
+  variant?: SectionBreakVariant
+  /** Vertical cadence (`sm` = 1.5rem, `default` = 3rem, `lg` = 5rem; overridable via `--break-size` or `h-*`). */
+  size?: SectionBreakSize
+  /** Allow `hatched` or `dotted` patterns to span `[full]` across page gutters under `<Page rails>`. */
+  bleed?: boolean
+  /** Purely visual cadence by default (`aria-hidden="true"`). Pass `false` for `role="separator"`. */
+  decorative?: boolean
+}
+
+/**
+ * Strictly void 0-JS Server Component inter-section break (`data-section-break`,
+ * ADR 0004 Namespace 4). Joins `<Page>`'s 3-track CSS subgrid natively and shares
+ * the unified `--rule-*` token contract with zero duplicate top/bottom seams.
+ */
+export function SectionBreak({
+  variant = "gap",
+  size = "default",
+  bleed = false,
+  decorative = true,
+  className,
+  ...props
+}: SectionBreakProps) {
+  return (
+    <div
+      data-section-break={variant}
+      data-section-break-size={size === "default" ? undefined : size}
+      data-bleed={bleed ? "" : undefined}
+      aria-hidden={decorative ? "true" : undefined}
+      role={decorative ? undefined : "separator"}
+      aria-orientation={decorative ? undefined : "horizontal"}
+      className={cn("relative w-full shrink-0", className)}
+      {...props}
+    />
+  )
+}

@@ -139,8 +139,9 @@ describe("a11y-simulators CSS and DOM contract", () => {
         "--border-width: max(1px, var(--ui-border-width-base, 1px));"
       )
       expect(css).toContain("color: var(--foreground);")
-      expect(css).not.toContain("section-break")
+      expect(css).not.toContain('data-frame-part="section-break"')
       expect(css).toContain('[data-section-tone="inverted"]')
+      expect(css).toContain('[data-section-break="hatched"]')
       expect(css).toContain("outline: 3px solid var(--foreground) !important;")
     }
   })

@@ -57,7 +57,9 @@ function subscribeDocumentDir(listener: () => void): () => void {
 
 function isMarkOverlayChild(el: HTMLElement): boolean {
   return (
-    el.hasAttribute("data-mark-layer") || el.hasAttribute("data-mark-vertex")
+    el.hasAttribute("data-mark-layer") ||
+    el.hasAttribute("data-mark-vertex") ||
+    el.hasAttribute("data-grid-mark")
   )
 }
 

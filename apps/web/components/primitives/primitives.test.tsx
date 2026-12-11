@@ -32,7 +32,7 @@ import {
   coerceFrameComposition,
   frameProps,
 } from "./frame-props"
-import { Cell, Grid } from "./grid"
+import { Cell, Grid, GridMark } from "./grid"
 import {
   GridVertices,
   computeGridVertices,
@@ -54,6 +54,7 @@ import {
   Page,
   Section,
   SectionAction,
+  SectionBreak,
   SectionDescription,
   SectionEyebrow,
   SectionFooter,
@@ -670,7 +671,17 @@ describe("Local Primitives", () => {
       markLayerEl.attrs.set("data-mark-layer", "vertices")
       const markVertexEl = new FakeHTMLElement()
       markVertexEl.attrs.set("data-mark-vertex", "tl")
-      grid.children.push(cellA, cellB, cellC, markLayerEl, markVertexEl)
+      const gridMarkEl = new FakeHTMLElement()
+      gridMarkEl.attrs.set("data-grid-mark", "")
+      gridMarkEl.setRect(11, 21, 22, 32)
+      grid.children.push(
+        cellA,
+        cellB,
+        cellC,
+        markLayerEl,
+        markVertexEl,
+        gridMarkEl
+      )
 
       const snapshots: Array<readonly { x: number; role: string }[] | null> = []
       const teardown = observeGridVertices(
@@ -710,13 +721,14 @@ describe("Local Primitives", () => {
         { type: "attributes", addedNodes: [], removedNodes: [] },
         {
           type: "childList",
-          addedNodes: [extra, markLayerEl, markVertexEl],
+          addedNodes: [extra, markLayerEl, markVertexEl, gridMarkEl],
           removedNodes: [],
         },
       ])
       expect(roObserved.includes(extra)).toBe(true)
       expect(roObserved.includes(markLayerEl)).toBe(false)
       expect(roObserved.includes(markVertexEl)).toBe(false)
+      expect(roObserved.includes(gridMarkEl)).toBe(false)
       expect(snapshots).toHaveLength(3)
 
       grid.children.pop()
@@ -1209,7 +1221,47 @@ describe("Local Primitives", () => {
     expect(sectionSource).not.toContain("SectionRail")
     expect(sectionSource).not.toContain("SectionContainer")
     expect(sectionSource).not.toContain("SectionContent")
-    expect(sectionSource).not.toContain("SectionBreak")
+
+    const gridSource = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "grid.tsx"),
+      "utf8"
+    )
+    expect(gridSource).not.toMatch(/["']use client["']/)
+
+    const gapBreak = renderToStaticMarkup(<SectionBreak />)
+    expect(gapBreak).toContain('data-section-break="gap"')
+    expect(gapBreak).toContain('aria-hidden="true"')
+    expect(gapBreak).not.toContain("data-section-break-size")
+    expect(gapBreak).not.toContain("role=")
+    expect(gapBreak).not.toContain("data-frame-part")
+
+    const hatchedBleed = renderToStaticMarkup(
+      <SectionBreak variant="hatched" size="lg" bleed decorative={false} />
+    )
+    expect(hatchedBleed).toContain('data-section-break="hatched"')
+    expect(hatchedBleed).toContain('data-section-break-size="lg"')
+    expect(hatchedBleed).toContain('data-bleed=""')
+    expect(hatchedBleed).toContain('role="separator"')
+    expect(hatchedBleed).toContain('aria-orientation="horizontal"')
+    expect(hatchedBleed).not.toContain("aria-hidden")
+
+    const dottedSm = renderToStaticMarkup(
+      <SectionBreak variant="dotted" size="sm" />
+    )
+    expect(dottedSm).toContain('data-section-break="dotted"')
+    expect(dottedSm).toContain('data-section-break-size="sm"')
+
+    const gridMarkHtml = renderToStaticMarkup(
+      <Grid columns={3} rules="rows cols" edges="all">
+        <Cell>A</Cell>
+        <GridMark col={2} row={1} />
+        <GridMark col={3} row={2} finish="dots" />
+      </Grid>
+    )
+    expect(gridMarkHtml).toContain('data-grid-mark=""')
+    expect(gridMarkHtml).toContain("--mark-col:2;--mark-row:1")
+    expect(gridMarkHtml).toContain('data-grid-mark-finish="dots"')
+    expect(gridMarkHtml).toContain('aria-hidden="true"')
   })
 
   it("renders ItemBody with data-frame-part='item-body' preserving horizontal flex-wrap inside an opted-in framed Item", () => {

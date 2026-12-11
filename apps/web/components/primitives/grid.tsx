@@ -168,3 +168,53 @@ export function Cell({
     />
   )
 }
+
+export type GridMarkFinish = "crosshair" | "dots"
+
+export interface GridMarkProps extends Omit<
+  ComponentProps<"span">,
+  "children"
+> {
+  /** 1-based CSS Grid column line (e.g. `1` = leading edge, `columns + 1` = trailing edge). */
+  col: number
+  /** 1-based CSS Grid row line (e.g. `1` = top edge, `rows + 1` = bottom edge). */
+  row: number
+  /** Optional finish override (`"crosshair"` or `"dots"`). Defaults to `"crosshair"`, or inherits `"dots"` from `<Grid marks="dots">`. */
+  finish?: GridMarkFinish
+}
+
+/**
+ * Pure-CSS 0-JS explicit grid-line intersection mark (`data-grid-mark`, ADR 0004
+ * Namespace 4). Anchors to any `(col, row)` CSS Grid line in both LTR and RTL
+ * via logical inset with zero observers and zero impact on cell auto-flow.
+ *
+ * Interior lines (`2..columns`, `2..rows`) stay unclipped in all `edges` modes;
+ * outer perimeter lines (`1` or `columns + 1` / `rows + 1`) stay unclipped on
+ * unpartitioned grids and `edges="all"` (clipped `edges` modes clip outer halves
+ * at `[data-grid-clip]`).
+ */
+export function GridMark({
+  col,
+  row,
+  finish,
+  className,
+  style,
+  ...props
+}: GridMarkProps) {
+  return (
+    <span
+      aria-hidden="true"
+      data-grid-mark=""
+      data-grid-mark-finish={finish}
+      className={cn("pointer-events-none", className)}
+      style={
+        {
+          "--mark-col": col,
+          "--mark-row": row,
+          ...style,
+        } as CSSProperties
+      }
+      {...props}
+    />
+  )
+}

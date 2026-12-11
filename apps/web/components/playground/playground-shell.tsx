@@ -51,6 +51,7 @@ import {
   Page,
   Section,
   SectionAction,
+  SectionBreak,
   SectionDescription,
   SectionEyebrow,
   SectionHeader,
@@ -702,6 +703,12 @@ function PlaygroundWorkspace({
               </PlaygroundSection>
 
               <SectionScopes />
+
+              <SectionBreak
+                variant="hatched"
+                size="default"
+                data-testid="playground-showcase-break"
+              />
 
               <Section
                 as="section"

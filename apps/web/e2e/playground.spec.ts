@@ -537,7 +537,170 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await atlasVerticesSwitch.click()
     await expect(complexFrame.locator("[data-mark-vertex]")).toHaveCount(0)
 
-    // Subsection 3: Orphan-free 5-cell/3-col proof, span={5} clamping, and independent nested <Grid> inside <Cell padded={false}>.
+    // Subsection 2 (pure-CSS <GridMark col={x} row={y} />): verify pixel-exact outer & interior alignment in LTR & RTL with 0 JS.
+    const gridMarkSpecimen = marksSection.getByTestId(
+      "atlas-grid-mark-specimen"
+    )
+    const measureGridMarkErrors = () =>
+      gridMarkSpecimen.evaluate((root) => {
+        const grid = root.querySelector(
+          '[data-testid="atlas-grid-mark-crosshair-grid"]'
+        )!
+        const gridRect = grid.getBoundingClientRect()
+        const cs = getComputedStyle(grid)
+        const isRtl = cs.direction === "rtl"
+        const bw =
+          Number.parseFloat(isRtl ? cs.borderRightWidth : cs.borderLeftWidth) ||
+          1
+        const cells = Array.from(grid.querySelectorAll(":scope > [data-cell]"))
+        const c11 = cells[0]!.getBoundingClientRect()
+        const c22 = cells[4]!.getBoundingClientRect()
+        const marks = Array.from(
+          grid.querySelectorAll(":scope > [data-grid-mark]")
+        )
+        const expected = [
+          // (1,1): outer top-start corner
+          {
+            x: isRtl ? gridRect.right - bw / 2 : gridRect.left + bw / 2,
+            y: gridRect.top + bw / 2,
+          },
+          // (2,2): interior col 2 / row 2 seam
+          {
+            x: isRtl ? c11.left + bw / 2 : c11.right - bw / 2,
+            y: c11.bottom - bw / 2,
+          },
+          // (3,2): interior col 3 / row 2 seam
+          {
+            x: isRtl ? c22.left + bw / 2 : c22.right - bw / 2,
+            y: c11.bottom - bw / 2,
+          },
+          // (4,3): outer bottom-end corner
+          {
+            x: isRtl ? gridRect.left + bw / 2 : gridRect.right - bw / 2,
+            y: gridRect.bottom - bw / 2,
+          },
+        ]
+        return marks.map((m, i) => {
+          const r = m.getBoundingClientRect()
+          const cx = (r.left + r.right) / 2
+          const cy = (r.top + r.bottom) / 2
+          return {
+            dx: Math.abs(cx - expected[i]!.x),
+            dy: Math.abs(cy - expected[i]!.y),
+          }
+        })
+      })
+
+    const ltrMarkErrors = await measureGridMarkErrors()
+    expect(ltrMarkErrors).toHaveLength(4)
+    for (const err of ltrMarkErrors) {
+      expect(err.dx).toBeLessThanOrEqual(1)
+      expect(err.dy).toBeLessThanOrEqual(1)
+    }
+    await gridMarkSpecimen.evaluate((el) => el.setAttribute("dir", "rtl"))
+    const rtlMarkErrors = await measureGridMarkErrors()
+    await gridMarkSpecimen.evaluate((el) => el.removeAttribute("dir"))
+    expect(rtlMarkErrors).toHaveLength(4)
+    for (const err of rtlMarkErrors) {
+      expect(err.dx).toBeLessThanOrEqual(1)
+      expect(err.dy).toBeLessThanOrEqual(1)
+    }
+
+    // Subsection 3: Subgrid-native <SectionBreak> (gap, rails, hatched, dotted + bleed) with zero double seams.
+    const breaksSection = atlas.getByTestId("atlas-section-breaks")
+    await breaksSection.scrollIntoViewIfNeeded()
+    const breakMetrics = await breaksSection.evaluate((root) => {
+      const readGallery = (id: string) => {
+        const card = root.querySelector(`[data-atlas-break="${id}"]`)!
+        const sections = card.querySelectorAll("[data-section]")
+        const brk = card.querySelector("[data-section-break]")!
+        const topBefore = getComputedStyle(sections[0]!, "::before")
+        const botBefore = getComputedStyle(sections[1]!, "::before")
+        const brkBefore = getComputedStyle(brk, "::before")
+        return {
+          height: brk.getBoundingClientRect().height,
+          brkBeforeContent: brkBefore.content,
+          brkBeforeBg: brkBefore.backgroundImage,
+          brkTopBorder: Number.parseFloat(brkBefore.borderTopWidth),
+          brkBottomBorder: Number.parseFloat(brkBefore.borderBottomWidth),
+          brkLeftBorder: Number.parseFloat(brkBefore.borderLeftWidth),
+          upperSecBottomBorder: Number.parseFloat(topBefore.borderBottomWidth),
+          lowerSecTopBorder: Number.parseFloat(botBefore.borderTopWidth),
+          brkBeforeWidth: Number.parseFloat(brkBefore.width),
+          secBeforeWidth: Number.parseFloat(topBefore.width),
+        }
+      }
+      return {
+        gap: readGallery("gap"),
+        rails: readGallery("rails"),
+        hatched: readGallery("hatched"),
+        dottedBleed: readGallery("dotted-bleed"),
+      }
+    })
+    expect(breakMetrics.gap.height).toBeGreaterThanOrEqual(40)
+    expect(breakMetrics.gap.brkBeforeContent).toBe("none")
+    expect(breakMetrics.rails.brkLeftBorder).toBeGreaterThan(0)
+    expect(breakMetrics.rails.brkTopBorder).toBe(0)
+    expect(breakMetrics.hatched.brkBeforeBg).toContain(
+      "repeating-linear-gradient"
+    )
+    // Single-owner horizontal seam between adjacent broken <Section> and content-aligned hatched <SectionBreak>:
+    expect(breakMetrics.hatched.brkTopBorder).toBe(0)
+    expect(breakMetrics.hatched.brkBottomBorder).toBe(0)
+    expect(breakMetrics.hatched.upperSecBottomBorder).toBeGreaterThan(0)
+    expect(breakMetrics.hatched.lowerSecTopBorder).toBeGreaterThan(0)
+    expect(
+      Math.abs(
+        breakMetrics.hatched.brkBeforeWidth -
+          breakMetrics.hatched.secBeforeWidth
+      )
+    ).toBeLessThanOrEqual(1)
+    // Single-owner full-width seam on dotted + bleed: break owns top/bottom across full, sections drop touching edges.
+    expect(breakMetrics.dottedBleed.brkBeforeBg).toContain("radial-gradient")
+    expect(breakMetrics.dottedBleed.brkTopBorder).toBeGreaterThan(0)
+    expect(breakMetrics.dottedBleed.brkBottomBorder).toBeGreaterThan(0)
+    expect(breakMetrics.dottedBleed.upperSecBottomBorder).toBe(0)
+    expect(breakMetrics.dottedBleed.lowerSecTopBorder).toBe(0)
+    expect(breakMetrics.dottedBleed.brkBeforeWidth).toBeGreaterThan(
+      breakMetrics.dottedBleed.secBeforeWidth + 10
+    )
+
+    // Interactive SectionBreak sandbox switches variant & bleed live.
+    const liveBreak = breaksSection.getByTestId("atlas-section-break-live")
+    await expect(liveBreak).toHaveAttribute("data-section-break", "hatched")
+    await selectOption(
+      breaksSection,
+      page,
+      "Section break sandbox variant",
+      "Dotted"
+    )
+    await expect(liveBreak).toHaveAttribute("data-section-break", "dotted")
+    const breakBleedSwitch = breaksSection.getByRole("switch", {
+      name: "Full-width bleed",
+    })
+    await breakBleedSwitch.click()
+    await expect(liveBreak).toHaveAttribute("data-bleed", "")
+    await breakBleedSwitch.click()
+    await expect(liveBreak).not.toHaveAttribute("data-bleed")
+    await selectOption(
+      breaksSection,
+      page,
+      "Section break sandbox variant",
+      "Hatched"
+    )
+
+    // Main Playground live <SectionBreak variant="hatched" /> separates Architecture from Component Showcase.
+    const livePlaygroundBreak = page.getByTestId("playground-showcase-break")
+    await expect(livePlaygroundBreak).toHaveAttribute(
+      "data-section-break",
+      "hatched"
+    )
+    const liveBreakHeight = await livePlaygroundBreak.evaluate(
+      (el) => el.getBoundingClientRect().height
+    )
+    expect(liveBreakHeight).toBeGreaterThanOrEqual(40)
+
+    // Subsection 4: Orphan-free 5-cell/3-col proof, span={5} clamping, and independent nested <Grid> inside <Cell padded={false}>.
     const orphanMetrics = await atlas
       .getByTestId("atlas-orphan-proof")
       .evaluate((root) => {
@@ -802,6 +965,48 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
       accordionBorder: 2,
     })
     await selectOption(atlas, page, "Atlas scoped rule width", "Follow Theme")
+
+    // Unified --rule-style token cascades cleanly across Page/Section, SectionBreak, Grid, ItemGroup, Table, and Accordion.
+    await selectOption(atlas, page, "Atlas scoped rule style", "Dashed")
+    const atlasCascadedStyles = await atlas.evaluate((root) => ({
+      sectionRailStyle: getComputedStyle(
+        root.querySelector('[data-atlas-guide="rails"] [data-section]')!,
+        "::before"
+      ).borderLeftStyle,
+      sectionBreakStyle: getComputedStyle(
+        root.querySelector('[data-atlas-break="rails"] [data-section-break]')!,
+        "::before"
+      ).borderLeftStyle,
+      gridCellStyle: getComputedStyle(
+        root.querySelector(
+          '[data-testid="atlas-orphan-proof"] [data-atlas-orphan-cell="1"]'
+        )!
+      ).borderRightStyle,
+      itemGroupStyle: getComputedStyle(
+        root.querySelector(
+          '[data-testid="atlas-item-group-1d"] [data-slot="item-group"]'
+        )!
+      ).borderTopStyle,
+      tableStyle: getComputedStyle(
+        root.querySelector(
+          '[data-testid="atlas-table-partition"] [data-slot="table-container"]'
+        )!
+      ).borderTopStyle,
+      accordionStyle: getComputedStyle(
+        root.querySelector(
+          '[data-testid="atlas-accordion-sharp"] [data-slot="accordion"]'
+        )!
+      ).borderTopStyle,
+    }))
+    expect(atlasCascadedStyles).toEqual({
+      sectionRailStyle: "dashed",
+      sectionBreakStyle: "dashed",
+      gridCellStyle: "dashed",
+      itemGroupStyle: "dashed",
+      tableStyle: "dashed",
+      accordionStyle: "dashed",
+    })
+    await selectOption(atlas, page, "Atlas scoped rule style", "Solid")
 
     // Studio Bar Panel Framing, Grid Spacing, and Reset restore all defaults cleanly.
     await studioBar.scrollIntoViewIfNeeded()

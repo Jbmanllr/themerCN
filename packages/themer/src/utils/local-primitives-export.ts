@@ -422,6 +422,56 @@ export function SectionFooter({
     />
   )
 }
+
+export type SectionBreakVariant = "gap" | "rails" | "hatched" | "dotted"
+export type SectionBreakSize = "sm" | "default" | "lg"
+
+export interface SectionBreakProps extends Omit<
+  ComponentProps<"div">,
+  "children"
+> {
+  /**
+   * Inter-section structural pause:
+   * - \`"gap"\` (default): open canvas break closing upper rails/breaks/marks and reopening the next band.
+   * - \`"rails"\`: continuous vertical page rails across empty breathing space.
+   * - \`"hatched"\`: integer-tile diagonal hatch band aligned to \`[content]\` rails (or \`[full]\` when \`bleed\` or rail-less).
+   * - \`"dotted"\`: integer-tile architectural dot-matrix band aligned to \`[content]\` rails (or \`[full]\` when \`bleed\` or rail-less).
+   */
+  variant?: SectionBreakVariant
+  /** Vertical cadence (\`sm\` = 1.5rem, \`default\` = 3rem, \`lg\` = 5rem; overridable via \`--break-size\` or \`h-*\`). */
+  size?: SectionBreakSize
+  /** Allow \`hatched\` or \`dotted\` patterns to span \`[full]\` across page gutters under \`<Page rails>\`. */
+  bleed?: boolean
+  /** Purely visual cadence by default (\`aria-hidden="true"\`). Pass \`false\` for \`role="separator"\`. */
+  decorative?: boolean
+}
+
+/**
+ * Strictly void 0-JS Server Component inter-section break (\`data-section-break\`,
+ * ADR 0004 Namespace 4). Joins \`<Page>\`'s 3-track CSS subgrid natively and shares
+ * the unified \`--rule-*\` token contract with zero duplicate top/bottom seams.
+ */
+export function SectionBreak({
+  variant = "gap",
+  size = "default",
+  bleed = false,
+  decorative = true,
+  className,
+  ...props
+}: SectionBreakProps) {
+  return (
+    <div
+      data-section-break={variant}
+      data-section-break-size={size === "default" ? undefined : size}
+      data-bleed={bleed ? "" : undefined}
+      aria-hidden={decorative ? "true" : undefined}
+      role={decorative ? undefined : "separator"}
+      aria-orientation={decorative ? undefined : "horizontal"}
+      className={cn("relative w-full shrink-0", className)}
+      {...props}
+    />
+  )
+}
 `
 
 const PANEL_TSX = `import type { ComponentProps, HTMLAttributes } from "react"
@@ -1041,6 +1091,56 @@ export function Cell({
     />
   )
 }
+
+export type GridMarkFinish = "crosshair" | "dots"
+
+export interface GridMarkProps extends Omit<
+  ComponentProps<"span">,
+  "children"
+> {
+  /** 1-based CSS Grid column line (e.g. \`1\` = leading edge, \`columns + 1\` = trailing edge). */
+  col: number
+  /** 1-based CSS Grid row line (e.g. \`1\` = top edge, \`rows + 1\` = bottom edge). */
+  row: number
+  /** Optional finish override (\`"crosshair"\` or \`"dots"\`). Defaults to \`"crosshair"\`, or inherits \`"dots"\` from \`<Grid marks="dots">\`. */
+  finish?: GridMarkFinish
+}
+
+/**
+ * Pure-CSS 0-JS explicit grid-line intersection mark (\`data-grid-mark\`, ADR 0004
+ * Namespace 4). Anchors to any \`(col, row)\` CSS Grid line in both LTR and RTL
+ * via logical inset with zero observers and zero impact on cell auto-flow.
+ *
+ * Interior lines (\`2..columns\`, \`2..rows\`) stay unclipped in all \`edges\` modes;
+ * outer perimeter lines (\`1\` or \`columns + 1\` / \`rows + 1\`) stay unclipped on
+ * unpartitioned grids and \`edges="all"\` (clipped \`edges\` modes clip outer halves
+ * at \`[data-grid-clip]\`).
+ */
+export function GridMark({
+  col,
+  row,
+  finish,
+  className,
+  style,
+  ...props
+}: GridMarkProps) {
+  return (
+    <span
+      aria-hidden="true"
+      data-grid-mark=""
+      data-grid-mark-finish={finish}
+      className={cn("pointer-events-none", className)}
+      style={
+        {
+          "--mark-col": col,
+          "--mark-row": row,
+          ...style,
+        } as CSSProperties
+      }
+      {...props}
+    />
+  )
+}
 `
 
 const GRID_VERTICES_TSX = `"use client"
@@ -1102,7 +1202,9 @@ function subscribeDocumentDir(listener: () => void): () => void {
 
 function isMarkOverlayChild(el: HTMLElement): boolean {
   return (
-    el.hasAttribute("data-mark-layer") || el.hasAttribute("data-mark-vertex")
+    el.hasAttribute("data-mark-layer") ||
+    el.hasAttribute("data-mark-vertex") ||
+    el.hasAttribute("data-grid-mark")
   )
 }
 

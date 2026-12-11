@@ -9,18 +9,21 @@ import {
 } from "react"
 
 import { useCanvasLayout } from "@/components/playground/canvas-layout-context"
-import { Cell, Grid } from "@/components/primitives/grid"
+import { Cell, Grid, GridMark } from "@/components/primitives/grid"
 import { GridVertices } from "@/components/primitives/grid-vertices"
 import { Marks } from "@/components/primitives/marks"
 import {
   Page,
   Section,
+  SectionBreak,
   SectionDescription,
   SectionEyebrow,
   SectionFooter,
   SectionHeader,
   SectionTitle,
   type MarkFinish,
+  type SectionBreakSize,
+  type SectionBreakVariant,
   type SectionSpace,
   type SectionTone,
 } from "@/components/primitives/section"
@@ -89,6 +92,7 @@ interface SelectOption<T extends string> {
 }
 
 type AtlasRuleWidthOverride = "theme" | "0px" | "0.5px" | "1px" | "2px"
+type AtlasRuleStyleOverride = "solid" | "dashed" | "dotted"
 type AtlasRuleColorOverride = "default" | "subtle" | "primary"
 type AtlasMarkColorOverride = "cascade" | "border" | "strong" | "primary"
 type AtlasMarkSizeOverride = "8px" | "10px" | "14px"
@@ -101,6 +105,31 @@ const RULE_WIDTH_OPTIONS = [
   { value: "1px", label: "1px", className: "[--rule-width:1px]" },
   { value: "2px", label: "2px", className: "[--rule-width:2px]" },
 ] as const
+
+const DEFAULT_RULE_STYLE_OPTION = {
+  value: "solid",
+  label: "Solid",
+  className: "",
+} as const
+
+const RULE_STYLE_OPTIONS = [
+  DEFAULT_RULE_STYLE_OPTION,
+  { value: "dashed", label: "Dashed", className: "[--rule-style:dashed]" },
+  { value: "dotted", label: "Dotted", className: "[--rule-style:dotted]" },
+] as const
+
+const BREAK_VARIANT_OPTIONS: readonly SelectOption<SectionBreakVariant>[] = [
+  { value: "gap", label: "Gap (open)" },
+  { value: "rails", label: "Rails" },
+  { value: "hatched", label: "Hatched" },
+  { value: "dotted", label: "Dotted" },
+]
+
+const BREAK_SIZE_OPTIONS: readonly SelectOption<SectionBreakSize>[] = [
+  { value: "sm", label: "Compact (sm)" },
+  { value: "default", label: "Default" },
+  { value: "lg", label: "Spacious (lg)" },
+]
 
 const DEFAULT_RULE_COLOR_OPTION = {
   value: "default",
@@ -202,6 +231,27 @@ function isAtlasRuleWidthOverride(
     value === "1px" ||
     value === "2px"
   )
+}
+
+function isAtlasRuleStyleOverride(
+  value: string | null
+): value is AtlasRuleStyleOverride {
+  return value === "solid" || value === "dashed" || value === "dotted"
+}
+
+function isSectionBreakVariant(
+  value: string | null
+): value is SectionBreakVariant {
+  return (
+    value === "gap" ||
+    value === "rails" ||
+    value === "hatched" ||
+    value === "dotted"
+  )
+}
+
+function isSectionBreakSize(value: string | null): value is SectionBreakSize {
+  return value === "sm" || value === "default" || value === "lg"
 }
 
 function isAtlasRuleColorOverride(
@@ -394,6 +444,49 @@ const MARK_SPECIMENS: readonly {
   },
 ]
 
+const BREAK_GALLERY_SPECIMENS: readonly {
+  readonly id: string
+  readonly variant: SectionBreakVariant
+  readonly bleed?: boolean
+  readonly title: string
+  readonly snippet: string
+  readonly summary: string
+}[] = [
+  {
+    id: "gap",
+    variant: "gap",
+    title: "Gap (Open Breather)",
+    snippet: '<SectionBreak variant="gap" />',
+    summary:
+      "Pure vertical cadence between bands — interrupts continuous rails cleanly with zero chrome.",
+  },
+  {
+    id: "rails",
+    variant: "rails",
+    title: "Rails (Continuous Track)",
+    snippet: '<SectionBreak variant="rails" />',
+    summary:
+      "Extends vertical page rails through empty architectural space while keeping rail corner marks uninterrupted.",
+  },
+  {
+    id: "hatched",
+    variant: "hatched",
+    title: "Hatched (45° Integer Tile)",
+    snippet: '<SectionBreak variant="hatched" />',
+    summary:
+      "Anti-aliased 10px integer-tile 45° hatch inside the subgrid content track with zero double seams against broken sections.",
+  },
+  {
+    id: "dotted-bleed",
+    variant: "dotted",
+    bleed: true,
+    title: "Dotted (Full-Width Bleed)",
+    snippet: '<SectionBreak variant="dotted" bleed />',
+    summary:
+      "Radial micro-dot field spanning grid-column: full from edge to edge, driven purely by --pattern-* and --rule-* tokens.",
+  },
+]
+
 const ORPHAN_PROOF_CELLS = [
   { index: 1, title: "Cell 1 of 5", detail: "Right + bottom rules" },
   { index: 2, title: "Cell 2 of 5", detail: "Single-width interior seams" },
@@ -486,6 +579,10 @@ const TOKEN_SUMMARY = [
     name: "--edge-radius",
     fallback: "var(--cards-radius, var(--radius-outer))",
   },
+  { name: "--break-size", fallback: "3rem (sm: 1.5rem · lg: 5rem)" },
+  { name: "--pattern-size", fallback: "10px" },
+  { name: "--pattern-color", fallback: "var(--rule-color)" },
+  { name: "--hatch-angle", fallback: "315deg" },
 ] as const
 
 const REFERENCE_ROWS = [
@@ -504,6 +601,15 @@ const REFERENCE_ROWS = [
     tokens: "--section-space, --rule-width, --rule-color, --mark-*",
     ownership:
       "Pure RSC subgrid band placing direct children on [content] (or [full] via data-bleed) with zero wrapper nesting.",
+  },
+  {
+    element: "<SectionBreak>",
+    props:
+      'variant="gap | rails | hatched | dotted" · size="sm | default | lg" · bleed · decorative',
+    tokens:
+      "--break-size, --rule-*, --pattern-size, --pattern-stroke, --pattern-color, --hatch-angle",
+    ownership:
+      "Pure RSC subgrid-native inter-section band inheriting Page rails and breaks with zero double seams and 0 JS.",
   },
   {
     element: "<SectionHeader> / <SectionFooter>",
@@ -535,6 +641,14 @@ const REFERENCE_ROWS = [
       "--mark-width, --mark-color, --mark-size, --mark-offset, --mark-dot-size",
     ownership:
       "Pure RSC standalone 4-corner marks frame wrapping any surface or vendored component with zero JS.",
+  },
+  {
+    element: "<GridMark>",
+    props: 'col · row · finish="crosshair | dots" (1-based CSS grid lines)',
+    tokens:
+      "--mark-col, --mark-row, --rule-width, --mark-size, --mark-color, --mark-dot-size",
+    ownership:
+      "Pure RSC explicit intersection mark pinned directly onto any CSS grid line (outer or interior) in LTR and RTL with 0 JS.",
   },
   {
     element: "<GridVertices />",
@@ -1138,6 +1252,81 @@ function CornerMarksDemo() {
         </SpecimenBlock>
       </div>
 
+      <SpecimenBlock
+        data-testid="atlas-grid-mark-specimen"
+        title="Pure-CSS Explicit <GridMark col={x} row={y} /> (0 JS)"
+        snippet="<GridMark col={1} row={1} /> · <GridMark col={2} row={2} /> · <GridMark col={4} row={3} />"
+        summary="Pin crosshair or dot marks directly onto any 1-based CSS grid line — outer corners or interior intersections — with zero rows prop, zero ResizeObserver, and pixel-exact LTR + RTL alignment."
+        stage
+      >
+        <div className="grid grid-cols-1 gap-8 p-5 lg:grid-cols-2">
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span className="font-medium text-foreground">
+                Crosshair pins (outer + interior lines)
+              </span>
+              <code className="font-mono">(1,1) · (2,2) · (3,2) · (4,3)</code>
+            </div>
+            <div className="p-3">
+              <Grid
+                columns={3}
+                rules="rows cols"
+                edges="all"
+                data-testid="atlas-grid-mark-crosshair-grid"
+              >
+                <GridMark col={1} row={1} />
+                <GridMark col={2} row={2} />
+                <GridMark col={3} row={2} />
+                <GridMark col={4} row={3} />
+                <PartitionCell title="1,1" detail="Outer top-start" monoTitle />
+                <PartitionCell title="2,1" detail="Interior col 2" monoTitle />
+                <PartitionCell title="3,1" detail="Interior col 3" monoTitle />
+                <PartitionCell title="1,2" detail="Row 2 start" monoTitle />
+                <PartitionCell
+                  title="2,2"
+                  detail="Between (2,2)&(3,2)"
+                  monoTitle
+                />
+                <PartitionCell
+                  title="3,2"
+                  detail="Outer bottom-end"
+                  monoTitle
+                />
+              </Grid>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span className="font-medium text-foreground">
+                Nodal dot pins (finish=&quot;dots&quot;)
+              </span>
+              <code className="font-mono">(1,1) · (2,2) · (3,3)</code>
+            </div>
+            <div className="p-3">
+              <Grid
+                columns={2}
+                rules="rows cols"
+                edges="all"
+                data-testid="atlas-grid-mark-dots-grid"
+              >
+                <GridMark col={1} row={1} finish="dots" />
+                <GridMark col={2} row={2} finish="dots" />
+                <GridMark col={3} row={3} finish="dots" />
+                <PartitionCell title="A" detail="Corner (1,1)" monoTitle />
+                <PartitionCell
+                  title="B"
+                  detail="Shared center (2,2)"
+                  monoTitle
+                />
+                <PartitionCell title="C" detail="Zero JS overlay" monoTitle />
+                <PartitionCell title="D" detail="Corner (3,3)" monoTitle />
+              </Grid>
+            </div>
+          </div>
+        </div>
+      </SpecimenBlock>
+
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
         {MARK_SPECIMENS.map((specimen) => {
           const { rails, breaks } = pageGuideToProps(specimen.guide)
@@ -1188,6 +1377,187 @@ function CornerMarksDemo() {
   )
 }
 
+function SectionBreaksDemo() {
+  const idPrefix = useId()
+  const [variant, setVariant] = useState<SectionBreakVariant>("hatched")
+  const [size, setSize] = useState<SectionBreakSize>("default")
+  const [guide, setGuide] = useState<SectionGuideOption>("grid")
+  const [marks, setMarks] = useState<CornerMarksOption>("extend")
+  const [bleed, setBleed] = useState(false)
+
+  const guideProps = pageGuideToProps(guide)
+  const canBleed = variant === "hatched" || variant === "dotted"
+  const activeBleed = canBleed && bleed
+  const liveSnippet = `<SectionBreak variant="${variant}"${size === "default" ? "" : ` size="${size}"`}${activeBleed ? " bleed" : ""} />`
+
+  return (
+    <div
+      data-testid="atlas-section-breaks"
+      className="flex min-w-0 flex-col gap-6"
+    >
+      <SubsectionHeader
+        title="3. Inter-Section Breaks (<SectionBreak> · 0 JS)"
+        description="Subgrid-native architectural rhythm strips placed directly inside <Page>. Inherits --page-content and --rule-* automatically, suppresses duplicate horizontal borders against broken <Section> siblings, keeps rail marks continuous, and collapses gracefully on narrow viewports."
+      />
+
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 rounded-xl bg-muted/35 p-4">
+          <div className="flex flex-wrap items-end gap-4">
+            <AtlasSelectField
+              id={`${idPrefix}-break-variant`}
+              label="Break variant"
+              ariaLabel="Section break sandbox variant"
+              value={variant}
+              items={BREAK_VARIANT_OPTIONS}
+              widthClass="w-36"
+              onValueChange={(next) => {
+                if (isSectionBreakVariant(next)) setVariant(next)
+              }}
+            />
+            <AtlasSelectField
+              id={`${idPrefix}-break-size`}
+              label="Break size"
+              ariaLabel="Section break sandbox size"
+              value={size}
+              items={BREAK_SIZE_OPTIONS}
+              widthClass="w-36"
+              onValueChange={(next) => {
+                if (isSectionBreakSize(next)) setSize(next)
+              }}
+            />
+            <AtlasSelectField
+              id={`${idPrefix}-break-guide`}
+              label="Page guide"
+              ariaLabel="Section break sandbox page guide"
+              value={guide}
+              items={SECTION_GUIDE_OPTIONS}
+              widthClass="w-32"
+              onValueChange={(next) => {
+                if (isSectionGuideOption(next)) setGuide(next)
+              }}
+            />
+            <AtlasSelectField
+              id={`${idPrefix}-break-marks`}
+              label="Corner marks"
+              ariaLabel="Section break sandbox corner marks"
+              value={marks}
+              items={CORNER_MARKS_OPTIONS}
+              widthClass="w-36"
+              onValueChange={(next) => {
+                if (isCornerMarksOption(next)) setMarks(next)
+              }}
+            />
+            <div className="flex h-8 items-center gap-2 ps-1">
+              <Switch
+                id="atlas-section-break-bleed"
+                size="sm"
+                checked={activeBleed}
+                disabled={!canBleed}
+                onCheckedChange={setBleed}
+              />
+              <Label htmlFor="atlas-section-break-bleed">
+                Full-width bleed
+              </Label>
+            </div>
+          </div>
+          <code className="font-mono text-xs text-muted-foreground">
+            {liveSnippet}
+          </code>
+        </div>
+
+        <div
+          data-testid="atlas-section-breaks-stage"
+          className="rounded-lg bg-muted/25 p-6"
+        >
+          <Page
+            rails={guideProps.rails}
+            breaks={guideProps.breaks}
+            marks={marks}
+            width="full"
+            className="[--page-gutter:1.25rem]"
+          >
+            <MiniBand tone="default">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-medium text-foreground">
+                  Upper &lt;Section&gt; · default
+                </span>
+                <code className="font-mono text-muted-foreground">
+                  rails={String(guideProps.rails)} · breaks=
+                  {String(guideProps.breaks)}
+                </code>
+              </div>
+            </MiniBand>
+
+            <SectionBreak
+              variant={variant}
+              size={size}
+              bleed={activeBleed}
+              data-testid="atlas-section-break-live"
+            />
+
+            <MiniBand tone="muted">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-medium text-foreground">
+                  Lower &lt;Section&gt; · muted
+                </span>
+                <code className="font-mono text-muted-foreground">
+                  Zero double border · 100% CSS subgrid
+                </code>
+              </div>
+            </MiniBand>
+          </Page>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+        {BREAK_GALLERY_SPECIMENS.map((specimen) => (
+          <SpecimenBlock
+            key={specimen.id}
+            data-atlas-break={specimen.id}
+            title={specimen.title}
+            snippet={specimen.snippet}
+            summary={specimen.summary}
+            stage
+          >
+            <div className="p-2">
+              <Page
+                rails
+                breaks
+                marks="extend"
+                width="full"
+                className="[--page-gutter:1rem]"
+              >
+                <MiniBand tone="default">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-foreground">Band A</span>
+                    <code className="font-mono text-muted-foreground">
+                      variant=&quot;{specimen.variant}&quot;
+                    </code>
+                  </div>
+                </MiniBand>
+                <SectionBreak
+                  variant={specimen.variant}
+                  bleed={specimen.bleed}
+                />
+                <MiniBand tone="muted">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-foreground">Band B</span>
+                    <span className="text-muted-foreground">
+                      {specimen.bleed
+                        ? "grid-column: full"
+                        : "grid-column: content"}
+                    </span>
+                  </div>
+                </MiniBand>
+              </Page>
+            </div>
+          </SpecimenBlock>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function GridPartitionsDemo() {
   const idPrefix = useId()
   const [sandboxRules, setSandboxRules] = useState<CanvasGridRules>("rows cols")
@@ -1203,7 +1573,7 @@ function GridPartitionsDemo() {
       className="flex min-w-0 flex-col gap-6"
     >
       <SubsectionHeader
-        title="3. <Grid> & <Cell> Partitions"
+        title="4. <Grid> & <Cell> Partitions"
         description="Pair interior rules (none, rows, cols, rows cols) independently with outer edges (none, all, rounded, flush). Orphan slots stay transparent, spans clamp to --cols, and nested grids stay isolated."
       />
 
@@ -1493,7 +1863,7 @@ function VendoredPartitionsDemo() {
       className="flex min-w-0 flex-col gap-8"
     >
       <SubsectionHeader
-        title="4. Transversal Vendored packages/ui Partitions"
+        title="5. Transversal Vendored packages/ui Partitions"
         description="Apply data-rules, data-edges, and data-cols directly on untouched vendored ItemGroup, Table, and Accordion components — zero edits to packages/ui, full cascade from --rule-* tokens."
       />
 
@@ -1760,8 +2130,8 @@ function AtlasReferenceMatrix() {
       className="flex min-w-0 flex-col gap-6"
     >
       <SubsectionHeader
-        title="5. Scoped Token Cascade & Primitive Reference"
-        description="Every rule, edge, and mark reads one unified token cascade (--rule-width, --rule-color, --mark-color, --mark-size) across all Partition primitives and vendored UI opt-ins."
+        title="6. Scoped Token Cascade & Primitive Reference"
+        description="Every rule, break, edge, and mark reads one unified token cascade (--rule-width, --rule-style, --rule-color, --mark-color, --mark-size) across all Partition primitives and vendored UI opt-ins."
       />
 
       <div className="grid grid-cols-1 gap-2 rounded-xl border border-border bg-muted/25 p-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -1847,6 +2217,8 @@ export function SectionLayoutAtlas() {
   const idPrefix = useId()
   const [ruleWidthOverride, setRuleWidthOverride] =
     useState<AtlasRuleWidthOverride>("theme")
+  const [ruleStyleOverride, setRuleStyleOverride] =
+    useState<AtlasRuleStyleOverride>("solid")
   const [ruleColorOverride, setRuleColorOverride] =
     useState<AtlasRuleColorOverride>("default")
   const [markColorOverride, setMarkColorOverride] =
@@ -1857,6 +2229,9 @@ export function SectionLayoutAtlas() {
   const activeWidthOption =
     RULE_WIDTH_OPTIONS.find((item) => item.value === ruleWidthOverride) ??
     RULE_WIDTH_OPTIONS[0]
+  const activeStyleOption =
+    RULE_STYLE_OPTIONS.find((item) => item.value === ruleStyleOverride) ??
+    DEFAULT_RULE_STYLE_OPTION
   const activeColorOption =
     RULE_COLOR_OPTIONS.find((item) => item.value === ruleColorOverride) ??
     DEFAULT_RULE_COLOR_OPTION
@@ -1869,6 +2244,7 @@ export function SectionLayoutAtlas() {
 
   const cascadeClassName = cn(
     activeWidthOption.className,
+    activeStyleOption.className,
     activeColorOption.className,
     activeMarkColorOption.className,
     activeMarkSizeOption.className
@@ -1921,6 +2297,19 @@ export function SectionLayoutAtlas() {
               }}
             />
             <AtlasSelectField
+              id={`${idPrefix}-rule-style`}
+              label="Rule style"
+              ariaLabel="Atlas scoped rule style"
+              value={ruleStyleOverride}
+              items={RULE_STYLE_OPTIONS}
+              widthClass="w-32"
+              onValueChange={(next) => {
+                if (isAtlasRuleStyleOverride(next)) {
+                  setRuleStyleOverride(next)
+                }
+              }}
+            />
+            <AtlasSelectField
               id={`${idPrefix}-rule-color`}
               label="Rule color"
               ariaLabel="Atlas scoped rule color"
@@ -1966,7 +2355,9 @@ export function SectionLayoutAtlas() {
             {ruleWidthOverride === "theme"
               ? "Theme (--border-width)"
               : ruleWidthOverride}{" "}
-            · <span className="text-foreground">--rule-color</span>:{" "}
+            · <span className="text-foreground">--rule-style</span>:{" "}
+            {ruleStyleOverride} ·{" "}
+            <span className="text-foreground">--rule-color</span>:{" "}
             {activeColorOption.tokenLabel} ·{" "}
             <span className="text-foreground">--mark-color</span>:{" "}
             {activeMarkColorOption.tokenLabel} ·{" "}
@@ -1982,6 +2373,8 @@ export function SectionLayoutAtlas() {
           <PageAndSectionDemo />
           <Separator />
           <CornerMarksDemo />
+          <Separator />
+          <SectionBreaksDemo />
           <Separator />
           <GridPartitionsDemo />
           <Separator />

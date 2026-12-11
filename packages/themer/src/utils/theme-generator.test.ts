@@ -413,11 +413,11 @@ describe("generateThemeCss (full mode)", () => {
       const a11yBlock = A11Y_MEDIA_BLOCKS.find((b) => b.id === blockId)
       expect(a11yBlock, `missing A11Y_MEDIA_BLOCKS ${blockId}`).toBeDefined()
       const staleSectionBreakRule = a11yBlock!.rules.find((r) =>
-        r.selector.includes("section-break")
+        r.selector.includes('data-frame-part="section-break"')
       )
       expect(
         staleSectionBreakRule,
-        `stale section-break rule still present in ${blockId}`
+        `stale data-frame-part section-break rule still present in ${blockId}`
       ).toBeUndefined()
       const focusRule = a11yBlock!.rules.find(
         (r) => r.selector === ":where(:focus-visible)"
@@ -427,7 +427,9 @@ describe("generateThemeCss (full mode)", () => {
         `missing focus-visible rule in ${blockId}`
       ).toBeDefined()
     }
-    expect(css).not.toContain("section-break")
+    expect(css).not.toContain('data-frame-part="section-break"')
+    expect(css).toContain("[data-section-break]")
+    expect(css).toContain("[data-grid-mark]")
     expect(css).toContain("border-width: var(--border-width);")
   })
 

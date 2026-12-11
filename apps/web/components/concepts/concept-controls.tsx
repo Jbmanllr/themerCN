@@ -573,8 +573,8 @@ export function PageInspectorBar<T extends string>({
   )
 }
 
-export function ConceptCodeSection({
-  title = "Best-practice JSX",
+export function ConceptCodeBlock({
+  title = "JSX",
   note,
   code,
 }: {
@@ -594,37 +594,53 @@ export function ConceptCodeSection({
   }
 
   return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="font-mono text-xs font-medium text-foreground">
+            {title}
+          </span>
+          {note !== undefined && (
+            <span className="text-xs text-muted-foreground">{note}</span>
+          )}
+        </div>
+        <Button size="xs" variant="outline" onClick={handleCopy}>
+          {copied ? (
+            <CheckIcon aria-hidden="true" data-icon="inline-start" />
+          ) : (
+            <CopyIcon aria-hidden="true" data-icon="inline-start" />
+          )}
+          {copied ? "Copied" : "Copy JSX"}
+        </Button>
+      </div>
+
+      <pre
+        tabIndex={0}
+        aria-label={`${title} snippet`}
+        className="overflow-x-auto rounded-xl border border-border bg-card p-4 font-mono text-xs leading-relaxed text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <code>{code}</code>
+      </pre>
+    </div>
+  )
+}
+
+export function ConceptCodeSection({
+  title = "Best-practice JSX",
+  note,
+  code,
+}: {
+  readonly title?: string
+  readonly note?: string
+  readonly code: string
+}) {
+  return (
     <section
       aria-label={title}
       className="w-full border-t border-border bg-muted/20"
     >
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-8 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 className="font-heading text-sm font-semibold text-foreground">
-              {title}
-            </h2>
-            {note !== undefined && (
-              <span className="text-xs text-muted-foreground">{note}</span>
-            )}
-          </div>
-          <Button size="xs" variant="outline" onClick={handleCopy}>
-            {copied ? (
-              <CheckIcon aria-hidden="true" data-icon="inline-start" />
-            ) : (
-              <CopyIcon aria-hidden="true" data-icon="inline-start" />
-            )}
-            {copied ? "Copied" : "Copy JSX"}
-          </Button>
-        </div>
-
-        <pre
-          tabIndex={0}
-          aria-label={`${title} snippet`}
-          className="overflow-x-auto rounded-xl border border-border bg-card p-4 font-mono text-xs leading-relaxed text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          <code>{code}</code>
-        </pre>
+        <ConceptCodeBlock title={title} note={note} code={code} />
       </div>
     </section>
   )

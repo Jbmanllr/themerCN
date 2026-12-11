@@ -24,7 +24,7 @@ export interface GridVertex {
 
 const SNAP_TOLERANCE_PX = 1
 const NESTED_PARTITION_SELECTOR =
-  "[data-grid][data-rules], [data-grid][data-edges]"
+  '[data-grid][data-rules], [data-grid-frame]:has(> [data-mark-layer="vertices"])'
 const GRID_TARGET_SELECTOR =
   ":scope > [data-grid], :scope > [data-grid-clip] > [data-grid]"
 

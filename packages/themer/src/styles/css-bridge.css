@@ -1089,8 +1089,16 @@
 
     /* Single 2D Grid & Cell engine (`[data-grid]`, `[data-cell]`, `[data-grid-frame]`, `[data-grid-clip]`). */
     :where([data-grid]:not(html)) {
+      --cols: initial;
+      --_cols: initial;
+      --cell-min: initial;
+      --span: initial;
+      --row-span: initial;
       display: grid;
-      grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
+      grid-template-columns: repeat(
+        var(--cols, var(--_cols, 1)),
+        minmax(0, 1fr)
+      );
     }
     :where([data-grid][data-min]:not(html)) {
       grid-template-columns: repeat(
@@ -1110,7 +1118,7 @@
       grid-row: span var(--row-span);
     }
     :where([data-grid]:not([data-min]) > [data-cell]) {
-      grid-column: span min(var(--span), var(--cols, 999));
+      grid-column: span min(var(--span), var(--cols, var(--_cols, 999)));
     }
     :where([data-cell][data-cell-padded]:not(html)) {
       padding: var(--cell-pad, 1.5rem);
@@ -1118,8 +1126,9 @@
     [data-cell][data-pattern="hatched"]:not(html) {
       background-image: repeating-linear-gradient(
         var(--hatch-angle, 315deg),
-        var(--pattern-color, var(--_rule-bc)) 0,
-        var(--pattern-color, var(--_rule-bc)) var(--pattern-stroke, 1px),
+        var(--pattern-color, var(--_rule-bc, var(--border))) 0,
+        var(--pattern-color, var(--_rule-bc, var(--border)))
+          var(--pattern-stroke, 1px),
         transparent 0,
         transparent 50%
       );
@@ -1128,7 +1137,8 @@
     [data-cell][data-pattern="dotted"]:not(html) {
       background-image: radial-gradient(
         circle,
-        var(--pattern-color, var(--_rule-bc)) var(--pattern-stroke, 1px),
+        var(--pattern-color, var(--_rule-bc, var(--border)))
+          var(--pattern-stroke, 1px),
         transparent var(--pattern-stroke, 1px)
       );
       background-size: var(--pattern-size, 10px) var(--pattern-size, 10px);

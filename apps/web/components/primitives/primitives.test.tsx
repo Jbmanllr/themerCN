@@ -212,16 +212,18 @@ describe("Local Primitives", () => {
     expect(fixedCols).not.toContain("data-min")
     expect(fixedCols).not.toContain("data-grid-frame")
     expect(fixedCols).toContain("--rule-width:2px")
-    expect(fixedCols).toContain("--cols:3")
+    expect(fixedCols).toContain("--_cols:3")
 
-    // Consumer style["--cols"] overrides columns prop consistently whether framed or unframed
+    // Consumer style["--cols"] overrides columns prop directly on [data-grid] whether framed or unframed
+    // (because [data-grid] resets --cols: initial to isolate nested grids), and responsive [--cols:N]
+    // Tailwind classes win over --_cols fallback cleanly.
     const styleOverridesColsUnframed = renderToStaticMarkup(
       <Grid columns={3} style={{ "--cols": 5 } as CSSProperties}>
         <div>Cell</div>
       </Grid>
     )
     expect(styleOverridesColsUnframed).toContain("--cols:5")
-    expect(styleOverridesColsUnframed).not.toContain("--cols:3")
+    expect(styleOverridesColsUnframed).not.toContain("--_cols:3")
 
     const styleOverridesColsFramed = renderToStaticMarkup(
       <Grid
@@ -234,9 +236,9 @@ describe("Local Primitives", () => {
       </Grid>
     )
     expect(styleOverridesColsFramed).toContain(
-      '<div data-grid-frame="rounded" style="--cols:5">'
+      '<div data-grid-frame="rounded" style="--cols:5"><div data-grid-clip=""><div data-grid="" data-rules="rows cols" data-edges="rounded" class="grid" style="--cols:5">'
     )
-    expect(styleOverridesColsFramed).not.toContain("--cols:3")
+    expect(styleOverridesColsFramed).not.toContain("--_cols:3")
 
     const autoFit = renderToStaticMarkup(
       <Grid min="16rem">
@@ -298,7 +300,7 @@ describe("Local Primitives", () => {
       </Grid>
     )
     expect(rounded).toMatch(
-      /^<div data-grid-frame="rounded" class="mt-4" style="--rule-width:2px;--mark-color:red"><div data-grid-clip=""><div data-grid="" data-rules="rows" data-edges="rounded" class="grid custom-grid" style="--cols:3">/
+      /^<div data-grid-frame="rounded" class="mt-4" style="--rule-width:2px;--mark-color:red"><div data-grid-clip=""><div data-grid="" data-rules="rows" data-edges="rounded" class="grid custom-grid" style="--_cols:3">/
     )
 
     const patternedCells = renderToStaticMarkup(
@@ -650,7 +652,7 @@ describe("Local Primitives", () => {
       )
       expect(nestedCb).not.toHaveBeenCalled()
       expect(checkedSelectors).toEqual([
-        "[data-grid][data-rules], [data-grid][data-edges]",
+        '[data-grid][data-rules], [data-grid-frame]:has(> [data-mark-layer="vertices"])',
       ])
       nestedCleanup()
 

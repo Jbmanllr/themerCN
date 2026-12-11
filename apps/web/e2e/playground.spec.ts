@@ -1681,7 +1681,9 @@ test.describe("Curated Canvas Playground", { tag: "@playground" }, () => {
     await hydrated(page)
     const stackedGap = await page.evaluate(() => {
       const frames = Array.from(
-        document.querySelectorAll('[data-container] > [data-grid-frame="all"]')
+        document.querySelectorAll(
+          '[data-testid="case-1-stacked"] > [data-grid-frame="all"]'
+        )
       )
       const r0 = frames[0]!.getBoundingClientRect()
       const r1 = frames[1]!.getBoundingClientRect()

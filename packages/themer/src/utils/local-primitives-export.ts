@@ -854,7 +854,7 @@ export type GridMarks = MarkFinish
 type GridFrameMode = "all" | "inner" | "rounded"
 
 export interface GridProps extends ComponentProps<"div"> {
-  /** Fixed column track count; sets \`--cols\` for safe cell span clamping. */
+  /** Fixed column track count; sets \`--_cols\` fallback so responsive Tailwind \`[--cols:N]\` classes can override per breakpoint. */
   columns?: number
   /** Minimum track width for responsive \`auto-fit\` grids; sets \`data-min=""\` and \`--cell-min\`. */
   min?: string
@@ -912,22 +912,35 @@ export function Grid({
         ? "inner"
         : "all"
 
-  const hasCustomCols = style !== undefined && "--cols" in style
-  const hasCustomCellMin = style !== undefined && "--cell-min" in style
-  const effectiveCols = !hasCustomCols ? columns : undefined
-  const effectiveCellMin = !hasCustomCellMin ? min : undefined
+  const customCols =
+    style !== undefined && "--cols" in style
+      ? (style as Record<string, string | number | undefined>)["--cols"]
+      : undefined
+  const customCellMin =
+    style !== undefined && "--cell-min" in style
+      ? (style as Record<string, string | number | undefined>)["--cell-min"]
+      : undefined
+  const resolvedCols = customCols !== undefined ? customCols : undefined
+  const fallbackCols = customCols === undefined ? columns : undefined
+  const resolvedCellMin = customCellMin ?? min
   const hasGridVars =
-    effectiveCols !== undefined || effectiveCellMin !== undefined
+    resolvedCols !== undefined ||
+    fallbackCols !== undefined ||
+    resolvedCellMin !== undefined
+
+  // Because \`[data-grid]\` resets \`--cols\` and \`--cell-min\` to \`initial\` to block outer-to-inner nesting leaks,
+  // consumer \`style["--cols"]\` / \`style["--cell-min"]\` always land directly on \`[data-grid]\`.
   const gridVarStyle = hasGridVars
     ? ({
-        "--cols": effectiveCols,
-        "--cell-min": effectiveCellMin,
+        "--cols": resolvedCols,
+        "--_cols": fallbackCols,
+        "--cell-min": resolvedCellMin,
       } as CSSProperties)
     : undefined
   const mergedGridStyle =
-    columns !== undefined || min !== undefined
+    fallbackCols !== undefined || min !== undefined
       ? ({
-          "--cols": columns,
+          "--_cols": fallbackCols,
           "--cell-min": min,
           ...style,
         } as CSSProperties)
@@ -974,7 +987,7 @@ export function Grid({
 export type CellPattern = "hatched" | "dotted"
 
 export interface CellProps extends ComponentProps<"div"> {
-  /** Column span (\`--span\`), clamped safely to \`--cols\` inside fixed-column \`[data-grid]\`. */
+  /** Column span (\`--span\`), clamped safely to \`--cols\`/\`--_cols\` inside fixed-column \`[data-grid]\`. */
   span?: number
   /** Row span (\`--row-span\`). */
   rowSpan?: number
@@ -1087,7 +1100,7 @@ export interface GridVertex {
 
 const SNAP_TOLERANCE_PX = 1
 const NESTED_PARTITION_SELECTOR =
-  "[data-grid][data-rules], [data-grid][data-edges]"
+  '[data-grid][data-rules], [data-grid-frame]:has(> [data-mark-layer="vertices"])'
 const GRID_TARGET_SELECTOR =
   ":scope > [data-grid], :scope > [data-grid-clip] > [data-grid]"
 

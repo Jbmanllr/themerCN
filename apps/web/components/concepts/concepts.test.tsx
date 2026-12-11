@@ -318,20 +318,23 @@ describe("ConceptShell navigation & chrome contracts", () => {
 })
 
 describe("AnatomyInspector (/concepts) SSR, controls, and JSX snippet", () => {
-  it("renders Section + Container + 4 stacked sibling Grids + Cell pattern=hatched + ConceptCodeSection with zero retired layout artifacts", () => {
+  it("renders all 4 separated layout cases (flush stacked, framed spaced cards, inset flush grid, standalone loose grid) with zero retired layout artifacts", () => {
     const html = renderToStaticMarkup(<AnatomyInspector />)
     const snippet = extractCodeSnippet(html)
 
-    // Real <Section> + <Container> + 4 stacked sibling <Grid>s (1-col, 2-col, pattern break, 3-col) with zero nested grids.
-    expect(html.match(/<section[^>]*data-section=""/g)).toHaveLength(2)
+    // 4 full-viewport <Section> cases + 4 <Container>s + Case 1 stacked Grids (4) + Case 2 (2) + Case 3 (2) + Case 4 (1) = 9 Grids.
+    expect(html.match(/<section[^>]*data-section=""/g)).toHaveLength(4)
     expect(html).toContain('data-section-tone="default"')
     expect(html).toContain('data-section-space="default"')
     expect(html).toContain('data-section-tone="muted"')
-    expect(html).toContain('data-section-space="sm"')
     expect(html).toContain('data-container=""')
     expect(html).toContain('data-container-width="default"')
-    expect(html.match(/data-grid=""/g)).toHaveLength(4)
-    expect(html).toContain("Sibling grids, not nested")
+    expect(html.match(/data-grid=""/g)).toHaveLength(9)
+    expect(html).not.toContain("data-grid-padded")
+    expect(html).toContain("Flush stacked grids")
+    expect(html).toContain("Framed band with spaced cards")
+    expect(html).toContain("Inset flush grid inside a padded cell")
+    expect(html).toContain("Standalone unframed grid")
     expect(html).toContain('data-rules="rows cols"')
     expect(html).toContain('data-edges="all"')
     expect(html).toContain('data-marks="crosshair"')
@@ -342,7 +345,15 @@ describe("AnatomyInspector (/concepts) SSR, controls, and JSX snippet", () => {
       /role="list"[^>]*data-slot="item-group"[^>]*data-rules="rows"[^>]*data-edges="rounded"/
     )
 
-    // ConceptCodeSection presence and accurate live JSX snippet.
+    // Per-case JSX blocks + bottom Best-practice JSX cheat sheet.
+    expect(html).toContain(
+      'aria-label="Case 1 · Flush stacked grids JSX snippet"'
+    )
+    expect(html).toContain(
+      'aria-label="Case 2 · Framed band with spaced cards JSX snippet"'
+    )
+    expect(html).toContain('aria-label="Case 3 · Inset flush grid JSX snippet"')
+    expect(html).toContain('aria-label="Case 4 · Standalone grid JSX snippet"')
     expect(html).toContain('aria-label="Best-practice JSX"')
     expect(html).toContain("Copy JSX")
     expect(snippet).toContain("<Section>")
@@ -367,7 +378,7 @@ describe("AnatomyInspector (/concepts) SSR, controls, and JSX snippet", () => {
     assertNoRetiredLayoutArtifacts(html, snippet)
   })
 
-  it("wires scope switcher, default grid selects, GridMark switch, spotlight chips, and Copy JSX / Reset handlers", async () => {
+  it("wires global scope switcher, all 4 case local selects, switches, spotlight chips, and Copy JSX / Reset handlers", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal("navigator", { clipboard: { writeText } })
     vi.stubGlobal("window", { setTimeout: vi.fn() })
@@ -377,20 +388,24 @@ describe("AnatomyInspector (/concepts) SSR, controls, and JSX snippet", () => {
     const scopeGroup = capturedToggleGroups.find(
       (g) => g.ariaLabel === "Layout parameter group"
     )
-    expect(scopeGroup?.value).toEqual(["grid"])
-    scopeGroup?.onValueChange?.(["section"])
-    scopeGroup?.onValueChange?.(["container"])
-    scopeGroup?.onValueChange?.(["cell"])
-    scopeGroup?.onValueChange?.(["items"])
+    expect(scopeGroup?.value).toEqual(["shell"])
+    scopeGroup?.onValueChange?.(["lines"])
+    scopeGroup?.onValueChange?.(["shell"])
 
     const rulesSelect = capturedSelects.find(
-      (s) => s.ariaLabel === "Layout grid rules"
+      (s) => s.ariaLabel === "Case 1 grid rules"
     )
     const edgesSelect = capturedSelects.find(
-      (s) => s.ariaLabel === "Layout grid edges"
+      (s) => s.ariaLabel === "Case 1 grid edges"
     )
-    const marksSelect = capturedSelects.find(
-      (s) => s.ariaLabel === "Layout grid marks"
+    const c2CardSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Case 2 card framing"
+    )
+    const c3InnerEdges = capturedSelects.find(
+      (s) => s.ariaLabel === "Case 3 inner edges"
+    )
+    const c4ColsSelect = capturedSelects.find(
+      (s) => s.ariaLabel === "Case 4 columns"
     )
 
     expect(rulesSelect?.value).toBe("rows cols")
@@ -400,14 +415,17 @@ describe("AnatomyInspector (/concepts) SSR, controls, and JSX snippet", () => {
       "rounded",
       "none",
     ])
-    expect(marksSelect?.value).toBe("crosshair")
+    expect(c2CardSelect?.value).toBe("stock")
+    expect(c3InnerEdges?.value).toBe("all")
+    expect(c4ColsSelect?.value).toBe("3")
 
     rulesSelect?.onValueChange?.("rows")
     rulesSelect?.onValueChange?.(null)
     edgesSelect?.onValueChange?.("rounded")
     edgesSelect?.onValueChange?.(null)
-    marksSelect?.onValueChange?.("brackets")
-    marksSelect?.onValueChange?.(null)
+    c2CardSelect?.onValueChange?.("segmented")
+    c3InnerEdges?.onValueChange?.("rounded")
+    c4ColsSelect?.onValueChange?.("4")
 
     const opacitySelect = capturedSelects.find(
       (s) => s.ariaLabel === "Overlay opacity"
@@ -421,7 +439,7 @@ describe("AnatomyInspector (/concepts) SSR, controls, and JSX snippet", () => {
     ])
     opacitySelect?.onValueChange?.("50")
 
-    expect(capturedSwitches).toHaveLength(2)
+    expect(capturedSwitches).toHaveLength(4)
     for (const sw of capturedSwitches) {
       expect(sw.checked).toBe(true)
       sw.onCheckedChange?.(false)
@@ -451,7 +469,7 @@ describe("GridLab (/concepts/grid) SSR, controls, and JSX snippet", () => {
     expect(html).toContain('data-container=""')
     expect(html).toContain('data-container-width="default"')
     expect(html).toContain('data-grid=""')
-    expect(html).toContain("--cols:3")
+    expect(html).toContain("--_cols:3")
     expect(html).toContain("--span:2")
     expect(html).toContain('data-rules="rows cols"')
     expect(html).toContain('data-edges="all"')

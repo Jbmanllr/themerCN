@@ -137,8 +137,8 @@ describe("SectionLayoutAtlas SSR contracts", () => {
     expect(stackedHtml).toContain('data-rules="rows cols"')
     expect(stackedHtml).toContain('data-edges="all"')
     expect(stackedHtml).toContain('data-marks="crosshair"')
-    expect(stackedHtml).toContain("--cols:1")
-    expect(stackedHtml).toContain("--cols:3")
+    expect(stackedHtml).toContain("--_cols:1")
+    expect(stackedHtml).toContain("--_cols:3")
     expect(stackedHtml).toContain("--span:2")
 
     // Pure-CSS explicit <GridMark> pins at (2, 2) and (3, 2) with dot override.

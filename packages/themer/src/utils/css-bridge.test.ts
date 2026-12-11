@@ -1685,14 +1685,20 @@ describe("CSS Bridge stylesheet invariants", () => {
     // 4. Local <Grid> + <Cell> rules: `--cols`, `[data-min]`/`--cell-min`, `--span` clamped off `[data-min]`,
     //    `--row-span`, `[data-cell-padded]`, `[data-pattern]`, `[data-grid-frame]` / `[data-grid-clip]`, and forbidden `html` guards.
     for (const fragment of [
-      "repeat(var(--cols, 1), minmax(0, 1fr))",
+      "--cols: initial",
+      "--_cols: initial",
+      "--cell-min: initial",
+      "--span: initial",
+      "--row-span: initial",
+      "repeat(var(--cols, var(--_cols, 1)), minmax(0, 1fr))",
       "var(--cell-min, 16rem)",
       "[data-grid]:not([data-min]) > [data-cell]",
-      "span min(var(--span), var(--cols, 999))",
+      "span min(var(--span), var(--cols, var(--_cols, 999)))",
       "span var(--row-span)",
       "[data-cell][data-cell-padded]",
       '[data-cell][data-pattern="hatched"]',
       '[data-cell][data-pattern="dotted"]',
+      "var(--pattern-color, var(--_rule-bc, var(--border)))",
       "[data-grid-frame]",
       "[data-grid-clip]",
       '[data-grid-frame="rounded"] > [data-grid-clip]',
@@ -1887,6 +1893,7 @@ describe("CSS Bridge stylesheet invariants", () => {
     expect(HOST_BRIDGE_CSS).toContain("border-block-start-width: 0px")
     // Guarded against gapped marked grids (`edges="none"`): no unguarded `[data-grid-frame="all"] + ...` stacking rules exist.
     expect(bareFrameStackingRuleCount).toBe(0)
+    expect(HOST_BRIDGE_CSS).not.toContain("data-grid-padded")
 
     // Stacked `brackets` draw back-to-back vertical arms seamlessly across the shared seam.
     expect(stackedBracketsDecls.get("--_bracket-up-h")).toBe(
@@ -2270,7 +2277,7 @@ describe("CSS Bridge stylesheet invariants", () => {
       "var(--hatch-angle, 315deg)"
     )
     expect(cellHatched.get("background-image")).toContain(
-      "var(--pattern-color, var(--_rule-bc))"
+      "var(--pattern-color, var(--_rule-bc, var(--border)))"
     )
     expect(cellHatched.get("background-size")).toBe(
       "var(--pattern-size, 10px) var(--pattern-size, 10px)"
@@ -2282,7 +2289,7 @@ describe("CSS Bridge stylesheet invariants", () => {
     )
     expect(cellDotted.get("background-image")).toContain("radial-gradient(")
     expect(cellDotted.get("background-image")).toContain(
-      "var(--pattern-color, var(--_rule-bc))"
+      "var(--pattern-color, var(--_rule-bc, var(--border)))"
     )
     expect(cellDotted.get("background-size")).toBe(
       "var(--pattern-size, 10px) var(--pattern-size, 10px)"
